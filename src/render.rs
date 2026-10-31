@@ -486,9 +486,17 @@ impl TodoKeywords {
     }
 
     fn add(&mut self, word: &str, done: bool) {
-        let start = self.text.len() as u32;
+        let Ok(start) = u32::try_from(self.text.len()) else {
+            return;
+        };
+        let Some(end) = self.text.len().checked_add(word.len()) else {
+            return;
+        };
+        let Ok(end) = u32::try_from(end) else {
+            return;
+        };
         self.text.push_str(word);
-        self.words.push((start, self.text.len() as u32, done));
+        self.words.push((start, end, done));
     }
 
     fn has(&self, word: &str, done: bool) -> bool {
