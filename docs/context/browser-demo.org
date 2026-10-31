@@ -1,5 +1,5 @@
 #+title: Browser platform
-#+routes: browser-demo/* src/platform.rs
+#+routes: browser-demo/* src/platform.rs src/platform/*
 
 The browser demo uses the existing viewer executable compiled for
 =wasm32-wasmer-wasi=. Its direct Wasm execution, terminal and sandbox primitives
