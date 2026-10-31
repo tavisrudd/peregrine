@@ -82,7 +82,6 @@ lowest risk to highest.
 
 
 - [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
-- [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
 - [[file:../C802/index.org][C802]] — First tree-search keystroke prepares labels off the UI thread.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
