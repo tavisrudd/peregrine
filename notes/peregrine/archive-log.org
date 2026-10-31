@@ -831,6 +831,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 13:34] [[file:../C721/index.org][C721]] — 9c766b1e 6b1b8543; tree search labels survive compatible reflows; source tree matching belongs to C803
 - [2026-10-31 Sat 13:58] [[file:../C1007/index.org][C1007]] — 3ef073d1; deadline 1 s, contract unchanged
 - [2026-10-31 Sat 14:07] [[file:../C1006/index.org][C1006]] — 44811dd0 8252072f; four-column tab stops from one helper
+- [2026-10-31 Sat 14:28] [[file:../C1005/index.org][C1005]] — 0e5e63a2 b2804cca; file type icons from one mode table
 * meta
 :PROPERTIES:
 :LANE:     peregrine

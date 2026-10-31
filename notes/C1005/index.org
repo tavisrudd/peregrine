@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1005
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: better icons and colours as in yazi for Go, Nix, Makefile, Markdown, lock files
 :CREATED_BY: sonnet-5.5-medium
@@ -10,11 +10,73 @@
 :ID: org:01a1934a-97d4-73d3-a2f3-4ff7da81d3de
 :ADDED: [2026-10-31 Sat 11:48]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 12:37]--[2026-10-31 Sat 12:38] => 0:01
+CLOCK: [2026-10-31 Sat 12:38]--[2026-10-31 Sat 12:58] => 0:20
+CLOCK: [2026-10-31 Sat 13:26]--[2026-10-31 Sat 13:29] => 0:03
+CLOCK: [2026-10-31 Sat 13:29]--[2026-10-31 Sat 13:57] => 0:28
+CLOCK: [2026-10-31 Sat 13:59]--[2026-10-31 Sat 13:59] => 0:00
+CLOCK: [2026-10-31 Sat 14:01]--[2026-10-31 Sat 14:14] => 0:13
+CLOCK: [2026-10-31 Sat 14:15]--[2026-10-31 Sat 14:21] => 0:06
+CLOCK: [2026-10-31 Sat 14:21]--[2026-10-31 Sat 14:27] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 11:49]
   Agent: sonnet-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
 - Card state NEXT → STARTED [2026-10-31 Sat 12:37]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 12:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 12:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 12:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 13:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 13:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 13:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 13:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 13:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 13:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 14:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 14:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-out [2026-10-31 Sat 14:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-in [2026-10-31 Sat 14:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 14:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 14:28]
+  Note: 0e5e63a2 b2804cca; file type icons from one mode table
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -77,21 +139,229 @@ Out of scope: per-view icon code, the modeline path (C1001, C1003), syntax
 highlighting for the new types.
 
 Done when:
-- [ ] Go, Nix, Makefile, Markdown, =.lock= and LICENSE files resolve to
+- [X] Go, Nix, Makefile, Markdown, =.lock= and LICENSE files resolve to
   distinct icons and colours through =listing_icon= and the modeline.
-- [ ] A test over the table asserts the icon for each type above and each
+- [X] A test over the table asserts the icon for each type above and each
   type added by the sweep, and that every icon glyph is single width.
-- [ ] The sweep result is recorded on the card: types compared and added.
-- [ ] Private-tmux screenshot checks of =x d= at 100 and 54 columns on a
+- [X] The sweep result is recorded on the card: types compared and added.
+- [X] Private-tmux screenshot checks of =x d= at 100 and 54 columns on a
   directory with these files, opened and compared with yazi.
 
 Stop and record if: an icon needs behaviour per view rather than a table
 entry.
 
-* TODO Icons and colours in the mode table
+* DONE Icons and colours in the mode table
 :PROPERTIES:
 :ID: org:01a1934a-97d4-73d3-a2f3-4ff4c2f0c9a0
 :ADDED: [2026-10-31 Sat 11:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 13:59] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+:END:
 
 Ordered work; the gate is in Scope and gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19378-0422-718f-ab2d-191f7307be2d
+:ADDED: [2026-10-31 Sat 12:37]
+:END:
+The shared owner is the mode loader in
+[[file-rev:6bb2fe1e:src/mode.rs][src/mode.rs]]: =RULES= chooses a mode, =MajorMode::icon= inherits its
+=Icon=, and =listing_icon= chooses its listing face. Directory rows and
+summaries call =listing_icon=; the file picker and modeline call the same
+mode icon. The face definitions and listing-to-modeline mappings live in
+[[file-rev:6bb2fe1e:src/tui/faces.rs][src/tui/faces.rs]]. Existing tests cover inheritance and face selection;
+Go currently inherits the generic icon, while Markdown, Python, TOML and JSON
+already have descriptors. Extend these owners, not the views.
+
+A rule could carry an icon for listings, but the current modeline receives only
+the buffer's major mode. A rule-only icon cannot reach it without changing that
+path. Use small fundamental-derived modes for otherwise unrepresented types,
+with no new syntax support, and existing modes where available. Check mode
+registration and content-detection precedence so actual loaded buffers retain
+the selected mode when no declaration overrides it. Keep rule ordering and
+existing mode behaviour intact.
+
+Compare the requested types and shell, TOML, JSON, images, archives, PDF,
+Dockerfile, CSS, HTML, Python and C variants with installed yazi 26.9.1. The
+supplied screenshot shows the requested glyphs and colours; the installed
+binary's printable strings did not expose the preset. Inspect its available
+configuration or observe yazi directly for the sweep, and record the comparison
+and additions here. Add descriptors, ordered name/extension rules and faces as
+needed; test both listing and loaded-mode icons, rule precedence, fallback and
+single-cell glyph widths. Update the navigation context if its description
+changes.
+
+Run the applicable checks and pinned fast instruction guard on core 20, then
+inspect private terminal screenshots of the same fixture at 100 and 54 columns
+against yazi. Run long checks detached and report their results with the
+reviewable commit; include its net line change in the commit message.
+
+The local yazi 26.9.1 fixture comparison covered Go and Go module files,
+Nix, Makefile, Markdown, lock and license files, shell, TOML, JSON, images,
+archives, PDF, Dockerfile, CSS, HTML, Python and C/C++ files. Its installed
+source derivation names a source path absent from the local store; the glyphs
+and RGB values were read from the isolated running preset instead. C headers
+retain the existing C mode and icon; yazi uses a separate header glyph. Existing
+JSON, Python and TOML modes remain the text owners. Listing colours for TOML,
+shell, Makefile, PDF, CSS and HTML are lighter than yazi because pere colours
+the whole name and keeps it legible on the search-match background.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a193a7-0a79-7017-bd47-5d8acdc43f9a
+:ADDED: [2026-10-31 Sat 13:29]
+:END:
+May this card also update
+[[file-rev:0a917781:src/tui/tests/modeline.rs][the modeline integration test]]? Its existing assertions hard-code the old
+Markdown glyph and blue mode-line face, so the full workspace gate fails after
+the requested yazi glyph and colour change. The required edit is confined to
+those expected values; the modeline implementation remains untouched.
+
+The same full run also failed an interaction-collector timing assertion. Its
+isolated rerun remains to be checked after the scope decision.
+
+Approved: update only stale glyph and colour expectations in affected tests.
+The collector test passed when rerun alone.
+
+** Question on instruction guard
+:PROPERTIES:
+:ID: org:01a193c0-acc1-710e-b6af-8a67e7ff36c2
+:ADDED: [2026-10-31 Sat 13:57]
+:END:
+The full workspace tests and clippy pass on =4946699e1=. The core 20 fast
+guard was inconclusive in one case on each of two comparisons of the same
+frozen arms. The first had an inconclusive phone-width source case, which
+passed on the repeat; the repeat had an inconclusive wide interaction-statistics
+case, which passed in the first. Each other case passed in both comparisons.
+Neither complete comparison earned a pass. The compared candidate =96b7c45a0=
+differs from the final tip only by subsequent C721 card bookkeeping.
+
+The opened 100- and 54-column directory screenshots showed the requested text
+file glyphs aligned and legible against the local yazi fixture. The existing
+directory filter hides image, archive and PDF entries, so their resolution is
+covered by the table tests rather than those screenshots.
+
+Should this result go to review with the guard limitation, or is another
+specific comparison required?
+
+Tavis accepted the guard limitation for review; no further comparison is
+required. The tested tip =4946699e1= predates current main, which includes
+later card work and a bounded-process test deadline change.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193cd-833a-73e2-9cdb-810b634b5772
+:ADDED: [2026-10-31 Sat 14:11]
+:END:
+
+Commit =4946699e1=: fix first. Three P2 findings:
+
+1. P2: repeated mode declarations and icon expectation data.
+   [[file-rev:0e5e63a2:src/mode.rs][src/mode.rs:1289]] starts twelve fundamental-derived descriptors with
+   identical structure, inheritance and defaults; only metadata differs.
+   [[file-rev:0e5e63a2:src/mode/tests.rs][src/mode/tests.rs:697]] then repeats the glyph and both face identifiers
+   in another literal table. Adding a raw file type requires copying the
+   same declaration and synchronizing icon metadata in two owners. Replace
+   the raw-mode boilerplate with one table-driven declaration or macro in
+   the existing mode table. Keep filename and precedence fixtures, but
+   derive the listing/loaded-icon consistency expectations from the mode's
+   descriptor rather than repeating its glyph and faces.
+
+2. P2: exact license rules discard existing text capabilities.
+   [[file-rev:0e5e63a2:src/mode.rs][src/mode.rs:2177]] gives =LICENSE.txt= and =LICENSE.md= a raw fundamental
+   parent ahead of their existing extension modes. Opening =LICENSE.md=
+   containing a Markdown heading and link now shows literal Markdown in
+   License mode; its document capability is absent, so Markdown outline
+   and link rendering are lost. =LICENSE.txt= also loses Text mode's
+   comment-link capability. Preserve the existing Markdown/Text parents
+   for these names, or leave their existing rules in charge. Add a
+   capability-preservation regression with real Markdown content.
+
+3. P2: icon-only modes suppress existing YAML content detection.
+   [[file-rev:0e5e63a2:src/mode.rs][src/mode.rs:2237]] makes =config.lock= containing =---= followed by
+   =key: value= load Lock mode instead of YAML. The unchanged weak-magic
+   probe in [[file-rev:0e5e63a2:src/mode/detection.rs][src/mode/detection.rs:158]] recognizes only fundamental, text and
+   conf mode names as ambiguous. New raw icon modes therefore disable a
+   previously applicable content probe and lose YAML highlighting and
+   capabilities. Make metadata-only raw modes eligible through shared
+   mode data or capability, and add a filename-plus-content regression.
+
+Temporary reviewer probes for findings 2 and 3 failed on the reviewed tip
+and passed after removing the corresponding new filename rules. Removing
+Go's new descriptor made the added listing/loaded-icon test fail, proving
+that it catches that previous missing icon. All temporary edits were
+restored. The real terminal also showed the raw =LICENSE.md= regression.
+
+The shared icon consumers remain unchanged; descriptors and =RULES= own
+the new resolution. Faces have theme names and listing inheritance; README
+and navigation context describe the additions. No allocation or per-row
+loop was added. Opened =x d= screenshots at 100 and 54 columns showed
+aligned, legible icons for the requested types and nearby existing types.
+Image, archive and PDF resolution remains covered by the mode tests because
+the directory filter hides them.
+
+The two named fast-guard receipts support the card's inconclusive result:
+one phone source case in the first and one wide interaction-statistics
+case in the second remained inconclusive; each passed in the other run.
+The candidate differs from the reviewed implementation only in notes.
+Tavis explicitly accepted this limitation; no comparison was repeated.
+
+Reviewer formatting and card checks passed. The worker's recorded full
+workspace tests and clippy cover the exact reviewed tip. An additional
+restored-tip focused run was cancelled while queued behind the shared
+build lock; it supplied no further test result.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a193d4-cd0c-735a-aded-068dce053720
+:ADDED: [2026-10-31 Sat 14:19]
+:END:
+
+Icon-only modes now share one declaration and weak content-probe policy.
+The listing consistency test derives icon values from the selected descriptor.
+Markdown and text LICENSE names keep their extension capabilities, while YAML
+content can override an icon-only filename. Regression coverage checks the
+Markdown heading and link, text comment links and YAML detection.
+
+Private terminal screen text and opened screenshots at 100 and 54 columns
+showed the rendered LICENSE heading and link with Markdown mode selected.
+
+The rebased tip =b2804cca8= passes formatting, workspace clippy and the
+full workspace tests. The fix commit removes a net 214 lines.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193dc-a56d-73f4-bd65-9b6ebc0cf05b
+:ADDED: [2026-10-31 Sat 14:27]
+:END:
+
+Commit =b2804cca8=: land within the requested three findings. No remaining
+findings in this scope; this supersedes the earlier fix-first verdict.
+
+1. The raw-mode macro in
+   [[file-rev:b2804cca8:src/mode.rs][the mode table]] owns the common declaration and content policy. The
+   listing test derives glyph and face expectations from the selected mode,
+   without a second icon metadata table.
+2. Removing the exact license extension rules preserves Markdown and Text
+   capabilities. The regression checks the Markdown heading, prepared link
+   and Text comment-link support.
+3. Explicit weak-content policy enables YAML detection for all icon-only
+   modes while preserving the former fundamental/text/conf policy. Cookie,
+   local-variable and shebang precedence is unchanged; Markdown front
+   matter still retains Markdown mode.
+
+With the new tests retained and production mode/detection files taken from
+=4946699e1=, both regressions fail: =LICENSE.md= selects License rather than
+Markdown, and the YAML =config.lock= selects Lock rather than YAML. After
+restoring the reviewed tip, all 24 focused mode and detection tests pass,
+including the existing zero-allocation probes. Formatting passes; the
+worker records full workspace tests and clippy passing on this exact tip.
+
+Private terminal checks at 100 and 54 columns show the rendered license
+heading and link in Markdown mode. Both opened screenshots were inspected;
+clicking the link opened its local text destination, and return restored
+the license. Temporary source changes and UI artifacts were removed.
