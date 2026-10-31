@@ -88,7 +88,6 @@ lowest risk to highest.
 - [[file:../C995/index.org][C995]] — Thread, page size and clock calls through rustix features.
 - [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
 - [[file:../C993/index.org][C993]] — Safe presenter row comparator.
-- [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.
 - [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
