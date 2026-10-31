@@ -2308,11 +2308,13 @@ fn a_tree_sitter_viewport_gets_only_its_rows_until_it_asks_for_more() {
 fn approximate_rows_draw_but_stay_requested_until_exact_rows() {
     let source: String = (0..600).map(|i| format!("fn item{i}() {{}}\n")).collect();
     let (mut view, path) = open_ready("approximate-rows", "rs", &source, None);
-    // The whole parse's exact rows replace approximate ones; chunk 2 is
-    // made uncached so the scripted results below are its first.
-    view.wait_until("exact rows", |view| view.row_exact(1));
-    view.cache.remove(&2);
-    view.partial.remove(&2);
+    // Force the real worker to cache chunk 3 first, then make both scripted
+    // chunks uncached so their approximate rows can be admitted.
+    view.wait_until("exact rows", |view| view.row_exact(3 * CHUNK + 1));
+    for chunk in [2, 3] {
+        view.cache.remove(&chunk);
+        view.partial.remove(&chunk);
+    }
     let (send, receive) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
     view.result = receive;
     let epoch = view.highlight_epoch;
