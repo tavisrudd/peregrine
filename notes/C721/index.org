@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C721
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C701 review 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:06]--[2026-10-21 Wed 18:07] => 0:01
+CLOCK: [2026-10-31 Sat 11:04]--[2026-10-31 Sat 11:04] => 0:00
+CLOCK: [2026-10-31 Sat 11:05]--[2026-10-31 Sat 11:19] => 0:14
+CLOCK: [2026-10-31 Sat 12:02]--[2026-10-31 Sat 12:37] => 0:35
+CLOCK: [2026-10-31 Sat 12:37]--[2026-10-31 Sat 12:55] => 0:18
+CLOCK: [2026-10-31 Sat 12:58]--[2026-10-31 Sat 13:26] => 0:28
+CLOCK: [2026-10-31 Sat 13:26]--[2026-10-31 Sat 13:33] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +31,46 @@ CLOCK: [2026-10-21 Wed 18:06]--[2026-10-21 Wed 18:07] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-31 Sat 11:03]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 11:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-out [2026-10-31 Sat 11:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-in [2026-10-31 Sat 11:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-out [2026-10-31 Sat 11:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-in [2026-10-31 Sat 12:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-out [2026-10-31 Sat 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-in [2026-10-31 Sat 12:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 12:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 12:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-out [2026-10-31 Sat 13:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19377-9130-7c13-82a8-3dca71f96c99
+- Clock-in [2026-10-31 Sat 13:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 13:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 13:34]
+  Note: 9c766b1e 6b1b8543; tree search labels survive compatible reflows; source tree matching belongs to C803
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -108,21 +154,21 @@ lifetime, generated-content identity changes, broader cache-key relaxation, and
 changing the first-search frame-budget gate without splitting it explicitly.
 
 Done when:
-- [ ] A regression fails on main: prepare plain labels, adopt a real background
+- [X] A regression fails on main: prepare plain labels, adopt a real background
   stage with the same prepared outline and tree width, then search again. The
   cache survives and its test build/batch counters show no additional label
   rendering.
-- [ ] Transfer plain labels under the same complete applicability guard as
+- [X] Transfer plain labels under the same complete applicability guard as
   styled rows, retaining the existing key rather than forging a new compatible
   generation. Repeated queries, changed folds that retain valid node identity
   and unchanged-width height changes preserve correct matches.
-- [ ] Changed prepared content, section, drawers, width, theme or heading
+- [X] Changed prepared content, section, drawers, width, theme or heading
   display cannot reuse incompatible labels. Include a changed label that would
   otherwise match stale text; missing cache entries are rebuilt normally.
-- [ ] Matches and fold-marker behavior equal C701's per-heading reference at 100
+- [X] Matches and fold-marker behavior equal C701's per-heading reference at 100
   and 54 columns. Existing warm search allocation ceilings remain unchanged and
   no new per-row/frame work is added.
-- [ ] Private-terminal checks with opened screenshots cover tree search
+- [X] Private-terminal checks with opened screenshots cover tree search
   before/after height resize or prepared-stage adoption at both widths, plus a
   width change that correctly rebuilds labels. This slice claims cache
   preservation, not the deferred cold-search latency improvement.
@@ -136,45 +182,224 @@ widening the adoption rule.
 Decision (supervisor, 2026-10-21): split approved. This card carries plain labels across unchanged-width prepared-stage adoption. Cold first-keystroke label preparation moved to
 [[file:../C802/index.org][C802]] and source-tree search labels to [[file:../C803/index.org][C803]].
 
-* TODO Adoption regression
+* DONE Adoption regression
 :PROPERTIES:
 :ID: org:01a15a20-18f0-7163-9ffc-22396f62f466
 :ADDED: [2026-10-20 Tue 09:23]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+:END:
 
 Fill labels through real tree search, adopt a compatible worker stage and detect the unnecessary rebuild.
 
-* TODO Guarded cache transfer
+** Plan
+:PROPERTIES:
+:ID: org:01a19322-c588-76cf-a425-eea31dc96b89
+:ADDED: [2026-10-31 Sat 11:04]
+:END:
+Search found one shared cache owner: =TreeRows= keys and fills both styled
+rows and plain labels; =prepare_tree_labels= fills node labels and
+=TreeEntries::search_matches= adds live fold marks. =refresh_tree_cache_mapped=
+already carries labels across compatible fold projection changes.
+=install_prepared_stage= owns the guarded styled-row transfer and is the
+single owner to extend; source search uses the default allocating adapter and
+belongs to C803, so its open task stays untouched.
+
+First extend the existing tree-search and companion fixtures to fill labels
+through search, receive a real worker stage, adopt it at unchanged tree width
+and assert unchanged build and batch counters; demonstrate failure before the
+fix. Move the complete label cache beside styled rows under the existing guard,
+keeping its key. Stop if that guard cannot prove label compatibility or cache
+ownership. Exercise changed content, section, drawers, width, theme and heading
+policy, including stale matching text, plus fold and height changes. Reuse the
+per-heading oracle and warm allocation ceiling at both widths.
+
+The expected saving is one label render per projected heading and one batch
+per 1024 headings on the first search after a compatible adoption; the transfer
+is constant work with no new per-row loop. Run the pinned fast instruction guard,
+required checks and private terminal search and resize checks at 100 and 54
+columns, opening screenshots. Update the drawing context if needed. C802 owns
+cold-search preparation; no release comparison is planned for C993 until the
+supervisor authorizes it.
+
+** Result
+:PROPERTIES:
+:ID: org:01a19370-ca67-7040-a1ee-fd962e2d02c7
+:ADDED: [2026-10-31 Sat 12:30]
+:END:
+A real background stage after a height resize retains the labels and their
+build and batch counters. Before the fix, the cache was empty at adoption;
+the next search rebuilt 392 labels. Repeated searches now reuse them.
+
+* DONE Guarded cache transfer
 :PROPERTIES:
 :ID: org:01a16127-07db-71ca-a42d-df7a2fd4457a
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+:END:
 
 move plain labels beside styled rows under the existing complete key/ownership check.
 
-* TODO Invalidation and UI parity
+** Result
+:PROPERTIES:
+:ID: org:01a19370-ca67-7040-a1ee-fd9591d1db09
+:ADDED: [2026-10-31 Sat 12:30]
+:END:
+[[file-rev:9c766b1e:src/tui/document_view/adoption.rs][Stage installation]] swaps the keyed label cache under the existing styled-row
+guard. Any worker-built labels retire with the displaced view rather than
+being freed in the input path.
+
+* DONE Invalidation and UI parity
 :PROPERTIES:
 :ID: org:01a16127-07db-71ca-a42d-df79a9e4743a
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+:END:
 
 exercise changed-key counterexamples and per-heading reference matches, then inspect both widths.
 
-* TODO Labels across a background reflow
+** Result
+:PROPERTIES:
+:ID: org:01a19370-ca67-7040-a1ee-fd941e1ddfb3
+:ADDED: [2026-10-31 Sat 12:30]
+:END:
+Changed content, section, drawers, width, theme and heading settings reject
+old labels; replaced text cannot match a stale label. The per-heading oracle
+and fold markers agree after adoption and a fold change at both widths. Warm
+search allocation ceilings still pass. Private terminal screenshots at 100 and
+54 columns showed intact match highlights and selection before and after
+height changes and after a width change.
+
+* DONE Labels across a background reflow
 :PROPERTIES:
 :ID: org:01a15a20-49e1-767a-aabc-f47e04edf4e2
 :ADDED: [2026-10-20 Tue 09:23]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 12:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+:END:
 
 Carry =labels= with the styled rows in =document_view/adoption.rs= when the cache key still holds.
 
-* TODO Source tree matching without allocation
+** Validation
+:PROPERTIES:
+:ID: org:01a19370-ca66-70ed-8881-bda02e19012f
+:ADDED: [2026-10-31 Sat 12:30]
+:END:
+The core 20 fast instruction guard passed with an interleaved A/A null for
+=3854e7295= and =1f0021a18=. The subsequent rebase adds independent directory
+changes and leaves this slice unchanged. The staged-frame observer found no
+inconsistent frames at 100 and 54 columns. Formatting, workspace clippy and
+the full workspace tests passed on the final code, with the full suite also
+run on the rebased tip =9e2eab59d=. This preserves warm labels; cold
+first-search preparation remains with [[file:../C802/index.org][C802]].
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19387-8faa-73bd-be6c-e4cdc6d93f9d
+:ADDED: [2026-10-31 Sat 12:54]
+:END:
+
+Verdict for =9e2eab59d=: fix first. One P2 defect.
+
+1. P2, [[file-rev:9c766b1e:src/tui/document_view/adoption.rs][adoption.rs:62]].
+   The unconditional swap discards a worker-populated label cache when the
+   previous cache is empty. Open tree search with =C-s= before typing any
+   query, resize the height, let the real background stage install, then type
+   =H=. Restoring the empty search has already rendered labels on the worker,
+   but adoption replaces them with the empty old cache. The first key now
+   renders every label again on the UI thread. A temporary case using the
+   existing =large_tree_app= fixture with 4,000 headings and a 30-to-35-row
+   resize observed label builds increasing from zero to 3,940 on that key.
+   The same assertion, requiring unchanged builds across the key, passes
+   with just this transfer reverted to =fbb6633f3=. Smallest fix: skip the
+   label swap when the previous cache is empty, retaining the worker's ready
+   labels; extend the existing adoption regression with this empty-query case.
+
+The existing applicability guard remains intact and the original cache key
+moves with the labels. No second cache or explicit production loop is added;
+the defect above induces an existing per-heading render on a formerly warm
+input path. Content, section, drawer, width, theme and heading-policy rejection
+cases and the per-heading reference checks pass. The ordinary adoption
+regression fails with the fix reverted, reporting empty counters instead of
+=(392, 1)=; the restored tip's tree-search suite and allocation ceiling pass.
+
+Private-terminal checks at 100 and 54 columns, with opened screenshots,
+showed intact query highlights and selection through height changes, a width
+change, repeated searches and a fold. Formatting passes. The worker's final
+workspace-test log and fast-guard receipt were inspected; the interleaved
+A/A null and reported pass agree with the recorded results. The measured
+C721 code is unchanged on this rebased tip. Measurements were not rerun.
+
+Pre-existing defects: none observed in this slice. C803 remains out of scope.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193ab-3084-75a0-9cae-1e758e818311
+:ADDED: [2026-10-31 Sat 13:33]
+:END:
+
+Verdict for =5688569c3=: land. Finding 1 is resolved; zero remaining defects
+in this narrow re-review.
+
+The empty-query regression fails against the adoption code from
+=9e2eab59d=: the first key changes label counters from =(0, 0)= to
+=(392, 1)=. It passes on the fixed tip at 100 and 54 columns, preserving the
+worker-prepared labels. The populated-cache transfer still uses its original
+key and complete styled-row guard. Content, section, drawers, width, theme
+and heading-policy incompatibilities still reject old labels; the changed
+content case rebuilds labels and cannot match the stale needle.
+
+The tree-search suite, per-heading reference and allocation ceiling pass.
+Private-terminal empty-query height-resize checks and the first typed key
+look correct in opened screenshots at both widths. Formatting passes. The
+worker's final workspace-test log and updated interleaved fast-guard receipt
+support their recorded passes; measured source is unchanged on this tip.
+No additional loop, allocation or cache was introduced.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a193a4-6bab-7256-9267-18d496abdf7a
+:ADDED: [2026-10-31 Sat 13:26]
+:END:
+An empty previous label cache now leaves the worker-prepared cache in place.
+The real empty-search reflow regression failed on the reviewed tip: the next
+key rendered 392 labels. It passes after the fix at 100 and 54 columns, while
+previously populated caches still follow the guarded transfer.
+
+The tree-search suite, formatting, clippy and full workspace tests pass on
+=5688569c3=. The core 20 fast instruction comparison passed for =45b469f5b=
+and =1ffb35b0c= with its interleaved null; the subsequent rebase changes only
+card files and leaves the measured code unchanged.
+
+* CANCELLED Source tree matching without allocation
 :PROPERTIES:
 :ID: org:01a15a20-49e1-767a-aabc-f47d76a98db2
 :ADDED: [2026-10-20 Tue 09:23]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-31 Sat 13:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 
 Implement =search_matches= for =SourceTreeEntries= with plain labels cached like the document tree's, instead of stripping each styled row per keystroke.
+
+Source outline matching belongs to [[file:../C803/index.org][C803]]; this task is outside the
+approved label-transfer slice and can be cancelled or moved at close.
 
 * COMMENT grooming
 :PROPERTIES:
