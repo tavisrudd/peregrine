@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1001
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: full ~ path in the modeline with dim directory, segment hover and click open x d
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,80 @@
 :ID: org:01a19341-6539-7653-baad-7f0902fcfb69
 :ADDED: [2026-10-31 Sat 11:38]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 12:31]--[2026-10-31 Sat 12:31] => 0:00
+CLOCK: [2026-10-31 Sat 12:31]--[2026-10-31 Sat 12:32] => 0:01
+CLOCK: [2026-10-31 Sat 12:32]--[2026-10-31 Sat 12:33] => 0:01
+CLOCK: [2026-10-31 Sat 12:33]--[2026-10-31 Sat 12:44] => 0:11
+CLOCK: [2026-10-31 Sat 12:44]--[2026-10-31 Sat 13:24] => 0:40
+CLOCK: [2026-10-31 Sat 13:24]--[2026-10-31 Sat 14:23] => 0:59
+CLOCK: [2026-10-31 Sat 14:27]--[2026-10-31 Sat 14:37] => 0:10
+CLOCK: [2026-10-31 Sat 14:37]--[2026-10-31 Sat 15:43] => 1:06
+CLOCK: [2026-10-31 Sat 15:57]--[2026-10-31 Sat 16:19] => 0:22
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 11:38]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 - Card state NEXT → STARTED [2026-10-31 Sat 12:30]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 12:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 12:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 12:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 12:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 12:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 12:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 12:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 12:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 12:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 13:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 13:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 14:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 14:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 14:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 14:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-out [2026-10-31 Sat 15:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+- Clock-in [2026-10-31 Sat 15:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 16:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 16:22]
+  Note: 6c2efe38 ff93f0e8; modeline full path with interactive segments
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -92,34 +161,292 @@ Out of scope: tree or header row links (C933), new faces beyond reusing
 itself.
 
 Done when:
-- [ ] A wide window shows =~/…/name= with the dim directory and bright base
+- [X] A wide window shows =~/…/name= with the dim directory and bright base
   name; at 54 columns the label is what main shows today. Tests on
   ANSI-stripped text and face spans at both widths.
-- [ ] Hovering a directory segment bolds exactly that segment and clears on
+- [X] Hovering a directory segment bolds exactly that segment and clears on
   leave; clicking it opens =x d= at that directory; clicking the base name
   opens =x d= at the file's directory. Tests through the keymap, not a raw
   event handler.
-- [ ] Segment targets come from the same layout pass that draws the label,
+- [X] Segment targets come from the same layout pass that draws the label,
   so a compacted label never maps a click to the wrong directory.
-- [ ] No per-frame allocation added to the warm modeline paint
+- [X] No per-frame allocation added to the warm modeline paint
   (=count_allocations=); the fast guard (=scripts/bench_fast.py=) passes.
-- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots:
+- [X] Private-tmux checks at 100 and 54 columns with opened screenshots:
   hover, segment click, base name click, a source view and a document view.
-- [ ] README, =*help*= and the drawing context doc describe the new clicks.
+- [X] README, =*help*= and the drawing context doc describe the new clicks.
 
 Stop and record if: hover needs a second hover implementation beside the
 header row's; or the path label is not available as an absolute path for
 some buffer kind (record which, keep today's label there).
 
-* TODO Modeline full path with clickable directory segments
+* DONE Modeline full path with clickable directory segments
 :PROPERTIES:
 :ID: org:01a19341-6539-7653-baad-7f06a9190bc1
 :ADDED: [2026-10-31 Sat 11:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19371-a6a8-7460-9e07-cc4bd536ec98
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+The modeline shows the full home-abbreviated path when it fits, directory
+dimmed, with each directory segment a hover and click target that opens the
+=x d= picker there; the base name opens =x d= at the file's directory. The
+segment geometry and hover live in one shared module used by the header row
+too. Landed as [[file-rev:6c2efe38:src/tui/segment_targets.rs][the shared
+segment targets]] and the revision-suffix fix.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Plan
+:PROPERTIES:
+:ID: org:01a19372-3f4f-7207-a27b-1091e54865b7
+:ADDED: [2026-10-31 Sat 12:31]
+:END:
+The existing =modeline_parts_with_status= lays out and styles the compact
+label, =ModelineCache= retains its paint, and =modeline_filename_hit=
+recomputes the hit extent. =display_home_path= abbreviates home paths;
+=ModelineData::modeline_path= supplies display labels, not absolute paths.
+Document and source buffers retain resource paths separately; directory
+selection labels come from =EntryView=. Verify absolute provenance for every
+applicable buffer before changing it and stop on the card's missing-path rule.
+
+=HeaderLine::set_pointer_hover= owns header segment hover and hit identity;
+=PointerRegion::Modeline= records routing, while the existing filename mouse
+keymap dispatch opens the directory view. The proposed shared owner is a
+surface-independent path-segment layout and hover/dispatch abstraction in
+=src/tui/modeline.rs=, usable by the future directory root row. Extract or
+extend the header's existing hover mechanism into that shared owner rather
+than adding a second hover implementation. This requires a supervisor decision
+before editing =header_line.rs=, which the allowed paths exclude; do not edit
+it or a picker until that decision resolves the scope.
+
+Use one retained layout to paint and hit-test the full home-abbreviated path,
+falling back to the existing relative and compact labels. Map only proved
+visible segments to absolute directory targets. Route hover and clicks through
+named keymap commands and the existing directory-opening path. Keep warm paint
+allocation-free. Add layout, face, keymap and allocation regressions; update
+help, README and drawing context. Run the fast instruction guard on core 17,
+the required checks, and private terminal checks at 100 and 54 columns with
+opened screenshots of document and source views.
+
+Tavis approved the plan and extended scope: extract segment hover and hit
+identity from [[file-rev:d2de12de:src/tui/header_line.rs][the header row]] into a separate shared segment-target module;
+retain header behaviour. The modeline supplies path segments to that owner,
+which the directory root row can also use. Buffers without an available
+absolute path keep their current label; record those buffers here.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19372-c944-746a-b89a-ed8cde438a91
+:ADDED: [2026-10-31 Sat 12:32]
+:END:
+The modeline paint calls receive only a display label. Document paint in
+[[file-rev:d2de12de:src/tui/document_view/paint.rs][the document paint adapter]] passes =buffer.path_label()=; source paint in
+[[file-rev:d2de12de:src/tui/source_view.rs][the source view]] passes =buffer.path_label=. Both retain a separate resource
+path, but neither passes it to =ModelineCache=. The shared =ModelineData=
+adapters also expose only the label. Supplying a proved absolute resource
+path to paint and click handling therefore needs changes to the document paint
+and chrome adapters and source view adapter, outside the allowed paths.
+
+May those adapter changes be added to scope, limited to passing the existing
+resource path and segment hover state through the shared modeline interface?
+The alternative would infer a filesystem path from a display label, which can
+be project-relative, sanitized, generated, or revision-suffixed and would not
+prove click targets. Directory selection paint is a separate adapter; its
+absolute-path availability still needs inspection after scope is resolved.
+
+Tavis approved the adapter scope. =ModelineData= gains an optional existing
+absolute resource path, defaulting to none; display labels never supply path
+identity. Document paint and chrome and source modeline adapters may pass the
+path and hover state. The directory entry view keeps the default none; C1003
+can opt it in later.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19373-f9a9-728a-9a3a-0729be672125
+:ADDED: [2026-10-31 Sat 12:33]
+:END:
+The card covers the modeline of every window. Pointer motion over an
+unselected split is consumed in =other_window_input= in
+[[file-rev:d2de12de:src/tui/frame_state.rs][the frame controller]], which routes it only to the window's link-hover
+interface. It also owns clearing that hover when the pointer leaves. The
+selected window's modeline handling in =src/tui.rs= cannot receive those
+motions. May the frame controller be added to scope for routing and clearing
+shared modeline-segment hover in inactive windows, including its tests? This
+keeps split-window hover in the existing frame-owned pointer route.
+
+Tavis approved frame-controller and test changes for routing and clearing
+segment hover in inactive splits. Clicking an inactive modeline segment must
+perform the same action as clicking it in the selected window.
+
+The path interface leaves standard-input and generated buffers, resources
+without a local absolute backing path, and the directory entry view on their
+existing labels. It does not infer targets from sanitized or provider labels.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1937d-7656-7322-8903-f6e0008fbf06
+:ADDED: [2026-10-31 Sat 12:43]
+:END:
+The complete remaining scope survey found one documentation dependency:
+[[file-rev:d2de12de:docs/context/navigation-and-pickers.org][the navigation context]] says a modeline filename click uses the loader's
+mode-command binding and starts at the project or invocation root. The new
+named segment command starts at the selected directory instead. May this
+context document be added to scope for that correction? The other references
+surveyed remain true, and the code routes fit the approved paths.
+
+Tavis approved the navigation-context correction and confirmed that docs
+needed for changed behaviour are in scope without further approval.
+
+The document and Rust source terminal checks at 100 and 54 columns showed the
+full and compact paths with their directory and filename faces. Hover bolded
+only the pointed directory and cleared on leave. Segment and filename clicks
+opened their respective directories; the same hover and click worked in an
+inactive horizontal split. The screenshots were opened and inspected.
+
+The command palette and =*help*= list both named pointer commands with their
+bindings and descriptions.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a193a2-8303-72d3-bb20-d5a91b375c9e
+:ADDED: [2026-10-31 Sat 13:24]
+:END:
+Opening a modeline segment uses =Opening::reroot= with no root policy.
+A private terminal check confirms =M-.= then does nothing, even inside a
+project. Before this change, a modeline click used =start_project=, whose
+worker resolves the invocation and project endpoints. The segment click must
+start at the selected directory while retaining those endpoints so the
+existing root-toggle command works.
+
+The complete remaining code dependency is
+[[file-rev:d2de12de:src/tui/entry_view.rs][the directory opening worker]] and its tests: allow the existing project
+resolution to supply a selected initial directory without doing filesystem
+work on the UI thread. May that narrow change be added to scope? The card
+currently excludes changes to the directory view itself. Documentation updates
+are already authorized. The committed implementation and terminal checks are
+otherwise ready for the final full test and instruction guard.
+
+Tavis approved the directory opening worker and its tests for this narrow
+change. Resolve the existing invocation and project endpoints on the worker,
+start at the selected segment, and cover =M-.= returning to the project root.
+
+The directory-opening worker retains both root endpoints for a selected
+segment. At 100 and 54 columns, =M-.= returned to the project root; a second
+use returned to the invocation directory. The root views were inspected in
+opened screenshots. The keymap regression covers the same transition.
+
+The first fast guard detected small instruction increases in document and
+source motion, so the warm modeline now compares retained resource identity
+instead of resolving and comparing an absolute path on each paint. Its warm
+paint remains allocation-free. The corrected instruction guard passed both
+before and after the merged tab-width change, including its A/A null. It
+measures instructions, not latency.
+
+The final branch commit is =a70d0e9b2=. The full workspace gate passed on
+that tip. The fast instruction guard passed against the tab-width baseline;
+the subsequent rebase changed card files only. Warm modeline paint has a
+zero-allocation regression. The guard does not measure latency.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193e4-3e68-738f-9144-b309c2c98f1f
+:ADDED: [2026-10-31 Sat 14:36]
+:END:
+
+Commit =a70d0e9b2=: fix first. One P2 finding:
+
+1. P2: the full path drops historical revision identity.
+   [[file-rev:6c2efe38:src/tui/modeline.rs][src/tui/modeline.rs:204]] builds the wide label from the backing path alone
+   and replaces the existing decorated label. With an absolute backing
+   path =/example/src/file.org=, resource revision =abc12345= and label
+   =file.org@abc12345=, the 100-column modeline shows only
+   =/example/src/file.org=. A historical buffer therefore looks like the
+   live file; the existing revision suffix survives only when the shorter
+   label is used. Pinned local snapshots retain an absolute backing path
+   through [[file-rev:6c2efe38:src/loading.rs][the loader]], so this is a reachable resource state. Preserve the
+   resource revision when forming and budgeting the full label, and cover
+   historical versus live labels at wide and phone widths. A temporary
+   reviewer test reproduces the missing suffix on this tip.
+
+The header and modeline share segment hit testing and hover transitions;
+header embedded-link identity and precedence are preserved. Modeline targets
+are retained with the chosen painted label, and unproved compact directory
+prefixes supply no directory target. Absolute paths come from immutable
+resource backing paths. The new commands have keymap bindings, doc strings,
+help entries and README documentation. Changes stay within the recorded
+scope extensions.
+
+Focused modeline, segment-target, header and root-toggle checks pass,
+including zero-allocation warm paint and the retained-resource identity
+case. The worker records the full workspace gate passing on this exact tip.
+Both recorded corrected instruction guards pass with their A/A null;
+the final candidate has the same implementation as this tip. These receipts
+measure instructions, not latency; no comparison was repeated.
+
+Private terminal checks and opened screenshots cover Org and Rust at 100
+and 54 columns. Directory and basename faces remain distinct; relative phone
+segments open their proved directory. Basename clicks open the file's
+parent, and two =M-.= actions reach the project root and return to the
+invocation endpoint. An inactive horizontal split bolds only the hovered
+directory segment, opens that directory when clicked, and clears on leave.
+
+Disabling full-path selection made the new full-path/resource-identity
+regressions fail and restored the reviewer probe's revision suffix.
+Disabling the selected-directory root state made the extended root-toggle
+regression fail. All temporary source and test edits were restored;
+formatting passes. Private viewers and scratch artifacts were removed.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a193eb-b04b-7527-9e5d-c561132201c6
+:ADDED: [2026-10-31 Sat 14:44]
+:END:
+The full-path width decision includes the pinned revision, and segment targets
+exclude the suffix. When a revision is shortened, only a displayed filename
+prefix proved against the resource name remains a target. Live and pinned labels, the
+width boundary, suffix faces and targets, and warm allocation are covered.
+
+Private terminal checks opened historical Org and Rust buffers at 100 and 54
+columns. Both showed their revisions in the filename face. Clicking a revision
+suffix left the buffer in place; the filename still opened its directory.
+The screenshots were opened and inspected.
+
+The first review-fix instruction guard found small motion increases. Revision
+metadata now stays out of the warm paint key and is read only when formatting
+a changed modeline. The corrected instruction guard passed against
+=e9969e1b3163= with its A/A null; it does not measure latency. The full
+workspace gate passed on the rebased tip =910d264b3b19=.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19442-bd9e-7199-a344-75cfdf285f5b
+:ADDED: [2026-10-31 Sat 16:19]
+:END:
+
+Commit =910d264b=: land within the requested finding and rebase check.
+No remaining findings; the earlier revision-label finding is resolved.
+
+[[file-rev:ff93f0e8:src/tui/modeline.rs][The formatter]] budgets the decorated full path, retains the revision in its
+previous filename face, and excludes full or shortened revision text from
+segment targets. Revision metadata is read only when a changed modeline is
+formatted; the retained resource identity still supplies the warm key.
+
+Both new regressions fail with the modeline and document/source adapters
+from =a70d0e9b2=: the wide label loses the revision and its width decision
+omits the suffix. Restoring the reviewed tip passes all 12 focused modeline
+tests, including suffix faces, targets, clipping and zero warm allocations.
+Formatting passes; the worker records full workspace tests and clippy on
+this exact tip. The exact-tip core-17 guard passes every case with its A/A
+null; no comparison was repeated.
+
+The complete [[file-rev:ff93f0e8:src/mode.rs][mode table]] differs from the reviewed C1005 =b2804cca8= only by
+removing the old modeline-filename mouse binding. All C1005 declarations,
+file rules and other command bindings remain intact.
+
+Private terminal checks use the committed historical Org and Rust targets
+from [[file-rev:ff93f0e8:examples/link-test/links.org][the link fixture]]. At 100 and 54 columns, the revision remains visible in
+the filename face. Clicking the suffix leaves the buffer in place; clicking
+the filename opens its directory. All four screenshots were opened and
+inspected. Temporary edits, private viewers and scratch were removed.

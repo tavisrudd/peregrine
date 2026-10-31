@@ -835,6 +835,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 14:55] [[file:../C992/index.org][C992]] — bb1a169c; owned hangup pipe, safe stdin rebind
 - [2026-10-31 Sat 15:15] [[file:../C991/index.org][C991]] — 80febef9; terminal modes through rustix termios
 - [2026-10-31 Sat 15:58] [[file:../C995/index.org][C995]] — 63da8e61; thread, page size, clock and affinity through rustix; libc sched_getcpu retained
+- [2026-10-31 Sat 16:22] [[file:../C1001/index.org][C1001]] — 6c2efe38 ff93f0e8; modeline full path with interactive segments
 * meta
 :PROPERTIES:
 :LANE:     peregrine
