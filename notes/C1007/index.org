@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1007
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C816 full run 2026-10-31: bounded_process_preserves_deadline_and_cancellation saw empty stdout instead of abc; passed alone and on rerun
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19387-0bb7-7122-b3c8-5552a75b8f54
 :ADDED: [2026-10-31 Sat 12:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 13:32]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1007 — Bounded process deadline test races a 30 ms deadline under load
 #+date: 2026-10-31
