@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C986
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory safety audit C984, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a190a3-e7df-7611-af67-ca0da9fcd0b6
 :ADDED: [2026-10-30 Fri 23:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 00:28]--[2026-10-31 Sat 00:28] => 0:00
+CLOCK: [2026-10-31 Sat 00:28]--[2026-10-31 Sat 00:40] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 00:27]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 00:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190db-92ce-7b02-b191-0c123aba9250
+- Clock-out [2026-10-31 Sat 00:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190db-92ce-7b02-b191-0c123aba9250
+- Clock-in [2026-10-31 Sat 00:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190db-92ce-7b02-b191-0c123aba9250
+- Clock-out [2026-10-31 Sat 00:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190db-92ce-7b02-b191-0c123aba9250
+- Card state STARTED → DONE [2026-10-31 Sat 00:48]
+  Note: 815f9299 (cherry-pick of 23a0572b); codex-3 review
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -64,13 +84,66 @@ Gate: one passwd lookup remains; tilde expansion and zoxide home detection
 keep their tests; a unit test covers the null directory path by injecting the
 lookup result; fmt, clippy and the focused tests pass.
 
-* TODO One shared passwd home lookup with null-pointer guards
+* DONE One shared passwd home lookup with null-pointer guards
 :PROPERTIES:
 :ID: org:01a190a3-e7df-7611-af67-ca0a03838b29
 :ADDED: [2026-10-30 Fri 23:27]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190db-92ce-7b02-b191-0c123aba9250
+:END:
 
 Write Done when and Stop rules from the gate before coding.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a190dc-134d-7425-aa95-739b5754a22e
+:ADDED: [2026-10-31 Sat 00:28]
+:END:
+- [X] One shared passwd lookup serves name and current-user queries, with
+  bounded =ERANGE= growth and null-result and null-directory guards.
+- [X] Tilde expansion and zoxide home detection retain their existing tests
+  and behavior, including the injected passwd-only fallback and environment
+  precedence. An injected lookup result tests the null-directory path.
+- [X] The code-page walk guards the program-header pointer before slicing.
+- [X] Formatting, clippy and focused tests pass; the finished branch passes
+  the full workspace tests required by the supervisor protocol.
+
+The fix is in commit =23a0572b=; focused tests, formatting, clippy and the
+full workspace suite pass.
+
+** Stop rules
+:PROPERTIES:
+:ID: org:01a190dc-134d-7425-aa95-739ab82ebcbe
+:ADDED: [2026-10-31 Sat 00:28]
+:END:
+- Stop and report a question if one shared owner cannot be wired within the
+  allowed paths, or a safe existing dependency cannot preserve the contracts.
+- Stop and record the result if the gate remains unmet after two distinct
+  approaches or about two hours, as required by the supervisor protocol.
+
+** Plan
+The supervisor approved placement beside =paths::home_dir= and added
+=src/paths.rs= and its tests to the allowed paths for this lookup only.
+
+:PROPERTIES:
+:ID: org:01a190dc-134d-7425-aa95-7399e00c305a
+:ADDED: [2026-10-31 Sat 00:28]
+:END:
+The search found named-user lookup in the tmux picker and current-user lookup
+in the zoxide database. =paths::home_dir= reads captured or process =HOME=;
+it does not provide the passwd-only contract. The C985 survey names a nix
+wrapper requiring an unavailable dependency or feature, and its standard
+library suggestion rereads =HOME=. Neither meets this card's constraints.
+
+Move the zoxide lookup's growth and pointer validation into the shared paths owner,
+parameterized for name and current user. Wire both callers to that owner while
+preserving UTF-8 handling, empty-directory behavior, and the existing
+environment precedence. Inject lookup results to test a null directory, guard
+the code-page header pointer, and run the card and supervisor checks. No tmux
+or benchmark run is needed.
 
 ** Note from C985
 :PROPERTIES:
@@ -84,3 +157,41 @@ in the shared current-user lookup: =std::env::home_dir()= rereads process
 =HOME= and is not equivalent. Keep environment precedence in the caller and
 retain the injectable fallback. C988 excludes these sites.
 [[file-rev:a8f13cf7:src/tui/zoxide/database.rs][home and account_home]]
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a190ed-e421-7141-96b7-f93bffe116ff
+:ADDED: [2026-10-31 Sat 00:47]
+:END:
+Verdict: =23a0572b= land; zero defects found against =e5786226=.
+
+The two libc entry points share one passwd_home retry/copy implementation in
+paths.rs. CString and scratch storage remain live through each lookup; success
+copies pw_dir bytes before storage is dropped. ERANGE doubles 4 KiB storage
+only up to 1 MiB, discarding old pointers before retry. Each attempt resets
+entry/result, rejects errors and null result/directory pointers before CStr,
+and uses a zeroed passwd containing only scalar fields and raw pointers.
+Named-user UTF-8 conversion and empty-directory behavior are preserved;
+current-user lookup still rejects empty paths and preserves non-UTF-8 bytes.
+[[file-rev:815f9299:src/paths.rs][shared passwd lookup]]
+
+Zoxide still resolves nonempty captured HOME before invoking its injected
+fallback. The new fallback queries passwd without reading HOME, and the
+existing absent/empty-HOME and unused-fallback fixtures remain intact. The
+tmux empty-user branch retains its previous environment policy.
+[[file-rev:815f9299:src/tui/zoxide/database.rs][home precedence]]
+[[file-rev:815f9299:src/tmux_pick/text.rs][named-user caller]]
+
+Sensitivity verified: temporarily removing only the pw_dir null check made
+the focused injected-lookup test fail with SIGSEGV in an isolated test process
+(core dumps disabled). Its null-directory case supplies success and a nonnull
+result, so the failure is not masked by another guard. Restored the source;
+the same focused guarded test passes. The review worktree is clean.
+[[file-rev:815f9299:src/paths/tests.rs][injected results]]
+
+The loader callback rejects null dlpi_phdr before from_raw_parts, including
+the zero-count case exercised by its new test, marks the walk invalid and
+stops iteration. executable_ranges rejects that state. Diff checks pass;
+worker-reported full workspace/lint coverage was not repeated. No terminal
+or measurement run was required. No separate pre-existing bug was found.
+[[file-rev:815f9299:src/tui/bootstrap/code_pages.rs][loader guard]]
