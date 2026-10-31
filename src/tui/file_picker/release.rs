@@ -1,4 +1,4 @@
-//! Release allocator pages only after the picker's final listing owner retires.
+//! Retire picker storage before the final listing-owner ticket drops.
 
 use crate::worker::{WorkerJob, WorkerPermit};
 use std::sync::Arc;
@@ -37,35 +37,21 @@ struct Release {
 #[cfg(test)]
 pub(super) struct Observation {
     pub(super) worker: bool,
-    pub(super) trim_attempted: bool,
 }
 
 impl Drop for Release {
     fn drop(&mut self) {
-        let worker = WorkerPermit::current().is_some();
-        // Unit tests observe this hook's eligibility without trimming the
-        // allocator shared by unrelated parallel tests. RSS checks use releases.
-        #[cfg(all(not(test), target_os = "linux", target_env = "gnu"))]
-        if worker {
-            // glibc owns these arenas; this call releases free pages, without
-            // invalidating live allocations. Its arena locks stay off the UI.
-            unsafe { libc::malloc_trim(0) };
-        }
         #[cfg(test)]
         if let Some(observer) = self.observer.take() {
             observer(Observation {
-                worker,
-                trim_attempted: worker && cfg!(all(target_os = "linux", target_env = "gnu")),
+                worker: WorkerPermit::current().is_some(),
             });
         }
-        #[cfg(not(any(test, all(target_os = "linux", target_env = "gnu"))))]
-        let _ = worker;
     }
 }
 
 /// Destruction is mandatory even when the returned worker handle is cancelled.
-/// If thread creation fails, the closure deallocates normally on its caller;
-/// the ticket's worker check prevents an inline allocator trim in that fallback.
+/// If thread creation fails, the closure deallocates normally on its caller.
 pub(super) fn retire<T: Send + 'static>(value: T, ticket: Ticket) {
     if WorkerPermit::current().is_some() {
         drop(value);

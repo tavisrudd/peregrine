@@ -14,10 +14,6 @@ fn observed(payload: &Arc<()>) -> (Ticket, mpsc::Receiver<Observation>) {
 
 fn assert_worker_release(observation: Observation) {
     assert!(observation.worker);
-    assert_eq!(
-        observation.trim_attempted,
-        cfg!(all(target_os = "linux", target_env = "gnu"))
-    );
 }
 
 #[test]
@@ -69,5 +65,4 @@ fn final_owner_on_ui_deallocates_without_allocator_trim() {
     drop(ticket);
     let observation = receive.recv().unwrap();
     assert!(!observation.worker);
-    assert!(!observation.trim_attempted);
 }

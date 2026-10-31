@@ -312,8 +312,8 @@ window owners.
 - =src/tui/file_picker/release.rs=: project-listing lifetime tickets and worker
   retirement. Final picker drop moves listing storage and the current scan job
   off the UI thread. Active, superseded and queued scans retain tickets until
-  their listing allocations are gone; the final worker owner releases free
-  glibc pages on GNU/Linux. Other platforms use ordinary deallocation.
+  their listing allocations are gone. Rust pages follow the shared allocator
+  and worker-pool collection policy.
   Parking the picker under the zoxide menu retains its ticket and listing.
   Release cannot publish UI effects. Root history holds bounded navigation
   state, not old listings. [[file:../../notes/C111/index.org][The memory card]] separates this close behavior

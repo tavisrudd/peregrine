@@ -75,10 +75,6 @@ fn queued_release_scan(picker: &mut FilePicker, files: Vec<PathBuf>) {
 fn assert_final_release(receive: &std::sync::mpsc::Receiver<super::release::Observation>) {
     let observation = receive.recv().unwrap();
     assert!(observation.worker);
-    assert_eq!(
-        observation.trim_attempted,
-        cfg!(all(target_os = "linux", target_env = "gnu"))
-    );
     assert!(matches!(receive.recv(), Err(std::sync::mpsc::RecvError)));
 }
 

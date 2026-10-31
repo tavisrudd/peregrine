@@ -452,15 +452,14 @@ keeps completed plain content and restyles it without project discovery or
 another server request. In-flight hover retains its plain answer; a mismatched
 color generation schedules restyling before colored publication.
 - =src/tui/file_picker/release.rs=: a shared lifetime ticket fences a project
-  picker's storage and every scan generation. Destruction runs before final
-  page release on a finite worker; cancellation never skips that disposal.
+  picker's storage and every scan generation. Destruction runs on a finite
+  worker before the final ticket drops; cancellation never skips disposal.
   Completed scan results retired before collection use the same path. Scan
   rank storage drops before its ticket, including unwinding.
   Successful collection transfers ownership to the live picker without another
-  retirement job. The last worker owner calls =malloc_trim(0)= on GNU/Linux,
-  which now trims only glibc's own heap (C libraries such as tree-sitter);
-  a thread-creation failure falls back to normal deallocation and never trims
-  on the UI thread. No release job changes navigation or wakes the presenter.
+  retirement job. Rust pages follow the shared allocator and worker-pool
+  collection policy. A thread-creation failure falls back to normal
+  deallocation. No release job changes navigation or wakes the presenter.
 - [[file-rev:78f05652:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
   It retains the exact host resource, ticket-tagged dependency facts and one
   cancellable =WorkerJob=. Initial preparation and later evaluation share the
