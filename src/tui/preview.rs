@@ -927,6 +927,25 @@ impl AuxiliaryPreview {
     }
 
     #[cfg(test)]
+    pub(super) fn expire_document_pulse_for_test(&mut self) {
+        let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        else {
+            panic!("shown fixture expected");
+        };
+        let super::navigation::Buffer::Document(document) = shown.buffer.payload_mut() else {
+            panic!("document fixture expected");
+        };
+        document
+            .app
+            .link_flash
+            .as_mut()
+            .expect("landing pulse")
+            .started = Instant::now() - super::pulse::LINK_PULSE_DURATION;
+    }
+
+    #[cfg(test)]
     pub(super) fn settle_styling_for_test(&mut self) {
         self.settle_for_test();
         if let Placement::Auxiliary {

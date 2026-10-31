@@ -1358,6 +1358,12 @@ fn unchanged_selection_and_companion_paint_allocate_nothing() {
     let layout = app.frame_layout();
     let rect = layout.link_preview.unwrap();
     let mut canvas = Canvas::new(100, 30);
+    // The warm fixture measures the settled preview, not an in-flight pulse.
+    app.link_preview
+        .as_mut()
+        .unwrap()
+        .preview
+        .expire_document_pulse_for_test();
     assert!(!app.poll_link_preview(false, Duration::ZERO));
     app.link_preview
         .as_mut()
