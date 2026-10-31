@@ -269,7 +269,7 @@ if ((need_binary)); then
 fi
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
-built="$CARGO_TARGET_DIR/$profile_dir/peregrine"
+built="$CARGO_TARGET_DIR/$profile_dir/pere"
 
 tests_built=""
 if ((need_tests)); then
@@ -279,7 +279,7 @@ if ((need_tests)); then
 for line in sys.stdin:
     message = json.loads(line)
     if message.get("reason") == "compiler-artifact" and message.get("executable") \
-            and message["target"]["name"] == "peregrine" and message["profile"]["test"]:
+            and message["target"]["name"] == "pere" and message["profile"]["test"]:
         print(message["executable"])')"
   [[ -x "$tests_built" ]] || { echo "test executable not found" >&2; exit 1; }
 fi

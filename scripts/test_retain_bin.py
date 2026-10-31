@@ -139,7 +139,7 @@ case "$command_name" in
     ;;
   build)
     mkdir -p "$CARGO_TARGET_DIR/$profile_dir"
-    git rev-parse HEAD > "$CARGO_TARGET_DIR/$profile_dir/peregrine"
+    git rev-parse HEAD > "$CARGO_TARGET_DIR/$profile_dir/pere"
     printf '%s\\tbuild\\t%s\\n' "$TEST_ID" "$(git rev-parse HEAD)" >> "$TEST_CARGO_LOG"
     ;;
   test)
@@ -148,7 +148,7 @@ case "$command_name" in
     git rev-parse HEAD > "$test_binary"
     chmod +x "$test_binary"
     printf '%s\\ttest-corpus\\t%s\\n' "$TEST_ID" "${PERE_EMBED_TEST_CORPUS:-unset}" >> "$TEST_CARGO_LOG"
-    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"peregrine"},"profile":{"test":true}}\\n' "$test_binary"
+    printf '{"reason":"compiler-artifact","executable":"%s","target":{"name":"pere"},"profile":{"test":true}}\\n' "$test_binary"
     ;;
   *) echo "unexpected Cargo command: $command_name" >&2; exit 2 ;;
 esac
