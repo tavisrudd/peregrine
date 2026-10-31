@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1005
 :LANE:     peregrine
-:TODO_STATE: NEXT
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: better icons and colours as in yazi for Go, Nix, Makefile, Markdown, lock files
 :CREATED_BY: sonnet-5.5-medium
@@ -14,6 +14,9 @@
 - Card state TODO → NEXT [2026-10-31 Sat 11:49]
   Agent: sonnet-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+- Card state NEXT → STARTED [2026-10-31 Sat 12:37]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1005 — File type icons and colours for Go, Nix, Makefile, Markdown and lock files
 #+date: 2026-10-31
