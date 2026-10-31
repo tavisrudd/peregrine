@@ -413,11 +413,13 @@ impl Facts {
         if let Some(hits) = content {
             let mut resolved = Vec::with_capacity(hits.len());
             for hit in hits {
-                let entry = self.find_path(&hit.path, permit)?;
+                let entry = self.find_path(
+                    &hit.path,
+                    |entry| matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink),
+                    permit,
+                )?;
                 match entry {
-                    Some(entry)
-                        if matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink) =>
-                    {
+                    Some(entry) => {
                         resolved.push((entry, hit));
                     }
                     _ => prepared.partial = true,

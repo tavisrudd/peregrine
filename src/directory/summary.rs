@@ -1143,9 +1143,7 @@ fn selected_entry(
     retained: &[bool],
     permit: &WorkerPermit,
 ) -> Result<Option<usize>, String> {
-    Ok(facts
-        .find_path(path, permit)?
-        .filter(|&entry| retained[entry]))
+    facts.find_path(path, |entry| retained[entry], permit)
 }
 
 #[cfg(test)]

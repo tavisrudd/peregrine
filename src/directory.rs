@@ -412,34 +412,57 @@ impl Facts {
     }
 
     /// Resolve a raw path through the snapshot's contiguous child ranges.
-    fn find_path(&self, path: &Path, permit: &WorkerPermit) -> Result<Option<usize>, String> {
+    /// Duplicate names can represent different observations of the same path;
+    /// return the earliest eligible node, as the original node scan did.
+    fn find_path(
+        &self,
+        path: &Path,
+        eligible: impl Fn(usize) -> bool,
+        permit: &WorkerPermit,
+    ) -> Result<Option<usize>, String> {
         use std::{os::unix::ffi::OsStrExt, path::Component};
-        let Ok(relative) = path.strip_prefix(&self.root) else {
-            return Ok(None);
-        };
-        let mut entry = 0;
-        for component in relative.components() {
-            let name = match component {
-                Component::Normal(name) => name.as_bytes(),
-                Component::CurDir => continue,
-                _ => return Ok(None),
+        fn descend(
+            facts: &Facts,
+            entry: usize,
+            mut components: std::path::Components<'_>,
+            eligible: &impl Fn(usize) -> bool,
+            permit: &WorkerPermit,
+        ) -> Result<Option<usize>, String> {
+            let name = loop {
+                match components.next() {
+                    Some(Component::Normal(name)) => break name.as_bytes(),
+                    Some(Component::CurDir) => continue,
+                    Some(_) => return Ok(None),
+                    None => return Ok(eligible(entry).then_some(entry)),
+                }
             };
-            let mut found = None;
-            for child in self.nodes[entry].children() {
+            let mut saw_name = false;
+            let mut best: Option<usize> = None;
+            for child in facts.nodes[entry].children() {
                 #[cfg(test)]
                 PATH_LOOKUP_VISITS.with(|visits| visits.set(visits.get() + 1));
                 permit.check()?;
-                if self.names[self.nodes[child].name()] == *name {
-                    found = Some(child);
-                    break;
+                if facts.names[facts.nodes[child].name()] != *name {
+                    // The scanner sorts equal raw names together.
+                    if saw_name {
+                        break;
+                    }
+                    continue;
+                }
+                saw_name = true;
+                if let Some(candidate) =
+                    descend(facts, child, components.clone(), eligible, permit)?
+                {
+                    best = Some(best.map_or(candidate, |current| current.min(candidate)));
                 }
             }
-            let Some(child) = found else {
-                return Ok(None);
-            };
-            entry = child;
+            Ok(best)
         }
-        Ok(Some(entry))
+
+        let Ok(relative) = path.strip_prefix(&self.root) else {
+            return Ok(None);
+        };
+        descend(self, 0, relative.components(), &eligible, permit)
     }
 
     /// Raw, unambiguous activation identity, reconstructed only when needed.

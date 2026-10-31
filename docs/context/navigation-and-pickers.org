@@ -1899,7 +1899,9 @@ content predicates still determine eligibility and retain their prepared match
 locations. Each content hit resolves its raw path through the snapshot's
 contiguous child ranges; hits without an eligible tree identity mark the result
 partial. Non-hit entries do not reconstruct paths. Selection resolves its path
-through the same descent and checks the final node's retained eligibility.
+through the same descent with retained-node eligibility. Repeated raw names
+are tried across matching branches; the earliest eligible node in snapshot
+order wins, including when an earlier observation has a different kind.
 Direct children reconstruct their raw activation path with one
 allocation sized for the root and filename, retaining separators and raw bytes; nested
 paths keep the shared ancestry reconstruction. Nonempty file predicates reuse

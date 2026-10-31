@@ -79,6 +79,27 @@ impl Drop for Tree {
     }
 }
 
+/// A changing directory enumeration can report a directory and file with the
+/// same raw name; only the real file supplies content on disk.
+pub(super) fn duplicate_name_fixture() -> (Tree, Facts, usize, usize) {
+    let tree = Tree::new();
+    tree.file("a-directory/child.txt");
+    tree.file("same.rs");
+    fs::write(tree.0.join("same.rs"), "needle\n").unwrap();
+    let mut facts = tree.facts();
+    let directory = facts.nodes[0]
+        .children()
+        .find(|&node| facts.is_dir(node))
+        .unwrap();
+    let file = facts.nodes[0]
+        .children()
+        .find(|&node| facts.kind(node) == EntryKind::File)
+        .unwrap();
+    facts.nodes[directory].name = facts.nodes[file].name.clone();
+    facts.nodes[directory].label = facts.nodes[file].label.clone();
+    (tree, facts, directory, file)
+}
+
 fn assert_cancelled(operation: impl FnOnce(&WorkerPermit) -> bool + Send + 'static) {
     assert_cancelled_when(move |permit, cancel| {
         cancel();

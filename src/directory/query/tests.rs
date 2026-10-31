@@ -601,13 +601,32 @@ fn content_hits_keep_nested_identity_and_byte_order() {
 }
 
 #[test]
+fn content_hit_skips_duplicate_directory_identity() {
+    let (_tree, facts, directory, file) = super::super::tests::duplicate_name_fixture();
+    let prepared = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("# needle"),
+            ContentScope::Line,
+            false,
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    assert!(!prepared.partial);
+    assert!(prepared.content_ranges[directory].is_empty());
+    assert_eq!(prepared.content_ranges[file], 0..1);
+    assert!(prepared.matches[file]);
+}
+
+#[test]
 fn descent_compares_raw_filename_bytes() {
     let mut facts = flat_facts(1);
     let name = facts.nodes[1].name();
     facts.names[name.start] = 0xff;
     let path = facts.path(1);
     assert_eq!(
-        facts.find_path(&path, &WorkerPermit::for_test()).unwrap(),
+        facts
+            .find_path(&path, |_| true, &WorkerPermit::for_test())
+            .unwrap(),
         Some(1)
     );
 }

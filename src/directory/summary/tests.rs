@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn selection_skips_duplicate_unretained_identity() {
+    let (tree, facts, directory, file) = super::super::tests::duplicate_name_fixture();
+    let mut retained = vec![false; facts.len()];
+    retained[file] = true;
+    assert!(!retained[directory]);
+    assert_eq!(
+        selected_entry(
+            &facts,
+            &tree.0.join("same.rs"),
+            &retained,
+            &WorkerPermit::for_test()
+        )
+        .unwrap(),
+        Some(file)
+    );
+}
+
+#[test]
+fn selection_tries_duplicate_directory_branches() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("a-dir/other.txt");
+    tree.file("b-dir/target.txt");
+    let permit = WorkerPermit::for_test();
+    let mut facts = Facts::scan(
+        &tree.0,
+        super::super::Policy::default(),
+        super::super::Limits::default(),
+        &permit,
+    )
+    .unwrap();
+    let directories: Vec<_> = facts.nodes[0].children().collect();
+    let first = directories[0];
+    let second = directories[1];
+    facts.nodes[second].name = facts.nodes[first].name.clone();
+    facts.nodes[second].label = facts.nodes[first].label.clone();
+    let target = facts.nodes[second].children().next().unwrap();
+    let retained = vec![true; facts.len()];
+    assert_eq!(
+        selected_entry(&facts, &tree.0.join("a-dir/target.txt"), &retained, &permit).unwrap(),
+        Some(target)
+    );
+
+    // Both branches now resolve the same path, but the second branch's leaf
+    // precedes the first branch's leaf in node order, as staged discovery can.
+    let earlier = facts.nodes[first].children().next().unwrap();
+    facts.nodes[earlier].name = facts.nodes[target].name.clone();
+    facts.nodes[earlier].label = facts.nodes[target].label.clone();
+    facts.nodes[first].set_children(target..target + 1);
+    facts.nodes[second].set_children(earlier..earlier + 1);
+    facts.nodes[earlier].parent = second as u32;
+    facts.nodes[target].parent = first as u32;
+    assert_eq!(
+        selected_entry(&facts, &tree.0.join("a-dir/target.txt"), &retained, &permit).unwrap(),
+        Some(earlier.min(target))
+    );
+}
+
+#[test]
 fn selection_lookup_descends_without_allocating_for_other_entries() {
     for count in [200, 400] {
         let tree = super::super::tests::Tree::new();
