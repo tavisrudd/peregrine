@@ -532,21 +532,49 @@ faces! {
     /// The Org mode icon in the mode line.
     MODELINE_ICON_ORG "mode-line-icon-org" = fg(197, 123, 219);
     /// The Markdown mode icon in the mode line.
-    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = fg(84, 166, 219);
+    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = fg(221, 221, 221);
     /// The Rust mode icon in the mode line.
     MODELINE_ICON_RUST "mode-line-icon-rust" = fg(222, 143, 74);
     /// The Python mode icon in the mode line.
-    MODELINE_ICON_PYTHON "mode-line-icon-python" = fg(113, 166, 218);
+    MODELINE_ICON_PYTHON "mode-line-icon-python" = fg(255, 188, 3);
     /// The JavaScript mode icon in the mode line.
     MODELINE_ICON_JAVASCRIPT "mode-line-icon-javascript" = fg(219, 193, 89);
     /// The TypeScript mode icon in the mode line.
     MODELINE_ICON_TYPESCRIPT "mode-line-icon-typescript" = fg(90, 153, 215);
     /// The JSON mode icon in the mode line.
-    MODELINE_ICON_JSON "mode-line-icon-json" = fg(195, 179, 89);
+    MODELINE_ICON_JSON "mode-line-icon-json" = fg(203, 203, 65);
     /// The TOML mode icon in the mode line.
-    MODELINE_ICON_TOML "mode-line-icon-toml" = fg(174, 174, 174);
+    MODELINE_ICON_TOML "mode-line-icon-toml" = fg(156, 66, 33);
     /// The Emacs Lisp mode icon in the mode line.
     MODELINE_ICON_ELISP "mode-line-icon-elisp" = fg(157, 116, 198);
+    /// Go file icon colour.
+    MODELINE_ICON_GO "mode-line-icon-go" = fg(0, 173, 216);
+    /// C file icon colour.
+    MODELINE_ICON_C "mode-line-icon-c" = fg(89, 158, 255);
+    /// Bash file icon colour.
+    MODELINE_ICON_BASH "mode-line-icon-bash" = fg(77, 90, 94);
+    /// Nix file icon colour.
+    MODELINE_ICON_NIX "mode-line-icon-nix" = fg(126, 186, 228);
+    /// Makefile file icon colour.
+    MODELINE_ICON_MAKEFILE "mode-line-icon-makefile" = fg(109, 128, 134);
+    /// Lock file icon colour.
+    MODELINE_ICON_LOCK "mode-line-icon-lock" = fg(187, 187, 187);
+    /// License file icon colour.
+    MODELINE_ICON_LICENSE "mode-line-icon-license" = fg(208, 191, 65);
+    /// Image file icon colour.
+    MODELINE_ICON_IMAGE "mode-line-icon-image" = fg(160, 116, 196);
+    /// Archive file icon colour.
+    MODELINE_ICON_ARCHIVE "mode-line-icon-archive" = fg(236, 165, 23);
+    /// Pdf file icon colour.
+    MODELINE_ICON_PDF "mode-line-icon-pdf" = fg(179, 11, 0);
+    /// Dockerfile file icon colour.
+    MODELINE_ICON_DOCKERFILE "mode-line-icon-dockerfile" = fg(69, 142, 230);
+    /// Css file icon colour.
+    MODELINE_ICON_CSS "mode-line-icon-css" = fg(102, 51, 153);
+    /// Html file icon colour.
+    MODELINE_ICON_HTML "mode-line-icon-html" = fg(228, 77, 38);
+    /// Cpp file icon colour.
+    MODELINE_ICON_CPP "mode-line-icon-cpp" = fg(81, 154, 186);
     /// Every other mode's icon in the mode line.
     MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header, unfilled by default.
@@ -612,21 +640,49 @@ faces! {
     /// Org files in a directory-mode listing.
     DIRECTORY_ENTRY_ORG "directory-entry-org" = fg(197, 123, 219);
     /// Markdown files in a directory-mode listing.
-    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = fg(110, 200, 150);
+    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = fg(221, 221, 221);
     /// Rust files in a directory-mode listing.
     DIRECTORY_ENTRY_RUST "directory-entry-rust" = fg(222, 143, 74);
     /// Python files in a directory-mode listing.
-    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = fg(160, 200, 110);
+    DIRECTORY_ENTRY_PYTHON "directory-entry-python" = fg(255, 188, 3);
     /// JavaScript files in a directory-mode listing.
     DIRECTORY_ENTRY_JAVASCRIPT "directory-entry-javascript" = fg(219, 193, 89);
     /// TypeScript files in a directory-mode listing.
     DIRECTORY_ENTRY_TYPESCRIPT "directory-entry-typescript" = fg(220, 120, 130);
     /// JSON files in a directory-mode listing.
-    DIRECTORY_ENTRY_JSON "directory-entry-json" = fg(195, 179, 89);
+    DIRECTORY_ENTRY_JSON "directory-entry-json" = fg(203, 203, 65);
     /// TOML files in a directory-mode listing.
-    DIRECTORY_ENTRY_TOML "directory-entry-toml" = fg(174, 174, 174);
+    DIRECTORY_ENTRY_TOML "directory-entry-toml" = fg(220, 145, 105);
     /// Emacs Lisp files in a directory-mode listing.
     DIRECTORY_ENTRY_ELISP "directory-entry-elisp" = fg(157, 116, 198);
+    /// Go file icon colour.
+    DIRECTORY_ENTRY_GO "directory-entry-go" = fg(0, 173, 216);
+    /// C file icon colour.
+    DIRECTORY_ENTRY_C "directory-entry-c" = fg(89, 158, 255);
+    /// Bash file icon colour.
+    DIRECTORY_ENTRY_BASH "directory-entry-bash" = fg(155, 175, 180);
+    /// Nix file icon colour.
+    DIRECTORY_ENTRY_NIX "directory-entry-nix" = fg(126, 186, 228);
+    /// Makefile file icon colour.
+    DIRECTORY_ENTRY_MAKEFILE "directory-entry-makefile" = fg(150, 177, 185);
+    /// Lock file icon colour.
+    DIRECTORY_ENTRY_LOCK "directory-entry-lock" = fg(187, 187, 187);
+    /// License file icon colour.
+    DIRECTORY_ENTRY_LICENSE "directory-entry-license" = fg(208, 191, 65);
+    /// Image file icon colour.
+    DIRECTORY_ENTRY_IMAGE "directory-entry-image" = fg(160, 116, 196);
+    /// Archive file icon colour.
+    DIRECTORY_ENTRY_ARCHIVE "directory-entry-archive" = fg(236, 165, 23);
+    /// Pdf file icon colour.
+    DIRECTORY_ENTRY_PDF "directory-entry-pdf" = fg(245, 115, 105);
+    /// Dockerfile file icon colour.
+    DIRECTORY_ENTRY_DOCKERFILE "directory-entry-dockerfile" = fg(69, 142, 230);
+    /// Css file icon colour.
+    DIRECTORY_ENTRY_CSS "directory-entry-css" = fg(185, 145, 230);
+    /// Html file icon colour.
+    DIRECTORY_ENTRY_HTML "directory-entry-html" = fg(240, 105, 70);
+    /// Cpp file icon colour.
+    DIRECTORY_ENTRY_CPP "directory-entry-cpp" = fg(81, 154, 186);
     /// Other files in a directory-mode listing.
     DIRECTORY_ENTRY_OTHER "directory-entry-other" = fg(164, 164, 164);
     /// Unselected search matches in a directory-mode listing.
@@ -1488,25 +1544,10 @@ const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
         },
     ),
     (DIRECTORY_ENTRY_ORG, MODELINE_ICON_ORG, SAME),
-    // The mode-line Markdown, Python and TypeScript blues sit next to the
-    // directory blue, so their entries default to distinct colours.
-    (
-        DIRECTORY_ENTRY_MARKDOWN,
-        MODELINE_ICON_MARKDOWN,
-        FaceAttributes {
-            fg: Some(Some([110, 200, 150])),
-            ..SAME
-        },
-    ),
+    // TypeScript uses a different listing colour from its mode-line blue.
+    (DIRECTORY_ENTRY_MARKDOWN, MODELINE_ICON_MARKDOWN, SAME),
     (DIRECTORY_ENTRY_RUST, MODELINE_ICON_RUST, SAME),
-    (
-        DIRECTORY_ENTRY_PYTHON,
-        MODELINE_ICON_PYTHON,
-        FaceAttributes {
-            fg: Some(Some([160, 200, 110])),
-            ..SAME
-        },
-    ),
+    (DIRECTORY_ENTRY_PYTHON, MODELINE_ICON_PYTHON, SAME),
     (DIRECTORY_ENTRY_JAVASCRIPT, MODELINE_ICON_JAVASCRIPT, SAME),
     (
         DIRECTORY_ENTRY_TYPESCRIPT,
@@ -1517,8 +1558,64 @@ const INHERITS: &[(FaceId, FaceId, FaceAttributes)] = &[
         },
     ),
     (DIRECTORY_ENTRY_JSON, MODELINE_ICON_JSON, SAME),
-    (DIRECTORY_ENTRY_TOML, MODELINE_ICON_TOML, SAME),
+    (
+        DIRECTORY_ENTRY_TOML,
+        MODELINE_ICON_TOML,
+        FaceAttributes {
+            fg: Some(Some([220, 145, 105])),
+            ..SAME
+        },
+    ),
     (DIRECTORY_ENTRY_ELISP, MODELINE_ICON_ELISP, SAME),
+    (DIRECTORY_ENTRY_GO, MODELINE_ICON_GO, SAME),
+    (DIRECTORY_ENTRY_C, MODELINE_ICON_C, SAME),
+    (
+        DIRECTORY_ENTRY_BASH,
+        MODELINE_ICON_BASH,
+        FaceAttributes {
+            fg: Some(Some([155, 175, 180])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_NIX, MODELINE_ICON_NIX, SAME),
+    (
+        DIRECTORY_ENTRY_MAKEFILE,
+        MODELINE_ICON_MAKEFILE,
+        FaceAttributes {
+            fg: Some(Some([150, 177, 185])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_LOCK, MODELINE_ICON_LOCK, SAME),
+    (DIRECTORY_ENTRY_LICENSE, MODELINE_ICON_LICENSE, SAME),
+    (DIRECTORY_ENTRY_IMAGE, MODELINE_ICON_IMAGE, SAME),
+    (DIRECTORY_ENTRY_ARCHIVE, MODELINE_ICON_ARCHIVE, SAME),
+    (
+        DIRECTORY_ENTRY_PDF,
+        MODELINE_ICON_PDF,
+        FaceAttributes {
+            fg: Some(Some([245, 115, 105])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_DOCKERFILE, MODELINE_ICON_DOCKERFILE, SAME),
+    (
+        DIRECTORY_ENTRY_CSS,
+        MODELINE_ICON_CSS,
+        FaceAttributes {
+            fg: Some(Some([185, 145, 230])),
+            ..SAME
+        },
+    ),
+    (
+        DIRECTORY_ENTRY_HTML,
+        MODELINE_ICON_HTML,
+        FaceAttributes {
+            fg: Some(Some([240, 105, 70])),
+            ..SAME
+        },
+    ),
+    (DIRECTORY_ENTRY_CPP, MODELINE_ICON_CPP, SAME),
     (DIRECTORY_ENTRY_OTHER, MODELINE_ICON_OTHER, SAME),
     // A listing has a match on most rows, so its matches only shade the
     // name: no foreground and no bold, which a match patch then leaves to

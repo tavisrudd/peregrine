@@ -3528,14 +3528,28 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `mode-line-directory`           | #a0a0a0                                  | The directory in the mode line.                                        |
 | `mode-line-buffer-id`           | #e7e7e7 bold                             | The file name in the mode line.                                        |
 | `mode-line-icon-org`            | #c57bdb                                  | The Org mode icon in the mode line.                                    |
-| `mode-line-icon-markdown`       | #54a6db                                  | The Markdown mode icon in the mode line.                               |
+| `mode-line-icon-markdown`       | #dddddd                                  | The Markdown mode icon in the mode line.                               |
 | `mode-line-icon-rust`           | #de8f4a                                  | The Rust mode icon in the mode line.                                   |
-| `mode-line-icon-python`         | #71a6da                                  | The Python mode icon in the mode line.                                 |
+| `mode-line-icon-python`         | #ffbc03                                  | The Python mode icon in the mode line.                                 |
 | `mode-line-icon-javascript`     | #dbc159                                  | The JavaScript mode icon in the mode line.                             |
 | `mode-line-icon-typescript`     | #5a99d7                                  | The TypeScript mode icon in the mode line.                             |
-| `mode-line-icon-json`           | #c3b359                                  | The JSON mode icon in the mode line.                                   |
-| `mode-line-icon-toml`           | #aeaeae                                  | The TOML mode icon in the mode line.                                   |
+| `mode-line-icon-json`           | #cbcb41                                  | The JSON mode icon in the mode line.                                   |
+| `mode-line-icon-toml`           | #9c4221                                  | The TOML mode icon in the mode line.                                   |
 | `mode-line-icon-elisp`          | #9d74c6                                  | The Emacs Lisp mode icon in the mode line.                             |
+| `mode-line-icon-go`             | #00add8                                  | Go file icon colour.                                                   |
+| `mode-line-icon-c`              | #599eff                                  | C file icon colour.                                                    |
+| `mode-line-icon-bash`           | #4d5a5e                                  | Bash file icon colour.                                                 |
+| `mode-line-icon-nix`            | #7ebae4                                  | Nix file icon colour.                                                  |
+| `mode-line-icon-makefile`       | #6d8086                                  | Makefile file icon colour.                                             |
+| `mode-line-icon-lock`           | #bbbbbb                                  | Lock file icon colour.                                                 |
+| `mode-line-icon-license`        | #d0bf41                                  | License file icon colour.                                              |
+| `mode-line-icon-image`          | #a074c4                                  | Image file icon colour.                                                |
+| `mode-line-icon-archive`        | #eca517                                  | Archive file icon colour.                                              |
+| `mode-line-icon-pdf`            | #b30b00                                  | Pdf file icon colour.                                                  |
+| `mode-line-icon-dockerfile`     | #458ee6                                  | Dockerfile file icon colour.                                           |
+| `mode-line-icon-css`            | #663399                                  | Css file icon colour.                                                  |
+| `mode-line-icon-html`           | #e44d26                                  | Html file icon colour.                                                 |
+| `mode-line-icon-cpp`            | #519aba                                  | Cpp file icon colour.                                                  |
 | `mode-line-icon-other`          | #a4a4a4                                  | Every other mode's icon in the mode line.                              |
 | `header-line`                   | terminal default                         | The breadcrumb header, unfilled by default.                            |
 | `header-line-active`            | bold                                     | A companion header while its window has keyboard focus.                |
@@ -3570,14 +3584,28 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `directory-project-root`        | #c57bdb bold                             | The project component in a current-directory path below its root.      |
 | `directory-entry-directory`     | inherits `link`, no underline            | Directories in a directory-mode listing.                               |
 | `directory-entry-org`           | inherits `mode-line-icon-org`            | Org files in a directory-mode listing.                                 |
-| `directory-entry-markdown`      | #6ec896 over `mode-line-icon-markdown`   | Markdown files in a directory-mode listing.                            |
+| `directory-entry-markdown`      | inherits `mode-line-icon-markdown`        | Markdown files in a directory-mode listing.                            |
 | `directory-entry-rust`          | inherits `mode-line-icon-rust`           | Rust files in a directory-mode listing.                                |
-| `directory-entry-python`        | #a0c86e over `mode-line-icon-python`     | Python files in a directory-mode listing.                              |
+| `directory-entry-python`        | inherits `mode-line-icon-python`          | Python files in a directory-mode listing.                              |
 | `directory-entry-javascript`    | inherits `mode-line-icon-javascript`     | JavaScript files in a directory-mode listing.                          |
 | `directory-entry-typescript`    | #dc7882 over `mode-line-icon-typescript` | TypeScript files in a directory-mode listing.                          |
 | `directory-entry-json`          | inherits `mode-line-icon-json`           | JSON files in a directory-mode listing.                                |
-| `directory-entry-toml`          | inherits `mode-line-icon-toml`           | TOML files in a directory-mode listing.                                |
+| `directory-entry-toml`          | #dc9169 over `mode-line-icon-toml`           | TOML files in a directory-mode listing.                                |
 | `directory-entry-elisp`         | inherits `mode-line-icon-elisp`          | Emacs Lisp files in a directory-mode listing.                          |
+| `directory-entry-go`            | inherits `mode-line-icon-go`             | Go file icon colour.                                                   |
+| `directory-entry-c`             | inherits `mode-line-icon-c`              | C file icon colour.                                                    |
+| `directory-entry-bash`          | #9bafb4 over `mode-line-icon-bash`       | Bash file icon colour.                                                 |
+| `directory-entry-nix`           | inherits `mode-line-icon-nix`            | Nix file icon colour.                                                  |
+| `directory-entry-makefile`      | #96b1b9 over `mode-line-icon-makefile`   | Makefile file icon colour.                                             |
+| `directory-entry-lock`          | inherits `mode-line-icon-lock`           | Lock file icon colour.                                                 |
+| `directory-entry-license`       | inherits `mode-line-icon-license`        | License file icon colour.                                              |
+| `directory-entry-image`         | inherits `mode-line-icon-image`          | Image file icon colour.                                                |
+| `directory-entry-archive`       | inherits `mode-line-icon-archive`        | Archive file icon colour.                                              |
+| `directory-entry-pdf`           | #f57369 over `mode-line-icon-pdf`        | Pdf file icon colour.                                                  |
+| `directory-entry-dockerfile`    | inherits `mode-line-icon-dockerfile`     | Dockerfile file icon colour.                                           |
+| `directory-entry-css`           | #b991e6 over `mode-line-icon-css`        | Css file icon colour.                                                  |
+| `directory-entry-html`          | #f06946 over `mode-line-icon-html`       | Html file icon colour.                                                 |
+| `directory-entry-cpp`           | inherits `mode-line-icon-cpp`            | Cpp file icon colour.                                                  |
 | `directory-entry-other`         | inherits `mode-line-icon-other`          | Other files in a directory-mode listing.                               |
 | `directory-search-match`        | on #3c3c3c over `lazy-highlight`         | Unselected search matches in a directory-mode listing.                 |
 | `cursor`                        | on #dc322f                               | The minibuffer's cursor.                                               |

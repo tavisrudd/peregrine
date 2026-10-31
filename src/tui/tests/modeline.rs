@@ -122,7 +122,7 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
     );
     assert_eq!(
         crate::mode::mode_for(Path::new("README.md")).icon().glyph,
-        ""
+        ""
     );
     assert_eq!(
         crate::mode::mode_for(Path::new("notes/card.org"))
@@ -132,7 +132,7 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
     );
     assert_eq!(
         crate::mode::mode_for(Path::new("README.md")).icon().face.fg,
-        Some([84, 166, 219])
+        Some([221, 221, 221])
     );
     let narrow = pere_text::strip_ansi(&test_modeline("x.rs", 5));
     assert!(!narrow.contains(''));

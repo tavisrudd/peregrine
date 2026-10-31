@@ -1286,6 +1286,162 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static NIX_MODE: MajorMode = MajorMode {
+    name: Name::core("nix-mode"),
+    label: "Nix",
+    doc: Some("Nix file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_NIX,
+        listing: faces::DIRECTORY_ENTRY_NIX,
+    }),
+    ..MajorMode::BASE
+};
+
+static MAKEFILE_MODE: MajorMode = MajorMode {
+    name: Name::core("makefile-mode"),
+    label: "Makefile",
+    doc: Some("Makefile file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_MAKEFILE,
+        listing: faces::DIRECTORY_ENTRY_MAKEFILE,
+    }),
+    ..MajorMode::BASE
+};
+
+static LOCK_MODE: MajorMode = MajorMode {
+    name: Name::core("lock-mode"),
+    label: "Lock",
+    doc: Some("Lock file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_LOCK,
+        listing: faces::DIRECTORY_ENTRY_LOCK,
+    }),
+    ..MajorMode::BASE
+};
+
+static LICENSE_MODE: MajorMode = MajorMode {
+    name: Name::core("license-mode"),
+    label: "License",
+    doc: Some("License file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_LICENSE,
+        listing: faces::DIRECTORY_ENTRY_LICENSE,
+    }),
+    ..MajorMode::BASE
+};
+
+static IMAGE_MODE: MajorMode = MajorMode {
+    name: Name::core("image-mode"),
+    label: "Image",
+    doc: Some("Image file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_IMAGE,
+        listing: faces::DIRECTORY_ENTRY_IMAGE,
+    }),
+    ..MajorMode::BASE
+};
+
+static ARCHIVE_MODE: MajorMode = MajorMode {
+    name: Name::core("archive-mode"),
+    label: "Archive",
+    doc: Some("Archive file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_ARCHIVE,
+        listing: faces::DIRECTORY_ENTRY_ARCHIVE,
+    }),
+    ..MajorMode::BASE
+};
+
+static PDF_MODE: MajorMode = MajorMode {
+    name: Name::core("pdf-mode"),
+    label: "PDF",
+    doc: Some("PDF file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_PDF,
+        listing: faces::DIRECTORY_ENTRY_PDF,
+    }),
+    ..MajorMode::BASE
+};
+
+static DOCKERFILE_MODE: MajorMode = MajorMode {
+    name: Name::core("dockerfile-mode"),
+    label: "Dockerfile",
+    doc: Some("Dockerfile file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "󰡨",
+        face: faces::MODELINE_ICON_DOCKERFILE,
+        listing: faces::DIRECTORY_ENTRY_DOCKERFILE,
+    }),
+    ..MajorMode::BASE
+};
+
+static CSS_MODE: MajorMode = MajorMode {
+    name: Name::core("css-mode"),
+    label: "CSS",
+    doc: Some("CSS file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_CSS,
+        listing: faces::DIRECTORY_ENTRY_CSS,
+    }),
+    ..MajorMode::BASE
+};
+
+static HTML_MODE: MajorMode = MajorMode {
+    name: Name::core("html-mode"),
+    label: "HTML",
+    doc: Some("HTML file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_HTML,
+        listing: faces::DIRECTORY_ENTRY_HTML,
+    }),
+    ..MajorMode::BASE
+};
+
+static CPP_MODE: MajorMode = MajorMode {
+    name: Name::core("cpp-mode"),
+    label: "C++",
+    doc: Some("C++ file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_CPP,
+        listing: faces::DIRECTORY_ENTRY_CPP,
+    }),
+    ..MajorMode::BASE
+};
+
+static GO_MODULE_MODE: MajorMode = MajorMode {
+    name: Name::core("go-module-mode"),
+    label: "Go module",
+    doc: Some("Go module file as raw text"),
+    parent: Some(&FUNDAMENTAL_MODE),
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_GO,
+        listing: faces::DIRECTORY_ENTRY_GO,
+    }),
+    ..MajorMode::BASE
+};
+
 pub(crate) static TEXT_MODE: MajorMode = MajorMode {
     name: Name::core("text-mode"),
     label: "Text",
@@ -1341,7 +1497,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     label: "Markdown",
     doc: Some("Markdown shown as an outline, like Org"),
     icon: Some(Icon {
-        glyph: "",
+        glyph: "",
         face: faces::MODELINE_ICON_MARKDOWN,
 
         listing: faces::DIRECTORY_ENTRY_MARKDOWN,
@@ -1410,7 +1566,7 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
         nesting: None,
     }),
     icon: Some(Icon {
-        glyph: "",
+        glyph: "",
         face: faces::MODELINE_ICON_PYTHON,
 
         listing: faces::DIRECTORY_ENTRY_PYTHON,
@@ -1501,6 +1657,11 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
 };
 
 pub(crate) static GO_MODE: MajorMode = MajorMode {
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_GO,
+        listing: faces::DIRECTORY_ENTRY_GO,
+    }),
     name: Name::core("go-mode"),
     label: "Go",
     highlight: Some(&SyntaxHighlight("Go")),
@@ -1520,6 +1681,11 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
 
 static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/c.scm"));
 pub(crate) static C_MODE: MajorMode = MajorMode {
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_C,
+        listing: faces::DIRECTORY_ENTRY_C,
+    }),
     name: Name::core("c-mode"),
     label: "C",
     highlight: Some(&SyntaxHighlight("C")),
@@ -1537,6 +1703,11 @@ pub(crate) static C_MODE: MajorMode = MajorMode {
 
 static BASH_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/bash.scm"));
 pub(crate) static BASH_MODE: MajorMode = MajorMode {
+    icon: Some(Icon {
+        glyph: "",
+        face: faces::MODELINE_ICON_BASH,
+        listing: faces::DIRECTORY_ENTRY_BASH,
+    }),
     name: Name::core("bash-mode"),
     label: "Bash",
     highlight: Some(&SyntaxHighlight("bash")),
@@ -1678,7 +1849,7 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
         nesting: None,
     }),
     icon: Some(Icon {
-        glyph: "",
+        glyph: "",
         face: faces::MODELINE_ICON_TOML,
 
         listing: faces::DIRECTORY_ENTRY_TOML,
@@ -1908,6 +2079,18 @@ pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[
 /// Every major mode, as the keymap binds their maps.
 pub(crate) static MODES: &[&MajorMode] = &[
     &FUNDAMENTAL_MODE,
+    &NIX_MODE,
+    &MAKEFILE_MODE,
+    &LOCK_MODE,
+    &LICENSE_MODE,
+    &IMAGE_MODE,
+    &ARCHIVE_MODE,
+    &PDF_MODE,
+    &DOCKERFILE_MODE,
+    &CSS_MODE,
+    &HTML_MODE,
+    &CPP_MODE,
+    &GO_MODULE_MODE,
     &TEXT_MODE,
     &YAML_MODE,
     &CONF_MODE,
@@ -1987,6 +2170,16 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Name(LAUNCHER_NAME), &FILES_MODE),
     (Pattern::Name("*directory*.org"), &DIRECTORY_MODE),
     (Pattern::Commit, &GIT_SHOW_MODE),
+    (Pattern::Name("Makefile"), &MAKEFILE_MODE),
+    (Pattern::Name("makefile"), &MAKEFILE_MODE),
+    (Pattern::Name("GNUmakefile"), &MAKEFILE_MODE),
+    (Pattern::Name("LICENSE"), &LICENSE_MODE),
+    (Pattern::Name("LICENSE.txt"), &LICENSE_MODE),
+    (Pattern::Name("LICENSE.md"), &LICENSE_MODE),
+    (Pattern::Name("Dockerfile"), &DOCKERFILE_MODE),
+    (Pattern::Name("go.mod"), &GO_MODULE_MODE),
+    (Pattern::Name("go.sum"), &GO_MODULE_MODE),
+    (Pattern::Name(".lock"), &LOCK_MODE),
     (Pattern::Extension("org"), &ORG_MODE),
     (Pattern::Extension("org_archive"), &ORG_MODE),
     (Pattern::Extension("md"), &MARKDOWN_MODE),
@@ -2040,6 +2233,28 @@ static RULES: &[(Pattern, &MajorMode)] = &[
     (Pattern::Extension("jsonc"), &JSON_MODE),
     (Pattern::Extension("toml"), &TOML_MODE),
     (Pattern::Extension("el"), &EMACS_LISP_MODE),
+    (Pattern::Extension("nix"), &NIX_MODE),
+    (Pattern::Extension("lock"), &LOCK_MODE),
+    (Pattern::Extension("png"), &IMAGE_MODE),
+    (Pattern::Extension("jpg"), &IMAGE_MODE),
+    (Pattern::Extension("jpeg"), &IMAGE_MODE),
+    (Pattern::Extension("gif"), &IMAGE_MODE),
+    (Pattern::Extension("webp"), &IMAGE_MODE),
+    (Pattern::Extension("svg"), &IMAGE_MODE),
+    (Pattern::Extension("zip"), &ARCHIVE_MODE),
+    (Pattern::Extension("gz"), &ARCHIVE_MODE),
+    (Pattern::Extension("xz"), &ARCHIVE_MODE),
+    (Pattern::Extension("bz2"), &ARCHIVE_MODE),
+    (Pattern::Extension("tar"), &ARCHIVE_MODE),
+    (Pattern::Extension("7z"), &ARCHIVE_MODE),
+    (Pattern::Extension("pdf"), &PDF_MODE),
+    (Pattern::Extension("css"), &CSS_MODE),
+    (Pattern::Extension("html"), &HTML_MODE),
+    (Pattern::Extension("htm"), &HTML_MODE),
+    (Pattern::Extension("cpp"), &CPP_MODE),
+    (Pattern::Extension("cc"), &CPP_MODE),
+    (Pattern::Extension("cxx"), &CPP_MODE),
+    (Pattern::Extension("hpp"), &CPP_MODE),
 ];
 
 /// Borrowed path decomposition shared by every ordered file-type rule.
