@@ -1649,6 +1649,12 @@ fn armed_owned_hover_retention_polls_without_allocating() {
         .unwrap();
     app.set_point_row(app.link_hits().last().unwrap().row);
     app.toggle_link_preview();
+    let load_gate = app
+        .link_preview
+        .as_mut()
+        .unwrap()
+        .preview
+        .gate_requests_for_test();
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
     for nth in [0, 1] {
@@ -1673,6 +1679,19 @@ fn armed_owned_hover_retention_polls_without_allocating() {
     app.poll_link_preview(false, Duration::ZERO);
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
+    // Finish the gated cold load before measuring retention polls. Installing
+    // its provider may allocate and is a separate transition from retention.
+    load_gate
+        .0
+        .store(true, std::sync::atomic::Ordering::Release);
+    let companion = app.link_preview.as_mut().unwrap();
+    companion.preview.settle_for_test();
+    let selected = companion.selected.as_ref().unwrap();
+    assert!(companion.preview.ready_for(selected));
+    let snapshot = companion.preview.work_snapshot_for_test();
+    assert!(snapshot.contains(&("load_pending", false)));
+    assert!(snapshot.contains(&("load_result_ready", false)));
+    assert!(snapshot.contains(&("candidate_pending", false)));
     for stationary_hover in [false, true] {
         app.hovered_link = stationary_hover.then_some((hit.row, hit.start, hit.end));
         app.poll_link_preview(false, Duration::ZERO);
