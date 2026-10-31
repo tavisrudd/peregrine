@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C978
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C684 stop finding 2026-10-29: A-B-A theme change can store rows of one theme under another's cache key
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a18b5f-936a-70cd-8272-cfdf088dedb1
 :ADDED: [2026-10-29 Thu 22:54]
 :END:
+:CLOCK:
+CLOCK: [2026-10-30 Fri 23:50]--[2026-10-30 Fri 23:50] => 0:00
+CLOCK: [2026-10-30 Fri 23:54]--[2026-10-30 Fri 23:59] => 0:05
+CLOCK: [2026-10-31 Sat 00:27]--[2026-10-31 Sat 01:18] => 0:51
+CLOCK: [2026-10-31 Sat 01:42]--[2026-10-31 Sat 02:17] => 0:35
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 23:50]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-30 Fri 23:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-out [2026-10-30 Fri 23:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-in [2026-10-30 Fri 23:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-out [2026-10-30 Fri 23:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-in [2026-10-31 Sat 00:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-out [2026-10-31 Sat 01:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+- Clock-in [2026-10-31 Sat 01:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-out [2026-10-31 Sat 02:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Card state STARTED → DONE [2026-10-31 Sat 02:18]
+  Note: 1239b13c ee0aa27c 903cee89; codex-3 plan review, review, re-review
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -38,9 +72,9 @@ main and was confirmed while working C684.
 Why it matters: after a quick theme toggle, a pane can show stale colours
 until its rows are rendered again; the cache cannot detect it.
 
-Target: a render takes an immutable theme snapshot (an =Arc= of the theme
-and faces) as input, the key is derived from that same snapshot, and nothing
-in the render path reads the global pointer.
+Target: a render takes an immutable theme snapshot (a Copy reference to the
+interned, leaked =&'static ResolvedTheme=) as input. The key is derived from
+that same snapshot, and nothing in the render path reads the global pointer.
 
 Reuse: the existing =RenderKey.theme= field and the faces module's theme
 type; C684's shared in-flight reservation through =RetainedCache::prepare=.
@@ -53,18 +87,283 @@ Origin: C684 stop finding (2026-10-29).
 :ADDED: [2026-10-29 Thu 22:54]
 :END:
 
-Needs refinement into allowed paths, Done when and Stop rules before
-dispatch. Expected gate: an A-B-A regression that fails on main.
+Allowed paths: =src/tui/faces.rs=, =src/tui/document_view.rs=,
+=src/tui/document_view/=, =src/tui/preparation/=, =src/render.rs=,
+=src/render/=, =src/mode.rs= for the keyword-face capability only, and
+the corresponding routed context docs. Related test
+modules are included. Touch other callers only if they must pass the same
+snapshot through the shared render API; record them before editing.
 
-* TODO Rendering reads a theme snapshot instead of the global theme pointer
+Out of scope: theme picker behaviour, cache admission and eviction policy,
+source syntax cache redesign, and unrelated renderer changes.
+
+Done when:
+- [X] Each retained document render uses one immutable theme and faces
+  snapshot for its key, settings and all styled output, including leading rows
+  and link indexing. No render path consults the global theme pointer after
+  capturing that snapshot.
+- [X] A deterministic A-B-A regression pauses a retained render after its A
+  snapshot and key, switches to B on the producer, acknowledges completed
+  production, restores A and checks adoption against a fresh A render. Compare
+  decoded styles, marker text and geometry, and link hits. Demonstrate the
+  test fails on main and passes with the fix, without relying on timing.
+- [X] Relevant tests, full workspace gate, documentation and the fast-build
+  instruction comparison pass; record meaningful results and limitations.
+
+Stop and record if: the shared snapshot cannot cover all render inputs without
+process-global or thread-local side channels, duplicated behaviour, an
+unapproved change outside these paths, or a change to theme ownership whose
+lifetime or performance cannot be kept bounded. Stop for conflicts with
+C983 rather than editing its in-flight changes.
+
+* DONE Rendering reads a theme snapshot instead of the global theme pointer
 :PROPERTIES:
 :ID: org:01a18b5f-936a-70cd-8272-cfdcabc3831e
 :ADDED: [2026-10-29 Thu 22:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:18] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190b9-4785-7f33-8aab-1bbee318f0be
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+** Plan
+:PROPERTIES:
+:ID: org:01a190b9-c492-74ab-b6d2-c11906bc5592
+:ADDED: [2026-10-30 Fri 23:50]
+:END:
+Search found =ResolvedTheme= and =FaceId= in the shared faces owner;
+=FaceId::get=, settings and link continuation read =current=. Document
+=RenderKey= and =prepare_retained_render= own key construction and call the
+shared =RetainedCache::prepare= reservation; geometry and tree prewarming
+reuse that path. Viewport previews call the renderer directly. The renderer
+and its table code also resolve faces,
+and source projection has a separate geometry cache. Entry prefetch owns
+resource preparation, not document face resolution. Extend the shared faces
+snapshot and document render pipeline, preserving the existing retained cache;
+do not add a per-view cache or parallel face implementation.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Capture the Copy interned table reference at the render boundary; derive the
+key from it and pass it through renderer, leading rows, indexing and previews.
+Return semantic =FaceId= values from =KeywordFaces= and resolve them through
+the snapshot. Extend the existing gate with acknowledged producer-thread
+phases for the A-B-A regression and verify it fails on main first. Audit faces,
+settings, syntax and link continuation; run the required checks.
+
+Changes to =src/render.rs= and =src/render/= appear necessary because face
+lookups are embedded throughout the shared renderer. C983 is editing those
+files; coordinate the overlap and stop on conflicts rather than copying logic.
+Keep the interned, leaked table lifecycle unchanged; do not use =Arc= or a
+thread-local render context.
+
+The shared title-row API also routes through =src/tui.rs= and its title
+regressions in =src/tui/tests/title.rs=. Update those callers only to pass
+the captured table when changing the API. Folded search also retains a
+projection under a theme key, so its existing corpus producer and installer
+carry the same captured table through query preparation and reuse.
+
+** Regression on main
+:PROPERTIES:
+:ID: org:01a190c1-a34f-72f4-90f2-94fbe9883236
+:ADDED: [2026-10-30 Fri 23:59]
+:END:
+The focused A-B-A test fails at baseline =2e46960f=: the retained A entry
+adopts B's red heading and green link, visible emphasis markers, and shifted
+link columns. The fresh A render hides markers and has the A colours and link
+geometry. The producer acknowledges completed production before restoring A;
+the test verifies the retained entry is adopted by identity. The snapshot
+implementation passes the regression for fused and fallback renders. Folded
+search also retains the captured table across a theme change and reuses its
+projection. At desktop
+and phone widths, terminal inspection showed the selected theme's heading,
+keyword and link colours, marker setting and framed code; returning to the
+default theme and searching the document also worked. Folded search revealed
+the hidden match at both widths with the expected link and heading styling.
+
+The full workspace tests and clippy pass on the rebased branch. The fast
+instruction guard passed all document, source and statistics motion cases at
+desktop and phone widths, with output parity and an interleaved A/A control.
+Candidate median instruction ratios ranged from 0.9998 to 1.0002; this check
+does not measure latency. The comparison used the committed main base and
+candidate revisions on core 20.
+
+** Plan review 2026-10-30
+:PROPERTIES:
+:ID: org:01a190bc-a4bb-75ec-9b85-8c922b1282e1
+:ADDED: [2026-10-30 Fri 23:54]
+:END:
+Verdict: revise the regression and propagation details before implementation.
+The supervisor's Copy snapshot design is sound; no code was reviewed or built.
+Inspection baseline: =2e46960f= on main.
+
+Keep the interned, leaked tables. A captured =&'static ResolvedTheme=, directly
+or in a Copy newtype, contains every resolved face (including gradients),
+ThemeSettings, syntax theme/layers and link-continuation string. No Arc,
+recompositing or lifetime change is needed. Derive RenderKey.theme and render
+settings from that exact value. The Context's Arc sentence must be updated to
+this decision before coding.
+[[file-rev:2e46960f:src/tui/faces.rs][ResolvedTheme and intern]]
+
+1. P2: the A-B-A description does not yet guarantee a failing regression.
+   faces.rs:1143,1577 make test activation thread-local, so controller-thread
+   activate(B) cannot change the render worker's theme. The gate at
+   projection/tests.rs:29 pauses before production and only acknowledges
+   entry; releasing it and immediately restoring A also does not prove any
+   B lookup occurred. Extend that existing gate with explicit producer-thread
+   phases: capture A/key, activate B on that producer, finish the affected
+   production/indexing under B, acknowledge completion, restore A, then probe
+   and adopt the retained A entry. Use acknowledged phases, never sleeps or
+   process-wide CURRENT mutation. Without the fix, the reserved A key stores
+   B rows at projection.rs:1051; with the fix, the explicit A snapshot wins.
+   Assert decoded styles, marker-dependent text/geometry and link hits against
+   a fresh A render, plus actual retained-entry adoption. The existing plain
+   helper alone cannot detect a colors-only defect. This failure follows from
+   source inspection; demonstrate the red test on main before claiming proof.
+   [[file-rev:2e46960f:src/tui/document_view/projection/tests.rs][gate]]
+   [[file-rev:2e46960f:src/tui/document_view/projection.rs][retained render]]
+
+2. P2: make the propagation boundary explicit, including the mode capability.
+   mode.rs:1071 returns already-resolved ANSI from KeywordFaces::face;
+   render.rs:2484 and LogLevelFaces at :2693 can therefore still read the
+   current theme after a RenderInput snapshot is added. Return the semantic
+   FaceId and resolve it through the captured table, or explicitly pass that
+   table through the existing capability. Record the necessary src/mode.rs
+   scope adjustment before editing; do not add a log-mode branch or copy its
+   keyword mapping into the renderer. Also correct the Plan's blanket preview
+   reuse claim: prepare_viewport_preview at projection.rs:234 calls the shared
+   renderer directly, outside prepare_retained_render. It needs the same
+   snapshot-aware API, not a new retained-cache path.
+   [[file-rev:2e46960f:src/mode.rs][KeywordFaces]]
+   [[file-rev:2e46960f:src/render.rs][keyword resolution and RenderInput]]
+
+The table covers the listed data, provided explicit propagation reaches:
+- Both fused and reference/fallback rendering, Markup settings and conversion
+  Policy.theme/markers; snapshot capture must precede key/settings reads.
+- Heading/TODO/inline/table/block faces, including implicit FaceId Deref and
+  Display; passing a snapshot while formatting the old FaceId still reads
+  current().
+- chrome.rs:519,567 title/card rows and their keyword faces, followed by the
+  final index_rows at render.rs:1758, which matches link, continuation,
+  anchor and border SGRs. Both row construction and final indexing must use
+  the producer's snapshot, including when reindexing after prepending rows.
+- code.rs:337,1045 syntax selection and :1152 delayed worker construction.
+  The existing cache carries only SyntaxTheme; block frame/link/wrap faces
+  still read globals. Carry the same Copy table through these existing owners
+  and helpers without redesigning the separate source syntax cache.
+  [[file-rev:2e46960f:src/tui/document_view/chrome.rs][leading rows]]
+  [[file-rev:2e46960f:src/render/fused.rs][fused policy and faces]]
+  [[file-rev:2e46960f:src/render/table.rs][table links]]
+  [[file-rev:2e46960f:src/render/code.rs][block and syntax workers]]
+
+No new duplicated behavior is proposed: RetainedCache::prepare and the existing
+Renderer remain the owners. Add snapshot accessors to the one faces owner;
+make current-theme convenience access delegate to them where applicable.
+Do not introduce another face table, per-view renderer or TLS render context.
+Extend the existing gate/theme fixtures rather than repeat their setup.
+Coordinate the render-file overlap with C983 as the contract requires.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1911f-f025-710e-911a-1135d9ac15b5
+:ADDED: [2026-10-31 Sat 01:42]
+:END:
+Verdicts against =bf067130=: =46a0aa58= fix first as a standalone commit;
+=629c0b9e= fix first; =ebd882ca= land once the preceding issues are resolved.
+Two findings remain for the series.
+
+1. P2: header face preparation still mixes captured and global faces.
+   chrome.rs:315 captures the table for PositionRenderer and row indexing,
+   but :367-368 resolve annotation foreground/background through FaceId's
+   global Deref, and :382 calls heading_style, which captures current() again.
+   An A heading render followed by B at those lookups produces B annotation
+   channels or compares A glyphs against a B baseline; the cached HeaderFace
+   overrides no longer describe the captured table. This leaves the requested
+   post-capture lookup audit incomplete. Resolve these channels with the local
+   theme.face and call the shared snapshot-aware heading-style function.
+   Extend the existing annotated/inline header fixture with a producer-side
+   theme switch; ordinary drawing's active-theme getters are outside this
+   finding. No separate resolver or copied heading mapping is needed.
+   [[file-rev:903cee89:src/tui/document_view/chrome.rs][entry_faces]]
+   [[file-rev:903cee89:src/render.rs][heading_style wrappers]]
+
+2. P2: the regression-only commit is not green. Executing the focused
+   retained_render_keeps_captured_theme_across_aba test at =46a0aa58=
+   (the base plus that test) fails its retained-row assertion, exit 101.
+   This proves the required baseline sensitivity, but that commit cannot land
+   independently under the green-commit rule. Keep the regression and its
+   implementation together in the landed history, then check the final tip.
+   [[file-rev:903cee89:src/tui/document_view/projection/tests.rs][regression]]
+
+The core fix otherwise follows the plan: one Copy static resolved-table
+reference; intern/leak ownership unchanged; FaceId::get delegates to the one
+table accessor; KeywordFaces returns semantic FaceIds. Renderer/fallback,
+markup settings, conversion policy, leading rows, link indexing, wrapping,
+tables, delayed block workers and previews receive the captured table.
+No production TLS/global side channel or parallel face implementation was
+added. Existing lookup sites become direct table lookups; parameter threading
+does not add per-cell face resolution or allocation.
+
+Search changes are required: folded search retains a projection under a theme
+key, so both its unfolded corpus and projection installer must use that key's
+captured table. The tui.rs changes route the shared title/render interfaces
+and test-only convenience imports. Neither is scope creep.
+
+Validation: reproduced the regression failure on the base-plus-test commit,
+then restored the reviewed tip and built its debug viewer. Formatting and diff
+checks pass; worker-reported full tests/lints were not repeated. Inspected
+the exact base/tip fast-tier receipt on core 20: clean arms, interleaved A/A
+control, six pass verdicts. No measurement was repeated.
+
+Private terminal checks at 100 and 54 columns passed theme switching with an
+open search, default-theme restoration, marker visibility, links, table/code
+styling and search results. A folded code match was revealed and kept its
+search result while changing themes at both widths. All six screenshots were
+opened. The private server/viewer and review scratch were cleaned up. No
+separate pre-existing runtime bug was established.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a1913f-894e-76a6-8b44-952c53f5705b
+:ADDED: [2026-10-31 Sat 02:17]
+:END:
+Header face preparation resolves annotation channels and the heading baseline
+through its captured theme. The annotated inline-heading fixture switches the
+producer theme after capture and verifies the prepared faces stay unchanged.
+The original regression and implementation now share one commit.
+
+Formatting, clippy, focused render and document-view tests, and the full
+workspace pass on =903cee89=. The fast instruction guard passed on core 20
+for =d47a6055= versus =9039ee66= with A/A and output parity; later rebases
+changed unrelated code and card bookkeeping. Private terminal inspection at
+100 and 54 columns showed the inline header styles and scrolling intact.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19141-14b3-742b-939d-ed3fa9d3215a
+:ADDED: [2026-10-31 Sat 02:18]
+:END:
+
+Verdicts: =1239b13c= land; =ee0aa27c= land; =903cee89= land.
+Both findings are resolved. No new defect or copied implementation found
+in the narrow fix review.
+
+[[file-rev:903cee89:src/tui/document_view/chrome.rs][Header face preparation]]
+captures once at entry, passes that table to the existing implementation,
+resolves annotation foreground and background through =theme.face=, and
+uses the shared =heading_style_in= for its baseline. That function remains
+the single heading-style resolver used by the active-theme convenience
+wrapper and renderer. The extraction adds no parallel face mapping.
+
+[[file-rev:903cee89:src/tui/document_view/chrome/tests.rs][The existing header fixture]]
+now includes inline markup and switches the producer's theme after capture.
+It compares prepared overrides against the captured-theme result at both
+widths. Restoring the old annotation and baseline lookups makes the fixture
+fail deterministically at its producer-switch assertion, exit 101. The
+review mutation was then restored; the worktree is clean.
+
+The standalone red regression commit is absent from the landed series.
+Its test and implementation are together in =1239b13c=; the previously
+reviewed render and search changes are preserved. The worker records fmt,
+clippy, focused tests and the full workspace passing on =903cee89=.
+Those gates and the prior terminal checks were not repeated during this
+narrow review. The earlier two-finding verdict is superseded by this one.

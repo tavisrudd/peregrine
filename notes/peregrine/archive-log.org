@@ -822,6 +822,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 01:46] [[file:../C998/index.org][C998]] — ea52f294; test-only, supervisor diff check
 - [2026-10-31 Sat 01:57] [[file:../C988/index.org][C988]] — b5686328 (cherry-pick of 92f9a5a9); codex-3 review
 - [2026-10-31 Sat 02:09] [[file:../C989/index.org][C989]] — 86c170e0; codex-3 review, test-only fix round on supervisor diff check
+- [2026-10-31 Sat 02:18] [[file:../C978/index.org][C978]] — 1239b13c ee0aa27c 903cee89; codex-3 plan review, review, re-review
 * meta
 :PROPERTIES:
 :LANE:     peregrine
