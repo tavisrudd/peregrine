@@ -473,3 +473,9 @@ commit card notes only when no worker's fast-forward is pending.
 - A fix round whose production diff is identical to the reviewed one (only
   tests, docs or commit shape changed) lands on the supervisor's diff check:
   compare `git diff BASE OLD -- src ':!tests'` with the new tip's.
+- Relaunching panes (2026-10-31): Codex asks to trust the worktree folder on
+  first launch from a new path (the cache moved to `/cache/tavis/peregrine`);
+  the default answer accepts. Since the rename the window is `peregrine:codex`
+  and worker targets live in `~/.cache/peregrine/target/codex-<n>`.
+- A worker that ends a fix round on another card stops by protocol; tell it
+  explicitly to resume its parked card from the WIP commit.
