@@ -674,6 +674,35 @@ fn terminal_contract_probe() {
         return;
     };
     let enabled = mode == "on";
+    {
+        use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+        // SAFETY: stdin is the live PTY in this isolated probe.
+        let original = unsafe { libc::fcntl(0, libc::F_GETFL) };
+        assert!(original >= 0);
+        let reopened = terminal_file().unwrap();
+        // SAFETY: both descriptors remain live throughout these queries.
+        let flags = unsafe { libc::fcntl(reopened.as_raw_fd(), libc::F_GETFL) };
+        assert_ne!(flags & libc::O_NONBLOCK, 0);
+        // SAFETY: the reopened descriptor is owned by this probe.
+        assert_eq!(
+            unsafe {
+                libc::fcntl(
+                    reopened.as_raw_fd(),
+                    libc::F_SETFL,
+                    flags & !libc::O_NONBLOCK,
+                )
+            },
+            0
+        );
+        // SAFETY: stdin remains live and its flags must remain unchanged.
+        assert_eq!(unsafe { libc::fcntl(0, libc::F_GETFL) }, original);
+        let actual = reopened.metadata().unwrap();
+        let stdin = std::fs::metadata("/dev/stdin").unwrap();
+        assert_eq!(
+            (actual.dev(), actual.ino(), actual.rdev()),
+            (stdin.dev(), stdin.ino(), stdin.rdev())
+        );
+    }
     crossterm::terminal::enable_raw_mode().unwrap();
     let session = super::super::Session::start(enabled, Some(0), super::super::ESC_WINDOW).unwrap();
     super::super::terminal_active(true);

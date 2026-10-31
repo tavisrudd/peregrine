@@ -61,6 +61,7 @@ fn socket_pair() -> io::Result<(UnixStream, UnixStream)> {
     let (a, b) = UnixStream::pair()?;
     a.set_nonblocking(true)?;
     b.set_nonblocking(true)?;
+    crate::platform::prepare_notification_socket(&b)?;
     Ok((a, b))
 }
 fn drain(reader: &mut &UnixStream) -> io::Result<()> {
@@ -75,32 +76,26 @@ fn drain(reader: &mut &UnixStream) -> io::Result<()> {
         }
     }
 }
-fn write_control(writer: &UnixStream) {
-    let byte = 1u8;
-    loop {
-        // SAFETY: a retained nonblocking descriptor and one initialized byte.
-        if unsafe { libc::write(writer.as_raw_fd(), (&byte as *const u8).cast(), 1) } >= 0 {
-            return;
-        }
-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            return;
-        }
-    }
-}
 fn terminal_file() -> io::Result<File> {
-    let mut path = [0u8; 1024];
-    // SAFETY: stdin is borrowed and path has the declared writable capacity.
-    let result = unsafe { libc::ttyname_r(0, path.as_mut_ptr().cast(), path.len()) };
-    if result != 0 {
-        return Err(io::Error::from_raw_os_error(result));
-    }
-    let name =
-        std::ffi::CStr::from_bytes_until_nul(&path).map_err(|_| io::ErrorKind::InvalidData)?;
-    use std::os::unix::ffi::OsStrExt;
+    #[cfg(target_os = "linux")]
+    let name = std::fs::read_link("/proc/self/fd/0")?;
+    #[cfg(not(target_os = "linux"))]
+    let name = {
+        let mut path = [0u8; 1024];
+        // SAFETY: stdin is borrowed and path has the declared writable capacity.
+        let result = unsafe { libc::ttyname_r(0, path.as_mut_ptr().cast(), path.len()) };
+        if result != 0 {
+            return Err(io::Error::from_raw_os_error(result));
+        }
+        let name =
+            std::ffi::CStr::from_bytes_until_nul(&path).map_err(|_| io::ErrorKind::InvalidData)?;
+        use std::os::unix::ffi::OsStrExt;
+        std::path::PathBuf::from(std::ffi::OsStr::from_bytes(name.to_bytes()))
+    };
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_NOCTTY)
-        .open(std::ffi::OsStr::from_bytes(name.to_bytes()))?;
+        .open(name)?;
     // Opening the tty path creates an independent file description. A dup and
     // fcntl would instead change stdin's flags across shell/editor ownership.
     use std::os::unix::fs::MetadataExt;
@@ -267,7 +262,7 @@ impl Listener {
             .control
             .command
             .store(command, Ordering::Release);
-        write_control(&self.control.writer);
+        crate::platform::notify_socket(&self.control.writer);
         self.wait_ack(command);
     }
     pub(super) fn active(&self, active: bool) {
@@ -522,7 +517,7 @@ impl Drop for Listener {
     fn drop(&mut self) {
         self.command(STOP);
         self.job.cancel();
-        write_control(&self.control.writer);
+        crate::platform::notify_socket(&self.control.writer);
         let _ = self.job.wait_result();
     }
 }

@@ -631,3 +631,22 @@ fn rotation_contenders_keep_records_in_named_files() {
         "{content}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn log_locks_share_and_exclude_until_unlocked() {
+    let dir = FixtureDir::new(&[]);
+    std::fs::create_dir_all(dir.path()).unwrap();
+    let path = dir.path().join("lock");
+    let a = open_regular(&path).unwrap();
+    let b = open_regular(&path).unwrap();
+    let shared_a = LogLock::try_acquire(&a, false).unwrap().unwrap();
+    let shared_b = LogLock::try_acquire(&b, false).unwrap().unwrap();
+    drop(shared_b);
+    assert!(LogLock::try_acquire(&b, true).unwrap().is_none());
+    drop(shared_a);
+    let exclusive = LogLock::try_acquire(&b, true).unwrap().unwrap();
+    assert!(LogLock::try_acquire(&a, false).unwrap().is_none());
+    drop(exclusive);
+    assert!(LogLock::try_acquire(&a, true).unwrap().is_some());
+}

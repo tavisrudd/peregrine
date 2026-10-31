@@ -273,8 +273,8 @@ pub(super) fn watch_for_hangup() {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 pub(super) fn watch_for_hangup() {
-    // SAFETY: `isatty` only inspects a file descriptor.
-    if unsafe { libc::isatty(0) } != 1 {
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
         return;
     }
     // An empty pipe whose write end stays open (and so is never read as

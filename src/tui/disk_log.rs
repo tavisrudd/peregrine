@@ -406,20 +406,15 @@ impl<'a> LogLock<'a> {
     fn try_acquire(file: &'a std::fs::File, exclusive: bool) -> std::io::Result<Option<Self>> {
         #[cfg(unix)]
         {
-            use std::os::fd::AsRawFd;
-            let operation = if exclusive {
-                libc::LOCK_EX
+            let result = if exclusive {
+                file.try_lock()
             } else {
-                libc::LOCK_SH
+                file.try_lock_shared()
             };
-            // SAFETY: the descriptor belongs to the live file and flock does not retain it.
-            if unsafe { libc::flock(file.as_raw_fd(), operation | libc::LOCK_NB) } != 0 {
-                let error = std::io::Error::last_os_error();
-                return if error.kind() == std::io::ErrorKind::WouldBlock {
-                    Ok(None)
-                } else {
-                    Err(error)
-                };
+            match result {
+                Ok(()) => (),
+                Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+                Err(std::fs::TryLockError::Error(error)) => return Err(error),
             }
         }
         #[cfg(not(unix))]
@@ -431,11 +426,7 @@ impl Drop for LogLock<'_> {
     fn drop(&mut self) {
         #[cfg(unix)]
         {
-            use std::os::fd::AsRawFd;
-            // SAFETY: the descriptor remains live for the guard's lifetime.
-            unsafe {
-                libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
-            }
+            let _ = self.0.unlock();
         }
     }
 }

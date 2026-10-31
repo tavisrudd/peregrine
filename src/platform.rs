@@ -28,3 +28,50 @@ pub(crate) fn focus_preservation(value: Option<&std::ffi::OsStr>) -> FocusPreser
         FocusPreservation::Unknown
     }
 }
+
+/// Ring a nonblocking socket; a full socket already carries a notification.
+/// Rust 1.99 sends one byte with one async-signal-safe `send`, and constructs
+/// OS errors without allocation. Call only with a prepared, retained socket.
+#[cfg(unix)]
+pub(crate) fn notify_socket(writer: &net::UnixStream) {
+    notify_write(writer);
+}
+
+#[cfg(unix)]
+fn notify_write(mut writer: impl std::io::Write) {
+    loop {
+        match writer.write(&[1]) {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            _ => return,
+        }
+    }
+}
+
+/// Keep a closed peer from delivering SIGPIPE on platforms without MSG_NOSIGNAL.
+#[cfg(unix)]
+pub(crate) fn prepare_notification_socket(writer: &net::UnixStream) -> std::io::Result<()> {
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::os::fd::AsRawFd;
+        let enabled: libc::c_int = 1;
+        // SAFETY: the socket is live and the option points to an initialized integer.
+        let result = unsafe {
+            libc::setsockopt(
+                writer.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_NOSIGPIPE,
+                (&enabled as *const libc::c_int).cast(),
+                std::mem::size_of_val(&enabled) as libc::socklen_t,
+            )
+        };
+        if result != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    let _ = writer;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

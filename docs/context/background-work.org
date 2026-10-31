@@ -204,7 +204,9 @@ lookup's search job, its three backend jobs and the ripgrep readers fit the
 parked threads at once.
 The native input listener is a session-owned =WorkerJob::spawn_service=,
 started only when =PERE_UI_ACTIVE_WAIT= is enabled at startup. It opens an
-independent nonblocking tty description without changing stdin flags and
+independent nonblocking tty description without changing stdin flags. Linux
+resolves stdin through =/proc/self/fd/0=; macOS retains =ttyname_r=. The
+reopened device must match stdin device and inode identity. The listener
 copies timestamped physical reads into a fixed byte ring. UI alone decodes
 input and cursor replies. Full capacity excludes the tty descriptor from
 polling, including HUP, until a bounded capacity-recovery poll sees room.
@@ -222,7 +224,11 @@ releasing head. Neither input endpoint uses read-modify-write or locks.
 =src/worker/ui_channel.rs= is the result publication boundary. Its private
 receiver is constructed only together with a sender and the session transport.
 Publication enqueues the payload, commits any owner metadata, then rings the
-doorbell and its nonblocking kernel socket. WorkerJob and LatestWorker results,
+doorbell and its nonblocking kernel socket. Wake and listener control share a
+one-byte retry writer; a full socket coalesces, and a closed peer returns EPIPE
+without raising SIGPIPE. The pinned standard library sends one byte with one
+allocation-free, signal-safe =send=; macOS sets =SO_NOSIGPIPE= at setup.
+WorkerJob and LatestWorker results,
 source syntax and outlines, document stages and code-block highlighting,
 file observations, collector replies, controller controls/change notices,
 detached-program notices, disk-writer failures and background-panic notices

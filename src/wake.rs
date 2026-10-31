@@ -731,20 +731,7 @@ impl UiNotifier {
     }
     /// Listener publication already stored tail. No input-side RMW.
     pub(crate) fn notify_input(&self) {
-        use std::os::fd::AsRawFd;
-        let byte = 1u8;
-        loop {
-            // SAFETY: the Arc retains this open nonblocking descriptor and the
-            // one-byte source for the call. write(2) is async-signal-safe.
-            if unsafe { libc::write(self.writer.as_raw_fd(), (&byte as *const u8).cast(), 1) } >= 0
-            {
-                break;
-            }
-            if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
-                // WouldBlock coalesces with the notification already readable.
-                break;
-            }
-        }
+        crate::platform::notify_socket(&self.writer);
     }
 
     pub(crate) fn tail(&self) -> u64 {
@@ -775,6 +762,7 @@ impl UiWake {
         let (reader, writer) = std::os::unix::net::UnixStream::pair()?;
         reader.set_nonblocking(true)?;
         writer.set_nonblocking(true)?;
+        crate::platform::prepare_notification_socket(&writer)?;
         let notifier = std::sync::Arc::new(UiNotifier {
             lines: std::sync::Arc::new(UiLines::new()),
             writer,

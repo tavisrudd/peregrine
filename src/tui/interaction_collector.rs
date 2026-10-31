@@ -339,8 +339,7 @@ impl ProcessMemory {
     #[cfg(target_os = "macos")]
     pub(super) fn open() -> Option<Self> {
         let memory = Self {
-            // SAFETY: getpid has no preconditions.
-            pid: unsafe { libc::getpid() },
+            pid: std::process::id() as libc::pid_t,
         };
         memory.sample_kib().map(|_| memory)
     }
