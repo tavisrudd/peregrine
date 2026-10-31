@@ -343,33 +343,36 @@ fn sibling_prefix_construction_tracks_parent_and_excludes_directory_slashes() {
                 &WorkerPermit::for_test(),
             )
             .unwrap();
-            let mut text = String::new();
-            let mut chain = Vec::new();
-            let mut prefix = None;
-            let mut builds = 0;
-            let mut visits = 0;
-            let mut last_parent = None;
+            let query = DirectoryQuery::parse("α");
+            let permit = WorkerPermit::for_test();
+            let before = super::super::LABEL_ANCESTRY_VISITS.with(std::cell::Cell::get);
+            let prepared = facts
+                .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                .unwrap();
+            let visits = super::super::LABEL_ANCESTRY_VISITS.with(std::cell::Cell::get) - before;
+            // Only the first child of each parent should walk its ancestry.
+            // The extra two visits are for the leaf in the other branch.
+            assert_eq!(
+                visits,
+                2 + (depth + 1) * (depth + 2) / 2,
+                "{siblings} siblings at depth {depth}"
+            );
+
+            // Reference construction runs outside the measured query scope.
+            let reference = reference_highlights(&facts, &query);
+            for (entry, expected) in reference.iter().enumerate() {
+                assert_eq!(prepared.highlights(entry), expected, "entry {entry}");
+            }
+            let (mut text, mut chain, mut prefix) = (String::new(), Vec::new(), None);
             for entry in 1..facts.len() {
-                let parent_id = facts.nodes[entry].parent().unwrap();
-                let rebuilt =
-                    Scratch::write_query_label(&facts, entry, &mut text, &mut chain, &mut prefix);
-                assert_eq!(rebuilt, last_parent != Some(parent_id));
-                builds += usize::from(rebuilt);
-                if rebuilt {
-                    visits += chain.len();
-                }
-                let mut expected = String::new();
-                let mut expected_chain = Vec::new();
+                Scratch::write_query_label(&facts, entry, &mut text, &mut chain, &mut prefix);
+                let (mut expected, mut expected_chain) = (String::new(), Vec::new());
                 facts.write_relative_label(entry, &mut expected, &mut expected_chain);
                 assert_eq!((&text, &chain), (&expected, &expected_chain));
                 if facts.is_dir(entry) {
                     text.push('/');
                 }
-                last_parent = Some(parent_id);
             }
-            // A larger sibling group adds no full ancestry constructions.
-            assert_eq!(builds, depth + 2);
-            assert_eq!(visits, 2 + (depth + 1) * (depth + 2) / 2);
         }
     }
 }

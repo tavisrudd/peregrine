@@ -486,6 +486,8 @@ impl Facts {
         chain.clear();
         let mut node = entry;
         while let Some(parent) = self.nodes[node].parent() {
+            #[cfg(test)]
+            LABEL_ANCESTRY_VISITS.with(|visits| visits.set(visits.get() + 1));
             chain.push(node);
             node = parent;
         }
@@ -497,6 +499,12 @@ impl Facts {
             text.push_str(self.label(node));
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    // Const initialization keeps counting allocation-free and thread-local.
+    static LABEL_ANCESTRY_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
