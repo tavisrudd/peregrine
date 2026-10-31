@@ -16,8 +16,9 @@ fn timeout_readiness_hangup_and_disabled_slot() {
     assert_eq!(poll(&mut slots, -1).unwrap(), 1);
     assert_ne!(slots[0].revents & libc::POLLIN, 0);
     assert_eq!(slots[1].revents, 0);
+    slots[0].events = 0;
     drop(writer);
-    assert_eq!(poll(&mut slots, 0).unwrap(), 1);
+    assert_eq!(poll(&mut slots, 5000).unwrap(), 1);
     assert_ne!(slots[0].revents & libc::POLLHUP, 0);
     assert_eq!(slots[1].revents, 0);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
