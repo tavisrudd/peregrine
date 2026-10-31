@@ -825,6 +825,23 @@ fn region_tabs_styles_and_cluster_row_clearing() {
         assert_eq!(region.text_mapped(0, 1, "a\tb", 11), 6);
         assert_eq!(region.char_columns(1, 2), Some((2, 5)));
         region.clear_row(0);
+        // The text starts at frame column 6, which is not a tab stop.
+        assert_eq!(region.text_mapped(0, 3, "a\tb", 12), 8);
+        assert_eq!(region.char_columns(0, 1), Some((3, 4)));
+        assert_eq!(region.char_columns(1, 2), Some((4, 7)));
+        assert_eq!(region.char_columns(2, 3), Some((7, 8)));
+        assert!(region.row(0)[4..7]
+            .iter()
+            .all(|cell| cell.glyph == u32::from(b' ')));
+        region.clear_row(0);
+        assert_eq!(region.text_mapped(0, 3, "a\tb", 3), 6);
+        assert_eq!(region.plain(), "a\t");
+        assert_eq!(region.char_columns(1, 2), Some((4, 6)));
+        assert_eq!(region.char_columns(2, 3), None);
+        assert!(region.row(0)[4..6]
+            .iter()
+            .all(|cell| cell.glyph == u32::from(b' ')));
+        region.clear_row(0);
         assert_eq!(
             region.text_styled(
                 1,
