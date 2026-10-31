@@ -344,8 +344,11 @@ child groups before consuming this snapshot to restore foreground and termios
 without joining a worker. This emergency path permits process teardown only;
 normal interactive resumption still requires the worker's acknowledgement.
 Native child waits and process signals use typed rustix operations while the
-registered, unreaped leader reserves the group ID. Pool priority reads retain
-errors separately from valid nice values; a failed read retires the resident.
+registered, unreaped leader reserves the group ID. If a stopped-child probe
+reports =ECHILD=, the worker checks the owned leader with =WNOWAIT= and accepts
+the exit only when that check proves it; other child errors still propagate.
+Pool priority reads retain errors separately from valid nice values; a failed
+read retires the resident.
 The signal-only wake uses the signal-safe process ID and kill calls.
 A stopped foreground editor is continued on its worker instead of killed;
 full shell suspend/resume job management is not supported by this handoff.

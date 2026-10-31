@@ -596,15 +596,16 @@ impl OwnedChild {
         child.wait().ok()
     }
 
-    fn continue_if_stopped(&self) -> io::Result<()> {
+    /// Returns true when the stop probe confirms an intervening leader exit.
+    fn continue_if_stopped(&self) -> io::Result<bool> {
         let Some(child) = &self.0 else {
-            return Ok(());
+            return Ok(false);
         };
         let Some(pid) = i32::try_from(child.id())
             .ok()
             .and_then(rustix::process::Pid::from_raw)
         else {
-            return Ok(());
+            return Ok(false);
         };
         // STOPPED consumes only stop notifications, leaving exit waitable.
         match rustix::process::waitid(
@@ -620,10 +621,13 @@ impl OwnedChild {
                     }
                 }
             }
+            Err(error) if error == rustix::io::Errno::CHILD && self.leader_status().is_some() => {
+                return Ok(true);
+            }
             Err(error) if error != rustix::io::Errno::INTR => return Err(error.into()),
             _ => {}
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Kills whatever is left of the group, the leader included, then reaps
@@ -680,8 +684,8 @@ fn wait_owned_child(
         if cancelled.load(Ordering::Relaxed) {
             return Ok(Ended::Cancelled);
         }
-        if continue_stopped {
-            child.continue_if_stopped()?;
+        if continue_stopped && child.continue_if_stopped()? {
+            continue;
         }
         thread::sleep(CHILD_POLL);
     }

@@ -113,6 +113,53 @@ fn exited_leader_remains_owned_until_group_cleanup() {
     assert!(!live_groups().contains(&pid));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn exited_leader_between_exit_and_stop_probes_returns_status() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exit 7"]).process_group(0);
+    let mut child = OwnedChild::new(command.spawn().unwrap());
+    let until = Instant::now() + Duration::from_secs(5);
+    while !child.leader_exited() {
+        assert!(Instant::now() < until);
+        thread::yield_now();
+    }
+    // The exit remains waitable while the stop probe sees ECHILD on Linux.
+    assert!(child.continue_if_stopped().unwrap());
+    assert_eq!(child.finish().unwrap().code(), Some(7));
+}
+
+#[test]
+fn missing_child_error_from_stop_probe_is_not_suppressed() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exit 0"]).process_group(0);
+    let mut child = OwnedChild::new(command.spawn().unwrap());
+    let pid = child.0.as_ref().unwrap().id() as i32;
+    child.0.as_mut().unwrap().wait().unwrap();
+    live_groups().retain(|group| *group != pid);
+    let result = child.continue_if_stopped();
+    child.0.take();
+    assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::ECHILD));
+}
+
+#[test]
+fn stopped_child_resumes_and_exits() {
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "kill -STOP $$; exit 0"])
+        .process_group(0);
+    let mut child = OwnedChild::new(command.spawn().unwrap());
+    let result = wait_owned_child(
+        &mut child,
+        Some(Instant::now() + Duration::from_secs(5)),
+        &AtomicBool::new(false),
+        ExitCleanup::KillGroup,
+        true,
+    )
+    .unwrap();
+    assert!(matches!(result, Ended::Exited(status) if status.success()));
+}
+
 #[test]
 fn stopped_child_resumes_before_cleanup() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
