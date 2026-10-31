@@ -321,3 +321,35 @@ fn literals_fold_unicode_case() {
     assert!(Orderless::new("i").ranges("İstanbul").is_empty());
     assert_eq!(Orderless::new("σ").ranges("ςΣσ"), vec![(0, 3)]);
 }
+
+#[test]
+fn evaluation_classifies_each_reached_text_once() {
+    use super::TextFacts;
+
+    let matcher = Orderless::new("foo bar &baz &qux");
+    let text = TextFacts::new("foo bar");
+    let annotation = TextFacts::new("baz qux");
+    assert!(matcher.matches_facts(&text, Some(&annotation)));
+    assert_eq!(text.classifications.get(), 1);
+    assert_eq!(annotation.classifications.get(), 1);
+
+    let text = TextFacts::new("foo bar");
+    let annotation = TextFacts::new("báz qux");
+    assert!(!matcher.matches_facts(&text, Some(&annotation)));
+    assert_eq!(text.classifications.get(), 1);
+    assert_eq!(annotation.classifications.get(), 1);
+
+    let range_facts = TextFacts::new("foo bar");
+    let mut ranges = Vec::new();
+    for component in &matcher.components {
+        component.ranges(&range_facts, &mut ranges, true);
+    }
+    assert_eq!(ranges, vec![(0, 3), (4, 7)]);
+    assert_eq!(range_facts.classifications.get(), 1);
+
+    let text = TextFacts::new("foo");
+    let annotation = TextFacts::new("baz");
+    assert!(!Orderless::new("/missing/ &baz").matches_facts(&text, Some(&annotation)));
+    assert_eq!(text.classifications.get(), 0);
+    assert_eq!(annotation.classifications.get(), 0);
+}

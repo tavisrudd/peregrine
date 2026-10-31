@@ -6,7 +6,11 @@ use regex_syntax::{
     hir::{ClassUnicode, ClassUnicodeRange, Hir, HirKind},
     ParserBuilder,
 };
-use std::{cell::RefCell, ops::Range, sync::OnceLock};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    sync::OnceLock,
+};
 
 pub(crate) mod syntax;
 pub(crate) use syntax::QueryOptions;
@@ -101,6 +105,36 @@ impl<'a> From<&'a str> for Candidate<'a> {
 impl<'a> From<&'a String> for Candidate<'a> {
     fn from(text: &'a String) -> Self {
         Self::from(text.as_str())
+    }
+}
+
+// Facts belong to one borrowed text for one evaluation, never to a picker.
+struct TextFacts<'a> {
+    text: &'a str,
+    ascii: Cell<Option<bool>>,
+    #[cfg(test)]
+    classifications: Cell<usize>,
+}
+
+impl<'a> TextFacts<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            text,
+            ascii: Cell::new(None),
+            #[cfg(test)]
+            classifications: Cell::new(0),
+        }
+    }
+
+    fn is_ascii(&self) -> bool {
+        if let Some(ascii) = self.ascii.get() {
+            return ascii;
+        }
+        #[cfg(test)]
+        self.classifications.set(self.classifications.get() + 1);
+        let ascii = self.text.is_ascii();
+        self.ascii.set(Some(ascii));
+        ascii
     }
 }
 
@@ -317,10 +351,19 @@ impl Literal {
     fn search(
         &self,
         text: &str,
+        out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
+    ) -> bool {
+        self.search_facts(&TextFacts::new(text), out, merge_adjacent)
+    }
+
+    fn search_facts(
+        &self,
+        facts: &TextFacts<'_>,
         mut out: Option<&mut Vec<(usize, usize)>>,
         merge_adjacent: bool,
     ) -> bool {
-        self.visit(text, |start, end| match out.as_deref_mut() {
+        self.visit_facts(facts, |start, end| match out.as_deref_mut() {
             Some(out) => {
                 push_range(out, start, end, merge_adjacent);
                 false
@@ -329,12 +372,21 @@ impl Literal {
         })
     }
 
-    fn visit(&self, text: &str, mut found: impl FnMut(usize, usize) -> bool) -> bool {
+    fn visit(&self, text: &str, found: impl FnMut(usize, usize) -> bool) -> bool {
+        self.visit_facts(&TextFacts::new(text), found)
+    }
+
+    fn visit_facts(
+        &self,
+        facts: &TextFacts<'_>,
+        mut found: impl FnMut(usize, usize) -> bool,
+    ) -> bool {
+        let text = facts.text;
         #[cfg(test)]
         examined_occurrence_work(text.len()); // Upper bound for the ASCII check.
         match &self.ascii {
             // Case-insensitive bytes are the folded characters of ASCII text.
-            Some(needle) if text.is_ascii() => {
+            Some(needle) if facts.is_ascii() => {
                 self.visit_ascii(text.as_bytes(), needle, &mut found)
             }
             _ => self.visit_chars(text, &mut found),
@@ -526,8 +578,18 @@ impl Style {
         out: Option<&mut Vec<(usize, usize)>>,
         merge_adjacent: bool,
     ) -> bool {
+        self.search_facts(&TextFacts::new(text), out, merge_adjacent)
+    }
+
+    fn search_facts(
+        &self,
+        facts: &TextFacts<'_>,
+        out: Option<&mut Vec<(usize, usize)>>,
+        merge_adjacent: bool,
+    ) -> bool {
+        let text = facts.text;
         match self {
-            Style::Literal(literal) => literal.search(text, out, merge_adjacent),
+            Style::Literal(literal) => literal.search_facts(facts, out, merge_adjacent),
             Style::Regex(regex) => {
                 let Some(out) = out else {
                     return regex.regex.is_match(text);
@@ -1033,30 +1095,38 @@ impl Component {
     }
 
     fn matches(&self, candidate: &Candidate) -> bool {
+        let text = TextFacts::new(candidate.text);
+        let annotation = candidate.annotation.map(TextFacts::new);
+        self.matches_facts(&text, annotation.as_ref())
+    }
+
+    fn matches_facts(&self, text: &TextFacts<'_>, annotation: Option<&TextFacts<'_>>) -> bool {
         match self {
             Component::Ignore => true,
             Component::Invalid => false,
-            Component::Or(alternatives) => alternatives.iter().any(|term| term.matches(candidate)),
+            Component::Or(alternatives) => alternatives
+                .iter()
+                .any(|term| term.matches_facts(text, annotation)),
             Component::Styles(styles) => styles
                 .iter()
-                .any(|style| style.search(candidate.text, None, true)),
-            Component::Not(inner) => !inner.matches(candidate),
-            Component::Annotation(inner) => candidate
-                .annotation
-                .is_none_or(|annotation| inner.matches(&Candidate::from(annotation))),
+                .any(|style| style.search_facts(text, None, true)),
+            Component::Not(inner) => !inner.matches_facts(text, annotation),
+            Component::Annotation(inner) => {
+                annotation.is_none_or(|annotation| inner.matches_facts(annotation, None))
+            }
         }
     }
 
     /// The ranges of `text` the first style that matches highlights.
-    fn ranges(&self, text: &str, out: &mut Vec<(usize, usize)>, merge_adjacent: bool) {
+    fn ranges(&self, facts: &TextFacts<'_>, out: &mut Vec<(usize, usize)>, merge_adjacent: bool) {
         if let Component::Or(alternatives) = self {
             for term in alternatives {
-                term.ranges(text, out, merge_adjacent);
+                term.ranges(facts, out, merge_adjacent);
             }
         } else if let Component::Styles(styles) = self {
             styles
                 .iter()
-                .any(|style| style.search(text, Some(out), merge_adjacent));
+                .any(|style| style.search_facts(facts, Some(out), merge_adjacent));
         }
     }
 
@@ -1250,11 +1320,17 @@ impl Orderless {
     /// Whether the candidate matches every component.
     pub(crate) fn matches<'a>(&self, candidate: impl Into<Candidate<'a>>) -> bool {
         let candidate = candidate.into();
+        let text = TextFacts::new(candidate.text);
+        let annotation = candidate.annotation.map(TextFacts::new);
+        self.matches_facts(&text, annotation.as_ref())
+    }
+
+    fn matches_facts(&self, text: &TextFacts<'_>, annotation: Option<&TextFacts<'_>>) -> bool {
         self.errors.is_empty()
             && self
                 .components
                 .iter()
-                .all(|component| component.matches(&candidate))
+                .all(|component| component.matches_facts(text, annotation))
     }
 
     /// The character ranges of `text` to highlight: the matches of each
@@ -1359,8 +1435,9 @@ impl Orderless {
     /// Reuse caller-owned character range storage for warm candidate drawing.
     pub(crate) fn ranges_into(&self, text: &str, offset: usize, out: &mut Vec<(usize, usize)>) {
         out.clear();
+        let facts = TextFacts::new(text);
         for component in &self.components {
-            component.ranges(text, out, true);
+            component.ranges(&facts, out, true);
         }
         for range in out {
             range.0 += offset;
