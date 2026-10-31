@@ -114,20 +114,23 @@ fn exited_leader_remains_owned_until_group_cleanup() {
 }
 
 #[test]
-fn stopped_child_resumes_and_exits() {
+fn stopped_child_resumes_before_cleanup() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+    std::fs::create_dir_all(fixture.path()).unwrap();
+    let resumed = fixture.path().join("resumed");
     let mut command = Command::new("sh");
     command
-        .args(["-c", "kill -STOP $$; exit 0"])
+        .args(["-c", "kill -STOP $$; : > \"$1\"; exec sleep 30", "sh"])
+        .arg(&resumed)
         .process_group(0);
     let mut child = OwnedChild::new(command.spawn().unwrap());
     let until = Instant::now() + Duration::from_secs(5);
-    while !child.leader_exited() {
+    while !resumed.exists() {
         child.continue_if_stopped().unwrap();
         assert!(Instant::now() < until, "stopped child did not resume");
         thread::yield_now();
     }
-    assert!(child.leader_succeeded());
-    assert!(child.finish().unwrap().success());
+    assert!(!child.finish().unwrap().success());
 }
 
 #[test]
