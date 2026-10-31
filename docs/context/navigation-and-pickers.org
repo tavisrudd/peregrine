@@ -1613,10 +1613,16 @@ regression covers warm stage, commit and idle polling; release comparisons on
 :END:
 
 =core/directory-mode= is the default temporary generated entry buffer opened
-by =x f=, =C-x C-f=, =x d=, a modeline filename click or =M-x=. The loader supplies the named mode-command
+by =x f=, =C-x C-f=, =x d= or =M-x=. The loader supplies the named mode-command
 binding as startup data. Keys and the command palette share the same major-mode
-opening dispatch, including generated entry providers.
-It starts at the resolved project root, falling back to the invocation directory;
+opening dispatch, including generated entry providers. It starts at the resolved
+project root, falling back to the invocation directory. A modeline path-segment
+click instead opens the proved directory, and a filename click opens its parent;
+=core/modeline-open-path= dispatches through the same directory controller.
+Its worker resolves the ordinary invocation and project endpoints while loading
+the clicked directory. When that directory is below the project root, =M-.=
+returns to the project root and retains the endpoints for subsequent toggles.
+
 =M-.= and =C-x C-f= in the directory input map invoke the same root-toggle
 command between those retained endpoints. After Enter descends, the
 window's =root_zoomed= flag changes that command to project-root return. The

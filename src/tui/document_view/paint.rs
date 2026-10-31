@@ -5,12 +5,16 @@ use super::*;
 
 impl App {
     pub(in crate::tui) fn modeline_text(&mut self, width: usize) -> &str {
-        self.modeline.text(
+        self.modeline.text_with_options(
             self.buffer.path_label(),
             self.buffer.major_mode(),
             width,
-            self.buffer.prepared_document().resource().stale(),
-            self.survey_lighter.text.as_deref().unwrap_or(""),
+            modeline::ModelineOptions {
+                resource: Some(self.buffer.resource()),
+                stale: self.buffer.prepared_document().resource().stale(),
+                minor: self.survey_lighter.text.as_deref().unwrap_or(""),
+                ..modeline::ModelineOptions::default()
+            },
         )
     }
 

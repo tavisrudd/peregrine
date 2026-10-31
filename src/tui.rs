@@ -136,6 +136,7 @@ mod outline_tree;
 mod overlay;
 mod prepared_action;
 pub(crate) mod root_policy;
+mod segment_targets;
 use crate::panic_report;
 mod pick_invocation;
 mod pulse;
@@ -7629,20 +7630,50 @@ fn run_core_loop(
                     );
                 }
                 if let Event::Mouse(mouse) = input {
+                    if mouse.kind == MouseEventKind::Moved {
+                        let rect = runtime.frame.display.presented.rects.modeline;
+                        let local_row = rect
+                            .y
+                            .saturating_sub(runtime.frame.display.presented.rects.total.y);
+                        let command = runtime.frame.input.keymap.mouse_command_for(
+                            runtime.navigation.major_mode(),
+                            &[],
+                            keymap::PointerArea::ModelineFilename,
+                            mouse,
+                        );
+                        let column = (mouse.row as usize == local_row
+                            && command == Some(ViewCommand::ModelineHoverPath))
+                        .then_some(mouse.column as usize);
+                        if let Some(cache) = runtime.navigation.window_mut().modeline_cache() {
+                            runtime.frame.display.redraw |= cache.hover_at(column);
+                        }
+                    }
                     if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                         && mouse_target == Some(runtime.frame.display.presented.leaf_target())
                         && !runtime.frame.input.overlay.is_menu()
                     {
                         let modeline_row = runtime.frame.display.presented.rects.modeline.y
                             - runtime.frame.display.presented.rects.total.y;
-                        let hit = modeline_filename_hit(
-                            runtime.navigation.window(),
-                            runtime.frame.display.presented.rects.modeline.width,
-                            mouse.row as usize,
-                            mouse.column as usize,
-                            modeline_row,
-                        );
-                        if hit {
+                        let targeted = runtime
+                            .navigation
+                            .window_mut()
+                            .modeline_cache()
+                            .and_then(|cache| cache.target(mouse.column as usize))
+                            .is_some();
+                        let hit = targeted
+                            || (runtime
+                                .navigation
+                                .window()
+                                .modeline_resource_path()
+                                .is_none()
+                                && modeline_filename_hit(
+                                    runtime.navigation.window(),
+                                    runtime.frame.display.presented.rects.modeline.width,
+                                    mouse.row as usize,
+                                    mouse.column as usize,
+                                    modeline_row,
+                                ));
+                        if hit && mouse.row as usize == modeline_row {
                             // Chrome belongs to the clicked window, outside its
                             // query's minibuffer map. Use ordinary named dispatch.
                             runtime.frame.input.keymap.cancel();
@@ -8171,6 +8202,35 @@ fn run_core_loop(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::ModelineOpenPath) => {
+                        if let Some(Event::Mouse(mouse)) = event_input {
+                            let root = runtime
+                                .navigation
+                                .window_mut()
+                                .modeline_cache()
+                                .and_then(|cache| cache.target(mouse.column as usize))
+                                .map(|target| target.directory.clone());
+                            if let Some(root) = root {
+                                runtime.cancel_entry_acceptance();
+                                pending_entries = segment_targets::open(
+                                    &mut runtime.navigation,
+                                    root,
+                                    runtime.frame.display.requested,
+                                );
+                            } else {
+                                run_major_mode_command(
+                                    &mut runtime.navigation,
+                                    crate::mode::launcher_mode(),
+                                    runtime.frame.display.requested,
+                                    &mut pending_entries,
+                                    &mut pending_visit,
+                                );
+                            }
+                            runtime.frame.display.redraw = true;
+                        }
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ModelineHoverPath) => continue,
                     KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
                         if mode.entries().is_some() {
                             runtime.cancel_entry_acceptance();

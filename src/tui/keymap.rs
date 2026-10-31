@@ -155,6 +155,8 @@ pub(crate) enum Command {
     ShrinkWindowIfLargerThanBuffer,
     /// Resize top and bottom windows by dragging their separating modeline.
     MouseDragModeLine,
+    ModelineOpenPath,
+    ModelineHoverPath,
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
     ShowLog,
@@ -686,6 +688,16 @@ impl Keymap {
         for &(keys, command) in crate::mode::COMMAND_BINDINGS {
             map.bind_kbd(keys, command).unwrap();
         }
+        map.bind_kbd(
+            "<modeline-filename> <down-mouse-1>",
+            Command::ModelineOpenPath,
+        )
+        .unwrap();
+        map.bind_kbd(
+            "<modeline-filename> <mouse-motion>",
+            Command::ModelineHoverPath,
+        )
+        .unwrap();
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
@@ -1654,6 +1666,8 @@ impl Command {
             Self::ShrinkWindowHorizontally => "Shrink the selected window by one column, giving space to a neighboring window without moving point.",
             Self::EnlargeWindowHorizontally => "Grow the selected window by one column, taking space from a neighboring window without moving point.",
             Self::ShrinkWindowIfLargerThanBuffer => "Shrink the selected window's height to fit its displayed buffer when it has excess rows; never enlarge it.",
+            Self::ModelineOpenPath => "Open the clicked modeline path segment in the directory view.",
+            Self::ModelineHoverPath => "Highlight the modeline directory segment under the pointer.",
             Self::MouseDragModeLine => "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected.",
             Self::MouseDragVerticalLine => "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
@@ -1849,6 +1863,8 @@ impl Command {
         Self::EnlargeWindowHorizontally,
         Self::ShrinkWindowIfLargerThanBuffer,
         Self::MouseDragModeLine,
+        Self::ModelineOpenPath,
+        Self::ModelineHoverPath,
         Self::MouseDragVerticalLine,
         Self::ShowLog,
         Self::InteractionStats,
@@ -2045,6 +2061,8 @@ impl Command {
             Self::ShrinkWindowIfLargerThanBuffer => {
                 Id::global("shrink-window-if-larger-than-buffer")
             }
+            Self::ModelineOpenPath => Id::global("modeline-open-path"),
+            Self::ModelineHoverPath => Id::global("modeline-hover-path"),
             Self::MouseDragModeLine => Id::global("mouse-drag-mode-line"),
             Self::MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
             Self::ShowLog => Id::global("messages"),
@@ -2450,6 +2468,7 @@ impl Command {
         let document = ordinary && mode.document().is_some();
         let outline = ordinary && (mode.document().is_some() || mode.symbols().is_some());
         match self {
+            Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
             Self::SetMajorMode(target) => {
                 context.window_input && (target.entries().is_some() || !mode.is_special())
             }

@@ -245,3 +245,167 @@ fn minor_mode_lighters_follow_the_mode_name_when_they_fit() {
     let plain = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
     assert!(plain.ends_with("(Org) "), "{plain}");
 }
+
+#[test]
+fn resource_path_layout_hover_and_warm_paint() {
+    let mut cache = ModelineCache::default();
+    let path = std::path::Path::new("/example/src/file.org");
+    let options = ModelineOptions {
+        resource_path: Some(path),
+        ..ModelineOptions::default()
+    };
+    let wide = pere_text::strip_ansi(cache.text_with_options(
+        "file.org",
+        &crate::mode::ORG_MODE,
+        100,
+        options,
+    ));
+    assert!(wide.contains("/example/src/file.org"));
+    let start = cache
+        .segments
+        .targets
+        .iter()
+        .find(|target| {
+            target.directory == std::path::Path::new("/example/src") && target.is_directory
+        })
+        .unwrap()
+        .start;
+    assert!(cache.hover_at(Some(start)));
+    assert!(!cache.hover_at(Some(start)));
+    let hovered = cache
+        .text_with_options("file.org", &crate::mode::ORG_MODE, 100, options)
+        .to_owned();
+    let mut canvas = crate::tui::canvas::Canvas::new(100, 1);
+    canvas.text(0, 0, &hovered, 100);
+    let row = canvas.row(0);
+    for cell in &row[start..start + 3] {
+        assert_ne!(cell.attrs & pere_render::Face::BOLD, 0);
+    }
+    assert_eq!(row[start - 1].attrs & pere_render::Face::BOLD, 0);
+    assert_eq!(row[start + 3].attrs & pere_render::Face::BOLD, 0);
+    assert_ne!(row[start].fg, row[start + 4].fg);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        cache.text_with_options("file.org", &crate::mode::ORG_MODE, 100, options);
+    });
+    assert_eq!(allocations, 0);
+    assert!(cache.hover_at(None));
+    let narrow = pere_text::strip_ansi(cache.text_with_options(
+        "file.org",
+        &crate::mode::ORG_MODE,
+        54,
+        options,
+    ));
+    assert!(!narrow.contains("/example/src"));
+    assert!(narrow.contains("file.org"));
+    let narrow = cache.text_with_options("src/file.org", &crate::mode::ORG_MODE, 54, options);
+    let mut phone = crate::tui::canvas::Canvas::new(54, 1);
+    phone.text(0, 0, narrow, 54);
+    let directory = cache
+        .segments
+        .targets
+        .iter()
+        .find(|target| target.is_directory)
+        .unwrap();
+    let filename = cache
+        .segments
+        .targets
+        .iter()
+        .find(|target| !target.is_directory)
+        .unwrap();
+    assert_ne!(
+        phone.row(0)[directory.start].fg,
+        phone.row(0)[filename.start].fg
+    );
+}
+
+#[test]
+fn path_targets_follow_the_bound_mouse_command() {
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mut cache = ModelineCache::default();
+    let path = std::path::Path::new("/example/src/file.org");
+    cache.text_with_options(
+        "file.org",
+        &crate::mode::ORG_MODE,
+        100,
+        ModelineOptions {
+            resource_path: Some(path),
+            ..ModelineOptions::default()
+        },
+    );
+    let mut map = crate::tui::keymap::Keymap::document_defaults();
+    map.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+    for target in &cache.segments.targets {
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: target.start as u16,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            map.mouse_command_for(
+                &crate::mode::ORG_MODE,
+                &[],
+                crate::tui::keymap::PointerArea::ModelineFilename,
+                click
+            ),
+            Some(crate::tui::keymap::Command::ModelineOpenPath)
+        );
+        assert_eq!(
+            cache.target(usize::from(click.column)).unwrap().directory,
+            target.directory
+        );
+        let motion = MouseEvent {
+            kind: MouseEventKind::Moved,
+            ..click
+        };
+        assert_eq!(
+            map.mouse_command_for(
+                &crate::mode::ORG_MODE,
+                &[],
+                crate::tui::keymap::PointerArea::ModelineFilename,
+                motion
+            ),
+            Some(crate::tui::keymap::Command::ModelineHoverPath)
+        );
+    }
+}
+
+#[test]
+fn retained_resource_identity_invalidates_the_path_without_warm_allocations() {
+    let first = crate::resource::ResourceData::from_file(
+        Vec::new(),
+        None,
+        std::path::Path::new("/first/file.org"),
+    );
+    let second = crate::resource::ResourceData::from_file(
+        Vec::new(),
+        None,
+        std::path::Path::new("/second/file.org"),
+    );
+    let mut cache = ModelineCache::default();
+    let options = ModelineOptions {
+        resource: Some(&first),
+        ..ModelineOptions::default()
+    };
+    let text = pere_text::strip_ansi(cache.text_with_options(
+        "file.org",
+        &crate::mode::ORG_MODE,
+        100,
+        options,
+    ));
+    assert!(text.contains("/first/file.org"));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        cache.text_with_options("file.org", &crate::mode::ORG_MODE, 100, options);
+    });
+    assert_eq!(allocations, 0);
+    let text = pere_text::strip_ansi(cache.text_with_options(
+        "file.org",
+        &crate::mode::ORG_MODE,
+        100,
+        ModelineOptions {
+            resource: Some(&second),
+            ..ModelineOptions::default()
+        },
+    ));
+    assert!(text.contains("/second/file.org"));
+}

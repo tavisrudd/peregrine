@@ -4035,16 +4035,19 @@ fn load_project_entries(
     source: &'static dyn EntrySource,
     file_location: &Path,
     navigation: Option<&crate::resource::NavigationContext>,
+    initial_root: Option<&Path>,
     size: ScreenSize,
     permit: &WorkerPermit,
 ) -> Result<(Option<super::root_policy::RootPolicy>, EntryLoad), String> {
     let root_policy = permit.trace_task("entry-roots", || {
         source.navigation_roots(file_location, navigation, permit)
     })?;
-    let root = root_policy.as_ref().map_or_else(
-        || file_location.parent().unwrap_or(Path::new(".")),
-        |policy| policy.initial_root(),
-    );
+    let root = initial_root.unwrap_or_else(|| {
+        root_policy.as_ref().map_or_else(
+            || file_location.parent().unwrap_or(Path::new(".")),
+            |policy| policy.initial_root(),
+        )
+    });
     let load = permit.trace_task("entry-load", || {
         source.load_navigation(root, EntryPolicy::default(), size.height.max(1), permit)
     })?;
@@ -4063,7 +4066,7 @@ pub(super) fn prepare_speculative_project(
     let mode = crate::mode::launcher_mode();
     let source = mode.entries().expect("directory mode has an entry source");
     let (root_policy, load) =
-        load_project_entries(source, file_location, navigation, size, permit)?;
+        load_project_entries(source, file_location, navigation, None, size, permit)?;
     prepare_speculative_load(
         source,
         mode,
@@ -4186,10 +4189,12 @@ pub(super) fn prepare_speculative_directories(
     Ok(products)
 }
 
+#[allow(clippy::too_many_arguments)] // Both roots use the same worker and freshness proof.
 fn prepare_project_provider(
     mode: &'static MajorMode,
     file_location: &Path,
     navigation: Option<&crate::resource::NavigationContext>,
+    initial_root: Option<&Path>,
     size: ScreenSize,
     warmed: Option<speculative::Prepared>,
     host: WindowRef,
@@ -4198,8 +4203,14 @@ fn prepare_project_provider(
     let source = mode.entries().expect("entry mode has an entry source");
     // Always rescan with the current ignore policy. Root timestamps alone do
     // not witness edits to ignore files or an external Git excludes file.
-    let (root_policy, load) =
-        load_project_entries(source, file_location, navigation, size, permit)?;
+    let (root_policy, load) = load_project_entries(
+        source,
+        file_location,
+        navigation,
+        initial_root,
+        size,
+        permit,
+    )?;
     prepare_validated_entry_provider(
         source,
         mode,
@@ -4405,6 +4416,7 @@ pub(super) struct Opening {
     root_policy: Option<super::root_policy::RootPolicy>,
     job: WorkerJob<(BufferKey, Buffer)>,
     root_zoomed: bool,
+    selected_initial: bool,
     preserve_query: bool,
 }
 impl Opening {
@@ -4453,6 +4465,7 @@ impl Opening {
         let prefetch = prefetch.filter(|prefetch| prefetch.policy == policy);
         Some(Self {
             root_zoomed: false,
+            selected_initial: false,
             preserve_query: false,
             origin,
             window,
@@ -4512,6 +4525,7 @@ impl Opening {
         let requested_root = root.clone();
         Some(Self {
             root_zoomed: false,
+            selected_initial: false,
             preserve_query: false,
             origin,
             window,
@@ -4539,27 +4553,46 @@ impl Opening {
         mode: &'static MajorMode,
         size: ScreenSize,
     ) -> Option<Self> {
+        Self::start_project_at(nav, mode, None, size)
+    }
+
+    pub(super) fn start_project_at(
+        nav: &mut Navigation,
+        mode: &'static MajorMode,
+        initial_root: Option<PathBuf>,
+        size: ScreenSize,
+    ) -> Option<Self> {
         mode.entries()?;
         let origin = nav.key();
         let window = nav.selected_window_ref();
         let file_location = nav.location().path;
         let navigation = nav.filesystem_navigation_context();
-        let warmed = nav.entry_prefetch_key(size).and_then(|mut key| {
-            key.provider = mode;
-            nav.entry_prefetch.take_ready(key)
-        });
+        let warmed = initial_root
+            .is_none()
+            .then(|| nav.entry_prefetch_key(size))
+            .flatten()
+            .and_then(|mut key| {
+                key.provider = mode;
+                nav.entry_prefetch.take_ready(key)
+            });
+        let selected_initial = initial_root.is_some();
+        let requested_root = initial_root
+            .clone()
+            .unwrap_or_else(|| file_location.parent().unwrap_or(Path::new(".")).to_owned());
         Some(Self {
             root_zoomed: false,
+            selected_initial,
             preserve_query: false,
             origin,
             window,
-            requested_root: file_location.parent().unwrap_or(Path::new(".")).to_owned(),
+            requested_root,
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 prepare_project_provider(
                     mode,
                     &file_location,
                     navigation.as_deref(),
+                    initial_root.as_deref(),
                     size,
                     warmed,
                     window,
@@ -4612,6 +4645,7 @@ impl Opening {
                 != Some(&root);
         Some(Self {
             root_zoomed,
+            selected_initial: false,
             preserve_query: false,
             origin,
             window,
@@ -4738,7 +4772,14 @@ impl Opening {
                     unreachable!("entry openings prepare document carriers")
                 };
                 if let Some(entries) = document.app.entries.as_mut() {
-                    entries.root_zoomed = self.root_zoomed;
+                    entries.root_zoomed = if self.selected_initial {
+                        entries
+                            .root_policy()
+                            .and_then(|policy| policy.project_root.as_deref())
+                            .is_some_and(|project| project != entries.root())
+                    } else {
+                        self.root_zoomed
+                    };
                     if let Some((query, cursor)) = query {
                         entries.query = query;
                         entries.input_cursor = cursor;

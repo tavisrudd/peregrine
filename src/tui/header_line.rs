@@ -606,11 +606,7 @@ impl HeaderLine {
         for hit in &self.embedded_hits {
             canvas.patch(0, hit.start, hit.end, link_style);
         }
-        if let Some(hit) = self.link_hover.and_then(|column| {
-            self.embedded_hits
-                .iter()
-                .find(|hit| (hit.start..hit.end).contains(&column))
-        }) {
+        if let Some(hit) = self.link_hover.and_then(|column| self.embedded_hit(column)) {
             canvas.patch(
                 0,
                 hit.start,
@@ -705,10 +701,17 @@ impl HeaderLine {
         &self.shown
     }
 
+    fn embedded_hit(&self, column: usize) -> Option<&EmbeddedHit> {
+        super::segment_targets::hit(
+            column,
+            self.embedded_hits
+                .iter()
+                .map(|hit| (hit.start, hit.end, hit)),
+        )
+    }
+
     pub(super) fn embedded_at(&self, column: usize) -> bool {
-        self.embedded_hits
-            .iter()
-            .any(|hit| (hit.start..hit.end).contains(&column))
+        self.embedded_hit(column).is_some()
     }
 
     pub(super) fn link_hit(
@@ -716,20 +719,17 @@ impl HeaderLine {
         column: usize,
         revision: &crate::document::PreparedRevision,
     ) -> Option<&crate::render::TitleLink> {
-        let hit = self
-            .embedded_hits
-            .iter()
-            .find(|hit| (hit.start..hit.end).contains(&column))?;
+        let hit = self.embedded_hit(column)?;
         let facts = self.shown.links[hit.segment].as_ref()?;
         (&facts.revision == revision).then(|| &facts.links[hit.link])
     }
 
     /// The target of the segment drawn at `column`.
     pub(super) fn hit(&self, column: usize) -> Option<usize> {
-        self.hits
-            .iter()
-            .find(|hit| (hit.start..hit.end).contains(&column))
-            .map(|hit| hit.offset)
+        super::segment_targets::hit(
+            column,
+            self.hits.iter().map(|hit| (hit.start, hit.end, hit.offset)),
+        )
     }
 
     pub(super) fn hover(&self) -> Option<usize> {
@@ -743,18 +743,14 @@ impl HeaderLine {
     /// Hover the individual embedded link before the surrounding heading.
     pub(super) fn set_pointer_hover(&mut self, column: Option<usize>) -> bool {
         let identity = |column: Option<usize>| {
-            column.and_then(|column| {
-                self.embedded_hits
-                    .iter()
-                    .find(|hit| (hit.start..hit.end).contains(&column))
-                    .map(|hit| (hit.segment, hit.link))
-            })
+            column.and_then(|column| self.embedded_hit(column).map(|hit| (hit.segment, hit.link)))
         };
         let link = column.filter(|&column| self.embedded_at(column));
         let heading = column
             .filter(|_| link.is_none())
             .and_then(|column| self.hit(column));
-        let changed = self.hover != heading || identity(self.link_hover) != identity(link);
+        let mut old = (self.hover, identity(self.link_hover));
+        let changed = super::segment_targets::update(&mut old, (heading, identity(link)));
         self.hover = heading;
         self.link_hover = link;
         changed

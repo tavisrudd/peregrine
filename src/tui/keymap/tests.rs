@@ -1239,7 +1239,7 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             assert_eq!(
                 map.mouse_command_for(mode, &[], PointerArea::ModelineFilename, click),
-                Some(crate::mode::OPEN_DIRECTORY)
+                Some(Command::ModelineOpenPath)
             );
         });
         assert_eq!(allocations, 0);

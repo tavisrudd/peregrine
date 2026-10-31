@@ -1953,7 +1953,6 @@ pub(crate) const COMMAND_BINDINGS: &[(&str, Command)] = &[
     ("x f", OPEN_DIRECTORY),
     ("C-x C-f", OPEN_DIRECTORY),
     ("x d", OPEN_DIRECTORY),
-    ("<modeline-filename> <down-mouse-1>", OPEN_DIRECTORY),
 ];
 
 /// Every major mode, as the keymap binds their maps.

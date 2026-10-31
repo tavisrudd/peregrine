@@ -1250,8 +1250,10 @@ and link labels.
 
 ### Directory search prototype
 
-`x f`, `C-x C-f`, `x d`, or clicking a modeline filename opens directory mode
-at the project root, or at the invocation directory when there is no project.
+`x f`, `C-x C-f`, or `x d` opens directory mode at the project root, or at
+the invocation directory when there is no project. Clicking a modeline directory
+segment opens that directory; clicking the filename opens its directory. From a directory
+below a project root, `M-.` returns to that root.
 `M-x directory-mode` invokes the same command. Inside directory mode,
 `C-x C-f` and `M-.` perform the same action: switch
 between those remembered roots. After `RET` enters a directory, either key returns
@@ -1879,8 +1881,8 @@ by one row; numeric prefix arguments are not supported. Resizing preserves point
 and selection, takes space from a neighboring window and stops at window minima.
 Dragging the unused part of the upper modeline between top and bottom windows
 resizes their heights with `core/mouse-drag-mode-line`, bound globally to
-`<mode-line> <down-mouse-1>`. Clicking the filename keeps its ordinary directory-mode
-binding.
+`<mode-line> <down-mouse-1>`. Modeline path segments retain their directory
+navigation bindings.
 
 `C-x +` (`core/balance-windows`) gives the windows equal sizes and every
 window's outline tree its default width again, as Emacs's `balance-windows`; each
@@ -2719,10 +2721,16 @@ whose own lines are off screen. The header follows point. While you scroll fast
 (a wheel run, held arrows or repeated paging) it follows the window's top row
 instead, as Emacs's `org-sticky-header` does, and returns to point as soon as the
 scrolling stops. During a fast scroll, a header that would shrink keeps its names
-for up to 250 ms, so it does not flicker empty. The modeline shows
-the filename. Embedded headline links keep their individual link faces in the
-header. Hover highlights only the link under the pointer; surrounding text keeps
-heading navigation.
+for up to 250 ms, so it does not flicker empty. When space permits, the modeline
+shows the full file path with `~` for the home directory. The directory is dimmer
+than the filename. Hovering a directory segment makes it bold; click a segment
+to open directory search there, or click the filename to open its directory.
+Narrow windows use the shorter file label. These pointer actions are named
+`core/modeline-hover-path` and `core/modeline-open-path`.
+
+Embedded headline links keep their individual link faces in the header. Hover
+highlights only the link under the pointer; surrounding text keeps heading
+navigation.
 
 ### Links and definitions
 
@@ -3051,6 +3059,7 @@ the same history and landing behavior as a click.
 | Left click on an Org anchor sigil | List links to that anchor in the current document               |
 | `C-RET`                           | Open the link at point, or first on the line, in another window |
 | Ctrl-left-click                   | Open a contents or header link in another window                |
+| Left click on a modeline segment  | Open directory search at that segment or the filename's parent  |
 
 `C-RET` and Ctrl-left-click invoke `core/open-link-other-window`. They reuse the
 other live window, or split side by side when only one exists and the terminal

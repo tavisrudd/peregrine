@@ -203,6 +203,8 @@ const AREAS: &[Area] = &[
             Command::EnlargeWindowHorizontally,
             Command::ShrinkWindowIfLargerThanBuffer,
             Command::MouseDragModeLine,
+            Command::ModelineOpenPath,
+            Command::ModelineHoverPath,
             Command::MouseDragVerticalLine,
         ],
         mode: None,
@@ -268,7 +270,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Directory trees",
-        intro: "x f, C-x C-f and modeline filename clicks open the temporary directory view at the project root or invocation directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
+        intro: "x f and C-x C-f open the temporary directory view at the project root or invocation directory; modeline path segments open their directory and the filename opens its containing directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
         commands: &[
             Command::EntrySearch,
             Command::EntryNextMatch,

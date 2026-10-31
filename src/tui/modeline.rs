@@ -121,6 +121,12 @@ pub(super) fn compact_current_year_prefix(basename: &str) -> Option<String> {
 
 pub(super) trait ModelineData {
     fn modeline_path(&self) -> &str;
+    fn modeline_resource_path(&self) -> Option<&Path> {
+        None
+    }
+    fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
+        None
+    }
     /// The buffer's major mode, whose icon the modeline shows.
     fn modeline_mode(&self) -> &'static MajorMode;
     fn modeline_stale(&self) -> bool {
@@ -144,6 +150,8 @@ pub(super) struct ModelineOptions<'a> {
     pub(super) minor: &'a str,
     pub(super) details: &'a str,
     pub(super) show_major_mode_name: bool,
+    pub(super) resource_path: Option<&'a Path>,
+    pub(super) resource: Option<&'a std::sync::Arc<crate::resource::ResourceData>>,
 }
 
 impl Default for ModelineOptions<'_> {
@@ -153,15 +161,30 @@ impl Default for ModelineOptions<'_> {
             minor: "",
             details: "",
             show_major_mode_name: true,
+            resource_path: None,
+            resource: None,
         }
     }
 }
 
+#[cfg(test)]
 fn modeline_parts_with_status(
     path: &str,
     mode: &'static MajorMode,
     columns: usize,
     stale: bool,
+) -> (String, usize) {
+    modeline_parts_for(path, mode, columns, stale, None, None, &mut Vec::new())
+}
+
+fn modeline_parts_for(
+    path: &str,
+    mode: &'static MajorMode,
+    columns: usize,
+    stale: bool,
+    resource: Option<&Path>,
+    hover: Option<usize>,
+    targets: &mut Vec<super::segment_targets::PathTarget>,
 ) -> (String, usize) {
     let crate::mode::Icon {
         glyph,
@@ -178,7 +201,22 @@ fn modeline_parts_with_status(
         ResponsivePolicy::modeline_label(request)
     };
     let show_glyph = presentation.show_glyph;
-    let label = modeline_file_label(path, presentation.label_cells, mode.document().is_some());
+    let full = resource.map(crate::paths::display_home_path);
+    let chosen = full
+        .as_deref()
+        .filter(|full| columns > 54 && label_width(full) <= presentation.label_cells)
+        .unwrap_or(path);
+    let label = modeline_file_label(chosen, presentation.label_cells, mode.document().is_some());
+    let start = if show_glyph {
+        visible_width(glyph) + 1
+    } else {
+        0
+    };
+    if let (Some(resource), Some(full)) = (resource, full.as_deref()) {
+        super::segment_targets::path_layout(&label, full, resource, start, false, targets);
+    } else {
+        targets.clear();
+    }
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
         format!(
             "{}{directory}/{}{basename}",
@@ -187,6 +225,34 @@ fn modeline_parts_with_status(
         )
     } else {
         format!("{}{label}", faces::MODELINE_FILENAME.ansi)
+    };
+    let styled_label = if let Some(target) = hover
+        .and_then(|index| targets.get(index))
+        .filter(|target| target.is_directory)
+    {
+        let mut result = String::new();
+        let mut cell = start;
+        // Rebuild from plain text, placing the bold span inside the directory face.
+        let (directory, basename) = label.rsplit_once('/').unwrap_or(("", label.as_str()));
+        result.push_str(faces::MODELINE_DIRECTORY.ansi);
+        for ch in directory.chars().chain(std::iter::once('/')) {
+            if cell == target.start {
+                result.push_str("\x1b[1m");
+            }
+            if cell == target.end {
+                result.push_str("\x1b[22m");
+            }
+            result.push(ch);
+            cell += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        }
+        if cell == target.end {
+            result.push_str("\x1b[22m");
+        }
+        result.push_str(faces::MODELINE_FILENAME.ansi);
+        result.push_str(basename);
+        result
+    } else {
+        styled_label
     };
     let label = if show_glyph {
         format!("{}{glyph} {styled_label}", icon_face.ansi)
@@ -205,13 +271,18 @@ fn modeline_parts_with_status(
 #[cfg(test)]
 pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     let mut output = String::new();
-    write_modeline_with_status(
+    write_modeline(
         &mut output,
         buffer.modeline_path(),
         buffer.modeline_mode(),
         columns,
-        buffer.modeline_stale(),
-        "",
+        ModelineOptions {
+            stale: buffer.modeline_stale(),
+            resource_path: buffer.modeline_resource_path(),
+            ..ModelineOptions::default()
+        },
+        None,
+        &mut Vec::new(),
     );
     output
 }
@@ -247,6 +318,8 @@ fn write_modeline_with_status(
             minor,
             ..ModelineOptions::default()
         },
+        None,
+        &mut Vec::new(),
     );
 }
 
@@ -265,10 +338,20 @@ fn write_modeline(
     mode: &'static MajorMode,
     columns: usize,
     options: ModelineOptions<'_>,
+    hover: Option<usize>,
+    targets: &mut Vec<super::segment_targets::PathTarget>,
 ) {
     let (details, columns) = modeline_detail_allocation(columns, options.details);
     let detail_space = if details.is_empty() { "" } else { " " };
-    let (path, padding) = modeline_parts_with_status(path, mode, columns, options.stale);
+    let (path, padding) = modeline_parts_for(
+        path,
+        mode,
+        columns,
+        options.stale,
+        options.resource_path,
+        hover,
+        targets,
+    );
     let status_cells = ResponsivePolicy::modeline_status_cells(
         columns,
         if options.stale { STALE.len() } else { 0 },
@@ -333,9 +416,22 @@ pub(super) struct ModelineCache {
     details: String,
     key: Option<(&'static MajorMode, usize, u64, bool, bool)>,
     text: String,
+    resource_path: Option<std::path::PathBuf>,
+    resource: Option<std::sync::Arc<crate::resource::ResourceData>>,
+    laid_out_hover: Option<usize>,
+    segments: super::segment_targets::PathTargets,
 }
 
 impl ModelineCache {
+    pub(super) fn target(&self, column: usize) -> Option<&super::segment_targets::PathTarget> {
+        self.segments.target(column)
+    }
+    pub(super) fn hover_at(&mut self, column: Option<usize>) -> bool {
+        self.segments.hover_at(column)
+    }
+    pub(super) fn hovering(&self) -> bool {
+        self.segments.hover.is_some()
+    }
     pub(super) fn paint_identity(&self) -> (super::cell_map::PaintOwner, u64) {
         (self.paint_owner.clone(), self.revision())
     }
@@ -344,6 +440,7 @@ impl ModelineCache {
         self.revision
     }
     /// The modeline of the buffer at `path` in `mode`, `columns` wide.
+    #[cfg(test)]
     pub(super) fn text(
         &mut self,
         path: &str,
@@ -354,6 +451,7 @@ impl ModelineCache {
     ) -> &str {
         self.text_with_details(path, mode, columns, stale, minor, "")
     }
+    #[cfg(test)]
     pub(super) fn text_with_details(
         &mut self,
         path: &str,
@@ -384,6 +482,11 @@ impl ModelineCache {
         options: ModelineOptions<'_>,
     ) -> &str {
         let generation = faces::generation();
+        let same_resource = match (&self.resource, options.resource) {
+            (Some(old), Some(new)) => std::sync::Arc::ptr_eq(old, new),
+            (None, None) => self.resource_path.as_deref() == options.resource_path,
+            _ => false,
+        };
         let current = self
             .key
             .is_some_and(|(shown, width, theme, old_stale, show_mode)| {
@@ -395,11 +498,46 @@ impl ModelineCache {
             })
             && self.path == path
             && self.minor == options.minor
-            && self.details == options.details;
+            && self.details == options.details
+            && same_resource
+            && self.laid_out_hover == self.segments.hover;
         if !current {
+            // A changed layout invalidates the old segment identity.
+            if self.path != path
+                || !same_resource
+                || self.key.is_some_and(|(_, width, _, _, _)| width != columns)
+            {
+                self.segments.hover = None;
+            }
             self.revision = self.revision.wrapping_add(1);
             self.text.clear();
-            write_modeline(&mut self.text, path, mode, columns, options);
+            let original_path = options.resource_path;
+            let resource_path = options
+                .resource
+                .and_then(|resource| resource.backing_path.as_deref())
+                .or(options.resource_path)
+                .filter(|path| path.is_absolute());
+            let options = ModelineOptions {
+                resource_path,
+                ..options
+            };
+            write_modeline(
+                &mut self.text,
+                path,
+                mode,
+                columns,
+                options,
+                self.segments.hover,
+                &mut self.segments.targets,
+            );
+            self.resource_path = if options.resource.is_some() {
+                options.resource_path
+            } else {
+                original_path
+            }
+            .map(Path::to_owned);
+            self.resource = options.resource.cloned();
+            self.laid_out_hover = self.segments.hover;
             self.path.clear();
             self.path.push_str(path);
             self.minor.clear();
@@ -425,17 +563,22 @@ pub(super) fn modeline_filename_hit(
     column: usize,
     modeline_row: usize,
 ) -> bool {
-    row == modeline_row
-        && column
-            < visible_width(
-                &modeline_parts_with_status(
-                    buffer.modeline_path(),
-                    buffer.modeline_mode(),
-                    modeline_detail_allocation(columns, buffer.modeline_details()).1,
-                    buffer.modeline_stale(),
-                )
-                .0,
+    if row != modeline_row {
+        return false;
+    }
+    column
+        < visible_width(
+            &modeline_parts_for(
+                buffer.modeline_path(),
+                buffer.modeline_mode(),
+                modeline_detail_allocation(columns, buffer.modeline_details()).1,
+                buffer.modeline_stale(),
+                buffer.modeline_resource_path(),
+                None,
+                &mut Vec::new(),
             )
+            .0,
+        )
 }
 
 #[cfg(test)]

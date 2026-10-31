@@ -965,7 +965,10 @@ impl SessionRuntime {
         };
         // Filename chrome keeps its existing, more specific pointer binding.
         // The remaining modeline cells expose the resize boundary.
-        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+        if matches!(
+            mouse.kind,
+            MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Moved
+        ) {
             if let window::MouseTarget::HorizontalLine(owner) = line {
                 let placed = std::iter::once(&self.frame.display.presented)
                     .chain(self.frame.display.others.iter())
@@ -1560,10 +1563,30 @@ impl SessionRuntime {
             }
             let reference = self.reference(other.window);
             if let Some(view) = self.navigation.parked_view_mut(reference) {
-                let hover = view.link_hover();
-                self.frame.display.redraw |= hover.hover_link(routed.event, other, routed.target);
-                self.frame.input.hover_window =
-                    hover.link_hover_echo().is_some().then_some(other.window);
+                let view = view.view_mut();
+                let in_modeline = (row == other.rects.modeline.y)
+                    .then_some(column.saturating_sub(other.rects.modeline.x));
+                let command = self.frame.input.keymap.mouse_command_for(
+                    view.modeline_mode(),
+                    &[],
+                    keymap::PointerArea::ModelineFilename,
+                    routed.event,
+                );
+                let path_hover = if let Some(cache) = view.modeline_cache() {
+                    self.frame.display.redraw |= cache.hover_at(
+                        in_modeline.filter(|_| command == Some(ViewCommand::ModelineHoverPath)),
+                    );
+                    cache.hovering()
+                } else {
+                    false
+                };
+                if let Some(view) = self.navigation.parked_view_mut(reference) {
+                    let hover = view.link_hover();
+                    self.frame.display.redraw |=
+                        hover.hover_link(routed.event, other, routed.target);
+                    self.frame.input.hover_window =
+                        (path_hover || hover.link_hover_echo().is_some()).then_some(other.window);
+                }
             }
             return OtherWindowInput::Consumed;
         }
@@ -1722,6 +1745,9 @@ impl SessionRuntime {
     /// The pointer left the selected window's contents (a frame row, a
     /// divider or another window): clear its link hover.
     pub(super) fn pointer_left(&mut self) {
+        if let Some(cache) = self.navigation.window_mut().modeline_cache() {
+            self.frame.display.redraw |= cache.hover_at(None);
+        }
         let view = companion_view(&mut self.navigation);
         self.frame.display.redraw |= view.pointer_window(Some(true));
         view.pointer_window(None);
@@ -1778,7 +1804,11 @@ impl SessionRuntime {
         };
         let reference = self.reference(window);
         if let Some(view) = self.navigation.parked_view_mut(reference) {
-            self.frame.display.redraw |= view.link_hover().clear_link_hover();
+            let view = view.view_mut();
+            if let Some(cache) = view.modeline_cache() {
+                self.frame.display.redraw |= cache.hover_at(None);
+            }
+            self.frame.display.redraw |= view.clear_link_hover();
         }
     }
 

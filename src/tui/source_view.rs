@@ -7913,12 +7913,15 @@ impl SourceView {
     }
 
     fn modeline_text(&mut self, width: usize) -> &str {
-        self.modeline.text(
+        self.modeline.text_with_options(
             &self.buffer.path_label,
             self.buffer.major_mode,
             width,
-            self.resource.stale(),
-            "",
+            super::modeline::ModelineOptions {
+                resource: Some(&self.buffer.resource),
+                stale: self.buffer.resource.stale(),
+                ..super::modeline::ModelineOptions::default()
+            },
         )
     }
 
@@ -8017,6 +8020,15 @@ fn paint_syntax_slice<C: canvas::RowCanvas>(
 }
 
 impl super::ModelineData for SourceView {
+    fn modeline_resource_path(&self) -> Option<&Path> {
+        self.resource
+            .backing_path
+            .as_deref()
+            .filter(|path| path.is_absolute())
+    }
+    fn modeline_cache(&mut self) -> Option<&mut super::ModelineCache> {
+        Some(&mut self.modeline)
+    }
     fn modeline_stale(&self) -> bool {
         self.resource.stale()
     }

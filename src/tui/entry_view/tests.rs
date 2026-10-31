@@ -1850,6 +1850,7 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
                 &crate::mode::DIRECTORY_MODE,
                 &path,
                 None,
+                None,
                 size,
                 Some(warmed),
                 WindowRef::PRIMARY,
@@ -1906,6 +1907,7 @@ fn speculative_partial_prefix_adopts_fresh_discovery_owner() {
         prepare_project_provider(
             &crate::mode::DIRECTORY_MODE,
             &path,
+            None,
             None,
             size,
             Some(warmed),
@@ -2776,6 +2778,7 @@ fn entry_root_tasks_cover_prefetch_fallback_and_project_opening() {
                     &crate::directory::DirectorySource,
                     &origin,
                     None,
+                    None,
                     size,
                     &WorkerPermit::for_test(),
                 )
@@ -3599,6 +3602,57 @@ fn project_opening_retains_root_endpoints_across_pending_toggle_and_enter_reroot
         width: 100,
         height: 30,
     };
+    // A modeline segment opens at the selected directory with the same
+    // project and invocation endpoints as an ordinary directory opening.
+    let mut segment_nav = Navigation::new(
+        App::new("* Start\n", &start, size.width, size.height),
+        None,
+        false,
+        start.clone(),
+    );
+    let mut opening =
+        super::super::segment_targets::open(&mut segment_nav, child.clone(), size).unwrap();
+    opening.job.wait_ready();
+    assert!(opening.poll(&mut segment_nav).is_some());
+    let entries = segment_nav.app.entries.as_ref().unwrap();
+    assert_eq!(entries.root(), child);
+    let policy = entries.root_policy().unwrap();
+    assert_eq!(policy.invocation_directory, invocation);
+    assert_eq!(policy.project_root.as_deref(), Some(fixture.0.as_path()));
+    assert!(entries.root_zoomed);
+    let mut keymap = super::super::keymap::Keymap::document_defaults();
+    keymap.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[super::super::keymap::Mode::EntrySearch],
+        &[],
+    );
+    let toggle = crossterm::event::KeyEvent::new(KeyCode::Char('.'), KeyModifiers::ALT);
+    assert_eq!(
+        keymap.feed(toggle),
+        super::super::keymap::Resolution::Command(Command::EntryToggleRoot)
+    );
+    assert!(matches!(
+        segment_nav
+            .app
+            .entries
+            .as_mut()
+            .unwrap()
+            .command(Command::EntryToggleRoot, toggle),
+        Action::ToggleRoot
+    ));
+    let mut returned = Opening::toggle_root(&mut segment_nav, None, size)
+        .unwrap()
+        .unwrap();
+    returned.job.wait_ready();
+    assert!(returned.poll(&mut segment_nav).is_some());
+    assert_eq!(segment_nav.app.entries.as_ref().unwrap().root(), fixture.0);
+    let mut toggled = Opening::toggle_root(&mut segment_nav, None, size)
+        .unwrap()
+        .unwrap();
+    toggled.job.wait_ready();
+    assert!(toggled.poll(&mut segment_nav).is_some());
+    assert_eq!(segment_nav.app.entries.as_ref().unwrap().root(), invocation);
+
     let mut nav = Navigation::new(
         App::new("* Start\n", &start, size.width, size.height),
         None,

@@ -8,7 +8,7 @@ use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::{
     faces, header_line, label_width, shorten_label, HeaderAnchor, HeaderLine, HeaderOutline,
-    MajorMode, ModelineData, PositionData, WithHeader,
+    MajorMode, ModelineCache, ModelineData, PositionData, WithHeader,
 };
 use std::path::Path;
 #[cfg(test)]
@@ -459,6 +459,19 @@ impl App {
 }
 
 impl ModelineData for App {
+    fn modeline_resource_path(&self) -> Option<&Path> {
+        if self.entries.is_some() {
+            return None;
+        }
+        self.buffer
+            .resource()
+            .backing_path
+            .as_deref()
+            .filter(|path| path.is_absolute())
+    }
+    fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
+        self.entries.is_none().then_some(&mut self.modeline)
+    }
     fn modeline_stale(&self) -> bool {
         self.buffer.prepared_document().resource().stale()
     }
