@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C978
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C684 stop finding 2026-10-29: A-B-A theme change can store rows of one theme under another's cache key
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 84be6448-81b9-4be4-a2f9-cd434ff66c9a
 :ID: org:01a18b5f-936a-70cd-8272-cfdf088dedb1
 :ADDED: [2026-10-29 Thu 22:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 23:50]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 #+title: C978 — Rendering reads a theme snapshot instead of the global theme pointer
 #+date: 2026-10-29
