@@ -58,7 +58,6 @@ disk and lands first.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C999/index.org][C999]] — Wheel scrolls over pere sometimes reach the tmux pane above or the status line (Tavis report).
 - [[file:../C1003/index.org][C1003]] — x d modeline shows folder icon for a selected file.
 
 The added defects prioritize unbounded captured output and lost retained source

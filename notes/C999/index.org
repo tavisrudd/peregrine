@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C999
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis report 2026-10-31: yazi in the top tmux pane, pere below; pere's wheel events sometimes scroll yazi, never the reverse
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19329-c3a0-7345-b865-5529766bb74f
 :ADDED: [2026-10-31 Sat 11:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 12:03]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C999 — Wheel scrolls over pere sometimes reach the tmux pane above
 #+date: 2026-10-31
