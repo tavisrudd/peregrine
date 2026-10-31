@@ -268,23 +268,15 @@ fn modeline_parts_for(
         .filter(|target| target.is_directory)
     {
         let mut result = String::new();
-        let mut cell = start;
         // Rebuild from plain text, placing the bold span inside the directory face.
         let (directory, basename) = label.rsplit_once('/').unwrap_or(("", label.as_str()));
         result.push_str(faces::MODELINE_DIRECTORY.ansi);
-        for ch in directory.chars().chain(std::iter::once('/')) {
-            if cell == target.start {
-                result.push_str("\x1b[1m");
-            }
-            if cell == target.end {
-                result.push_str("\x1b[22m");
-            }
-            result.push(ch);
-            cell += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-        }
-        if cell == target.end {
-            result.push_str("\x1b[22m");
-        }
+        super::segment_targets::append_bold_segment(
+            &mut result,
+            &label[..directory.len() + 1],
+            start,
+            target,
+        );
         result.push_str(faces::MODELINE_FILENAME.ansi);
         result.push_str(basename);
         result

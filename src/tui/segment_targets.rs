@@ -60,6 +60,24 @@ impl PathTargets {
     }
 }
 
+/// Append text with the hovered path segment in bold, using displayed cells.
+pub(super) fn append_bold_segment(out: &mut String, text: &str, start: usize, target: &PathTarget) {
+    let mut cell = start;
+    for ch in text.chars() {
+        if cell == target.start {
+            out.push_str("\x1b[1m");
+        }
+        if cell == target.end {
+            out.push_str("\x1b[22m");
+        }
+        out.push(ch);
+        cell += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+    }
+    if cell == target.end {
+        out.push_str("\x1b[22m");
+    }
+}
+
 /// Start the existing directory controller at a proved segment destination.
 pub(super) fn open(
     navigation: &mut super::Navigation,
