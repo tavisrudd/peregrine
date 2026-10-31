@@ -121,7 +121,7 @@ are lent too; =card_ids= splits them on commas and whitespace and keeps only
 =Depends on:= row from them, and =prepend_org_leading_rows= inserts them with
 the title row, all mapped to no source line. Each ID is a link that owns its
 target: a =Drawn= with =owned= set indexes =RenderOutput::owned_targets= (text
-=file:../C<ID>/index.org=) and has an empty source range, and =index_rows=
+=file:../C<ID>/index.org=) and has an empty source range, and =index_rows_in=
 accepts it on an unmapped row. Readers go through =RenderOutput::drawn_target=
 so hover, preview, Enter and mouse hits share one path with source-range
 links. No other card file is read, so the rows hold IDs only. Other document
@@ -561,10 +561,12 @@ inputs count toward the query byte budget.
   prepared revision, section, render width, folds, drawer visibility, fill column,
   heading display, theme generation and a hash of the title. The key holds no
   point, viewport or window identity; the companion tree and link preview reach
-  the rows only through the body width. Rendering still reads the process-wide
-  theme, so a theme change during a render can mix theme generations even when
-  its retained key matches the final theme. The buffer interpretation retains the
-  two most recently fitted renders in a =RenderCache=, the shared width-keyed
+  the rows only through the body width. Each render captures one interned theme
+  table before deriving its key and passes that table through both renderer paths,
+  title and card rows, link indexing and delayed code-block highlighting. A
+  theme change during production cannot change those rows under the captured key.
+  Viewport previews use the same snapshot-aware renderer. The buffer
+  interpretation retains the two most recently fitted renders in a =RenderCache=, the shared width-keyed
   =RetainedCache= of =src/tui/preparation/retained.rs=; peer windows of the same
   preparation share it, a replacement preparation never does. Only a geometry
   fit uses it: =adopt_retained_render= retains the outgoing rows, probes for the
@@ -1054,7 +1056,7 @@ bases or absolute/home-relative links retain their existing target behavior.
   =Drawn= per face with its target as a range of the source), and a table
   hands on each cell's links as it writes that cell's wrapped rows
   (=take_cell_drawn=), so the list is in the order the rows show the faces.
-  =RenderOutput::index_rows= then reads the finished text once: each row's
+  =RenderOutput::index_rows_in= then reads the finished text once: each row's
   place, the rows without escapes, and the hits, each link or anchor face
   matched to the next drawn entry of its kind and a continuation face to
   the link its text, or in a table row its cell, drew last. A document

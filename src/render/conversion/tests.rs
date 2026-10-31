@@ -477,7 +477,7 @@ fn formatted_width_changes_reuse_the_pre_wrap_lease() {
         },
     );
     let mut layout = Layout::default();
-    let mut rows = crate::render::WrapArena::<true>::default();
+    let mut rows = crate::render::WrapArena::<true>::with_theme(crate::tui::faces::current());
     let mut text = String::new();
     let mut runs = Vec::new();
     let mut lease = None;
@@ -845,7 +845,7 @@ fn generated_inline_classification_rejects_missing_producer_proof() {
             let structure = render::visible_source(&source, &Folds::new(), true);
             for color in [false, true] {
                 for hidden in [false, true] {
-                    let mut markup = structure.markup();
+                    let mut markup = structure.markup(crate::tui::faces::current());
                     markup.hide_markers = hidden;
                     let mut runs = Vec::new();
                     let text = render::inline_text_mapped::<true>(
@@ -1410,7 +1410,7 @@ fn converter_operations_preserve_bytes_and_slice_boundaries() {
     let structure = render::visible_source(source, &Folds::new(), true);
     for color in [false, true] {
         for hidden in [false, true] {
-            let mut markup = structure.markup();
+            let mut markup = structure.markup(crate::tui::faces::current());
             markup.hide_markers = hidden;
             let mut original_runs = Vec::new();
             let text = render::inline_text_mapped::<true>(

@@ -112,6 +112,7 @@ impl App {
         folded: &Folds,
         anchor_source_line: Option<usize>,
     ) -> Option<ViewportPreview> {
+        let theme = faces::current();
         let offsets = &self.facts.source_line_offsets;
         let leading = leading_unmapped_rows(&self.view.source_lines);
         let cursor_leading_row = if anchor_source_line.is_some() {
@@ -233,7 +234,7 @@ impl App {
             return None;
         }
         let local_folds = folded.window(first_byte..last_byte);
-        let mut rendered = render_view_with_source_highlighting(
+        let mut rendered = crate::render::render_view_with_source_highlighting_in(
             &self.source[first_byte..last_byte],
             window::render_width(self.rendered_width),
             true,
@@ -243,13 +244,14 @@ impl App {
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
             Some(self.buffer.prepared_document().todo_keywords()),
+            theme,
         );
         let starts = self.source_byte_base == 0 && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         prepend_org_leading_rows(
             &mut rendered,
-            org_title_row(self, starts, width).as_deref(),
-            org_card_link_rows(self, starts, width).as_ref(),
+            org_title_row_in(self, starts, width, theme).as_deref(),
+            org_card_link_rows(self, starts, width, theme).as_ref(),
         );
         let local_line = anchor_line - first_line + 1;
         let selected = cursor_leading_row
@@ -291,7 +293,7 @@ impl App {
                 .into_iter()
                 .map(|line| line.map(|line| line + first_line - 1))
                 .collect(),
-            code_work: Default::default(),
+            code_work: super::highlighting::CodeWorkset::with_theme(theme),
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(rendered.code_blocks.len())
                 .collect(),
@@ -761,11 +763,11 @@ impl App {
         height: usize,
         prepared: Option<SharedRender>,
     ) {
-        self.reflow_with_options(width, height, prepared, false);
+        self.reflow_with_options(width, height, prepared, false, faces::current());
     }
 
     pub(super) fn reflow_preview(&mut self, width: usize, height: usize) {
-        self.reflow_with_options(width, height, None, true);
+        self.reflow_with_options(width, height, None, true, faces::current());
     }
 
     fn reflow_with_options(
@@ -774,6 +776,7 @@ impl App {
         height: usize,
         prepared: Option<SharedRender>,
         bounded: bool,
+        theme: &'static faces::ResolvedTheme,
     ) {
         let hovered = self.capture_link_hover();
         let precise_point = self.source_point().cloned();
@@ -810,7 +813,7 @@ impl App {
                 .flatten()
         });
         let layout = self.paragraph_layout.with_session_headings();
-        let same_theme = self.theme_generation == faces::generation();
+        let same_theme = self.theme_generation == theme.generation();
         // The whole-buffer rows depend on the width, the heading display and
         // the theme's layout settings (hidden emphasis markers).
         if self.width != width
@@ -826,7 +829,7 @@ impl App {
         self.paragraph_layout = layout;
         self.width = width;
         self.height = height;
-        self.theme_generation = faces::generation();
+        self.theme_generation = theme.generation();
         // Only rows rendered here carry a key: a prepared projection's
         // inputs are its producer's to vouch for.
         self.view_key = match prepared {
@@ -836,9 +839,9 @@ impl App {
                 None
             }
             None => {
-                self.render_rows(render_width, bounded.then_some(body.height));
+                self.render_rows(render_width, bounded.then_some(body.height), theme);
                 self.partial_render = bounded && self.view.row_count() >= body.height;
-                (!bounded).then(|| self.render_key(render_width))
+                (!bounded).then(|| self.render_key_in(render_width, theme))
             }
         };
         self.fallback_unreported = self
@@ -867,6 +870,7 @@ impl App {
                     .and_then(|cache| cache.moved(*span, render_width))
             })
             .collect();
+        self.code_work.theme = Some(theme);
         self.code_work.reset(&self.highlighted_code);
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
@@ -961,6 +965,14 @@ impl App {
     /// keys render equal rows, so a key names a retained render exactly.
     /// Building one allocates nothing.
     pub(in crate::tui) fn render_key(&self, render_width: usize) -> RenderKey {
+        self.render_key_in(render_width, faces::current())
+    }
+
+    fn render_key_in(
+        &self,
+        render_width: usize,
+        theme: &'static faces::ResolvedTheme,
+    ) -> RenderKey {
         use std::hash::{Hash, Hasher};
         let layout = self.paragraph_layout.with_session_headings();
         let mut title = std::collections::hash_map::DefaultHasher::new();
@@ -973,7 +985,7 @@ impl App {
             show_drawers: self.show_drawers,
             fill_column: layout.fill_column(),
             headings: layout.headings(),
-            theme: faces::generation(),
+            theme: theme.generation(),
             title: title.finish(),
         }
     }
@@ -981,14 +993,19 @@ impl App {
     /// Render this window's source at `render_width`, in place: into the
     /// window's own rows and arenas when it alone holds them, otherwise into
     /// fresh rows, leaving the shared render untouched.
-    fn render_rows(&mut self, render_width: usize, row_limit: Option<usize>) {
+    fn render_rows(
+        &mut self,
+        render_width: usize,
+        row_limit: Option<usize>,
+        theme: &'static faces::ResolvedTheme,
+    ) {
         #[cfg(test)]
         if let Some(gate) = &self.render_gate {
             gate.production();
         }
         let starts = self.source_byte_base == 0;
-        let title = org_title_row(self, starts, render_width);
-        let cards = org_card_link_rows(self, starts, render_width);
+        let title = org_title_row_in(self, starts, render_width, theme);
+        let cards = org_card_link_rows(self, starts, render_width, theme);
         let row_limit = row_limit.map(|limit| {
             let mut leading = RenderOutput::default();
             prepend_org_leading_rows(&mut leading, title.as_deref(), cards.as_ref());
@@ -1004,6 +1021,7 @@ impl App {
         );
         self.renderer.render_with_budget_and_headings(
             &crate::render::RenderInput {
+                theme,
                 source: &self.source,
                 width: render_width,
                 color: true,
@@ -1025,7 +1043,7 @@ impl App {
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         prepend_org_leading_rows(view, title.as_deref(), cards.as_ref());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-        view.index_rows();
+        view.index_rows_in(theme);
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
     }
 
@@ -1042,18 +1060,19 @@ impl App {
             .rects
             .body
             .width;
-        let key = self.render_key(window::render_width(body));
+        let theme = faces::current();
+        let key = self.render_key_in(window::render_width(body), theme);
         let cache = self.buffer.renders.clone();
         #[cfg(test)]
         if let Some(gate) = &self.render_gate {
             gate.attempt();
         }
         let ready = cache.prepare(key.clone(), permit, || {
-            self.reflow(width, height);
+            self.reflow_with_options(width, height, None, false, theme);
             let rows = std::mem::replace(&mut self.view, super::empty_render());
             Arc::try_unwrap(rows).map_err(|_| "render unexpectedly shared".to_owned())
         })?;
-        self.reflow_with_projection(width, height, Some(ready));
+        self.reflow_with_options(width, height, Some(ready), false, theme);
         self.view_key = Some(key);
         Ok(())
     }

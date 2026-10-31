@@ -7,7 +7,7 @@ fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> Viewpo
         lines: app.view.text.lines().map(str::to_owned).collect(),
         source_lines: app.view.source_lines.clone(),
         code_blocks: app.view.code_blocks.clone(),
-        code_work: Default::default(),
+        code_work: CodeWorkset::with_theme(crate::tui::faces::current()),
         highlighted_code: std::iter::repeat_with(|| None)
             .take(app.view.code_blocks.len())
             .collect(),

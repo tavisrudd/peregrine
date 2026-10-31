@@ -22,6 +22,7 @@ fn render(document: &OutlineDocument, base: usize, width: usize, folds: &Folds) 
     renderer.set_conversion_facts(document.conversion_facts(), base);
     renderer.render(
         &RenderInput {
+            theme: crate::tui::faces::current(),
             source: document,
             width,
             color: true,

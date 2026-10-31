@@ -14,6 +14,7 @@ mod tests {
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
+            theme: crate::tui::faces::current(),
             source,
             width: 54,
             color: true,
@@ -94,6 +95,7 @@ mod tests {
                                 folds.set(0, Some(crate::folds::Fold::Subtree));
                             }
                             let input = RenderInput {
+                                theme: crate::tui::faces::current(),
                                 source,
                                 width,
                                 color,
@@ -245,6 +247,7 @@ mod tests {
         let other = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
+            theme: crate::tui::faces::current(),
             source,
             width: 54,
             color: false,
@@ -305,6 +308,7 @@ mod tests {
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
+            theme: crate::tui::faces::current(),
             source,
             width: 54,
             color: false,
@@ -355,7 +359,7 @@ mod tests {
             for width in [100, 54, 18] {
                 for color in [false, true] {
                     let folds = Folds::new();
-                    let input = RenderInput { source, width, color, folded: &folds, show_drawers: true, highlight_source_blocks: false,
+                    let input = RenderInput { theme: crate::tui::faces::current(),  source, width, color, folded: &folds, show_drawers: true, highlight_source_blocks: false,
                         layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)), literals: LiteralView::NONE, todo: None };
                     let mut output = render_reference_with_conversions::<true>(&input, Some((document.conversion_facts(), 0)));
                     output.index_rows();

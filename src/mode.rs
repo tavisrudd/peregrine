@@ -1069,8 +1069,8 @@ pub(crate) struct SourceFace {
 /// Faces for TODO keywords a mode's text declares beyond Org's own, such as
 /// `*log*`'s levels.
 pub(crate) trait KeywordFaces: Sync {
-    /// The SGR sequence of `keyword`'s face, if the mode gives it one.
-    fn face(&self, keyword: &str) -> Option<&'static str>;
+    /// The semantic face for `keyword`, if the mode gives it one.
+    fn face(&self, keyword: &str) -> Option<FaceId>;
 }
 
 /// A buffer the session makes rather than a file the user visits. Generic

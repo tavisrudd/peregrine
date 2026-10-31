@@ -1602,7 +1602,9 @@ wake. Tree-only views and viewport previews always answer with point.
   only for the face table and bat's typed syntax colors. A theme stack (the
   default theme, then sparse overlays such as the user's =faces.toml= or
   =PERE_FACES= file) is composited once into a flat =ResolvedTheme= that every
-  render and draw path reads by =FaceId= index. Faces listed in =INHERITS=
+  render and draw path reads by =FaceId= index. Document rendering captures a
+  Copy reference to that interned table and resolves all its faces and settings
+  through it; ordinary drawing resolves the active table. Faces listed in =INHERITS=
   resolve as Emacs's =:inherit= does during compositing: the parent's
   composited style, the face's own default attributes, then each layer's
   attributes for the face itself; their =DEFAULTS= entry restates the
@@ -1908,9 +1910,10 @@ the background pass's attachment. No authority is cached across passes.
   so a report cannot feed itself.
 - Faces resolve once, off the frame path: the faces file is read and its
   theme stack composited at start-up, and a theme swap builds (or reuses) a
-  flat =ResolvedTheme= with every SGR string precomputed. Render and draw
-  code reads a face by index through one atomic pointer load; no name
-  lookup, merge or allocation per row or frame. The theme generation is a
+  flat =ResolvedTheme= with every SGR string precomputed. Document renders
+  capture that table once and resolve faces by index; ordinary drawing reads
+  the active table. Neither path performs name lookup, merging or allocation
+  per row or frame. The theme generation is a
   cache key: the shown document compares it once per loop pass and renders
   again only after a swap, as do the header line, the mark picker rows and
   the file information canvas on their next draw. That render also wraps

@@ -85,6 +85,28 @@ impl BlockGate {
 }
 
 #[test]
+fn delayed_block_rows_keep_the_captured_theme() {
+    faces::activate(&[]);
+    let mut expected = block_cache();
+    wait_for_cached_rows(&mut expected, BLOCK);
+    let expected = expected.rows.clone();
+
+    let mut actual = block_cache();
+    actual.line_gate = Some(Box::new(|| {
+        let (file, problems) = faces::parse_faces_file(
+            "[themes.b]\norg-block = { bg = \"#ff0000\" }\norg-block-border = { fg = \"#00ff00\" }\n",
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        faces::activate(&[&file.themes["b"]]);
+    }));
+    actual.final_gate = Some(Box::new(|| {
+        faces::activate(&[]);
+    }));
+    wait_for_cached_rows(&mut actual, BLOCK);
+    assert_eq!(actual.rows, expected);
+}
+
+#[test]
 fn block_producer_has_a_worker_permit_at_line_boundary() {
     let mut cache = block_cache();
     let gate = BlockGate::attach(
@@ -231,6 +253,7 @@ fn rendered_block_cache(
     use crate::render::{ParagraphLayout, RenderInput, RenderOutput, Renderer};
     let folds = Folds::new();
     let request = RenderInput {
+        theme: crate::tui::faces::current(),
         source,
         width,
         color: true,

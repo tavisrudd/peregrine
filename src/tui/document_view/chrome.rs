@@ -2,7 +2,7 @@
 
 use super::position::mark_line_and_visual_row;
 use super::App;
-use crate::render::{plain_title_text, HeadingRow, RenderOutput};
+use crate::render::{HeadingRow, RenderOutput};
 #[cfg(test)]
 use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
@@ -312,12 +312,14 @@ impl HeaderOutline for App {
         let width = source.len().saturating_add(80);
         // A cold, unwrapped heading uses the ordinary renderer and canonical
         // annotations. Its cache key excludes point, viewport and geometry.
+        let theme = faces::current();
         let mut renderer = crate::render::PositionRenderer::default();
         renderer.set_conversion_facts(document.conversion_facts(), start);
         let mut rows = RenderOutput::default();
         let layout = self.paragraph_layout.with_fill_column(width);
         renderer.render(
             &crate::render::RenderInput {
+                theme,
                 source,
                 width,
                 color: true,
@@ -331,7 +333,7 @@ impl HeaderOutline for App {
             &mut rows,
         );
         rows.bind_positions(&document, start);
-        rows.index_rows();
+        rows.index_rows_in(theme);
         rows.prepare_source_appearance(&document, start);
         if rows.row_count() == 0 {
             return;
@@ -496,8 +498,13 @@ impl PositionData for App {
 
 /// The document title as plain text, or `None` when there is no title or the
 /// first heading already contains it (ignoring case).
+#[cfg(test)]
 pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
-    let title = plain_title_text(app.buffer.title()?).into_owned();
+    distinct_org_title_in(app, faces::current())
+}
+
+fn distinct_org_title_in(app: &App, theme: &'static faces::ResolvedTheme) -> Option<String> {
+    let title = crate::render::plain_title_text_in(app.buffer.title()?, theme).into_owned();
     if title.is_empty() {
         return None;
     }
@@ -516,16 +523,26 @@ pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
 /// not start at the top of the whole document or the title is not distinct.
 /// The title comes from the whole document (`app.buffer.title()`), so a preview slice
 /// and the full render agree on whether the row exists.
+#[cfg(test)]
 pub(in crate::tui) fn org_title_row(
     app: &App,
     starts_document: bool,
     max_width: usize,
 ) -> Option<String> {
+    org_title_row_in(app, starts_document, max_width, faces::current())
+}
+
+pub(in crate::tui) fn org_title_row_in(
+    app: &App,
+    starts_document: bool,
+    max_width: usize,
+    theme: &'static faces::ResolvedTheme,
+) -> Option<String> {
     const LABEL: &str = "Title: ";
     if !starts_document || !app.buffer.major_mode().org_source() {
         return None;
     }
-    let title = distinct_org_title(app)?;
+    let title = distinct_org_title_in(app, theme)?;
     let state = app
         .buffer
         .prepared_document()
@@ -534,11 +551,11 @@ pub(in crate::tui) fn org_title_row(
     let available = max_width.saturating_sub(label_width(LABEL));
     let prefix_width = state.map_or(0, |state| label_width(state).saturating_add(1));
     let title = shorten_label(&title, available.saturating_sub(prefix_width));
-    let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
-    let title_face = faces::ORG_DOCUMENT_TITLE;
+    let label_face = theme.face(faces::ORG_DOCUMENT_INFO_KEYWORD).ansi;
+    let title_face = theme.face(faces::ORG_DOCUMENT_TITLE).ansi;
     if let Some(state) = state.filter(|_| available > 0) {
-        let face =
-            crate::render::ParagraphLayout::for_mode(app.buffer.major_mode()).keyword_face(state);
+        let face = crate::render::ParagraphLayout::for_mode(app.buffer.major_mode())
+            .keyword_face_in(state, theme);
         let separator = if available > 1 { " " } else { "" };
         let display = shorten_label(state, available.saturating_sub(separator.len()));
         Some(format!(
@@ -568,13 +585,14 @@ pub(in crate::tui) fn org_card_link_rows(
     app: &App,
     starts_document: bool,
     max_width: usize,
+    theme: &'static faces::ResolvedTheme,
 ) -> Option<CardLinkRows> {
     if !starts_document || !app.buffer.major_mode().org_source() {
         return None;
     }
     let card = app.buffer.prepared_document().card_metadata()?;
-    let label_face = faces::ORG_DOCUMENT_INFO_KEYWORD;
-    let link_face = faces::LINK.ansi;
+    let label_face = theme.face(faces::ORG_DOCUMENT_INFO_KEYWORD).ansi;
+    let link_face = theme.face(faces::LINK).ansi;
     let mut rows = CardLinkRows {
         text: String::new(),
         rows: 0,

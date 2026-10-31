@@ -9,8 +9,8 @@ use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
-    document_title, heading_style, render_view_with_source_highlighting, visible_source,
-    visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
+    document_title, heading_style, visible_source, visible_width, CodeHighlightCache, HeadingRow,
+    RenderOutput,
 };
 #[cfg(test)]
 use crate::target_selection::internal_link;
@@ -73,7 +73,9 @@ mod pointer_context;
 mod visit_ring;
 #[cfg(test)]
 use document_view::chrome::distinct_org_title;
-use document_view::chrome::{org_card_link_rows, org_title_row, prepend_org_leading_rows};
+#[cfg(test)]
+use document_view::chrome::org_title_row;
+use document_view::chrome::{org_card_link_rows, org_title_row_in, prepend_org_leading_rows};
 use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;

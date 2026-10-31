@@ -23,6 +23,7 @@ fn structural_floor_and_cell_safe_clip() {
         let mut runs = Vec::new();
         let mut drawn = Vec::new();
         assert!(clip_table_row::<false>(
+            faces::current(),
             &mut text,
             &mut runs,
             (0, 0),
@@ -41,6 +42,7 @@ fn structural_floor_and_cell_safe_clip() {
             text.clear();
             text.push_str("a界z");
             assert!(clip_table_row::<false>(
+                faces::current(),
                 &mut text,
                 &mut runs,
                 (0, 0),
@@ -92,7 +94,7 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                         line,
                         0,
                         &widths,
-                        structure.markup(),
+                        structure.markup(faces::current()),
                         color,
                         decorations,
                         &StableHashMap::default(),
@@ -106,7 +108,7 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                             line,
                             0,
                             &widths,
-                            structure.markup(),
+                            structure.markup(faces::current()),
                             color,
                             decorations,
                             &StableHashMap::default(),
@@ -135,7 +137,7 @@ fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
                         line,
                         0,
                         &widths,
-                        structure.markup(),
+                        structure.markup(faces::current()),
                         color,
                         decorations,
                         &StableHashMap::default(),
@@ -210,7 +212,7 @@ fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
             line,
             0,
             &[8, 8, 2],
-            structure.markup(),
+            structure.markup(faces::current()),
             true,
             Decorations::Terminal,
             &labels,
@@ -225,7 +227,7 @@ fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
                 line,
                 0,
                 &[8, 8, 2],
-                structure.markup(),
+                structure.markup(faces::current()),
                 true,
                 Decorations::Terminal,
                 &labels,
@@ -242,7 +244,7 @@ fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
                 line,
                 0,
                 &[8, 8, 2],
-                structure.markup(),
+                structure.markup(faces::current()),
                 true,
                 Decorations::Terminal,
                 &labels,
@@ -288,7 +290,7 @@ fn missing_continuation_cells_do_not_borrow_empty_source_anchors() {
         line,
         0,
         &[6, 2, 2],
-        structure.markup(),
+        structure.markup(faces::current()),
         false,
         Decorations::Terminal,
         &StableHashMap::default(),
@@ -383,7 +385,7 @@ fn a_refused_cell_lease_discards_the_entire_local_row_recipe() {
         line,
         0,
         &[6, 6],
-        structure.markup(),
+        structure.markup(faces::current()),
         false,
         Decorations::Terminal,
         &StableHashMap::default(),
@@ -425,7 +427,7 @@ fn shared_table_rows_have_complete_classification_and_source_proof() {
                     line,
                     0,
                     &widths,
-                    structure.markup(),
+                    structure.markup(faces::current()),
                     color,
                     Decorations::Terminal,
                     &StableHashMap::default(),
@@ -469,10 +471,10 @@ fn only_projected_literal_pipes_are_cell_text_without_allocating() {
         (escaped, escaped + 2, LITERAL_ESCAPED),
         (code, code + 5, LITERAL_CODE),
     ];
-    let markup = Markup::new(&spans, &[], &[]);
+    let markup = Markup::new(faces::current(), &spans, &[], &[]);
     let cells: Vec<_> = table_cells(line, 0, markup).unwrap().collect();
     assert_eq!(cells, [" ", " aé\\|b ", " `x|y` ", ""]);
-    let plain_org = Markup::new(&[], &[], &[]);
+    let plain_org = Markup::new(faces::current(), &[], &[], &[]);
     assert_eq!(table_cells(line, 0, plain_org).unwrap().count(), 6);
     let (count, allocations) = crate::alloc_count::count_allocations(|| {
         let mut count = 0;
@@ -496,7 +498,7 @@ fn a_row_never_scans_unrelated_later_markup() {
             orgize::SyntaxKind::BOLD,
         )
     }));
-    let markup = Markup::new(&spans, &[], &[]);
+    let markup = Markup::new(faces::current(), &spans, &[], &[]);
     assert_eq!(row_spans(markup, 0, line.len()).len(), 1);
     assert_eq!(table_cells(line, 0, markup).unwrap().count(), 2);
     assert_eq!(row_spans(markup, 99_999 * line.len(), line.len()).len(), 1);

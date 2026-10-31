@@ -260,6 +260,7 @@ const LITERAL_PROTECTED: SyntaxKind = SyntaxKind::LINE_BREAK;
 /// The inline objects of one document and how their markers show.
 #[derive(Clone, Copy)]
 pub(crate) struct Markup<'a> {
+    theme: &'static faces::ResolvedTheme,
     spans: &'a [InlineSpan],
     entities: &'a [(usize, Box<str>)],
     code_fences: &'a [CodeFences],
@@ -275,15 +276,17 @@ pub(crate) struct Markup<'a> {
 impl<'a> Markup<'a> {
     /// `spans`, with the active theme's markers setting.
     fn new(
+        theme: &'static faces::ResolvedTheme,
         spans: &'a [InlineSpan],
         entities: &'a [(usize, Box<str>)],
         code_fences: &'a [CodeFences],
     ) -> Self {
         Self {
+            theme,
             spans,
             entities,
             code_fences,
-            hide_markers: faces::settings().hides_emphasis_markers(),
+            hide_markers: theme.settings().hides_emphasis_markers(),
             plain: false,
         }
     }
@@ -301,8 +304,8 @@ impl<'a> Markup<'a> {
 }
 
 impl OrgStructure {
-    fn markup(&self) -> Markup<'_> {
-        Markup::new(&self.inline, &self.entities, &self.code_fences)
+    fn markup(&self, theme: &'static faces::ResolvedTheme) -> Markup<'_> {
+        Markup::new(theme, &self.inline, &self.entities, &self.code_fences)
     }
 }
 
@@ -703,7 +706,7 @@ pub(crate) struct RowLink {
 }
 
 /// What a window reads from the rendered rows besides drawing them, filled
-/// by [`RenderOutput::index_rows`]: where each row is in the text, the rows
+/// by [`RenderOutput::index_rows_in`]: where each row is in the text, the rows
 /// without their escapes (what search matches), and the link hits. Its
 /// buffers are kept between relayouts, so a warm one allocates nothing.
 #[derive(Clone, Default)]
@@ -737,6 +740,7 @@ pub(crate) struct RowIndex {
 /// links run together in one style) leaves its link untaken, so a cell
 /// never takes another cell's links.
 pub(crate) fn take_cell_drawn(
+    theme: &'static faces::ResolvedTheme,
     segment: &str,
     pending: &[Drawn],
     next: &mut usize,
@@ -745,8 +749,8 @@ pub(crate) fn take_cell_drawn(
     if *next >= pending.len() {
         return;
     }
-    let link = faces::LINK.ansi.as_bytes();
-    let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
+    let link = theme.face(faces::LINK).ansi.as_bytes();
+    let anchor = theme.face(ORG_ANCHOR_STYLE).ansi.as_bytes();
     let bytes = segment.as_bytes();
     let mut at = 0;
     while let Some(relative) = memchr::memchr(0x1b, &bytes[at..]) {
@@ -787,7 +791,7 @@ pub(crate) struct RenderOutput {
     /// Target texts of the [`Drawn::owned`] links, such as the card links
     /// the title rows add above the rendered source.
     pub(crate) owned_targets: Vec<String>,
-    /// Filled by [`RenderOutput::index_rows`].
+    /// Filled by [`RenderOutput::index_rows_in`].
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
     row_face_rows: Vec<std::ops::Range<usize>>,
@@ -1755,17 +1759,22 @@ impl RenderOutput {
     /// source line takes its entry but makes no hit. Run it after the rows
     /// are final (a title row prepended); until then the index describes
     /// the rows before.
+    #[cfg(test)]
     pub(crate) fn index_rows(&mut self) {
+        self.index_rows_in(faces::current());
+    }
+
+    pub(crate) fn index_rows_in(&mut self, theme: &'static faces::ResolvedTheme) {
         // Appearance belongs to these exact final rows; title prepending,
         // wrapping or a mode change invalidates all previous character ranges.
         self.row_face_spans.clear();
         self.row_face_rows.clear();
         self.row_action_spans.clear();
         self.row_action_rows.clear();
-        let link = faces::LINK.ansi.as_bytes();
-        let continuation = faces::link_continuation().as_bytes();
-        let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
-        let border = faces::ORG_TABLE_BORDER.ansi.as_bytes();
+        let link = theme.face(faces::LINK).ansi.as_bytes();
+        let continuation = theme.link_continuation().as_bytes();
+        let anchor = theme.face(ORG_ANCHOR_STYLE).ansi.as_bytes();
+        let border = theme.face(faces::ORG_TABLE_BORDER).ansi.as_bytes();
         let Self {
             text,
             source_first_lines,
@@ -2255,7 +2264,7 @@ impl RenderOutput {
             .map_or(&[][..], |range| &self.row_face_spans[range.clone()])
     }
 
-    /// The number of rows [`RenderOutput::index_rows`] found.
+    /// The number of rows [`RenderOutput::index_rows_in`] found.
     pub(crate) fn row_count(&self) -> usize {
         self.index.rows.len()
     }
@@ -2476,12 +2485,22 @@ impl ParagraphLayout {
 
     /// The face of a heading's TODO keyword: the mode's own, else Org's.
     pub(crate) fn keyword_face(self, keyword: &str) -> &'static str {
-        self.mode_keyword_face(keyword)
-            .unwrap_or_else(|| todo_style(keyword))
+        self.keyword_face_in(keyword, faces::current())
+    }
+
+    pub(crate) fn keyword_face_in(
+        self,
+        keyword: &str,
+        theme: &'static faces::ResolvedTheme,
+    ) -> &'static str {
+        self.mode_keyword_face(keyword).map_or_else(
+            || todo_style_in(keyword, theme),
+            |face| theme.face(face).ansi,
+        )
     }
 
     /// The face the mode gives `keyword`, if it has one of its own.
-    fn mode_keyword_face(self, keyword: &str) -> Option<&'static str> {
+    fn mode_keyword_face(self, keyword: &str) -> Option<FaceId> {
         self.keywords.and_then(|faces| faces.face(keyword))
     }
 
@@ -2669,33 +2688,49 @@ const _: () = assert!(std::mem::size_of::<CodeBlockSpan>() == 5 * std::mem::size
 
 /// The face of a heading's title: its level's, or `org-headline-done`.
 pub(crate) fn heading_style(level: usize, done: bool) -> &'static str {
-    if done {
-        faces::ORG_HEADLINE_DONE.ansi
-    } else {
-        faces::level(level).ansi
-    }
+    heading_style_in(level, done, faces::current())
 }
 
+fn heading_style_in(
+    level: usize,
+    done: bool,
+    theme: &'static faces::ResolvedTheme,
+) -> &'static str {
+    theme
+        .face(if done {
+            faces::ORG_HEADLINE_DONE
+        } else {
+            faces::level(level)
+        })
+        .ansi
+}
+
+#[cfg(test)]
 pub(crate) fn todo_style(keyword: &str) -> &'static str {
-    match keyword {
-        "TODO" => faces::ORG_TODO.ansi,
-        "DONE" | "CANCELLED" => faces::ORG_DONE.ansi,
-        "STARTED" => faces::ORG_TODO_STARTED.ansi,
-        "WAITING" => faces::ORG_TODO_WAITING.ansi,
-        _ => "",
-    }
+    todo_style_in(keyword, faces::current())
+}
+
+fn todo_style_in(keyword: &str, theme: &'static faces::ResolvedTheme) -> &'static str {
+    let face = match keyword {
+        "TODO" => faces::ORG_TODO,
+        "DONE" | "CANCELLED" => faces::ORG_DONE,
+        "STARTED" => faces::ORG_TODO_STARTED,
+        "WAITING" => faces::ORG_TODO_WAITING,
+        _ => return "",
+    };
+    theme.face(face).ansi
 }
 
 /// `*log*`'s levels, which that buffer declares as TODO keywords.
 pub(crate) struct LogLevelFaces;
 
 impl KeywordFaces for LogLevelFaces {
-    fn face(&self, keyword: &str) -> Option<&'static str> {
+    fn face(&self, keyword: &str) -> Option<FaceId> {
         Some(match keyword {
-            "ERROR" => faces::LOG_ERROR.ansi,
-            "WARN" => faces::LOG_WARN.ansi,
-            "PERF" => faces::LOG_PERF.ansi,
-            "INFO" => faces::LOG_INFO.ansi,
+            "ERROR" => faces::LOG_ERROR,
+            "WARN" => faces::LOG_WARN,
+            "PERF" => faces::LOG_PERF,
+            "INFO" => faces::LOG_INFO,
             _ => return None,
         })
     }
@@ -3846,7 +3881,11 @@ fn link_labels_mapped<const RECORD: bool>(
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
-                provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
+                provenance::appearance_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    markup.theme.face(faces::LINK).ansi,
+                );
                 let target = bracket_target_range(rest_offset + start, target);
                 drawn.push(Drawn::link(target.0, target.1));
             }
@@ -3894,7 +3933,11 @@ fn link_labels_mapped<const RECORD: bool>(
             }
         } else {
             if color {
-                provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
+                provenance::appearance_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    markup.theme.face(faces::LINK).ansi,
+                );
                 let target = bracket_target_range(rest_offset + start, link);
                 drawn.push(Drawn::link(target.0, target.1));
             }
@@ -3959,18 +4002,19 @@ fn projected_label_literal(span: InlineSpan, label: Option<Range>) -> bool {
         && label.is_some_and(|(start, end)| start <= span.0 && span.1 <= end)
 }
 
-fn inline_style(kind: SyntaxKind) -> &'static str {
-    match kind {
-        SyntaxKind::CODE | BACKTICK_CODE => faces::ORG_CODE.ansi,
-        SyntaxKind::VERBATIM => faces::ORG_VERBATIM.ansi,
-        SyntaxKind::BOLD => faces::BOLD.ansi,
-        SyntaxKind::ITALIC => faces::ITALIC.ansi,
-        SyntaxKind::UNDERLINE => faces::UNDERLINE.ansi,
-        SyntaxKind::STRIKE => faces::STRIKE_THROUGH.ansi,
-        SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR.ansi,
-        SyntaxKind::LATEX_FRAGMENT => ORG_LATEX_COLOR.ansi,
-        _ => "",
-    }
+fn inline_style(kind: SyntaxKind, theme: &'static faces::ResolvedTheme) -> &'static str {
+    let face = match kind {
+        SyntaxKind::CODE | BACKTICK_CODE => faces::ORG_CODE,
+        SyntaxKind::VERBATIM => faces::ORG_VERBATIM,
+        SyntaxKind::BOLD => faces::BOLD,
+        SyntaxKind::ITALIC => faces::ITALIC,
+        SyntaxKind::UNDERLINE => faces::UNDERLINE,
+        SyntaxKind::STRIKE => faces::STRIKE_THROUGH,
+        SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE => ORG_DATE_COLOR,
+        SyntaxKind::LATEX_FRAGMENT => ORG_LATEX_COLOR,
+        _ => return "",
+    };
+    theme.face(face).ansi
 }
 
 const ORG_TARGET_COLOR: FaceId = faces::ORG_CODEREF;
@@ -3981,7 +4025,9 @@ const ORG_ANCHOR_GLYPH: &str = "🏳";
 /// The anchors of the `\label{}` commands in a LaTeX `fragment` at `offset`,
 /// which the rendered math leaves out: a glyph each, or in plain rows the
 /// label as typed.
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 fn push_label_anchors_mapped<const RECORD: bool>(
+    theme: &'static faces::ResolvedTheme,
     out: &mut String,
     (fragment, offset): (&str, usize),
     plain: bool,
@@ -4004,7 +4050,7 @@ fn push_label_anchors_mapped<const RECORD: bool>(
             let name = offset + at + "\\label{".len();
             let end = offset + at + close.unwrap_or(label.len());
             if color {
-                provenance::appearance_if::<RECORD>(out, runs, ORG_ANCHOR_STYLE.ansi);
+                provenance::appearance_if::<RECORD>(out, runs, theme.face(ORG_ANCHOR_STYLE).ansi);
                 drawn.push(Drawn::anchor(name, end.max(name)));
             }
             provenance::decoration_if::<RECORD>(out, runs, ORG_ANCHOR_GLYPH);
@@ -4312,6 +4358,7 @@ fn inline_text_mapped<const RECORD: bool>(
     fn push_marker<const RECORD: bool>(
         out: &mut String,
         marker: &str,
+        theme: &'static faces::ResolvedTheme,
         color: bool,
         closing: bool,
         parent_style: &str,
@@ -4324,7 +4371,7 @@ fn inline_text_mapped<const RECORD: bool>(
                 provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                 provenance::appearance_if::<RECORD>(out, runs, parent_style);
             }
-            provenance::appearance_if::<RECORD>(out, runs, ORG_MARKER_COLOR.ansi);
+            provenance::appearance_if::<RECORD>(out, runs, theme.face(ORG_MARKER_COLOR).ansi);
         }
         provenance::copy_if::<RECORD>(out, runs, marker, source);
         if color {
@@ -4384,6 +4431,7 @@ fn inline_text_mapped<const RECORD: bool>(
                     push_marker::<RECORD>(
                         &mut out,
                         &text[..open],
+                        markup.theme,
                         color,
                         false,
                         parent_style,
@@ -4393,7 +4441,11 @@ fn inline_text_mapped<const RECORD: bool>(
                     );
                 }
                 if color {
-                    provenance::appearance_if::<RECORD>(&mut out, runs, faces::ORG_CODE.ansi);
+                    provenance::appearance_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        markup.theme.face(faces::ORG_CODE).ansi,
+                    );
                 }
                 provenance::copy_if::<RECORD>(
                     &mut out,
@@ -4409,6 +4461,7 @@ fn inline_text_mapped<const RECORD: bool>(
                     push_marker::<RECORD>(
                         &mut out,
                         &text[text.len() - close..],
+                        markup.theme,
                         color,
                         false,
                         parent_style,
@@ -4424,7 +4477,11 @@ fn inline_text_mapped<const RECORD: bool>(
                 // A bare URL shows as typed; other links orgize finds
                 // (angle links) keep their plain text.
                 if color {
-                    provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
+                    provenance::appearance_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        markup.theme.face(faces::LINK).ansi,
+                    );
                     drawn.push(Drawn::link(*span_start, *span_end));
                 }
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
@@ -4462,7 +4519,11 @@ fn inline_text_mapped<const RECORD: bool>(
                     let name = span_start + (text.len() - rest.len());
                     let close = rest.find(">>").map_or(*span_end, |at| name + at);
                     if color {
-                        provenance::appearance_if::<RECORD>(&mut out, runs, ORG_ANCHOR_STYLE.ansi);
+                        provenance::appearance_if::<RECORD>(
+                            &mut out,
+                            runs,
+                            markup.theme.face(ORG_ANCHOR_STYLE).ansi,
+                        );
                         drawn.push(Drawn::anchor(name, close));
                     }
                     provenance::decoration_if::<RECORD>(&mut out, runs, ORG_ANCHOR_GLYPH);
@@ -4476,7 +4537,11 @@ fn inline_text_mapped<const RECORD: bool>(
                 SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
             ) {
                 if color {
-                    provenance::appearance_if::<RECORD>(&mut out, runs, ORG_DATE_COLOR.ansi);
+                    provenance::appearance_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        markup.theme.face(ORG_DATE_COLOR).ansi,
+                    );
                 }
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 if color {
@@ -4485,7 +4550,11 @@ fn inline_text_mapped<const RECORD: bool>(
                 }
             } else if *kind == SyntaxKind::LATEX_FRAGMENT {
                 if color {
-                    provenance::appearance_if::<RECORD>(&mut out, runs, ORG_LATEX_COLOR.ansi);
+                    provenance::appearance_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        markup.theme.face(ORG_LATEX_COLOR).ansi,
+                    );
                 }
                 provenance::replacement_if::<RECORD>(
                     &mut out,
@@ -4497,6 +4566,7 @@ fn inline_text_mapped<const RECORD: bool>(
                     provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
                 }
                 push_label_anchors_mapped::<RECORD>(
+                    markup.theme,
                     &mut out,
                     (text, *span_start),
                     markup.plain,
@@ -4552,13 +4622,16 @@ fn inline_text_mapped<const RECORD: bool>(
                         *span_start..*span_end,
                     ),
                     None => {
-                        let style = if upper {
-                            ORG_SUPERSCRIPT_COLOR
-                        } else {
-                            ORG_SUBSCRIPT_COLOR
-                        };
+                        let style = markup
+                            .theme
+                            .face(if upper {
+                                ORG_SUPERSCRIPT_COLOR
+                            } else {
+                                ORG_SUBSCRIPT_COLOR
+                            })
+                            .ansi;
                         if color {
-                            provenance::appearance_if::<RECORD>(&mut out, runs, style.ansi);
+                            provenance::appearance_if::<RECORD>(&mut out, runs, style);
                         }
                         let nested_style = format!("{parent_style}{style}");
                         append_range::<RECORD>(
@@ -4582,12 +4655,13 @@ fn inline_text_mapped<const RECORD: bool>(
             } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
             } else if span_end - span_start >= 2 {
-                let style = inline_style(*kind);
+                let style = inline_style(*kind, markup.theme);
                 let markers = !markup.hide_markers;
                 if markers {
                     push_marker::<RECORD>(
                         &mut out,
                         &text[..1],
+                        markup.theme,
                         color,
                         false,
                         parent_style,
@@ -4621,6 +4695,7 @@ fn inline_text_mapped<const RECORD: bool>(
                     push_marker::<RECORD>(
                         &mut out,
                         &text[text.len() - 1..],
+                        markup.theme,
                         color,
                         true,
                         parent_style,
@@ -4805,7 +4880,11 @@ impl MultilineLinks<'_> {
                         continue;
                     }
                     if color {
-                        provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
+                        provenance::appearance_if::<RECORD>(
+                            &mut out,
+                            runs,
+                            markup.theme.face(faces::LINK).ansi,
+                        );
                         drawn.push(Drawn::link(start + 2, start + 2 + target.len()));
                     }
                     append_inline_mapped::<RECORD>(
@@ -4950,7 +5029,11 @@ fn append_org_text_with_display_math_mapped<const RECORD: bool>(
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
             if color {
-                provenance::appearance_if::<RECORD>(&mut output, runs, ORG_LATEX_COLOR.ansi);
+                provenance::appearance_if::<RECORD>(
+                    &mut output,
+                    runs,
+                    markup.theme.face(ORG_LATEX_COLOR).ansi,
+                );
             }
             provenance::replacement_if::<RECORD>(
                 &mut output,
@@ -4962,6 +5045,7 @@ fn append_org_text_with_display_math_mapped<const RECORD: bool>(
                 provenance::appearance_if::<RECORD>(&mut output, runs, "\x1b[0m");
             }
             push_label_anchors_mapped::<RECORD>(
+                markup.theme,
                 &mut output,
                 (fragment, math_start),
                 markup.plain,
@@ -5072,6 +5156,7 @@ fn edit_list_output(
 }
 
 fn prettify_list_bullet(
+    theme: &'static faces::ResolvedTheme,
     text: &mut String,
     color: bool,
     bullets: &[(&str, &str)],
@@ -5092,7 +5177,7 @@ fn prettify_list_bullet(
             .any(|checkbox| text[rest..].starts_with(checkbox))
     {
         edit_list_output(text, runs, rest + 3..rest + 3, "\x1b[0m");
-        edit_list_output(text, runs, rest..rest, faces::ORG_CHECKBOX.ansi);
+        edit_list_output(text, runs, rest..rest, theme.face(faces::ORG_CHECKBOX).ansi);
     }
 }
 
@@ -5138,17 +5223,19 @@ const LOGBOOK_ENTRY_COLOR: FaceId = faces::ORG_LOGBOOK;
 const ORG_DATE_COLOR: FaceId = faces::ORG_DATE;
 
 fn color_dates_into<const MAPPED: bool>(
+    theme: &'static faces::ResolvedTheme,
     text: &str,
     base: &str,
     result: &mut String,
     offset: usize,
     runs: &mut Vec<provenance::Run>,
 ) {
-    color_dates_with_work_into::<MAPPED>(text, base, result, offset, runs, |_| {});
+    color_dates_with_work_into::<MAPPED>(theme, text, base, result, offset, runs, |_| {});
 }
 
 // Keep the work observer on the same implementation as production coloring.
 fn color_dates_with_work_into<const MAPPED: bool>(
+    theme: &'static faces::ResolvedTheme,
     text: &str,
     base: &str,
     result: &mut String,
@@ -5194,7 +5281,7 @@ fn color_dates_with_work_into<const MAPPED: bool>(
         };
         provenance::appearance_if::<MAPPED>(result, runs, base);
         provenance::copy_if::<MAPPED>(result, runs, &text[cursor..start], offset + cursor);
-        provenance::appearance_if::<MAPPED>(result, runs, ORG_DATE_COLOR.ansi);
+        provenance::appearance_if::<MAPPED>(result, runs, theme.face(ORG_DATE_COLOR).ansi);
         provenance::copy_if::<MAPPED>(result, runs, &text[start..end], offset + start);
         provenance::appearance_if::<MAPPED>(result, runs, "\x1b[0m");
         cursor = end;
@@ -5209,6 +5296,7 @@ fn color_dates_with_work_into<const MAPPED: bool>(
 /// One drawer value's shared date/link ordering; each renderer supplies its
 /// existing link converter rather than copying field or date behavior.
 fn render_drawer_value_into<const MAPPED: bool, E>(
+    theme: &'static faces::ResolvedTheme,
     (text, offset): (&str, usize),
     base: &str,
     out: &mut String,
@@ -5222,6 +5310,7 @@ fn render_drawer_value_into<const MAPPED: bool, E>(
             break;
         };
         color_dates_into::<MAPPED>(
+            theme,
             &rest[..start],
             base,
             out,
@@ -5236,11 +5325,20 @@ fn render_drawer_value_into<const MAPPED: bool, E>(
         )?;
         rest = &after[end + 2..];
     }
-    color_dates_into::<MAPPED>(rest, base, out, offset + text.len() - rest.len(), runs);
+    color_dates_into::<MAPPED>(
+        theme,
+        rest,
+        base,
+        out,
+        offset + text.len() - rest.len(),
+        runs,
+    );
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 fn render_drawer_line<const MAPPED: bool>(
+    theme: &'static faces::ResolvedTheme,
     line: &str,
     offset: usize,
     drawer: DrawerRange,
@@ -5251,6 +5349,7 @@ fn render_drawer_line<const MAPPED: bool>(
 ) -> String {
     let mut result = String::new();
     let rendered: Result<(), std::convert::Infallible> = render_drawer_line_into::<MAPPED, _>(
+        theme,
         line,
         offset,
         drawer,
@@ -5259,6 +5358,7 @@ fn render_drawer_line<const MAPPED: bool>(
         runs,
         |value, base, out, runs| {
             render_drawer_value_into::<MAPPED, _>(
+                theme,
                 value,
                 base,
                 out,
@@ -5269,7 +5369,7 @@ fn render_drawer_line<const MAPPED: bool>(
                     out.push_str(&link_labels_mapped::<MAPPED>(
                         text,
                         offset,
-                        Markup::new(&[], &[], &[]),
+                        Markup::new(theme, &[], &[], &[]),
                         true,
                         labels,
                         drawn,
@@ -5292,7 +5392,9 @@ fn render_drawer_line<const MAPPED: bool>(
 
 /// The shared drawer field/face decisions, with value rendering supplied by
 /// the existing reference or fused converter and caller-owned output storage.
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 fn render_drawer_line_into<const MAPPED: bool, E>(
+    theme: &'static faces::ResolvedTheme,
     line: &str,
     offset: usize,
     drawer: DrawerRange,
@@ -5309,7 +5411,7 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
     let leading = line.len() - trimmed.len();
     provenance::copy_if::<MAPPED>(out, runs, &line[..leading], offset);
     if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
-        provenance::appearance_if::<MAPPED>(out, runs, DRAWER_COLOR.ansi);
+        provenance::appearance_if::<MAPPED>(out, runs, theme.face(DRAWER_COLOR).ansi);
         provenance::copy_if::<MAPPED>(out, runs, trimmed, offset + leading);
         provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
         return Ok(());
@@ -5318,12 +5420,12 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
         if let Some(after_first) = trimmed.strip_prefix(':') {
             if let Some(end) = after_first.find(':') {
                 let key_end = end + 2;
-                provenance::appearance_if::<MAPPED>(out, runs, PROPERTY_KEY_COLOR.ansi);
+                provenance::appearance_if::<MAPPED>(out, runs, theme.face(PROPERTY_KEY_COLOR).ansi);
                 provenance::copy_if::<MAPPED>(out, runs, &trimmed[..key_end], offset + leading);
                 provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
                 return value(
                     (&trimmed[key_end..], offset + leading + key_end),
-                    PROPERTY_VALUE_COLOR.ansi,
+                    theme.face(PROPERTY_VALUE_COLOR).ansi,
                     out,
                     runs,
                 );
@@ -5336,9 +5438,9 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
             out,
             runs,
             if drawer.logbook {
-                LOGBOOK_ENTRY_COLOR.ansi
+                theme.face(LOGBOOK_ENTRY_COLOR).ansi
             } else {
-                PROPERTY_KEY_COLOR.ansi
+                theme.face(PROPERTY_KEY_COLOR).ansi
             },
         );
         provenance::copy_if::<MAPPED>(out, runs, CLOCK, offset + leading);
@@ -5346,7 +5448,7 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
         return value(
             (rest, offset + leading + CLOCK.len()),
             if drawer.logbook {
-                LOGBOOK_ENTRY_COLOR.ansi
+                theme.face(LOGBOOK_ENTRY_COLOR).ansi
             } else {
                 ""
             },
@@ -5357,7 +5459,7 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
     value(
         (trimmed, offset + leading),
         if drawer.logbook {
-            LOGBOOK_ENTRY_COLOR.ansi
+            theme.face(LOGBOOK_ENTRY_COLOR).ansi
         } else {
             ""
         },
@@ -5587,7 +5689,7 @@ pub(super) fn source_space_supplies_wrap_separator(ch: char, tab_spaces: usize) 
 
 #[cfg(test)]
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
-    let mut rows = WrapRows::default();
+    let mut rows = WrapRows::with_theme(faces::current());
     rows.wrap(line, width, preserve, Hang::Marker, false);
     rows.rows().map(str::to_owned).collect()
 }
@@ -5703,6 +5805,7 @@ type WrapRows = WrapArena<false>;
 
 #[derive(Default)]
 struct WrapArena<const MAPPED: bool> {
+    theme: Option<&'static faces::ResolvedTheme>,
     /// Maximum rows to produce in this wrapping operation, if bounded.
     row_limit: Option<usize>,
     provenance: Vec<provenance::Run>,
@@ -5721,6 +5824,14 @@ struct WrapArena<const MAPPED: bool> {
 }
 
 impl<const MAPPED: bool> WrapArena<MAPPED> {
+    #[cfg(test)]
+    fn with_theme(theme: &'static faces::ResolvedTheme) -> Self {
+        Self {
+            theme: Some(theme),
+            ..Self::default()
+        }
+    }
+
     /// Wraps `line` into the arena's own text; `rows` then reads the rows.
     fn wrap(
         &mut self,
@@ -5960,15 +6071,17 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 continuation.width - continuation.indent - continuation.lead_width,
             );
         }
+        let theme = self.theme.expect("wrap theme captured before rendering");
+        let link = theme.face(faces::LINK).ansi;
         let mut rest = self.active_style.as_str();
-        while let Some(at) = rest.find(faces::LINK.ansi) {
+        while let Some(at) = rest.find(link) {
             provenance::appearance_if::<MAPPED>(out, &mut self.provenance, &rest[..at]);
             provenance::appearance_if::<MAPPED>(
                 out,
                 &mut self.provenance,
-                faces::link_continuation(),
+                theme.link_continuation(),
             );
-            rest = &rest[at + faces::LINK.ansi.len()..];
+            rest = &rest[at + link.len()..];
         }
         provenance::appearance_if::<MAPPED>(out, &mut self.provenance, rest);
     }
@@ -7159,6 +7272,7 @@ const FRAME_BG: FaceId = faces::ORG_BLOCK;
 /// Everything one render reads.
 #[derive(Clone, Copy)]
 pub(crate) struct RenderInput<'a> {
+    pub(crate) theme: &'static faces::ResolvedTheme,
     pub(crate) source: &'a str,
     pub(crate) width: usize,
     pub(crate) color: bool,
@@ -7328,9 +7442,37 @@ pub(crate) fn render_view_with_source_highlighting(
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
 ) -> RenderOutput {
+    render_view_with_source_highlighting_in(
+        source,
+        width,
+        color,
+        folded,
+        show_drawers,
+        highlight_source_blocks,
+        layout,
+        literals,
+        todo,
+        faces::current(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // The render inputs and their captured theme.
+pub(crate) fn render_view_with_source_highlighting_in(
+    source: &str,
+    width: usize,
+    color: bool,
+    folded: &Folds,
+    show_drawers: bool,
+    highlight_source_blocks: bool,
+    layout: ParagraphLayout,
+    literals: LiteralView<'_>,
+    todo: Option<&TodoKeywords>,
+    theme: &'static faces::ResolvedTheme,
+) -> RenderOutput {
     let mut out = RenderOutput::default();
     Renderer::default().render(
         &RenderInput {
+            theme,
             source,
             width,
             color,
@@ -7381,6 +7523,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     headings: Option<(&[crate::document::structure::Heading], usize)>,
 ) -> RenderOutput {
     let RenderInput {
+        theme,
         source,
         width,
         color,
@@ -7406,6 +7549,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     let clip_width = width;
     let width = layout.columns(width);
     let table_widths = table_layouts(
+        theme,
         source,
         &structure,
         &labels,
@@ -7431,7 +7575,8 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             hidden_headings: _,
         hidden_metadata: _,
     } = structure;
-    let inline = Markup::new(&inline, &entities, &code_fences).plain(layout.decorations.is_plain());
+    let inline =
+        Markup::new(theme, &inline, &entities, &code_fences).plain(layout.decorations.is_plain());
     let mut block_cursor = 0;
     let mut center_cursor = 0;
     let mut code_end_line = 0;
@@ -7476,13 +7621,17 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         facts,
         base,
         conversion::Policy {
-            theme: faces::generation(),
+            theme: theme.generation(),
             plain: layout.decorations.is_plain(),
             color,
-            markers: faces::settings().hides_emphasis_markers(),
+            markers: theme.settings().hides_emphasis_markers(),
         },
     );
-    let mut heading_rows = WrapArena::<MAPPED>::default();
+    paragraph.rows.theme = Some(theme);
+    let mut heading_rows = WrapArena::<MAPPED> {
+        theme: Some(theme),
+        ..Default::default()
+    };
     let mut current_level = 0;
     let mut math = DisplayMath {
         source,
@@ -7729,7 +7878,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                             provenance::appearance_if::<MAPPED>(
                                 &mut out,
                                 &mut provenance,
-                                faces::LINE_WRAP_CONTINUATION.ansi,
+                                theme.face(faces::LINE_WRAP_CONTINUATION).ansi,
                             );
                         }
                         provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "↪");
@@ -7761,6 +7910,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 out.push_str(&visual);
                 let clipped = group.clipped
                     && table::clip_table_row::<MAPPED>(
+                        theme,
                         &mut out,
                         &mut provenance,
                         (first_run, row_start),
@@ -7928,12 +8078,13 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 // the fold's mark drawn after it; its other lines are hidden.
                 let folded = folded_lines.binary_search(&offset).is_ok();
                 let mark = if folded { Fold::Block.mark() } else { "" };
-                let block = CodeBlock::new(
+                let block = CodeBlock::new_in(
                     &kind,
                     &label,
                     qualifier.or((kind == "src").then_some("text")),
                     width.saturating_sub(indent.len() + visible_width(mark)),
                     color && highlight_source_blocks && !folded,
+                    theme,
                 );
                 let mut header = block.border_mapped::<MAPPED>(
                     true,
@@ -8210,7 +8361,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             // Deeper nesting keeps its bullet and face but no more indent,
             // so a title and its body always have room at this width.
             current_level = level.min((width / 3).max(1));
-            style = heading_style(level, face == Some("DONE"));
+            style = heading_style_in(level, face == Some("DONE"), theme);
             // A title keeps the heading face after an emphasis or link.
             let title_style = style;
             let mut headline = String::new();
@@ -8219,7 +8370,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     provenance::appearance_if::<MAPPED>(
                         &mut headline,
                         &mut line_provenance,
-                        faces::ORG_HIDE.ansi,
+                        theme.face(faces::ORG_HIDE).ansi,
                     );
                 }
                 provenance::copy_if::<MAPPED>(
@@ -8240,7 +8391,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 provenance::appearance_if::<MAPPED>(
                     &mut headline,
                     &mut line_provenance,
-                    heading_style(level, false),
+                    heading_style_in(level, false, theme),
                 );
             }
             provenance::heading_star_if::<MAPPED>(
@@ -8257,7 +8408,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     provenance::appearance_if::<MAPPED>(
                         &mut headline,
                         &mut line_provenance,
-                        faces::ORG_LEVEL_NUMBER.ansi,
+                        theme.face(faces::ORG_LEVEL_NUMBER).ansi,
                     );
                 }
                 let number_start = headline.len();
@@ -8295,9 +8446,9 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     heading.keyword.marker()
                 };
                 let keyword_face = if color {
-                    let own = layout.keyword_face(word);
+                    let own = layout.keyword_face_in(word, theme);
                     if own.is_empty() {
-                        todo_style(face.unwrap_or(""))
+                        todo_style_in(face.unwrap_or(""), theme)
                     } else {
                         own
                     }
@@ -8358,7 +8509,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     provenance::appearance_if::<MAPPED>(
                         &mut headline,
                         &mut line_provenance,
-                        ORG_PRIORITY_COLOR.ansi,
+                        theme.face(ORG_PRIORITY_COLOR).ansi,
                     );
                 }
                 provenance::copy_if::<MAPPED>(
@@ -8386,7 +8537,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         provenance::appearance_if::<MAPPED>(
                             &mut headline,
                             &mut line_provenance,
-                            ORG_COMMENT_COLOR.ansi,
+                            theme.face(ORG_COMMENT_COLOR).ansi,
                         );
                     }
                     provenance::copy_if::<MAPPED>(
@@ -8472,7 +8623,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     provenance::appearance_if::<MAPPED>(
                         &mut headline,
                         &mut line_provenance,
-                        ORG_TAG_COLOR.ansi,
+                        theme.face(ORG_TAG_COLOR).ansi,
                     );
                 }
                 provenance::copy_if::<MAPPED>(&mut headline, &mut line_provenance, tags, tag_start);
@@ -8499,6 +8650,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             (headline, true)
         } else if let Some(drawer) = drawer {
             let mut text = render_drawer_line::<MAPPED>(
+                theme,
                 line,
                 offset,
                 *drawer,
@@ -8516,7 +8668,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
             (text, false)
         } else if in_latex {
-            style = ORG_LATEX_COLOR.ansi;
+            style = theme.face(ORG_LATEX_COLOR).ansi;
             (
                 latex::environment_line(line, layout.decorations.is_plain()),
                 true,
@@ -8582,6 +8734,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         {
                             let mut body = body;
                             prettify_list_bullet(
+                                theme,
                                 &mut body,
                                 color,
                                 &[("- ", "–"), ("+ ", "➤"), ("* ", "•")],
@@ -8597,11 +8750,11 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
         };
         if starts_ascii_ci(trimmed, "#+results:") || show_drawers && trimmed.starts_with("#+") {
-            style = faces::ORG_META_LINE.ansi;
+            style = theme.face(faces::ORG_META_LINE).ansi;
         } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
-            style = ORG_COMMENT_COLOR.ansi;
+            style = theme.face(ORG_COMMENT_COLOR).ansi;
         } else if line.starts_with(": ") {
-            style = faces::ORG_CODE.ansi;
+            style = theme.face(faces::ORG_CODE).ansi;
         }
         if text.trim().is_empty() {
             if link_range.is_some() && !layout.decorations.is_plain() {
@@ -8969,8 +9122,15 @@ pub(crate) fn title_label(
     title: &str,
     base: usize,
 ) -> (Cow<'_, str>, Option<std::sync::Arc<[TitleLink]>>) {
-    title_label_with_links(title, base, true, LiteralView::NONE, &mut || Ok(()))
-        .expect("uncancelled title")
+    title_label_with_links(
+        title,
+        base,
+        true,
+        LiteralView::NONE,
+        &mut || Ok(()),
+        faces::current(),
+    )
+    .expect("uncancelled title")
 }
 
 pub(crate) fn title_label_checked<'a>(
@@ -8979,11 +9139,18 @@ pub(crate) fn title_label_checked<'a>(
     literals: LiteralView<'_>,
     check: &mut impl FnMut() -> Result<(), String>,
 ) -> Result<PreparedTitle<'a>, String> {
-    title_label_with_links(title, base, true, literals, check)
+    title_label_with_links(title, base, true, literals, check, faces::current())
 }
 
 pub(crate) fn plain_title_text(title: &str) -> Cow<'_, str> {
-    title_label_with_links(title, 0, false, LiteralView::NONE, &mut || Ok(()))
+    plain_title_text_in(title, faces::current())
+}
+
+pub(crate) fn plain_title_text_in<'a>(
+    title: &'a str,
+    theme: &'static faces::ResolvedTheme,
+) -> Cow<'a, str> {
+    title_label_with_links(title, 0, false, LiteralView::NONE, &mut || Ok(()), theme)
         .expect("uncancelled title")
         .0
 }
@@ -8994,6 +9161,7 @@ fn title_label_with_links<'a>(
     record: bool,
     literals: LiteralView<'_>,
     check: &mut impl FnMut() -> Result<(), String>,
+    theme: &'static faces::ResolvedTheme,
 ) -> Result<PreparedTitle<'a>, String> {
     check()?;
     const MARKUP: &[char] = &[
@@ -9018,12 +9186,13 @@ fn title_label_with_links<'a>(
             })
             .collect::<Result<Vec<_>, String>>()?,
     );
-    let mut rendered = render_view_with_layout(
+    let mut rendered = render_view_with_source_highlighting_in(
         &input,
         width,
         linked,
         &Folds::new(),
         false,
+        true,
         ParagraphLayout {
             fill_column: width,
             markdown: false,
@@ -9032,9 +9201,11 @@ fn title_label_with_links<'a>(
             decorations: Default::default(),
         },
         mapped_literals.view(0..input.len()),
+        None,
+        theme,
     );
     check()?;
-    rendered.index_rows();
+    rendered.index_rows_in(theme);
     let mut text = String::new();
     let mut links = Vec::new();
     for row in 0..rendered.row_count() {

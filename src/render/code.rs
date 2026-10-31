@@ -118,6 +118,7 @@ pub(super) struct CodeBlock {
     fenced_highlighter: Option<HighlightLines<'static>>,
     /// The colours of this block and of the blocks fenced inside it.
     theme: &'static Theme,
+    resolved: &'static faces::ResolvedTheme,
     display_runs: Vec<super::provenance::Run>,
     source_runs: Vec<super::provenance::Run>,
     content_runs: Vec<super::provenance::Run>,
@@ -323,6 +324,7 @@ impl BlockRecipe for BorrowedBlockRecipe<'_> {
 
 impl CodeBlock {
     /// A block in the active theme's syntax colours.
+    #[cfg(test)]
     pub(crate) fn new(
         kind: &str,
         label: &str,
@@ -330,13 +332,31 @@ impl CodeBlock {
         available_width: usize,
         color: bool,
     ) -> Self {
+        Self::new_in(
+            kind,
+            label,
+            syntax_language,
+            available_width,
+            color,
+            faces::current(),
+        )
+    }
+
+    pub(crate) fn new_in(
+        kind: &str,
+        label: &str,
+        syntax_language: Option<&str>,
+        available_width: usize,
+        color: bool,
+        resolved: &'static faces::ResolvedTheme,
+    ) -> Self {
         Self::with_syntax(
             kind,
             label,
             syntax_language,
             available_width,
             color,
-            faces::settings().syntax_theme,
+            resolved,
         )
     }
 
@@ -348,9 +368,9 @@ impl CodeBlock {
         syntax_language: Option<&str>,
         available_width: usize,
         color: bool,
-        syntax: Option<SyntaxTheme>,
+        resolved: &'static faces::ResolvedTheme,
     ) -> Self {
-        let theme = block_theme(syntax);
+        let theme = block_theme(resolved.settings().syntax_theme);
         let highlighter = syntax_language
             .filter(|_| color)
             .map(|language| block_highlighter(language, theme));
@@ -363,6 +383,7 @@ impl CodeBlock {
             fence: None,
             fenced_highlighter: None,
             theme,
+            resolved,
             display_runs: Vec::new(),
             source_runs: Vec::new(),
             content_runs: Vec::new(),
@@ -429,8 +450,16 @@ impl CodeBlock {
         runs.clear();
         let mut out = String::new();
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, runs, FRAME_BG.ansi);
-            super::provenance::appearance_if::<MAPPED>(&mut out, runs, FRAME_COLOR.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                runs,
+                self.resolved.face(FRAME_BG).ansi,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                runs,
+                self.resolved.face(FRAME_COLOR).ansi,
+            );
         }
         super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╭─" } else { "╰" });
         if top {
@@ -739,7 +768,7 @@ impl CodeBlock {
                             super::provenance::appearance_if::<MAPPED>(
                                 &mut content,
                                 &mut self.content_runs,
-                                faces::LINE_WRAP_CONTINUATION.ansi,
+                                self.resolved.face(faces::LINE_WRAP_CONTINUATION).ansi,
                             );
                         }
                         super::provenance::decoration_if::<MAPPED>(
@@ -778,9 +807,9 @@ impl CodeBlock {
                                     &mut content,
                                     &mut self.content_runs,
                                     if link_continuation {
-                                        faces::link_continuation()
+                                        self.resolved.link_continuation()
                                     } else {
-                                        faces::LINK.ansi
+                                        self.resolved.face(faces::LINK).ansi
                                     },
                                 );
                                 if let (false, Some((offset, drawn))) =
@@ -799,7 +828,7 @@ impl CodeBlock {
                                 super::provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
-                                    ORG_TARGET_COLOR.ansi,
+                                    self.resolved.face(ORG_TARGET_COLOR).ansi,
                                 );
                                 target_active = true;
                             }
@@ -899,13 +928,25 @@ impl CodeBlock {
         let first = mapped.len();
         let mut out = String::new();
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_COLOR.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                mapped,
+                self.resolved.face(FRAME_BG).ansi,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                mapped,
+                self.resolved.face(FRAME_COLOR).ansi,
+            );
         }
         super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
         if color {
             super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                mapped,
+                self.resolved.face(FRAME_BG).ansi,
+            );
         }
         super::provenance::decoration_if::<MAPPED>(&mut out, mapped, " ");
         if MAPPED && source.is_empty() && content.is_empty() {
@@ -936,7 +977,11 @@ impl CodeBlock {
         out.push_str(content);
         if color {
             super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                mapped,
+                self.resolved.face(FRAME_BG).ansi,
+            );
         }
         super::provenance::decoration_spaces_if::<MAPPED>(
             &mut out,
@@ -944,7 +989,11 @@ impl CodeBlock {
             self.width.saturating_sub(columns + 3),
         );
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_COLOR.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut out,
+                mapped,
+                self.resolved.face(FRAME_COLOR).ansi,
+            );
         }
         super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
         if color {
@@ -978,9 +1027,8 @@ pub(crate) struct CodeHighlightCache {
     qualifier: String,
     render_width: usize,
     span: CodeBlockSpan,
-    /// The syntax theme when the cache was made; a theme change makes a new
-    /// cache (the view renders again for the new generation).
-    syntax: Option<SyntaxTheme>,
+    /// The theme captured by the render that owns these rows.
+    theme: &'static faces::ResolvedTheme,
     result: Option<crate::worker::WorkerJob<Vec<String>>>,
     finished: bool,
     #[cfg(test)]
@@ -1009,7 +1057,17 @@ impl CodeHighlightCache {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn new(source: &str, span: CodeBlockSpan, render_width: usize) -> Self {
+        Self::new_in(source, span, render_width, faces::current())
+    }
+
+    pub(crate) fn new_in(
+        source: &str,
+        span: CodeBlockSpan,
+        render_width: usize,
+        theme: &'static faces::ResolvedTheme,
+    ) -> Self {
         let raw = &source[span.start_byte..span.end_byte];
         let header_len = raw.find('\n').map_or(raw.len(), |index| index + 1);
         let kind = raw[..header_len]
@@ -1027,12 +1085,13 @@ impl CodeHighlightCache {
         } else {
             format!("{kind} {qualifier}")
         };
-        let block = CodeBlock::new(
+        let block = CodeBlock::new_in(
             &kind,
             &label,
             None,
             render_width.saturating_sub(span.indent),
             true,
+            theme,
         );
         let indent = " ".repeat(span.indent);
         let rows = vec![format!("{indent}{}", block.border(true, true))];
@@ -1044,7 +1103,7 @@ impl CodeHighlightCache {
             qualifier: qualifier.to_owned(),
             render_width: render_width.saturating_sub(span.indent),
             span,
-            syntax: faces::settings().syntax_theme,
+            theme,
             result: None,
             finished: false,
             #[cfg(test)]
@@ -1143,7 +1202,7 @@ impl CodeHighlightCache {
             let indent = self.indent.clone();
             let width = self.render_width;
             let row_limit = self.span.end_row - self.span.start_row;
-            let syntax = self.syntax;
+            let theme = self.theme;
             #[cfg(test)]
             let mut line_gate = self.line_gate.take();
             #[cfg(test)]
@@ -1151,14 +1210,8 @@ impl CodeHighlightCache {
             let work = move |permit: &crate::worker::WorkerPermit| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     permit.check()?;
-                    let mut block = CodeBlock::with_syntax(
-                        &kind,
-                        &label,
-                        Some(&qualifier),
-                        width,
-                        true,
-                        syntax,
-                    );
+                    let mut block =
+                        CodeBlock::with_syntax(&kind, &label, Some(&qualifier), width, true, theme);
                     let mut rows = Vec::with_capacity(row_limit.max(1));
                     let mut row_bytes = 0usize;
                     let admit = |rows: &mut Vec<String>, bytes: &mut usize, row: String| {

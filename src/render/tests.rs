@@ -152,7 +152,13 @@ fn list_glyph_and_checkbox_preserve_body_correspondence() {
             rendered: 0..source.len(),
             source: 10..10 + source.len(),
         }];
-        super::prettify_list_bullet(&mut text, color, &[("- ", "–")], &mut runs);
+        super::prettify_list_bullet(
+            faces::current(),
+            &mut text,
+            color,
+            &[("- ", "–")],
+            &mut runs,
+        );
         let body = text.find("café").unwrap();
         let copied = runs
             .iter()
@@ -211,6 +217,7 @@ fn inline_drawer_date_scan_work_is_linear() {
             let mut visited = 0;
             let mut out = String::new();
             super::color_dates_with_work_into::<false>(
+                faces::current(),
                 &text,
                 "",
                 &mut out,
@@ -300,6 +307,7 @@ fn inline_drawer_dates_preserve_nested_styles_and_source_offsets() {
         let mut out = String::new();
         let mut runs = Vec::new();
         super::color_dates_into::<true>(
+            faces::current(),
             text,
             faces::ORG_PROPERTY_VALUE.ansi,
             &mut out,
@@ -336,13 +344,13 @@ fn inline_scans_reuse_warm_output_without_allocating() {
     let url = "https://x/([{}])).,";
     let mut out = String::new();
     let mut runs = Vec::new();
-    super::color_dates_into::<true>(text, "", &mut out, 0, &mut runs);
+    super::color_dates_into::<true>(faces::current(), text, "", &mut out, 0, &mut runs);
     let expected = out.clone();
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..16 {
             out.clear();
             runs.clear();
-            super::color_dates_into::<true>(text, "", &mut out, 0, &mut runs);
+            super::color_dates_into::<true>(faces::current(), text, "", &mut out, 0, &mut runs);
             std::hint::black_box(bare_url_len(url));
         }
     });
@@ -397,7 +405,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
             line,
             base,
             true,
-            super::Markup::new(&[], &[], &[]),
+            super::Markup::new(faces::current(), &[], &[], &[]),
             false,
             &super::StableHashMap::default(),
             &mut math,
@@ -418,7 +426,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
             line,
             base,
             false,
-            super::Markup::new(&[], &[], &[]),
+            super::Markup::new(faces::current(), &[], &[], &[]),
             false,
             &super::StableHashMap::default(),
             &mut math,
@@ -1555,6 +1563,17 @@ fn log_levels_have_faces_only_in_log_mode() {
     }
     assert_eq!(log.keyword_face("TODO"), org.keyword_face("TODO"));
     assert!(!org.keyword_face("DONE").is_empty());
+
+    faces::activate(&[]);
+    let snapshot = faces::current();
+    let expected = log.keyword_face_in("ERROR", snapshot);
+    let (file, problems) =
+        faces::parse_faces_file("[themes.b]\nlog-error = { fg = \"#00ff00\" }\n");
+    assert!(problems.is_empty(), "{problems:?}");
+    faces::activate(&[&file.themes["b"]]);
+    assert_ne!(log.keyword_face("ERROR"), expected);
+    assert_eq!(log.keyword_face_in("ERROR", snapshot), expected);
+    faces::activate(&[]);
 }
 
 #[test]
@@ -1706,6 +1725,7 @@ fn multiline_org_links_keep_labels_targets_and_source_rows() {
         for color in [false, true] {
             let folded = Folds::new();
             let input = super::RenderInput {
+                theme: crate::tui::faces::current(),
                 source,
                 width,
                 color,
@@ -1758,6 +1778,7 @@ fn paragraph_edges_keep_hidden_source_whitespace() {
     for source in ["Alpha  \nBeta\n", "- alpha\n  beta\n", "- café  \n  漢字\n"] {
         for width in [8, 54] {
             let input = super::RenderInput {
+                theme: crate::tui::faces::current(),
                 source,
                 width,
                 color: false,
@@ -1827,6 +1848,7 @@ fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
         };
         for &width in widths {
             let input = super::RenderInput {
+                theme: crate::tui::faces::current(),
                 source: &source,
                 width,
                 color: label_case.is_none(),
@@ -1943,6 +1965,7 @@ fn reference_all_blank_separator_and_math_rows_have_recipes() {
                             layout.decorations = super::Decorations::Plain;
                         }
                         let input = super::RenderInput {
+                            theme: crate::tui::faces::current(),
                             source,
                             width,
                             color,
@@ -2009,6 +2032,7 @@ fn reference_recipes_keep_block_table_and_following_paragraph_authority() {
                         layout.decorations = super::Decorations::Plain;
                     }
                     let input = super::RenderInput {
+                        theme: crate::tui::faces::current(),
                         source,
                         width,
                         color,
@@ -2406,6 +2430,7 @@ fn contents_hides_whitespace_only_heading_bodies() {
         for width in 12..=120 {
             for color in [false, true] {
                 let input = RenderInput {
+                    theme: crate::tui::faces::current(),
                     source,
                     width,
                     color,
@@ -2790,7 +2815,7 @@ fn timestamp_words_keep_calendar_forms_whole() {
             let prefix = "x ".repeat(width / 2 - 4);
             for (before, after) in [("", ""), ("\x1b[1m", "\x1b[0m")] {
                 let text = format!("{prefix}{before}{date}{after} tail");
-                let mut rows = super::WrapRows::default();
+                let mut rows = super::WrapRows::with_theme(crate::tui::faces::current());
                 let mut out = String::new();
                 rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
                 let plain = pere_text::strip_ansi(&out);
@@ -2824,7 +2849,7 @@ fn attached_timestamp_boundaries_do_not_insert_spaces_or_split_a_fitting_date() 
     for width in [100, 54] {
         for prefix in ["x".repeat(width - 6), "λ".repeat(width - 6)] {
             let text = format!("{prefix}{date}{date}.");
-            let mut rows = super::WrapRows::default();
+            let mut rows = super::WrapRows::with_theme(crate::tui::faces::current());
             let mut out = String::new();
             rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
             assert_eq!(out.replace('\n', ""), text);
@@ -2853,6 +2878,7 @@ fn timestamp_wraps_keep_source_lines_and_link_ownership() {
                 );
                 let folds = Folds::new();
                 let input = super::RenderInput {
+                    theme: crate::tui::faces::current(),
                     source: &source,
                     width,
                     color,
@@ -2914,7 +2940,7 @@ fn long_words_preserve_glyphs_and_fit_rows_in_both_renderers() {
 #[test]
 fn warm_glyph_word_wrapping_allocates_nothing() {
     let text = "❤️👨‍👩‍👧👍🏽e\u{301}".repeat(40);
-    let mut rows = super::WrapArena::<true>::default();
+    let mut rows = super::WrapArena::<true>::with_theme(crate::tui::faces::current());
     let mut out = String::new();
     rows.wrap_into::<false>(&mut out, &text, 54, false, super::Hang::Marker, true);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -2944,7 +2970,7 @@ pub(super) fn assert_glyph_header<'a>(header: &'a str, glyph: &str, label: &str)
 fn oversized_timestamps_wrap_without_overflow_or_character_loss() {
     let date = "[2026-09-29 Tue 13:00 ++1w --2d]--[2026-09-30 Wed 14:00 +1m]";
     for width in [100, 54, 14] {
-        let mut rows = super::WrapRows::default();
+        let mut rows = super::WrapRows::with_theme(crate::tui::faces::current());
         let mut out = String::new();
         rows.wrap_into::<false>(&mut out, date, width, false, super::Hang::Marker, true);
         assert_eq!(out.replace('\n', ""), date);
@@ -2964,7 +2990,7 @@ fn timestamp_tabs_measure_at_the_destination_and_warm_wrapping_allocates_nothing
         let mut scan = super::words(&text);
         while scan.next().is_some() {}
         assert_eq!(scan.columns, super::visible_width(&text));
-        let mut rows = super::WrapArena::<true>::default();
+        let mut rows = super::WrapArena::<true>::with_theme(crate::tui::faces::current());
         let mut out = String::new();
         rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
         assert!(
@@ -3005,7 +3031,7 @@ fn rewrapping_into_a_warm_arena_does_not_allocate() {
         });
         assert_eq!(allocations, 0);
     }
-    let mut rows = super::WrapRows::default();
+    let mut rows = super::WrapRows::with_theme(crate::tui::faces::current());
     let mut out = String::new();
     rows.wrap_into::<false>(&mut out, &line, 30, false, super::Hang::Marker, true);
     let wrapped = out.clone();
@@ -3023,7 +3049,7 @@ fn rewrapping_into_a_warm_arena_does_not_allocate() {
 #[test]
 fn numbered_continuations_keep_the_preceding_word_and_source_bounds() {
     let line = "This is the 界 1. item tail";
-    let mut rows = super::WrapRows::default();
+    let mut rows = super::WrapRows::with_theme(crate::tui::faces::current());
     let mut out = String::new();
     rows.wrap_into::<true>(&mut out, line, 16, false, super::Hang::Marker, true);
 
@@ -3507,6 +3533,7 @@ fn clipped_table_keeps_only_visible_source_authority() {
     let source = "| a | x | hidden |\n";
     let folds = Folds::new();
     let request = RenderInput {
+        theme: crate::tui::faces::current(),
         source,
         width: 10,
         color: false,
@@ -3625,6 +3652,7 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
             layout.headings.keyword_markers = markers;
             let folds = Folds::new();
             let input = RenderInput {
+                theme: crate::tui::faces::current(),
                 source,
                 width: 24,
                 color,
@@ -3718,6 +3746,7 @@ fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
         let mut output = RenderOutput::default();
         renderer.render(
             &RenderInput {
+                theme: crate::tui::faces::current(),
                 source,
                 width: 80,
                 color: true,
@@ -3776,6 +3805,7 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
     let mut output = RenderOutput::default();
     renderer.render(
         &RenderInput {
+            theme: crate::tui::faces::current(),
             source,
             width: 100,
             color: true,
@@ -4290,6 +4320,7 @@ fn org_rows(source: &str, width: usize) -> (String, Vec<String>) {
 /// pass refuses and is the code the linear-time tests below guard.
 fn reference_text(source: &str, width: usize) -> String {
     render_reference(&RenderInput {
+        theme: crate::tui::faces::current(),
         source,
         width,
         color: false,
@@ -5305,10 +5336,11 @@ fn wrapping_budget_keeps_the_full_prefix_for_words_and_styles() {
         format!("\x1b[31m{}\x1b[0m", "styled ".repeat(100)),
     ] {
         for width in [100, 54] {
-            let mut full = super::WrapArena::<false>::default();
+            let mut full = super::WrapArena::<false>::with_theme(crate::tui::faces::current());
             full.wrap(&text, width, false, super::Hang::Marker, true);
             for limit in [1, 2, 4] {
                 let mut bounded = super::WrapArena::<false> {
+                    theme: Some(crate::tui::faces::current()),
                     row_limit: Some(limit),
                     ..Default::default()
                 };

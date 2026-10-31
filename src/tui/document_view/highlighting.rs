@@ -10,6 +10,7 @@ use crate::tui::{buffer, window};
 /// Installation rebuilds these facts once; settled turns inspect no cache slots.
 #[derive(Default)]
 pub(in crate::tui) struct CodeWorkset {
+    pub(super) theme: Option<&'static crate::tui::faces::ResolvedTheme>,
     pending: Vec<usize>,
     requested: Vec<bool>,
     generation: u64,
@@ -30,6 +31,13 @@ struct VisibleCodeProof {
 }
 
 impl CodeWorkset {
+    pub(super) fn with_theme(theme: &'static crate::tui::faces::ResolvedTheme) -> Self {
+        Self {
+            theme: Some(theme),
+            ..Default::default()
+        }
+    }
+
     pub(super) fn reset(&mut self, caches: &[Option<CodeHighlightCache>]) {
         self.pending.clear();
         self.pending.reserve(caches.len());
@@ -68,8 +76,14 @@ impl CodeWorkset {
             self.generation = self.generation.wrapping_add(1);
             self.visible = None;
         }
-        let cache =
-            caches[index].get_or_insert_with(|| CodeHighlightCache::new(source, block, width));
+        let cache = caches[index].get_or_insert_with(|| {
+            CodeHighlightCache::new_in(
+                source,
+                block,
+                width,
+                self.theme.expect("code theme captured with its rows"),
+            )
+        });
         if speculative {
             cache.line_with_priority(source, row, true)
         } else {

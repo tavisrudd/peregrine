@@ -70,7 +70,7 @@ pub(crate) struct FaceId(u16);
 impl FaceId {
     /// This face in the active theme.
     pub(crate) fn get(self) -> &'static FaceSpec {
-        &current().specs[self.0 as usize]
+        current().face(self)
     }
 
     #[cfg(test)]
@@ -1055,6 +1055,23 @@ pub(crate) struct ResolvedTheme {
 }
 
 impl ResolvedTheme {
+    /// Resolve a face in this captured table.
+    pub(crate) fn face(&self, face: FaceId) -> &FaceSpec {
+        &self.specs[face.0 as usize]
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub(crate) fn settings(&self) -> ThemeSettings {
+        self.settings
+    }
+
+    pub(crate) fn link_continuation(&self) -> &'static str {
+        self.link_continuation
+    }
+
     fn build(styles: Vec<FaceStyle>, settings: ThemeSettings, generation: u64) -> Self {
         let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
         // The named faces, then each gradient's generated ones at its ids.
@@ -1111,8 +1128,9 @@ fn link_continuation_sgr(mut groups: Vec<String>) -> String {
 
 /// The SGR sequence that restarts a link on a wrapped row (see
 /// [`link_continuation_sgr`]).
+#[cfg(test)]
 pub(crate) fn link_continuation() -> &'static str {
-    current().link_continuation
+    current().link_continuation()
 }
 
 static DEFAULT_THEME: OnceLock<&'static ResolvedTheme> = OnceLock::new();
@@ -1163,12 +1181,12 @@ pub(crate) fn current() -> &'static ResolvedTheme {
 /// The active theme's generation, which caches of styled output compare
 /// with the one they were drawn with.
 pub(crate) fn generation() -> u64 {
-    current().generation
+    current().generation()
 }
 
 /// The active theme's settings; one left unset keeps its built-in default.
 pub(crate) fn settings() -> ThemeSettings {
-    current().settings
+    current().settings()
 }
 
 /// The active theme's syntax colours: its syntax theme and the syntax faces

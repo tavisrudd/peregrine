@@ -11,6 +11,7 @@ pub(in crate::tui) struct RenderGate {
     attempts: AtomicUsize,
     state: Mutex<(bool, bool)>,
     changed: Condvar,
+    switch_theme: bool,
 }
 impl RenderGate {
     fn new() -> Self {
@@ -19,6 +20,7 @@ impl RenderGate {
             attempts: AtomicUsize::new(0),
             state: Mutex::new((false, false)),
             changed: Condvar::new(),
+            switch_theme: false,
         }
     }
     pub(super) fn attempt(&self) {
@@ -33,6 +35,9 @@ impl RenderGate {
             self.changed.notify_all();
             while !state.1 {
                 state = self.changed.wait(state).unwrap();
+            }
+            if self.switch_theme {
+                activate_test_theme_b();
             }
         }
     }
@@ -52,6 +57,95 @@ impl RenderGate {
         let mut state = self.state.lock().unwrap();
         state.1 = true;
         self.changed.notify_all();
+    }
+}
+
+fn activate_test_theme_b() {
+    let (file, problems) = faces::parse_faces_file(
+        "[themes.b]\nhide-emphasis-markers = false\norg-level-1 = { fg = \"#ff0000\" }\norg-todo = { fg = \"#ff00ff\" }\nlink = { fg = \"#00ff00\" }\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    faces::activate(&[&file.themes["b"]]);
+}
+
+#[test]
+fn retained_render_keeps_captured_theme_across_aba() {
+    use std::sync::mpsc;
+
+    faces::activate(&[]);
+    for (source, fallback) in [
+        ("#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph.\n", false),
+        ("#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph. $$x$$\n", true),
+    ] {
+    let path = Path::new("theme-race.org");
+    let fresh = App::new(source, path, 54, 30);
+    assert_eq!(fresh.view.fallback.is_some(), fallback);
+    let mut app = App::new(source, path, 100, 30);
+    let gate = Arc::new(RenderGate {
+        switch_theme: true,
+        ..RenderGate::new()
+    });
+    app.render_gate = Some(gate.clone());
+    let (done_tx, done_rx) = mpsc::channel();
+    let (restore_tx, restore_rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        faces::activate(&[]);
+        app.prepare_retained_render(54, 30, &crate::worker::WorkerPermit::for_test())
+            .unwrap();
+        done_tx.send(()).unwrap();
+        restore_rx.recv().unwrap();
+        faces::activate(&[]);
+        app
+    });
+    gate.wait_owner();
+    gate.release();
+    done_rx.recv().unwrap();
+    restore_tx.send(()).unwrap();
+    let mut app = worker.join().unwrap();
+    let retained = app.view.clone();
+    app.record_resize(100, 30);
+    app.reflow(100, 30);
+    app.record_resize(54, 30);
+    assert!(app.adopt_retained_render());
+    assert!(Arc::ptr_eq(&app.view, &retained));
+    let decode = |app: &App| {
+        let mut canvas = crate::tui::canvas::Canvas::new(100, app.view.row_count());
+        for row in 0..app.view.row_count() {
+            canvas.text(row, 0, app.view.row(row), 100);
+        }
+        (0..app.view.row_count())
+            .map(|row| {
+                canvas
+                    .row(row)
+                    .iter()
+                    .map(|cell| {
+                        (
+                            cell.attrs,
+                            canvas.palette.rgb_of(cell.fg),
+                            canvas.palette.rgb_of(cell.bg),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let actual = (
+        plain(&app),
+        app.view.source_lines.clone(),
+        app.view.links().to_vec(),
+        decode(&app),
+    );
+    let expected = (
+        plain(&fresh),
+        fresh.view.source_lines.clone(),
+        fresh.view.links().to_vec(),
+        decode(&fresh),
+    );
+    assert!(!expected.2.is_empty());
+    assert_eq!(
+        actual, expected,
+        "retained rows must use the captured A theme"
+    );
     }
 }
 

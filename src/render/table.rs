@@ -153,7 +153,9 @@ pub(super) fn layout_table_widths(
 
 /// Clip a completed table row using the same cell geometry as the canvas.
 /// Return whether the row was cut so callers can discard its layout recipe.
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 pub(super) fn clip_table_row<const MAPPED: bool>(
+    theme: &'static faces::ResolvedTheme,
     text: &mut String,
     runs: &mut Vec<super::provenance::Run>,
     row: (usize, usize),
@@ -204,7 +206,9 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
         if text.as_bytes()[at] == 0x1b {
             let end = pere_text::escape_end(text.as_bytes(), at);
             let escape = &text[at..end];
-            if escape == faces::LINK.ansi || escape == super::ORG_ANCHOR_STYLE.ansi {
+            if escape == theme.face(faces::LINK).ansi
+                || escape == theme.face(super::ORG_ANCHOR_STYLE).ansi
+            {
                 visible_faces += 1;
             }
             at = end;
@@ -295,7 +299,9 @@ pub(super) struct TableArena {
     pub(super) widths: Vec<usize>,
 }
 
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 pub(super) fn table_layouts(
+    theme: &'static faces::ResolvedTheme,
     source: &str,
     structure: &OrgStructure,
     labels: &StableHashMap<String, String>,
@@ -310,7 +316,7 @@ pub(super) fn table_layouts(
     let mut mins_scratch = Vec::<usize>::new();
     let mut offset = 0;
     let excluded = &structure.excluded;
-    let markup = structure.markup().plain(plain);
+    let markup = structure.markup(theme).plain(plain);
     let headings = &structure.headings;
     let mut excluded_cursor = 0;
     let mut block_cursor = 0;
@@ -419,6 +425,7 @@ fn table_chrome<const MAPPED: bool>(
 }
 
 fn table_border<const MAPPED: bool>(
+    theme: &'static faces::ResolvedTheme,
     out: &mut String,
     mapped: &mut Vec<super::provenance::Run>,
     glyph: &str,
@@ -426,7 +433,13 @@ fn table_border<const MAPPED: bool>(
     base: usize,
 ) {
     if color {
-        table_chrome::<MAPPED>(out, mapped, faces::ORG_TABLE_BORDER.ansi, true, base);
+        table_chrome::<MAPPED>(
+            out,
+            mapped,
+            theme.face(faces::ORG_TABLE_BORDER).ansi,
+            true,
+            base,
+        );
     }
     table_chrome::<MAPPED>(out, mapped, glyph, false, base);
     if color {
@@ -534,7 +547,9 @@ impl TableRecipeSink
     }
 }
 
+#[allow(clippy::too_many_arguments)] // The snapshot joins the existing shared conversion inputs.
 fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
+    theme: &'static faces::ResolvedTheme,
     content: &str,
     width: usize,
     sources: &[super::provenance::Run],
@@ -546,7 +561,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
     if row_limit == Some(0) {
         return Vec::new();
     }
-    let link_style = faces::LINK.ansi;
+    let link_style = theme.face(faces::LINK).ansi;
     // Each glyph holds an index into `styles`, which grows only when the
     // active SGR style changes, so no string is copied per character.
     let mut styles: Vec<String> = vec![String::new()];
@@ -676,7 +691,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                         super::provenance::appearance_if::<MAPPED>(
                             &mut rendered,
                             mapped,
-                            &style.replacen(link_style, faces::link_continuation(), 1),
+                            &style.replacen(link_style, theme.link_continuation(), 1),
                         );
                         for run in &mut mapped[first..] {
                             run.rendered.start += written;
@@ -844,6 +859,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
     mut recipes: R,
     row_limit: Option<usize>,
 ) -> Vec<String> {
+    let theme = markup.theme;
     let (drawn, mapped) = output;
     mapped.clear();
     let plain = decorations.is_plain();
@@ -857,7 +873,13 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
         };
         let mut out = String::new();
         if color {
-            table_chrome::<MAPPED>(&mut out, mapped, faces::ORG_TABLE_BORDER.ansi, true, 0);
+            table_chrome::<MAPPED>(
+                &mut out,
+                mapped,
+                theme.face(faces::ORG_TABLE_BORDER).ansi,
+                true,
+                0,
+            );
         }
         table_chrome::<MAPPED>(&mut out, mapped, left, false, 0);
         for (index, width) in widths.iter().enumerate() {
@@ -937,6 +959,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
         let mut wrapped_runs = Vec::new();
         let recipe_start = recipes.cell_start();
         let rows = wrap_table_cell::<MAPPED, _>(
+            theme,
             &content,
             *width,
             &normalized_runs,
@@ -974,6 +997,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
             let first = mapped.len();
             let mut out = String::new();
             table_border::<MAPPED>(
+                theme,
                 &mut out,
                 mapped,
                 if plain && !color { "|" } else { "│" },
@@ -986,7 +1010,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
                 if let Some((_, links, next)) =
                     cell_drawn.iter_mut().find(|(cell, _, _)| *cell == index)
                 {
-                    take_cell_drawn(content, links, next, drawn);
+                    take_cell_drawn(theme, content, links, next, drawn);
                 }
                 let padding = width.saturating_sub(visible_width(content));
                 table_chrome::<MAPPED>(&mut out, mapped, " ", false, written);
@@ -1016,6 +1040,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
                 }
                 table_chrome::<MAPPED>(&mut out, mapped, " ", false, written);
                 table_border::<MAPPED>(
+                    theme,
                     &mut out,
                     mapped,
                     if plain && !color { "|" } else { "│" },
