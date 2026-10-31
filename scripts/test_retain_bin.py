@@ -103,7 +103,7 @@ class RetainBinTests(unittest.TestCase):
             '[workspace]\nmembers = [".", "crates/pere-render"]\nresolver = "2"\n\n'
             '[package]\nname = "peregrine"\nversion = "0.1.0"\nedition = "2021"\n',
         )
-        self._write(self.repo / ".retained-packages", "peregrine\nov-render\n")
+        self._write(self.repo / ".retained-packages", "peregrine\npere-render\n")
         self._write(self.repo / "tree-marker", "with-render-crate\n")
         self._write(
             self.repo / "crates/pere-render/Cargo.toml",

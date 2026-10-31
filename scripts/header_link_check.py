@@ -70,7 +70,7 @@ def check(binary: Path, root: Path, width: int) -> None:
 
 def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
     from provider_navigation_check import Terminal
-    command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
+    command = [shutil.which("c"), "--root", str(root), "--lane", "peregrine", "list"]
     with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
                   pere_binary=binary) as viewer:
         viewer.wait_screen()
@@ -93,7 +93,7 @@ def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
 
 def check_summary(binary: Path, root: Path, scratch: Path, width: int) -> None:
     from provider_navigation_check import Terminal
-    command = [shutil.which("c"), "--root", str(root), "--lane", "org-view", "list"]
+    command = [shutil.which("c"), "--root", str(root), "--lane", "peregrine", "list"]
     with Terminal(command, cwd=root / "src", width=width, scratch=scratch,
                   pere_binary=binary) as viewer:
         viewer.wait_screen()

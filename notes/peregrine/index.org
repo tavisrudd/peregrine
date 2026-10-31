@@ -37,7 +37,7 @@ queue or live gates. [[id:org:01a0eba3-cc1e-7e0e-a364-3c553f9efcf8][The lane arc
 
 Read live rules and context from the current checkout. These file-rev links
 supply committed fallback context; c's packet expansion can show that pinned
-revision even when ov opens the working copy. A packet snapshot does not replace
+revision even when pere opens the working copy. A packet snapshot does not replace
 current instructions, card gates or the forward queue. Dated review reports are
 historical evidence.
 
