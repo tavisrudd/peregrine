@@ -78,6 +78,17 @@ lowest risk to highest.
 
 
 - [[file:../C978/index.org][C978]] — Rendering reads a theme snapshot instead of the global theme pointer.
+- [[file:../C986/index.org][C986]] — One shared passwd home lookup with null-pointer guards (after C983).
+- [[file:../C987/index.org][C987]] — Panic sweep of string slicing in the Org renderer (after C983).
+- [[file:../C988/index.org][C988]] — Replace unsafe system calls that have std equivalents.
+- [[file:../C989/index.org][C989]] — Released-terminal token without unsafe.
+- [[file:../C990/index.org][C990]] — Process control through rustix instead of libc.
+- [[file:../C991/index.org][C991]] — Terminal modes through rustix termios.
+- [[file:../C992/index.org][C992]] — Hangup watcher pipe and standard input without libc.
+- [[file:../C994/index.org][C994]] — One shared poll wrapper.
+- [[file:../C995/index.org][C995]] — Thread, page size and clock calls through rustix features.
+- [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
+- [[file:../C993/index.org][C993]] — Safe presenter row comparator.
 - [[file:../C717/index.org][C717]] — Directory projection walks: stop at marked ancestors, descend for the selected path.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C718/index.org][C718]] — Small per-frame lookup costs in the matcher, palette and source rows.

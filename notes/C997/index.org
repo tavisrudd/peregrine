@@ -1,0 +1,145 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C997
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f586-7292-b42b-1a91ad02bd38
+:ADDED: [2026-10-30 Fri 23:31]
+:DEPENDS_ON: C990
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+:END:
+#+title: C997 — Test helpers without unsafe system calls
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f586-7292-b42b-1a90bd8be9b8
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global test infrastructure repeats PTY setup and uses libc for signals,
+child probes, descriptor flags, FIFOs, xattrs and counter reads. Duplicated
+setup obscures fixture ownership; many probes have safe wrappers available
+after C990. The target is consolidated fixtures and safe probes without
+weakening any behavior assertion.
+
+Reuse the existing shared PTY fixture and supported safe APIs:
+[[file-rev:a8f13cf7:src/test_fixtures.rs][PTY fixture]]
+[[file-rev:a8f13cf7:src/worker/tests.rs][child probes]]
+[[file-rev:a8f13cf7:src/tui/tests/navigation_fit.rs][terminal tests]]
+[[file-rev:a8f13cf7:src/directory/profile_harness.rs][counter read]]
+C990 supplies rustix fs/process/termios/stdio; signal-hook supplies raise.
+The shared PTY helper retains its audited openpty ownership blocks.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f586-7292-b42b-1a8f69991fbb
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/test_fixtures.rs=
+- =src/cli/startup_audit.rs=
+- =src/worker/tests.rs=
+- =src/worker/pool/tests.rs=
+- =src/worker/terminal_session/tests.rs=
+- =src/tui/presenter/tests.rs=
+- =src/tui/external/tests.rs=
+- =src/tui/external/editor/tests.rs=
+- =src/tui/fatal_signal/tests.rs=
+- =src/tui/resize_events/tests.rs=
+- =src/tui/input_listener/tests.rs=
+- =src/tui/tests/navigation_fit.rs=
+- =src/tui/key_input/tests.rs=
+- =src/loading/tests.rs=
+- =src/tui/disk_log/tests.rs=
+- =src/tui/entry_view/tests.rs=
+- =src/directory/profile_harness.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =drawing-and-input.org=
+- =navigation-and-pickers.org=
+- =measurement.org=
+
+Out of scope:
+No new pty/thread/time features or nix dependency. Retain pre_exec, raw
+inherited-FD adoption, perf_event_open, allocator, guard-page, FFI and
+intrinsic boundaries. C995 owns clocks/thread features; signal masks,
+alarm and getrusage probes remain deferred.
+
+Done when:
+- [ ] Consolidate openpty/from_raw_fd copies in presenter, terminal_session and
+  external tests on open_test_pty. Convert the survey's supported raise,
+  kill/probe, waitpid/getpgid/priority, tcgetpgrp/speeds, fcntl, FIONREAD,
+  setsid/TIOCSCTTY outside pre_exec, FIFO, xattr and owned-fd read operations.
+  Replace startup_audit.rs:12 with process::exit only if the isolated child's
+  prompt failure and exit-125 contract remain valid.
+- [ ] Keep every existing behavior case and isolated child/PTY boundary; extend
+  fixtures instead of duplicating setup. Probes retain error distinctions,
+  exit status, byte counts and ownership; flags/FIFOs/xattrs still exercise
+  the same OS behavior. Focused suites cover every changed helper caller.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+
+Stop and record if:
+A wrapper weakens a failure/exit contract, needs a feature/crate outside
+C990 or requires production behavior changes. Retain the site and record
+why rather than widen scope.
+
+* TODO Test helpers without unsafe system calls
+:PROPERTIES:
+:ID: org:01a190a7-f586-7292-b42b-1a8e0bec3486
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Shared PTY setup
+:PROPERTIES:
+:ID: org:01a190ae-38a6-7233-9226-1ce008c9739d
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Extend open_test_pty for existing size/flag needs and route the three
+copies through it without dropping behavior cases.
+
+** TODO Safe test probes
+:PROPERTIES:
+:ID: org:01a190ae-38a6-7233-9226-1cdf357e61da
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Convert supported rustix/std/signal-hook operations; use stack byte
+buffers and from_ne_bytes for counter reads.
+
+** TODO Coverage and residual sites
+:PROPERTIES:
+:ID: org:01a190ae-38a6-7233-9226-1cdee0138c29
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Run affected test groups and lint gates; record required blocks retained
+and prove any changed startup failure still exits promptly with 125.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-38a6-7233-9226-1cddce558518
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Survey corrections: profile_harness.rs denotes
+src/directory/profile_harness.rs, not the entry-view harness. std Read is
+not implemented directly for OwnedFd: use rustix::io::read on its borrow
+or an owned File without unsafe adoption. PTY consolidation removes copies,
+not the shared openpty/from_raw_fd blocks; eliminating those needs the
+excluded pty feature. process::exit runs atexit unlike _exit: retain _exit
+if its isolated fail-fast contract cannot be established. Clock and thread
+probes require C995 features and are excluded here.

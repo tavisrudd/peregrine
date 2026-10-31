@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C985
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 23:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Card state STARTED → DONE [2026-10-30 Fri 23:39]
+  Note: report--unsafe-reduction.org; fix cards C988-C997 (C996 parked)
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -58,10 +62,15 @@ directory as =report--unsafe-reduction.org=. Gate: each site is classified
 with its replacement or reason, hot-path sites carry a performance note, and
 the removable groups have fix cards ranked in =sequence.org=.
 
-* TODO Remove unsafe blocks that are unneeded or have safe replacements
+* DONE Remove unsafe blocks that are unneeded or have safe replacements
 :PROPERTIES:
 :ID: org:01a1909e-fd75-7441-8e2c-8927094fd66f
 :ADDED: [2026-10-30 Fri 23:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:39] \\
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 
 Sub-agent run; results land in the report and as fix cards.

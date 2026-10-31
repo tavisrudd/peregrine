@@ -1,0 +1,454 @@
+#+title: Unsafe reduction survey, 2026-10-30
+
+* Summary
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c7b91f21076
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+This survey classifies every production =unsafe= site in =src/= and =crates/=
+(blocks, =unsafe fn=, =unsafe impl= and =unsafe extern= declarations) by whether
+it needs to exist. Production code has 97 sites. The leaf crates have none:
+=pere-render= forbids unsafe code, and the =unsafe= hits in =pere-text= are
+identifiers such as =unsafe_control=. The =unsafe= words in
+=src/ts_highlight/generator.rs=, =src/ts_highlight/rust.rs= and
+=src/worker/wasix_command.rs= are string literals and are not counted.
+
+| Class | Sites | Meaning                                                                         |
+|-------+-------+---------------------------------------------------------------------------------|
+| A     | 44    | Removable now with std or a crate already compiled into the graph               |
+| B     | 20    | Removable only by enabling a new rustix feature (14) or adding nix (6)          |
+| C     | 33    | Required: inline asm, intrinsics, FFI, pre_exec, signal handlers, the SPSC ring |
+
+** What "already present" means here
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c7a76090e02
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+=rustix= 1.1.5 is in =Cargo.lock= through crossterm (features =std=, =stdio=,
+=termios=, and =process= from crossterm's =use-dev-tty=), tempfile (=fs=) and
+terminal_size (=termios=). Cargo unifies features, so the graph already compiles
+rustix's =fs=, =process=, =stdio= and =termios= modules, plus the always-on
+=io= module. Most A sites need peregrine to declare =rustix= as a direct
+dependency with exactly those features: no new package enters =Cargo.lock= and
+no new code is compiled. rustix's =event= (poll), =thread=, =param=, =time=,
+=pipe= and =mm= modules are not enabled anywhere, so sites that need them are
+class B. =nix= is not in the graph at all. =signal-hook= 0.3.18, =mio=,
+=parking_lot=, =once_cell=, =bytemuck= and =zerocopy= are present; =zerocopy=
+arrives only through the dev graph (proptest, rand, ppv-lite86), and none of the
+others offers a better replacement than std or rustix for any site here.
+
+The browser build resolves rustix to the WASIX fork
+(=rustix-1.1.5+wasix.1=). Most rustix replacements sit in code already gated
+off for WASIX; the exceptions are noted on their fix group.
+
+** Shared roots
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c7940e6b2cd
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Hand-rolled process control (=kill=, =waitid=, =getpgrp=,
+  =getpriority=/=setpriority=) in =src/worker.rs=,
+  =src/worker/terminal_session.rs=, =src/worker/pool.rs=, =src/tui/external.rs=
+  and =src/wake.rs= is all covered by =rustix::process=.
+- Termios and terminal ioctls (=tcgetattr=, =tcsetattr=, =tcgetpgrp=,
+  =tcsetpgrp=, =tcflush=, =TIOCGWINSZ=) are covered by =rustix::termios=.
+- Single-descriptor =poll= appears in five modules. rustix's =event= feature
+  replaces all five; without a new feature, one internal =poll= helper with one
+  audited block would replace five blocks.
+- One-byte doorbell writes to a =UnixStream= appear twice and are plain std
+  =Write for &UnixStream=.
+- Signal masks (=pthread_sigmask=) and =getrusage= have no safe wrapper in
+  std or the enabled rustix modules; only =nix= covers them.
+
+** Soundness note
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c7882a00b30
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+=src/tmux_pick/text.rs:69= passes =pw_dir= to =CStr::from_ptr= without the
+null check that the zoxide copy (=src/tui/zoxide/database.rs=) performs. This
+is for the memory safety audit (C984) to confirm.
+
+* Proposed fix groups
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c77b0fb77d5
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Each group is one small card. Groups three to five depend on the card that adds
+rustix as a direct dependency (group three), and could merge into it.
+
+** std-only replacements
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c767e46983d
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (11): =src/wake.rs:739=, =src/tui/input_listener.rs:82= and =:93=,
+  =src/tui/key_input.rs:277=, =src/tui/disk_log.rs:416= and =:436=,
+  =src/tui/zoxide/database.rs:307=, =:311= and =:329=,
+  =src/worker/wasix_child.rs:45=, =src/tui/interaction_collector.rs:343=.
+- Replacement: =Write for &UnixStream= for the doorbell bytes;
+  =std::fs::read_link("/proc/self/fd/0")= for =ttyname_r=; =IsTerminal=;
+  =File::try_lock=, =try_lock_shared= and =unlock= (flock on Linux);
+  =std::env::home_dir()= filtered for an empty path (HOME when non-empty, else
+  =getpwuid_r=, the same order zoxide uses); =Child::kill=;
+  =std::process::id()=.
+- Hot path: the two doorbell writes run per wakeup and per listener control.
+  std issues the same single =write(2)= on the socket descriptor, builds its
+  error from =errno= without allocating, and stays usable from the SIGWINCH
+  handler path. Keep the existing =Interrupted= retry loop.
+- Caveat: zoxide tests inject the environment; =home_dir= reads the process
+  environment again, so the fallback closure must stay injectable in tests.
+
+** Released-terminal capability without unsafe
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c753d3d29ca
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (2): =src/worker/terminal_session.rs:50= (=unsafe fn
+  ReleasedTerminal::new=) and its caller =src/tui/external/editor.rs:359=.
+- Replacement: the function performs no memory-unsafe operation; its contract
+  is a terminal-ownership protocol. Make it safe and enforce the protocol by
+  type, for example by requiring a borrow of the session's "terminal left"
+  guard returned by =leave_terminal=, or by restricting the constructor's
+  visibility to the session loop.
+- Hot path: no.
+
+** rustix direct dependency: process control
+:PROPERTIES:
+:ID: org:01a190a7-f1a5-72e4-be53-2c741174b1f9
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (12): =src/worker.rs:530=, =:555=, =:572=, =:605=, =:640=;
+  =src/worker/pool.rs:425=, =:439=; =src/wake.rs:316=;
+  =src/tui/external.rs:271=; =src/worker/terminal_session.rs:229=, =:315=;
+  =src/loading.rs:378=.
+- Replacement: add =rustix = { version = "1", default-features = false,
+  features = ["std", "fs", "process", "termios", "stdio"] }=. Use
+  =kill_process=, =kill_process_group=, =kill_current_process_group=,
+  =waitid= with =WaitId::Pid= and =WaitIdOptions= (=WaitIdStatus::exited=,
+  =exit_status=), =getpgrp=, =getpriority_process= and =setpriority_process=,
+  and =rustix::fs::fgetxattr=.
+- Hot path: =src/wake.rs:316= runs per worker publication and from the fatal
+  signal handlers. rustix's Linux backend issues the same =getpid= and =kill=
+  syscalls directly and touches no =errno= thread-local, so it remains
+  async-signal-safe. The other sites are child supervision or file loading.
+- WASIX: the =kill_child_groups= branch for WASIX kills a PID, not a group;
+  keep that branch on =kill_process= and confirm the fork exposes it, or leave
+  that one branch on libc.
+
+** rustix termios
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2aa512c741c
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (6): =src/worker/terminal_session.rs:100=, =:133=, =:417=, =:430=;
+  =src/tui/external.rs:88=; =src/tui/presenter.rs:425=.
+- Replacement: =tcgetpgrp=, =tcgetattr=, =tcsetpgrp=, =tcsetattr= with
+  =OptionalActions::Now=, =tcflush= with =QueueSelector::IFlush=,
+  =tcgetwinsize=. =TerminalSnapshot= stores =rustix::termios::Termios= instead
+  of =libc::termios=; the terminal session tests read =c_lflag= and the speeds
+  and move to =Termios::local_modes=, =input_speed= and =output_speed=.
+- Hot path: =physical_size= at =src/tui/presenter.rs:425= runs on each present.
+  =tcgetwinsize= is the same =TIOCGWINSZ= ioctl into a stack struct.
+- WASIX: =set_termios_unmasked= and =read_termios= also run in the browser
+  build; crossterm already uses rustix termios there, but check the fork.
+
+** Hangup watcher pipe and standard input
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a9b0695546
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (8): =src/tui/key_input.rs:219=, =:233=, =:237=, =:245=, =:246=,
+  =:291=, =:317=, =:324=.
+- Replacement: =std::io::pipe()= (close-on-exec) plus
+  =rustix::io::ioctl_fionbio= for the nonblocking flag, on Linux and macOS
+  alike, which deletes =darwin_hangup_pipe=; =rustix::stdio::dup2_stdin= for
+  both =dup2= calls; owned pipe ends close on drop.
+- Hot path: no; this runs once at startup and once on hangup.
+- WASIX: =dup2_stdin= is not built for =wasi=; =use_terminal_input= needs a cfg
+  if the browser build reaches it.
+
+** Presenter row comparator
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a86bdbb16d
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (5): =src/tui/presenter.rs:92=, =:133=, =:153=, =:164=, =:179=.
+- Replacement: declare =mismatch= and =avx512= as safe
+  =#[target_feature(enable = "avx512f")]= functions (target_feature 1.1,
+  stable since Rust 1.86); =mismatch= takes the one-to-four-cell subslices, so
+  the calls inside =avx512= need no block. =avx512= still coerces only to the
+  =unsafe fn= pointer type, so =:35=, =:84= and the masked load at =:142= stay.
+  The portable path compares subslices with =StyledCell='s =PartialEq= (two
+  packed words per cell) instead of a byte view.
+- Hot path: yes, per changed row per frame. Subslicing adds two bounds checks
+  per four-cell block on the AVX-512 path. The portable path, used on CPUs
+  without AVX-512, may lose the =memcmp= lowering of the byte view. Gate with
+  the =scripts/bench_fast.py= instruction guard and a =scripts/bench_ab.py=
+  comparison including =source_scroll_harness=; keep the byte view if the
+  portable arm regresses.
+
+** Poll
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a791e9cfb0
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (5, class B): =src/wake.rs:865=, =src/frontend/transport.rs:1192=,
+  =src/tui/input_listener.rs:642=, =src/tui/key_input.rs:307=,
+  =src/tui/presenter.rs:383=.
+- Replacement: enable rustix's =event= feature and use =rustix::event::poll=
+  with =PollFd=. The listener's =-1= placeholder entry becomes a shorter slice
+  of a stack array. Without a new feature, one internal helper over
+  =libc::poll= holds the single audited block (five blocks become one).
+- Hot path: yes for the UI wait, the input listener and the per-frame
+  decoration readiness check. rustix's Linux backend calls =ppoll= with a
+  timespec, still one syscall per call, with no allocation.
+
+** rustix thread, param and time features
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a68161ea64
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (9, class B): =src/worker/affinity.rs:221=, =:223=, =:230=, =:353=;
+  =src/worker/pool.rs:405=; =src/tui/interaction_timing.rs:200=, =:216=;
+  =src/tui/interaction_collector.rs:377=; =src/tui/bootstrap/code_pages.rs:133=.
+  The test-only =src/alloc_count.rs:79= shares the =time= root.
+- Replacement: =rustix::thread::sched_getaffinity=, =sched_setaffinity= and
+  =CpuSet=; =rustix::thread::set_name=; =rustix::thread::sched_getcpu=;
+  =rustix::time::clock_gettime(ClockId::ThreadCPUTime)=;
+  =rustix::param::page_size=.
+- Hot path: =interaction_timing= runs per recorded interaction and =set_name=
+  per pool job. =set_name= is the same =prctl= on a stack =CStr=.
+  =clock_gettime= for a thread CPU clock enters the kernel through either
+  library. =sched_getcpu= changes from glibc's =rseq= field read to rustix's
+  vDSO =getcpu= call: no syscall either way, but slightly more work, so measure
+  it with the interaction timing benchmarks. =sched_setaffinity= runs inside
+  the =pre_exec= hook at =src/worker.rs:824=; rustix's =CpuSet= lives on the
+  stack and the call does not allocate, so the hook stays fork-safe.
+
+** nix-only sites (recommend parking)
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a5979b62ec
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites (6, class B): =src/worker/terminal_session.rs:364=, =:381=, =:396=
+  (=pthread_sigmask=); =src/tui/interaction_timing.rs:220=, =:222=
+  (=getrusage= with =RUSAGE_THREAD=); =src/tmux_pick/text.rs:69=
+  (=getpwnam_r=).
+- Replacement: =nix::sys::signal::pthread_sigmask= with =SigSet= (feature
+  =signal=), =nix::sys::resource::getrusage= (feature =resource=),
+  =nix::unistd::User::from_name= (feature =user=).
+- Cost: a new crate for six blocks. The two =getrusage= blocks are on the
+  per-interaction path; nix makes the same syscall. Recommend a parked card
+  rather than work now; fix the =tmux_pick= null check separately.
+
+** Test-only helpers
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a4fea3fc1e
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+- Sites: about forty test-only blocks become safe once rustix is a direct
+  dependency: =openpty= and its =from_raw_fd= pairs consolidated on the
+  =src/test_fixtures.rs= helper, =libc::raise= replaced by
+  =signal_hook::low_level::raise=, and the =kill=, =waitpid=, =getpgid=,
+  =tcgetpgrp=, =fcntl=, =FIONREAD=, =setsid=/=TIOCSCTTY=, =mkfifo= and
+  =setxattr= probes replaced by their rustix equivalents (table below).
+- Hot path: no.
+
+* Required sites with a possible redesign
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a33c9a7c56
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+These stay class C because no drop-in replacement exists, but a redesign could
+remove them. None is recommended now.
+
+- Theme publication (=src/tui/faces.rs:1159=): a std-only version would keep a
+  fixed array of =OnceLock<&'static ResolvedTheme>= slots indexed by an
+  =AtomicUsize=. It adds a dependent load and a bounds check to every face
+  lookup and caps the number of interned themes; =arc-swap= (a new crate) adds
+  reference-count traffic instead.
+- Input ring (=src/tui/input_ring.rs=, eight sites): a std-only ring over
+  =AtomicU8= storage cannot hand =read(2)= a =&mut [u8]=, so each read would
+  gain a 1 KiB staging copy and bytewise stores. =rtrb= (a new crate) offers
+  write chunks that could take the read directly, but the variable-length
+  record framing would have to be rebuilt on top of it.
+- Executable prefaulting (=src/tui/bootstrap/code_pages.rs=, five loader
+  sites): parsing =/proc/self/maps= with std for the main image's executable
+  mappings would remove the =dl_iterate_phdr= callback; =madvise= stays unsafe
+  either way.
+- Inherited controller socket (=src/frontend/transport.rs:343=): adopting a
+  descriptor number is inherently unsafe, but =OwnedFd::from_raw_fd= followed
+  by =try_clone= (std uses =F_DUPFD_CLOEXEC= from 3) shrinks the block to one
+  call and drops the hand-written =fcntl= and =close=.
+- Signal handlers (=src/wake.rs:800=, =src/tui/fatal_signal.rs:30=):
+  =signal_hook::flag= and =signal_hook::low_level::pipe= are safe, but cannot
+  express the conditional publication or the first-signal-wins
+  compare-exchange these closures perform.
+
+* Production sites
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a281e9ee6b
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Class A and B replacements name the rustix feature in brackets; =[process]=,
+=[termios]=, =[stdio]= and =[fs]= are already compiled into the graph. "Hot"
+marks input listener and ring, presenter, wakeup, interaction timing and
+per-job or per-frame code.
+
+| Site                                 | Class | Replacement or reason                                                                                  | Hot |
+|--------------------------------------+-------+--------------------------------------------------------------------------------------------------------+-----|
+| src/wake.rs:316                      | A     | rustix::process::kill_process(getpid(), Signal::WINCH) [process]; raw syscall, still async-signal-safe | y   |
+| src/wake.rs:479                      | C     | core::arch::x86_64::_rdtsc is declared unsafe (_mm_lfence is already safe)                             | n   |
+| src/wake.rs:485                      | C     | same as wake.rs:479                                                                                    | n   |
+| src/wake.rs:542                      | C     | inline asm MONITORX                                                                                    | y   |
+| src/wake.rs:556                      | C     | inline asm MWAITX                                                                                      | y   |
+| src/wake.rs:739                      | A     | (&self.writer).write(&[1]) via std Write for &UnixStream; same write(2)                                | y   |
+| src/wake.rs:800                      | C     | signal_hook::low_level::register with a custom handler closure                                         | n   |
+| src/wake.rs:865                      | B     | rustix::event::poll + PollFd [new feature event]                                                       | y   |
+| src/tmux_pick/text.rs:69             | B     | nix::unistd::User::from_name [new crate nix, feature user]                                             | n   |
+| src/worker/terminal_session.rs:50    | A     | unsafe fn used as a protocol marker; make it safe and gate it with a capability argument               | n   |
+| src/worker/terminal_session.rs:100   | A     | rustix::termios::tcgetpgrp [termios]                                                                   | n   |
+| src/worker/terminal_session.rs:133   | A     | rustix::termios::tcgetattr, snapshot holds rustix::termios::Termios [termios]                          | n   |
+| src/worker/terminal_session.rs:229   | A     | rustix::process::getpgrp [process]                                                                     | n   |
+| src/worker/terminal_session.rs:251   | C     | CommandExt::pre_exec; no std API resets inherited SIG_IGN dispositions                                 | n   |
+| src/worker/terminal_session.rs:315   | A     | rustix::process::kill_process_group(pid, Signal::CONT) [process]                                       | n   |
+| src/worker/terminal_session.rs:364   | B     | nix::sys::signal::pthread_sigmask + SigSet [new crate nix, feature signal]                             | n   |
+| src/worker/terminal_session.rs:381   | B     | same as terminal_session.rs:364                                                                        | n   |
+| src/worker/terminal_session.rs:396   | B     | same as terminal_session.rs:364                                                                        | n   |
+| src/worker/terminal_session.rs:417   | A     | rustix::termios::tcsetpgrp [termios]                                                                   | n   |
+| src/worker/terminal_session.rs:430   | A     | rustix::termios::tcsetattr(fd, OptionalActions::Now, &Termios) [termios]                               | n   |
+| src/worker/wasix_child.rs:45         | A     | std::process::Child::kill (SIGKILL to the same PID)                                                    | n   |
+| src/worker.rs:530                    | A     | rustix::process::kill_process_group / kill_process(Signal::KILL) [process]                             | n   |
+| src/worker.rs:555                    | A     | rustix::process::waitid(WaitId::Pid, EXITED, NOHANG, NOWAIT) [process]                                 | n   |
+| src/worker.rs:572                    | A     | rustix waitid as above, then WaitIdStatus::exited and exit_status [process]                            | n   |
+| src/worker.rs:605                    | A     | rustix waitid(STOPPED, NOHANG) + kill_process_group(Signal::CONT) [process]                            | n   |
+| src/worker.rs:640                    | A     | rustix::process::kill_process_group(Signal::KILL) [process]                                            | n   |
+| src/worker.rs:824                    | C     | CommandExt::pre_exec (affinity restore in the child)                                                   | n   |
+| src/worker/pool.rs:378               | C     | mi_collect FFI; mimalloc crate exposes no safe collect                                                 | n   |
+| src/worker/pool.rs:405               | B     | rustix::thread::set_name(&CStr) [new feature thread]; same prctl, stack buffer                         | y   |
+| src/worker/pool.rs:410               | C     | macOS pthread_setname_np; rustix set_name is Linux-only                                                | n   |
+| src/worker/pool.rs:425               | A     | rustix::process::getpriority_process(None) [process]; also fixes the -1 ambiguity                      | n   |
+| src/worker/pool.rs:439               | A     | rustix::process::setpriority_process(None, value) [process]                                            | n   |
+| src/worker/affinity.rs:221           | B     | rustix::thread::sched_getaffinity(None) -> CpuSet [new feature thread]                                 | n   |
+| src/worker/affinity.rs:223           | B     | same as affinity.rs:221                                                                                | n   |
+| src/worker/affinity.rs:230           | B     | rustix::thread::CpuSet::is_set [new feature thread]                                                    | n   |
+| src/worker/affinity.rs:353           | B     | rustix::thread::sched_setaffinity + CpuSet::set [new feature thread]; no allocation, safe in pre_exec  | n   |
+| src/frontend/transport.rs:343        | C     | adopting an inherited raw FD needs OwnedFd::from_raw_fd; shrink with try_clone (F_DUPFD_CLOEXEC, 3)    | n   |
+| src/frontend/transport.rs:1192       | B     | rustix::event::poll [new feature event]                                                                | n   |
+| src/loading.rs:378                   | A     | rustix::fs::fgetxattr [fs]                                                                             | n   |
+| src/tui/interaction_timing.rs:200    | B     | rustix::thread::sched_getcpu [new feature thread]; vDSO instead of glibc rseq read                     | y   |
+| src/tui/interaction_timing.rs:216    | B     | rustix::time::clock_gettime(ClockId::ThreadCPUTime) [new feature time]                                 | y   |
+| src/tui/interaction_timing.rs:220    | B     | nix::sys::resource::getrusage(UsageWho::RUSAGE_THREAD) [new crate nix, feature resource]               | y   |
+| src/tui/interaction_timing.rs:222    | B     | same as interaction_timing.rs:220                                                                      | y   |
+| src/tui/faces.rs:1159                | C     | deliberate lock-free publication of a leaked &'static theme on the face lookup path                    | y   |
+| src/tui/input_listener.rs:82         | A     | (&*writer).write(&[1]) via std Write for &UnixStream; same write(2)                                    | y   |
+| src/tui/input_listener.rs:93         | A     | std::fs::read_link("/proc/self/fd/0") or rustix::termios::ttyname [termios, fs]                        | n   |
+| src/tui/input_listener.rs:642        | B     | rustix::event::poll [new feature event]; drop the -1 entry by slicing                                  | y   |
+| src/tui/input_ring.rs:54             | C     | unsafe impl Sync for the deliberate SPSC ring storage                                                  | y   |
+| src/tui/input_ring.rs:114            | C     | SPSC ring: header copy into UnsafeCell storage                                                         | y   |
+| src/tui/input_ring.rs:145            | C     | SPSC ring: wrap padding initialisation                                                                 | y   |
+| src/tui/input_ring.rs:165            | C     | SPSC ring: stride padding initialisation                                                               | y   |
+| src/tui/input_ring.rs:185            | C     | SPSC ring: read(2) directly into the reserved slot                                                     | y   |
+| src/tui/input_ring.rs:235            | C     | SPSC ring: producer header reread                                                                      | y   |
+| src/tui/input_ring.rs:269            | C     | SPSC ring: consumer header read                                                                        | y   |
+| src/tui/input_ring.rs:282            | C     | SPSC ring: consumer payload copy                                                                       | y   |
+| src/tui/key_input.rs:219             | A     | rustix::stdio::dup2_stdin(tty) [stdio]; not on wasi, keep a cfg there                                  | n   |
+| src/tui/key_input.rs:233             | A     | std::io::pipe() (CLOEXEC) + rustix::io::ioctl_fionbio; macOS and tests only                            | n   |
+| src/tui/key_input.rs:237             | A     | falls away with std::io::pipe (owned ends)                                                             | n   |
+| src/tui/key_input.rs:245             | A     | falls away with std::io::pipe + ioctl_fionbio                                                          | n   |
+| src/tui/key_input.rs:246             | A     | falls away with std::io::pipe + ioctl_fionbio                                                          | n   |
+| src/tui/key_input.rs:277             | A     | std::io::IsTerminal: std::io::stdin().is_terminal()                                                    | n   |
+| src/tui/key_input.rs:291             | A     | std::io::pipe() + rustix::io::ioctl_fionbio; one path for Linux and macOS                              | n   |
+| src/tui/key_input.rs:307             | B     | rustix::event::poll [new feature event]                                                                | n   |
+| src/tui/key_input.rs:317             | A     | rustix::stdio::dup2_stdin(&failing) [stdio]                                                            | n   |
+| src/tui/key_input.rs:324             | A     | drop the owned pipe ends                                                                               | n   |
+| src/tui/fatal_signal.rs:30           | C     | signal_hook::low_level::register with a first-signal-wins CAS closure                                  | n   |
+| src/tui/external/editor.rs:359       | A     | falls away with terminal_session.rs:50                                                                 | n   |
+| src/tui/external.rs:88               | A     | rustix::termios::tcflush(&tty, QueueSelector::IFlush) [termios]                                        | n   |
+| src/tui/external.rs:271              | A     | rustix::process::kill_current_process_group(Signal::TSTP) [process]                                    | n   |
+| src/tui/file_picker/release.rs:52    | C     | glibc malloc_trim FFI                                                                                  | n   |
+| src/tui/presenter.rs:35              | C     | a #[target_feature] function only coerces to an unsafe fn pointer                                      | y   |
+| src/tui/presenter.rs:84              | C     | call through that unsafe fn pointer after CPU detection                                                | y   |
+| src/tui/presenter.rs:92              | A     | slice equality front[a..b] == back[a..b] (StyledCell PartialEq compares two words)                     | y   |
+| src/tui/presenter.rs:133             | A     | safe #[target_feature(enable = "avx512f")] fn over &[StyledCell] (target_feature 1.1)                  | y   |
+| src/tui/presenter.rs:142             | C     | _mm512_maskz_loadu_epi32 takes a raw pointer                                                           | y   |
+| src/tui/presenter.rs:153             | A     | safe #[target_feature] fn; still coerces to the unsafe fn pointer at presenter.rs:35                   | y   |
+| src/tui/presenter.rs:164             | A     | safe call with subslices from inside the same target feature                                           | y   |
+| src/tui/presenter.rs:179             | A     | same as presenter.rs:164                                                                               | y   |
+| src/tui/presenter.rs:373             | C     | TIOCOUTQ ioctl; neither std nor rustix wraps it safely                                                 | y   |
+| src/tui/presenter.rs:383             | B     | rustix::event::poll, zero timeout [new feature event]                                                  | y   |
+| src/tui/presenter.rs:425             | A     | rustix::termios::tcgetwinsize [termios]; same ioctl                                                    | y   |
+| src/tui/zoxide/database.rs:307       | A     | std::env::home_dir() filtered for empty, replaces account_home                                         | n   |
+| src/tui/zoxide/database.rs:311       | A     | same as database.rs:307                                                                                | n   |
+| src/tui/zoxide/database.rs:329       | A     | same as database.rs:307                                                                                | n   |
+| src/tui/interaction_collector.rs:343 | A     | std::process::id() as i32; macOS only                                                                  | n   |
+| src/tui/interaction_collector.rs:355 | C     | macOS proc_pidinfo FFI                                                                                 | n   |
+| src/tui/interaction_collector.rs:368 | C     | assume_init after the FFI fill                                                                         | n   |
+| src/tui/interaction_collector.rs:377 | B     | rustix::param::page_size [new feature param]                                                           | n   |
+| src/tui/disk_log.rs:416              | A     | std File::try_lock / try_lock_shared (flock LOCK_NB on Linux)                                          | n   |
+| src/tui/disk_log.rs:436              | A     | std File::unlock (flock LOCK_UN)                                                                       | n   |
+| src/tui/bootstrap/code_pages.rs:22   | C     | madvise on a raw address range; rustix::mm::madvise is unsafe too                                      | n   |
+| src/tui/bootstrap/code_pages.rs:92   | C     | extern "C" callback for dl_iterate_phdr                                                                | n   |
+| src/tui/bootstrap/code_pages.rs:101  | C     | dereferences loader-supplied pointers                                                                  | n   |
+| src/tui/bootstrap/code_pages.rs:102  | C     | reads dlpi_name through a loader pointer                                                               | n   |
+| src/tui/bootstrap/code_pages.rs:107  | C     | from_raw_parts over the program header array                                                           | n   |
+| src/tui/bootstrap/code_pages.rs:133  | B     | rustix::param::page_size [new feature param]                                                           | n   |
+| src/tui/bootstrap/code_pages.rs:147  | C     | dl_iterate_phdr FFI                                                                                    | n   |
+
+* Test-only sites
+:PROPERTIES:
+:ID: org:01a190a7-f1a4-7089-b5b9-c2a17c164474
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Test-only files are the =tests.rs= and =tests/= modules, =*_tests.rs=, the
+=*harness*.rs= files, =src/test_fixtures.rs=, =src/alloc_count.rs= and
+=src/cli/startup_audit.rs= (both compiled only under =cfg(test)=) and the
+=ts_colour_spike= test module. Sites are grouped by shared root.
+
+| Sites                                                                                                                                                                                       | Class | Replacement or reason                                                                                                |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------+----------------------------------------------------------------------------------------------------------------------|
+| src/alloc_count.rs:34-55                                                                                                                                                                    | C     | the GlobalAlloc trait (impl, four methods, four forwarding calls)                                                    |
+| src/alloc_count.rs:79                                                                                                                                                                       | B     | rustix::time::clock_gettime(ClockId::ThreadCPUTime) [new feature time]; shares a root with interaction_timing.rs:216 |
+| src/cli/startup_audit.rs:12                                                                                                                                                                 | A     | std::process::exit(125); differs only by running atexit handlers in the isolated test child                          |
+| openpty (test_fixtures.rs:456, presenter/tests.rs:16, terminal_session/tests.rs:166, external/tests.rs:778)                                                                                 | A     | route all four through the existing test_fixtures helper (one block); rustix::pty would need the new pty feature     |
+| from_raw_fd after openpty (test_fixtures.rs:468, presenter/tests.rs:28, terminal_session/tests.rs:177-178, external/tests.rs:790-791)                                                       | A     | same consolidation as openpty                                                                                        |
+| raise (fatal_signal/tests.rs:8, resize_events/tests.rs:51)                                                                                                                                  | A     | signal_hook::low_level::raise                                                                                        |
+| kill probes and signals (pool/tests.rs:77, presenter/tests.rs:1337, editor/tests.rs:204, external/tests.rs:519, input_listener/tests.rs:357, input_listener/tests.rs:895)                   | A     | rustix::process::test_kill_process, kill_process [process]; the TIOCSWINSZ half uses rustix::termios::tcsetwinsize   |
+| waitpid, getpgid, getpriority (pool/tests.rs:84, worker/tests.rs:85, worker/tests.rs:93, worker/tests.rs:1733)                                                                              | A     | rustix::process::waitpid, getpgid, kill_process_group, getpriority_process [process]                                 |
+| tcgetpgrp, getpgrp (terminal_session/tests.rs:102, 117, 139)                                                                                                                                | A     | rustix::termios::tcgetpgrp, rustix::process::getpgrp                                                                 |
+| cfgetispeed (terminal_session/tests.rs:28)                                                                                                                                                  | A     | rustix::termios::Termios::input_speed and output_speed                                                               |
+| fcntl flags (navigation_fit.rs:175, terminal_session/tests.rs:180, key_input/tests.rs:455)                                                                                                  | A     | rustix::fs::fcntl_getfl and fcntl_setfl, rustix::io::fcntl_getfd [fs]                                                |
+| FIONREAD (navigation_fit.rs:267)                                                                                                                                                            | A     | rustix::io::ioctl_fionread                                                                                           |
+| setsid + TIOCSCTTY outside pre_exec (navigation_fit.rs:317, terminal_session/tests.rs:42)                                                                                                   | A     | rustix::process::setsid and ioctl_tiocsctty [process]                                                                |
+| read on raw fd (key_input/tests.rs:469, profile_harness.rs:86)                                                                                                                              | A     | std Read on the owned File or OwnedFd                                                                                |
+| mkfifo (loading/tests.rs:23, disk_log/tests.rs:486, entry_view/tests.rs:1577)                                                                                                               | A     | rustix::fs::mknodat(CWD, path, FileType::Fifo, mode, 0) [fs]                                                         |
+| setxattr, fsetxattr (loading/tests.rs:44, loading/tests.rs:405)                                                                                                                             | A     | rustix::fs::setxattr and fsetxattr [fs]                                                                              |
+| from_raw_fd on an inherited control socket (navigation_fit.rs:601)                                                                                                                          | C     | adopting a raw descriptor number                                                                                     |
+| pre_exec hooks (navigation_fit.rs:209, input_listener/tests.rs:210, 854, collector/tests.rs:15, wake_tests.rs:125, elisp/tests.rs:126, external/tests.rs:806, terminal_session/tests.rs:63) | C     | CommandExt::pre_exec                                                                                                 |
+| signal masks, sigpending, sched_getaffinity in tests (terminal_session/tests.rs:11, wake_tests.rs:247, input_listener/tests.rs:161)                                                         | B     | nix signal masks; rustix thread feature for the affinity probe                                                       |
+| alarm (input_listener/tests.rs:123, 136, 619, 624)                                                                                                                                          | B     | nix::unistd::alarm [new crate nix]                                                                                   |
+| getrusage RUSAGE_SELF (source_outline/tests.rs:610, 614)                                                                                                                                    | B     | nix::sys::resource::getrusage [new crate nix]                                                                        |
+| mallinfo2 (projection/tests.rs:725, 727, ts_colour_spike.rs:149)                                                                                                                            | C     | glibc statistics FFI                                                                                                 |
+| rdtsc and rdtscp (input_hop_harness.rs:36, 448)                                                                                                                                             | C     | unsafe intrinsics                                                                                                    |
+| gettid, clock_gettime MONOTONIC (input_hop_harness.rs:46, 471)                                                                                                                              | B     | rustix::thread::gettid [thread] and rustix::time::clock_gettime [time]; or std Instant if raw nanos are not needed   |
+| perf_event_open (profile_harness.rs:68, 79)                                                                                                                                                 | C     | raw syscall with no wrapper                                                                                          |
+| guard pages (row_compare/tests.rs:48, 194, 199, 213, 226, 237; collector/tests.rs:1468, 1481, 1491)                                                                                         | C     | deliberate mmap and mprotect guard pages around raw slices                                                           |

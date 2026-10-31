@@ -1,0 +1,117 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C992
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f38c-77aa-9be1-b4a7f6d51593
+:ADDED: [2026-10-30 Fri 23:31]
+:DEPENDS_ON: C990
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+:END:
+#+title: C992 — Hangup watcher pipe and standard input without libc
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f38c-77aa-9be1-b4a66a516737
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: the native terminal hangup watcher creates raw pipes, configures
+Darwin flags separately, replaces stdin and closes descriptors manually on
+thread-spawn failure. Raw ownership complicates error-path and flag auditing.
+The target is one owned std pipe setup and safe native stdin replacement.
+
+Reuse the shared input session and existing pipe fixture:
+[[file-rev:a8f13cf7:src/tui/key_input.rs][input ownership]]
+[[file-rev:a8f13cf7:src/tui/key_input/tests.rs][pipe fixture]]
+The fixture already checks close-on-exec and nonblocking flags. C990 supplies
+rustix ioctl_fionbio and native dup2_stdin.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f38c-77aa-9be1-b4a54d91c097
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/tui/key_input.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =drawing-and-input.org=
+- =background-work.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+Poll belongs to C994 and isatty to C988. No new watcher, ring redesign or
+browser stdin behavior change.
+
+Done when:
+- [ ] Replace native key_input.rs:219,233,237,245,246,291,317,324 with owned
+  std::io::pipe ends, ioctl_fionbio and dup2_stdin. Remove Darwin-only setup
+  and manual closes. Keep the writer alive throughout the watcher so the
+  replacement read end never reaches EOF. Keep WASIX use_terminal_input
+  on its existing libc dup2 path.
+- [ ] Extend the pipe fixture for CLOEXEC, nonblocking reads, spawn-failure
+  cleanup and writer lifetime. Isolated PTYs retain hangup wake and stdin
+  rebind behavior without changing shared open-file flags.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+  checks at 100 and 54 columns, with screen text and opened screenshots,
+  per docs/context/ui-testing.org.
+
+Stop and record if:
+std pipe differs on a supported target, the writer closes early or cfg
+changes remove a compiled browser helper. Preserve the documented WASIX
+exception instead of changing its input behavior.
+
+* TODO Hangup watcher pipe and standard input without libc
+:PROPERTIES:
+:ID: org:01a190a7-f38c-77aa-9be1-b4a4b6bcfc4c
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Owned pipe
+:PROPERTIES:
+:ID: org:01a190ae-385f-767f-9a01-13c5347d92f5
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Replace both native setup paths with one owned pipe constructor and
+extend the existing flags/cleanup fixture.
+
+** TODO Stdin and hangup
+:PROPERTIES:
+:ID: org:01a190ae-385f-767f-9a01-13c47f16c40f
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Convert native stdin replacement, retain WASIX fallback and exercise
+hangup/rebind behavior plus the affected-path guard.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-385f-767f-9a01-13c3db070054
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+All sites match main. Fork inspection confirms dup2_stdin is excluded on
+target_os=wasi. The watcher is already excluded, but use_terminal_input and
+its controlling-terminal callers compile without a WASIX gate. Retain the
+libc branch there; gating away the helper alone would break those callers.
+The browser build was inspected but not run.

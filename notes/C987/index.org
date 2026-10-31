@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C987
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory safety audit C984, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a3-e833-7100-af3b-d94e20da5952
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+#+title: C987 — Panic sweep of string slicing in the Org renderer
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a3-e833-7100-af3b-d94d87f074c3
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Global: the Org and Markdown renderer, =src/render.rs= and
+=src/render/fused.rs=, which slice strings by byte offsets while scanning
+markup.
+
+Today the memory safety audit (C984) checked string slicing elsewhere
+(text sanitation, labels, search, source view, header row, tree-sitter
+colours, tmux picker) and found it guarded by character boundaries, but did
+not sweep the renderer's many slicing sites. A byte slice that lands inside
+a multi-byte character panics; in the renderer that takes down the viewer
+on a file with unusual Unicode near markup.
+
+Target: every renderer slice is either proven on a character boundary (the
+offset comes from an ASCII match, =char_indices= or =len_utf8=) or rewritten
+to use =str::get= or a boundary-safe helper; any real panic found gets a
+regression test with the triggering input.
+
+Reuse: =starts_ascii_ci= and the C983 prefix helper in =src/render.rs=, which
+already return boundaries derived from ASCII literals.
+
+Origin: memory safety audit [[file:../C984/report--memory-safety-audit.org][report]]
+on C984, 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a3-e833-7100-af3b-d94cb3128dc8
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Allowed paths: =src/render.rs=, =src/render/= and their tests. Runs after
+C983, which edits the same files. Gate: a list of the slicing sites with
+their boundary argument under the task; each real panic has a failing-first
+regression test; behaviour otherwise unchanged; fmt, clippy, focused tests
+and the fast-build instruction guard on render paths.
+
+* TODO Panic sweep of string slicing in the Org renderer
+:PROPERTIES:
+:ID: org:01a190a3-e833-7100-af3b-d94b19a3a80d
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Write Done when and Stop rules from the gate before coding.

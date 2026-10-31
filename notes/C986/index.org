@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C986
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Memory safety audit C984, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a3-e7df-7611-af67-ca0da9fcd0b6
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+#+title: C986 — One shared passwd home lookup with null-pointer guards
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a3-e7df-7611-af67-ca0cc9769bc1
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Global: home-directory lookups through the password database, used by
+tilde expansion in the tmux picker and by the zoxide database reader, and the
+startup code-page walk.
+
+Today two separate =unsafe= passwd lookups exist:
+[[file-rev:a8f13cf7:src/tmux_pick/text.rs][tilde expansion]] calls =getpwnam_r=
+with a fixed 64 KiB buffer and reads =pw_dir= without a null check, while
+[[file-rev:a8f13cf7:src/tui/zoxide/database.rs][the zoxide reader]] calls
+=getpwuid_r=, grows its buffer on =ERANGE= and checks =pw_dir= for null.
+Separately, [[file-rev:a8f13cf7:src/tui/bootstrap/code_pages.rs][the code-page walk]]
+builds a slice from =dlpi_phdr= without a null guard. Both hold in practice
+(glibc sets =pw_dir=; the main image has program headers), but a passwd
+backend that leaves =pw_dir= null would make tilde expansion read a null
+pointer, and the two lookups disagree on buffer growth.
+
+Target: one shared passwd home lookup (by name and by the current user) with
+the =ERANGE= growth and null checks, used by both callers; a null guard
+before the program-header slice.
+
+Reuse: the zoxide reader's lookup is the more complete copy and becomes the
+shared one. If the unsafe reduction survey (C985) names a safe wrapper
+already in the dependency tree, use it instead.
+
+Origin: memory safety audit
+[[file:../C984/report--memory-safety-audit.org][report]] on C984, 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a3-e7df-7611-af67-ca0bf481a5ab
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Allowed paths: =src/tmux_pick/text.rs=, =src/tui/zoxide/database.rs=, a
+shared module for the lookup next to one of them, =src/tui/bootstrap/code_pages.rs=,
+and their tests. Runs after C983, which edits =src/tmux_pick/text.rs=.
+Gate: one passwd lookup remains; tilde expansion and zoxide home detection
+keep their tests; a unit test covers the null directory path by injecting the
+lookup result; fmt, clippy and the focused tests pass.
+
+* TODO One shared passwd home lookup with null-pointer guards
+:PROPERTIES:
+:ID: org:01a190a3-e7df-7611-af67-ca0a03838b29
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+Write Done when and Stop rules from the gate before coding.
+
+** Note from C985
+:PROPERTIES:
+:ID: org:01a190ae-381c-7731-b6e9-53978491203a
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+The zoxide =account_home= fallback deliberately queries passwd without reading
+=HOME=. Its caller checks the captured environment first, including empty
+values, and injects the fallback in tests. Preserve that passwd-only contract
+in the shared current-user lookup: =std::env::home_dir()= rereads process
+=HOME= and is not equivalent. Keep environment precedence in the caller and
+retain the injectable fallback. C988 excludes these sites.
+[[file-rev:a8f13cf7:src/tui/zoxide/database.rs][home and account_home]]

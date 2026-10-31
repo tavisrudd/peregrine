@@ -1,0 +1,136 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C990
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f2d5-752c-afd6-cb929607993d
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+#+title: C990 — Process control through rustix instead of libc
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f2d5-752c-afd6-cb91481894ac
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: child supervision, emergency shutdown, terminal ownership, pool
+priority and origin metadata call libc through repeated unsafe blocks.
+Those blocks obscure PID versus process-group identity, unreaped leader
+ownership and syscall failures. The target is safe rustix operations with
+those contracts preserved and a direct dependency for subsequent cards.
+
+Reuse existing owners that bound cancellation, reaping and metadata work:
+[[file-rev:a8f13cf7:src/worker.rs][child supervision]]
+[[file-rev:a8f13cf7:src/worker/pool.rs][pool priority]]
+[[file-rev:a8f13cf7:src/wake.rs][signal wake]]
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][terminal groups]]
+[[file-rev:a8f13cf7:src/tui/external.rs][self suspend]]
+[[file-rev:a8f13cf7:src/loading.rs][origin xattr]]
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f2d5-752c-afd6-cb902188750c
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =Cargo.toml=
+- =Cargo.lock=
+- =browser-demo/viewer.lock=
+- =src/worker.rs=
+- =src/worker/pool.rs=
+- =src/wake.rs=
+- =src/worker/terminal_session.rs=
+- =src/tui/external.rs=
+- =src/loading.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =resource-providers.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+No new package, event/thread/time features, termios conversion, passwd
+lookup or removal of required pre_exec boundaries.
+
+Done when:
+- [ ] Replace native worker.rs:530,555,572,605,640; worker/pool.rs:425,439;
+  wake.rs:316; external.rs:271; terminal_session.rs:229,315; loading.rs:378.
+  Use typed process kill/wait/priority and fs fgetxattr calls, preserving
+  WNOWAIT and error policies. Retain the WASIX positive-PID libc kill branch.
+- [ ] Child fixtures cover unreaped group ownership, exit status, stopped-child
+  resume, cancellation and cleanup. Priority tests distinguish valid -1 from
+  errors; xattr tests cover absent/invalid origin data. Signal wake remains
+  async-signal-safe and allocation-free.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+
+- [ ] Relevant terminal input, handoff and presentation behavior passes
+  private-tmux checks at 100 and 54 columns with screen text and opened
+  screenshots, per docs/context/ui-testing.org.
+
+Stop and record if:
+A wrapper changes wait/error semantics, the fork needs modification, a new
+package appears or signal safety cannot be justified for the chosen backend.
+Keep the documented WASIX libc exception.
+
+* TODO Process control through rustix instead of libc
+:PROPERTIES:
+:ID: org:01a190a7-f2d5-752c-afd6-cb8fbf9ae54c
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Direct dependency
+:PROPERTIES:
+:ID: org:01a190ae-3844-75be-8eac-8fbf2535cc37
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Add rustix 1 with default-features=false and std, fs, process, termios,
+stdio. Refresh native/browser root dependency lists without changing pins.
+
+** TODO Typed process operations
+:PROPERTIES:
+:ID: org:01a190ae-3844-75be-8eac-8fbe03ebea43
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Convert supported native operations while retaining registered unreaped
+IDs and existing error decisions. Keep WASIX PID signaling on libc.
+
+** TODO Platform validation
+:PROPERTIES:
+:ID: org:01a190ae-3844-75be-8eac-8fbd0edd63d8
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+During implementation, run focused native coverage and the browser build
+through the guarded build workflow; record retained libc and guard results.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3844-75be-8eac-8fbcb559f3ab
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+All sites match main. getpriority must distinguish a valid nice value of
+-1 from error rather than preserve libc's ambiguity.
+
+Browser source inspection: viewer.lock pins rustix 1.1.5+wasix.1. Its
+process/mod.rs and libc backend exclude kill for target_os=wasi, so
+kill_process is unavailable. worker.rs:530 is shared: keep its positive-PID
+libc branch. Native OwnedChild wait paths are excluded there.
+[[file-rev:a8f13cf7:browser-demo/build.py][browser manifest]]
+derives the manifest from Cargo.toml and uses viewer.lock, whose root
+dependency entry must also change. No browser build was run for this batch.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C984
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 23:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Card state STARTED → DONE [2026-10-30 Fri 23:27]
+  Note: report--memory-safety-audit.org; fixes C986, C987
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -57,10 +61,15 @@ directory as =report--memory-safety-audit.org=. Gate: every finding is
 grounded in the code at a named revision, and every real finding has a fix
 card ranked in =sequence.org=.
 
-* TODO Memory safety audit of unsafe code and system boundaries
+* DONE Memory safety audit of unsafe code and system boundaries
 :PROPERTIES:
 :ID: org:01a1909e-fd27-7665-b519-1ce96f6ec8ff
 :ADDED: [2026-10-30 Fri 23:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 
 Sub-agent run; results land in the report and as fix cards.

@@ -1,0 +1,105 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C989
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f277-7558-9511-4c3e240e19cc
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+#+title: C989 — Released-terminal token without unsafe
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f277-7558-9511-4c3d96934de0
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: editor handoff mints ReleasedTerminal after leaving presentation.
+Its unsafe constructor only creates shared protocol state; the caller's
+unsafe block asserts exclusive terminal release. This confuses terminal
+ownership with memory safety. The target is a safe capability that cannot
+be minted before successful release or duplicated for one release.
+
+Reuse the release boundary and shared reclaim controller:
+[[file-rev:a8f13cf7:src/tui/external.rs][leave_terminal]]
+[[file-rev:a8f13cf7:src/tui/external/editor.rs][editor controller]]
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][release and reclaim]]
+The session already gates reads and paints until reclamation completes.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f277-7558-9511-4c3cb1163304
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/worker/terminal_session.rs=
+- =src/tui/external.rs=
+- =src/tui/external/editor.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =navigation-and-pickers.org=
+- =drawing-and-input.org=
+
+Out of scope:
+No terminal-session redesign, per-view ownership implementation, signal-mask
+conversion or external-command behavior change.
+
+Done when:
+- [ ] Remove the unsafe constructor at terminal_session.rs:50 and call at
+  external/editor.rs:359. Require a successful-release capability or restrict
+  construction to an ownership boundary that prevents arbitrary safe callers
+  from minting a grant.
+- [ ] Shared isolated editor/session fixtures cover success, cancellation,
+  failed leave, failed restoration and exactly one reclaim. Add an API-level
+  or compile-time check for the enforced capability boundary.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+  checks at 100 and 54 columns, with screen text and opened screenshots,
+  per docs/context/ui-testing.org.
+
+Stop and record if:
+The boundary requires unrelated session redesign or cannot prevent a grant
+before release. Record the required ownership decision.
+
+* TODO Released-terminal token without unsafe
+:PROPERTIES:
+:ID: org:01a190a7-f277-7558-9511-4c3b92cd680e
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Release capability
+:PROPERTIES:
+:ID: org:01a190ae-3837-73b8-8355-59c2dd3732b7
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Make successful leave produce the capability and restrict token minting
+to its owner while preserving the reclaim protocol.
+
+** TODO Handoff coverage
+:PROPERTIES:
+:ID: org:01a190ae-3837-73b8-8355-59c1413fca97
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Extend shared terminal fixtures for failed leave and exactly-once reclaim;
+adapt test callers and document the ownership boundary.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3837-73b8-8355-59c0336b6732
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+The constructor and sole production caller match main. Deleting unsafe
+alone does not satisfy the enforced terminal-release contract.

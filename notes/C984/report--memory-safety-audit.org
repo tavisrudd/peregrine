@@ -1,0 +1,89 @@
+#+title: Memory safety audit, 2026-10-30
+
+* Summary
+:PROPERTIES:
+:ID: org:01a190a4-3055-73e4-8a70-5429112e6ded
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+A read-only audit at revision =a8f13cf7= of every =unsafe= site in the main crate
+and its system boundaries found no undefined behaviour, no unsound safe API
+and no reachable panic in the swept code. Four latent hazards hold today only
+because an unchecked precondition happens to be true; two of them are filed
+as fix work. The Org renderer's string slicing was not swept and has its own
+card.
+
+| Severity     | Count |
+|--------------+-------|
+| Undefined    |     0 |
+| Unsound API  |     0 |
+| Latent       |     4 |
+| Panic        |     0 |
+
+* Latent findings
+:PROPERTIES:
+:ID: org:01a190a4-3055-73e4-8a70-5428b2c3b527
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+1. [[file-rev:a8f13cf7:src/tmux_pick/text.rs][Tilde expansion in the tmux picker]] reads
+   =pw_dir= after =getpwnam_r= without a null check, while the sibling lookup in
+   [[file-rev:a8f13cf7:src/tui/zoxide/database.rs][the zoxide database]] checks it. The
+   common glibc backends always set the field, so this holds in practice. The
+   two copies are also duplicate passwd lookups. Filed as
+   [[file:../C986/index.org][C986]].
+2. [[file-rev:a8f13cf7:src/tui/bootstrap/code_pages.rs][The code-page walk]] builds a
+   slice from =dlpi_phdr= without a null guard. The main image always has a
+   program header table, so this is sound in practice; a one-line guard makes
+   it unconditional. Filed with the first finding in C986.
+3. [[file-rev:a8f13cf7:src/frontend/transport.rs][The inherited frontend socket]] is
+   duplicated and then the supplied descriptor number is closed. A wrong
+   number from the command line would close a descriptor the process already
+   owns. The input is trusted (the viewer's own launcher), so no card; an
+   =fstat= socket check is the hardening if wanted.
+4. Test-only process-wide mutations: =env::set_var= in
+   [[file-rev:a8f13cf7:src/test_fixtures.rs][the test fixtures]] (restricted by its
+   comment to an isolated child), and the startup audit check reachable inside
+   a =pre_exec= hook in [[file-rev:a8f13cf7:src/worker/affinity.rs][CPU affinity]] under
+   =cfg(test)=, which takes the standard error lock after fork when the audit
+   guard is armed. No card: test builds only.
+
+* Checked and found sound
+:PROPERTIES:
+:ID: org:01a190a4-3055-73e4-8a70-5427e9fd5038
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+- The single-producer input ring: cell storage, its =Sync= claim,
+  release/acquire pairing, wrap padding and payload bounds.
+- The presenter's byte view of styled cells (layout asserted next to the cell
+  type) and its feature-detected AVX-512 row comparator.
+- The wakeup doorbell atomics, the CPUID-gated =monitorx=/=mwaitx= assembly
+  and the window-resize signal handler (atomics and a nonblocking write). The
+  MWAITX hint read from the environment is parsed but not range-checked.
+- The theme table pointer: only leaked static tables, never freed.
+- Signals and processes: the fatal-signal handler and both =pre_exec= hooks
+  are allocation-free; no fork without exec; every child gets its own process
+  group, so group kills reach only that child.
+- System calls in the worker, pool, affinity, terminal session, key input,
+  input listener, presenter, loading, disk log, external editor handoff,
+  zoxide, interaction statistics, startup audit, allocation counter, picker
+  release, WASIX child and directory profile harness; the vendored crossterm
+  Unix paths and grammar loaders. The picker release's =malloc_trim= reaches
+  glibc's heap because mimalloc is linked without =override= (C697 removes it).
+- tree-sitter: trees never borrow source, parsers are per thread, and the
+  cached window parse borrows its source for its whole life.
+- The deliberate exit-path leaks with =mem::forget= in navigation and the
+  entry view.
+
+* Not covered
+:PROPERTIES:
+:ID: org:01a190a4-3055-73e4-8a70-54263ebb9024
+:ADDED: [2026-10-30 Fri 23:27]
+:END:
+
+String slicing in the renderer (=src/render.rs= and =src/render/fused.rs=)
+was not swept for panics on untrusted input: filed as
+[[file:../C987/index.org][C987]]. The slicing sites read elsewhere (text
+sanitation, labels, search, source view, header row, tree-sitter colours,
+tmux picker) are guarded by character boundaries.

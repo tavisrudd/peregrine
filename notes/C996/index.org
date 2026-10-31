@@ -1,0 +1,126 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C996
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f512-745a-8746-f507c1833aa9
+:ADDED: [2026-10-30 Fri 23:31]
+:DEPENDS_ON: C986
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C986 [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+:END:
+#+title: C996 — Signal mask, resource usage and passwd-by-name without libc
+#+filetags: :parked:
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f512-745a-8746-f506ac212293
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: terminal handoff saves/restores thread signal masks, interaction
+diagnostics sample per-thread resource usage, and tmux expansion queries
+named users. These libc blocks have safe nix equivalents, but nix is absent
+from the graph. If unparked, the target is safe wrappers preserving exact
+mask restoration, sampling units and passwd behavior. The new-crate cost
+for this small group needs a later decision, so this contract is parked.
+
+Reuse the mask guard, sampling owner and shared passwd work:
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][mask guard]]
+[[file-rev:a8f13cf7:src/tui/interaction_timing.rs][resource sample]]
+[[file-rev:a8f13cf7:src/tmux_pick/text.rs][named home]]
+[[file:notes/C986/index.org][C986]] owns passwd consolidation and null guards;
+follow its resulting shared boundary rather than add a per-caller lookup.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f512-745a-8746-f505e41f2118
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =Cargo.toml=
+- =Cargo.lock=
+- =browser-demo/viewer.lock=
+- =src/worker/terminal_session.rs=
+- =src/tui/interaction_timing.rs=
+- =src/tmux_pick/text.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =drawing-and-input.org=
+- =navigation-and-pickers.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+No implementation while parked or new crate before unpark/dispatch. No
+passwd safety fix already owned by C986, test-helper expansion or changed
+thread/process signal policy.
+
+Done when:
+- [ ] After explicit dispatch, replace terminal_session.rs:364,381,396 and
+  interaction_timing.rs:220,222 through nix signal/resource features.
+  Reconcile tmux_pick/text.rs:69 with C986 before replacing the shared passwd
+  lookup through nix user support. Preserve by-name/by-UID semantics, buffer
+  growth, null guards, path bytes and captured HOME policy.
+- [ ] Mask fixtures preserve the exact prior mask on success, error and unwind;
+  resource samples retain CPU/context-switch meaning. Shared passwd fixtures
+  cover absent users, null/empty directories and non-UTF-8 paths without
+  changing tmux or zoxide environment precedence.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+
+Stop and record if:
+C986 moves lookup ownership beyond the allowed paths, nix changes target
+support/allocations or the dependency cost is not accepted. Revise the
+contract before implementation.
+
+* TODO Signal mask, resource usage and passwd-by-name without libc
+:PROPERTIES:
+:ID: org:01a190a7-f512-745a-8746-f50416e04e2f
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Dependency decision
+:PROPERTIES:
+:ID: org:01a190ae-3899-74bb-ae6e-65f56c662c7c
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Keep parked until crate cost is accepted; inspect the completed shared
+lookup from C986 and revise paths/sites before dispatch if it moved.
+
+** TODO Safe OS contracts
+:PROPERTIES:
+:ID: org:01a190ae-3899-74bb-ae6e-65f41bd61397
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Convert the mask guard and resource sampler; route user lookup through
+the existing shared passwd boundary and retain its behavior tests.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3899-74bb-ae6e-65f39aff0288
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+The six original blocks match main. The passwd site overlaps C986; its
+null-pointer fix is excluded here. A later replacement must follow the
+shared lookup rather than recreate duplicate behavior. The new nix crate
+for these blocks is the reason for parking; update this list if C986 moves
+or eliminates the site.

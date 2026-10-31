@@ -1,0 +1,140 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C995
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f4c5-74e7-be35-023015f2e27f
+:ADDED: [2026-10-30 Fri 23:31]
+:DEPENDS_ON: C990
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+:END:
+#+title: C995 — Thread, page size and clock calls through rustix features
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f4c5-74e7-be35-022f98f6f4bc
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: CPU affinity, pool thread names, interaction CPU/time sampling and
+page-size discovery use repeated libc unsafe blocks. These scalar OS
+operations include per-interaction and per-job work; replacing them can
+change diagnostics cost or post-fork safety. The target is typed rustix
+queries with bounded stack state and unchanged sampling meaning.
+
+Reuse affinity ownership, stack name storage and existing sampling helpers:
+[[file-rev:a8f13cf7:src/worker/affinity.rs][affinity]]
+[[file-rev:a8f13cf7:src/worker/pool.rs][thread names]]
+[[file-rev:a8f13cf7:src/tui/interaction_timing.rs][timing]]
+[[file-rev:a8f13cf7:src/tui/interaction_collector.rs][page size]]
+[[file-rev:a8f13cf7:src/tui/bootstrap/code_pages.rs][prefault]]
+[[file-rev:a8f13cf7:src/alloc_count.rs][test CPU clock]]
+C990 supplies the direct dependency; this card enables thread, param and time.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f4c5-74e7-be35-022e71fc5abf
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =Cargo.toml=
+- =Cargo.lock=
+- =browser-demo/viewer.lock=
+- =src/worker/affinity.rs=
+- =src/worker/pool.rs=
+- =src/tui/interaction_timing.rs=
+- =src/tui/interaction_collector.rs=
+- =src/tui/bootstrap/code_pages.rs=
+- =src/alloc_count.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =drawing-and-input.org=
+- =file-info-and-external.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+No getrusage/signal-mask conversion, CPU-placement policy change, macOS
+pthread naming replacement, perf-counter rewrite or loader FFI redesign.
+
+Done when:
+- [ ] Replace affinity.rs:221,223,230,353; pool.rs:405;
+  interaction_timing.rs:200,216; interaction_collector.rs:377;
+  bootstrap/code_pages.rs:133 and alloc_count.rs:79. Use CpuSet affinity,
+  set_name, sched_getcpu, ThreadCPUTime clock_gettime and page_size. Preserve
+  cfgs, failed-sample policy, bounded CPU IDs and allocation-free fork-safe
+  affinity restoration.
+- [ ] Affinity fixtures cover inherited-mask restoration, invalid CPUs and
+  partial placement. Name tests retain truncation/NUL behavior. Sampling
+  preserves units, page validation and failure policy; warm timing/name paths
+  allocate zero and test CPU accounting retains its error contract.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+- [ ] Existing interaction timing workloads compare the CPU query with an
+  A/A null and explicit rseq/vDSO limits. Request quiet-host approval
+  before wall-time or latency-distribution measurements.
+
+Stop and record if:
+CpuSet changes admitted CPU IDs, pre_exec code allocates or locks, browser
+feature resolution fails or the changed CPU query fails its timing gate.
+Record the residual site or needed decision.
+
+* TODO Thread, page size and clock calls through rustix features
+:PROPERTIES:
+:ID: org:01a190a7-f4c4-77b1-851d-50b140fc98d8
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Features and scalar queries
+:PROPERTIES:
+:ID: org:01a190ae-388b-7488-8c3d-35b16f0bccff
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Enable thread, param and time; replace page/clock/name queries while
+preserving optional sampling and explicit error handling.
+
+** TODO Affinity conversion
+:PROPERTIES:
+:ID: org:01a190ae-388b-7488-8c3d-35b0c9335231
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Use stack CpuSet for capture/restore; verify bounded CPU indices and
+post-fork safety with existing fixtures.
+
+** TODO Timing acceptance
+:PROPERTIES:
+:ID: org:01a190ae-388b-7488-8c3d-35af8ddeedc0
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Run focused coverage, warm allocation checks and the fast guard; compare
+the existing interaction timing workloads for changed CPU-query cost.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-388b-7488-8c3d-35ae67dfb770
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+All listed production sites match main. alloc_count.rs:79 is test-only,
+owned here because it shares time. rustix sched_getcpu returns usize;
+preserve the u32 conversion contract. Its vDSO path can cost more than glibc
+rseq; absence of a syscall is not performance acceptance.
+macOS pool.rs:410 remains an audited pthread_setname_np call.

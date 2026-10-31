@@ -1,0 +1,118 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C993
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f3e9-741f-b9d8-653e505d1bc9
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+#+title: C993 — Safe presenter row comparator
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f3e9-741f-b9d8-653d89793613
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: the presenter compares each changed row to find its first and last
+changed cell. The portable backend creates raw byte slices; the AVX-512
+backend passes raw pointers between target-feature helpers. These removable
+unsafe boundaries increase the audit surface on a hot path. The target is
+safe slice boundaries and helpers with exact changed ranges and accepted
+performance on both backends.
+
+Reuse runtime backend selection and shared comparator fixtures:
+[[file-rev:a8f13cf7:src/tui/presenter.rs][row_compare]]
+[[file-rev:a8f13cf7:src/tui/presenter/row_compare/tests.rs][tests]]
+StyledCell equality already compares packed fields. Existing alignment,
+guard-page and warm-allocation fixtures verify the backend contract.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f3e9-741f-b9d8-653c475a38b0
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/tui/presenter.rs=
+- =src/tui/presenter/row_compare/tests.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =drawing-and-input.org=
+- =measurement.org=
+
+Out of scope:
+No SIMD backend addition, cell layout change, runtime dispatch redesign or
+removal of required masked-load and CPU-dispatch boundaries.
+
+Done when:
+- [ ] Replace presenter.rs:92,133,153,164,179 through slice equality and safe
+  avx512f target-feature helpers over one-to-four-cell subslices. Retain
+  unsafe function-pointer dispatch at :35,:84 and masked loads at :142.
+  If portable slice comparison regresses, retain the audited byte view and
+  record the accepted partial reduction explicitly.
+- [ ] Existing comparator fixtures cover empty/short rows, every field bit,
+  wide/combining cells, alignment, guard pages and unequal lengths. Both
+  available backends match reference ranges and allocate zero after warmup.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+- [ ] Full release control/candidate retained by scripts/retain-bin.sh
+  --tests pass scripts/bench_ab.py with --control-tests and
+  --candidate-tests, including source_scroll_harness at 100x30 and 54x30,
+  output parity and interleaved A/A null. Record revisions, portable and
+  AVX-512 coverage, accepted limits and reproduction from committed code.
+  Request quiet-host approval before wall-time work.
+
+- [ ] Relevant terminal input, handoff and presentation behavior passes
+  private-tmux checks at 100 and 54 columns with screen text and opened
+  screenshots, per docs/context/ui-testing.org.
+
+Stop and record if:
+Either backend regresses, bounds checks materially change cost or safe
+helpers cannot retain CPU/slice contracts. Record a bounded partial
+reduction or unresolved decision; do not hide a portable regression.
+
+* TODO Safe presenter row comparator
+:PROPERTIES:
+:ID: org:01a190a7-f3e9-741f-b9d8-653b35d06b47
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Safe comparator boundaries
+:PROPERTIES:
+:ID: org:01a190ae-3870-73bf-aa7f-c3fff001ed50
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Use bounded subslices and safe target-feature helpers, preserving shared
+reference, guard-page and allocation fixtures.
+
+** TODO Backend acceptance
+:PROPERTIES:
+:ID: org:01a190ae-3870-73bf-aa7f-c3fe6fb0a3bd
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Run correctness on portable and supported AVX-512 paths, the fast guard
+and the full retained release comparison specified below.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3870-73bf-aa7f-c3fd90f00a01
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+All five removable sites and three required boundaries match main. Safe
+target-feature functions still coerce to the existing unsafe function
+pointer. Raw masked loads remain unsafe. Removing the portable byte view
+is conditional on the measured acceptance required by the survey.

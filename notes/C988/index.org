@@ -1,0 +1,133 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C988
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f20c-76ba-99d6-ac80bc64ec95
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+#+title: C988 — Replace unsafe system calls that have std equivalents
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f20c-76ba-99d6-ac7fb67b652f
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: wake notifications, terminal input, disk-log locks, browser child
+cancellation and macOS memory sampling use raw libc calls for operations
+with std equivalents. These blocks add audit surface without a necessary
+memory contract. The target is the same behavior through safe std APIs,
+with platform exceptions stated explicitly.
+
+Reuse the existing retry loops and owned resource handles:
+[[file-rev:a8f13cf7:src/wake.rs][wake]]
+[[file-rev:a8f13cf7:src/tui/input_listener.rs][listener]]
+[[file-rev:a8f13cf7:src/tui/key_input.rs][input]]
+[[file-rev:a8f13cf7:src/tui/disk_log.rs][log locks]]
+[[file-rev:a8f13cf7:src/worker/wasix_child.rs][browser child]]
+[[file-rev:a8f13cf7:src/tui/interaction_collector.rs][memory sample]]
+These owners already retain resources for each operation.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f20c-76ba-99d6-ac7e8040b907
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/platform.rs=
+- =src/wake.rs=
+- =src/tui/input_listener.rs=
+- =src/tui/key_input.rs=
+- =src/tui/disk_log.rs=
+- =src/worker/wasix_child.rs=
+- =src/tui/interaction_collector.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =drawing-and-input.org=
+- =measurement.org=
+- =browser-demo.org=
+
+Out of scope:
+Passwd lookups/account_home belong to C986. No poll conversion, input-ring
+I/O change, signal registration change or new dependency.
+
+Done when:
+- [ ] Replace wake.rs:739 and input_listener.rs:82 with Write for &UnixStream;
+  key_input.rs:277 with IsTerminal; disk_log.rs:416,436 with File locking;
+  wasix_child.rs:45 with Child::kill; interaction_collector.rs:343 with
+  process::id. Replace input_listener.rs:93 with read_link on Linux only.
+  Retain macOS ttyname_r unless an equivalent std path is proved. Preserve
+  independent terminal file-description flags and metadata identity checks.
+- [ ] Both notification owners use one shared retry implementation.
+- [ ] Wake/listener fixtures cover Interrupted retry, full-socket coalescing
+  and signal-only delivery; lock fixtures cover shared/exclusive contention
+  and unlock. Child tests preserve cancellation and reaping under the registry
+  lock; terminal reopen tests retain flags and identity checks.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+
+- [ ] Relevant terminal input, handoff and presentation behavior passes
+  private-tmux checks at 100 and 54 columns with screen text and opened
+  screenshots, per docs/context/ui-testing.org.
+
+Stop and record if:
+A std replacement changes signal safety, locking semantics or terminal
+identity, or macOS tty discovery needs a dependency. Record the retained
+platform block instead of weakening the contract.
+
+* TODO Replace unsafe system calls that have std equivalents
+:PROPERTIES:
+:ID: org:01a190a7-f20c-76ba-99d6-ac7dc466cd3f
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Standard wrappers
+:PROPERTIES:
+:ID: org:01a190ae-382a-758a-b773-a237ca96d5b6
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Merge the two nonblocking byte-notification retry loops into one shared
+helper at the platform boundary, using Write for &UnixStream. Replace other
+owned-handle operations with existing error policies. Preserve the WASIX
+child-registry lock during kill.
+
+** TODO Wake and platform coverage
+:PROPERTIES:
+:ID: org:01a190ae-382a-758a-b773-a236f4423b54
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Extend existing fixtures for missing behavior and warm allocation checks;
+run the affected-path guard and record retained platform sites.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3829-75fa-96ed-92f916c3acf6
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Survey correction: database.rs:307,311,329 are excluded. account_home
+deliberately queries passwd without rereading HOME; C986 owns it.
+The proposed /proc/self/fd/0 replacement is Linux-specific, while the
+listener also supports macOS. Retain its audited ttyname_r fallback unless
+a std equivalent is established. Other listed sites match main.
+
+Pinned Rust 1.99.0 std source corrects another survey assertion: Write for
+&UnixStream calls send_with_flags with MSG_NOSIGNAL, not libc write. Verify
+its signal-path safety, error/allocation behavior and closed-peer handling;
+do not assume identical syscalls or SIGPIPE behavior. This strengthens the
+existing wake gate without authorizing a signal-policy change.

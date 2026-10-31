@@ -1,0 +1,122 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C994
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f46c-7080-8650-aa9404435769
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+#+title: C994 — One shared poll wrapper
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f46c-7080-8650-aa93cf821a48
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: UI waits, controller transport, input listening, hangup detection
+and output readiness each wrap libc::poll independently. Five unsafe blocks
+repeat descriptor validity and timeout plumbing on input/presentation paths.
+The target is one safe internal poll wrapper with one audited libc block
+and unchanged caller timeout, readiness and retry policies.
+
+Reuse the platform boundary and callers' stack descriptor storage:
+[[file-rev:a8f13cf7:src/platform.rs][platform]]
+[[file-rev:a8f13cf7:src/wake.rs][UI wait]]
+[[file-rev:a8f13cf7:src/frontend/transport.rs][transport]]
+[[file-rev:a8f13cf7:src/tui/input_listener.rs][listener]]
+[[file-rev:a8f13cf7:src/tui/key_input.rs][hangup]]
+[[file-rev:a8f13cf7:src/tui/presenter.rs][readiness]]
+Each caller already retains its descriptors for the duration of poll.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f46c-7080-8650-aa92dc448b3c
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/platform.rs=
+- =src/platform/poll.rs=
+- =src/platform/poll/tests.rs=
+- =src/wake.rs=
+- =src/frontend/transport.rs=
+- =src/tui/input_listener.rs=
+- =src/tui/key_input.rs=
+- =src/tui/presenter.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =drawing-and-input.org=
+- =background-work.org=
+- =resource-providers.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+No rustix event feature, new dependency, polling cadence change or separate
+wrappers per subsystem.
+
+Done when:
+- [ ] Move poll blocks at wake.rs:865, frontend/transport.rs:1192,
+  input_listener.rs:642, key_input.rs:307 and presenter.rs:383 behind one
+  shared safe wrapper. Its API carries borrowed descriptor lifetimes and a
+  disabled-slot representation without arbitrary raw descriptor adoption.
+  Keep revents, HUP/ERR, zero/finite/infinite waits and Interrupted policies.
+- [ ] Shared socket/pipe fixtures cover timeout, readiness, hangup, Interrupted
+  and disabled slots. Existing callers retain their separate retry/error
+  contracts. Repeated warmed wrapper/readiness calls allocate zero.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+  checks at 100 and 54 columns, with screen text and opened screenshots,
+  per docs/context/ui-testing.org.
+
+Stop and record if:
+A descriptor contract needs unbounded storage, an owner cannot lend safely
+or consolidation changes EINTR, timeout or disabled-slot behavior. Record
+the boundary rather than adding a second wrapper.
+
+* TODO One poll wrapper for the UI wait, input listener and output check
+:PROPERTIES:
+:ID: org:01a190a7-f46c-7080-8650-aa91f1013d8f
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Shared poll boundary
+:PROPERTIES:
+:ID: org:01a190ae-387e-756a-9eb9-ebc2f36f18d2
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Add a small borrowed-descriptor interface at the platform boundary with
+one audited syscall block and stack-only workspace.
+
+** TODO Caller consolidation
+:PROPERTIES:
+:ID: org:01a190ae-387e-756a-9eb9-ebc145450d27
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Route all five callers through it without merging retry policies; extend
+shared fixtures and verify input/presenter behavior and the guard.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-387e-756a-9eb9-ebc0f82a5f63
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+All five sites match main. Choose the survey's no-new-feature alternative:
+one internal libc wrapper, reducing five blocks to one without rustix event.
+C990 is therefore not a prerequisite. The controller transport polls two
+sockets; the wrapper must support small slices, not just one descriptor.

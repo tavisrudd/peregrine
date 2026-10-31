@@ -1,0 +1,123 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C991
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Unsafe reduction survey C985, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a190a7-f330-7783-b436-82a67c83f5bc
+:ADDED: [2026-10-30 Fri 23:31]
+:DEPENDS_ON: C990
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+:END:
+#+title: C991 — Terminal modes through rustix termios
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a190a7-f330-7783-b436-82a5c283ecb8
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Global: terminal capture/restoration, external-command input flush and
+presenter size queries use raw termios/ioctl operations. These unsafe blocks
+hide ordinary borrowed-descriptor operations, and snapshots expose libc's
+layout to tests. The target is native rustix snapshots with exact restoration,
+retry behavior and size validation intact.
+
+Reuse the shared terminal owner, output transport and PTY fixtures:
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][snapshots]]
+[[file-rev:a8f13cf7:src/tui/external.rs][input flush]]
+[[file-rev:a8f13cf7:src/tui/presenter.rs][physical size]]
+C990 supplies the direct rustix dependency.
+
+Origin: the proposed fix groups in the unsafe reduction survey on
+[[file:notes/C985/index.org][C985]], 2026-10-30.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a190a7-f330-7783-b436-82a4f31a2539
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+Allowed paths:
+- =src/worker/terminal_session.rs=
+- =src/tui/external.rs=
+- =src/tui/presenter.rs=
+External test modules for these production files are included.
+Affected documentation under =docs/context/=:
+- =background-work.org=
+- =drawing-and-input.org=
+- =browser-demo.org=
+- =measurement.org=
+
+Out of scope:
+No signal-mask conversion, ownership-token redesign, poll replacement or
+browser terminal-library rewrite.
+
+Done when:
+- [ ] Replace native terminal_session.rs:100,133,417,430; external.rs:88;
+  presenter.rs:425 using tcgetpgrp, tcgetattr, tcsetpgrp, tcsetattr(Now),
+  tcflush(IFlush) and tcgetwinsize. Native snapshots store rustix Termios;
+  tests use local_modes and speed accessors. Keep WASIX libc snapshots and
+  capture/restoration/flush operations where rustix is unavailable.
+- [ ] Existing PTY fixtures retain exact flags/speeds, handoff and failure
+  paths,
+  SIGTTOU mask restoration, Interrupted retries, zero size rejection and
+  transport selection. Warm presentation remains allocation-free.
+- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  focused tests for each changed behavior pass. The finished branch tip
+  passes guarded workspace tests; affected docs describe current behavior.
+- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+  null and output/completion checks. Changed warm loops retain
+  count_allocations coverage; record meaningful results and limitations.
+- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+  checks at 100 and 54 columns, with screen text and opened screenshots,
+  per docs/context/ui-testing.org.
+
+Stop and record if:
+Restoration loses flags or speeds, terminal ownership changes or WASIX
+support requires extending the fork. Retain its platform representation;
+never cast between libc and rustix layouts.
+
+* TODO Terminal modes through rustix termios
+:PROPERTIES:
+:ID: org:01a190a7-f330-7783-b436-82a332f27cc0
+:ADDED: [2026-10-30 Fri 23:31]
+:END:
+
+** TODO Snapshot representation
+:PROPERTIES:
+:ID: org:01a190ae-3852-7366-a906-b8315092c1f7
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Use platform-selected attributes and native rustix termios operations,
+preserving Now and Interrupted retries.
+
+** TODO Terminal coverage
+:PROPERTIES:
+:ID: org:01a190ae-3852-7366-a906-b830c8f5bfcd
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+Adapt shared PTY assertions, verify restoration and physical size, and run
+the input/presentation guard.
+
+** Survey reconciliation
+:PROPERTIES:
+:ID: org:01a190ae-3852-7366-a906-b82f3ba8e26d
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+The sites match main, but the survey's browser claim is incorrect.
+rustix 1.1.5+wasix.1 excludes termios/tc.rs and termios/types.rs on WASI:
+Termios, tcgetattr, tcsetattr and tcflush are unavailable. The vendored
+crossterm WASIX terminal implementation uses libc, not rustix termios.
+read_termios and set_termios_unmasked still compile for WASIX, so retain
+their libc snapshot type and operations. physical_size already uses
+terminal::size there. This is source inspection, not a browser build result.
