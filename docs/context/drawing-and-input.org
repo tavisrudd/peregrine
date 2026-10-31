@@ -1495,7 +1495,8 @@ wake. Tree-only views and viewport previews always answer with point.
   their cache fields and expose resource freshness through the data trait.
   The cache retains the immutable resource identity, so warm paint checks it
   by shared ownership identity and resolves its absolute backing path only
-  when the modeline changes.
+  when the modeline changes. Full paths include any pinned revision in their
+  width budget; the revision remains outside the clickable path segments.
   =PreviewView= includes =ModelineData=, so filename hit testing accepts the
   shared window interface without branching on document or source providers.
   Cache keys include stale status; responsive fitting reserves =(stale)= after

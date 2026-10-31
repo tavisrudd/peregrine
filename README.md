@@ -2725,7 +2725,9 @@ for up to 250 ms, so it does not flicker empty. When space permits, the modeline
 shows the full file path with `~` for the home directory. The directory is dimmer
 than the filename. Hovering a directory segment makes it bold; click a segment
 to open directory search there, or click the filename to open its directory.
-Narrow windows use the shorter file label. These pointer actions are named
+Narrow windows use the shorter file label. When it fits, a revision-pinned file
+shows its `@revision` suffix; the suffix itself is not a click target. These pointer
+actions are named
 `core/modeline-hover-path` and `core/modeline-open-path`.
 
 Embedded headline links keep their individual link faces in the header. Hover

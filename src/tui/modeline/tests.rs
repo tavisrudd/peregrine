@@ -409,3 +409,88 @@ fn retained_resource_identity_invalidates_the_path_without_warm_allocations() {
     ));
     assert!(text.contains("/second/file.org"));
 }
+
+#[test]
+fn historical_revision_is_visible_and_never_a_path_target() {
+    let path = std::path::Path::new("/example/src/file.org");
+    let live = crate::resource::ResourceData::from_file(Vec::new(), None, path);
+    let historical =
+        crate::resource::ResourceData::from_file(Vec::new(), Some("abc12345".to_owned()), path);
+    let mut cache = ModelineCache::default();
+    for (resource, label, suffix) in [
+        (&live, "file.org", ""),
+        (&historical, "file.org@abc12345", "@abc12345"),
+    ] {
+        let options = ModelineOptions {
+            resource: Some(resource),
+            ..ModelineOptions::default()
+        };
+        for width in [100, 54] {
+            let rendered = cache
+                .text_with_options(label, &crate::mode::ORG_MODE, width, options)
+                .to_owned();
+            let plain = pere_text::strip_ansi(&rendered);
+            let expected = if width == 100 {
+                "/example/src/file.org"
+            } else {
+                "file.org"
+            };
+            assert!(plain.contains(&format!("{expected}{suffix}")), "{plain}");
+            if !suffix.is_empty() {
+                let start = visible_width(&plain[..plain.find(suffix).unwrap()]);
+                let mut canvas = crate::tui::canvas::Canvas::new(width, 1);
+                canvas.text(0, 0, &rendered, width);
+                assert_eq!(canvas.row(0)[start - 1].fg, canvas.row(0)[start].fg);
+                assert_eq!(canvas.row(0)[start - 1].attrs, canvas.row(0)[start].attrs);
+                assert!(cache.target(start - 1).is_some());
+                for column in start..start + visible_width(suffix) {
+                    assert!(cache.target(column).is_none(), "revision column {column}");
+                }
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                cache.text_with_options(label, &crate::mode::ORG_MODE, width, options);
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+}
+
+#[test]
+fn full_path_budget_includes_revision_and_truncated_revision_has_no_target() {
+    let path = std::path::Path::new("/example/a-long-directory/file.org");
+    let revision = "0123456789abcdef0123456789abcdef";
+    let resource =
+        crate::resource::ResourceData::from_file(Vec::new(), Some(revision.to_owned()), path);
+    let label = format!("file.org@{revision}");
+    let mut cache = ModelineCache::default();
+    let options = ModelineOptions {
+        resource: Some(&resource),
+        ..ModelineOptions::default()
+    };
+    let plain =
+        pere_text::strip_ansi(cache.text_with_options(&label, &crate::mode::ORG_MODE, 65, options));
+    assert!(plain.contains(&label), "{plain}");
+    assert!(!plain.contains("/example/a-long-directory/"), "{plain}");
+    let plain =
+        pere_text::strip_ansi(cache.text_with_options(&label, &crate::mode::ORG_MODE, 16, options));
+    assert!(plain.contains("file"), "{plain}");
+    let filename = cache
+        .segments
+        .targets
+        .iter()
+        .find(|target| !target.is_directory)
+        .unwrap();
+    assert_eq!(filename.directory, path.parent().unwrap());
+    if let Some(suffix) = plain.find('@') {
+        let start = visible_width(&plain[..suffix]);
+        for column in start..start + visible_width(plain[suffix..].trim_end()) {
+            assert!(
+                cache.target(column).is_none(),
+                "truncated revision column {column}"
+            );
+        }
+    }
+    if let Some(ellipsis) = plain.find('…') {
+        assert!(cache.target(visible_width(&plain[..ellipsis])).is_none());
+    }
+}

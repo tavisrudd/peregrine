@@ -469,6 +469,12 @@ impl ModelineData for App {
             .as_deref()
             .filter(|path| path.is_absolute())
     }
+    fn modeline_revision(&self) -> Option<&str> {
+        if self.entries.is_some() {
+            return None;
+        }
+        self.buffer.resource().revision.as_deref()
+    }
     fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
         self.entries.is_none().then_some(&mut self.modeline)
     }

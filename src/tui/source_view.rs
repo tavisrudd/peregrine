@@ -8026,6 +8026,9 @@ impl super::ModelineData for SourceView {
             .as_deref()
             .filter(|path| path.is_absolute())
     }
+    fn modeline_revision(&self) -> Option<&str> {
+        self.buffer.resource.revision.as_deref()
+    }
     fn modeline_cache(&mut self) -> Option<&mut super::ModelineCache> {
         Some(&mut self.modeline)
     }

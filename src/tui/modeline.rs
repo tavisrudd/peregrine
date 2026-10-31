@@ -124,6 +124,9 @@ pub(super) trait ModelineData {
     fn modeline_resource_path(&self) -> Option<&Path> {
         None
     }
+    fn modeline_revision(&self) -> Option<&str> {
+        None
+    }
     fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
         None
     }
@@ -174,7 +177,15 @@ fn modeline_parts_with_status(
     columns: usize,
     stale: bool,
 ) -> (String, usize) {
-    modeline_parts_for(path, mode, columns, stale, None, None, &mut Vec::new())
+    modeline_parts_for(
+        path,
+        mode,
+        columns,
+        stale,
+        (None, None),
+        None,
+        &mut Vec::new(),
+    )
 }
 
 fn modeline_parts_for(
@@ -182,7 +193,7 @@ fn modeline_parts_for(
     mode: &'static MajorMode,
     columns: usize,
     stale: bool,
-    resource: Option<&Path>,
+    resource: (Option<&Path>, Option<&str>),
     hover: Option<usize>,
     targets: &mut Vec<super::segment_targets::PathTarget>,
 ) -> (String, usize) {
@@ -201,8 +212,14 @@ fn modeline_parts_for(
         ResponsivePolicy::modeline_label(request)
     };
     let show_glyph = presentation.show_glyph;
+    let (resource, revision) = resource;
     let full = resource.map(crate::paths::display_home_path);
-    let chosen = full
+    let suffix = revision.map(|revision| format!("@{}", pere_text::sanitize_label(revision)));
+    let decorated = full.as_ref().map(|full| match &suffix {
+        Some(suffix) => format!("{full}{suffix}"),
+        None => full.clone(),
+    });
+    let chosen = decorated
         .as_deref()
         .filter(|full| columns > 54 && label_width(full) <= presentation.label_cells)
         .unwrap_or(path);
@@ -212,8 +229,28 @@ fn modeline_parts_for(
     } else {
         0
     };
-    if let (Some(resource), Some(full)) = (resource, full.as_deref()) {
-        super::segment_targets::path_layout(&label, full, resource, start, false, targets);
+    let target_label = match &suffix {
+        Some(suffix) => label.strip_suffix(suffix).or_else(|| {
+            // A shortened revision can leave part or all of the filename
+            // visible. Authorize only the prefix proved by the actual name.
+            let name = resource?.file_name()?.to_string_lossy();
+            let name = pere_text::sanitize_label(&name);
+            let start = label.rfind('/').map_or(0, |index| index + 1);
+            let displayed = &label[start..];
+            let visible = if displayed.starts_with(name.as_ref()) {
+                name.len()
+            } else {
+                let prefix = displayed.strip_suffix('…').unwrap_or(displayed);
+                name.starts_with(prefix).then_some(prefix.len())?
+            };
+            (visible > 0).then_some(&label[..start + visible])
+        }),
+        None => Some(label.as_str()),
+    };
+    if let (Some(resource), Some(full), Some(target_label)) =
+        (resource, full.as_deref(), target_label)
+    {
+        super::segment_targets::path_layout(target_label, full, resource, start, false, targets);
     } else {
         targets.clear();
     }
@@ -281,6 +318,7 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
             resource_path: buffer.modeline_resource_path(),
             ..ModelineOptions::default()
         },
+        buffer.modeline_revision(),
         None,
         &mut Vec::new(),
     );
@@ -319,6 +357,7 @@ fn write_modeline_with_status(
             ..ModelineOptions::default()
         },
         None,
+        None,
         &mut Vec::new(),
     );
 }
@@ -332,12 +371,14 @@ fn modeline_detail_allocation(columns: usize, details: &str) -> (&str, usize) {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // One formatter owns the path, revision and paint state.
 fn write_modeline(
     output: &mut String,
     path: &str,
     mode: &'static MajorMode,
     columns: usize,
     options: ModelineOptions<'_>,
+    revision: Option<&str>,
     hover: Option<usize>,
     targets: &mut Vec<super::segment_targets::PathTarget>,
 ) {
@@ -348,7 +389,7 @@ fn write_modeline(
         mode,
         columns,
         options.stale,
-        options.resource_path,
+        (options.resource_path, revision),
         hover,
         targets,
     );
@@ -527,6 +568,9 @@ impl ModelineCache {
                 mode,
                 columns,
                 options,
+                options
+                    .resource
+                    .and_then(|resource| resource.revision.as_deref()),
                 self.segments.hover,
                 &mut self.segments.targets,
             );
@@ -573,7 +617,7 @@ pub(super) fn modeline_filename_hit(
                 buffer.modeline_mode(),
                 modeline_detail_allocation(columns, buffer.modeline_details()).1,
                 buffer.modeline_stale(),
-                buffer.modeline_resource_path(),
+                (buffer.modeline_resource_path(), buffer.modeline_revision()),
                 None,
                 &mut Vec::new(),
             )
