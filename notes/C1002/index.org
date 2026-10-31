@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1002
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C993 retained comparison 2026-10-31: cold page 54x30 parity failed identically in control, candidate and A/A (3666-5427 vs 3667-5427)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19349-9e43-7496-82d1-40af8b664a26
+:ADDED: [2026-10-31 Sat 11:47]
+:END:
+#+title: C1002 — Source scroll harness cold page at 54 columns reports two line ranges
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19349-9e43-7496-82d1-40aeff1c869f
+:ADDED: [2026-10-31 Sat 11:47]
+:END:
+
+Where: the benchmark tooling, =source_scroll_harness= as driven by
+=scripts/bench_ab.py --scroll-sizes=, which checks that every arm of a
+comparison observed the same source line coverage.
+
+Today: in the C993 retained comparison the cold page case at 54x30 failed
+its line-coverage parity check because every arm, the control and the A/A
+null included, observed both =3666-5427= and =3667-5427= across rounds. Warm
+cases and the other cold cases passed. The mismatch is not caused by the
+change under test, yet it fails the comparison's gate, so every draw-path
+comparison at phone width can fail for no reason.
+
+Target: the cold page case reports one deterministic coverage per arm, or
+the parity check compares what is actually deterministic; a real coverage
+difference between arms still fails.
+
+Reuse: the existing harness and its parity check in =scripts/bench_ab.py=;
+=docs/context/measurement.org= for the recipe.
+
+Origin: C993 retained comparison, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19349-9e43-7496-82d1-40ade4dfa27f
+:ADDED: [2026-10-31 Sat 11:47]
+:END:
+
+Allowed paths: =scripts/bench_ab.py=, the source scroll harness test and its
+helpers, =docs/context/measurement.org=. Gate: explain why the first visible
+line differs by one between rounds (record it); the cold 54x30 case passes
+parity repeatedly on one binary; an injected real coverage difference still
+fails. Stop and record if the variation comes from the viewer rather than
+the harness (then it is a viewer bug card).
+
+* TODO Source scroll harness cold page at 54 columns reports two line ranges
+:PROPERTIES:
+:ID: org:01a19349-9e43-7496-82d1-40ac68ba5a66
+:ADDED: [2026-10-31 Sat 11:47]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.

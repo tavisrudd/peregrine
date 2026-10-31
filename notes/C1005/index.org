@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1005
+:LANE:     peregrine
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: better icons and colours as in yazi for Go, Nix, Makefile, Markdown, lock files
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+:ID: org:01a1934a-97d4-73d3-a2f3-4ff7da81d3de
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-31 Sat 11:49]
+  Agent: sonnet-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+:END:
+#+title: C1005 — File type icons and colours for Go, Nix, Makefile, Markdown and lock files
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1934a-97d4-73d3-a2f3-4ff6402a8a3c
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Where: global file icons: =x d= and the other file pickers (listing
+icons) and the modeline (mode icon).
+
+Today: icons come from the major mode of each file: =Icon= in
+[[file-rev:6bb2fe1e:src/mode.rs][the mode table]] holds a glyph, a modeline face and a
+listing face per mode, =listing_icon= resolves a path through the mode loader
+(=mode_for=, the =RULES= table by extension and name), and the rows and the
+modeline read it. Side by side with yazi on one directory, yazi shows a
+cyan gopher for Go files, the Nix snowflake for =.nix=, its own icon for
+=Makefile=, a Markdown icon (M with a down arrow) for =.md=, a lock for
+=flake.lock= and =.lock= files and a licence icon for =LICENSE=; pere's =x d=
+shows the plain grey document icon for all of them. Markdown files do have a
+mode (=MARKDOWN_MODE=, blue =MODELINE_ICON_MARKDOWN=), so check what glyph it
+shows today. Go (=GO_MODE=) seems to inherit a generic icon. =.nix=,
+=Makefile=, =.lock= and =LICENSE= have no rule in =RULES=, so they load
+fundamental mode and its grey document icon.
+
+Why it matters: file kinds are told apart at a glance in yazi; pere's list is
+a column of identical icons.
+
+Target: Go, Nix and Makefile get distinctive icons and colours; =.md= gets the
+yazi Markdown glyph; =.lock= files get a lock icon; =LICENSE= a licence icon.
+Then sweep other common types pere handles poorly (shell, TOML, JSON, images,
+archives, PDFs, Dockerfile, CSS, HTML, Python and C variants) against yazi's
+default icon rules and add those that are clearly missing. The yazi preset
+theme was not found in the Nix store (only dotfile copies); if it is not
+at hand, take the type list from that sweep and record what was compared.
+
+Constraint: icons come from the major mode and file type rules, so extend that
+one table: the =Icon= descriptors and =RULES= (new modes or name and extension
+rules where a type has none). No per-view icon logic and no second table
+(=AGENTS.md=: one implementation per behaviour). New faces get entries in the
+face table in [[file-rev:6bb2fe1e:src/tui/faces.rs][the faces]].
+
+Origin: Tavis request, 2026-10-31, screenshot comparing yazi and =x d=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1934a-97d4-73d3-a2f3-4ff57fb52f4f
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/=, =src/tui/faces.rs=, their
+tests, =README.md= if it lists icons, and =docs/context/navigation-and-pickers.org=.
+
+Out of scope: per-view icon code, the modeline path (C1001, C1003), syntax
+highlighting for the new types.
+
+Done when:
+- [ ] Go, Nix, Makefile, Markdown, =.lock= and LICENSE files resolve to
+  distinct icons and colours through =listing_icon= and the modeline.
+- [ ] A test over the table asserts the icon for each type above and each
+  type added by the sweep, and that every icon glyph is single width.
+- [ ] The sweep result is recorded on the card: types compared and added.
+- [ ] Private-tmux screenshot checks of =x d= at 100 and 54 columns on a
+  directory with these files, opened and compared with yazi.
+
+Stop and record if: an icon needs behaviour per view rather than a table
+entry.
+
+* TODO Icons and colours in the mode table
+:PROPERTIES:
+:ID: org:01a1934a-97d4-73d3-a2f3-4ff4c2f0c9a0
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Ordered work; the gate is in Scope and gate.

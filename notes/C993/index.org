@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C993
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a190a7-f3e9-741f-b9d8-653e505d1bc9
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 09:32] => 0:00
+CLOCK: [2026-10-31 Sat 09:32]--[2026-10-31 Sat 10:20] => 0:48
+CLOCK: [2026-10-31 Sat 10:23]--[2026-10-31 Sat 11:03] => 0:40
+CLOCK: [2026-10-31 Sat 11:19]--[2026-10-31 Sat 11:46] => 0:27
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 09:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-out [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-in [2026-10-31 Sat 09:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-out [2026-10-31 Sat 10:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-in [2026-10-31 Sat 10:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-out [2026-10-31 Sat 11:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a192bb-af8f-7580-90c3-ab1bfb35687b
+- Clock-in [2026-10-31 Sat 11:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Clock-out [2026-10-31 Sat 11:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19322-3ef7-7681-947d-69b9830b9acf
+- Card state STARTED → DONE [2026-10-31 Sat 11:47]
+  Note: 8dc8761b 28ae031a; AVX-512 and portable comparator safe, instructions within null; harness flake C1002
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -90,27 +124,136 @@ Either backend regresses, bounds checks materially change cost or safe
 helpers cannot retain CPU/slice contracts. Record a bounded partial
 reduction or unresolved decision; do not hide a portable regression.
 
-* TODO Safe presenter row comparator
+* DONE Safe presenter row comparator
 :PROPERTIES:
 :ID: org:01a190a7-f3e9-741f-b9d8-653b35d06b47
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 
-** TODO Safe comparator boundaries
+** Plan
+:PROPERTIES:
+:ID: org:01a192ce-00f7-7303-a873-0e997d80d778
+:ADDED: [2026-10-31 Sat 09:32]
+:END:
+Search found the shared =row_compare= owner in
+[[file-rev:a8f13cf7:src/tui/presenter.rs][the presenter]]: its portable and AVX-512 backends compute changed
+ranges, while the surface delegates trimming through a callback. The
+surface fuzz reference and comparator test reference are test oracles,
+not production owners. Extend the existing comparator, not another owner.
+
+Replace its portable byte views with cell-slice equality and use bounded
+one-to-four-cell slices in safe AVX-512 target-feature helpers, retaining
+CPU dispatch and masked-load unsafe boundaries. Exercise the existing
+shared reference, field-bit, alignment, guard-page and allocation fixtures;
+fill any coverage gaps in that fixture. Run the pinned fast guard and keep
+the audited byte view if portable comparison regresses. Update affected
+context, run required checks and terminal exercises, then submit the branch
+for review. After review, request quiet-host approval for the specified
+retained release comparison and record both backend results and limits.
+
+** Guard result
+:PROPERTIES:
+:ID: org:01a192f9-c69c-71a6-8560-6063e2bfc255
+:ADDED: [2026-10-31 Sat 10:20]
+:END:
+The combined candidate =c51e9a86= against =0f60cfad= failed the
+instruction guard on CPU 20: five of six motion cohorts regressed, with
+geometric ratios from 1.0019 to 1.0034. Output and completion checks passed.
+The host selected AVX-512; this result does not isolate which change or
+bounds check caused the cost, and does not measure the portable backend.
+The two earlier portable-only guard runs were inconclusive. The card's
+regression stop rule left that candidate unaccepted; the bounded follow-up
+below replaces it. The release comparison remains pending.
+
+Both comparator backends passed the reference, field-bit, alignment,
+guard-page and warm-allocation fixtures. Formatting, clippy and workspace
+tests passed on the branch tip; the first workspace run failed an unrelated
+interaction collector timing assertion, which passed in isolation and on
+workspace retry. Private terminal checks showed complete desktop and phone
+content and exercised editor handoff through a stub.
+
+** Bounded follow-up
+:PROPERTIES:
+:ID: org:01a1931d-7e65-77bf-b708-3b904c2f26e7
+:ADDED: [2026-10-31 Sat 10:59]
+:END:
+The fixed-array AVX-512 attempt passed the existing forced-portable and
+detected-backend reference, field-bit, alignment, guard-page and warm
+allocation fixtures. The portable backend has correctness coverage but no
+performance claim on this AVX-512 host.
+
+The CPU 20 fast guard compared =966aabce= with =fe041f57= before rebase.
+Every observed candidate/control ratio was below 1.0005; the overall guard
+was inconclusive because the phone-width A/A spread exceeded its diagnostic
+limit. Under the supervisor's +0.05% layout noise threshold, the fixed-array
+attempt is retained. The rebase preserves its content; the review tip is =1ac17e3c=. Formatting,
+workspace clippy and the full workspace tests pass on that tip. The retained
+release comparison remains pending review and quiet-host approval.
+
+** DONE Safe comparator boundaries
 :PROPERTIES:
 :ID: org:01a190ae-3870-73bf-aa7f-c3fff001ed50
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 Use bounded subslices and safe target-feature helpers, preserving shared
 reference, guard-page and allocation fixtures.
 
-** TODO Backend acceptance
+** DONE Backend acceptance
 :PROPERTIES:
 :ID: org:01a190ae-3870-73bf-aa7f-c3fe6fb0a3bd
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 11:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 Run correctness on portable and supported AVX-512 paths, the fast guard
 and the full retained release comparison specified below.
+
+*** Retained comparison
+:PROPERTIES:
+:ID: org:01a19348-ecc7-74f1-b6b8-bad503613d5f
+:ADDED: [2026-10-31 Sat 11:46]
+:END:
+The release comparison of =6621c2f8cedd= and =80218d801027= used Rust
+1.99.0 on core 20, with six rotated control, candidate and A/A rounds.
+Print output matched at both widths; median candidate/control instruction
+ratios ranged from 0.99962 to 1.00070, within the corresponding null and
+layout spreads. The host selected AVX-512; portable performance was not
+measured. The source-scroll harness completed at both sizes, but its cold
+page case at 54 columns failed line-coverage parity: all three arms observed
+both =3666-5427= and =3667-5427=. Warm cases and other cold cases passed.
+The comparison therefore did not pass its gate. No latency claim is made.
+The rebased tip =28ae031a= changes only notes relative to the measured tree.
+
+To reproduce, retain both revisions with =scripts/retain-bin.sh --tests=,
+then run =scripts/bench_ab.py= with those binaries and their test binaries,
+=--cpu 20= and =--scroll-sizes 100x30,54x30=.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19348-ecc7-74f1-b6b8-bad43bffc302
+:ADDED: [2026-10-31 Sat 11:46]
+:END:
+The failed cold-page parity also varies within control and its A/A null.
+Should the same retained executables be rerun to resolve this gate, or should
+this harness variability be investigated separately?
+
+Supervisor decision 2026-10-31: accepted. Instruction ratios sit inside the
+A/A null and output matched; the cold 54-column line-coverage mismatch shows
+in the control and A/A arms too, so it is harness variability, not this
+change. The harness flake is a separate card.
 
 ** Survey reconciliation
 :PROPERTIES:
@@ -121,3 +264,57 @@ All five removable sites and three required boundaries match main. Safe
 target-feature functions still coerce to the existing unsafe function
 pointer. Raw masked loads remain unsafe. Removing the portable byte view
 is conditional on the measured acceptance required by the survey.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1932c-a561-724b-b742-59c5f20ee7a4
+:ADDED: [2026-10-31 Sat 11:15]
+:END:
+
+Code verdicts: =b455b434= land; =523170fa= fix first by folding into
+=1ac17e3c=; =1ac17e3c= land as the final comparator implementation.
+No defects found at the reviewed tip. Squashing the last two commits avoids
+landing the known intermediate instruction regression and makes their
+array/scalar-tail documentation describe the landed implementation.
+Card acceptance still requires its planned full retained release comparison.
+
+[[file-rev:1ac17e3c:src/tui/presenter.rs][The comparator]]
+retains exact first/last changed-cell bounds. Empty and equal rows return
+None; unequal lengths still panic before dispatch or loads. Portable cell
+Eq includes every packed field, matching the former byte comparison.
+The vector prefix scans complete four-cell arrays and then a scalar tail.
+The reverse scan rechunks from the known first change toward the row end;
+its left remainder contains that first change if no vector block differs.
+The lane masks map four 32-bit lanes to each cell. One-to-four-cell rows,
+unaligned starts, shifted suffix blocks and short remainders retain their
+original bounds without reading outside either row.
+
+The only production unsafe blocks within this comparator remain detected
+function-pointer dispatch and the two loads. Detection is the sole route to
+avx512, and mismatch is called only from that target-feature helper. Array
+references prove four initialized cells per load; the existing size/offset
+assertions prove the 64-byte initialized integer layout and Eq equivalence.
+The loads are unaligned-capable. Chunks and reverse chunks are formed outside
+the vector loops; their fixed-array items remove dynamic count assertions
+and per-block subslicing. No allocation or parallel comparator was added.
+
+[[file-rev:1ac17e3c:src/tui/presenter/row_compare/tests.rs][The existing fixtures]]
+use an independent cell-by-cell range oracle, exhaustive short change masks,
+field bits, alignments, guard pages and warm allocation checks. Both forced
+portable and detected backends are covered. A one-cell-short AVX-512 tail
+mutation makes the field-bit fixture fail with 0..0 instead of 0..1, exit
+101. The review temporarily selected only the detected backend to prove that
+failure came from AVX-512. Both mutations were restored; the worktree is clean.
+Formatting and diff checks pass; worker full gates were not repeated.
+
+The recorded core-20 fast comparison has clean same-compiler arms, an
+interleaved A/A null and the reported inconclusive phone-width spread.
+Its comparator content matches this tip. The supervisor accepts that result
+under the stated noise-floor rule; no guard was rerun. Portable correctness
+is covered, while portable performance and the full retained release/source
+scroll comparison remain pending as the card records. No latency claim.
+
+Private-terminal movement, resize, wide/combining text and editor handoff
+passed at 100 and 54 columns. Opened screenshots show complete wrapped
+content and restored modelines. The private viewer/server and review scratch
+were cleaned up. No separate pre-existing defect was established.

@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1004
+:LANE:     peregrine
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: x d root path segments hover bold and click to reroot, shared with C1001
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+:ID: org:01a1934a-9792-71c4-8404-7c5471ea638a
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-31 Sat 11:49]
+  Agent: sonnet-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+:END:
+#+title: C1004 — x d root path segments as click and hover targets
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1934a-9792-71c4-8404-7c5394f368b7
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Where: the first line of the =x d= directory picker (its header), which
+shows the root as, for example, =~/src/peregrine/browser-demo/=, with
+coloured segments.
+
+Today: the root path is drawn as text. No segment reacts to hover or click.
+
+Why it matters: moving to a parent or ancestor directory takes several keys;
+the path on screen is the natural handle.
+
+Target: every segment of the root path is a pointer target. Hovering a
+segment shows it in bold and clears on leave. Clicking a segment moves the
+picker's focus to that directory (re-roots it, as =reroot= in
+[[file-rev:6bb2fe1e:src/tui/entry_view.rs][the entry view]] does for the keyboard). The final
+segment, the current root, is a no-op because the picker is already there.
+Each click is a named command in a keymap with a doc string (=AGENTS.md=:
+every interaction is a named command), listed by =M-x= and =*help*=, and the
+README's =x d= mouse text changes to match.
+
+Shared owner: C1001 builds hover and click targets for the directory segments
+of the modeline path. Both cards use one segment target implementation
+(layout pass that records each segment's cell span and directory, hover
+state, bold face, click dispatch). Whichever card lands first builds it in
+shared code; the other reuses it. Do not write a second copy.
+
+Reuse: the segment layout and hover from C1001 (the modeline in
+[[file-rev:6bb2fe1e:src/tui/modeline.rs][the modeline]]); the header-row hover machinery
+=set_pointer_hover= in [[file-rev:6bb2fe1e:src/tui/header_line.rs][the header row]] and
+pointer regions in [[file-rev:6bb2fe1e:src/tui/pointer_context.rs][pointer regions]];
+=reroot= for the move.
+
+Origin: Tavis request, 2026-10-31, screenshot of the =x d= first line.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1934a-9792-71c4-8404-7c520642cb95
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Allowed paths: the =x d= header paint in =src/tui/entry_view.rs= and its
+render module, =src/tui/pointer_context.rs=, the shared segment code C1001
+introduces, keymap and command table entries, =src/tui/help.rs=, their tests,
+=README.md= (=x d= mouse text) and =docs/context/drawing-and-input.org=.
+Report =question= before changing the C1001 segment code's interface.
+
+Out of scope: the modeline itself (C1001), the tree and header-row links
+(C933), new faces beyond bold.
+
+Done when:
+- [ ] Hovering a root segment bolds exactly that segment and clears on leave;
+  clicking an ancestor re-roots =x d= there; clicking the last segment does
+  nothing. Tests through the keymap, not a raw handler, on ANSI-stripped text
+  and face spans.
+- [ ] The hover, bold and click-dispatch code is the same implementation as
+  C1001's; C1001 is named as the owner in the code comment or doc, and no
+  second copy exists.
+- [ ] A segment target map comes from the same layout pass that draws the
+  line, so a truncated path never maps a click to the wrong directory.
+- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots:
+  hover, ancestor click, last-segment click.
+- [ ] README, =*help*= and the drawing context doc describe the clicks.
+
+Stop and record if: C1001 has not landed and its interface does not fit a
+header line; or hover needs a second hover implementation.
+
+* TODO x d root segments hover and click
+:PROPERTIES:
+:ID: org:01a1934a-9792-71c4-8404-7c51f13cdc9d
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Ordered work; the gate is in Scope and gate.

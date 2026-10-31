@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1003
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: x d modeline shows a folder icon for a collapsed single-file directory match
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
+:ID: org:01a1934a-9750-7634-8590-1f4a0f9ed3d8
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+#+title: C1003 — x d modeline shows folder icon for a selected file
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1934a-9750-7634-8590-1f49c3043b96
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Where: the modeline of the =x d= directory picker (the entry view in
+navigation mode), at the bottom of the picker window.
+
+Today: with a row selected that collapses a single-file directory chain, for
+example =.../target_tests.rs= under =src/file_link/=, the row draws the Rust
+icon but the modeline shows the folder icon beside
+=src/file_link/target_tests.rs=. The modeline icon comes from
+=modeline_parts_with_status= in [[file-rev:6bb2fe1e:src/tui/modeline.rs][the modeline]],
+which calls =mode.icon()= on the buffer's major mode, and the picker's
+=modeline_mode= is the directory mode (=DIRECTORY_MODE= in
+[[file-rev:6bb2fe1e:src/mode.rs][the mode table]]), whose icon is the folder glyph. The
+selection's path is available through =modeline_path= in
+[[file-rev:6bb2fe1e:src/tui/entry_view.rs][the entry view]] (the selection label, else the
+root), but its kind is never consulted for the icon. Whether an uncollapsed
+file row also shows the folder icon was not checked; the fix must cover every
+selection that is a file.
+
+Why it matters: the modeline contradicts the row it describes and the label
+is a file path.
+
+Target: the modeline icon follows the selection: the file's own mode icon
+(Rust here) when a file is selected, the folder icon for a directory or the
+root. A collapsed chain resolves to its final file.
+
+Reuse: =listing_icon= in [[file-rev:6bb2fe1e:src/mode.rs][the mode table]], which already
+picks the icon of a path through the mode loader and is what the rows use; the
+selection path from =selected_target= in the entry view. The icon must come
+from the same one call the rows use, not a second table. The modeline's
+icon source should become an explicit input of the shared modeline formatter,
+not a branch on the picker.
+
+Origin: Tavis request, 2026-10-31, screenshot of the =x d= modeline.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1934a-9750-7634-8590-1f4824b9a04d
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Allowed paths: =src/tui/modeline.rs=, =src/tui/entry_view.rs=,
+=src/tui/document_view/chrome.rs= (modeline data for an attached picker),
+=src/mode.rs= only to expose an icon lookup, their tests, and
+=docs/context/navigation-and-pickers.org= if its modeline text changes.
+
+Out of scope: the row icons, the modeline layout and path label (C1001), new
+icons (the file type icon card).
+
+Done when:
+- [ ] In =x d=, a selected collapsed single-file chain, an ordinary file row
+  and a directory row each show their own icon in the modeline. Tests on
+  the modeline glyph for each.
+- [ ] The document and source views' modelines are unchanged.
+- [ ] Private-tmux check at 100 and 54 columns with an opened screenshot.
+
+Stop and record if: the modeline formatter cannot take a per-selection icon
+without a second modeline path.
+
+* TODO Modeline icon follows the x d selection
+:PROPERTIES:
+:ID: org:01a1934a-9750-7634-8590-1f4764b2f8a7
+:ADDED: [2026-10-31 Sat 11:48]
+:END:
+
+Ordered work; the gate is in Scope and gate.

@@ -38,6 +38,9 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 - [[file:../C1001/index.org][C1001]] — Modeline full path with clickable directory segments (Tavis, 2026-10-31).
+- [[file:../C1004/index.org][C1004]] — x d root path segments as click and hover targets.
+- [[file:../C1005/index.org][C1005]] — File type icons and colours for Go, Nix, Makefile, Markdown and lock files.
+- [[file:../C1006/index.org][C1006]] — Tab width of four everywhere (Tavis, 2026-10-31).
 
 The user selected C909 (2026-10-23) to follow C894, and the cursor-motion
 pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
@@ -56,6 +59,7 @@ disk and lands first.
 :END:
 
 - [[file:../C999/index.org][C999]] — Wheel scrolls over pere sometimes reach the tmux pane above or the status line (Tavis report).
+- [[file:../C1003/index.org][C1003]] — x d modeline shows folder icon for a selected file.
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and
@@ -91,6 +95,7 @@ lowest risk to highest.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
 - [[file:../C1000/index.org][C1000]] — Directory checkers time out where the tree column clips their awaited text.
+- [[file:../C1002/index.org][C1002]] — Source scroll harness cold page at 54 columns reports two line ranges.
 - [[file:../C711/index.org][C711]] — Checker scripts share one settle helper.
 - [[file:../C804/index.org][C804]] — Checker raw readers and picker waits use the shared settle helper.
 - [[file:../C805/index.org][C805]] — frame_check capture adapter and remaining picker-wrapper waits on the settle helper.

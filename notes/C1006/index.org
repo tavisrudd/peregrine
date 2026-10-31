@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1006
+:LANE:     peregrine
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: tabwidth=4
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a1934c-ddd6-7731-bdb6-51f501359d9f
+:ADDED: [2026-10-31 Sat 11:50]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-31 Sat 11:51]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
+#+title: C1006 — Tab width of four everywhere
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1934c-ddd6-7731-bdb6-51f497173090
+:ADDED: [2026-10-31 Sat 11:50]
+:END:
+
+Where: global; every place the viewer expands a tab character into display
+columns: source views, Org and Markdown code blocks, and any other row
+producer that lays out tab stops.
+
+Today: source views put tab stops every eight columns (=column + 8 - column
+% 8= in [[file-rev:6bb2fe1e:src/tui/source_view.rs][the source view line
+layout]]), while document code blocks use four (=4 - columns % 4= in
+[[file-rev:6bb2fe1e:src/render/code.rs][code block rendering]]). The same
+tab-indented file therefore looks different in a source view and in a code
+block, and eight-column stops waste width on a phone.
+
+Target: one shared tab-stop definition, width four, used by every tab
+expansion; source views, code blocks and any other tab layout agree. Cursor
+and point movement, horizontal scroll, search highlights and link spans on
+lines with tabs stay correct, since they map display columns back to source
+bytes.
+
+Reuse: the existing expansion sites; replace each local arithmetic with one
+helper (for example in =crates/pere-text=, which already owns text
+sanitation shared by the renderer and the viewer). Labels that turn a tab
+into one space (=sanitize_label=) are not tab layout and stay as they are.
+
+Origin: Tavis request, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1934c-ddd6-7731-bdb6-51f363ba7df9
+:ADDED: [2026-10-31 Sat 11:50]
+:END:
+
+Allowed paths: the tab expansion sites (rg for tab-stop arithmetic over
+=src/= and =crates/=), the shared helper's crate, their tests,
+=docs/context/source-view.org= and =docs/context/render.org=. A
+configurable width is out of scope unless a settings mechanism for it
+already exists; report =question= rather than adding one.
+
+Done when:
+- [ ] Every tab-stop calculation calls one helper with width four; a search
+  for remaining local tab arithmetic finds none (record the search).
+- [ ] Tests on ANSI-stripped text: a tab-indented line renders identically
+  in a source view and in an Org code block, with stops at four; mixed tabs
+  and wide characters keep correct columns; point movement, horizontal
+  scroll and search highlights land on the right bytes on tab lines.
+- [ ] Existing source view and code block tests updated only where they
+  assert eight-column stops.
+- [ ] The fast guard (=scripts/bench_fast.py=) passes; no allocation added.
+- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots on a
+  tab-indented source file (Go or a Makefile) and an Org code block.
+
+* TODO Tab width of four everywhere
+:PROPERTIES:
+:ID: org:01a1934c-ddd6-7731-bdb6-51f2e29af621
+:ADDED: [2026-10-31 Sat 11:50]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
