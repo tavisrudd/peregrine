@@ -1425,6 +1425,13 @@ impl App {
     }
 
     fn page_tree_search(&mut self, direction: isize) {
+        if self
+            .tree_cache
+            .as_ref()
+            .is_some_and(|tree| !tree.search_ready())
+        {
+            return;
+        }
         let Some(rows) = self.tree_window().map(|tree| tree.height) else {
             return;
         };
@@ -5057,6 +5064,9 @@ fn run_core_loop(
     loop {
         let work_pass = crate::event_trace::WorkPass::begin();
         let worker_bits = key_input::begin_collection();
+        if runtime.navigation.window().tree_label_result_ready() {
+            runtime.frame.display.redraw |= runtime.navigation.window_mut().poll_tree_labels();
+        }
         runtime.navigation.tmux_refresh.poll();
         let collection_pending = key_input::collection_pending();
         runtime.frame.optional_dirty |=

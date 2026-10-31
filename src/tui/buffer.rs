@@ -449,9 +449,20 @@ pub(super) trait WindowRestore {
     fn capture_return_window(&mut self) -> super::navigation::WindowPreparation;
 }
 
+/// Optional tree-label publication owned by the displayed window.
+pub(super) trait TreeLabelReadiness {
+    fn tree_label_result_ready(&self) -> bool {
+        false
+    }
+    fn poll_tree_labels(&mut self) -> bool {
+        false
+    }
+}
+
 /// Everything a picker preview asks of a view.
 pub(super) trait PreviewView:
     WindowRestore
+    + TreeLabelReadiness
     + LinkHover
     + StyledRows
     + InteractionReadiness
@@ -469,6 +480,7 @@ pub(super) trait PreviewView:
 
 impl<
         T: WindowRestore
+            + TreeLabelReadiness
             + LinkHover
             + StyledRows
             + InteractionReadiness

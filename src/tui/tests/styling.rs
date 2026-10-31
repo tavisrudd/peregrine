@@ -263,6 +263,7 @@ fn tree_ids_are_hidden_until_toggled_and_the_search_matches_shown_text() {
             direction: 1,
         }));
         app.refresh_tree_search();
+        app.wait_tree_labels();
         app.tree_search().unwrap().matches.clone()
     };
     assert!(matches(&mut nav.app).is_empty());

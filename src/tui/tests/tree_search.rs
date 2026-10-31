@@ -8,6 +8,219 @@ use crate::tui::{App, Canvas, HEADER_ROWS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
+fn hold_tree_labels(app: &mut App) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+    use std::sync::{mpsc, Arc, Mutex};
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    app.tree_cache.as_mut().unwrap().label_gate =
+        Some(Arc::new(crate::tui::document_outline::LabelGate {
+            started: started_tx,
+            release: Mutex::new(release_rx),
+        }));
+    (started_rx, release_tx)
+}
+
+#[test]
+fn first_tree_search_edit_returns_while_label_producer_is_held() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let mut app = App::new("* Alpha\n* Beta target\n", Path::new("gate.org"), 100, 30);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let previous_rows = app.tree_cache.as_ref().unwrap().lines.lines.clone();
+    let (started_rx, release_tx) = hold_tree_labels(&mut app);
+    let (returned_tx, returned_rx) = mpsc::channel();
+    let dispatch = std::thread::spawn(move || {
+        app.tree_search_input_command(
+            None,
+            Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+        );
+        returned_tx.send(app).unwrap();
+    });
+    started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let returned = returned_rx.recv_timeout(Duration::from_secs(5));
+    if returned.is_err() {
+        let _ = release_tx.send(());
+    }
+    let mut app = returned.expect("dispatch waited for label rendering");
+    dispatch.join().unwrap();
+    assert_eq!(app.tree_search().unwrap().query, "t");
+    assert!(app.tree_search().unwrap().matches.is_empty());
+    let origin = app.tree_cache.as_ref().unwrap().cursor;
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)),
+    );
+    app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
+    app.tree_search_input_command(Some(ViewCommand::MenuAccept), None);
+    let tree = app.tree_cache.as_mut().unwrap();
+    let end = tree.range_end;
+    assert!(!tree.state.click(
+        1,
+        crate::tui::outline_tree::TreeViewport {
+            body_start: 0,
+            height: 20,
+            width: 80,
+        },
+        end,
+        std::time::Instant::now(),
+        true,
+    ));
+    assert_eq!(app.tree_search().unwrap().query, "ta");
+    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, origin);
+    assert_eq!(app.tree_cache.as_ref().unwrap().lines.lines, previous_rows);
+    assert_eq!(app.tree_cache.as_ref().unwrap().labels.builds, 0);
+    let mut frame = Canvas::default();
+    frame.begin_frame(100, 30);
+    app.draw(&mut frame).unwrap();
+    assert!((0..30).any(|row| {
+        let text = frame.row_text(row);
+        text.contains("Tree search") && text.contains("ta")
+    }));
+    assert!(
+        started_rx.try_recv().is_err(),
+        "edits must share one producer"
+    );
+    release_tx.send(()).unwrap();
+    app.wait_tree_labels();
+    assert_eq!(app.tree_search().unwrap().matches, [1]);
+}
+
+#[test]
+fn tree_label_result_is_rejected_after_outline_replacement() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let mut app = App::new("* Alpha\n* Beta target\n", Path::new("stale.org"), 100, 30);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let (started, release) = hold_tree_labels(&mut app);
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+    );
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    let old = app.outline.clone();
+    app.outline = Arc::new(crate::tui::outline_items(&app.source, false));
+    assert_eq!(old.len(), app.outline.len());
+    release.send(()).unwrap();
+    app.wait_tree_labels();
+    assert!(app.tree_search().unwrap().matches.is_empty());
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    release.send(()).unwrap();
+    app.wait_tree_labels();
+    assert_eq!(app.tree_search().unwrap().matches, [1]);
+}
+
+#[test]
+fn cancelling_tree_search_revokes_held_preparation() {
+    use std::time::Duration;
+
+    let mut app = App::new("* Alpha\n* Beta target\n", Path::new("cancel.org"), 100, 30);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let (started, release) = hold_tree_labels(&mut app);
+    let origin = app.tree_cache.as_ref().unwrap().cursor;
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+    );
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    app.tree_search_input_command(Some(ViewCommand::MenuCancel), None);
+    assert!(app.tree_search().is_none());
+    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, origin);
+    let _ = release.send(());
+    assert!(!app.poll_tree_labels());
+    assert!(app.tree_cache.as_ref().unwrap().labels.is_empty());
+}
+
+#[test]
+fn destroying_tree_owner_releases_held_outline_after_cancellation() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let mut app = App::new("* Alpha\n* Beta target\n", Path::new("destroy.org"), 100, 30);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let (started, release) = hold_tree_labels(&mut app);
+    let outline = Arc::downgrade(&app.outline);
+    app.tree_search_input_command(None, Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)));
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    drop(app);
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while outline.strong_count() != 0 && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    assert_eq!(outline.strong_count(), 0);
+}
+
+#[test]
+fn tree_labels_publish_only_to_the_displayed_window() {
+    use std::time::{Duration, Instant};
+
+    let path = Path::new("owner.org");
+    let mut app = App::new("* Alpha\n* Beta target\n", path, 100, 30);
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let (started, release) = hold_tree_labels(&mut app);
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+    );
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
+    let link = crate::tui::FileLink {
+        path: Path::new("src/main.rs").to_owned(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    nav.source_view = Some(crate::tui::source_view::SourceView::open(&link, 100, 30).unwrap());
+    release.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !nav.app.tree_label_result_ready() && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    assert!(nav.app.tree_label_result_ready());
+    assert!(!nav.window().tree_label_result_ready());
+    assert!(nav.app.tree_search().unwrap().matches.is_empty());
+    nav.source_view = None;
+    assert!(nav.window().tree_label_result_ready());
+    assert!(nav.window_mut().poll_tree_labels());
+    assert_eq!(nav.app.tree_search().unwrap().matches, [1]);
+}
+
+#[test]
+fn tree_label_result_is_rejected_after_projection_change() {
+    use std::time::Duration;
+
+    let mut app = App::new(
+        "* Alpha\n* Beta target\n",
+        Path::new("projection.org"),
+        100,
+        30,
+    );
+    app.enter_tree();
+    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    let (started, release) = hold_tree_labels(&mut app);
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+    );
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    app.tree_cache.as_mut().unwrap().range_end = 1;
+    release.send(()).unwrap();
+    app.wait_tree_labels();
+    assert!(app.tree_search().unwrap().matches.is_empty());
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    release.send(()).unwrap();
+    app.wait_tree_labels();
+    assert!(app.tree_search().unwrap().matches.is_empty());
+}
+
 #[test]
 fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
     let source = "* Root\n:PROPERTIES:\n:ID: org:root\n:END:\nRoot body.\n** Child\n:PROPERTIES:\n:ID: org:child\n:END:\nChild body.\n*** Leaf\nLeaf body.\n** Sibling\nSibling body.\n* Other\nOther body.\n";
@@ -130,6 +343,7 @@ fn tree_isearch_matches_only_its_rows_with_uncached_labels_at_tree_width() {
                 for ch in query.chars() {
                     app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
                 }
+                app.wait_tree_labels();
                 assert!(app.search().is_none());
                 assert_eq!(app.tree_search().unwrap().matches.len(), count);
                 if query == "Heading 79" {
@@ -152,6 +366,7 @@ fn tree_search_stays_in_tree_and_accepts_selected_heading() {
     for c in "target".chars() {
         app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
     }
+    app.wait_tree_labels();
     assert!(app.tree_only());
     assert_eq!(app.tree_search().unwrap().matches.len(), 2);
     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
@@ -176,6 +391,7 @@ fn reverse_tree_search_selects_backward_from_the_selection() {
     for c in "target".chars() {
         app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
     }
+    app.wait_tree_labels();
     // From Delta, the nearest match above is Gamma, not the first match.
     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
     // With nothing above, a reverse search wraps to the last match.
@@ -185,6 +401,7 @@ fn reverse_tree_search_selects_backward_from_the_selection() {
     for c in "target".chars() {
         app.tree_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
     }
+    app.wait_tree_labels();
     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
     // Shift with an arrow is not a selection key.
     app.tree_key(KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT));
@@ -464,10 +681,18 @@ fn later_tree_search_keystrokes_allocate_nothing_per_heading() {
             let mut app = large_tree_app(headings, width, "keystrokes.org");
             app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
             app.key(KeyEvent::new(KeyCode::Char('H'), KeyModifiers::NONE));
+            app.wait_tree_labels();
             let tree = app.tree_cache.as_ref().unwrap();
-            let labelled = tree.range_end - tree.range_start - 1;
+            let labelled = app.outline.iter().filter(|item| !item.preamble).count();
             assert_eq!(tree.labels.builds, labelled, "one label per heading");
-            assert_eq!(tree.labels.batches, labelled.div_ceil(1024));
+            assert_eq!(tree.labels.batches, labelled);
+            let (_, idle_allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    assert!(!app.tree_label_result_ready());
+                    assert!(!app.poll_tree_labels());
+                }
+            });
+            assert_eq!(idle_allocations, 0, "idle readiness polling allocated");
             let ((), allocations) = crate::alloc_count::count_allocations(|| {
                 app.key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
             });

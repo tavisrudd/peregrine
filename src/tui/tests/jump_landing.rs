@@ -247,6 +247,7 @@ fn org_tree_search_places_its_match_by_the_jump_rule() {
         for ch in query.chars() {
             app.tree_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
+        app.wait_tree_labels();
         let height = app.viewport_height();
         let tree = app.tree_cache.as_ref().unwrap();
         assert!(pere_text::strip_ansi(&tree.lines[tree.cursor]).contains(query));

@@ -17,6 +17,10 @@ use std::{
 };
 
 pub(super) trait TreeEntries: OutlineLevels {
+    /// Whether the current search has complete matching facts.
+    fn search_ready(&self) -> bool {
+        true
+    }
     /// Cached styled row, including the mode's fold marker; the canvas clips to width.
     fn styled_row(&self, entry: usize) -> &str;
     /// Anchor in the buffer's existing coordinate system (byte offset or source line).
@@ -43,6 +47,98 @@ pub(super) trait TreeEntries: OutlineLevels {
     /// across entries, instead of allocating it for each.
     fn search_matches(&self, entry: usize, matcher: &Orderless, _scratch: &mut String) -> bool {
         matcher.matches(&*self.search_text(entry))
+    }
+}
+
+/// Immutable facts supplied by an outline for preparing its search labels.
+pub(super) trait TreeLabelSnapshot: Send + 'static {
+    type Key: Clone + PartialEq;
+    type Labels: Send + 'static;
+
+    fn key(&self) -> Self::Key;
+    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String>;
+}
+
+/// The tree's single cancellable preparation and its compatibility key.
+pub(super) struct TreeLabelWork<S: TreeLabelSnapshot> {
+    pending: Option<(S::Key, crate::worker::WorkerJob<S::Labels>)>,
+    failed: Option<(S::Key, String)>,
+}
+
+impl<S: TreeLabelSnapshot> Default for TreeLabelWork<S> {
+    fn default() -> Self {
+        Self {
+            pending: None,
+            failed: None,
+        }
+    }
+}
+
+pub(super) enum TreeLabelResult<T> {
+    Pending,
+    Ready(T),
+    Failed(String),
+    Stale,
+}
+
+impl<S: TreeLabelSnapshot> TreeLabelWork<S> {
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub fn result_ready(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|(_, job)| job.result_ready())
+    }
+
+    pub fn cancel(&mut self) {
+        self.pending = None;
+        self.failed = None;
+    }
+
+    pub fn request(&mut self, snapshot: S) -> bool {
+        let key = snapshot.key();
+        if self.pending.as_ref().is_some_and(|(old, _)| *old == key) {
+            return true;
+        }
+        if self.failed.as_ref().is_some_and(|(old, _)| *old == key) {
+            return false;
+        }
+        self.failed = None;
+        self.pending = Some((
+            key,
+            crate::worker::WorkerJob::spawn_waking("Tree labels", move |permit| {
+                snapshot.prepare(permit)
+            }),
+        ));
+        true
+    }
+
+    pub fn poll(&mut self, current: &S::Key) -> TreeLabelResult<S::Labels> {
+        let Some((key, job)) = &self.pending else {
+            return TreeLabelResult::Stale;
+        };
+        if key != current {
+            self.pending = None;
+            return TreeLabelResult::Stale;
+        }
+        let Some(result) = job.poll() else {
+            return TreeLabelResult::Pending;
+        };
+        let (key, _) = self.pending.take().unwrap();
+        match result {
+            Ok(labels) => TreeLabelResult::Ready(labels),
+            Err(error) => {
+                self.failed = Some((key, error.clone()));
+                TreeLabelResult::Failed(error)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn wait_ready(&mut self) {
+        self.pending.as_mut().unwrap().1.wait_ready();
     }
 }
 
@@ -281,6 +377,16 @@ pub(super) enum CompanionOwner {
     Buffer,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct TreeQueryId(u64);
+
+#[derive(Clone, Copy)]
+enum TreeSearchReadiness {
+    Ready(TreeQueryId),
+    Pending(TreeQueryId),
+    Failed(TreeQueryId),
+}
+
 pub(super) struct Companion {
     pub owner: CompanionOwner,
     pub tree: OutlineTree,
@@ -290,6 +396,8 @@ pub(super) struct Companion {
     pub previewed: Option<usize>,
     pub accepting: bool,
     pub hide_after_accept: bool,
+    query_id: TreeQueryId,
+    search_readiness: TreeSearchReadiness,
 }
 impl Companion {
     pub fn new(count: usize) -> Self {
@@ -302,7 +410,28 @@ impl Companion {
             previewed: None,
             accepting: false,
             hide_after_accept: false,
+            query_id: TreeQueryId::default(),
+            search_readiness: TreeSearchReadiness::Ready(TreeQueryId::default()),
         }
+    }
+    pub fn search_ready(&self) -> bool {
+        match self.search_readiness {
+            TreeSearchReadiness::Ready(id) => id == self.query_id,
+            TreeSearchReadiness::Pending(id) | TreeSearchReadiness::Failed(id) => {
+                debug_assert_eq!(id, self.query_id);
+                false
+            }
+        }
+    }
+    pub fn query_changed(&mut self) {
+        self.query_id.0 = self.query_id.0.wrapping_add(1);
+        self.search_readiness = TreeSearchReadiness::Pending(self.query_id);
+    }
+    pub fn query_ready(&mut self) {
+        self.search_readiness = TreeSearchReadiness::Ready(self.query_id);
+    }
+    pub fn query_failed(&mut self) {
+        self.search_readiness = TreeSearchReadiness::Failed(self.query_id);
     }
     /// A node click explicitly requests a preview, even if focus entry
     /// already selected that row without moving contents.
@@ -314,6 +443,9 @@ impl Companion {
         now: Instant,
         consume_double: bool,
     ) -> bool {
+        if self.search.is_some() && !self.search_ready() {
+            return false;
+        }
         let double = self
             .tree
             .click(screen_row, viewport, end, now, consume_double);
@@ -345,6 +477,7 @@ pub(super) type TreeRowsKey = (u64, usize, u64, Option<crate::render::HeadingDis
 pub(super) struct TreeRows {
     pub lines: Vec<String>,
     key: Option<TreeRowsKey>,
+    complete: bool,
     /// Rows rendered since this cache was created.
     #[cfg(test)]
     pub builds: usize,
@@ -378,6 +511,27 @@ impl TreeRows {
             line.clear();
         }
         self.key = Some(key);
+        self.complete = false;
+    }
+    pub fn complete_for(&self, key: TreeRowsKey, count: usize) -> bool {
+        self.complete && self.key == Some(key) && self.lines.len() == count
+    }
+    pub fn mark_complete(&mut self) {
+        self.complete = true;
+    }
+    pub fn install_complete(&mut self, key: TreeRowsKey, lines: Vec<String>) {
+        #[cfg(test)]
+        {
+            let built = lines.iter().filter(|line| !line.is_empty()).count();
+            self.builds += built;
+            self.batches += built;
+        }
+        let old = std::mem::replace(&mut self.lines, lines);
+        if !old.is_empty() {
+            drop(super::entry_view::Retired::new(old));
+        }
+        self.key = Some(key);
+        self.complete = true;
     }
     /// The rows of `rows` whose slots are still empty, in the given order.
     /// Nothing is allocated when every slot is filled.
@@ -530,6 +684,7 @@ impl OutlineTree {
             width,
         } = viewport;
         let matcher = search
+            .filter(|_| entries.search_ready())
             .filter(|s| !s.query.is_empty())
             .map(|s| Orderless::new(&s.query));
         let line =

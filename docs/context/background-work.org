@@ -1086,6 +1086,16 @@ jobs. Ordinary previews have no optional job or matching work. Existing matcher
 inner operations remain cooperative-cancellation debt, including whole-file
 matching; outer line and span preparation check the worker permit.
 
+* Tree search labels
+The shared tree preparation owner coalesces compatible search edits into one
+worker. The document adapter captures the immutable outline and text, renders
+one heading at a time and checks its permit between headings. Results carry the
+window, prepared document, outline, projection and display identities; only a
+compatible result is installed through the displayed window's readiness
+capability, then the latest query is matched. A pending
+search keeps the prior tree rows and its editable prompt; it does not select or
+accept an incomplete match. A single long heading finishes before cancellation.
+
 
 * Zoxide choices and acceptance
 :PROPERTIES:

@@ -254,4 +254,5 @@ pub(super) fn start_tree_search(app: &mut App, query: &str) {
         direction: 1,
     }));
     app.refresh_tree_search();
+    app.wait_tree_labels();
 }

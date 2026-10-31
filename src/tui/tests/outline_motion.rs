@@ -149,6 +149,7 @@ fn named_endpoints_select_document_tree_search_results() {
     for ch in "needle".chars() {
         app.tree_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
+    app.wait_tree_labels();
     assert_eq!(app.tree_search().unwrap().matches.len(), 4);
     let mut map = Keymap::document_defaults();
     map.set_modes(

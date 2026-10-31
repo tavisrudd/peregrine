@@ -1583,9 +1583,10 @@ wake. Tree-only views and viewport previews always answer with point.
   (=HeadingLabels::render=, filled through =TreeRows::missing= and
   =TreeRows::fill=). Document tree search keeps a second =TreeRows= of plain
   labels indexed by outline node rather than projected row, with the same
-  key and no fold marker: the first search keystroke renders every projected
-  heading's label in passes of up to =LABEL_BATCH= headings (a worker checks
-  its permit between passes), and later keystrokes, fold changes (which carry
+  key and no fold marker: the first search keystroke requests all node labels
+  from a cancellable worker, while the prompt accepts edits and the tree keeps
+  its previous complete rows. Search selection and acceptance wait for the
+  matching facts. Later keystrokes, fold changes (which carry
   the labels into the rebuilt tree) and repeated searches render nothing.
   =DocumentTreeLabels= appends the entry's fold marker at match time in a
   scratch buffer that =TreeSearch::refresh_checked= reuses across entries

@@ -8379,6 +8379,8 @@ impl super::point_information::PointInformation for SourceView {
     }
 }
 
+impl buffer::TreeLabelReadiness for SourceView {}
+
 impl buffer::InteractionReadiness for SourceView {
     fn interaction_task_pending(&self) -> bool {
         self.search_work_pending()

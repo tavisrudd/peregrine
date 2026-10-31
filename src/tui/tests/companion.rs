@@ -79,6 +79,7 @@ fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
                 direction: 1,
             }));
             nav.app.refresh_tree_search();
+            nav.app.wait_tree_labels();
             assert!(nav.app.tree_search().unwrap().matches.is_empty());
         }
     }
@@ -759,6 +760,7 @@ fn preamble_searches_share_outline_data_and_preserve_heading_parents() {
                 for ch in "Front Matter".chars() {
                     app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
                 }
+                app.wait_tree_labels();
                 assert_eq!(app.tree_search().unwrap().matches, [0]);
                 assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
                 app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));

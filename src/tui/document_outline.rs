@@ -95,11 +95,26 @@ pub(super) struct TreeOutline {
     /// Plain search labels by outline node, without fold markers, so they
     /// survive fold changes; filled for every projected heading at once.
     pub(super) labels: TreeRows,
+    label_work: outline_tree::TreeLabelWork<DocumentLabelSnapshot>,
+    label_identity: Option<DocumentLabelKey>,
+    labels_cover_all: bool,
+    #[cfg(test)]
+    pub(super) label_gate: Option<Arc<LabelGate>>,
     pub(super) offsets: Vec<usize>,
     pub(super) levels: Vec<usize>,
     pub(super) state: Companion,
     pub(super) generation: u64,
     pub(super) folded: Folds,
+}
+
+impl super::buffer::TreeLabelReadiness for App {
+    fn tree_label_result_ready(&self) -> bool {
+        App::tree_label_result_ready(self)
+    }
+
+    fn poll_tree_labels(&mut self) -> bool {
+        App::poll_tree_labels(self)
+    }
 }
 
 impl std::ops::Deref for TreeOutline {
@@ -111,6 +126,19 @@ impl std::ops::Deref for TreeOutline {
 impl std::ops::DerefMut for TreeOutline {
     fn deref_mut(&mut self) -> &mut OutlineTree {
         &mut self.state
+    }
+}
+
+impl TreeOutline {
+    pub(super) fn transfer_labels_from(&mut self, old: &mut Self) -> bool {
+        if !old.labels.is_empty() {
+            std::mem::swap(&mut self.labels, &mut old.labels);
+            std::mem::swap(&mut self.label_identity, &mut old.label_identity);
+            std::mem::swap(&mut self.labels_cover_all, &mut old.labels_cover_all);
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -139,6 +167,9 @@ impl OutlineLevels for TreeOutline {
     }
 }
 impl TreeEntries for TreeOutline {
+    fn search_ready(&self) -> bool {
+        self.state.search_ready()
+    }
     fn source_anchor(&self, entry: usize) -> Option<usize> {
         self.offsets.get(entry).copied()
     }
@@ -147,6 +178,103 @@ impl TreeEntries for TreeOutline {
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
         pere_text::strip_ansi(&self.lines[entry]).into()
+    }
+}
+
+#[derive(Clone)]
+struct DocumentLabelKey {
+    frame: window::FrameId,
+    window: window::WindowId,
+    revision: crate::document::PreparedRevision,
+    outline: std::sync::Weak<Vec<OutlineItem>>,
+    folded: Folds,
+    generation: u64,
+    range: std::ops::Range<usize>,
+    width: usize,
+    theme: u64,
+    headings: crate::render::HeadingDisplay,
+}
+
+impl DocumentLabelKey {
+    fn same_labels(&self, other: &Self) -> bool {
+        self.frame == other.frame
+            && self.window == other.window
+            && self.revision == other.revision
+            && std::sync::Weak::ptr_eq(&self.outline, &other.outline)
+            && self.generation == other.generation
+            && self.width == other.width
+            && self.theme == other.theme
+            && self.headings == other.headings
+    }
+}
+
+impl PartialEq for DocumentLabelKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.same_labels(other)
+            && self.folded.same_snapshot(&other.folded)
+            && self.range == other.range
+    }
+}
+
+struct DocumentLabelSnapshot {
+    key: DocumentLabelKey,
+    outline: Arc<Vec<OutlineItem>>,
+    document: OutlineDocument,
+    source: crate::resource::SharedText,
+    literals: crate::document::Literals,
+    #[cfg(test)]
+    gate: Option<Arc<LabelGate>>,
+}
+
+#[cfg(test)]
+pub(super) struct LabelGate {
+    pub started: std::sync::mpsc::Sender<()>,
+    pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
+    type Key = DocumentLabelKey;
+    type Labels = super::entry_view::Retired<Vec<String>>;
+
+    fn key(&self) -> Self::Key {
+        self.key.clone()
+    }
+
+    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String> {
+        let headings = self.key.headings;
+        let renderer = HeadingLabels {
+            source: &self.source,
+            literals: self.literals.view(0..self.source.len()),
+            todo: self.document.todo_keywords(),
+            width: self.key.width,
+            show_ids: headings.tree_ids,
+            keyword_markers: headings.keyword_markers,
+            #[cfg(test)]
+            gate: self.gate,
+            #[cfg(test)]
+            gated: std::cell::Cell::new(false),
+        };
+        let mut labels = Vec::with_capacity(self.outline.len());
+        for (node, item) in self.outline.iter().enumerate() {
+            permit.check()?;
+            if item.preamble {
+                labels.push(String::new());
+            } else {
+                let mut text = String::new();
+                fill_heading_labels(
+                    &renderer,
+                    &self.outline,
+                    &[node],
+                    Some(permit),
+                    |_, texts| {
+                        text = texts.into_iter().next().unwrap_or_default();
+                    },
+                )?;
+                labels.push(text);
+            }
+        }
+        permit.check()?;
+        Ok(super::entry_view::Retired::new(labels))
     }
 }
 /// A document tree's search labels: the cached plain heading labels with
@@ -214,6 +342,10 @@ pub(super) struct HeadingLabels<'a> {
     pub(super) width: usize,
     pub(super) show_ids: bool,
     pub(super) keyword_markers: crate::render::KeywordMarkers,
+    #[cfg(test)]
+    gate: Option<Arc<LabelGate>>,
+    #[cfg(test)]
+    gated: std::cell::Cell<bool>,
 }
 impl HeadingLabels<'_> {
     fn rows<'b>(
@@ -243,6 +375,13 @@ impl HeadingLabels<'_> {
         &self,
         items: impl Iterator<Item = &'b OutlineItem> + Clone,
     ) -> Vec<String> {
+        #[cfg(test)]
+        if let Some(gate) = &self.gate {
+            if !self.gated.replace(true) {
+                let _ = gate.started.send(());
+                let _ = gate.release.lock().unwrap().recv();
+            }
+        }
         let count = items.clone().count();
         let rows = self.rows(items.clone());
         if rows.lines.len() == count {
@@ -780,6 +919,11 @@ pub(super) fn build_tree_outline(
         projection: outline_tree::TreeProjection::default(),
         lines: TreeRows::from_lines(lines),
         labels: TreeRows::default(),
+        label_work: outline_tree::TreeLabelWork::default(),
+        label_identity: None,
+        labels_cover_all: false,
+        #[cfg(test)]
+        label_gate: None,
         offsets,
         levels,
         state: Companion::new(range_end),
@@ -813,13 +957,20 @@ impl App {
     }
     pub(super) fn set_tree_search(&mut self, search: Option<TreeSearch>) {
         if let Some(tree) = &mut self.tree_cache {
+            if search.is_none() {
+                tree.label_work.cancel();
+            }
+            tree.state.query_ready();
             tree.state.search = search;
         } else {
             debug_assert!(search.is_none());
         }
     }
     pub(super) fn take_tree_search(&mut self) -> Option<TreeSearch> {
-        self.tree_cache.as_mut()?.state.search.take()
+        let tree = self.tree_cache.as_mut()?;
+        tree.label_work.cancel();
+        tree.state.query_ready();
+        tree.state.search.take()
     }
 }
 
@@ -860,6 +1011,11 @@ impl App {
             projection,
             lines: TreeRows::default(),
             labels: TreeRows::default(),
+            label_work: outline_tree::TreeLabelWork::default(),
+            label_identity: None,
+            labels_cover_all: false,
+            #[cfg(test)]
+            label_gate: None,
             offsets,
             levels,
             state: Companion::new(count),
@@ -880,6 +1036,10 @@ macro_rules! heading_labels {
             width: $width,
             show_ids: $app.paragraph_layout.headings().tree_ids,
             keyword_markers: $app.paragraph_layout.headings().keyword_markers,
+            #[cfg(test)]
+            gate: None,
+            #[cfg(test)]
+            gated: std::cell::Cell::new(false),
         }
     };
 }
@@ -887,6 +1047,30 @@ macro_rules! heading_labels {
 /// Headings rendered per renderer pass when search fills its labels, so a
 /// cancelled worker stops between passes.
 const LABEL_BATCH: usize = 1024;
+
+fn fill_heading_labels(
+    renderer: &HeadingLabels<'_>,
+    outline: &[OutlineItem],
+    nodes: &[usize],
+    permit: Option<&super::async_open::WorkerPermit>,
+    mut fill: impl FnMut(&[usize], Vec<String>),
+) -> Result<(), String> {
+    let batch_size = if permit.is_some() { 1 } else { LABEL_BATCH };
+    for batch in nodes.chunks(batch_size) {
+        if let Some(permit) = permit {
+            permit.check()?;
+        }
+        let rendered = renderer.render(batch.iter().map(|node| &outline[*node]));
+        fill(
+            batch,
+            rendered
+                .iter()
+                .map(|line| pere_text::strip_ansi(line))
+                .collect(),
+        );
+    }
+    Ok(())
+}
 
 impl App {
     /// The width of this window's tree rows.
@@ -946,14 +1130,23 @@ impl App {
     }
 
     /// Fill the plain search label of every heading in the tree's range that
-    /// has none: one renderer pass per [`LABEL_BATCH`] headings, keyed like
-    /// the styled rows. Fold markers are appended at lookup.
+    /// has none, keyed like the styled rows. Permit-backed preparation checks
+    /// cancellation between headings. Fold markers are appended at lookup.
     pub(in crate::tui) fn prepare_tree_labels(
         &mut self,
         permit: Option<&super::async_open::WorkerPermit>,
     ) -> Result<(), String> {
         let width = self.tree_width();
         let labels = heading_labels!(self, width);
+        #[cfg(test)]
+        let labels = {
+            let mut labels = labels;
+            labels.gate = self
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.label_gate.clone());
+            labels
+        };
         let Some(tree) = &mut self.tree_cache else {
             return Ok(());
         };
@@ -970,17 +1163,9 @@ impl App {
                 .filter_map(|entry| projection.node(entry))
                 .filter(|node| !self.outline[*node].preamble),
         );
-        for nodes in missing.chunks(LABEL_BATCH) {
-            if let Some(permit) = permit {
-                permit.check()?;
-            }
-            let rendered = labels.render(nodes.iter().map(|node| &self.outline[*node]));
-            tree.labels.fill(
-                nodes,
-                rendered.iter().map(|line| pere_text::strip_ansi(line)),
-            );
-        }
-        Ok(())
+        fill_heading_labels(&labels, &self.outline, &missing, permit, |nodes, texts| {
+            tree.labels.fill(nodes, texts);
+        })
     }
 }
 
@@ -1031,6 +1216,8 @@ impl App {
         // carry no fold marker, so they stay valid across fold changes.
         if mapped.is_none() && previous.generation == self.outline_generation {
             tree.labels = std::mem::take(&mut previous.labels);
+            tree.label_identity = previous.label_identity.take();
+            tree.labels_cover_all = previous.labels_cover_all;
         }
         tree.state.shown = previous.state.shown;
         tree.state.origin = previous.state.origin.clone();
@@ -1114,9 +1301,116 @@ impl App {
 }
 
 impl App {
+    fn tree_label_key(&self) -> Option<DocumentLabelKey> {
+        let tree = self.tree_cache.as_ref()?;
+        Some(DocumentLabelKey {
+            frame: self.frame_id,
+            window: self.window_id,
+            revision: self.buffer.prepared_document().revision(),
+            outline: Arc::downgrade(&self.outline),
+            folded: tree.folded.clone(),
+            generation: self.outline_generation,
+            range: tree.range_start..tree.range_end,
+            width: self.tree_width(),
+            theme: faces::generation(),
+            headings: self.paragraph_layout.headings(),
+        })
+    }
+
+    fn tree_rows_key(key: &DocumentLabelKey) -> outline_tree::TreeRowsKey {
+        (key.generation, key.width, key.theme, Some(key.headings))
+    }
+
+    fn request_tree_labels(&mut self) -> bool {
+        let Some(key) = self.tree_label_key() else {
+            return false;
+        };
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return false;
+        };
+        if tree.label_identity.as_ref().is_some_and(|identity| {
+            identity.same_labels(&key) && (tree.labels_cover_all || identity == &key)
+        }) && tree
+            .labels
+            .complete_for(Self::tree_rows_key(&key), self.outline.len())
+        {
+            return true;
+        }
+        if !tree.label_work.request(DocumentLabelSnapshot {
+            key,
+            outline: self.outline.clone(),
+            document: self.buffer.prepared_document().clone(),
+            source: self.source.clone(),
+            literals: self.literals.clone(),
+            #[cfg(test)]
+            gate: tree.label_gate.clone(),
+        }) {
+            tree.state.query_failed();
+        }
+        false
+    }
+
+    pub(super) fn tree_label_result_ready(&self) -> bool {
+        self.tree_cache
+            .as_ref()
+            .is_some_and(|tree| tree.label_work.result_ready())
+    }
+
+    pub(super) fn poll_tree_labels(&mut self) -> bool {
+        if self
+            .tree_cache
+            .as_ref()
+            .is_none_or(|tree| !tree.label_work.pending())
+        {
+            return false;
+        }
+        let Some(key) = self.tree_label_key() else {
+            return false;
+        };
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return false;
+        };
+        match tree.label_work.poll(&key) {
+            outline_tree::TreeLabelResult::Pending => false,
+            outline_tree::TreeLabelResult::Ready(labels) => {
+                tree.labels
+                    .install_complete(Self::tree_rows_key(&key), labels.into_inner());
+                tree.label_identity = Some(key);
+                tree.labels_cover_all = true;
+                self.refresh_tree_search_matches(true, None)
+                    .expect("interactive tree search cannot be cancelled");
+                true
+            }
+            outline_tree::TreeLabelResult::Failed(error) => {
+                tree.state.query_failed();
+                self.echo_message = Some(format!("Tree search: {error}").into());
+                true
+            }
+            outline_tree::TreeLabelResult::Stale => {
+                self.refresh_tree_search();
+                true
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_tree_labels(&mut self) {
+        if let Some(tree) = self.tree_cache.as_mut() {
+            if tree.label_work.pending() {
+                tree.label_work.wait_ready();
+                self.poll_tree_labels();
+            }
+        }
+    }
+
     pub(super) fn refresh_tree_search(&mut self) {
-        self.refresh_tree_search_matches(true, None)
-            .expect("interactive tree search cannot be cancelled");
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.state.query_changed();
+        }
+        if self.tree_search().is_some() && self.request_tree_labels() {
+            self.refresh_tree_search_matches(true, None)
+                .expect("interactive tree search cannot be cancelled");
+        }
     }
 
     pub(in crate::tui) fn refresh_tree_search_matches(
@@ -1127,7 +1421,15 @@ impl App {
         if self.tree_search().is_none() {
             return Ok(());
         }
-        self.prepare_tree_labels(permit)?;
+        if permit.is_some() {
+            self.prepare_tree_labels(permit)?;
+            let identity = self.tree_label_key();
+            if let Some(tree) = self.tree_cache.as_mut() {
+                tree.labels.mark_complete();
+                tree.label_identity = identity;
+                tree.labels_cover_all = false;
+            }
+        }
         // Take the search while the companion supplies its entry labels.
         let Some(search) = self
             .tree_cache
@@ -1152,6 +1454,7 @@ impl App {
         }
         let row = search.matches.get(search.selected).copied();
         tree.state.search = Some(search);
+        tree.state.query_ready();
         if preview {
             if let Some(row) = row {
                 self.select_tree_match(row);
@@ -1163,6 +1466,13 @@ impl App {
 
 impl App {
     pub(super) fn tree_search_step(&mut self, amount: isize, wrap: bool) {
+        if self
+            .tree_cache
+            .as_ref()
+            .is_some_and(|tree| !tree.state.search_ready())
+        {
+            return;
+        }
         let Some(search) = self.tree_search_mut() else {
             return;
         };
@@ -1173,6 +1483,13 @@ impl App {
     }
 
     pub(super) fn tree_search_endpoint(&mut self, last: bool) {
+        if self
+            .tree_cache
+            .as_ref()
+            .is_some_and(|tree| !tree.state.search_ready())
+        {
+            return;
+        }
         let Some(search) = self.tree_search_mut() else {
             return;
         };
@@ -1207,7 +1524,15 @@ impl App {
                     tree.top = search.origin_top;
                 }
             }
-            SearchAction::Accept => self.set_tree_search(None),
+            SearchAction::Accept => {
+                if self
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.search_ready())
+                {
+                    self.set_tree_search(None);
+                }
+            }
             SearchAction::Step(amount, wrap) => self.tree_search_step(amount, wrap),
             SearchAction::Endpoint(last) => self.tree_search_endpoint(last),
             SearchAction::Changed => self.refresh_tree_search(),
@@ -1244,7 +1569,15 @@ impl App {
                     tree.top = search.origin_top;
                 }
             }
-            crate::tui::search_ui::SearchKeyAction::Accept => self.set_tree_search(None),
+            crate::tui::search_ui::SearchKeyAction::Accept => {
+                if self
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.search_ready())
+                {
+                    self.set_tree_search(None);
+                }
+            }
             crate::tui::search_ui::SearchKeyAction::Direction(direction) => {
                 if let Some(search) = self.tree_search_mut() {
                     search.direction = direction as isize;
