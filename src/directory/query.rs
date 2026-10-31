@@ -210,6 +210,7 @@ impl QueryFacts {
 struct Scratch {
     text: String,
     chain: Vec<usize>,
+    prefix: Option<LabelPrefix>,
     ranges: Vec<(usize, usize)>,
     /// Character count of each node's label, `u32::MAX` until counted.
     label_chars: Vec<u32>,
@@ -220,6 +221,43 @@ struct Scratch {
     current: Vec<(u32, u32, u32)>,
     /// Spans grouped by node, before deduplication.
     placed: Vec<(u32, u32)>,
+}
+
+/// The parent portion of the last constructed relative label, excluding the
+/// leaf and any directory slash added for matching.
+struct LabelPrefix {
+    parent: usize,
+    bytes: usize,
+    ancestors: usize,
+}
+
+impl Scratch {
+    /// Reuse only a proven parent prefix; filtering may skip arbitrary nodes.
+    fn write_query_label(
+        facts: &Facts,
+        entry: usize,
+        text: &mut String,
+        chain: &mut Vec<usize>,
+        state: &mut Option<LabelPrefix>,
+    ) -> bool {
+        let parent = facts.nodes[entry].parent().expect("non-root entry");
+        if let Some(prefix) = state.as_ref() {
+            if prefix.parent == parent {
+                text.truncate(prefix.bytes);
+                chain.truncate(prefix.ancestors);
+                text.push_str(facts.label(entry));
+                chain.push(entry);
+                return false;
+            }
+        }
+        facts.write_relative_label(entry, text, chain);
+        *state = Some(LabelPrefix {
+            parent,
+            bytes: text.len() - facts.label(entry).len(),
+            ancestors: chain.len() - 1,
+        });
+        true
+    }
 }
 
 /// Elements each scratch buffer keeps between queries. A broad query on a
@@ -415,6 +453,7 @@ impl Facts {
         let Scratch {
             text,
             chain,
+            prefix,
             ranges,
             label_chars,
             triples,
@@ -422,6 +461,7 @@ impl Facts {
             current,
             placed: _,
         } = scratch;
+        *prefix = None;
         triples.clear();
         previous.clear();
         label_chars.clear();
@@ -451,7 +491,7 @@ impl Facts {
                 prepared.matches[entry] = true;
                 continue;
             }
-            self.write_relative_label(entry, text, chain);
+            Scratch::write_query_label(self, entry, text, chain, prefix);
             if self.is_dir(entry) {
                 // Match the directory spelling shown by the tree, including
                 // its separator, without changing raw identities or labels.

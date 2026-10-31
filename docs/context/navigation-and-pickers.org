@@ -1898,8 +1898,11 @@ span collection buffers, kept by the query worker thread across keystrokes.
 Pooled worker threads outlive the directory, so after each query any buffer
 larger than a fixed element bound shrinks back to it; an ordinary tree's
 keystrokes stay within the bound and reuse capacity. The
-same label writer serves standalone labels and highlight distribution; no
-whole-path cache is retained. Distribution counts each label's characters once
+same label writer serves standalone labels and highlight distribution. Within a
+query, consecutive processed siblings reuse the parent text and ancestry prefix;
+parent identity guards reuse even when content filtering skips entries, and the
+directory matching slash is excluded from the prefix. No whole-path cache is
+retained. Distribution counts each label's characters once
 per query and collects =(node, start, end)= spans, skipping the ancestor spans
 the previous match already collected. A counting sort then groups them by node
 into compressed rows, one flat span array with per-node offsets, each node's

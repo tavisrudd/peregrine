@@ -324,6 +324,108 @@ fn compressed_rows_match_per_node_reference_highlights() {
 }
 
 #[test]
+fn sibling_prefix_construction_tracks_parent_and_excludes_directory_slashes() {
+    for depth in [1, 4] {
+        for siblings in [32, 64] {
+            let tree = super::super::tests::Tree::new();
+            let parent = (0..depth)
+                .map(|i| format!("α{i}"))
+                .collect::<Vec<_>>()
+                .join("/");
+            for index in 0..siblings {
+                tree.file(&format!("{parent}/item-{index:03}.rs"));
+            }
+            tree.file("other/é\n.rs");
+            let facts = Facts::scan(
+                &tree.0,
+                super::super::Policy::default(),
+                super::super::Limits::default(),
+                &WorkerPermit::for_test(),
+            )
+            .unwrap();
+            let mut text = String::new();
+            let mut chain = Vec::new();
+            let mut prefix = None;
+            let mut builds = 0;
+            let mut visits = 0;
+            let mut last_parent = None;
+            for entry in 1..facts.len() {
+                let parent_id = facts.nodes[entry].parent().unwrap();
+                let rebuilt =
+                    Scratch::write_query_label(&facts, entry, &mut text, &mut chain, &mut prefix);
+                assert_eq!(rebuilt, last_parent != Some(parent_id));
+                builds += usize::from(rebuilt);
+                if rebuilt {
+                    visits += chain.len();
+                }
+                let mut expected = String::new();
+                let mut expected_chain = Vec::new();
+                facts.write_relative_label(entry, &mut expected, &mut expected_chain);
+                assert_eq!((&text, &chain), (&expected, &expected_chain));
+                if facts.is_dir(entry) {
+                    text.push('/');
+                }
+                last_parent = Some(parent_id);
+            }
+            // A larger sibling group adds no full ancestry constructions.
+            assert_eq!(builds, depth + 2);
+            assert_eq!(visits, 2 + (depth + 1) * (depth + 2) / 2);
+        }
+    }
+}
+
+#[test]
+fn skipped_content_entries_do_not_reuse_another_parents_prefix() {
+    let tree = super::super::tests::Tree::new();
+    for path in ["first/a", "first/b", "first/c", "second/a", "second/b"] {
+        tree.file(path);
+    }
+    for path in ["first/a", "first/c", "second/b"] {
+        std::fs::write(tree.0.join(path), "needle\n").unwrap();
+    }
+    let permit = WorkerPermit::for_test();
+    let facts = Facts::scan(
+        &tree.0,
+        super::super::Policy::default(),
+        super::super::Limits::default(),
+        &permit,
+    )
+    .unwrap();
+    let query = DirectoryQuery::parse("s # needle");
+    let prepared = facts
+        .prepare_query_view(&query, ContentScope::Line, false, &permit)
+        .unwrap();
+    for path in ["first/a", "first/b", "first/c", "second/a", "second/b"] {
+        let entry = (1..facts.len())
+            .find(|&entry| facts.path(entry) == tree.0.join(path))
+            .unwrap();
+        assert_eq!(
+            prepared.matches[entry],
+            ["first/a", "first/c", "second/b"].contains(&path)
+        );
+    }
+    assert_eq!(
+        (0..facts.len())
+            .map(|entry| prepared.highlights(entry).to_vec())
+            .collect::<Vec<_>>(),
+        reference_highlights(&facts, &query)
+    );
+    let narrowed = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("second # needle"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    let second = (1..facts.len())
+        .find(|&entry| facts.path(entry) == tree.0.join("second/b"))
+        .unwrap();
+    assert!(narrowed.matches[second]);
+    assert_eq!(narrowed.relative_highlights(&facts, second), [(0, 6)]);
+}
+
+#[test]
 fn reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights() {
     let tree = super::super::tests::Tree::new();
     tree.file("α_dir/βeta/界.rs");
