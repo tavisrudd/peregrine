@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C718
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:05]--[2026-10-21 Wed 18:06] => 0:01
+CLOCK: [2026-10-31 Sat 01:18]--[2026-10-31 Sat 01:19] => 0:01
+CLOCK: [2026-10-31 Sat 01:19]--[2026-10-31 Sat 01:20] => 0:01
+CLOCK: [2026-10-31 Sat 01:20]--[2026-10-31 Sat 01:42] => 0:22
+CLOCK: [2026-10-31 Sat 02:33]--[2026-10-31 Sat 02:59] => 0:26
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +29,34 @@ CLOCK: [2026-10-21 Wed 18:05]--[2026-10-21 Wed 18:06] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-31 Sat 01:18]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 01:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-out [2026-10-31 Sat 01:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-in [2026-10-31 Sat 01:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-out [2026-10-31 Sat 01:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-in [2026-10-31 Sat 01:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-out [2026-10-31 Sat 01:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-in [2026-10-31 Sat 02:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Clock-out [2026-10-31 Sat 02:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+- Card state STARTED → DONE [2026-10-31 Sat 03:01]
+  Note: 06b9e990 matcher facts (-2.5% directory query instructions); palette to C801, chunk lookups cancelled
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -96,23 +128,23 @@ caching, regex-range redesign, new path arenas and combining a memchr
 replacement with the classification change.
 
 Done when:
-- [ ] A regression fails on main: a multi-component/style literal evaluation
+- [X] A regression fails on main: a multi-component/style literal evaluation
   classifies a candidate's ASCII property at most once, with deterministic
   classification counts. Annotation text has its own classification; no result
   can reuse the main text's flag for different annotation bytes.
-- [ ] Preserve all literal/regex/flex/negative/OR semantics, exact/smart case,
+- [X] Preserve all literal/regex/flex/negative/OR semantics, exact/smart case,
   Unicode fallback, boundaries and match ranges. Classification is lazy enough
   that regex-only or short-circuited evaluations do not gain an unnecessary
   whole-text scan.
-- [ ] Existing warm matcher/range allocation tests remain at zero. The
+- [X] Existing warm matcher/range allocation tests remain at zero. The
   evaluation context is borrowed, stack-owned data, not a process-global cache
   or per-picker matcher copy.
-- [ ] One named measurement, =matcher classification A/B=, compares the retained
+- [X] One named measurement, =matcher classification A/B=, compares the retained
   picker-only and C713 nonempty-directory matcher cohort with A/A null,
   instruction counts and result/range parity. Drop the optimization if the gain
   is inside the null; do not proceed to palette/chunk tasks to manufacture a
   combined win.
-- [ ] Private-terminal checks with opened screenshots at 100 and 54 columns
+- [X] Private-terminal checks with opened screenshots at 100 and 54 columns
   cover directory filtering, picker annotations and Unicode search with
   unchanged visible matches.
 
@@ -124,42 +156,172 @@ result and leave palette/chunk proposals separate.
 Decision (supervisor, 2026-10-21): split approved. This card is matcher classification only. Palette lookup moved to
 [[file:../C801/index.org][C801]]; the repeated source-row chunk lookups are already covered by [[file:../C756/index.org][C756]].
 
-* TODO Evaluation context
+* DONE Evaluation context
 :PROPERTIES:
 :ID: org:01a15a1a-4298-71de-a630-63a1b5cb815b
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 02:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+:END:
 
 Carry lazily computed text facts through the shared component/style traversal.
 
-* TODO Semantic and allocation coverage
+The shared matcher keeps lazy, borrowed facts for the candidate and its
+annotation separately. Regex-only and short-circuited paths avoid the scan.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1910a-7de8-73ec-b538-7ae59284a506
+:ADDED: [2026-10-31 Sat 01:19]
+:END:
+The shared =Orderless=, =Component= and =Style= traversal already owns
+matching and range evaluation; =Literal::visit= owns the repeated ASCII
+check. =char_byte= has a separate offset-conversion check, and other ASCII
+checks serve unrelated rendering and syntax operations. Extend the existing
+matcher traversal with borrowed, lazy evaluation facts, keeping annotation
+facts distinct. Do not add picker-specific matching or a persistent cache.
+
+- Evaluation context: retain the control before editing; compare the change
+  in the single matcher classification A/B below.
+- Semantic and allocation coverage: add deterministic classification-count
+  regressions and preserve existing result, range and warm allocation tests;
+  use that same A/B for the performance comparison.
+- Attributed acceptance: run one matcher classification A/B on core 20,
+  comprising picker-only and nonempty directory phase cohorts, with A/A,
+  instruction counts and parity. Drop the change if the win is inside the
+  null; check the specified terminal cases at both widths if it survives.
+  Palette and source-row lookups remain on C801 and C756 respectively.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1910b-f6b5-701b-9229-87a83f227fa1
+:ADDED: [2026-10-31 Sat 01:20]
+:END:
+The approved instruction-count comparison includes =bench_ab.py --picker-only=,
+but that mode skips perf counters and collects picker latency distributions.
+The protocol requires quiet-host approval for latency distributions, while the
+assignment requests no quiet-host run. Should the directory phase instruction
+comparison alone decide acceptance, or should the picker latency run be approved?
+
+Supervisor: core 20 directory A/B replaces picker; fallback =bench_fast.py=.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19168-7997-7256-9695-5476b8860e04
+:ADDED: [2026-10-31 Sat 03:01]
+:END:
+
+Verdict: =06b9e990= land. No defects found in the matcher-only change.
+
+[[file-rev:06b9e990:src/search_pattern.rs][The evaluation facts]]
+borrow one immutable text and retain only a stack-owned lazy ASCII flag.
+Main text and annotation have separate facts; recursive annotation matching
+keeps the previous absent-annotation behavior. Public evaluations create
+fresh facts, so a compiled matcher cannot reuse a flag across candidates.
+Empty queries, regex-only paths and short circuits do not classify text.
+Literal folding, ASCII and Unicode matching, range coordinates, style order,
+OR and negative semantics retain their existing implementations.
+No persistent cache, picker-specific path or new allocation was added.
+Existing warm matching/range allocation coverage remains applicable.
+
+[[file-rev:06b9e990:src/search_pattern/tests.rs][The new work-count regression]]
+exercises the real component/style traversal, with separate annotation
+counts, range output and a short-circuit case. It asserts work and results
+rather than reimplementing the matcher. Removing classification reuse makes
+it fail with two classifications instead of one, exit 101. The mutation
+was restored; formatting and diff checks pass and the worktree is clean.
+Worker-reported semantic, allocation and full workspace gates were not
+repeated. No additional terminal check was needed for this internal change.
+
+The supervisor explicitly substituted the pinned nonempty directory profile
+for the latency-only picker comparison. The recorded six-round, rotating
+core-20 comparison reports 2.53% and 2.59% fewer query instructions at N and
+2N, well outside its reported 0.001% A/A deviation, with equal aggregate
+query/projection results. Retained manifests confirm clean release test arms
+at =6b0da71c= and =6354fdf0= under Rust 1.99.0. The measured candidate's
+production matcher source matches this tip. The existing profile recipe
+provides rotating A/B/A instruction samples; its parity covers summaries,
+while unchanged matcher fixtures cover exact results and ranges.
+Raw phase samples were not available after worker cleanup, so their ratios
+and aggregate parity were assessed from the card's record, not recomputed.
+No measurement or latency claim was added by this review.
+
+* DONE Semantic and allocation coverage
 :PROPERTIES:
 :ID: org:01a16127-07cd-7028-99d0-2292013c8af2
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 02:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+:END:
 
 add classification-count counterexamples alongside existing result/range regressions.
 
-* TODO Attributed acceptance
+With test-only counters added to the baseline, the multi-component example
+classified its two texts four times and failed the two-classification bound.
+The candidate classifies each reached text once. Existing common matcher
+result and range assertions pass in both retained arms; warm matching and
+range allocation tests remain at zero.
+
+* DONE Attributed acceptance
 :PROPERTIES:
 :ID: org:01a16127-07cd-7028-99d0-2291e0809620
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 02:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910a-0b7d-76e1-90b1-4e52331bf31e
+:END:
 
 run the named comparison and terminal cases, then record the two separate deferred optimization routes.
 
-* TODO Palette front cache
+The matcher classification A/B used release test executables from =6b0da71c=
+and =6354fdf0=, Rust 1.99.0, six rotating rounds and core 20. The nonempty
+=file org= directory query at 5,000 and 10,000 files used 2.53% and 2.59%
+fewer query instructions respectively at both widths; A/A stayed within
+0.001% of unity. Query counts and projection summaries agreed for all arms.
+The harness uses test-only occurrence accounting and reports aggregate results,
+not every individual result or range; common matcher assertions cover the
+latter on their existing fixtures. The comparison does not establish latency.
+
+At 100 and 54 columns, private-terminal inspection showed the expected Unicode
+directory and in-buffer search matches and annotation-only picker filtering.
+Palette lookup and source-row chunk reuse remain on [[file:../C801/index.org][C801]] and
+[[file:../C756/index.org][C756]]. Formatting, clippy, matcher tests and the full
+workspace pass on =06b9e990=.
+
+* CANCELLED Palette front cache
 :PROPERTIES:
 :ID: org:01a15a1a-4298-71de-a630-63a0c8988df7
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-31 Sat 03:01] \\
+  covered by C801
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:END:
 
 Add a 256-entry direct-mapped front cache in =Palette= (=[(u32, u16); 256]= indexed by a few bits of the value, cleared in =reset_if_full=) ahead of the map. In the source view, resolve a chunk's =colors= to palette IDs once per palette generation instead of once per run. The reset path must clear the front cache.
 
-* TODO Chunk lookups once per chunk
+* CANCELLED Chunk lookups once per chunk
 :PROPERTIES:
 :ID: org:01a15a1a-4298-71de-a630-639fc4187b46
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-31 Sat 03:01] \\
+  immaterial: C756 measured the whole painter at ~1% of instructions
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 
 In =draw_leaf=, hoist the three chunk map lookups and reuse them until =index / CHUNK= changes. Optionally replace the chunk maps (declared at =source_view.rs= lines 1765-1773, default SipHash) with =Vec<Option<...>>= indexed by chunk, which is dense at lines / 128 entries.
