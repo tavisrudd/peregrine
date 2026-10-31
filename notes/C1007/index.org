@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1007
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C816 full run 2026-10-31: bounded_process_preserves_deadline_and_cancellation saw empty stdout instead of abc; passed alone and on rerun
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a19387-0bb7-7122-b3c8-5552a75b8f54
 :ADDED: [2026-10-31 Sat 12:54]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 13:33]--[2026-10-31 Sat 13:33] => 0:00
+CLOCK: [2026-10-31 Sat 13:33]--[2026-10-31 Sat 13:57] => 0:24
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 13:32]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 13:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Clock-out [2026-10-31 Sat 13:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Clock-in [2026-10-31 Sat 13:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Clock-out [2026-10-31 Sat 13:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Card state STARTED → DONE [2026-10-31 Sat 13:58]
+  Note: 3ef073d1; deadline 1 s, contract unchanged
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -55,15 +75,53 @@ deliberate break), and passes in repeated full parallel runs under load. No
 longer fixed timeouts as the fix. Per the flaky-test rule, if no failure
 reproduces in about 30 full runs, park with what to record next time.
 
-* TODO Bounded process deadline test races a 30 ms deadline under load
+* DONE Bounded process deadline test races a 30 ms deadline under load
 :PROPERTIES:
 :ID: org:01a19387-0bb6-7396-ab6f-83e449d0d7b2
 :ADDED: [2026-10-31 Sat 12:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 13:57] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+The test's deadline is one second instead of 30 ms. The child still prints
+and then sleeps, so the test still proves that output written before the
+deadline is kept and that the child is killed at the deadline; dropping the
+captured output at timeout still fails it. Landed as
+[[file-rev:3ef073d1:src/worker/tests.rs][the widened deadline]].
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a193aa-e843-76fc-ac0d-e58e73348c57
+:ADDED: [2026-10-31 Sat 13:33]
+:END:
+The race follows from the code: =run_bounded= computes its absolute deadline
+before spawning the child, so a loaded host can expire it before the shell
+writes. A readiness marker observed after that write cannot move this immutable
+deadline. The existing streaming callback can observe output, but it cannot
+change the deadline either.
+
+May this card add a test-only synchronization point to the shared process
+runner, so the test can arm its deadline after the output is observed? That
+requires a test-only change in =src/worker.rs= beyond the listed paths; the
+production path would retain its current deadline behavior.
+
+The supervisor decided on 2026-10-31 to use a one-second deadline in this test,
+superseding the earlier prohibition on a longer fixed timeout. The runner
+sets its deadline before spawn, so a child readiness signal cannot arm it.
+The wider margin reduces the startup race without changing production code;
+the sleeping child still exercises deadline termination and output capture.
+
+The original 30 ms window begins before the shell is spawned, so scheduling
+can prevent its output from being written in time. The one-second window
+reduces that risk; it does not make startup scheduling deterministic. A
+deliberate mutation that discarded stdout on timeout made the focused test
+fail with empty output instead of =abc=. The mutation was reverted.
+
+The test change is in [[file-rev:3ef073d1:src/worker/tests.rs][the worker tests]]. The focused test, formatting,
+clippy and two full parallel workspace runs passed on the rebased tip. The
+core 18 fast instruction guard passed with its interleaved null. The runs
+observed normal host activity; they do not guarantee shell startup within
+one second under arbitrary load.

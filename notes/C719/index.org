@@ -47,6 +47,13 @@ before C703 as well as after it:
 - After =C-s fn eof_max_top=, =RET=, =C-e= does not scroll at all at 54 columns,
   although the line is truncated.
 
+Reproduction from the C1006 review (2026-10-31), likely the same defect: at
+100 columns, open a Go file whose tab-indented =println= line contains
+=horizontal_= followed by a long string, turn wrapping off, search for
+=horizontal=, accept, then run =M-x core/end-of-line=; it reports that
+cursor movement is unavailable instead of revealing the line end. It also
+reproduces on a build from before C1006.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15a1b-2f54-7487-afcf-fac4370a146c
