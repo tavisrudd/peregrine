@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C988
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a190a7-f20c-76ba-99d6-ac80bc64ec95
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 00:46]--[2026-10-31 Sat 00:46] => 0:00
+CLOCK: [2026-10-31 Sat 00:47]--[2026-10-31 Sat 00:47] => 0:00
+CLOCK: [2026-10-31 Sat 00:47]--[2026-10-31 Sat 01:01] => 0:14
+CLOCK: [2026-10-31 Sat 01:05]--[2026-10-31 Sat 01:40] => 0:35
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 00:46]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 00:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-out [2026-10-31 Sat 00:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-in [2026-10-31 Sat 00:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-out [2026-10-31 Sat 00:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-in [2026-10-31 Sat 00:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-out [2026-10-31 Sat 01:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-in [2026-10-31 Sat 01:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Clock-out [2026-10-31 Sat 01:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+- Card state STARTED → DONE [2026-10-31 Sat 01:57]
+  Note: b5686328 (cherry-pick of 92f9a5a9); codex-3 review
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -25,8 +59,8 @@
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
 
-Global: wake notifications, terminal input, disk-log locks, browser child
-cancellation and macOS memory sampling use raw libc calls for operations
+Global: wake notifications, terminal input, disk-log locks and macOS memory
+sampling use raw libc calls for operations
 with std equivalents. These blocks add audit surface without a necessary
 memory contract. The target is the same behavior through safe std APIs,
 with platform exceptions stated explicitly.
@@ -36,7 +70,6 @@ Reuse the existing retry loops and owned resource handles:
 [[file-rev:a8f13cf7:src/tui/input_listener.rs][listener]]
 [[file-rev:a8f13cf7:src/tui/key_input.rs][input]]
 [[file-rev:a8f13cf7:src/tui/disk_log.rs][log locks]]
-[[file-rev:a8f13cf7:src/worker/wasix_child.rs][browser child]]
 [[file-rev:a8f13cf7:src/tui/interaction_collector.rs][memory sample]]
 These owners already retain resources for each operation.
 
@@ -55,7 +88,6 @@ Allowed paths:
 - =src/tui/input_listener.rs=
 - =src/tui/key_input.rs=
 - =src/tui/disk_log.rs=
-- =src/worker/wasix_child.rs=
 - =src/tui/interaction_collector.rs=
 External test modules for these production files are included.
 Affected documentation under =docs/context/=:
@@ -65,29 +97,29 @@ Affected documentation under =docs/context/=:
 - =browser-demo.org=
 
 Out of scope:
-Passwd lookups/account_home belong to C986. No poll conversion, input-ring
-I/O change, signal registration change or new dependency.
+Passwd lookups/account_home belong to C986. WASIX child cancellation remains
+unchanged. No poll conversion, input-ring I/O change, signal registration
+change or new dependency.
 
 Done when:
-- [ ] Replace wake.rs:739 and input_listener.rs:82 with Write for &UnixStream;
+- [X] Replace wake.rs:739 and input_listener.rs:82 with Write for &UnixStream;
   key_input.rs:277 with IsTerminal; disk_log.rs:416,436 with File locking;
-  wasix_child.rs:45 with Child::kill; interaction_collector.rs:343 with
-  process::id. Replace input_listener.rs:93 with read_link on Linux only.
+  interaction_collector.rs:343 with process::id. Replace
+  input_listener.rs:93 with read_link on Linux only.
   Retain macOS ttyname_r unless an equivalent std path is proved. Preserve
   independent terminal file-description flags and metadata identity checks.
-- [ ] Both notification owners use one shared retry implementation.
-- [ ] Wake/listener fixtures cover Interrupted retry, full-socket coalescing
+- [X] Both notification owners use one shared retry implementation.
+- [X] Wake/listener fixtures cover Interrupted retry, full-socket coalescing
   and signal-only delivery; lock fixtures cover shared/exclusive contention
-  and unlock. Child tests preserve cancellation and reaping under the registry
-  lock; terminal reopen tests retain flags and identity checks.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+  and unlock. Terminal reopen tests retain flags and identity checks.
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
 
-- [ ] Relevant terminal input, handoff and presentation behavior passes
+- [X] Relevant terminal input, handoff and presentation behavior passes
   private-tmux checks at 100 and 54 columns with screen text and opened
   screenshots, per docs/context/ui-testing.org.
 
@@ -96,27 +128,110 @@ A std replacement changes signal safety, locking semantics or terminal
 identity, or macOS tty discovery needs a dependency. Record the retained
 platform block instead of weakening the contract.
 
-* TODO Replace unsafe system calls that have std equivalents
+* DONE Replace unsafe system calls that have std equivalents
 :PROPERTIES:
 :ID: org:01a190a7-f20c-76ba-99d6-ac7dc466cd3f
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+:END:
 
-** TODO Standard wrappers
+** Plan
+:PROPERTIES:
+:ID: org:01a190ec-ff7e-71f1-839f-0b725c59d227
+:ADDED: [2026-10-31 Sat 00:46]
+:END:
+The wake notifier and listener control each own the same one-byte retry
+loop; no shared socket-write owner exists. Extend the platform boundary as
+its single owner, and route both callers through it. Bootstrap already uses
+=IsTerminal=; the log lock and terminal reopen retain their existing
+resource owners and error policies.
+
+First verify the pinned std socket implementation, signal safety, allocation,
+syscall count and closed-peer behavior on supported native platforms. Stop
+and record any changed signal, lock or terminal identity contract. Retain the
+macOS tty discovery fallback. Then replace the scoped calls and extend existing
+fixtures for retries, coalescing, signals, locks and terminal identity. Run
+the scoped checks, allocation and fast comparison gate, and the
+specified private terminal checks; update affected context docs.
+
+** DONE Standard wrappers
 :PROPERTIES:
 :ID: org:01a190ae-382a-758a-b773-a237ca96d5b6
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+:END:
 Merge the two nonblocking byte-notification retry loops into one shared
 helper at the platform boundary, using Write for &UnixStream. Replace other
-owned-handle operations with existing error policies. Preserve the WASIX
-child-registry lock during kill.
+owned-handle operations with existing error policies.
 
-** TODO Wake and platform coverage
+Closed doorbell peers return EPIPE without raising SIGPIPE (supervisor decision).
+
+Commit =92f9a5a9= supplies the shared notification writer and native std
+wrappers. Focused tests, workspace tests and clippy pass on the rebased tip.
+
+The WASIX child kill stays unchanged: its owner has no runnable test here.
+[[file:notes/C990/index.org][C990]] also retains the WASIX libc kill branch (supervisor decision).
+
+The native terminal check at 100 and 54 columns showed the expected content
+and selection after movement and editor handoff; the opened screenshots showed
+no alignment or rendering defects.
+The macOS socket setup and tty fallback were source-reviewed, not run here.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a190ed-7a23-715b-a2aa-c81062f62e02
+:ADDED: [2026-10-31 Sat 00:47]
+:END:
+Pinned Rust 1.99 =Write for &UnixStream= reaches one =send= call and
+constructs OS errors without allocation; =send= is async-signal-safe. On Linux,
+=MSG_NOSIGNAL= suppresses the SIGPIPE that the existing =write= can generate
+when the peer is closed. The wake notifier retains its reader, but the listener
+control reader can close while its writer remains. Rust normally ignores
+SIGPIPE, yet suppression changes observable behavior if its disposition changes.
+The card does not authorize a signal-policy change. Should the Linux raw write
+be retained, or is the changed closed-peer signal behavior authorized?
+
+The supervisor authorized the EPIPE contract without SIGPIPE.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a190fa-3d79-76ff-947b-8fb9e2d6a3cb
+:ADDED: [2026-10-31 Sat 01:01]
+:END:
+The WASIX child owner is compiled only for WASIX; the native worker tests
+exercise a different owner, and no WASIX test runner is installed here. The
+card requires cancellation and reaping tests under the real registry lock.
+May =src/worker.rs= be added to the allowed paths for a test-only module gate,
+so native tests can exercise the existing WASIX owner and real registry?
+The supervisor retained the WASIX call and removed it from this card.
+
+** DONE Wake and platform coverage
 :PROPERTIES:
 :ID: org:01a190ae-382a-758a-b773-a236f4423b54
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ec-8aa3-7813-8b8b-5e751279fd07
+:END:
+
+The expected warm-path cost is one socket syscall per notification attempt,
+with no allocation; retry and full-socket behavior retain their existing bounds.
+
+The fast instruction guard passed with its interleaved A/A null and completion
+checks, comparing =bf067130= with =3350f980= on core 18. It found no material
+instruction regression; it did not measure latency. The later rebase changed
+only card bookkeeping, so the measured production source is unchanged.
+
 Extend existing fixtures for missing behavior and warm allocation checks;
 run the affected-path guard and record retained platform sites.
 
@@ -134,5 +249,46 @@ a std equivalent is established. Other listed sites match main.
 Pinned Rust 1.99.0 std source corrects another survey assertion: Write for
 &UnixStream calls send_with_flags with MSG_NOSIGNAL, not libc write. Verify
 its signal-path safety, error/allocation behavior and closed-peer handling;
-do not assume identical syscalls or SIGPIPE behavior. This strengthens the
-existing wake gate without authorizing a signal-policy change.
+do not assume identical syscalls or SIGPIPE behavior. The supervisor authorized
+suppressing SIGPIPE for a closed peer.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1912a-ac38-7626-bc96-56f0890feaf5
+:ADDED: [2026-10-31 Sat 01:54]
+:END:
+
+Verdict: =92f9a5a9= land. No defects or new duplicated behavior found.
+
+[[file-rev:b5686328:src/platform.rs][The shared notification writer]]
+performs one send per attempt, retries only Interrupted and coalesces a full
+socket exactly as the previous loops did. Pinned Rust 1.99 source confirms
+that Write for a borrowed UnixStream reaches send directly, without locks
+or allocation; OS errors retain numeric codes without formatting. The
+signal callback retains its prepared socket. Linux uses MSG_NOSIGNAL;
+Apple setup supplies SO_NOSIGPIPE. Both preserve the authorized closed-peer
+EPIPE policy without SIGPIPE. No signal registration or WASIX child change.
+
+[[file-rev:b5686328:src/tui/disk_log.rs][Log locking]]
+retains nonblocking shared/exclusive acquisition, WouldBlock handling and
+unlock on guard drop. The pinned native std implementation uses the same
+flock operations. Linux terminal reopening retains independent flags and
+metadata identity checks; the macOS tty fallback remains intact.
+
+The notification tests cover delivery, full-socket return, allocation and
+closed-peer process survival, with a deterministic injected Interrupted
+case. Existing signal and terminal fixtures remain in use. Removing the
+Interrupted retry makes its regression fail; changing exclusive acquisition
+to shared makes the lock regression fail. Both mutations were restored.
+The lock test also checks shared coexistence and acquisition after drop.
+
+The recorded fast guard has clean same-compiler arms, an interleaved A/A
+null, completion checks and passing results in all six cases. Source trees
+at its measured revisions match the reviewed base and tip. No additional
+hot loop or per-notification allocation was introduced. Measurements and
+worker full gates were not repeated; fmt and diff checks pass.
+
+Private-terminal movement, resize and editor handoff passed at 100 and 54
+columns with the listener enabled. Screen text and opened screenshots show
+restored document content and modelines. The viewer and private server
+exited. macOS behavior was source-reviewed, not executed on this host.
