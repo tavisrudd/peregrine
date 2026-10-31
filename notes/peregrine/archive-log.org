@@ -816,6 +816,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-30 Fri 23:39] [[file:../C985/index.org][C985]] — report--unsafe-reduction.org; fix cards C988-C997 (C996 parked)
 - [2026-10-30 Fri 23:50] [[file:../C697/index.org][C697]] — 4acb5d20; supervisor diff check
 - [2026-10-31 Sat 00:18] [[file:../C799/index.org][C799]] — fd029dad; test-only, supervisor diff check
+- [2026-10-31 Sat 00:27] [[file:../C983/index.org][C983]] — 672717ef 9be5705c; codex-3 review + re-review
 * meta
 :PROPERTIES:
 :LANE:     peregrine

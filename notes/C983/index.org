@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C983
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-30, after the C979 rename broke two hard-coded keyword lengths
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a18e7e-db86-7083-a031-75c745314fb6
 :ADDED: [2026-10-30 Fri 13:27]
 :END:
+:CLOCK:
+CLOCK: [2026-10-30 Fri 23:11]--[2026-10-30 Fri 23:11] => 0:00
+CLOCK: [2026-10-30 Fri 23:11]--[2026-10-30 Fri 23:40] => 0:29
+CLOCK: [2026-10-30 Fri 23:43]--[2026-10-31 Sat 00:13] => 0:30
+CLOCK: [2026-10-31 Sat 00:17]--[2026-10-31 Sat 00:26] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-30 Fri 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-out [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-in [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-out [2026-10-30 Fri 23:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-in [2026-10-30 Fri 23:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-out [2026-10-31 Sat 00:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-in [2026-10-31 Sat 00:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Clock-out [2026-10-31 Sat 00:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- Card state STARTED → DONE [2026-10-31 Sat 00:27]
+  Note: 672717ef 9be5705c; codex-3 review + re-review
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -60,17 +94,29 @@ Origin: user request, 2026-10-30.
 
 Allowed paths: the files holding the sites below, the shared helper next to
 =starts_ascii_ci= in =src/render.rs=, their tests, and the context docs that
-name the helper.
+name the helper, =src/tmux_pick/text.rs=, =src/navigation_target.rs=, and =same_path= in
+=src/commit_outline.rs=.
 
 Gate: no slice in production code takes a bound equal to the length of a
 literal compared just before it; behaviour is unchanged (workspace tests,
 clippy, fmt), and the fast-build instruction guard from
 =docs/context/measurement.org= shows no regression on the render paths.
 
-* TODO Replace keyword-length slices
+* DONE Replace keyword-length slices
 :PROPERTIES:
 :ID: org:01a18e7e-db86-7083-a031-75c498a6895f
 :ADDED: [2026-10-30 Fri 13:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- State "TODO"       from "DONE" [2026-10-31 Sat 00:17] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-72a1-bc88-f473d38e6473
 :END:
 
 Design:
@@ -96,6 +142,8 @@ Sites, at revision =5ac75621=:
 | =src/query.rs=                | dynamic block opener (three sites)      |
 | =src/tui/document_outline.rs= | =:ID:= value                            |
 | =src/import_guard.rs=         | rename after =as =                      |
+| =src/tmux_pick/text.rs=       | environment variable after =${=         |
+| =src/navigation_target.rs=   | anchor between =<<= and =>>=           |
 
 Run-time risk today: no reachable panic. Each slice follows a match of an
 all-ASCII prefix on the same text, so the cut always lands on a character
@@ -113,3 +161,119 @@ the slice can no longer disagree.
 Out of scope: numbers that are not a keyword's length, such as date-format
 positions in the modeline, byte widths, buffer sizes and one-character
 skips after a single-character check.
+
+The shared prefix remainder, named keywords and review fixes are in commits
+=672717ef= and =9be5705c=. Formatting, clippy, focused renderer and outline
+tests, and the full workspace suite pass. The fast instruction guard passed
+both render cases against =672717ef=, with an interleaved A/A null.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19095-ec79-776d-ad9c-104fe0af6935
+:ADDED: [2026-10-30 Fri 23:11]
+:END:
+Two further production sites compare a literal and slice by its length:
+
+- [[file-rev:5ac75621:src/tmux_pick/text.rs][Environment expansion]] checks =${= and slices at two bytes.
+- [[file-rev:5ac75621:src/navigation_target.rs][Jump target parsing]] checks =<<= and =>>= and slices both ends
+  by two bytes.
+
+May the allowed paths and site table be extended to cover both sites, or
+should the gate be restricted to the listed sites?
+
+Supervisor approved extending the scope to both additional sites; use
+standard prefix and suffix stripping. The same pattern elsewhere may be
+added to the table and fixed in the same way.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a190d1-b080-7209-a0cb-df3ba16a14ae
+:ADDED: [2026-10-31 Sat 00:17]
+:END:
+Verdict: =1a6315f2= fix first; two maintenance-contract defects. Compared
+against =2e46960f=. No behavior regression found in the changed sites.
+
+1. P2: the global gate is incomplete; literal prefix lengths still drive
+   production slices and producer offsets. render.rs:3531-3538 checks
+   =https://= / =http://=, selects bare =8= / =7=, then slices
+   =text[scheme..]=. fused.rs:2577,2605,2616 checks =COMMENT = and uses
+   bare =8= for inline slicing and mapped source start; render.rs:8412,8446
+   repeats those offsets in the reference renderer. Inputs such as
+   =https://é= and =* COMMENT λ= still traverse these independent literal
+   lengths, contrary to the card's gate. Derive the remainders/offsets from
+   named prefixes and reuse the same COMMENT prefix handling across both
+   renderers; extend the site table and existing URL/heading fixtures.
+   The adjacent CLOCK path (render.rs:5332,5345) similarly strips =CLOCK:=
+   but advances provenance by bare =6=. The audit should include computed
+   source offsets, not only textual numeric subscripts. Also reconcile
+   commit_outline.rs:193-200: =a/= and = b/= correspond to bare =2=, =3=
+   and their combined =5= in same_path; derive those delimiter widths if
+   retaining the stated all-production gate. These are pre-existing patterns
+   missed by this task, not newly introduced runtime failures.
+   [[file-rev:1a6315f2:src/render.rs][URL and reference offsets]]
+   [[file-rev:1a6315f2:src/render/fused.rs][COMMENT offsets]]
+   [[file-rev:1a6315f2:src/commit_outline.rs][same_path]]
+
+2. P2: block keywords are not yet defined in one place. fused.rs:1446 keeps
+   the independent ="#+BEGIN_"= literal alongside BLOCK_BEGIN in its exact
+   preflight search. code.rs:359 constructs end_marker with an independent
+   ="#+end_{kind}"= format literal rather than BLOCK_END. A keyword change
+   at org_scan.rs:26-28 therefore still leaves the uppercase preflight or
+   highlight-worker closing delimiter on the previous spelling. Derive the
+   uppercase search bytes at compile time from the canonical opener, while
+   preserving this optimization's exact-case search policy, and construct
+   end_marker from BLOCK_END. Do not allocate uppercase text per render.
+   [[file-rev:1a6315f2:src/render/fused.rs][preflight opener]]
+   [[file-rev:1a6315f2:src/render/code.rs][closing marker]]
+
+Changed-site assessment: the one strip_prefix_ascii_ci helper delegates to
+starts_ascii_ci and its UTF-8-safe get; its returned cut is therefore valid.
+ASCII-insensitive sites retain that policy, while as-renames, braced variables
+and anchor delimiters retain case-sensitive standard stripping. Query/block
+checks, custom IDs and outline IDs retain whitespace and empty-value behavior.
+No second case-insensitive strip helper, new mode dispatch, allocation or
+per-row loop was introduced. The new test covers case, short input, multibyte
+boundary rejection and an empty remainder. Existing tests are reported green
+by the worker; no builds or tests were rerun for this static review.
+
+Measurement assessment: inspected the frozen fast-tier receipt and manifest
+for =2e46960f= versus =1a6315f2=, both clean, Rust 1.99.0, core 17, kernel
+wait mode, with the same control as A/A null. All six instruction cases have
+pass verdicts. Median candidate/control ratios span 1.00002-1.00023;
+recorded null checks and corrected equivalence verdicts support the worker's
+no-regression conclusion for this guard. No measurements were repeated.
+No tmux check was required for this behavior-preserving maintenance change.
+No separate pre-existing runtime bug was established.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a190db-1739-7440-9242-f2c1b825203d
+:ADDED: [2026-10-31 Sat 00:27]
+:END:
+Verdict: =9be5705c= land; both review findings resolved, zero new defects
+found in the fix. This pass covers only the requested remediation, using
+=672717ef= (the rebased original change) as its direct parent.
+
+1. Resolved: URL scheme offsets come from stripped remainders; the single
+   comment_heading_rest helper serves both renderers, whose inline and
+   provenance offsets now derive from the remainder length. Case-sensitive
+   COMMENT matching and the no-TODO-keyword condition are preserved. CLOCK
+   advances by CLOCK.len(). same_path derives both prefix widths, their sum
+   and the fallback offset from its two named constants, retaining its checked
+   UTF-8 slicing and existing path-selection behavior.
+   [[file-rev:9be5705c:src/render.rs][shared prefix handling]]
+   [[file-rev:9be5705c:src/render/fused.rs][fused COMMENT handling]]
+   [[file-rev:9be5705c:src/commit_outline.rs][same_path]]
+
+2. Resolved: CodeBlock.end_marker uses BLOCK_END. The uppercase preflight
+   bytes derive from BLOCK_BEGIN in a const evaluation, with no per-render
+   allocation or runtime conversion loop. The lower/uppercase exact-search
+   policy is unchanged. No duplicate helper or parallel keyword mapping was
+   introduced.
+   [[file-rev:9be5705c:src/render/code.rs][closing marker]]
+
+Existing URL and heading/parity fixtures were extended with Unicode input.
+Diff whitespace checks pass. Inspected the new fast-tier receipt: clean
+=672717ef= and =9be5705c= arms plus the same-control A/A null; both requested
+render cases pass. No builds, tests or measurements were repeated, and no
+terminal check was needed for this behavior-preserving change.
