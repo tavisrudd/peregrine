@@ -81,7 +81,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C994/index.org][C994]] — One shared poll wrapper.
 - [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
 - [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
 - [[file:../C802/index.org][C802]] — First tree-search keystroke prepares labels off the UI thread.

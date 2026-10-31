@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C994
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :ID: org:01a190a7-f46c-7080-8650-aa9404435769
 :ADDED: [2026-10-30 Fri 23:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 15:43]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C994 — One shared poll wrapper
 #+date: 2026-10-30
