@@ -1,0 +1,145 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1019
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 10, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dec6-73d2-87c6-d21e1062ae57
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010 C1011 C1017
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C1010 C1011 C1017 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1019 — Survey and controller frontend observers
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dec6-73d2-87c6-d21d6b8e8031
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: survey mode (a survey file whose answers peregrine writes back to the
+file) and the controller frontend (=frontend::Service= in
+[[file-rev:0a917781:src/tui/frontend.rs][frontend.rs]], the dispatcher for
+open and shutdown requests that arrive from an external controller client over
+its socket). The card concerns how the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], observes both.
+
+Today:
+- Survey is called from many places in the loop for its polls, deadlines,
+  prompts and reload results: =survey::poll=, =survey::reload_again= and
+  =survey::refresh_lighter= after the file monitor
+  ([[file-rev:0a917781:src/tui.rs][lines 5237 to 5309]]), the quit deadline
+  merged into the readiness deadline, and visit results applied inline.
+- The loop reads and writes the frontend's internals by hand: it tests
+  =service.pending= and calls =resolved=, =fail= or =visit_failed= after an
+  open or a visit ([[file-rev:0a917781:src/tui.rs][line 6219]] and
+  [[file-rev:0a917781:src/tui.rs][line 6337]]), fails a pending request when
+  terminal input arrives ([[file-rev:0a917781:src/tui.rs][line 6871]]), marks
+  a deferred command dispatched ([[file-rev:0a917781:src/tui.rs][line 7802]]),
+  and checks =needs_poll= and =shutdown_ready= for its waits.
+
+Why it matters: the loop carries survey's and the frontend's state machines:
+when a pending controller request resolves or fails, and when survey work is
+due. Each owner's rules live in the loop instead of with the owner, against
+the =AGENTS.md= rule that behaviour is written once on its owner and the loop
+only asks.
+
+Target:
+- Survey's polls and deadlines go through the =ReadyOwner= collection from
+  [[file:../C1017/index.org][C1017]] (collect results, report the next
+  deadline), and its reload results through =Navigation::settle_visit=.
+- =frontend::Service= gains event observers:
+  =observe_open(&Result<Opened, String>)=, =observe_visit(&VisitUpdate)=,
+  =on_terminal_input()= and =on_deferred_dispatched()=. The loop calls one
+  method at each event and no longer reads =service.pending=.
+- Quitting stays on the one quit entry =SessionRuntime::request_quit= from
+  [[file:../C1011/index.org][C1011]].
+
+Pieces to reuse: =survey::poll=, =reload_again=, =refresh_lighter= and
+=request_quit= in [[file-rev:0a917781:src/tui/survey.rs][survey.rs]];
+=Service::resolved=, =fail=, =visit_failed=, =needs_poll=, =shutdown_ready=
+and =readiness_deadline=, called from inside the new observers.
+
+Origin:
+[[id:org:01a193a6-8b90-7727-8f9b-1d6e0ecff87a][the survey and frontend step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
+by Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dec6-73d2-87c6-d21cfb0693ac
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (survey and frontend sites in =run_core_loop=)
+- =src/tui/survey.rs=, =src/tui/frontend.rs=, =src/tui/navigation.rs=,
+  =src/tui/frame_state.rs=
+- their tests, the existing frontend tests and the scripted loop harness
+  scripts
+- =docs/context/resource-providers.org= and
+  =docs/context/navigation-and-pickers.org=
+
+Out of scope: survey write policy and wording; the controller protocol;
+frontend startup and shutdown outside the loop body.
+
+Done when:
+- [ ] The loop reads no =frontend::Service= field and calls survey only
+  through =ReadyOwner=, =settle_visit= and =request_quit=.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers a controller open that resolves,
+  one that fails, terminal input during a pending request, a survey answer
+  written and a survey reload.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover a survey answered and
+  quit while saving, and a controller-driven open.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Survey through ReadyOwner
+:PROPERTIES:
+:ID: org:01a193b7-dec6-73d2-87c6-d21befcaf241
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Route survey's polls, deadlines and reload results through =ReadyOwner= and
+=settle_visit=.
+
+* TODO Frontend observers
+:PROPERTIES:
+:ID: org:01a193be-1671-735c-97de-57733d85f9c8
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add the observer methods to =frontend::Service= and replace the loop's reads
+of its fields.

@@ -1,0 +1,136 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1011
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 2, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dc1f-7736-a3f3-5f1ac013b5fc
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1011 — Turn value and one quit entry for the event loop
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dc1f-7736-a3f3-5f19a6b06f64
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], one function whose
+single =loop= body runs every turn of an interactive session, and specifically
+how each region of that body ends a turn.
+
+Today every region ends a turn with inline control flow:
+=redraw = true; continue;= to start the next turn with a repaint, a bare
+=continue=, or =return Ok(outcome)= to leave the session. Quitting is spread
+the same way. Survey mode (which writes answers back to the surveyed file) may
+need to finish a write before the session can exit, so each quit path calls
+=survey::request_quit= in
+[[file-rev:0a917781:src/tui/survey.rs][survey.rs (line 842)]], which returns
+=true= when quitting may proceed and otherwise arms a short save wait and
+echoes "Saving survey answers…". The loop repeats the sequence "if
+=request_quit= then return =Cancelled=, else redraw and continue" at every
+quit site: the visit completion that closes the last window
+([[file-rev:0a917781:src/tui.rs][line 6308]]), the open polls
+([[file-rev:0a917781:src/tui.rs][line 5321]]), the quit and kill-buffer
+command arms and others.
+
+Why it matters: a block that ends with =continue= or =return= cannot leave the
+function, so no region body can move to its owner. This is the seam every
+later loop refactor needs. The repeated quit sequence is also a copy of one
+behaviour, which the =AGENTS.md= rule "one implementation per behaviour"
+forbids.
+
+Target: an =enum Turn { Continue, Redraw, Exit(Outcome) }= returned by region
+blocks and acted on in one place at the bottom of the loop body, and one quit
+entry =SessionRuntime::request_quit(now) -> Turn= that wraps the survey wait.
+=SessionRuntime= is the session's state bundle in
+[[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]]: navigation,
+frame, messages and the keymap. No region moves out of the loop in this card;
+the change is control flow only.
+
+Pieces to reuse:
+- =survey::request_quit= and =survey::external_quit= keep their policy; the
+  new entry calls them.
+- The loop's =redraw= flag stays the repaint signal; =Turn::Redraw= sets it at
+  the one handling site.
+
+Origin: [[id:org:01a193a6-8b91-751f-afda-870c76cd2e41][the Turn value step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
+by Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dc1f-7736-a3f3-5f18c0b74a85
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (=run_core_loop= control flow)
+- =src/tui/frame_state.rs= (=Turn= and =SessionRuntime::request_quit=) and its
+  tests
+- =src/tui/survey.rs= only if the wrapper needs a read accessor
+- the scripted loop harness scripts under =src/tui/tests/=
+- =docs/context/drawing-and-input.org= (the loop's turn handling)
+
+Out of scope: moving any region body out of the loop; changing survey's save
+wait or deadline; the redraw protocol (C569 owns it).
+
+Done when:
+- [ ] Every quit site calls =SessionRuntime::request_quit= and every region
+  tail yields a =Turn= handled in one place.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers quit in each state: survey write
+  pending, a picker open, and a standalone pick invocation (=pere pick=).
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover quit with and without a
+  pending survey write, and quit from a picker.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Turn value
+:PROPERTIES:
+:ID: org:01a193b7-dc1f-7736-a3f3-5f1722b7669d
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Introduce =Turn= and convert region tails to it, handled once at the bottom of
+the loop body.
+
+* TODO One quit entry
+:PROPERTIES:
+:ID: org:01a193be-1617-7324-b5dd-0cc71ccb706a
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add =SessionRuntime::request_quit= and route every quit site through it; add
+the harness quit scripts.

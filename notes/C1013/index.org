@@ -1,0 +1,164 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1013
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 4, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dcc7-746c-9735-bd511cd35caa
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1013 — One terminal input admission path
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dcc7-746c-9735-bd50d342a20d
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], in the regions that
+take the next input and prepare it for dispatch, and the readiness bookkeeping
+around frame presentation.
+
+Today the loop carries several copies of the same input and readiness logic:
+- Worker wakes reach the loop as synthetic terminal events. Three blocks
+  recognise such a wake event with =key_input::is_wake=, mark fallback results
+  dirty, drop the event's interaction timing record and record a wake on the
+  frame timer, then apply the snapshot-cancel rule (=input_after_snapshot=,
+  which holds input while an interaction statistics snapshot is being taken):
+  for deferred input ([[file-rev:0a917781:src/tui.rs][line 6635]]), for
+  terminal input ([[file-rev:0a917781:src/tui.rs][line 6719]]) and again
+  before dispatch ([[file-rev:0a917781:src/tui.rs][line 6790]]). The copies
+  differ slightly in which timing record they drop and which timer trigger
+  they record.
+- Input typed while an open or launcher is pending is held as typeahead
+  (queued keys replayed once the view is ready) by a
+  =match typeahead_input(&input)= that is written out twice
+  ([[file-rev:0a917781:src/tui.rs][line 7080]] and
+  [[file-rev:0a917781:src/tui.rs][line 7150]]): queue or drop at the cap,
+  resize, or quit.
+- The readiness triple that interaction timing records (task ready, render
+  ready, and the =ready= call on the timing record) is computed three times
+  around presentation ([[file-rev:0a917781:src/tui.rs][line 5849]],
+  [[file-rev:0a917781:src/tui.rs][line 5940]] and
+  [[file-rev:0a917781:src/tui.rs][line 5959]]).
+- Interaction telemetry (=interaction_context= and =pointer_context=) is
+  recorded beside almost every =admit_command= call with the same arguments,
+  instead of inside admission.
+
+Why it matters: copies drift, and a fix to one wake or typeahead rule silently
+misses the others. The =AGENTS.md= rule is one implementation per behaviour.
+The input admission owner, =FrameInput= in
+[[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs (line 88)]], should
+own these rules rather than the loop.
+
+Target:
+- =FrameInput::admit_terminal_event(event, trigger) -> Option<InputEvent>=
+  replaces the three wake and snapshot blocks; the differences become
+  arguments.
+- =FrameInput::hold_or_drop(input, reason) -> Turn= replaces the two typeahead
+  matches (=Turn= is the loop's turn result from
+  [[file:../C1011/index.org][C1011]] when it has landed; otherwise a local
+  enum with the same cases).
+- =SessionRuntime::observe_readiness(now, diagnostic_pending)= replaces the
+  three readiness triples.
+- =admit_command= and =admit_owned_command=
+  ([[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs (line 218)]])
+  record the interaction telemetry themselves.
+
+Pieces to reuse: =key_input::is_wake=, =FrameInput::input_after_snapshot=,
+=typeahead_input= and =interaction_readiness::task_pending= and =pending=,
+moved behind the new methods rather than rewritten.
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-870aea843b6f][the input admission step]] of
+the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
+Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dcc7-746c-9735-bd4f933675bf
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the call sites in =run_core_loop=)
+- =src/tui/frame_state.rs= with its tests
+- =src/tui/interaction_readiness.rs= and =src/tui/interaction_context.rs= if
+  the moved code needs them
+- the existing input-order tests under =src/tui/tests/= and the scripted loop
+  harness scripts
+- =docs/context/drawing-and-input.org=
+
+Out of scope: changing which events count as wakes, the typeahead cap, or
+readiness semantics; the redraw protocol (C569).
+
+Done when:
+- [ ] The loop contains one call for each of terminal event admission,
+  typeahead hold and readiness observation; no wake filter, typeahead =match=
+  or readiness triple remains inline.
+- [ ] Telemetry is recorded inside admission, and the interaction statistics
+  records for a scripted key and click sequence match main.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers worker wakes interleaved with
+  keys, typeahead during a pending open including the cap and a resize, and a
+  snapshot taken mid-input.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover typing ahead while a
+  large file opens, and a resize during it.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Terminal event admission
+:PROPERTIES:
+:ID: org:01a193b7-dcc7-746c-9735-bd4e3125f38f
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Merge the three wake and snapshot blocks into
+=FrameInput::admit_terminal_event=.
+
+* TODO Typeahead and readiness
+:PROPERTIES:
+:ID: org:01a193be-162f-72c0-bace-755b38ffce19
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Merge the typeahead matches into =hold_or_drop= and the readiness triples into
+=observe_readiness=.
+
+* TODO Telemetry inside admission
+:PROPERTIES:
+:ID: org:01a193be-162f-72c0-bace-755a363c0742
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Move the telemetry calls into =admit_command= and =admit_owned_command=.

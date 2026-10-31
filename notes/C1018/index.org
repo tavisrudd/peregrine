@@ -1,0 +1,151 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1018
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 9, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-de74-7475-8593-a8fafff0598b
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010 C1014 C1015
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C1010 C1014 C1015 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1018 — Directory mode and pick invocation own their input
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-de74-7475-8593-a8f99bc01c01
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: the directory window (directory mode, the =x d= directory view and the
+launcher shown at startup without a file) and standalone picking (=pere pick=,
+which returns the chosen path to the caller). The card concerns how the
+viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], drives them.
+
+Today the directory window's state lives in =Navigation.app.entries= (an
+=EntryWindow= from [[file-rev:0a917781:src/tui/entry_view.rs][entry_view.rs]])
+and the standalone pick policy in =Navigation.primary.pick_invocation=
+([[file-rev:0a917781:src/tui/pick_invocation.rs][pick_invocation.rs]]). The
+loop reads or mutates them directly at many sites: it sets entry dirty flags
+such as =ENTRY_GEOMETRY= on resize ([[file-rev:0a917781:src/tui.rs][line
+6959]]) and on choice-list input ([[file-rev:0a917781:src/tui.rs][line
+9250]]); it holds input while the launcher or a selection opens
+([[file-rev:0a917781:src/tui.rs][line 7050]]); it runs a block of directory
+commands with root change, enter-directory, retry-launcher and toggle-root
+actions and a launcher-specific quit ([[file-rev:0a917781:src/tui.rs][lines
+7884 to 8044]]); it gates commands during a standalone pick, rejecting those
+not allowed and turning cancel into bury ([[file-rev:0a917781:src/tui.rs][line
+7816]]), and asks =invocation.handles_enter(entries)= on accept
+([[file-rev:0a917781:src/tui.rs][line 7918]]); and it routes directory pointer
+input specially ([[file-rev:0a917781:src/tui.rs][line 7310]]).
+
+Why it matters: directory mode is a major mode, and the =AGENTS.md= rules say
+a mode's commands belong to the mode and generic code asks the mode through a
+trait; here the loop holds directory mode's command bodies, dirty-flag rules
+and holds, and the pick invocation's policy.
+
+Target:
+- Directory commands run through the selected view's =named_input_command=
+  (directory mode's implementation), reached through
+  =Navigation::selected_view()= from [[file:../C1014/index.org][C1014]], with
+  a =DirectoryInput= default-method trait on =SelectedView= returning an
+  action for root changes and openings that the loop applies.
+- The entry dirty flags and the launcher and selection holds are set by
+  =entry_view= itself.
+- =PickInvocation= exposes =gate(command) -> Option<Command>= and
+  =on_input(&Event)=; the loop stops reading =handles_enter=. The standalone
+  pick outcome returns through =Turn::Exit=
+  ([[file:../C1011/index.org][C1011]]).
+The command block leaves the command region after the executor table
+([[file:../C1015/index.org][C1015]]) has moved the other arms.
+
+Pieces to reuse: =EntryWindow= and =entry_view::Opening=; the pick
+invocation's existing acceptance and cancellation; =standalone_pick_allowed=
+on the command enum.
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-87052ab3bd10][the directory mode step]] of
+the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
+Tavis 2026-10-31. Completing directory mode as a buffer is a separate card,
+[[file:../C405/index.org][C405]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-de74-7475-8593-a8f877682051
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (directory and pick sites in =run_core_loop=)
+- =src/tui/entry_view.rs=, =src/tui/entry_pointer.rs=,
+  =src/tui/pick_invocation.rs=, =src/tui/navigation.rs=, =src/tui/buffer.rs=
+- =src/tui/commands/= (removing the directory block if C1015 moved it there)
+- their tests and the scripted loop harness scripts
+- =docs/context/navigation-and-pickers.org=
+
+Out of scope: directory-mode buffer integration (C405); changing directory
+keys, launcher behaviour or the pick outcome format.
+
+Done when:
+- [ ] The loop names neither =app.entries= nor =pick_invocation=; directory
+  commands, dirty flags and holds belong to =entry_view=, and pick policy to
+  =PickInvocation=.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers =x d= navigation with root change
+  and toggle root, the launcher with retry and quit, and =pere pick= accept
+  and cancel.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover =x d= with enter, root
+  change and toggle root, the startup launcher, and =pere pick= accept and
+  cancel.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Directory commands in directory mode
+:PROPERTIES:
+:ID: org:01a193b7-de74-7475-8593-a8f733547483
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Move the directory command block, dirty flags and holds into =entry_view=
+behind =named_input_command= and =DirectoryInput=.
+
+* TODO Pick invocation gate
+:PROPERTIES:
+:ID: org:01a193be-1665-7118-98fb-3f865139f136
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add =PickInvocation::gate= and =on_input= and return the pick outcome through
+=Turn::Exit=.

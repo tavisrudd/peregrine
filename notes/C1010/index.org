@@ -1,0 +1,159 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1010
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 1, approved by Tavis 2026-10-31
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a606a1c4b41ecb5d5
+:ID: org:01a193b6-31df-7414-9b79-e3bac55958a1
+:ADDED: [2026-10-31 Sat 13:45]
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1010 — Scripted loop harness
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b6-31df-7414-9b79-e3b99d1ccb27
+:ADDED: [2026-10-31 Sat 13:45]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], the one function
+that runs every turn of an interactive session from worker wake to terminal
+flush, and the two ends it talks through: terminal input and frame output.
+
+Today the loop has no unit coverage and cannot run without a real terminal. It
+reads input through the free functions =key_input::poll= and
+=key_input::read_observed= in
+[[file-rev:0a917781:src/tui/key_input.rs][key_input.rs (line 609)]], which
+hand a private =Terminal= value (the crossterm reader) to a thread-local
+decoder that turns terminal bytes into key, mouse and resize events. It writes
+frames through =UiOutput= in
+[[file-rev:0a917781:src/tui/presenter.rs][presenter.rs (line 234)]], whose
+=Transport= is either standard output or the controlling terminal. Nothing can
+stand in at either end, so every change to the loop is checked by hand on a
+private tmux server. The decoder already has the seam: a =Source= trait
+documented as "crossterm, or a script in tests"
+([[file-rev:0a917781:src/tui/key_input.rs][key_input.rs (line 166)]]) and
+test-only =Decoder::poll(source)= and =Decoder::read_observed(source)= entry
+points ([[file-rev:0a917781:src/tui/key_input.rs][key_input.rs (line 698)]]).
+
+Why it matters: a series of refactor cards is about to move the loop's inline
+region bodies (command arms, overlay handling, owner polls) out into owners
+behind small traits, as the =AGENTS.md= architecture rules require. Checked
+only by screenshots, each move is slow to verify and misses ordering
+regressions, such as which owner's result is taken first or when a held key is
+released. The previous extraction wave shipped this way and the loop grew
+back.
+
+Target: a test starts =run_core= on a fixture file with a scripted input
+source and an in-memory output, replays a timed script of keys, mouse events,
+resizes and worker wakes, and asserts on ANSI-stripped frames and on the run's
+outcome. The script format and helpers are simple enough that each later
+refactor card adds a script for the behaviour it moves. The production path
+keeps the static =Terminal= source and the real transports; the only new cost
+is the branch that selects the source.
+
+Pieces to reuse:
+- =key_input::Source= and the decoder's test entry points: the scripted source
+  implements =Source=, so decoding stays the production code.
+- The input hop harness in
+  [[file-rev:0a917781:src/tui/input_hop_harness.rs][input_hop_harness.rs]],
+  which already drives worker wakes through the same =UiWake= notifier the
+  input listener thread uses. Scripted wakes go through it, not a second wake
+  path; the listener thread owns the terminal file descriptor
+  ([[file-rev:0a917781:docs/adr-0002-input-listener-and-monitored-wait.org][ADR-0002]]).
+- The existing loop-level tests under =src/tui/tests/= (=input_order.rs=,
+  =meta_minus_quits.rs=) for fixture and assertion helpers.
+- =scripts/frame_check.py= for a before-and-after parity run on a real
+  terminal.
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-870d22117935][the scripted loop harness step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]]. Tavis
+approved filing the review's steps on 2026-10-31 with the harness as the first
+card and a harness script required of every later card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b6-31df-7414-9b79-e3b8a0492c23
+:ADDED: [2026-10-31 Sat 13:45]
+:END:
+
+Allowed paths:
+- =src/tui/key_input.rs= and its tests (source selection)
+- =src/tui/presenter.rs= (an in-memory =Transport= for =UiOutput= only)
+- =src/tui.rs= (=run_core= and =run_core_loop= signatures only, to pass the
+  source and output in)
+- =src/tui/bootstrap.rs= if session start needs the same seam
+- =src/tui/tests.rs= and a new harness module under =src/tui/tests/= with its
+  first scripts
+- =src/tui/input_hop_harness.rs= (shared wake helpers only)
+- =docs/context/drawing-and-input.org= and =docs/context/ui-testing.org= (how
+  to write a harness script)
+
+Out of scope: moving any loop body; changing decoding, the listener thread or
+wake semantics; replacing private-tmux checks for UI-visible changes.
+
+Done when:
+- [ ] A test opens a fixture through =run_core=, replays a script of keys, a
+  mouse click, a resize and worker wakes with timestamps, and asserts on
+  ANSI-stripped frames and the returned outcome.
+- [ ] First scripts cover opening a document and a source file, cursor motion,
+  opening and cancelling a picker, a resize, and quit.
+- [ ] The production path still reads the static =Terminal= source and writes
+  the real transports; the source selection is one branch, measured with the
+  input hop harness.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched; =scripts/frame_check.py= gives the same result on a real terminal
+  before and after.
+- [ ] No new allocation on the idle or key-repeat paths (=count_allocations=
+  idle regression at its recorded ceiling); the fast guard
+  =scripts/bench_fast.py= passes on the idle and key-repeat paths with its
+  interleaved A/A null (instruction counts).
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, show startup, motion, a
+  picker and quit as on main.
+- [ ] =docs/context/ui-testing.org= explains how to add a harness script.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state. Also stop if the scripted
+source needs a second decoder or a second wake path.
+
+* TODO Scripted input source
+:PROPERTIES:
+:ID: org:01a193b6-31df-7414-9b79-e3b7e6c773b1
+:ADDED: [2026-10-31 Sat 13:45]
+:END:
+Make the input source selectable for a whole run: a scripted =Source= with
+timestamps and worker wakes through =UiWake=, the static =Terminal= in
+production.
+
+* TODO In-memory output and run_core test
+:PROPERTIES:
+:ID: org:01a193be-15df-7310-b3b6-6c06f605ae7c
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add an in-memory =Transport= to =UiOutput= and a =run_core= test that replays
+a script and returns ANSI-stripped frames.
+
+* TODO First scripts and docs
+:PROPERTIES:
+:ID: org:01a193be-15df-7310-b3b6-6c05bbf6a0e0
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Write the first scripts listed in the gate and document the script format.

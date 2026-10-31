@@ -1,0 +1,172 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1014
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 5, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dd31-7330-b20e-60b9e46f46a3
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1014 — Selected view accessor for the event loop
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dd31-7330-b20e-60b8274263ae
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], wherever it acts on
+the selected window's view, and the =Navigation= owner in
+[[file-rev:0a917781:src/tui/navigation.rs][navigation.rs]] that holds that
+view.
+
+Today the selected window shows either a document (Org or Markdown, held in
+=Navigation.app=, the document view state of type =App=) or a source file
+(=Navigation.source_view=, an =Option<SourceView>= that is =Some= when a
+source file is shown). The loop chooses between them by hand at dozens of
+sites, with =source_view.is_none()= tests and =map_or_else= pairs that call
+the same-named method on one or the other: diagnostics
+([[file-rev:0a917781:src/tui.rs][line 5539]]), link flash expiry
+([[file-rev:0a917781:src/tui.rs][line 5634]]), the modification-time label
+([[file-rev:0a917781:src/tui.rs][line 5751]]), the echo source
+([[file-rev:0a917781:src/tui.rs][line 5788]]), companion layout
+([[file-rev:0a917781:src/tui.rs][line 5902]]), the flash deadline
+([[file-rev:0a917781:src/tui.rs][line 6683]]), minibuffer state for =C-l=
+([[file-rev:0a917781:src/tui.rs][line 6899]]), search commands
+([[file-rev:0a917781:src/tui.rs][line 8071]]), the store-link point
+([[file-rev:0a917781:src/tui.rs][line 8493]]), named commands
+([[file-rev:0a917781:src/tui.rs][line 8774]] and
+[[file-rev:0a917781:src/tui.rs][line 8810]]) and scroll-body eligibility,
+which is two closures computing the same wheel test
+([[file-rev:0a917781:src/tui.rs][line 8849]]). The "no outline" message for
+the =t= key is also written once per view
+([[file-rev:0a917781:src/tui.rs][line 9004]] and
+[[file-rev:0a917781:src/tui.rs][line 9373]]).
+
+Why it matters: each site is a copy of the "which view" decision, which the
+=AGENTS.md= architecture rules reserve to the mode loader and the object
+model: generic code asks for a capability through a trait and calls it, never
+by repeated =if= on a view kind. Every new feature adds another pair.
+
+Target: one accessor
+=Navigation::selected_view(&mut self) -> &mut dyn SelectedView=, where
+=SelectedView= is a supertrait bundle over the traits both views already
+implement (=PointMotion=, =CursorWindow=, =CompanionView=, =LinkHover=,
+=PresentedLinks=, =StorePoint=, =InteractionReadiness=, =WindowInput=,
+=PositionData=) plus the methods both views already have under the same name
+without a trait (=named_input_command=, =search_input_command=,
+=expire_link_flash=, =link_flash_deadline=, =input_mode=, =frame_layout=), and
+a =scroll_body= method replacing the two closures. The loop's
+document-or-source sites call the accessor. Sites that test
+=source_view.is_none()= to mean "a document is shown" for staging or
+highlighting admission become explicit capability questions
+(=InteractionReadiness=, or a new default method such as =StagedPreparation=),
+not view identity. This is a bridge: =app= and =source_view= stay as fields,
+and the later move to equal window records ([[file:../C383/index.org][C383]])
+becomes a change inside =Navigation=. Tavis decided on 2026-10-31 to take this
+bridge now rather than wait for C383.
+
+Pieces to reuse:
+- =PreviewView= in
+  [[file-rev:0a917781:src/tui/buffer.rs][buffer.rs (line 453)]], the existing
+  trait bundle for what a picker preview asks of a view; =SelectedView=
+  follows its shape.
+- The selectors =window_motion= in
+  [[file-rev:0a917781:src/tui/input_orchestration.rs][input_orchestration.rs]]
+  and =companion_view= in
+  [[file-rev:0a917781:src/tui.rs][tui.rs (line 2960)]], which already return
+  =&mut dyn= trait objects over the two views; they become views of the one
+  accessor and are retired.
+- =Buffer::view()= and =view_mut()= on the =Buffer= enum
+  ([[file-rev:0a917781:src/tui/navigation.rs][navigation.rs (line 199)]]).
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-8709263cfec9][the selected view step]] of the
+=run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
+Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dd31-7330-b20e-60b791cc7724
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the call sites in =run_core_loop=, the =App= methods lifted
+  into the trait, =companion_view=)
+- =src/tui/navigation.rs=, =src/tui/buffer.rs=,
+  =src/tui/input_orchestration.rs=
+- =src/tui/source_view.rs= and =src/tui/document_view.rs= (trait
+  implementations only)
+- their tests and the scripted loop harness scripts
+- =docs/context/navigation-and-pickers.org= and
+  =docs/context/drawing-and-input.org=
+
+Out of scope: removing =Navigation.app= or =source_view= (C383, C405); the
+directory window's commands ([[file:../C1018/index.org][C1018]]); changing any
+view's behaviour.
+
+Done when:
+- [ ] The loop names neither =navigation.app= nor =navigation.source_view= at
+  the listed document-or-source sites; =window_motion= and =companion_view=
+  are gone or are one-line views of =selected_view()=.
+- [ ] Scroll-body eligibility and the no-outline message each exist once, over
+  =SelectedView=.
+- [ ] Each lifted trait method has a unit test per view.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers the same keys (motion, search,
+  =C-l=, wheel scroll, =t=, store link) in a document and in a source file.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover motion, search, wheel
+  scroll and =t= in an Org file and in a Rust file.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state. Also stop if a site needs view
+identity rather than a capability question.
+
+* TODO SelectedView trait and accessor
+:PROPERTIES:
+:ID: org:01a193b7-dd30-7219-ac78-983cf668c44b
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Define =SelectedView= over the existing traits and methods, implement it for
+both views, and add =Navigation::selected_view()=.
+
+* TODO Replace document-or-source sites
+:PROPERTIES:
+:ID: org:01a193be-2efa-7179-8234-c9b17cfdc7f2
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Convert the loop's sites, retire =window_motion= and =companion_view=, and
+merge the scroll-body closures and the no-outline message.

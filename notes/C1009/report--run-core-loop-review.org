@@ -1,0 +1,1266 @@
+#+title: C1009 — run_core_loop review
+
+* Summary
+:PROPERTIES:
+:ID: org:01a193a6-8b95-74ac-b583-10816f827edb
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+=run_core_loop= in [[file-rev:23aeaafe:src/tui.rs][the viewer (line 5032)]] is
+the viewer's whole event loop: one function, close to half of =src/tui.rs=,
+whose single =loop= body runs every turn from worker wake to terminal flush.
+It is the only place where input, worker results, command execution,
+picker and preview life cycles, window layout and presentation meet, so
+every feature lands another arm in it. The previous extraction wave
+(C501, C530, C533 to C537) moved bootstrap, the complete-frame presentation
+transaction, parts of owner readiness and input arbitration into named
+helpers, and the body still grew by several hundred lines in the two weeks
+since, because the pattern of adding a feature as an inline arm did not
+change.
+
+Three structural problems explain the size and the ownership blur.
+
+First, the loop is the executor of nearly every named command. Keys and
+=M-x= resolve to a =Command= through one router (C362), but the router's
+output is consumed by a =match= inside the loop with a body per command:
+window changes, buffer kills, editor handoff, interaction statistics,
+survey, xref, previews, themes and more. The loop therefore knows each
+command's preconditions, its owner's fields and its follow-up state. Modes
+do not own their commands (C424 is still open), so a mode's command cannot
+be found, tested or rebound without reading the loop.
+
+Second, the loop chooses between the document view (=navigation.app=) and
+the source view (=navigation.source_view=) by hand at roughly forty sites,
+with =is_none= tests and =map_or_else= pairs, although trait selectors for
+the same choice already exist (=window_motion=, =companion_view=,
+=Buffer::companion_view=) and the trait bundle =PreviewView= shows how a
+view's capabilities are composed. Every such site is a copy of the
+"which view" decision that the architecture rules reserve to the mode
+loader and the object model.
+
+Third, the loop polls and settles each asynchronous owner inline: pickers
+by overlay variant, previews, open jobs, visits, startup buffers,
+diagnostics, the editor, the controller frontend and survey writes, each
+with its own =key_input::poll= wait of a literal 16, 30 or 40 milliseconds.
+The owners expose =poll= and =show_selection= methods, but there is no
+shared contract for "collect your results and tell me your next deadline",
+so the loop carries the order, the deadlines and the per-kind effects.
+
+The recommended target keeps a loop skeleton of a few hundred lines that
+does five things: collect ready owners through one readiness trait, wait
+until the next deadline or input, arbitrate and normalise one input,
+resolve it through the keymap and the overlay stack to a command and run
+that command through a command executor table, then present. Everything
+else moves to an owner behind a small trait with default methods: the
+selected view, the overlay, the async owners, the session facilities
+(echo, session data, quit) and the per-mode commands. The first steps are
+enabling seams: a scripted-input harness so the loop can be exercised
+without tmux, and a =Turn= return value so the loop body's =continue= and
+=return= become data that can move out of the function.
+
+* Prior work
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2b2b9f716c0
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Every audit since the first architecture review has asked for the same
+thing of this loop: a small orchestration of ordered phases over named
+owners (session, frame, window, buffer), with feature knowledge behind
+traits and mode capabilities, and with three things fixed in place: the
+phase order, the single input FIFO, and the present-commit-replay
+transaction. This review agrees with that direction and departs from the
+earlier plans only in how the remaining work is cut.
+
+** What the earlier audits found
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2b1d595c52a
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The first architecture review (docs/architecture-review-2026-09-26.org)
+named the event loop, the document view's key and mouse handlers, the
+pickers and the presenter as one coupled body in =tui.rs= and proposed one
+UI owner thread with workers returning tagged immutable results. The
+first code review (C1) found the "switch to another file" reset copied in
+about seven places in the loop and predicted that feature work landing in
+the loop would make each later extraction more expensive; both its
+findings landed (=Navigation::switch_buffer=, C5 and C10) and its
+prediction held.
+
+The architectural review and planning card (C299) described the real
+coordination root as "the stack of locals in =run_core=, plus
+=Navigation=", listed every piece of loop-held state with a proposed
+owner, and recorded the risk row "session loop feature knowledge:
+=run_core= =Overlay= and concrete-view dispatch; extract coordination
+first, domain effects next". Its migration plan set the acceptance bar
+that a test mode provider "must add updates without =App= feature fields,
+mode-kind switches or feature-specific event-loop branches". The mode
+runtime (C296), generational buffer and window identities (C306) and
+source positions (C307) landed; the overlay and concrete-view dispatch row
+is the one that still holds in full.
+
+The =tui.rs= audit (C501) and its continuation, the TUI root boundaries
+audit (C530), gave the loop a nine-phase map, a thirteen-row ownership
+ledger and an explicit gate: "a giant replacement =session.rs= or
+=interaction.rs= would fail this audit's gate even if =tui.rs= became
+small". Their cards all landed: bootstrap and cleanup (C534), pulse and
+frame echo (C533), the complete-frame presentation transaction (C535),
+owner readiness placement (C536), runner assembly and input arbitration
+(C537), one command router for keys and =M-x= (C362) and keys through the
+keymap (C141). The audit measured "command and overlay dispatch" as the
+largest phase, about two thousand lines; that phase is still the largest
+region today and is where this review's steps 6, 7 and 9 go.
+
+The window plan (docs/window-and-position-plan-2026-09-28.org) holds the
+user decisions this plan must keep: =decision-command-dispatch-authority=
+(one explicit dispatcher for keys, pointer, =M-x=, extensions and test
+injection, owner C569, still open), =decision-major-modes= and
+=decision-mode-mechanism= (the mode is an object; no repeated matches on
+kind), =decision-mode-names= (every interaction a qualified named
+command), =decision-interaction-telemetry= (event handling stays
+allocation-free), =decision-no-loading-states=, =decision-bury= (one
+buffer-switch point) and =decision-responsive-owner=. The plan also
+records that the selected window's state is the live =Navigation= state
+with other windows parked and exchanged on selection, with equal window
+records (C383) to replace that later; C383 and native directory entries
+(C405) are still open, which is why this review's step 5 is a bridge over
+=app= and =source_view= rather than their removal.
+
+The render ADR (docs/adr-0001-render-system.org) fixed the four ownership
+boundaries (buffer, window, frame composer, presenter) and the rule that
+the interaction owner does no source scan, syntax pass, rasterisation or
+ANSI generation; the ANSI row path is gone (C46) and composition lives in
+=frame_present=. The queued-work audit (C280) and the viewport lifecycle
+spike (C600, cancelled) add the owner rule this plan keeps for step 8:
+a worker result "must not become a second source of point, folds,
+selected buffer or window allocation".
+
+The code volume audit (C937) recorded the repeated raw-event admission in
+the loop as pre-existing duplication outside its ranked savings and left
+it unowned; this review's step 4 claims it. The motion latency cards found
+that the loop reserves roughly 124 KB of stack and moves large values each
+pass (C788) and that its own code is about a tenth of UI-thread cycles on
+character motion (C753); both are reasons to prefer =&mut dyn= accessors
+over existing values and to move loop locals into owners rather than
+enlarge the frame. The interaction publication audit (C569) found that
+the shared =redraw= flag on =FrameDisplay= cannot distinguish a permitted
+fade from a second movement publication; this review does not change the
+redraw protocol and leaves it to C569.
+
+** Where this plan agrees and departs
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2b09bd75249
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+It agrees with C501 and C530 on the gate (no session monolith, no
+universal mutable context, keep phase order and the presentation
+transaction), with C299 on the owner table, and with the window plan's
+dispatcher decision; step 6 is the loop-side half of C569.
+
+It departs in three ways. It puts an enabling test seam first, because
+the previous wave shipped five mechanical extractions with only terminal
+checks and the loop grew back; the existing =key_input::Source= trait and
+its test-only decoder entry points make this cheaper than it looked. It
+treats the overlay and the selected view as trait surfaces to add now,
+where C501 and C530 deferred them behind C383, C405 and C546; the bridge
+accessors cost nothing at run time and remove most of the loop's
+branches. And it names the per-command bodies as the primary leak rather
+than a phase to assemble; C537 assembled the phases and left this phase
+whole.
+
+* Responsibility inventory
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2af284918a1
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The regions below follow the body in order. Line numbers are at main
+=23aeaafe=. "Whose" names the owner the architecture gives the state; a
+region that writes an owner's fields directly is a leak listed in the next
+section.
+
+** Prelude and loop locals
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2aea549f243
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5032 to 5055]] take ownership of
+=root_path=, =recent_files=, =pending_entries=, =frontend_uri=, =extras=
+and the pending initial source from =bootstrap::Initialized=, declare
+=pending_visit= (a return by =q= or =b= to a source file being re-read)
+and a local =CommandOrigin= enum. Whose: =root_path= and =recent_files=
+are session services; =pending_visit= and =pending_entries= are
+navigation state that the loop holds as locals and threads through about
+fifty calls; =extras= belongs to startup admission.
+
+** Worker wake and dirty bits
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2ad6d37c688
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5056 to 5101]] begin the work pass,
+read the wake bits, and set or clear =optional_dirty= flags. The clearing
+rules test =source_view.is_none()=, =app.entries.is_some()=, whether an
+overlay is open and how many window leaves exist. Whose: the frame
+(=FrameRuntime::optional_dirty=), but the eligibility rules belong to the
+owners whose work the flags admit (code highlighting to the document
+view, preview readiness to pickers and other windows).
+
+** Diagnostic collectors
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2ac0d63a988
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5102 to 5151]] drain wake origin
+events into interaction timing, poll the statistics collector reply and
+the interaction dump, and turn their results into a deferred
+=InteractionStats= command or an echo. Whose: =FrameInput::interaction_timing=
+and =FrameRuntime::interaction_dump=; the echo text and the deferred
+command are interaction-statistics mode details.
+
+** Exit, editor handoff and controller shutdown
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2ab577df9c6
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5152 to 5236]] detect a fatal signal
+or controller shutdown, poll the editor controller, resume the screen after
+an editor returns, park while the editor owns the terminal, run the survey
+quit wait, and fail startup when the controller disconnects or the provider
+times out. Whose: the editor controller, =frontend::Service=, survey state
+and =FrameDisplay::initial_resource=.
+
+** File monitor and survey polls
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2aa90c8d74d
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5237 to 5309]] call the extracted
+=poll_loop_file_monitor= and =poll_loop_opening_reload=, then compose the
+"file changed" notice, which looks up whether =C-l= is rebound in the
+active minor mode to choose its wording, and run =survey::poll=,
+=survey::reload_again= and =survey::refresh_lighter=. Whose: file monitor,
+survey state, =FrameEcho= and the message log. The keymap lookup for the
+notice wording is a keymap and echo concern.
+
+** Entry and pick invocation polls
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2a9a82343a9
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5310 to 5372]] poll a pending
+directory opening, configure a standalone pick invocation and return its
+outcome, poll the document link preview and set the preview frame
+interval, poll entries early, and take a launcher-accepted root into the
+local =root_path=. Whose: =entry_view= (directory mode), =pick_invocation=,
+the document view's link preview and the overlay preview.
+
+** Held command release
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2a858b4dd7f
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5373 to 5445]] release a search
+command whose results arrived, replay or run a stage-wait command (with a
+special case for =PopMark=), release a window wait, and compute
+=held_input_ready= from eight owner conditions before releasing typeahead.
+Whose: =FrameInput= (waits and typeahead) and =Navigation= (stage wait);
+the eight conditions belong to eight owners.
+
+** Window selection, fit and stage advance
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2a7a0a195f0
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5446 to 5515]] select the input
+window (tree or contents), run the presenter damage pass, reconcile window
+panels and tree share, fit the active view, run a search stage, and
+advance a staged document when input is not waiting or the burst is long.
+Whose: =window::Frame=, the presenter, =preparation= and =Navigation=.
+
+** Owner polls before present
+:PROPERTIES:
+:ID: org:01a193a6-8b94-72e3-ae01-e2a6c3f1a864
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5516 to 5835]] poll, in order:
+other windows' geometry, hover title, point information, document or
+source diagnostics (chosen by =source_view=), startup buffers (and refresh
+an open file picker's buffer list, rebuilding =session_data= to do so),
+the which-key timer, link flash expiry (chosen by =source_view=), header
+hold, echo pulse, the wheel ramp tail (including other-window scrolling),
+the confirmation tick, the file-info poll, mtime and position notice
+fades, log notices, the render fallback note, echo expiry, the current
+path change (mtime label and "opened" log line), echo-to-log noting with
+a per-overlay source, generated buffer refresh, and =recent_files=
+bookkeeping guarded by a list of five overlay variants. Whose: a dozen
+owners; the loop writes =frame.echo.*= fields directly throughout.
+
+** Pacing, holds and present
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-65a290ffdb8b
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 5836 to 6055]] compute task and
+render readiness, wait out the frame-rate slot, apply a divider drag,
+poll entries after pacing, compute companion and geometry holds (with a
+=Zoxide= special case), hold the frame briefly, then call
+=frame_present::prepare= and =frame_present::publish=, admit startup
+extras, activate a link captured by the presented frame, and complete
+interaction timing. Whose: =FrameDisplay=, =frame_present=, interaction
+timing. This is the transaction C535 extracted; the loop still recomputes
+the readiness triple three times around it.
+
+** Post-present owner polls
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-65a1554abd6c
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 6056 to 6081]] poll source returns,
+frontend requests (with the survey quit wait again) and mode updates.
+Whose: =Navigation= and =frontend::Service=.
+
+** Deadline wait and result collection chain
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-65a0e595e6c2
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 6082 to 6583]] are the largest
+polling region. When no input is pending they compute the readiness
+deadline, merge the presenter's damage pulse and the survey quit deadline,
+sleep until it, and then collect, each with its own =continue= and wait:
+the initial source, the open job (link transaction admission, frontend
+resolve or fail, =finish_open=, xref jump note), visit updates (kill with
+window quit or survey quit, retry, reload, return), the zoxide menu wait,
+file picker scan, mark picker labels, the overlay preview, mark picker
+label jobs, the pending source open, the pending xref search, the xref
+picker (following a unique result), source view optional work, search
+stages, code highlighting, code row prefetch, other windows and the file
+picker wait. Whose: each of these owners; the loop holds the order and the
+wait intervals.
+
+** Idle wait
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659fffc761be
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 6584 to 6617]] call the extracted
+=input_orchestration::wait_for_input= with closures that know the entry
+window's poll interval and the frontend's backlog. Whose:
+=input_orchestration=, with two owner details passed in.
+
+** Input take and admission
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659e28322a32
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 6618 to 6780]] take the next input
+from the deferred, named or terminal source. The wake filter, the
+snapshot-cancel rule and the admission call appear twice, once for the
+deferred branch and once for the terminal branch, and the terminal branch
+computes the flash deadline from five owners. Whose: =FrameInput=.
+
+** Pre-dispatch normalisation
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659d7ecd73b4
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 6781 to 7190]] handle an inline
+terminal region change, a third copy of the wake filter, ignored input,
+cancellation of a standalone pick request, interruption of entry
+acceptance, failing a controller request on terminal input, the =M--=
+override quit, the launcher root, =C-l= semantics by minibuffer state
+(computed from =source_view= and the document's searches), resize on
+size change, tmux refresh, pacing, window layout on resize, presenter
+invalidation on resize or focus, paste ownership, the zoxide menu as an
+early consumer of paste and mouse, the launcher-opening hold (with a
+typeahead =match=), pending cursor cancellation, and the general typeahead
+hold (a second copy of the same =match=). Whose: =FrameInput=,
+=FrameDisplay=, =Navigation=, zoxide, entries, pick invocation and the
+frontend.
+
+** Mouse routing against the presented frame
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659c54654418
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 7191 to 7485]] route a mouse event:
+prefix menu, pointer and divider, a press in another window while an
+open is pending (window wait), auxiliary input, other-window input,
+=route_mouse=, the other-window link witness, the preview pointer (for an
+overlay preview, with an inline body-rectangle test, or for entries),
+entry pointer dispatch, the companion Ctrl-click, overlay motion, the
+position witness, the inactive companion click, window selection, pointer
+leave, the wheel target and companion focus. Whose: =window::Frame=,
+=FrameDisplay::presented=, the overlay preview, entries and the companion
+view. Most of this already calls =SessionRuntime= methods; the residue is
+the overlay and entry special cases.
+
+** Post-route input effects
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659b3fe85a77
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 7486 to 7667]] set the scroll
+motion for pacing, clear the timed echo notice, cancel a pending open,
+cancel a pending visit (recording a cancelled step or mode toggle), give
+the file-info panel and the confirmation window every input first (the
+confirmation closure rebuilds the active minor-mode list inline), clear
+the buffer echo, and turn a modeline filename click into a named command.
+Whose: =FrameEcho=, =Navigation=, the =FileInfo= and =Confirm= overlays,
+=Keymap=.
+
+** Overlay pre-resolution and the palette
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-659ab22f6bb7
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 7668 to 7741]] resolve the key once
+while the overlay's maps are active, admit overlay insertion, and run the
+command palette's =handle_command=, accepting or rejecting its chosen
+command. Whose: =Overlay=, =CommandPalette=, =Keymap=.
+
+** Command resolution and execution
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-65999fcb93e9
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 7742 to 8840]] are the largest
+region. They derive the command origin, map physical =PageUp= and
+=PageDown= to half-page commands, run the which-key menu, tell the
+frontend a deferred command was dispatched, resolve the key, gate
+commands during a standalone pick, admit the command with telemetry,
+special-case =RefreshInteractionStats=, update which-key state, open or
+drive the zoxide menu, run directory-mode (entries) commands with their
+root, launcher and toggle-root actions, hold or run search commands,
+run viewport-preview commands, and then =match= the resolution over about
+seventy commands, each arm with its own body: quit, window commands (with
+window wait and stage wait), overlay-opening commands, major mode changes,
+=M-x=, survey, previews, inspect action, link preview mode, Org enter,
+other-window links, companion commands, cursor motion, visibility
+(folds), heading display, line wrap, fill column, mark pickers, anchor
+backlinks, xref, find-file navigation, editor handoff (about seventy
+lines computing the editor location), suspend, store link, mode content
+update, recenter or reload, reload, the damage overlay, memory sampling,
+interaction statistics dump and capture, the log, help and statistics
+buffers, kill and bury (with window quit, session data built twice),
+buffer steps, start and end, and the fallthrough to the view's
+=named_input_command= with a "works only in its mode" echo. Whose: every
+owner in the program. This region is where the architecture's "every
+interaction is a named command that belongs to a mode" is least true.
+
+** Scroll bursts
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-6598f45ae28e
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 8841 to 8939]] decide whether a
+wheel, page or arrow burst lands in the body (two closures, one for the
+document view and one for the source view, computing the same thing),
+collect the burst, compute the amount through the wheel and page ramps,
+and apply it through =window_motion=. Whose: =FrameInput= ramps,
+=PointMotion=, the selected view.
+
+** Picker and source-view input
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-65978ed7499b
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 8940 to 9362]] drive the xref
+picker, shared paste, the source view's non-key input (a literal ='t'=
+check for the "no tree" message, pointer point capture, the other-window
+link click, =handle_in_with_position=, a clicked link, and the close key
+which runs the kill-buffer path again), the text prompt (with survey and
+fill-column acceptance), the choice list (with frame-rate effects), the
+file picker (with the root path) and the mark picker. Whose: each overlay,
+the source view, survey, fill column, =FrameDisplay::frame_rate=.
+
+** Document-view input
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-6596e99b1328
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 9363 to 9709]] capture fold state
+by raw key codes (=Enter=, =Left=, =Right=), check the literal ='t'= key
+again for the no-outline message, and for a mouse event: pointer point
+and capture, prepared-action buttons, closing an explicit preview, hover,
+presented link activation (anchor backlinks, follow, other window),
+header mouse, panel input, tree mouse, preview mouse, the body mouse and
+the cursor stop; for a resize: burst coalescing, window layout and
+document fit. Whose: the document view (=App=), =FrameInput= ramps and
+deferred events, =FrameDisplay=, =preparation=.
+
+** Fold return bookkeeping
+:PROPERTIES:
+:ID: org:01a193a6-8b93-77e2-b863-6595a3f003fb
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+[[file-rev:23aeaafe:src/tui.rs][Lines 9710 to 9716]] finish the captured
+fold state or clear the fold return when the position moved. Whose:
+=Navigation::fold_return= and the document view.
+
+* Leaked knowledge
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-9057bd914249
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Each item names the leak, its owner, and the interface that should replace
+it. Interfaces marked "exists" need only to be called; the others are
+small new traits with default methods, or methods on an existing owner.
+
+** Document versus source view chosen by hand
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-905653fadae8
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The loop tests =navigation.source_view= about forty times and pairs
+=app= and =source_view= bodies through =map_or_else= six times: for
+diagnostics ([[file-rev:23aeaafe:src/tui.rs][line 5539]]), link flash
+([[file-rev:23aeaafe:src/tui.rs][line 5634]]), the mtime label
+([[file-rev:23aeaafe:src/tui.rs][line 5751]]), the echo source
+([[file-rev:23aeaafe:src/tui.rs][line 5788]]), the flash deadline
+([[file-rev:23aeaafe:src/tui.rs][line 6683]]), minibuffer state
+([[file-rev:23aeaafe:src/tui.rs][line 6899]]), companion layout
+([[file-rev:23aeaafe:src/tui.rs][line 5902]]), search commands
+([[file-rev:23aeaafe:src/tui.rs][line 8071]]), named commands
+([[file-rev:23aeaafe:src/tui.rs][line 8774]] and
+[[file-rev:23aeaafe:src/tui.rs][line 8810]]), the store point
+([[file-rev:23aeaafe:src/tui.rs][line 8493]]), the editor location
+([[file-rev:23aeaafe:src/tui.rs][line 8403]]) and scroll-body eligibility
+([[file-rev:23aeaafe:src/tui.rs][line 8849]]). Owner: the selected
+window's buffer, which =Navigation= already models as the =Buffer= enum
+(=Document= or =Source=) in [[file-rev:23aeaafe:src/tui/navigation.rs][navigation.rs (line 199)]].
+Interface: one accessor
+=Navigation::selected_view(&mut self) -> &mut dyn SelectedView=, where
+=SelectedView= is a supertrait bundle in the style of =PreviewView=
+([[file-rev:23aeaafe:src/tui/buffer.rs][buffer.rs (line 453)]]) over the
+traits both views already implement (=PointMotion=, =CursorWindow=,
+=CompanionView=, =LinkHover=, =PresentedLinks=, =StorePoint=,
+=InteractionReadiness=, =WindowInput=, =PositionData=) plus the few
+methods both views already have under the same name but no trait
+(=named_input_command=, =search_input_command=, =expire_link_flash=,
+=link_flash_deadline=, =echo=, =input_mode=, =frame_layout=). The
+selectors =window_motion= ([[file-rev:23aeaafe:src/tui/input_orchestration.rs][input_orchestration.rs (line 318)]])
+and =companion_view= ([[file-rev:23aeaafe:src/tui.rs][tui.rs (line 2960)]])
+exist and show the shape, as do =Buffer::view()= and =view_mut()=
+(returning =&dyn PreviewView=) and =Navigation::window()=; they should
+become views of the one accessor.
+
+** Overlay kinds matched by variant
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-905560a605b6
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The loop matches =Overlay::= variants thirty-odd times and calls the
+variant-specific =take_*= methods, each followed by that picker's own
+=handle_command= signature and its own action enum: file picker
+([[file-rev:23aeaafe:src/tui.rs][line 9286]]), mark picker
+([[file-rev:23aeaafe:src/tui.rs][line 9330]]), choice list
+([[file-rev:23aeaafe:src/tui.rs][line 9240]]), text prompt
+([[file-rev:23aeaafe:src/tui.rs][line 9199]]), xref
+([[file-rev:23aeaafe:src/tui.rs][line 8940]]), command palette
+([[file-rev:23aeaafe:src/tui.rs][line 7694]]), zoxide
+([[file-rev:23aeaafe:src/tui.rs][line 6991]] and
+[[file-rev:23aeaafe:src/tui.rs][line 7867]]), confirmation
+([[file-rev:23aeaafe:src/tui.rs][line 7559]]) and file info
+([[file-rev:23aeaafe:src/tui.rs][line 7533]]). Their polls are also per
+variant ([[file-rev:23aeaafe:src/tui.rs][lines 6376 to 6491]]), as are the
+ticks ([[file-rev:23aeaafe:src/tui.rs][lines 5678 to 5710]]) and the
+five-variant list that guards =recent_files=
+([[file-rev:23aeaafe:src/tui.rs][line 5819]]). Owner: =overlay.rs=.
+Interface: one =OverlayOwner= trait with default methods, implemented by
+each variant's type and dispatched by =Overlay= itself:
+=tick(now) -> Tick=, =collect(nav, effects) -> Collected= (results ready,
+redraw, deadline), =wait_due() -> Option<Instant>=, =handle(input,
+command, ctx) -> OverlayAction= where =OverlayAction= is a closed set the
+loop understands (=Keep=, =Closed=, =Quit=, =Visit(visit, Return)=,
+=OpenJob(job)=, =Root(path)=, =Replay(event)=), and =remembers_files()
+-> bool= for the recent-files guard. The existing =key_mode=, =due= and
+=preview_mut= on =Overlay= ([[file-rev:23aeaafe:src/tui/overlay.rs][overlay.rs (line 72)]])
+are the start of this. C546 and C810 plan the shared completion list and
+map stack for the same overlays; the trait here is the input and polling
+side and should be filed to land before or with C546.
+
+** Per-command bodies in the loop
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-90543e58e7e0
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The =match= at [[file-rev:23aeaafe:src/tui.rs][line 8119]] and the
+special cases before it
+([[file-rev:23aeaafe:src/tui.rs][lines 7816 to 8118]]) give the loop a
+body for about seventy commands. Predicates such
+as =is_window_command=, =changes_visibility= and =companion_action= in
+[[file-rev:23aeaafe:src/tui/keymap.rs][keymap.rs (line 2218)]] already
+classify commands, and group dispatchers exist for cursor motion
+(=cursor_dispatch::run=), visibility (=run_visibility_command=), line wrap,
+fill column, heading display and survey. Owner: a command executor that
+the keymap module (C362's router) hands commands to, with the command
+groups each in their own module and, for mode-specific commands, the mode
+(C424). Interface: =fn execute(cmd: Command, origin: Invocation, ctx:
+&mut Executor) -> Turn= where =Executor= borrows the =SessionRuntime=
+parts and the loop locals that commands need (=pending_visit=,
+=pending_entries=, =root_path=, =recent_files=), and a static table or
+=match= in =src/tui/commands/= routes each command to its group. =Turn=
+replaces the arm's =redraw = true; continue= and =return Ok(outcome)=.
+
+** Directory mode and pick invocation
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-90531c07fd5f
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Entries (the directory window) are read or mutated at seventeen sites:
+dirty flags such as =ENTRY_GEOMETRY= set from the loop on resize
+([[file-rev:23aeaafe:src/tui.rs][line 6959]]) and on choice-list input
+([[file-rev:23aeaafe:src/tui.rs][line 9250]]), launcher and selection
+holds ([[file-rev:23aeaafe:src/tui.rs][line 7050]]), the entries command
+block with root, enter-directory, retry-launcher and toggle-root actions
+([[file-rev:23aeaafe:src/tui.rs][lines 7884 to 8044]]), the pick
+invocation gates ([[file-rev:23aeaafe:src/tui.rs][line 7816]] and
+[[file-rev:23aeaafe:src/tui.rs][line 7918]]) and the entry pointer path
+([[file-rev:23aeaafe:src/tui.rs][line 7310]]). Owner: =entry_view= as
+directory mode's input, and =pick_invocation=. Interface: entries handle
+their commands through the selected view's =named_input_command= (the
+directory mode's implementation), returning an =OverlayAction=-like
+result for root changes and openings; pick invocation exposes
+=gate(command) -> Option<Command>= and =on_input(&Event)= so the loop
+stops reading =invocation.handles_enter(entries)=.
+
+** Survey and quit policy
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-9052d777cab5
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Twelve sites repeat =if survey::request_quit(...) { return Ok(Cancelled) }
+redraw = true; continue;= and the survey module is called from twenty
+more places for polls, deadlines, prompts and reload results. Owner: the
+survey module (writes back to the surveyed file, so it owns the quit
+wait). Interface: =SessionRuntime::request_quit(now) -> Turn= as the one
+quit entry, and survey's polls and deadlines through the owner readiness
+trait below.
+
+** Interaction statistics as loop logic
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-9051d953752d
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+=RefreshInteractionStats=, =InteractionStats=, =StartMemorySampling=,
+=StopMemorySampling= and =DumpInteractionStats= each have bespoke bodies
+([[file-rev:23aeaafe:src/tui.rs][lines 7846 to 7858]] and
+[[file-rev:23aeaafe:src/tui.rs][lines 8560 to 8667]]) that look up the
+window showing =INTERACTION_STATS_PATH=, toggle the snapshot barrier and
+read the collector; the collector reply handling at the loop top
+([[file-rev:23aeaafe:src/tui.rs][line 5110]]) completes the cycle. Owner:
+the interaction statistics generated-buffer mode. Interface: mode-owned
+commands (C424) plus the generator's refresh through the existing
+=refresh_loop_generated= path; the snapshot barrier stays in =FrameInput=
+behind =request_snapshot()= and =snapshot_arrived()=.
+
+** Controller frontend observed by hand
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-90500e7ef7b7
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Eight sites read or write =frontend::Service= internals: =service.pending=,
+=resolved=, =fail=, =visit_failed=, =dispatched=, =needs_poll=,
+=shutdown_ready= ([[file-rev:23aeaafe:src/tui.rs][line 6218]],
+[[file-rev:23aeaafe:src/tui.rs][line 6871]],
+[[file-rev:23aeaafe:src/tui.rs][line 7802]] among them). Owner:
+=frontend::Service=. Interface: =observe_open(&Result<Opened, String>)=,
+=observe_visit(&VisitUpdate)=, =on_terminal_input()= and
+=on_deferred_dispatched()= on the service, so the loop calls one method at
+each event instead of testing =pending=.
+
+** Echo notices written field by field
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904f76a2b3eb
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+=frame.echo.notice= is assigned at eleven sites with an ad hoc duration of
+two or five seconds ([[file-rev:23aeaafe:src/tui.rs][line 5244]],
+[[file-rev:23aeaafe:src/tui.rs][line 5703]],
+[[file-rev:23aeaafe:src/tui.rs][line 9021]] among them), the pulse,
+mtime and position notices have their phase bookkeeping inline
+([[file-rev:23aeaafe:src/tui.rs][lines 5711 to 5732]]), and the
+current-path change computes the mtime label from the selected view
+([[file-rev:23aeaafe:src/tui.rs][line 5750]]). Owner: =FrameEcho=
+([[file-rev:23aeaafe:src/tui/frame_echo.rs][frame_echo.rs (line 15)]]),
+which C533 made the composition owner. Interface: =notice(text,
+Duration)=, =notice_from(&dyn PositionData)=, =tick(now) -> bool= covering
+all fades and expiries, and =logged_status(&Overlay, &dyn SelectedView)=.
+
+** Session data rebuilt per call
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904e67931632
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+=session_data(&messages, &keymap, major_mode, &defaults, snapshot)= is
+assembled nine times in the body. Owner: =SessionRuntime=. Interface:
+=SessionRuntime::session_data(&self) -> SessionData<'_>=.
+
+** Raw key literals and physical key mapping
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904d967ce9fc
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The literal ='t'= key is tested twice to show a "no outline" message
+([[file-rev:23aeaafe:src/tui.rs][line 9007]] and
+[[file-rev:23aeaafe:src/tui.rs][line 9376]]), the file-changed notice
+looks up the =C-l= binding by key
+([[file-rev:23aeaafe:src/tui.rs][line 5262]]), =PageUp= and =PageDown=
+are mapped to half-page commands by key
+code ([[file-rev:23aeaafe:src/tui.rs][line 7767]]), and fold-return
+capture triggers on =Enter=, =Left= and =Right= by key code
+([[file-rev:23aeaafe:src/tui.rs][line 9364]]). These are the raw-key
+bypasses C141 was meant to end. Owner: the keymap and the commands.
+Interface: the no-outline message becomes the =ToggleTree= command's
+precondition result; the physical page mapping becomes a binding with a
+=physical= flag on the resolved command; fold-return capture keys off
+=changes_visibility()= of the resolved command rather than the key.
+
+** Presenter and canvas internals
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904c0b43204d
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Resize and focus handling calls =presenter.invalidate()=,
+=presenter.focus_gained(&canvas)= and =canvas.positions.failed()= in
+sequence ([[file-rev:23aeaafe:src/tui.rs][line 6968]]), and pacing is
+reset by writing =display.last_frame = None= at two sites. Owner:
+=FrameDisplay=. Interface: =FrameDisplay::screen_changed(kind)= with
+=kind= in {=Resized=, =ManualRefresh=, =FocusGained=, =LayoutOnly=}, and
+=FrameDisplay::restart_cadence()=.
+
+** Telemetry sprinkled beside admission
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904b25a4a10e
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+=interaction_context= and =pointer_context= are called fifty-odd times,
+almost always next to =admit_command= with the same arguments. Owner:
+=FrameInput= admission. Interface: =admit_command= and
+=admit_owned_command= record the telemetry themselves; pointer capture
+moves into the routing helper that produces the =routed= target.
+
+** Per-owner wait intervals
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-904a4e6d1785
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Twenty-two =key_input::poll= calls wait literal 16, 30 or 40
+milliseconds for one owner each
+([[file-rev:23aeaafe:src/tui.rs][lines 6370 to 6576]]).
+=FrameRuntime::readiness_deadline= already computes a
+merged deadline for part of the set (C536). Owner: each owner's job.
+Interface: the owner readiness trait below reports =next_due()= and the
+loop sleeps once until the minimum; the per-owner waits disappear with
+the ordering preserved by the owner list.
+
+** Open job and visit completion chains
+:PROPERTIES:
+:ID: org:01a193a6-8b92-7526-aacb-90493de6f59c
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The open job completion
+([[file-rev:23aeaafe:src/tui.rs][lines 6162 to 6285]]) and the visit
+update ([[file-rev:23aeaafe:src/tui.rs][lines 6286 to 6369]]) each decode a result enum and apply effects to navigation,
+messages, the frontend, the echo, the window frame and survey. Owner:
+=Navigation= (with =finish_open=, =finish_link_destination=,
+=place_classified_link= already extracted). Interface:
+=Navigation::settle_open(ready, &mut Effects) -> Turn= and
+=Navigation::settle_visit(update, &mut Effects) -> Turn=, where
+=Effects= bundles the message log, echo, frontend and window frame
+borrows the way =frame_present::PresentFacets= already does.
+
+** Editor handoff location
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-8711005114e2
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The =EditInEditor= arm
+([[file-rev:23aeaafe:src/tui.rs][lines 8402 to 8471]]) computes the file, line and column from =app=, =source_view=,
+the editor origin and the source resource. Owner: the selected view.
+Interface: =SelectedView::editor_location() -> Result<editor::Request,
+String>=, with the document and source implementations holding what the
+arm does today.
+
+** Duplicated logic to merge
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-871022fd4d94
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+These are copies of one behaviour, listed separately because each is a
+merge rather than a move.
+
+- The wake filter and snapshot-cancel block appears three times:
+  [[file-rev:23aeaafe:src/tui.rs][line 6635]],
+  [[file-rev:23aeaafe:src/tui.rs][line 6719]] and
+  [[file-rev:23aeaafe:src/tui.rs][line 6790]]. One
+  =FrameInput::admit_terminal_event(event) -> Option<InputEvent>=.
+- The typeahead hold =match= appears twice:
+  [[file-rev:23aeaafe:src/tui.rs][line 7080]] and
+  [[file-rev:23aeaafe:src/tui.rs][line 7150]]. One
+  =FrameInput::hold_or_drop(input, reason) -> Turn=.
+- The readiness triple (=task_ready=, =render_ready=, =ready(...)=) is
+  computed three times around presentation:
+  [[file-rev:23aeaafe:src/tui.rs][line 5849]],
+  [[file-rev:23aeaafe:src/tui.rs][line 5940]] and
+  [[file-rev:23aeaafe:src/tui.rs][line 5959]]. One
+  =SessionRuntime::observe_readiness(now, diagnostic_pending)=.
+- Mouse link activation and cursor-stop installation exist once for the
+  source view ([[file-rev:23aeaafe:src/tui.rs][lines 9030 to 9169]]) and
+  once for the document view
+  ([[file-rev:23aeaafe:src/tui.rs][lines 9396 to 9657]]); both call =PresentedLinks::presented_link= and
+  =cursor_dispatch=. One body over =SelectedView=.
+- Scroll-body eligibility is two closures with the same wheel test
+  ([[file-rev:23aeaafe:src/tui.rs][line 8849]]). One
+  =SelectedView::scroll_body(burst, target, presented) -> bool=.
+- The no-outline message for ='t'= exists for both views
+  ([[file-rev:23aeaafe:src/tui.rs][line 9004]] and
+  [[file-rev:23aeaafe:src/tui.rs][line 9373]]).
+- Kill buffer runs from the command arm
+  ([[file-rev:23aeaafe:src/tui.rs][line 8668]]) and again from the source
+  view's close key ([[file-rev:23aeaafe:src/tui.rs][line 9170]]); the
+  close key should resolve to the =KillBuffer= command.
+- The window-quit refit replay appears twice
+  ([[file-rev:23aeaafe:src/tui.rs][line 6303]] and
+  [[file-rev:23aeaafe:src/tui.rs][line 8680]]).
+- =session_data= construction appears nine times.
+- The survey quit-and-return sequence appears twelve times.
+
+* Target shape
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870fbe26ea68
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The loop keeps the order of phases C530 recorded and nothing else: it
+calls owners and acts on the =Turn= they return.
+
+#+begin_example
+loop {
+    collect:   for owner in session.ready_owners() {
+                   owner.collect(now, effects)
+               }  -> dirty bits, redraw, next deadline (min over owners)
+    hold/present:
+               frame_present::prepare / publish  (unchanged transaction)
+    wait:      input_orchestration::wait_until(next deadline | input)
+    input:     frame.input.take_input() -> admit_terminal_event -> hold_or_drop
+    route:     mouse -> frame.route(mouse) -> RoutedTarget
+               key   -> keymap.resolve(key, overlay stack)
+    overlay:   overlay.handle(input, command, ctx) -> OverlayAction
+    execute:   commands::execute(command, origin, executor) -> Turn
+               (window, buffer, view, mode-owned commands behind the table)
+    view:      nav.selected_view().input(routed, command, ctx) -> Turn
+    bookkeeping: fold return, redraw |= pending
+    match turn { Continue => {}, Exit(outcome) => return Ok(outcome) }
+}
+
+owners (ReadyOwner):  survey, open job, visits, startup buffers, editor,
+                      frontend, overlay (delegating to its variant),
+                      entries, link preview, xref pending, source view
+                      work, document stages and highlighting, other
+                      windows, point information, hover title, echo
+                      timers, diagnostics collectors
+executor borrows:     &mut SessionRuntime parts, pending_visit,
+                      pending_entries, root_path, recent_files, source,
+                      target, output
+#+end_example
+
+The loop never names an overlay variant, a mode, =app= or =source_view=;
+it names =overlay=, =selected_view()= and =ready_owners()=. The
+transaction around presentation stays as C535 left it.
+
+* Refactor steps
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870ed911375a
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Each step is one card, behaviour-preserving, and shrinks the loop. Every
+step runs =scripts/bench_fast.py= on the idle and key-repeat paths and,
+when it touches the warm turn, an idle allocation regression
+(=count_allocations= over repeated idle turns, zero or the recorded
+ceiling). No step adds a per-turn allocation: trait objects are =&mut dyn=
+over values that already exist, the owner list is a fixed order written
+in code rather than a =Vec= built per turn, and the executor table is a
+=match= or a static array. No step moves work onto the UI thread or
+reorders when an owner becomes eligible; where order matters the card
+states it and adds an ordering test.
+
+** Step 1: scripted loop harness
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870d22117935
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: make the loop drivable without a terminal. The loop reaches input
+through the free functions =key_input::poll= and =read_observed=, which
+pass a private =Terminal= value to the thread-local decoder; the decoder
+already has a =Source= trait ("crossterm, or a script in tests") in
+[[file-rev:23aeaafe:src/tui/key_input.rs][key_input.rs (line 166)]] and
+test-only =poll(source)= and =read_observed(source)= entry points
+([[file-rev:23aeaafe:src/tui/key_input.rs][key_input.rs (line 698)]]).
+The step makes the source selectable for the whole run (a scripted
+source with timestamps and worker wakes), adds an in-memory =Transport=
+to =UiOutput= beside =Stdout= and =Tty=
+([[file-rev:23aeaafe:src/tui/presenter.rs][presenter.rs (line 234)]]),
+and adds a =run_core= test that opens a fixture, replays a script and
+asserts on ANSI-stripped frames. Risk: medium; the listener thread owns
+the file descriptor (ADR-0002) and the worker wake bits are process
+state, so the scripted source must drive wakes through the same =UiWake=
+the =input_hop_harness= already uses. Test: the harness itself, plus a
+parity run of =scripts/frame_check.py= on the real terminal before and
+after. Performance: the production path keeps the static =Terminal=
+value; the only new cost is the branch that selects it, measured with
+the input hop harness.
+
+** Step 2: Turn value and one quit entry
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870c76cd2e41
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: introduce =enum Turn { Continue, Redraw, Exit(Outcome) }= and
+=SessionRuntime::request_quit(now) -> Turn=; convert the twelve
+quit-and-return sites and the loop's =redraw = true; continue= tails to
+=Turn= values handled at one place at the bottom of the body. No code
+moves yet. Risk: low; the mechanical change is the enabling seam for
+every later move because a block that returns =Turn= can leave the
+function. Test: harness scripts for quit in each state (survey pending,
+picker open, pick invocation); existing tests. Performance: none.
+
+** Step 3: session facilities
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870ba7ff45a8
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: =SessionRuntime::session_data()=, =FrameEcho::notice()=,
+=FrameEcho::tick(now)= absorbing the pulse, mtime, position and notice
+expiry blocks, =FrameDisplay::screen_changed(kind)= and
+=restart_cadence()=. Replace the nine =session_data= builds, the eleven
+notice writes and the resize invalidation sequence. Risk: low. Test:
+unit tests on =FrameEcho::tick= phases; harness scripts for resize and
+focus. Performance: =tick= must not allocate; it reads the same fields.
+
+** Step 4: input admission merge
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870aea843b6f
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: =FrameInput::admit_terminal_event= (three copies of the wake and
+snapshot filter), =FrameInput::hold_or_drop= (two typeahead matches),
+=SessionRuntime::observe_readiness= (three readiness triples), and
+telemetry recorded inside =admit_command= and =admit_owned_command=.
+Risk: low to medium; the three wake copies differ slightly in which
+timer trigger they record, so the merged function takes the trigger as
+an argument. Test: harness scripts with wake events interleaved with
+keys; the existing input-order tests under =src/tui/tests/=.
+Performance: unchanged.
+
+** Step 5: selected view accessor
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-8709263cfec9
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: =SelectedView= supertrait and =Navigation::selected_view()=;
+replace the forty document-or-source sites, retire =window_motion= and
+=companion_view= in favour of the accessor, and merge the scroll-body
+closures and the no-outline message. Risk: medium; a few sites branch on
+=source_view.is_none()= to mean "a document is shown" for staging or
+highlighting admission, which stay as explicit capability questions
+(=InteractionReadiness=, a new =StagedPreparation= default method)
+rather than view identity. Test: harness scripts for the same keys in a
+document and a source file; the unit tests of each trait method per
+view. Performance: =&mut dyn= over existing values, no allocation.
+
+** Step 6: command executor table
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870854a07cc3
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: move the =match resolution= arms and the pre-match special cases
+into =src/tui/commands/= as group functions (=window=, =buffer=,
+=navigation=, =overlays=, =diagnostics=, =view=) behind
+=commands::execute(command, invocation, &mut Executor) -> Turn=; the
+loop keeps resolve, admit and the call. The editor handoff arm becomes
+=SelectedView::editor_location=. This is the loop-side half of
+=decision-command-dispatch-authority= (C569); pointer and scripted
+invocation join through the same entry later. Land it in three cards by
+group if the diff is too large for one review. Risk: medium; several
+arms read loop locals (=pending_visit=, =cancelled_step=,
+=cancelled_mode_toggle=, =original_key=), which move into =Invocation=
+and =Executor=, which also shrinks the loop's stack frame (C788). Test: a
+table test that every =Command= reaches an executor (no silent
+fallthrough), harness scripts per group, and =M-x= parity with keys for
+each command (C362's property). Performance: a =match= on a =Copy= enum;
+no allocation; measure key repeat with =bench_fast.py=.
+
+** Step 7: overlay owner trait
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-870753a59d2f
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: =OverlayOwner= implemented by the nine overlay types; =Overlay=
+dispatches =tick=, =collect=, =wait_due=, =handle= and =remembers_files=
+to the active variant; the loop's per-variant blocks (polls, ticks,
+input, early consumers for zoxide and confirm, the five-variant guard)
+become single calls. The =OverlayAction= result carries the effects the
+loop still applies (visits, open jobs, root path, replayed =Enter=).
+Risk: medium; the confirmation and file-info overlays consume input
+before routing while the others consume after, so the trait has a
+=consumes_before_route()= default to keep that order. Coordinate with
+C546 and C810, which change the same overlays' maps and list; file this
+step ahead of them. Test: harness scripts per overlay (open, poll result
+arrives, accept, cancel, resize); unit tests per =handle=. Performance:
+one virtual call per turn when an overlay is open; none otherwise.
+
+** Step 8: owner readiness collection
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-87061b0928bb
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: =ReadyOwner { fn collect(&mut self, now, &mut Effects) ->
+Collected; fn next_due(&self) -> Option<Instant> }= implemented by the
+async owners listed in the target shape, and =SessionRuntime::
+ready_owners()= iterating them in the order the loop uses today; the
+deadline chain and the twenty-two literal waits become one sleep until
+the minimum =next_due= or input. =Navigation::settle_open= and
+=settle_visit= absorb the completion chains. Risk: high in principle
+(C530 warned that consolidating polls changes eligibility), so the card
+keeps the existing order as a literal list, keeps the "input arrived,
+stop collecting" exits, and adds an ordering regression that records
+the collect sequence for a scripted worker schedule. Test: harness with
+scripted worker completions; =frame_check.py= on the real terminal.
+Performance: this is the warm idle path; the owner iteration is a fixed
+sequence of method calls with no allocation; performance.org rule 8
+(armed, not polled) is better served because =next_due= replaces the
+per-owner 16 ms probes.
+
+** Step 9: directory mode and pick invocation
+:PROPERTIES:
+:ID: org:01a193a6-8b91-751f-afda-87052ab3bd10
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: the entries command block, dirty-flag writes and launcher and
+selection holds move to =entry_view= behind directory mode's
+=named_input_command= and a =DirectoryInput= default-method trait on
+=SelectedView=; =pick_invocation= exposes =gate= and =on_input=. Risk:
+medium; the standalone pick outcome returns through =Turn::Exit=. Test:
+harness scripts for =x d=, the launcher and =pere pick=. Performance:
+unchanged.
+
+** Step 10: survey and frontend observers
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6e0ecff87a
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: survey polls, deadlines and reload results through =ReadyOwner=
+and =settle_visit=; =frontend::Service= gains =observe_open=,
+=observe_visit=, =on_terminal_input= and =on_deferred_dispatched=; the
+loop stops reading =service.pending=. Risk: low once steps 2 and 8 are
+in. Test: controller and survey harness scripts; existing frontend
+tests. Performance: unchanged.
+
+** Step 11: body mouse input as one path
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6dea94fd01
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: merge the document and source mouse regions over =SelectedView=
+and =PresentedLinks=, with pointer capture moved into routing; the fold
+return capture keys off the resolved command; the physical page mapping
+becomes a binding flag. Binding each gesture to a named command (C365,
+parked) is the natural end of this step but changes rebinding
+behaviour, so this card only merges the two copies unless C365 is
+unparked. Risk: medium; the document path has prepared-action buttons
+and explicit-preview closing that the source path lacks, which become
+default-method capabilities. Test: harness click scripts per region at
+desktop and phone width; tmux check with opened screenshots. Performance:
+unchanged; hover and click paths already run per event.
+
+** Step 12: mode-owned commands
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6cecc574d5
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: interaction statistics, the log and help buffers, store link,
+editor handoff and other mode-specific arms register with their modes
+through C424's contract and leave =commands/=; the executor asks the
+mode. Risk: medium; depends on C424's design of registration. Test: the
+table test from step 6 extended to mode registries; =M-x= listing
+parity. Performance: unchanged.
+
+** Step 13: pre-dispatch normalisation
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6b769ed2d2
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+What: the remaining normalisation (inline region change, override quit,
+=C-l= semantics, resize on size change, pacing, launcher hold, pending
+cursor cancel) moves into =input_orchestration= and =FrameInput= as
+=normalise(input, ctx) -> Normalised=, leaving the loop with route and
+dispatch. Risk: low after the earlier steps. Test: harness scripts for
+resize bursts, focus, =C-l= in each context. Performance: unchanged.
+
+* Risks and open questions
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6a5c07d3b2
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+** Harness versus terminal checks
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d693abc1c87
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The loop has no unit coverage; thirteen refactor cards checked only by
+tmux screenshots would be slow and would miss ordering regressions.
+Recommendation: approve step 1 as the first card even though it adds an
+indirection on the input path, and require every later card to add a
+harness script for the behaviour it moves.
+
+** Mouse commands and the parked C365
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d68b24e16f2
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Step 11 merges the two mouse bodies but stops short of binding gestures
+as named commands. Recommendation: keep step 11 as a merge and unpark
+C365 afterwards as its own card, so a rebinding decision is not hidden
+inside a refactor.
+
+** Executor table before mode ownership
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d67c4c7b3cc
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Steps 6 and 12 can be done in either order. Recommendation: table first,
+because it is mechanical and testable with one exhaustiveness test, then
+C424 moves rows to modes without touching the loop again.
+
+** Bridging accessor versus the Buffer enum migration
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d6624d778cb
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Step 5 keeps =Navigation.app= and =Navigation.source_view= and hides them
+behind =selected_view()=. The C306 ledger and the C299 target architecture
+want the selected buffer to be the =Buffer= enum with window state
+separated. Recommendation: take the bridge now; it removes the loop's
+branches and makes the later migration a change inside =Navigation=.
+
+** Owner order in readiness collection
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d65ce7812bc
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+Step 8 could tempt a scheduler. Recommendation: no scheduler and no
+registry scan; a literal ordered list with an ordering test, per C530's
+warning and performance.org rule 8.
+
+** Overlay trait sequencing with C546 and C810
+:PROPERTIES:
+:ID: org:01a193a6-8b90-7727-8f9b-1d640e75dfcf
+:ADDED: [2026-10-31 Sat 13:28]
+:END:
+
+The same nine overlays are about to get a shared completion controller
+and a map stack. Recommendation: land step 7 first, because it only adds
+a dispatch surface, and let C546 implement the trait for its controller.
+
+** Decisions 2026-10-31
+:PROPERTIES:
+:ID: org:01a193be-ad43-751a-acd0-9aef42adda07
+:ADDED: [2026-10-31 Sat 13:55]
+:END:
+
+Tavis approved all six recommendations above: the scripted loop harness is
+the first card and every later card adds a harness script for what it moves;
+the mouse step only merges the two mouse bodies and C365 stays a separate
+card after it; the command executor table comes before mode-owned commands
+(C424); the =selected_view()= bridge is taken now rather than after the
+=Buffer= enum migration (C383); owner readiness uses a literal ordered list
+with an ordering test, no scheduler; and the overlay trait lands before C546
+and C810, with C546 implementing it.
+
+The steps were filed as cards, grouped under this card:
+
+| Step                                  | Card                               |
+|---------------------------------------+------------------------------------|
+| Scripted loop harness                 | [[file:../C1010/index.org][C1010]] |
+| Turn value and one quit entry         | [[file:../C1011/index.org][C1011]] |
+| Session facilities                    | [[file:../C1012/index.org][C1012]] |
+| Input admission merge                 | [[file:../C1013/index.org][C1013]] |
+| Selected view accessor                | [[file:../C1014/index.org][C1014]] |
+| Command executor table                | [[file:../C1015/index.org][C1015]] |
+| Overlay owner trait                   | [[file:../C1016/index.org][C1016]] |
+| Owner readiness collection            | [[file:../C1017/index.org][C1017]] |
+| Directory mode and pick invocation    | [[file:../C1018/index.org][C1018]] |
+| Survey and frontend observers         | [[file:../C1019/index.org][C1019]] |
+| Body mouse input as one path          | [[file:../C1020/index.org][C1020]] |
+| Mode-owned commands                   | [[file:../C1021/index.org][C1021]] |
+| Pre-dispatch normalisation            | [[file:../C1022/index.org][C1022]] |
+
+Filing assigned two items this plan listed under more than one step: the
+editor handoff location moves with the command executor table, not with
+mode-owned commands, and the launcher-opening hold moves with directory
+mode, so the normalisation card only calls it.

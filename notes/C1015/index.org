@@ -1,0 +1,177 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1015
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 6, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dd7f-702b-ae53-f43fbac25c73
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010 C1011 C1012 C1014
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C1010 C1011 C1012 C1014 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1015 — Command executor table outside the event loop
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dd7f-702b-ae53-f43e72b4463d
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], in its largest
+region: command execution after a key, =M-x= or a modeline click has been
+resolved to a named command.
+
+Today keys and =M-x= resolve to a =keymap::Command= (imported in the loop as
+=ViewCommand=) through one router in
+[[file-rev:0a917781:src/tui/keymap.rs][keymap.rs]], but the router's result, a
+=keymap::Resolution= (=KeyResolution= in the loop), is consumed by a =match=
+inside the loop ([[file-rev:0a917781:src/tui.rs][line 8119]]) with its own
+body for each command, preceded by special cases
+([[file-rev:0a917781:src/tui.rs][lines 7816 to 8118]]). The arms cover quit,
+window commands with their window and stage waits, overlay-opening commands,
+major mode changes, =M-x=, survey, previews, link preview mode, folds, line
+wrap, fill column, mark pickers, backlinks, xref, find-file navigation, editor
+handoff (an arm of about seventy lines computing the file, line and column
+from whichever view is shown, [[file-rev:0a917781:src/tui.rs][line 8402]]),
+suspend, store link, reload, the damage overlay, memory sampling, interaction
+statistics, the log, help and statistics buffers, kill and bury, buffer steps,
+and a fallthrough to the view's =named_input_command= with a "works only in
+its mode" echo. Several arms read loop locals: =pending_visit= (a return to a
+source file still being re-read), =cancelled_step=, =cancelled_mode_toggle=
+and =original_key=.
+
+Why it matters: the loop is the executor of nearly every named command, so it
+knows each command's preconditions, its owner's fields and its follow-up
+state. A command cannot be found, tested or rebound without reading the loop,
+which contradicts the =AGENTS.md= rule that every interaction is a named
+command belonging to a mode, and the window plan's
+=decision-command-dispatch-authority= (one explicit dispatcher for keys,
+pointer, =M-x=, extensions and test injection). The locals also enlarge the
+loop's stack frame, which the motion latency work measured as a per-turn cost.
+
+Target: =commands::execute(command, invocation, &mut Executor) -> Turn= in a
+new =src/tui/commands/= module, routing each command by a =match= on the
+=Copy= command enum (no allocation) to a group function: =window=, =buffer=,
+=navigation=, =overlays=, =diagnostics= and =view=. =Executor= borrows the
+=SessionRuntime= parts (the session's state bundle in
+[[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]]) and the loop
+locals commands need (=pending_visit=, =pending_entries=, =root_path=,
+=recent_files=); =Invocation= carries the origin, =original_key= and the
+cancelled step and mode toggle. =Turn= (from
+[[file:../C1011/index.org][C1011]]) replaces each arm's
+=redraw = true; continue= and =return=. The loop keeps resolve, admit and the
+call. The editor handoff arm becomes =SelectedView::editor_location()= on the
+selected view accessor from [[file:../C1014/index.org][C1014]], with the
+document and source implementations holding what the arm does today. This is
+the loop-side half of [[file:../C569/index.org][C569]]; pointer and scripted
+invocation join through the same entry later.
+
+Mode ownership comes after this card, by Tavis's decision of 2026-10-31:
+[[file:../C424/index.org][C424]] (register mode-specific commands with their
+modes) then moves rows out of the table without touching the loop again.
+
+Pieces to reuse:
+- The command classifiers =is_window_command=, =changes_visibility= and
+  =companion_action= in
+  [[file-rev:0a917781:src/tui/keymap.rs][keymap.rs (line 2218)]].
+- The existing group dispatchers: =cursor_dispatch::run= (cursor motion),
+  =run_visibility_command= in
+  [[file-rev:0a917781:src/tui/visibility_dispatch.rs][visibility_dispatch.rs]]
+  (folds), and the line wrap, fill column, heading display and survey
+  dispatchers.
+- =SessionRuntime::session_data()= from [[file:../C1012/index.org][C1012]] for
+  the kill and bury arms.
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-870854a07cc3][the command executor step]] of
+the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
+Tavis 2026-10-31. If the diff is too large for one review, land it as one
+commit per group under this card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dd7f-702b-ae53-f43d63a61244
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the command region of =run_core_loop=)
+- new =src/tui/commands.rs= and =src/tui/commands/= with their tests
+- =src/tui/keymap.rs= (classifiers only), =src/tui/frame_state.rs= (=Turn=
+  handling)
+- =src/tui/source_view.rs= and =src/tui/document_view.rs= (=editor_location=
+  only)
+- the scripted loop harness scripts under =src/tui/tests/=
+- =docs/context/drawing-and-input.org=,
+  =docs/context/navigation-and-pickers.org=,
+  =docs/context/file-info-and-external.org= (editor handoff)
+
+Out of scope: moving commands to modes (C424); the pointer half of the
+dispatcher (C569); directory mode's command block
+([[file:../C1018/index.org][C1018]]); changing any command's behaviour, name
+or binding.
+
+Done when:
+- [ ] The loop's command region is resolve, admit and one =commands::execute=
+  call; no per-command arm remains in =run_core_loop=.
+- [ ] A table test asserts every command reaches an executor (no silent
+  fallthrough) and that =M-x= and its key run the same body for each command.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers one command from each group, run
+  by key and by =M-x=, including editor handoff, kill buffer with window quit,
+  and a window split and resize.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover a window split, buffer
+  kill, editor handoff with a logging =emacsclient= stub, and =M-x= runs of
+  the same commands.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Executor and Invocation
+:PROPERTIES:
+:ID: org:01a193b7-dd7f-702b-ae53-f43c5ddf7bd7
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Create =src/tui/commands/= with =execute=, =Executor= and =Invocation=, and
+the table test.
+
+* TODO Move command groups
+:PROPERTIES:
+:ID: org:01a193be-1646-73df-9b0f-d867f90cebeb
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Move the arms group by group, with a harness script per group; turn editor
+handoff into =SelectedView::editor_location=.

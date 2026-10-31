@@ -1,0 +1,152 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1012
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 3, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-dc64-7406-bf51-df3beb64481d
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1012 — Session data, echo notice and screen change owners
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-dc64-7406-bf51-df3ad0e28381
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], and three session
+facilities it assembles by hand: the session data handed to generated buffers,
+echo-area notices, and the presenter reset after the screen changes.
+
+Today:
+- Session data, the record of messages, keymap, major mode, defaults and
+  statistics snapshot that generated buffers such as =*help*= and =*log*=
+  read, is built by calling
+  =session_data(&messages, &keymap, major_mode, &defaults, snapshot)= afresh
+  at each use in the loop body, for example when the file picker refreshes its
+  buffer list and in the kill and bury command arms.
+- The echo area's timed notice, the =notice= field of =FrameEcho=
+  ([[file-rev:0a917781:src/tui/frame_echo.rs][frame_echo.rs (line 15)]], the
+  owner of echo-area composition), is assigned directly from the loop with an
+  ad hoc duration of two or five seconds ([[file-rev:0a917781:src/tui.rs][line
+  5244]], [[file-rev:0a917781:src/tui.rs][line 9021]] among them). The fades
+  of the pulse, modification-time and position notices are bookkept inline
+  ([[file-rev:0a917781:src/tui.rs][lines 5711 to 5732]]).
+- On resize, manual refresh or focus gain the loop calls
+  =presenter.invalidate()=, =presenter.focus_gained(&canvas)= and
+  =canvas.positions.failed()= in sequence
+  ([[file-rev:0a917781:src/tui.rs][line 6968]]), and resets frame pacing by
+  writing =display.last_frame = None= directly.
+
+Why it matters: the loop reaches into the internals of the echo owner, the
+presenter and the canvas, so their invariants (when a notice expires, what a
+resize must reset) live in the loop rather than with the owner, and each copy
+can drift. The =AGENTS.md= architecture rules put such behaviour in one place
+on its owner.
+
+Target: methods on the owners, called by the loop:
+- =SessionRuntime::session_data(&self)= returning the borrowed record
+  (=SessionRuntime= is the session's state bundle in
+  [[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]]);
+- =FrameEcho::notice(text, duration)= for every timed notice, and
+  =FrameEcho::tick(now) -> bool= absorbing the pulse, modification-time,
+  position and notice expiry blocks;
+- =FrameDisplay::screen_changed(kind)=, with =kind= one of resized, manual
+  refresh, focus gained or layout only, and =FrameDisplay::restart_cadence()=
+  for the pacing reset. =FrameDisplay= is the frame's display state in
+  =frame_state.rs=.
+
+Pieces to reuse: =session_data= itself (moved behind the accessor, not
+rewritten); the fields =FrameEcho= already holds; the presenter and canvas
+calls as they are, in their current order.
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-870ba7ff45a8][the session facilities step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
+by Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-dc64-7406-bf51-df396519601c
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the call sites in =run_core_loop=)
+- =src/tui/frame_echo.rs= and =src/tui/frame_state.rs= with their tests
+- the scripted loop harness scripts under =src/tui/tests/=
+- =docs/context/drawing-and-input.org=
+
+Out of scope: echo composition or wording changes; presenter internals; the
+redraw protocol (C569).
+
+Done when:
+- [ ] The loop builds no session data, writes no =echo.notice= field and calls
+  no presenter or canvas reset directly.
+- [ ] Unit tests cover each =FrameEcho::tick= phase (pulse, modification-time
+  and position fades, notice expiry); =tick= reads the same fields and does
+  not allocate.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers a resize, a focus gain, a manual
+  refresh with =C-l=, and a timed notice expiring.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover a resize, a timed
+  notice and its expiry, and =*help*= after a buffer kill.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO Session data accessor
+:PROPERTIES:
+:ID: org:01a193b7-dc64-7406-bf51-df38aafc9f22
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Add =SessionRuntime::session_data= and replace the loop's builds.
+
+* TODO Echo notices and tick
+:PROPERTIES:
+:ID: org:01a193be-1623-7073-90f3-a536ebc2b000
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add =FrameEcho::notice= and =tick=, replace the direct notice writes and fade
+blocks, with unit tests.
+
+* TODO Screen change reset
+:PROPERTIES:
+:ID: org:01a193be-1623-7073-90f3-a53584484967
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Add =FrameDisplay::screen_changed= and =restart_cadence= and replace the
+resize, focus and pacing resets.

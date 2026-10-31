@@ -124,6 +124,19 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C1010/index.org][C1010]] — Scripted loop harness.
+- [[file:../C1011/index.org][C1011]] — Turn value and one quit entry for the event loop.
+- [[file:../C1012/index.org][C1012]] — Session data, echo notice and screen change owners.
+- [[file:../C1013/index.org][C1013]] — One terminal input admission path.
+- [[file:../C1014/index.org][C1014]] — Selected view accessor for the event loop.
+- [[file:../C1015/index.org][C1015]] — Command executor table outside the event loop.
+- [[file:../C1016/index.org][C1016]] — Overlay owner trait.
+- [[file:../C1017/index.org][C1017]] — Owner readiness collection with one deadline.
+- [[file:../C1018/index.org][C1018]] — Directory mode and pick invocation own their input.
+- [[file:../C1019/index.org][C1019]] — Survey and controller frontend observers.
+- [[file:../C1020/index.org][C1020]] — Body mouse input as one path.
+- [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
+- [[file:../C1022/index.org][C1022]] — Input normalisation outside the event loop.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
 - [[file:../C970/index.org][C970]] — Inherited whole-viewer perf counter loses its counts at observer teardown.
 - [[file:../C793/index.org][C793]] — Per-interpretation syntax threads through =spawn_service= (Tavis decision, 2026-10-28).

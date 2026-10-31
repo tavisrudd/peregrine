@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1009
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: review run_core_loop in tui.rs and propose a refactor that shortens it, clarifies ownership and removes sub-module, subsystem and major-mode details it should not know
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 13:17]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Card state STARTED → TODO [2026-10-31 Sat 13:57]
+  Note: Review delivered; stays open as the group card for C1010-C1022
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -68,15 +72,18 @@ target shape, and an ordered list of refactor steps sized for one card each,
 with their risk and test strategy. Gate: the supervisor vets the report and
 files the step cards.
 
-* TODO Review run_core_loop: size, ownership and leaked subsystem knowledge
+* DONE Review run_core_loop: size, ownership and leaked subsystem knowledge
 :PROPERTIES:
 :ID: org:01a1939c-4cfd-721b-a624-e40c002ad43d
 :ADDED: [2026-10-31 Sat 13:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 13:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+The review is in [[file:report--run-core-loop-review.org][the run_core_loop
+review report]]. Tavis approved its six recommendations on 2026-10-31; the
+refactor steps are filed as the members of this group card (=c members
+1009=), the scripted loop harness (C1010) first.

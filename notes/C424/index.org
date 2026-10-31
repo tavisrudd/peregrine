@@ -9,6 +9,12 @@
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11951-2036-7108-95e0-6b589d1d2a95
 :ADDED: [2026-10-07 Wed 19:21]
+:DEPENDS_ON: C1015
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1015 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :END:
 #+title: C424 — Register mode-specific commands with their modes
 #+date: 2026-10-07

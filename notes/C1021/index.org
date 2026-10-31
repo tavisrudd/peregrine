@@ -1,0 +1,154 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1021
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 12, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-df63-7270-86f9-ee3a35b83b8f
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C424 C1010 C1015
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C424 C1010 C1015 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1021 — Mode-owned commands leave the executor table
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-df63-7270-86f9-ee39c1b54004
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: the generated buffers and mode-specific commands: interaction
+statistics (=*interaction-stats*= and the statistics dump and capture
+commands), the =*log*= and =*help*= buffers, store link, and other commands
+that only make sense in one major or minor mode. The card concerns where their
+command bodies live after the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], has handed command
+execution to an executor table.
+
+Today the loop runs these commands with bespoke bodies.
+=RefreshInteractionStats= is special-cased before the command =match=
+([[file-rev:0a917781:src/tui.rs][line 7846]]); =InteractionStats=,
+=StartMemorySampling=, =StopMemorySampling= and =DumpInteractionStats= have
+arms that look up the window showing the statistics buffer, toggle the
+snapshot barrier (which holds input while a statistics snapshot is taken) and
+read the collector ([[file-rev:0a917781:src/tui.rs][lines 8560 to 8667]]); the
+collector reply is handled at the loop top
+([[file-rev:0a917781:src/tui.rs][line 5110]]). Store link, log and help arms
+are similar. The card [[file:../C1015/index.org][C1015]] moves all command
+arms out of the loop into a command executor table in =src/tui/commands/=;
+after it, these bodies sit in that table's groups rather than with their
+modes.
+
+Why it matters: the =AGENTS.md= architecture rules say every interaction is a
+named command that belongs to a mode, so a mode's commands can be found,
+rebound and documented together. While the bodies sit in a global table, a
+mode's command cannot be tested or understood without the table, and =M-x=
+cannot tell which mode owns it.
+
+Target: these commands register with their modes through the mode-owned
+registration contract defined by [[file:../C424/index.org][C424]] (register
+mode-specific commands with their modes), and their bodies leave
+=src/tui/commands/=; the executor asks the active mode for a command it does
+not own. The statistics generator refreshes through the existing
+generated-buffer refresh path, and the snapshot barrier stays in =FrameInput=
+(the frame's input admission owner) behind =request_snapshot()= and
+=snapshot_arrived()=. Editor handoff is not in this card: C1015 already moves
+it to the selected view.
+
+Ordering, by Tavis's decision of 2026-10-31: the executor table (C1015) lands
+first, then C424 defines the registration contract, then this card moves the
+rows; the loop is not touched again.
+
+Pieces to reuse: C424's registration contract; =refresh_loop_generated=, the
+existing generated-buffer refresh; the executor table and its exhaustiveness
+test from C1015; =interaction_statistics.rs= and =interaction_collector.rs=
+for the statistics bodies.
+
+Origin:
+[[id:org:01a193a6-8b90-7727-8f9b-1d6cecc574d5][the mode-owned commands step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
+by Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-df63-7270-86f9-ee3888d6d704
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui/commands/= and the mode-owned command registry introduced by C424
+- =src/tui/interaction_statistics.rs=, =src/tui/interaction_collector.rs=,
+  =src/tui/interaction_dump.rs=, =src/tui/store_link.rs=, =src/tui/help.rs=,
+  =src/tui/message_log.rs=, =src/tui/frame_state.rs=
+- =src/tui.rs= only to remove the collector reply block from =run_core_loop=
+- their tests and the scripted loop harness scripts
+- =README.md= only if =*help*= output changes order;
+  =docs/context/navigation-and-pickers.org=
+
+Out of scope: the registration contract itself (C424); renaming or rebinding
+commands; the editor handoff.
+
+Done when:
+- [ ] The listed commands' bodies live with their modes and are registered
+  through C424's contract; =src/tui/commands/= and =run_core_loop= hold none
+  of them.
+- [ ] The executor table test is extended to the mode registries; =M-x= and
+  =*help*= list the same commands as before.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers refreshing and dumping
+  interaction statistics, memory sampling start and stop, store link, and
+  opening =*log*= and =*help*=.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover =*interaction-stats*=
+  refresh, =*log*=, =*help*= and store link, and the =M-x= listing.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state. Also stop if C424's contract
+does not cover generated-buffer modes.
+
+* TODO Move mode rows
+:PROPERTIES:
+:ID: org:01a193b7-df63-7270-86f9-ee37af774884
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Register the statistics, log, help and store-link commands with their modes
+through C424's contract and remove them from the table.
+
+* TODO Collector reply
+:PROPERTIES:
+:ID: org:01a193be-ea26-772c-a249-2f8d81fd2e25
+:ADDED: [2026-10-31 Sat 13:55]
+:END:
+Move the statistics collector reply handling out of the loop into the
+generator's refresh path.

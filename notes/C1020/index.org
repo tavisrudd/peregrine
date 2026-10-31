@@ -1,0 +1,152 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1020
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 11, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-df16-7518-86a9-57393635ccfb
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010 C1014
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C1010 C1014 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1020 — Body mouse input as one path
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-df16-7518-86a9-5738c55b4cec
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: mouse input in the body of the selected window, in both document views
+(Org, Markdown) and source views. The card concerns the viewer's event loop,
+=run_core_loop= in [[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]],
+near its end, where input not consumed earlier reaches the view.
+
+Today the loop has two copies of body mouse handling. The source view's copy
+([[file-rev:0a917781:src/tui.rs][lines 9030 to 9169]]) captures the pointer
+point, follows an other-window link click, calls the view's input handler with
+the position, activates a clicked link and handles the close key. The document
+view's copy ([[file-rev:0a917781:src/tui.rs][lines 9396 to 9657]]) does
+pointer point and capture, prepared-action buttons, closing an explicit
+preview, hover, presented link activation (backlinks, follow, other window),
+header and panel mouse, tree mouse, preview mouse, the body mouse and the
+cursor stop. Both call =PresentedLinks::presented_link= and =cursor_dispatch=
+for the shared parts. Two related raw-key bypasses sit beside them:
+fold-return capture triggers on the raw =Enter=, =Left= and =Right= key codes
+([[file-rev:0a917781:src/tui.rs][line 9364]]), and physical =PageUp= and
+=PageDown= are mapped to half-page commands by key code
+([[file-rev:0a917781:src/tui.rs][line 7767]]).
+
+Why it matters: a fix to link clicks or cursor stops lands in one view and not
+the other, against the =AGENTS.md= rule of one implementation per behaviour
+written against the view interfaces. The raw-key tests bypass the keymap,
+against the rule that no view reacts to raw input outside a keymap.
+
+Target: one body mouse path over the selected view accessor
+=Navigation::selected_view()= ([[file:../C1014/index.org][C1014]]) and
+=PresentedLinks=, with pointer capture moved into the routing helper that
+produces the routed target. What only the document path has today
+(prepared-action buttons, explicit-preview closing) becomes default-method
+capabilities that the source view leaves at their defaults. Fold-return
+capture keys off =changes_visibility()= of the resolved command rather than
+the key; the physical page mapping becomes a flag on the binding.
+
+This card only merges the two copies. Binding each mouse gesture to a named
+command is [[file:../C365/index.org][C365]] (parked), which changes rebinding
+behaviour; Tavis decided on 2026-10-31 to keep it a separate card after this
+one so the rebinding decision is not hidden inside a refactor.
+
+Pieces to reuse: =PresentedLinks= and =cursor_dispatch=
+([[file-rev:0a917781:src/tui/cursor_dispatch.rs][cursor_dispatch.rs]]);
+=changes_visibility= in [[file-rev:0a917781:src/tui/keymap.rs][keymap.rs]];
+the pointer regions in
+[[file-rev:0a917781:src/tui/pointer_context.rs][pointer_context.rs]].
+
+Origin: [[id:org:01a193a6-8b90-7727-8f9b-1d6dea94fd01][the body mouse step]]
+of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
+by Tavis 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-df16-7518-86a9-57371b451cf4
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the view input regions of =run_core_loop=)
+- =src/tui/cursor_dispatch.rs=, =src/tui/pointer_context.rs=,
+  =src/tui/link_activation.rs=, =src/tui/prepared_action.rs=,
+  =src/tui/keymap.rs= (binding flag, classifier), =src/tui/buffer.rs=
+- =src/tui/source_view.rs= and =src/tui/document_view.rs= (capability methods
+  only)
+- their tests and the scripted loop harness scripts
+- =docs/context/drawing-and-input.org= and
+  =docs/context/navigation-and-pickers.org=
+
+Out of scope: mouse gestures as named commands (C365); hover or link behaviour
+changes; the tree's own mouse handling beyond moving its call.
+
+Done when:
+- [ ] One body mouse path serves both views; no document-only or source-only
+  copy of link activation or cursor-stop installation remains.
+- [ ] Fold-return capture and the physical page mapping use the resolved
+  command, not key codes.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers clicks per region (body link,
+  other-window link, prepared action, header, tree, preview) in a document and
+  a source file, and =PageUp= and =Enter= on a heading.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover link clicks, hover,
+  cursor stops and the tree in an Org file and a Rust file, with a logging
+  =xdg-open= stub first on =PATH=.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state.
+
+* TODO One body mouse path
+:PROPERTIES:
+:ID: org:01a193b7-df16-7518-86a9-57366a53628d
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Merge the two mouse regions over =SelectedView= and =PresentedLinks= with
+capabilities for the document-only parts, and move pointer capture into
+routing.
+
+* TODO Raw key bypasses
+:PROPERTIES:
+:ID: org:01a193be-167a-701a-92d8-e1f75e95dd60
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Key fold-return capture off =changes_visibility()= and the physical page
+mapping off a binding flag.

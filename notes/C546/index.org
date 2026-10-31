@@ -9,6 +9,7 @@
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a137f0-efcf-74c5-a19e-8dd7a0d440d0
 :ADDED: [2026-10-13 Tue 18:04]
+:DEPENDS_ON: C1016
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
@@ -24,6 +25,9 @@ CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
 - Clock-out [2026-10-21 Wed 19:18]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- DEPENDS_ON (none) → C1016 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :END:
 #+title: C546 — Shared completion list and layered maps
 #+date: 2026-10-13

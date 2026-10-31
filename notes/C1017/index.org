@@ -1,0 +1,182 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1017
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1009 run_core_loop review step 8, approved by Tavis 2026-10-31
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:ID: org:01a193b7-de29-713b-9186-642d6f005407
+:ADDED: [2026-10-31 Sat 13:47]
+:DEPENDS_ON: C1010 C1011 C1016
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 → C1010 C1011 C1016 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+:END:
+#+title: C1017 — Owner readiness collection with one deadline
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a193b7-de29-713b-9186-642cb950a3d0
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Where: global. The card concerns the viewer's event loop, =run_core_loop= in
+[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], in its result
+collection chain ([[file-rev:0a917781:src/tui.rs][lines 6082 to 6583]]): the
+part of each turn that, when no input is pending, sleeps until the next
+deadline and then collects results from asynchronous owners.
+
+Today the chain computes a readiness deadline, merges the presenter's damage
+pulse and the survey quit deadline, sleeps, and then collects in a fixed
+order, each owner with its own =continue= and its own =key_input::poll= wait
+of a literal 16, 30 or 40 milliseconds: the initial source, the open job,
+visit updates, the zoxide menu wait, the file picker scan, mark picker labels,
+the overlay preview, the pending source open, the pending xref search, the
+xref picker, source view optional work, search stages, code highlighting, code
+row prefetch, other windows and the file picker wait. The open job completion
+([[file-rev:0a917781:src/tui.rs][lines 6162 to 6285]]) and the visit update
+([[file-rev:0a917781:src/tui.rs][lines 6286 to 6369]]) each decode a result
+enum inline and apply effects to navigation, the message log, the controller
+frontend, the echo area, the window frame and survey. Each "input arrived,
+stop collecting" exit is written per owner.
+
+Why it matters: the owners expose poll methods but share no contract for
+"collect your results and tell me your next deadline", so the loop holds the
+order, the deadlines and each owner's effects. Every new asynchronous owner
+adds another block and another literal wait, and the per-owner short probes
+are polling rather than armed waits (the =performance.org= rule that idle work
+is armed by its trigger, not polled).
+
+Target:
+- A =ReadyOwner= trait: =collect(&mut self, now, &mut Effects) -> Collected=
+  and =next_due(&self) -> Option<Instant>=, implemented by the asynchronous
+  owners (open job, visits, startup buffers, the editor, the overlay through
+  =OverlayOwner= from [[file:../C1016/index.org][C1016]], entries, link
+  preview, pending xref, source view work, document stages and highlighting,
+  other windows, point information, hover title, echo timers, diagnostic
+  collectors). =Effects= bundles the message log, echo, frontend and window
+  frame borrows.
+- =SessionRuntime::ready_owners()= visits them as a literal ordered sequence
+  of method calls in today's order: no scheduler, no registry scan and no
+  per-turn =Vec=, by Tavis's decision of 2026-10-31. The loop sleeps once
+  until the minimum =next_due= or input; the literal per-owner waits
+  disappear; the "input arrived" exits stay.
+- =Navigation::settle_open(ready, &mut Effects) -> Turn= and
+  =settle_visit(update, &mut Effects) -> Turn= absorb the open and visit
+  completion chains (=Turn= is the loop's turn result from
+  [[file:../C1011/index.org][C1011]]).
+- An ordering regression records the collect sequence for a scripted worker
+  schedule and fails if it changes.
+
+Survey and the controller frontend join this trait in a later card
+([[file:../C1019/index.org][C1019]]).
+
+Pieces to reuse:
+- =FrameRuntime::readiness_deadline= in
+  [[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]], which already
+  merges deadlines for part of the set and has an allocation regression.
+- =Navigation::finish_open=, =finish_link_destination= and
+  =place_classified_link=, the already extracted parts of the open completion.
+- =frame_present::PresentFacets= in
+  [[file-rev:0a917781:src/tui/frame_present.rs][frame_present.rs]], the borrow
+  bundle =Effects= is modelled on.
+- =poll_loop_visit= in [[file-rev:0a917781:src/tui.rs][tui.rs (line 3257)]].
+
+Origin:
+[[id:org:01a193a6-8b91-751f-afda-87061b0928bb][the owner readiness step]] of
+the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
+Tavis 2026-10-31. The earlier TUI root audit (C530) warned that consolidating
+polls can change when an owner becomes eligible; the literal order and the
+ordering test answer that.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a193b7-de29-713b-9186-642b96704737
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+
+Allowed paths:
+- =src/tui.rs= (the collection chain of =run_core_loop=)
+- =src/tui/frame_state.rs=, =src/tui/navigation.rs=, =src/tui/async_open.rs=,
+  =src/tui/overlay.rs=
+- the owners' modules where they implement =ReadyOwner=: =entry_view.rs=,
+  =link_preview.rs=, =xref.rs=, =source_view.rs=, =preparation.rs=,
+  =point_information.rs=, =hover_title.rs=, =frame_echo.rs=,
+  =interaction_diagnostics.rs=, =external/editor.rs=
+- their tests and the scripted loop harness scripts
+- =docs/context/background-work.org= and =docs/context/drawing-and-input.org=
+
+Out of scope: survey and frontend observers (C1019); changing an owner's
+eligibility, order or worker behaviour; a scheduler or dynamic registry; the
+presentation transaction.
+
+Done when:
+- [ ] The collection chain is one =ready_owners()= pass and one sleep until
+  the minimum deadline or input; no literal per-owner wait remains.
+- [ ] The ordering regression passes and fails when two owners are swapped.
+- [ ] Open and visit completion live in =settle_open= and =settle_visit=.
+- [ ] Behaviour is unchanged: existing tests pass with their expectations
+  untouched, and the harness scripts pass before and after the move.
+- [ ] A script in the scripted loop harness (built by
+  [[file:../C1010/index.org][C1010]]) covers scripted worker completions for
+  an open, a visit, a picker scan, highlighting and other windows, asserting
+  the collect order and frames.
+- [ ] =run_core_loop= shrinks; the card note records the net production line
+  change in =src/tui.rs= and across the whole diff.
+- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+  regression (=count_allocations= over repeated idle turns) stays at its
+  recorded ceiling, and a new per-turn path gets its own allocation test.
+- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+  paths with its interleaved A/A null (instruction counts), per
+  =docs/context/measurement.org=.
+- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  tests pass on each commit; the guarded full workspace tests pass on the
+  finished branch tip.
+- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+  screenshots per =docs/context/ui-testing.org=, cover opening files and
+  links, a picker scan, a return with =q= to a re-read source file, and an
+  idle session; =scripts/frame_check.py= gives the same result on a real
+  terminal.
+
+Stop and record if: preserving the code needs a behaviour change; a second
+implementation of a behaviour would appear (a copy of logic that already
+exists, or a per-view body where a shared one exists); or the move needs a
+design decision that this card does not state. Also stop if keeping today's
+order needs a scheduler or a dynamic list.
+
+* TODO ReadyOwner and ordered pass
+:PROPERTIES:
+:ID: org:01a193b7-de29-713b-9186-642acf9b9e9a
+:ADDED: [2026-10-31 Sat 13:47]
+:END:
+Define =ReadyOwner= and =Effects=, implement them for the owners, and add
+=ready_owners()= in today's order with the ordering regression.
+
+* TODO Settle open and visit
+:PROPERTIES:
+:ID: org:01a193be-165b-7659-aaca-695f9e2d41ef
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Move the open and visit completion chains into =settle_open= and
+=settle_visit=.
+
+* TODO One sleep
+:PROPERTIES:
+:ID: org:01a193be-165b-7659-aaca-695ec003f6bb
+:ADDED: [2026-10-31 Sat 13:54]
+:END:
+Replace the deadline chain and per-owner waits with one sleep until the
+minimum =next_due= or input.
