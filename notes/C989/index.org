@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C989
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,49 @@
 :ID: org:01a190a7-f277-7558-9511-4c3e240e19cc
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 00:48]--[2026-10-31 Sat 00:48] => 0:00
+CLOCK: [2026-10-31 Sat 00:48]--[2026-10-31 Sat 00:49] => 0:01
+CLOCK: [2026-10-31 Sat 00:49]--[2026-10-31 Sat 01:09] => 0:20
+CLOCK: [2026-10-31 Sat 01:09]--[2026-10-31 Sat 01:20] => 0:11
+CLOCK: [2026-10-31 Sat 01:51]--[2026-10-31 Sat 02:09] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 00:48]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 00:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-out [2026-10-31 Sat 00:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-in [2026-10-31 Sat 00:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-out [2026-10-31 Sat 00:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-in [2026-10-31 Sat 00:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-out [2026-10-31 Sat 01:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-in [2026-10-31 Sat 01:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-out [2026-10-31 Sat 01:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+- Clock-in [2026-10-31 Sat 01:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Clock-out [2026-10-31 Sat 02:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Card state STARTED → DONE [2026-10-31 Sat 02:09]
+  Note: 86c170e0; codex-3 review, test-only fix round on supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -61,17 +102,17 @@ No terminal-session redesign, per-view ownership implementation, signal-mask
 conversion or external-command behavior change.
 
 Done when:
-- [ ] Remove the unsafe constructor at terminal_session.rs:50 and call at
+- [X] Remove the unsafe constructor at terminal_session.rs:50 and call at
   external/editor.rs:359. Require a successful-release capability or restrict
   construction to an ownership boundary that prevents arbitrary safe callers
   from minting a grant.
-- [ ] Shared isolated editor/session fixtures cover success, cancellation,
+- [X] Shared isolated editor/session fixtures cover success, cancellation,
   failed leave, failed restoration and exactly one reclaim. Add an API-level
   or compile-time check for the enforced capability boundary.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+- [X] Relevant terminal behavior and surrounding features pass private-tmux
   checks at 100 and 54 columns, with screen text and opened screenshots,
   per docs/context/ui-testing.org.
 
@@ -79,27 +120,120 @@ Stop and record if:
 The boundary requires unrelated session redesign or cannot prevent a grant
 before release. Record the required ownership decision.
 
-* TODO Released-terminal token without unsafe
+* DONE Released-terminal token without unsafe
 :PROPERTIES:
 :ID: org:01a190a7-f277-7558-9511-4c3b92cd680e
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 02:09] \\
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:END:
 
-** TODO Release capability
+** Plan
+:PROPERTIES:
+:ID: org:01a190ee-b932-70a7-aba4-d54bb5f4bf67
+:ADDED: [2026-10-31 Sat 00:48]
+:END:
+The shared terminal-mode owner in
+[[file-rev:a8f13cf7:src/tui/external.rs][external.rs]] already enters and leaves presentation, including failed
+leave cleanup. Its second leave is intentionally a no-op. The editor
+controller holds the reclaim acknowledgement, and
+[[file-rev:a8f13cf7:src/worker/terminal_session.rs][terminal_session.rs]] owns the move-only grant and exactly-once restore.
+Existing fake terminal and isolated PTY fixtures cover these transitions;
+no other grant constructor or production handoff exists.
+
+Extend the shared mode owner with a move-only capability minted only after
+an active presentation successfully leaves. A repeat or failed leave cannot
+mint it. Keep ordinary cleanup and suspend on the existing leave path. Make
+the worker grant constructor consume that private-field capability; the editor
+retains the existing reclaim gate. Adapt the shared fixtures to exercise the
+real boundary, including failure, cancellation and single reclamation, and
+check that callers cannot construct or duplicate the capability. Update affected
+context, run the card's checks and inspect both requested terminal widths.
+Stop if enforcing this boundary requires broader session ownership changes.
+
+** DONE Release capability
 :PROPERTIES:
 :ID: org:01a190ae-3837-73b8-8355-59c2dd3732b7
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+:END:
 Make successful leave produce the capability and restrict token minting
 to its owner while preserving the reclaim protocol.
 
-** TODO Handoff coverage
+The terminal-mode owner produces a move-only capability after an active,
+successful leave. The neutral worker grant consumes it, and the existing
+source guard reserves its constructor for the release owner. The guard
+regression rejects a stray constructor path, including a split line.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a190ef-2161-76e7-83f5-464da29ae985
+:ADDED: [2026-10-31 Sat 00:49]
+:END:
+The approved capability belongs to the shared release owner in
+[[file-rev:a8f13cf7:src/tui/external.rs][external.rs]], but that module is private to =tui=. The sibling worker
+cannot name its private-field type for the grant constructor. Exposing a
+crate-visible re-export from [[file-rev:a8f13cf7:src/tui.rs][tui.rs]] would preserve the boundary:
+only the release owner constructs the capability, and the worker consumes it.
+The supervisor approved the single crate-visible re-export in =src/tui.rs=
+for this card on 2026-10-31.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19101-3f68-7717-b69a-94ea0f9f08bd
+:ADDED: [2026-10-31 Sat 01:09]
+:END:
+The full workspace gate rejects the approved re-export: the import guard in
+[[file-rev:a8f13cf7:src/import_guard.rs][import_guard.rs]] forbids production worker imports from =tui= and asks
+for a neutral module. The capability must remain constructible only by the
+actual release owner, so moving its type alone does not preserve the approved
+boundary. A neutral owner for the release transition needs paths outside the
+current scope. Which ownership and scope change should C989 use?
+
+The candidate commit is =dbb83b46=. Focused terminal tests, clippy and both
+private-tmux editor handoffs passed. The workspace run also failed the source
+view approximation test; its assertion is outside this card's paths and needs
+separate investigation. The full gate has not passed.
+
+** Neutral capability decision
+:PROPERTIES:
+:ID: org:01a19101-9203-7646-a34f-bc74b1b5e491
+:ADDED: [2026-10-31 Sat 01:09]
+:END:
+The supervisor approved a neutral capability type in
+[[file-rev:a8f13cf7:src/worker.rs][worker.rs]] and =src/import_guard.rs=
+on 2026-10-31. Its crate-visible constructor is guarded so only the shared
+terminal release owner and test modules may call it. The existing textual
+source guard must reject a stray production call. The =tui.rs= re-export is
+removed. The unrelated source-view failure is rerun separately and at the
+final workspace gate.
+
+** DONE Handoff coverage
 :PROPERTIES:
 :ID: org:01a190ae-3837-73b8-8355-59c1413fca97
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190ee-46a2-7270-af6f-52767bf9e204
+:END:
 Extend shared terminal fixtures for failed leave and exactly-once reclaim;
 adapt test callers and document the ownership boundary.
+
+Focused terminal and source-guard tests, formatting, workspace clippy and
+the full workspace suite passed on =66a9abe4=. The private terminal check
+opened the logging editor and returned at 100 and 54 columns; both screenshots
+showed intact document and modeline with the completion message. The source
+view approximation test passed alone and in the final workspace run after
+failing in an earlier full run; its panic is preserved in scratch.
 
 ** Survey reconciliation
 :PROPERTIES:
@@ -108,3 +242,42 @@ adapt test callers and document the ownership boundary.
 :END:
 The constructor and sole production caller match main. Deleting unsafe
 alone does not satisfy the enforced terminal-release contract.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19128-0e0d-7691-b4bd-54c896704552
+:ADDED: [2026-10-31 Sat 01:51]
+:END:
+
+Verdict: =81c25ba1= fix first; =66a9abe4= fix first for the fixture
+copy below. The final production capability and terminal cleanup look sound.
+
+1. P2: [[file-rev:86c170e0:src/worker/terminal_session/tests.rs][Terminal protocol tests]],
+   lines 55--66 and 274--281, copy the private grant/state constructor.
+   The existing unstarted-grant test already has this setup. The PTY
+   regression now bypasses the real constructor, so constructor defects
+   can escape its coverage. Use =ReleasedTerminal::new= with the
+   test-permitted =TerminalRelease::new= in these cases, retaining all
+   assertions and sharing any remaining setup.
+2. P2: [[file-rev:86c170e0:src/worker/terminal_session.rs][Intermediate worker dependency]]
+   names =crate::tui::TerminalRelease= without an import-guard allowance.
+   That commit fails the existing direction guard independently. The next
+   commit fixes it; combine the two for a green landed commit.
+
+Successful active leave alone mints the move-only capability; failed and
+repeated leave cannot mint it. Consumption, reclaim, failed restoration,
+cleanup ordering and suspend behavior preserve the previous protocol.
+The constructor restriction reuses the existing textual guard and source
+walk. Disabling that restriction makes its stray-call regression fail;
+the restriction was restored afterward.
+
+Editor handoff and return passed in a private terminal at 100 and 54
+columns, with screen text and opened screenshots confirming the restored
+document and modeline. Suspend/resume passed at both widths. Worker gate
+results were inspected; the full gate was not repeated. No pre-existing
+production defect was found in this review.
+
+The review fix uses the real grant constructor in the shared terminal test
+fixture and combines the branch into commit =86c170e0=. Formatting, clippy,
+terminal-session and external tests, and the full workspace suite passed on
+the rebased commit.
