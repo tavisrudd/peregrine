@@ -2085,8 +2085,9 @@ the background pass's attachment. No authority is cached across passes.
   discard. The presenter selects a portable or AVX-512 comparator once at
   construction and supplies it through =diff_with=. Exact bulk prefix and
   suffix trimming examines only staged spans, without a preliminary equality
-  pass or a scan for interior holes. Short vector tails use masked loads;
-  layout assertions keep byte equality equivalent to cell equality. Wide
+  pass or a scan for interior holes. The portable backend compares cell
+  slices; the AVX-512 backend compares four-cell arrays and scalar tails,
+  with layout assertions keeping vector comparison equivalent to cell equality. Wide
   boundaries include either image's adjacent half, and cluster rows retain
   their whole-row fallback. C759's per-owner output batching and successful
   flush acceptance stay unchanged. The public =diff()= iterator retains its

@@ -123,64 +123,53 @@ mod row_compare {
     #[cfg(target_arch = "x86_64")]
     #[inline]
     #[target_feature(enable = "avx512f")]
-    unsafe fn mismatch(front: *const StyledCell, back: *const StyledCell, count: usize) -> u16 {
+    fn mismatch(front: &[StyledCell; 4], back: &[StyledCell; 4]) -> u16 {
         use std::arch::x86_64::{_mm512_cmpeq_epi32_mask, _mm512_maskz_loadu_epi32};
-        debug_assert!((1..=4).contains(&count));
-        // Four 32-bit lanes per cell; masked-off lanes are never read. A 32-bit
-        // shift also handles the full sixteen-lane block without overflowing.
-        let lanes = ((1u32 << (count * 4)) - 1) as u16;
-        // SAFETY: the caller supplies count initialized cells in each slice.
-        // These unaligned loads touch exactly their enabled lanes. cell.rs
-        // asserts 16-byte cells with no padding; all bits participate in Eq.
+        // SAFETY: each array has four initialized cells. The unaligned loads
+        // read exactly sixteen 32-bit lanes; layout assertions exclude padding.
         let (a, b) = unsafe {
             (
-                _mm512_maskz_loadu_epi32(lanes, front.cast()),
-                _mm512_maskz_loadu_epi32(lanes, back.cast()),
+                _mm512_maskz_loadu_epi32(u16::MAX, front.as_ptr().cast()),
+                _mm512_maskz_loadu_epi32(u16::MAX, back.as_ptr().cast()),
             )
         };
-        !_mm512_cmpeq_epi32_mask(a, b) & lanes
+        !_mm512_cmpeq_epi32_mask(a, b)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx512f")]
-    unsafe fn avx512(front: &[StyledCell], back: &[StyledCell]) -> Option<Range<usize>> {
-        let mut prefix = 0;
-        let first;
-        loop {
-            if prefix == front.len() {
-                return None;
-            }
-            let count = (front.len() - prefix).min(4);
-            // SAFETY: equal slice lengths were checked by changed; prefix is
-            // in bounds and count does not exceed either remaining slice.
-            let mask =
-                unsafe { mismatch(front.as_ptr().add(prefix), back.as_ptr().add(prefix), count) };
+    fn avx512(front: &[StyledCell], back: &[StyledCell]) -> Option<Range<usize>> {
+        let (front_blocks, front_tail) = front.as_chunks::<4>();
+        let (back_blocks, back_tail) = back.as_chunks::<4>();
+        let mut first = None;
+        for (index, (a, b)) in front_blocks.iter().zip(back_blocks).enumerate() {
+            let mask = mismatch(a, b);
             if mask != 0 {
-                first = prefix + mask.trailing_zeros() as usize / 4;
-                if prefix + count == front.len() {
-                    return Some(first..prefix + (15 - mask.leading_zeros() as usize) / 4 + 1);
-                }
+                first = Some(index * 4 + mask.trailing_zeros() as usize / 4);
                 break;
             }
-            prefix += count;
         }
-        let mut end = front.len();
-        loop {
-            let start = end.saturating_sub(4).max(first);
-            // SAFETY: first is a known differing cell, so start < end.
-            // The selected one-to-four cells are within both equal-length slices.
-            let mask = unsafe {
-                mismatch(
-                    front.as_ptr().add(start),
-                    back.as_ptr().add(start),
-                    end - start,
-                )
-            };
+        let first = match first {
+            Some(first) => first,
+            None => {
+                front_tail.iter().zip(back_tail).position(|(a, b)| a != b)? + front_blocks.len() * 4
+            }
+        };
+        let (front_tail, front_blocks) = front[first..].as_rchunks::<4>();
+        let (back_tail, back_blocks) = back[first..].as_rchunks::<4>();
+        for (index, (a, b)) in front_blocks.iter().zip(back_blocks).rev().enumerate() {
+            let mask = mismatch(a, b);
             if mask != 0 {
+                let start = front.len() - (index + 1) * 4;
                 return Some(first..start + (15 - mask.leading_zeros() as usize) / 4 + 1);
             }
-            end = start;
         }
+        let last = front_tail
+            .iter()
+            .zip(back_tail)
+            .rposition(|(a, b)| a != b)
+            .expect("the suffix contains the first changed cell");
+        Some(first..first + last + 1)
     }
 
     #[cfg(test)]
