@@ -8,6 +8,42 @@ use crate::tui::{
 };
 
 #[test]
+fn tabs_match_org_code_block_with_wide_characters() {
+    let line = "\t界\tword\tend";
+    let mut projector =
+        buffer::LiteralProjector::new(80, crate::tui::line_layout::WrapOptions::default(), true);
+    let source = buffer::LiteralSource {
+        raw: line,
+        display: line,
+        hidden: &[],
+    };
+    let projected = projector
+        .project_source_checked(line, source, || Ok(()))
+        .unwrap();
+    let expected = "    界  word    end";
+    assert_eq!(pere_text::strip_ansi(&projected.rows[0].text), expected);
+    let sliced =
+        buffer::LiteralLine::project_source_for_slicing_checked(line, source, || Ok(())).unwrap();
+    let word_byte = line.find("word").unwrap();
+    assert_eq!(
+        sliced.column_for_raw_byte(word_byte, crate::document::Affinity::Before),
+        Some(8)
+    );
+    let viewport = sliced.slice_columns(8, 8);
+    assert_eq!(pere_text::strip_ansi(&viewport.text), "word    ");
+    assert!(viewport
+        .positions
+        .iter()
+        .any(|run| run.source.start == word_byte));
+    let org = format!("#+begin_src text\n{line}\n#+end_src\n");
+    let rendered = pere_text::strip_ansi(&crate::render::render(&org, 80, false));
+    assert!(
+        rendered.lines().any(|row| row.contains(expected)),
+        "{rendered}"
+    );
+}
+
+#[test]
 fn linked_line_projection_matches_drawing_links_then_projecting() {
     // Whole-file projection and both search paths share this one step.
     let syntax: &dyn crate::mode::CommentLinks = &crate::mode::CommonCommentLinks;
@@ -5793,20 +5829,20 @@ fn xref_point_bytes_count_invalid_runs_as_one_character() {
 #[test]
 fn click_columns_count_characters_through_tabs() {
     assert_eq!(char_column_at("\tlet x", &[], 3), 1);
-    assert_eq!(char_column_at("\tlet x", &[], 8), 2);
-    assert_eq!(char_column_at("\tlet x", &[], 12), 6);
+    assert_eq!(char_column_at("\tlet x", &[], 4), 2);
+    assert_eq!(char_column_at("\tlet x", &[], 8), 6);
     assert_eq!(char_column_at("\tlet x", &[], 40), 7);
     let (mut view, path) = open_ready("tab-column", "rs", "fn a() {\n\tlet value = 1;\n}\n", None);
     // No header row at the top of the file: screen row 1 is line 2.
     view.handle(Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: 12,
+        column: 8,
         row: 1,
         modifiers: KeyModifiers::NONE,
     }));
     view.wait_for_search_work();
     assert_eq!(view.point, 2);
-    // Display column 12 is the `v` of `value`, the sixth character.
+    // Display column 8 is the `v` of `value`, the sixth character.
     assert_eq!(view.editor_column(), 6);
     assert_eq!(view.xref_context().column, Some(6));
     std::fs::remove_file(path).unwrap();
@@ -6593,7 +6629,7 @@ fn clipped_source_search_keeps_tab_display_offsets_stable_after_anchor_proof() {
             .iter()
             .map(|occurrence| occurrence.start)
             .collect::<Vec<_>>(),
-        [8, 15]
+        [4, 11]
     );
     view.refresh_search();
     view.wait_for_search_work();
@@ -6794,7 +6830,7 @@ fn c307_source_terminator_commands_present_exact_points() {
                 ("\r\n", 0),
                 ("λe\u{301}界\n", 4),
                 ("λ界", 3),
-                ("\t界\n", 10),
+                ("\t界\n", 6),
             ] {
                 let link = FileLink {
                     path: PathBuf::from("terminators.rs"),
@@ -6951,15 +6987,12 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
                     assert_eq!(view.point_part, Some((1, part)));
                     let last = &literal.rows[part];
                     let layout = view.frame_layout();
-                    assert_eq!(
-                        canvas.cursor(),
-                        Some((
-                            layout.rects.body.x + last.indent + last.columns.end
-                                - last.columns.start,
-                            layout.rects.body.y + part - view.top,
-                        )),
-                        "wrapped {width}: {byte}",
-                    );
+                    let column = last.indent + last.columns.end - last.columns.start;
+                    let expected = (column < layout.rects.body.width).then_some((
+                        layout.rects.body.x + column,
+                        layout.rects.body.y + part - view.top,
+                    ));
+                    assert_eq!(canvas.cursor(), expected, "wrapped {width}: {byte}");
                 } else {
                     assert_eq!(canvas.cursor(), None, "clipped {width}: {byte}");
                     assert!(canvas
@@ -7733,7 +7766,7 @@ fn bare_urls_in_source_comments_are_links() {
     // An unclosed bracket does not hide a URL after it.
     assert_eq!(targets("// [[ open https://x.org")[0].2, "https://x.org");
     // Tabs move the link to the canvas's tab stop.
-    assert_eq!(targets("\t// https://x.org")[0].0, 11);
+    assert_eq!(targets("\t// https://x.org")[0].0, 7);
 }
 
 #[test]
@@ -7883,7 +7916,7 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
     // A tab before the link moves it to the same stop the canvas uses.
     let tabbed = view.comment_link_line(2).unwrap().clone();
     assert_eq!(tabbed.links[0].target, "file:x.org");
-    assert_eq!(tabbed.links[0].columns, 24..25);
+    assert_eq!(tabbed.links[0].columns, 16..17);
     // `//` in a URL is not a comment, so `v[[1]]` stays code.
     assert!(view.comment_link_line(3).is_none());
     assert_eq!(
@@ -7905,7 +7938,7 @@ fn org_link_in_source_comment_shows_its_label_and_is_clickable() {
         79,
     );
     let tab_row = row.row_text(0);
-    assert_eq!(tab_row.trim_end(), "        x(); // tab     x tail");
+    assert_eq!(tab_row.trim_end(), "    x(); // tab x tail");
     assert_eq!(tab_row.rfind("x ").unwrap(), tabbed.links[0].columns.start);
 
     view.cache.insert(0, Arc::new(vec![bat_row.clone()]));

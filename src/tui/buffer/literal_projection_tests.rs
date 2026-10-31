@@ -461,12 +461,12 @@ fn literal_search_boundaries_choose_visible_runs_around_hidden_syntax_and_wraps(
 #[test]
 fn literal_canvas_spans_compress_tabs_and_follow_hidden_projection() {
     let tabbed = LiteralLine::project_with_source("\tfoo", 54, "\tfoo", "\tfoo");
-    assert_eq!(tabbed.canvas_span_for_plain(8, 11), Some((1, 4)));
+    assert_eq!(tabbed.canvas_span_for_plain(4, 7), Some((1, 4)));
     assert_eq!(tabbed.rows[0].plain_canvas.len(), 2);
 
     let tabs = LiteralLine::project_with_source("\tfoo\tbar", 54, "\tfoo\tbar", "\tfoo\tbar");
-    assert_eq!(tabs.canvas_span_for_plain(16, 19), Some((5, 8)));
-    assert_eq!(tabs.rows[0].plain_canvas.len(), 4);
+    assert_eq!(tabs.canvas_span_for_plain(8, 11), Some((5, 8)));
+    assert_eq!(tabs.rows[0].plain_canvas.len(), 2);
 
     let hidden = LiteralLine::project_with_source("ab", 54, "a**x**b", "ab");
     assert_eq!(hidden.canvas_span_for_plain(1, 2), Some((1, 2)));
@@ -692,7 +692,7 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
         .iter()
         .map(|row| pere_text::strip_ansi(&row.text))
         .collect();
-    assert_eq!(plain, "a       表e\u{301}xy");
+    assert_eq!(plain, "a   表e\u{301}xy");
     assert_eq!(line.plain, plain);
     let mut canvas = super::super::canvas::Canvas::new(5, line.rows.len());
     for (index, row) in line.rows.iter().enumerate() {

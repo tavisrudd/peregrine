@@ -126,3 +126,11 @@ fn binary_detection_boundary() {
         .collect();
     assert!(looks_binary(&random));
 }
+
+#[test]
+fn tab_stops_advance_to_the_next_multiple_of_four() {
+    assert_eq!(
+        (0..9).map(super::tab_width).collect::<Vec<_>>(),
+        [4, 3, 2, 1, 4, 3, 2, 1, 4]
+    );
+}

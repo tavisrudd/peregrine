@@ -5,7 +5,7 @@
 //! cells. Styled text (the renderer's rows, bat and delta output, and UI
 //! labels built from `faces`) is decoded once, when it is written: SGR
 //! sequences set the cell style, every other escape sequence and control
-//! character is dropped, tabs expand to eight-column stops, and a wide glyph
+//! character is dropped, tabs expand to four-column stops, and a wide glyph
 //! takes a lead cell and a continuation cell. Row effects (the current line,
 //! search matches, link hover, the landing pulse, picker backgrounds) are
 //! style patches over cell ranges, applied after the text is written.
@@ -2108,7 +2108,7 @@ impl Canvas {
             }
             index = next;
             if ch == '\t' {
-                let spaces = (8 - (column - x) % 8).min(limit - column);
+                let spaces = pere_text::tab_width(column - x).min(limit - column);
                 for cell in &mut self.row_mut(y)[column..column + spaces] {
                     *cell = styled_cell(b' ' as u32, style, 0);
                 }

@@ -4424,7 +4424,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 let glyph = &rest[..super::glyph_len(rest)];
                 rest = &rest[glyph.len()..];
                 let ch = glyph.chars().next().unwrap_or(' ');
-                let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
+                let spaces = if ch == '\t' {
+                    pere_text::tab_width(columns)
+                } else {
+                    0
+                };
                 for _ in 0..spaces.max(1) {
                     let shown = if spaces > 0 { " " } else { glyph };
                     let width = if shown.len() == ch.len_utf8() {

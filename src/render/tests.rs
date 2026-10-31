@@ -1386,10 +1386,10 @@ fn minor_rendering_fixes() {
     let source = "* Target\n:PROPERTIES:\n:CUSTOM_ID: here\n:END:\nSee [[#here]].\n";
     assert!(render(source, 80, false).contains("See Target."));
     // Tabs expand from the row start; table cells treat them as spaces.
-    assert_eq!(super::expand_tabs("ab\tc"), "ab      c");
+    assert_eq!(super::expand_tabs("ab\tc"), "ab  c");
     assert_eq!(
         super::expand_tabs("\x1b[1mab\x1b[0m\tc"),
-        "\x1b[1mab\x1b[0m      c"
+        "\x1b[1mab\x1b[0m  c"
     );
     let table = render("* T\n| a\tb | c |\n| d | e |\n", 80, false);
     assert!(table.contains("│ a b │ c │"), "{table}");
@@ -1499,7 +1499,7 @@ fn terminal_width_counts_wide_and_combining_characters() {
         }
     });
     assert_eq!(allocations, 0);
-    assert_eq!(visible_width("a\tb"), 9);
+    assert_eq!(visible_width("a\tb"), 5);
     assert_eq!(visible_width("a\r"), 1);
 }
 

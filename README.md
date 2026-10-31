@@ -790,7 +790,7 @@ A file is refused as binary only when its first 8 KiB holds a NUL byte or a
 UTF-16 byte order mark, is more than a tenth invalid UTF-8, or is more than half
 control characters; any other file opens with its stray bytes shown as `?`. A
 tab in a file name or label shows as a space; tabs in file contents expand to
-the next 8-column stop.
+the next 4-column stop.
 
 #### Reflow
 

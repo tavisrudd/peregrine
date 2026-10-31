@@ -603,7 +603,7 @@ impl PlainBuilder {
     fn push_tab(&mut self) -> (std::ops::Range<usize>, usize) {
         let start = self.plain.len();
         let column = self.column;
-        let spaces = 8 - self.column % 8;
+        let spaces = pere_text::tab_width(self.column);
         self.plain.extend(std::iter::repeat_n(' ', spaces));
         self.column += spaces;
         self.previous = ' ';

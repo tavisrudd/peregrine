@@ -498,7 +498,7 @@ fn source_glyphs<'a>(
 
 fn advance_glyph(column: usize, glyph: &str) -> usize {
     if glyph == "\t" {
-        column + 8 - column % 8
+        column + pere_text::tab_width(column)
     } else {
         column + crate::render::visible_width(glyph)
     }

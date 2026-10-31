@@ -734,7 +734,11 @@ impl CodeBlock {
                 let is_link = links
                     .get(link_cursor)
                     .is_some_and(|((start, end), _)| *start <= byte_offset && byte_offset < *end);
-                let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
+                let spaces = if ch == '\t' {
+                    pere_text::tab_width(columns)
+                } else {
+                    0
+                };
                 for _ in 0..spaces.max(1) {
                     let shown = if spaces > 0 { " " } else { glyph };
                     let char_width = if shown.len() == ch.len_utf8() {

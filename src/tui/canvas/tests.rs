@@ -822,8 +822,8 @@ fn region_tabs_styles_and_cluster_row_clearing() {
     canvas.text(0, 0, "e\u{301}", 2);
     {
         let mut region = canvas.region(rect(3, 0, 12, 2));
-        assert_eq!(region.text_mapped(0, 1, "a\tb", 11), 10);
-        assert_eq!(region.char_columns(1, 2), Some((2, 9)));
+        assert_eq!(region.text_mapped(0, 1, "a\tb", 11), 6);
+        assert_eq!(region.char_columns(1, 2), Some((2, 5)));
         region.clear_row(0);
         assert_eq!(
             region.text_styled(

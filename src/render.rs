@@ -5495,7 +5495,7 @@ impl Word<'_> {
         let mut pieces = self.text.split('\t');
         let mut end = column + visible_width(pieces.next().unwrap_or_default());
         for piece in pieces {
-            end += 8 - end % 8;
+            end += pere_text::tab_width(end);
             end += visible_width(piece);
         }
         end - column
@@ -5549,7 +5549,7 @@ impl<'a> Iterator for Words<'a> {
         loop {
             match *bytes.get(self.at)? {
                 b' ' => self.columns += 1,
-                b'\t' => self.columns += 8 - self.columns % 8,
+                b'\t' => self.columns += pere_text::tab_width(self.columns),
                 b'\n'..=b'\r' => {}
                 byte if byte.is_ascii() => break,
                 _ => {
@@ -5890,7 +5890,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         }
         // Display width never exceeds byte length (wide glyphs take 3 or 4
         // bytes for 2 columns, marks are 0 wide, SGR escapes only add bytes)
-        // except for a tab, which counts up to 8 columns: a line no longer
+        // except for a tab, which counts up to 4 columns: a line no longer
         // than the row and without a tab fits without being measured.
         let fits = line.len() <= width && !line.bytes().any(|byte| byte == b'\t');
         if preserve || fits || line.trim_start().starts_with('|') {
@@ -6125,7 +6125,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             }
             if ch == '\t' {
                 let source = word.start + word.text.len() - rest.len();
-                let spaces = 8 - *current_width % 8;
+                let spaces = pere_text::tab_width(*current_width);
                 for _ in 0..spaces {
                     if *current_width >= width && *current_width > prefix {
                         self.end_row(out, *row_start, bounds);
@@ -6206,7 +6206,7 @@ fn untab(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// Expand tabs to spaces at 8-column stops measured from the start of the
+/// Expand tabs to spaces at 4-column stops measured from the start of the
 /// row, so the row looks the same wherever the window draws it.
 fn expand_tabs(row: &str) -> Cow<'_, str> {
     expand_tabs_mapped::<false>(row, &mut Vec::new())
@@ -6248,7 +6248,7 @@ fn expand_tabs_in_arena<'a, const MAPPED: bool>(
         column += visible_width(&rest[..tab]);
         let source = row.len() - rest.len();
         provenance::copy_if::<MAPPED>(out, runs, &rest[..tab], source);
-        let spaces = 8 - column % 8;
+        let spaces = pere_text::tab_width(column);
         let from = out.len();
         out.extend(std::iter::repeat_n(' ', spaces));
         if MAPPED {
@@ -6291,7 +6291,7 @@ pub(crate) fn visible_width(text: &str) -> usize {
                 }
             }
             b'\t' => {
-                count += 8 - count % 8;
+                count += pere_text::tab_width(count);
                 index += 1;
             }
             byte if byte < 0x20 || byte == 0x7f => index += 1,
@@ -6439,7 +6439,8 @@ impl GlyphColumns {
         self.previous = ' ';
     }
     pub(crate) fn tab(&mut self, limit: usize) {
-        self.column += (8 - (self.column - self.origin) % 8).min(limit.saturating_sub(self.column));
+        self.column +=
+            pere_text::tab_width(self.column - self.origin).min(limit.saturating_sub(self.column));
         self.last = None;
     }
     // This shared scalar step sits inside both hot loops. Inlining preserves

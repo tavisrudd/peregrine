@@ -3,6 +3,12 @@
 
 use std::borrow::Cow;
 
+/// Display cells from a column to the next four-column tab stop.
+#[inline]
+pub fn tab_width(column: usize) -> usize {
+    4 - column % 4
+}
+
 /// End of the escape sequence starting at `start` (an ESC byte). CSI ends at
 /// its final byte, or before the first byte that cannot belong to it; OSC,
 /// DCS, APC, PM and SOS strings end after BEL or ST; any other escape is two

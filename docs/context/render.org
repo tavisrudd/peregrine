@@ -895,8 +895,10 @@ bases or absolute/home-relative links retain their existing target behavior.
 - Shared reflow keeps calendar timestamps inside one word, reusing the fused
   renderer's =timestamp_end= grammar for active/inactive dates, optional day
   names/times, repeaters, delays and ranges. Their internal spaces stay intact;
-  internal tabs are measured at the destination row's tab stops. Oversized
-  timestamps use ordinary long-word breaking, including tab expansion with
+  internal tabs are measured at the destination row's tab stops. The shared
+  =pere-text= tab-width helper supplies four-column stops for rendering and
+  source layout. Oversized timestamps use ordinary long-word breaking, including
+  tab expansion with
   source correspondence. Plain output retains its no-wrap policy. Repeated
   warm mapped wrapping, including oversized timestamp tabs, allocates nothing. Long-word
   cuts and framed block labels share the same display-width glyph prefix;

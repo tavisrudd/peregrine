@@ -566,7 +566,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   buffer-local style; generated special modes keep their fixed layout.
   Wrapped rows reserve the last body column for a colored =↩= when continued;
   the final row uses the complete width. The shared =LiteralLine= projector
-  expands tabs at unwrapped eight-column stops, keeps combining and joined
+  expands tabs at unwrapped four-column stops, keeps combining and joined
   glyphs together, and carries SGR faces across row boundaries. A glyph that
   cannot fit the available text columns shows a replacement character while
   consuming its source position; zero- and one-column bodies still make progress.
