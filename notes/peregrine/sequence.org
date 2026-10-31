@@ -37,7 +37,6 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :ADDED: [2026-10-21 Wed 19:30]
 :END:
 
-- [[file:../C1001/index.org][C1001]] — Modeline full path with clickable directory segments (Tavis, 2026-10-31).
 - [[file:../C1004/index.org][C1004]] — x d root path segments as click and hover targets.
 - [[file:../C1005/index.org][C1005]] — File type icons and colours for Go, Nix, Makefile, Markdown and lock files.
 - [[file:../C1006/index.org][C1006]] — Tab width of four everywhere (Tavis, 2026-10-31).
