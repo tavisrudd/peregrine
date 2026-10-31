@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1000
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C714 terminal checks 2026-10-31: directory_mode_check.py and directory_content_check.py fail identically on control and candidate
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a1932f-72d1-7709-9a68-7588d1149a0c
+:ADDED: [2026-10-31 Sat 11:18]
+:END:
+#+title: C1000 — Directory checkers time out where the tree column clips their awaited text
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1932f-72d1-7709-9a68-7587ad3689a2
+:ADDED: [2026-10-31 Sat 11:18]
+:END:
+
+Where: the developer checker scripts =scripts/directory_mode_check.py= and
+=scripts/directory_content_check.py=, which drive the =x d= directory picker
+on a private tmux server and wait for expected screen text.
+
+Today: at 100 columns the directory-mode checker times out waiting for root
+visibility, because the tree column clips the path before the prefix it
+waits for ends; the content checker passes at 100 columns but times out at
+54 because the scope text is clipped. Both fail the same way on main and on
+a candidate branch, so they no longer prove parity for directory picker
+changes, and workers fall back to manual screen checks (seen on C714).
+
+Target: both checkers pass at 100 and 54 columns on main, waiting for text
+that the picker shows unclipped at that width (or matching the clipped form
+the picker draws), without weakening what they check.
+
+Reuse: the shared settle and wait helpers the checker scripts already use
+(see =docs/context/ui-testing.org=).
+
+Origin: C714 terminal checks, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1932f-72d1-7709-9a68-7586033708c7
+:ADDED: [2026-10-31 Sat 11:18]
+:END:
+
+Allowed paths: the two checker scripts and their shared helpers under
+=scripts/=, and =docs/context/ui-testing.org=. Gate: both checkers pass on
+main at 100 and 54 columns, and each still fails when the behaviour it
+checks is broken (show one deliberate failure). No viewer changes.
+
+* TODO Directory checkers time out where the tree column clips their awaited text
+:PROPERTIES:
+:ID: org:01a1932f-72d1-7709-9a68-7585c8d65293
+:ADDED: [2026-10-31 Sat 11:18]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
