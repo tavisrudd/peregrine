@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C999
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis report 2026-10-31: yazi in the top tmux pane, pere below; pere's wheel events sometimes scroll yazi, never the reverse
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a19329-c3a0-7345-b865-5529766bb74f
 :ADDED: [2026-10-31 Sat 11:12]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 12:04]--[2026-10-31 Sat 12:11] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 12:03]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 12:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 12:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → WAITING [2026-10-31 Sat 12:12]
+  Note: Cause found in tmux: wheel report split past escape-time (10 ms) goes to the active pane as keys; awaiting Tavis's escape-time change and a real Blink capture if it recurs
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -108,3 +121,141 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+** Investigation 2026-10-31
+:PROPERTIES:
+:ID: org:01a1935f-4836-75f5-b550-f9e1ac14155c
+:ADDED: [2026-10-31 Sat 12:10]
+:END:
+
+A synthetic split wheel report reaches the active yazi pane instead of the
+addressed pere pane when tmux expires its escape timer between fragments.
+This establishes a tmux-level wrong-pane byte-delivery case. It does not yet
+explain the reported visible yazi scrolling or Blink status-line switching:
+neither symptom was reproduced. No production change is justified by this
+result alone.
+
+The investigation stops under the card's tmux-cause condition. Hover
+passthrough, picker, editor handoff/resume, divider drag and pixel-protocol
+hypotheses remain untested; they were not silently treated as cleared.
+
+*** Setup and routing
+:PROPERTIES:
+:ID: org:01a1935f-4836-75f5-b550-f9e06e5b9741
+:ADDED: [2026-10-31 Sat 12:10]
+:END:
+
+The private server was =pere-codex-3=, tmux 3.6a, with =-f /dev/null=,
+=mouse on= and stock wheel bindings. Yazi was 26.9.1. The final cases used
+the debug binary built once from detached =3854e7295= through the guarded
+build command. The attached client's terminal type was =xterm-256color=.
+Configuration, state, editor/opener stubs and fixtures were private.
+
+At 100 by 40 outer cells, the top yazi pane was =%0=, zero-based rows 0-18;
+the divider was row 19; pere was =%1=, rows 20-38; status was row 39.
+Yazi stayed the keyboard-active pane. The same layout was checked at 54
+columns. All injection went through the attached tmux client's PTY master,
+so tmux decoded the outer bytes before any application could see them.
+Direct =send-keys -l= injection into pere would bypass this failure.
+
+Each application ran under =script -q -f= with separate input, output and
+advanced timing logs. A PTY driver also logged both directions of the outer
+client stream. These distinguish byte delivery from application scrolling.
+Screen text and opened screenshots showed both applications intact; yazi's
+selected entry did not move in the failing cases.
+
+*** Exact failing sequence
+:PROPERTIES:
+:ID: org:01a1935f-4836-75f5-b550-f9df8e5bb988
+:ADDED: [2026-10-31 Sat 12:10]
+:END:
+
+1. Keep yazi active and point the encoded wheel at outer column 40, row 28,
+   inside pere. Confirm the server's =escape-time= is its default 10 ms.
+2. Write the six bytes =ESC [ < 6 5 ;= to the client PTY master.
+3. Allow tmux to expire its parser timer. A 100 ms gap reproduced this at
+   desktop width; at phone width the deterministic check waited until the
+   prefix appeared in yazi's input log before continuing.
+4. Write =4 0 ; 2 8 M=, completing =ESC [ < 65 ; 40 ; 28 M=.
+5. Yazi receives that entire outer report, with row 28 unchanged. Pere
+   receives no bytes. With no gap, pere receives the translated report
+   =ESC [ < 65 ; 40 ; 8 M= and yazi receives nothing.
+
+The client input bytes are identical in both cases; only their delivery
+boundary changes. A 100 ms gap with the private server's =escape-time= set
+to 500 ms routes to pere and translates row 28 to row 8. This was a private
+control, not a change to Tavis's tmux settings or a proposed production fix.
+
+Additional instrumentation prepended logging to the wheel bindings without
+changing their actions. A complete report at column 13, row 28 logged:
+
+#+begin_example
+WheelDownPane x=12 y=7 pane=%1 target=%1 top=20 any=1 all=1 sgr=1
+#+end_example
+
+Those mouse coordinates are pane-local and zero-based. Timed-out fragments
+produced no wheel-binding log entry: the bytes reached the active pane as
+ordinary input rather than a decoded, coordinate-routed wheel event.
+Deliberate reports over yazi and status exercised the corresponding pane
+and =WheelUpStatus= observers. The final failing/control cases restored the
+stock bindings before running.
+
+*** Any-motion and output evidence
+:PROPERTIES:
+:ID: org:01a1935f-4836-75f5-b550-f9de227f80fb
+:ADDED: [2026-10-31 Sat 12:10]
+:END:
+
+The first test used stock bindings and sent 2,000 complete motion reports
+interleaved with 200 wheel reports, entirely over pere. Every wheel reached
+pere with its expected pane-local coordinates; none reached yazi. Thus the
+local complete-report flood did not reproduce a coordinate error.
+
+Splitting every boundary of =ESC [ < 65 ; 13 ; 28 M= with gaps of 0, 1 or
+5 ms preserved translation in the observed cases. At 20 and 100 ms, reports
+reached the active pane without translation. Disabling pere's any-motion
+mode through its private pane terminal, leaving button-motion enabled,
+still reproduced the active-yazi fallback. Any-motion tracking is therefore
+not necessary for this synthetic failure. Whether motion volume causes such
+read gaps during the real SSH symptom is unproven.
+
+Pere's startup capture included =?1000h=, =?1002h=, =?1003h=, =?1015h=,
+=?1006h=, =?1004h= and =?2004h=. Tmux then reported =mouse_any_flag=1=,
+=mouse_all_flag=1=, =mouse_button_flag=0= and =mouse_sgr_flag=1= for pere.
+Yazi wrote =?1000h= and =?1002h=, with no =?1003h=; its tmux flags were
+any=1, all=0, button=1 and sgr=1. After the private any-motion-off control,
+pere's all flag was zero and the same fallback still occurred.
+
+During the final desktop failure pere wrote no new bytes. Its immediately
+preceding output was an ordinary synchronized scroll transaction, ending:
+
+#+begin_example
+ESC [ r  ESC [ 1 ; 1 H  ESC [ ?25h  ESC [ 0m
+ESC [ ?7h  ESC [ ?2026l
+#+end_example
+
+There was no pointer-shape DCS or mouse-mode change around that failure.
+The captured final pere run contained no pointer-shape DCS at all. These
+facts rule out hover output as a requirement for this particular fallback;
+they do not clear the separate hover hypothesis for the original reports.
+
+*** Next recurrence capture
+:PROPERTIES:
+:ID: org:01a1935f-4836-75f5-b550-f9dd6d602672
+:ADDED: [2026-10-31 Sat 12:10]
+:END:
+
+Capture the physical terminal's input before tmux, alongside pere's output
+inside its pane, with =script -f -I INPUT -O OUTPUT -T TIMING=. A pane-only
+capture cannot tell whether Blink sent the wrong outer row, tmux decoded a
+wrong row, or a partial report bypassed mouse routing. Keep the timing files:
+byte concatenation alone loses the split that distinguishes these cases.
+
+Record the actual escape timeout, active pane, pane rectangles, terminal
+size including pixel dimensions, negotiated mouse modes and stock wheel
+bindings. A root wheel logger should retain the key name, =mouse_pane=,
+=mouse_x=, =mouse_y=, pane top and mouse flags. The key name distinguishes
+status from pane delivery. Preserve a few seconds before the symptom and
+note whether the pointer moved, the terminal resized, or a drag/handoff was
+in progress. A real Blink/SSH capture is still needed before attributing
+both user reports to the synthetic tmux fallback found here.
