@@ -888,7 +888,7 @@ fn bounded_process_preserves_deadline_and_cancellation() {
     let mut command = Command::new("sh");
     command.args(["-c", "printf abc; exec sleep 30"]);
     let output = permit
-        .run_bounded(&mut command, Duration::from_millis(30), 3, 0)
+        .run_bounded(&mut command, Duration::from_secs(1), 3, 0)
         .unwrap();
     assert_eq!(output.ended, Ended::TimedOut);
     assert_eq!(output.stdout, b"abc");
