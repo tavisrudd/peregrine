@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C994
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a190a7-f46c-7080-8650-aa9404435769
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 15:43]--[2026-10-31 Sat 15:44] => 0:01
+CLOCK: [2026-10-31 Sat 15:44]--[2026-10-31 Sat 16:40] => 0:56
+CLOCK: [2026-10-31 Sat 16:42]--[2026-10-31 Sat 16:48] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 15:43]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 15:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+- Clock-out [2026-10-31 Sat 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+- Clock-in [2026-10-31 Sat 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+- Clock-out [2026-10-31 Sat 16:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+- Clock-in [2026-10-31 Sat 16:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 16:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 16:49]
+  Note: 607d4795 4f7a92df c7322414; one borrowed-descriptor poll wrapper
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -71,21 +98,21 @@ No rustix event feature, new dependency, polling cadence change or separate
 wrappers per subsystem.
 
 Done when:
-- [ ] Move poll blocks at wake.rs:865, frontend/transport.rs:1192,
+- [X] Move poll blocks at wake.rs:865, frontend/transport.rs:1192,
   input_listener.rs:642, key_input.rs:307 and presenter.rs:383 behind one
   shared safe wrapper. Its API carries borrowed descriptor lifetimes and a
   disabled-slot representation without arbitrary raw descriptor adoption.
   Keep revents, HUP/ERR, zero/finite/infinite waits and Interrupted policies.
-- [ ] Shared socket/pipe fixtures cover timeout, readiness, hangup, Interrupted
+- [X] Shared socket/pipe fixtures cover timeout, readiness, hangup, Interrupted
   and disabled slots. Existing callers retain their separate retry/error
   contracts. Repeated warmed wrapper/readiness calls allocate zero.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
-- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+- [X] Relevant terminal behavior and surrounding features pass private-tmux
   checks at 100 and 54 columns, with screen text and opened screenshots,
   per docs/context/ui-testing.org.
 
@@ -94,24 +121,81 @@ A descriptor contract needs unbounded storage, an owner cannot lend safely
 or consolidation changes EINTR, timeout or disabled-slot behavior. Record
 the boundary rather than adding a second wrapper.
 
-* TODO One poll wrapper for the UI wait, input listener and output check
+* DONE One poll wrapper for the UI wait, input listener and output check
 :PROPERTIES:
 :ID: org:01a190a7-f46c-7080-8650-aa91f1013d8f
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+:END:
 
-** TODO Shared poll boundary
+** Plan
+:PROPERTIES:
+:ID: org:01a19422-a232-70c0-b610-10016ff8d989
+:ADDED: [2026-10-31 Sat 15:44]
+:END:
+The repository search found five production =libc::poll= blocks: the wake
+socket, controller's two sockets, listener's three slots, terminal hangup
+watcher and presenter output check. The listener terminal-contract test also
+has a poll block. No existing shared descriptor poll wrapper was found;
+=src/platform/poll.rs= will own the single implementation, and the test will
+use it too.
+
+- Provide stack-only poll storage for the small caller-supplied descriptor
+  arrays, with borrowed descriptor lifetimes, explicit disabled slots and
+  returned event bits. Keep the syscall and error capture in one audited
+  boundary; do not adopt arbitrary raw descriptors. Confirm the standard
+  input and presenter transports can lend descriptors safely before changing
+  their callers; stop if they cannot.
+- Route each caller through that owner while retaining its exact timeout,
+  readiness, HUP/ERR and EINTR handling, including listener's disabled tty.
+  Keep platform configuration and browser behavior intact.
+- Extend shared socket/pipe fixtures for timeout, readiness, hangup,
+  interruption and disabled slots, and cover warmed allocation behavior.
+  Run focused checks, workspace gate, fast instruction guard on core 18 and
+  the required private-terminal checks at both widths; update affected docs.
+
+The expected syscall count is unchanged: each wait still issues one poll.
+The wrapper copies one to three descriptor records on the stack per call;
+the fast guard checks whether that bounded user-space work is material.
+
+** DONE Shared poll boundary
 :PROPERTIES:
 :ID: org:01a190ae-387e-756a-9eb9-ebc2f36f18d2
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
+:END:
 Add a small borrowed-descriptor interface at the platform boundary with
 one audited syscall block and stack-only workspace.
 
-** TODO Caller consolidation
+Private terminal checks at 100 and 54 columns exercised input, splitting and
+resize; the opened screenshots showed complete wrapped content and modelines.
+The direct-input fallback also accepted keys and exited. This does not measure
+physical display or SSH latency.
+
+The fast instruction guard passed on core 18 against the matching main
+revision, including its interleaved null and completion checks. It observes
+user-space instructions, not kernel poll cost or physical display latency.
+
+The shared boundary preserves the five callers' separate wait and error
+contracts. Focused suites, workspace tests and clippy pass on the branch tip.
+
+** DONE Caller consolidation
 :PROPERTIES:
 :ID: org:01a190ae-387e-756a-9eb9-ebc145450d27
 :ADDED: [2026-10-30 Fri 23:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-1428-7722-b647-7df1cbe46d5b
 :END:
 Route all five callers through it without merging retry policies; extend
 shared fixtures and verify input/presenter behavior and the guard.
@@ -125,3 +209,60 @@ All five sites match main. Choose the survey's no-new-feature alternative:
 one internal libc wrapper, reducing five blocks to one without rustix event.
 C990 is therefore not a prerequisite. The controller transport polls two
 sockets; the wrapper must support small slices, not just one descriptor.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1945d-6ff9-74d6-930d-a659ff678324
+:ADDED: [2026-10-31 Sat 16:48]
+:END:
+Verdict: =4af9f5096= land; =a3f1deab3= land; =d9c993c48= land.
+No findings against the assigned base =879fcc1e8=.
+
+A source search finds exactly one =libc::poll= call under =src/= and
+=crates/=, in [[file-rev:c7322414:src/platform/poll.rs][the shared boundary]].
+Each enabled slot holds a BorrowedFd with its owner's lifetime; None becomes
+an ignored negative descriptor. The API cannot adopt arbitrary raw integers.
+The raw descriptor array and result copying stay on the stack. No package,
+feature, polling cadence or additional system call was introduced.
+
+Caller policies match the base:
+- [[file-rev:c7322414:src/wake.rs][UI wake]] retains rounded-up milliseconds, the i32 limit,
+  remaining-deadline recomputation and Interrupted retries.
+- [[file-rev:c7322414:src/frontend/transport.rs][Controller transport]] retains both sockets and its 20 ms wait,
+  pending-output POLLOUT, wake POLLIN, socket IN/HUP/ERR and error policies.
+- [[file-rev:c7322414:src/tui/input_listener.rs][Input listening]] retains its control, signal and terminal slots,
+  excludes a paused/full terminal including HUP, waits 1 ms when full and
+  indefinitely otherwise, retries Interrupted and returns other failures.
+- [[file-rev:c7322414:src/tui/key_input.rs][Hangup watching]] retains an infinite wait with no requested events,
+  positive-readiness exit, zero/Interrupted retry and other-error return.
+- [[file-rev:c7322414:src/tui/presenter.rs][Output readiness]] retains Linux queue inspection, a zero-timeout
+  POLLOUT probe and false readiness on errors or missing output readiness.
+- [[file-rev:c7322414:src/tui/input_listener/tests.rs][The terminal-contract observer]] retains its 100 ms wait and retries
+  nonpositive/error outcomes. Descriptor owners remain live across each call.
+
+The shared tests reject review mutations that discard POLLIN results or
+convert Interrupted to success. Injecting one allocation into the boundary
+fails the warmed presenter test with 100 allocations instead of zero.
+After restoring source, both shared tests and six focused caller probes pass:
+readiness allocations, PTY hangup/rebinding, listener-on/off terminal contracts,
+full-capacity recovery, queued socket output and kernel wake publication.
+The socket hangup test's finite wait permits asynchronous HUP delivery without
+weakening its assertion. Formatting and diff checks pass; temporary mutations
+are restored and the detached worktree is clean. The worker reported full
+workspace tests and clippy on this exact tip; those gates were not repeated.
+
+The rebased fast guard passed all six motion cases with interleaved A/A and
+completion checks on core 18. Retained executable hashes match the receipt;
+measured production files match this tip and the assigned base. Median
+instruction ratios range from 0.99997 to 1.00020. No comparison was repeated.
+The platform module's WASIX gate admits the same controller poll interface;
+WASIX terminal input and output branches and vendored polling are unchanged.
+Browser behavior was source-reviewed; no browser runtime check was repeated.
+The affected context descriptions and module routing are current.
+
+Private-terminal checks passed at 100 and 54 columns with kernel waits and
+the listener both on and off. Search, row splits, resize, content-query worker
+publication, return and exit worked; terminal attributes matched the initial
+snapshot after every exit. All four screenshots were opened and showed both
+complete split contents and their modelines. The private server, viewers and
+review scratch were cleaned up. No separate pre-existing defect was found.
