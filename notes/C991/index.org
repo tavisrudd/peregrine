@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C991
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-10-30 Fri 23:31]
 :DEPENDS_ON: C990
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 14:02]--[2026-10-31 Sat 14:02] => 0:00
+CLOCK: [2026-10-31 Sat 14:02]--[2026-10-31 Sat 14:15] => 0:13
+CLOCK: [2026-10-31 Sat 14:21]--[2026-10-31 Sat 14:47] => 0:26
+CLOCK: [2026-10-31 Sat 14:54]--[2026-10-31 Sat 15:13] => 0:19
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
 - Card state TODO → STARTED [2026-10-31 Sat 14:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 14:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-out [2026-10-31 Sat 14:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-in [2026-10-31 Sat 14:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-out [2026-10-31 Sat 14:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-in [2026-10-31 Sat 14:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-out [2026-10-31 Sat 14:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+- Clock-in [2026-10-31 Sat 14:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 15:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 15:15]
+  Note: 80febef9; terminal modes through rustix termios
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -66,22 +100,22 @@ No signal-mask conversion, ownership-token redesign, poll replacement or
 browser terminal-library rewrite.
 
 Done when:
-- [ ] Replace native terminal_session.rs:100,133,417,430; external.rs:88;
+- [X] Replace native terminal_session.rs:100,133,417,430; external.rs:88;
   presenter.rs:425 using tcgetpgrp, tcgetattr, tcsetpgrp, tcsetattr(Now),
   tcflush(IFlush) and tcgetwinsize. Native snapshots store rustix Termios;
   tests use local_modes and speed accessors. Keep WASIX libc snapshots and
   capture/restoration/flush operations where rustix is unavailable.
-- [ ] Existing PTY fixtures retain exact flags/speeds, handoff and failure
+- [X] Existing PTY fixtures retain exact flags/speeds, handoff and failure
   paths,
   SIGTTOU mask restoration, Interrupted retries, zero size rejection and
   transport selection. Warm presentation remains allocation-free.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
-- [ ] Relevant terminal behavior and surrounding features pass private-tmux
+- [X] Relevant terminal behavior and surrounding features pass private-tmux
   checks at 100 and 54 columns, with screen text and opened screenshots,
   per docs/context/ui-testing.org.
 
@@ -90,27 +124,91 @@ Restoration loses flags or speeds, terminal ownership changes or WASIX
 support requires extending the fork. Retain its platform representation;
 never cast between libc and rustix layouts.
 
-* TODO Terminal modes through rustix termios
+* DONE Terminal modes through rustix termios
 :PROPERTIES:
 :ID: org:01a190a7-f330-7783-b436-82a332f27cc0
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+:END:
 
-** TODO Snapshot representation
+** Plan
+:PROPERTIES:
+:ID: org:01a193c5-3c30-7305-906d-248a701ac467
+:ADDED: [2026-10-31 Sat 14:02]
+:END:
+
+- The existing shared owners are =TerminalSnapshot= and its termios and
+  foreground helpers, =Tty::discard_input=, and =UiOutput::physical_size=.
+  Raw entry and exit already share =TerminalModes= and crossterm; retain that
+  owner and its flags. The search also found crossterm size fallbacks and the
+  shared PTY fixtures; retain those paths rather than adding parallel logic.
+- Replace native calls at those owners with rustix borrowed-descriptor APIs,
+  preserving exact snapshot fields, immediate restoration, retry and error
+  behavior, SIGTTOU masking, transport selection and zero-size rejection.
+  Keep WASIX libc attributes and operations without layout conversion.
+  Inspect every call site for signal-handler or post-fork execution and record
+  the applicable safety argument; preserve the existing pre-exec boundary.
+- Adapt existing PTY fixtures to native rustix attributes and exercise
+  restoration, handoff, failure, retries, size and warm allocation coverage.
+  Update affected allowed context docs, run focused and workspace gates, and
+  run the pinned fast guard with its A/A null. Check terminal handoff and
+  surrounding interaction in private tmux at both widths, including screen
+  text and opened screenshots.
+
+** DONE Snapshot representation
 :PROPERTIES:
 :ID: org:01a190ae-3852-7366-a906-b8315092c1f7
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+:END:
 Use platform-selected attributes and native rustix termios operations,
 preserving Now and Interrupted retries.
 
-** TODO Terminal coverage
+Native terminal capture, restoration, input flush and size queries run in
+ordinary thread context, including unwind and fatal-signal cleanup; the fatal
+handler only records a signal and wakes the loop. WASIX retains libc termios
+capture, restoration and input flush because its rustix fork omits those APIs.
+The post-fork =pre_exec= callback retains libc signal operations: they are
+async-signal-safe POSIX calls on local storage before exec. Signal masking
+remains outside this card's scope.
+
+** DONE Terminal coverage
 :PROPERTIES:
 :ID: org:01a190ae-3852-7366-a906-b830c8f5bfcd
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 14:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193c4-c4d9-7263-a828-0d2ffef24db3
+:END:
 Adapt shared PTY assertions, verify restoration and physical size, and run
 the input/presentation guard.
+
+PTY coverage checks every captured mode and control code, nondefault input
+and output speeds, child handoff and cleanup paths, mask restoration,
+interrupted retries, zero dimensions and allocation-free warm size queries.
+At 100 and 54 columns, private terminal screen text and opened screenshots
+showed the complete document after an editor changed the tty to raw mode.
+Suspend and resume returned to the document; terminal settings matched their
+original values after suspend and exit. The guard checks the prediction that
+one size ioctl per query remains, with no extra per-frame allocation.
+
+The core 20 fast guard passed all six instruction cases, including the A/A
+null and completion checks, comparing =3573604d0= with =a83d894ae=. The
+subsequent rebase adds only card bookkeeping. Instruction counters exclude
+kernel work, and no latency conclusion is drawn from this run.
+
+The final rebased tip =bf2f380ba= passes formatting, workspace clippy and
+the full workspace tests.
 
 ** Survey reconciliation
 :PROPERTIES:
@@ -124,3 +222,45 @@ crossterm WASIX terminal implementation uses libc, not rustix termios.
 read_termios and set_termios_unmasked still compile for WASIX, so retain
 their libc snapshot type and operations. physical_size already uses
 terminal::size there. This is source inspection, not a browser build result.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19406-6139-7244-b0aa-d52cebdb494a
+:ADDED: [2026-10-31 Sat 15:13]
+:END:
+
+Commit =bf2f380ba=: land. No findings.
+
+[[file-rev:80febef9:src/worker/terminal_session.rs][The terminal owner]] retains the exact captured native attributes and foreground
+identity. Immediate restoration, interrupted retries, prior SIGTTOU mask
+restoration and failed-reclaim acknowledgement remain intact. Session and
+presentation guards still cover normal return, cancellation, child crash,
+panic, emergency cleanup and failed handoff. Raw entry and exit remain in
+the unchanged shared crossterm path. Input discard remains input-only;
+physical size uses the same transport and rejects either zero dimension.
+
+The safety argument matches the call sites: terminal operations execute in
+ordinary thread context, including unwind and fatal-signal cleanup. The
+fatal handler only records and wakes. The post-fork callback retains its
+async-signal-safe libc signal operations on local storage; WASIX retains
+its unavailable-rustix termios and flush operations without layout casts.
+Darwin and WASIX runtime behavior was inspected rather than executed here.
+
+Reviewer mutations made the tests fail when restoration changed the saved
+speed, interrupted operations stopped retrying, or zero dimensions were
+accepted. After restoring the tip, all 28 focused terminal-session,
+external-control and affected presenter tests pass, including exact
+attributes/speeds, exit-path fixtures, transport selection and allocation-free
+warm size queries. Formatting passes. The worker records clippy and the
+full workspace gate passing on this exact tip.
+
+The recorded core 20 instruction guard passes every case against
+=3573604d0= with its interleaved A/A null. Its =a83d894ae= candidate has the
+same implementation as this tip. It excludes kernel work and supplies no
+latency conclusion; no comparison was repeated.
+
+At 100 and 54 columns, a terminal editor stub changed the tty to raw mode
+and a different speed; the viewer restored its original speed and complete
+document. Suspend/resume and exit restored the exact saved terminal settings.
+All four editor-return and resume screenshots were opened and inspected.
+Temporary mutations, private viewers and scratch artifacts were removed.

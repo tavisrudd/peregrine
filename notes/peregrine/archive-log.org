@@ -833,6 +833,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 14:07] [[file:../C1006/index.org][C1006]] — 44811dd0 8252072f; four-column tab stops from one helper
 - [2026-10-31 Sat 14:28] [[file:../C1005/index.org][C1005]] — 0e5e63a2 b2804cca; file type icons from one mode table
 - [2026-10-31 Sat 14:55] [[file:../C992/index.org][C992]] — bb1a169c; owned hangup pipe, safe stdin rebind
+- [2026-10-31 Sat 15:15] [[file:../C991/index.org][C991]] — 80febef9; terminal modes through rustix termios
 * meta
 :PROPERTIES:
 :LANE:     peregrine
