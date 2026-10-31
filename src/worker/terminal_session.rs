@@ -221,8 +221,7 @@ fn execute(
     let terminal = TerminalSnapshot::capture_owned(tty)?;
     // The viewer must own its terminal before lending it; never seize a shell's
     // foreground group or silently treat an already-background viewer as owner.
-    // SAFETY: getpgrp only inspects this process's current group.
-    if terminal.foreground != unsafe { libc::getpgrp() } {
+    if terminal.foreground != rustix::process::getpgrp().as_raw_nonzero().get() {
         // A foreign foreground owner is not safe for the UI to resume into.
         // Do not seize its group and do not acknowledge ownership we lack.
         session.state.error.store(libc::EPERM, Ordering::Relaxed);
@@ -307,11 +306,12 @@ fn execute(
     }
     // A program may reach its first tty read before the parent handoff and
     // stop on SIGTTIN. Resume only after it owns the foreground group.
-    // SAFETY: this is the unreaped child's own, registered process group.
-    if unsafe { libc::kill(-pid, libc::SIGCONT) } < 0 {
-        let error = io::Error::last_os_error();
-        if error.raw_os_error() != Some(libc::ESRCH) {
-            return Err(error);
+    if let Some(pid) = rustix::process::Pid::from_raw(pid) {
+        if let Err(error) = rustix::process::kill_process_group(pid, rustix::process::Signal::CONT)
+        {
+            if error != rustix::io::Errno::SRCH {
+                return Err(error.into());
+            }
         }
     }
     #[cfg(test)]

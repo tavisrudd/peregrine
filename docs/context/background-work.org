@@ -343,6 +343,10 @@ actual terminal descriptor before raw mode. Exceptional teardown kills owned
 child groups before consuming this snapshot to restore foreground and termios
 without joining a worker. This emergency path permits process teardown only;
 normal interactive resumption still requires the worker's acknowledgement.
+Native child waits and process signals use typed rustix operations while the
+registered, unreaped leader reserves the group ID. Pool priority reads retain
+errors separately from valid nice values; a failed read retires the resident.
+The signal-only wake uses the signal-safe process ID and kill calls.
 A stopped foreground editor is continued on its worker instead of killed;
 full shell suspend/resume job management is not supported by this handoff.
 =spawn_service_waking= permits an owner-controlled external interaction without

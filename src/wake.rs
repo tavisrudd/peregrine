@@ -311,11 +311,9 @@ fn signal_transport() {
     // descriptor makes the poll itself readable, without periodic wakeups.
     let _ = crossterm::event::wake();
     #[cfg(unix)]
-    // SAFETY: `kill` on this process's own id with a standard signal touches
-    // no memory; SIGWINCH is handled by crossterm or ignored before setup.
-    unsafe {
-        libc::kill(libc::getpid(), libc::SIGWINCH);
-    }
+    // Both backends call only getpid and kill, which are signal-safe.
+    let _ =
+        rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::WINCH);
 }
 
 /// Ordinary producer publication can wake the monitored UI directly. Keep

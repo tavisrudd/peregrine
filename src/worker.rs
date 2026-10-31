@@ -537,15 +537,14 @@ fn live_groups() -> std::sync::MutexGuard<'static, Vec<i32>> {
 /// workers may still be waiting on children that would outlive the viewer.
 pub(crate) fn kill_child_groups() {
     for &group in live_groups().iter() {
-        // SAFETY: `kill` has no memory-safety preconditions. Native leaders
-        // remain unreaped while registered. WASIX try_wait removes the PID
-        // under this lock when reaping, so neither ID can have been reused.
+        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+        if let Some(pid) = rustix::process::Pid::from_raw(group) {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        }
+        #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+        // SAFETY: WASIX requires libc here; the registered PID cannot be reused.
         unsafe {
-            #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-            let target = -group;
-            #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-            let target = group;
-            libc::kill(target, libc::SIGKILL);
+            libc::kill(group, libc::SIGKILL);
         }
     }
 }
@@ -559,41 +558,29 @@ impl OwnedChild {
         Self(Some(child))
     }
 
-    /// Whether the leader has exited, leaving it unreaped (`WNOWAIT`).
+    /// Inspect exit without reaping, keeping the group ID reserved.
+    fn leader_status(&self) -> Option<rustix::process::WaitIdStatus> {
+        let child = self.0.as_ref()?;
+        let pid = i32::try_from(child.id())
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)?;
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED
+                | rustix::process::WaitIdOptions::NOHANG
+                | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .ok()
+        .flatten()
+    }
+
     fn leader_exited(&self) -> bool {
-        let Some(child) = &self.0 else {
-            return true;
-        };
-        // SAFETY: `waitid` writes only into `info`, a zeroed plain C struct.
-        unsafe {
-            let mut info: libc::siginfo_t = std::mem::zeroed();
-            libc::waitid(
-                libc::P_PID,
-                child.id() as libc::id_t,
-                &mut info,
-                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
-            ) == 0
-                && info.si_pid() != 0
-        }
+        self.0.is_none() || self.leader_status().is_some()
     }
 
     fn leader_succeeded(&self) -> bool {
-        let Some(child) = &self.0 else {
-            return false;
-        };
-        // SAFETY: local siginfo storage and this owned, unreaped child.
-        unsafe {
-            let mut info: libc::siginfo_t = std::mem::zeroed();
-            libc::waitid(
-                libc::P_PID,
-                child.id() as libc::id_t,
-                &mut info,
-                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
-            ) == 0
-                && info.si_pid() != 0
-                && info.si_code == libc::CLD_EXITED
-                && info.si_status() == 0
-        }
+        self.leader_status()
+            .is_some_and(|status| status.exit_status() == Some(0))
     }
 
     /// Release a successfully exited detached launcher while leaving its
@@ -613,29 +600,28 @@ impl OwnedChild {
         let Some(child) = &self.0 else {
             return Ok(());
         };
-        // SAFETY: this owns the unreaped leader. WSTOPPED consumes only stop
-        // notifications, never the exit status reserving the process group ID.
-        unsafe {
-            let mut info: libc::siginfo_t = std::mem::zeroed();
-            if libc::waitid(
-                libc::P_PID,
-                child.id() as libc::id_t,
-                &mut info,
-                libc::WSTOPPED | libc::WNOHANG,
-            ) < 0
-            {
-                let error = io::Error::last_os_error();
-                if error.kind() != io::ErrorKind::Interrupted {
-                    return Err(error);
-                }
-            } else if info.si_pid() != 0
-                && libc::kill(-(child.id() as libc::pid_t), libc::SIGCONT) < 0
-            {
-                let error = io::Error::last_os_error();
-                if error.raw_os_error() != Some(libc::ESRCH) {
-                    return Err(error);
+        let Some(pid) = i32::try_from(child.id())
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+        else {
+            return Ok(());
+        };
+        // STOPPED consumes only stop notifications, leaving exit waitable.
+        match rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::STOPPED | rustix::process::WaitIdOptions::NOHANG,
+        ) {
+            Ok(Some(_)) => {
+                if let Err(error) =
+                    rustix::process::kill_process_group(pid, rustix::process::Signal::CONT)
+                {
+                    if error != rustix::io::Errno::SRCH {
+                        return Err(error.into());
+                    }
                 }
             }
+            Err(error) if error != rustix::io::Errno::INTR => return Err(error.into()),
+            _ => {}
         }
         Ok(())
     }
@@ -648,10 +634,9 @@ impl OwnedChild {
         if let Ok(pid) = i32::try_from(child.id()) {
             let mut groups = live_groups();
             groups.retain(|group| *group != pid);
-            // SAFETY: `kill` has no memory-safety preconditions. The leader
-            // is not reaped yet, so the group ID cannot have been reused.
-            unsafe {
-                libc::kill(-pid, libc::SIGKILL);
+            // The unreaped leader keeps this group ID reserved.
+            if let Some(pid) = rustix::process::Pid::from_raw(pid) {
+                let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
             }
         }
         child.wait().ok()

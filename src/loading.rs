@@ -371,30 +371,17 @@ fn read_origin(
     let _ = (file, permit);
     #[cfg(target_os = "linux")]
     if let Some(permit) = permit {
-        use std::os::fd::AsRawFd;
         permit.check().map_err(io::Error::other)?;
         let mut bytes = [0u8; 32768];
-        // SAFETY: the descriptor and writable fixed-size buffer outlive this call.
-        let count = unsafe {
-            libc::fgetxattr(
-                file.as_raw_fd(),
-                c"user.pere.origin".as_ptr(),
-                bytes.as_mut_ptr().cast(),
-                bytes.len(),
-            )
+        let count = match rustix::fs::fgetxattr(file, c"user.pere.origin", &mut bytes[..]) {
+            Ok(count) => count,
+            Err(
+                rustix::io::Errno::NODATA | rustix::io::Errno::OPNOTSUPP | rustix::io::Errno::NOENT,
+            ) => return Ok(None),
+            Err(error) => return Err(error.into()),
         };
-        if count < 0 {
-            let error = io::Error::last_os_error();
-            if matches!(
-                error.raw_os_error(),
-                Some(libc::ENODATA | libc::EOPNOTSUPP | libc::ENOENT)
-            ) {
-                return Ok(None);
-            }
-            return Err(error);
-        }
         permit.check().map_err(io::Error::other)?;
-        let value = serde_json::from_slice(&bytes[..count as usize]).map_err(io::Error::other)?;
+        let value = serde_json::from_slice(&bytes[..count]).map_err(io::Error::other)?;
         return crate::resource::OriginDescriptor::decode(&value)
             .map(|origin| Some(Arc::new(origin)));
     }

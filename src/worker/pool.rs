@@ -294,7 +294,7 @@ fn run_thread(pool: &'static LanePool, resident: bool, first: Option<Task>) {
         reset_after_job();
         // An overflow thread exits; so does one whose priority a job
         // changed, which it cannot undo.
-        if !resident || nice() != baseline {
+        if !resident || priority_changed(baseline, nice()) {
             break;
         }
         task = next_task(pool, &slot);
@@ -414,19 +414,19 @@ fn set_os_thread_name_bytes(buffer: &[u8; 16]) {
     let _ = buffer;
 }
 
+fn priority_changed(baseline: Option<i32>, current: Option<i32>) -> bool {
+    baseline.is_none() || baseline != current
+}
+
 /// The calling thread's nice value (0 where threads have none of their own).
-fn nice() -> i32 {
+fn nice() -> Option<i32> {
     #[cfg(target_os = "linux")]
     {
-        // SAFETY: getpriority reads only its scalar arguments; `0` names the
-        // calling thread on Linux. A nice value of -1 is indistinguishable
-        // from an error here, and either way compares unequal to a baseline
-        // that was not -1.
-        unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) }
+        rustix::process::getpriority_process(None).ok()
     }
     #[cfg(not(target_os = "linux"))]
     {
-        0
+        Some(0)
     }
 }
 
@@ -434,11 +434,7 @@ fn nice() -> i32 {
 /// to the thread.
 pub(super) fn set_nice(value: i32) {
     #[cfg(target_os = "linux")]
-    // SAFETY: setpriority reads only its scalar arguments; `0` names the
-    // calling thread on Linux.
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, 0, value);
-    }
+    let _ = rustix::process::setpriority_process(None, value);
     #[cfg(not(target_os = "linux"))]
     let _ = value;
 }

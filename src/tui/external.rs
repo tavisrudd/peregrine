@@ -299,14 +299,7 @@ pub(super) fn with_terminal_released<T>(
 /// this returns at once.
 #[cfg(unix)]
 pub(super) fn stop_self() -> io::Result<()> {
-    // SAFETY: `kill` has no memory-safety preconditions; pid 0 names this
-    // process group, and SIGTSTP keeps its default action (stop), which
-    // returns here on SIGCONT.
-    if unsafe { libc::kill(0, libc::SIGTSTP) } == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
+    rustix::process::kill_current_process_group(rustix::process::Signal::TSTP).map_err(Into::into)
 }
 
 #[cfg(not(unix))]

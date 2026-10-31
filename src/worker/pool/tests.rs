@@ -299,7 +299,7 @@ fn prewarmed_low_threads_lower_their_priority_before_parking() {
     .unwrap();
     assert_eq!(
         receive.recv_timeout(Duration::from_secs(5)).unwrap(),
-        LOW_NICE
+        Some(LOW_NICE)
     );
     assert_eq!(pool.started.load(Ordering::Relaxed), 1);
 }
@@ -407,7 +407,7 @@ fn low_priority_never_carries_over_to_normal_jobs() {
         Ok(())
     });
     low.wait_result().unwrap();
-    assert_eq!(receive.recv().unwrap(), LOW_NICE);
+    assert_eq!(receive.recv().unwrap(), Some(LOW_NICE));
     // A normal job that lowers its own priority retires its thread.
     let pool = private_pool();
     let lowered = run_on(pool, || set_nice(LOW_NICE));
@@ -417,7 +417,7 @@ fn low_priority_never_carries_over_to_normal_jobs() {
             let _ = send.send(nice());
         });
         assert_ne!(id, lowered, "a lowered thread ran a normal job");
-        assert_eq!(receive.recv().unwrap(), 0);
+        assert_eq!(receive.recv().unwrap(), Some(0));
     }
 }
 
@@ -633,4 +633,14 @@ fn collection_profile_child(force: bool) {
             "collection_wall_ns": wall_ns, "collection_cpu_ns": cpu_ns,
         })
     );
+}
+
+#[test]
+fn priority_comparison_distinguishes_negative_one_from_errors() {
+    let missing = rustix::process::Pid::from_raw(i32::MAX).unwrap();
+    assert!(rustix::process::getpriority_process(Some(missing)).is_err());
+    assert!(!priority_changed(Some(-1), Some(-1)));
+    assert!(priority_changed(Some(-1), None));
+    assert!(priority_changed(None, Some(-1)));
+    assert!(priority_changed(None, None));
 }

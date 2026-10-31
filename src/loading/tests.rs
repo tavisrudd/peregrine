@@ -55,6 +55,22 @@ fn set_origin(file: &fs::File, physical: &str) {
 }
 
 #[test]
+fn absent_and_invalid_origin_data() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("file.org", b"text")]);
+    let file = fs::File::open(fixture.path().join("file.org")).unwrap();
+    let permit = WorkerPermit::for_test();
+    assert!(read_origin(&file, Some(&permit)).unwrap().is_none());
+    rustix::fs::fsetxattr(
+        &file,
+        c"user.pere.origin",
+        b"invalid",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
+    assert!(read_origin(&file, Some(&permit)).is_err());
+}
+
+#[test]
 fn origin_and_bytes_share_the_descriptor_and_final_validation() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         ("file.org", b"* Before\n"),

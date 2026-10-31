@@ -97,6 +97,40 @@ fn successful_detached_launcher_preserves_its_background_child() {
 }
 
 #[test]
+fn exited_leader_remains_owned_until_group_cleanup() {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exit 7"]).process_group(0);
+    let mut child = OwnedChild::new(command.spawn().unwrap());
+    let pid = child.0.as_ref().unwrap().id() as i32;
+    let until = Instant::now() + Duration::from_secs(5);
+    while !child.leader_exited() {
+        assert!(Instant::now() < until);
+        thread::yield_now();
+    }
+    assert!(!child.leader_succeeded());
+    assert!(live_groups().contains(&pid));
+    assert_eq!(child.finish().unwrap().code(), Some(7));
+    assert!(!live_groups().contains(&pid));
+}
+
+#[test]
+fn stopped_child_resumes_and_exits() {
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "kill -STOP $$; exit 0"])
+        .process_group(0);
+    let mut child = OwnedChild::new(command.spawn().unwrap());
+    let until = Instant::now() + Duration::from_secs(5);
+    while !child.leader_exited() {
+        child.continue_if_stopped().unwrap();
+        assert!(Instant::now() < until, "stopped child did not resume");
+        thread::yield_now();
+    }
+    assert!(child.leader_succeeded());
+    assert!(child.finish().unwrap().success());
+}
+
+#[test]
 fn service_awaiting_has_no_fixed_deadline_and_remains_cancellable() {
     let (ready, started) = mpsc::channel();
     let (done, completed) = mpsc::channel();

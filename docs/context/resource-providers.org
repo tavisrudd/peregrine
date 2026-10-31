@@ -86,7 +86,7 @@ coordinates. Generated views omit these coordinates, and a non-Git source may
 omit its repository. An optional =link_repository= supplies a different
 working-copy namespace for authored links; it never replaces physical editor
 coordinates. Mounted sources expose the same descriptor through
-=user.pere.origin=. Ordinary snapshots read that xattr with =fgetxattr= on the
+=user.pere.origin=. Ordinary snapshots read that xattr with rustix =fgetxattr= on the
 byte descriptor before final stamp validation; pathname replacement cannot
 attach another generation's origin. Canonical alias resolution stays inside
 that validated transaction. Metadata loading belongs on a worker. Mounted aliases retain

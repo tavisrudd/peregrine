@@ -21,7 +21,8 @@ Worker scheduling, pipes, deadlines and cancellation remain shared. Browser chil
 admission allows ripgrep without helper execution and adapts =zoxide query --list=
 to a read-only synthetic directory index queried by packaged ripgrep. Reaping and emergency
 shutdown synchronize on the child registry; positive PIDs replace native process
-groups. Native process-group behavior is unchanged. Terminal editor handoff,
+groups; WASIX retains libc for positive-PID signals because its rustix fork
+does not expose process kill. Native process-group behavior is unchanged. Terminal editor handoff,
 detached commands, persistent services and inherited controller descriptors report
 unsupported. Permission bits are unavailable. Guest networking is disabled.
 WASIX uses aborting panics, so worker panic recovery is unavailable in this build.

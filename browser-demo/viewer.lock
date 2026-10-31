@@ -1123,6 +1123,7 @@ dependencies = [
  "regex-syntax",
  "roxmltree",
  "rustc-hash",
+ "rustix",
  "serde",
  "serde_json",
  "signal-hook",
