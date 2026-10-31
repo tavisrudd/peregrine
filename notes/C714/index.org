@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C714
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -68,6 +68,9 @@ CLOCK: [2026-10-31 Sat 12:02]--[2026-10-31 Sat 12:14] => 0:12
   Session-ID: 01a192fd-17de-7d70-b664-3dbcea594919
 - Card state STARTED → TODO [2026-10-31 Sat 12:19]
   Note: First slice landed b1fec5ac 632621c3 (sibling prefix reuse, -28 to -30% query instructions); content hits and root descent remain
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Card state TODO → STARTED [2026-10-31 Sat 14:47]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:

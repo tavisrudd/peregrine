@@ -83,7 +83,6 @@ lowest risk to highest.
 
 - [[file:../C994/index.org][C994]] — One shared poll wrapper.
 - [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
-- [[file:../C714/index.org][C714]] — Directory query: content hits without per-entry paths, select by descending from the root (first slice landed).
 - [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
 - [[file:../C802/index.org][C802]] — First tree-search keystroke prepares labels off the UI thread.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
