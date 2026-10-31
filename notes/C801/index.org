@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C801
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C718 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,34 @@
 - Card state TODO → STARTED [2026-10-31 Sat 15:44]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Clock-out [2026-10-31 Sat 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Clock-in [2026-10-31 Sat 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Clock-out [2026-10-31 Sat 16:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Clock-in [2026-10-31 Sat 16:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Clock-out [2026-10-31 Sat 16:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
+- Card state STARTED → CANCELLED [2026-10-31 Sat 16:31]
+  Note: No measured speedup; work kept on archive/C801-palette-front-cache
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:26] => 0:00
+CLOCK: [2026-10-31 Sat 15:44]--[2026-10-31 Sat 15:44] => 0:00
+CLOCK: [2026-10-31 Sat 15:44]--[2026-10-31 Sat 16:00] => 0:16
+CLOCK: [2026-10-31 Sat 16:00]--[2026-10-31 Sat 16:24] => 0:24
 :END:
 #+title: C801 — Palette colour lookup without hashing per SGR colour
 #+date: 2026-10-21
@@ -84,23 +109,23 @@ syntax-run redesign, new hashing dependencies, SGR encoding, and claims based on
 the historical timing estimate.
 
 Done when:
-- [ ] A deterministic count regression exercises actual =Palette::id= calls for
+- [X] A deterministic count regression exercises actual =Palette::id= calls for
   a fixed recurring indexed/RGB working set. It fails on main's per-lookup
   backing-map probes and shows cached hits avoiding the backing hash lookup
   after warm-up.
-- [ ] The same semantics hold for collisions, replacement, unseen colours,
+- [X] The same semantics hold for collisions, replacement, unseen colours,
   default/sentinel IDs, saturation, reset followed by ID reuse, and copy/remap
   between canvases. Equality always checks the full tagged colour key.
-- [ ] Repeated warm ANSI decoding and typed-syntax painting retain identical
+- [X] Repeated warm ANSI decoding and typed-syntax painting retain identical
   decoded text, colours and attributes. Warm cache hits allocate zero; bounded
   misses preserve the existing canonical map and palette order.
-- [ ] Cache capacity is fixed and owned by each Palette. Reset invalidates all
+- [X] Cache capacity is fixed and owned by each Palette. Reset invalidates all
   cached IDs without changing the existing generation/repaint contract. No
   process-global state or per-mode branch is added.
-- [ ] One source-scroll A/B comparison with its A/A null and decoded output
+- [X] One source-scroll A/B comparison with its A/A null and decoded output
   parity checks the actual benefit and overhead. Do not claim universal zero
   hashing: collisions and first encounters remain misses in this first slice.
-- [ ] Private-terminal checks and opened screenshots at 100 and 54 columns
+- [X] Private-terminal checks and opened screenshots at 100 and 54 columns
   preserve source syntax, theme changes, indexed document colours, selected-row
   effects and scrolling.
 
@@ -112,37 +137,78 @@ slice.
 
 Decision (supervisor, 2026-10-21): the gate is a measured probe reduction on warm frames with a bounded front cache in =Palette=; falling back to the map on a slot collision is allowed. Absolute elimination is not required.
 
-* TODO Probe regression
+* DONE Probe regression
 :PROPERTIES:
 :ID: org:01a16126-ac8c-715a-b52d-0f5aa2b4eb94
 :ADDED: [2026-10-21 Wed 18:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
 :END:
 
 Add test-only local accounting around the actual backing lookup and fixed
 working-set, collision and reset fixtures.
 
-* TODO Shared front cache
+** Plan
+:PROPERTIES:
+:ID: org:01a19422-eb53-712a-8a0a-96caf0b620c5
+:ADDED: [2026-10-31 Sat 15:44]
+:END:
+The concept search found one terminal-colour intern table: =Palette::id=
+owns the canonical map and order. =apply_sgr=, =RowCanvas::palette_rgb=,
+face effects and =Canvas::copy_from= all reach it; syntax capture palettes
+cache a different mapping from scopes to paints. Extend =Palette= as the
+single shared owner, with no caller-specific cache.
+
+Add test-only per-palette accounting at the actual map lookup and exercise a
+recurring indexed/RGB set, collisions, replacement and reset. Then add a
+fixed direct-mapped front cache comparing the full tagged key; fill it only
+with canonical IDs and invalidate it on reset, including colours introduced
+by a link pulse during animation. Preserve saturation and default handling.
+Extend existing canvas and typed-syntax fixtures for output, remapping and
+zero warm allocations. Update the drawing context, run the required checks,
+source-scroll A/B on core 17 with its A/A null and output parity, and inspect
+both terminal widths. Stop on the card's stated regression or ownership rules.
+
+* DONE Shared front cache
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-870a09ab398c
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
 :END:
 
 Check a bounded exact-key cache before the map, fill on canonical
 lookup/insertion and clear on palette reset.
 
-* TODO Caller parity
+* DONE Caller parity
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-87095ce0f8ee
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
 :END:
 
 Exercise ANSI and typed syntax through their existing generic palette interface,
 preserving zero warm allocations and output appearance.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9654-73aa-9ac5-870826bc5b5d
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 16:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19422-893e-7c61-ba9e-73f5560172e5
 :END:
 
 Run the single comparison and terminal checks, then document bounded hits,
@@ -159,3 +225,62 @@ misses and reset ownership.
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19431-2e1f-76d4-a224-668a1009d889
+:ADDED: [2026-10-31 Sat 16:00]
+:END:
+The terminal gate asks for indexed document colours, but a real Org file with
+indexed SGR escapes displays the sanitized escape text. The documented indexed
+syntax themes are rejected by the viewer. The focused canvas regression does
+exercise indexed foreground and RGB background through ANSI decoding and copy.
+Is that regression sufficient for indexed colours, alongside terminal checks
+of source syntax, theme changes, selection and scrolling at both widths, or
+is there an existing supported document fixture that produces indexed SGR?
+
+[[file-rev:1ea3f12c:README.md][README, Choosing themes]] says =ansi=, =base16= and =base16-256= use
+terminal palette colours the viewer cannot draw. With =syntax-theme = "ansi"=,
+the diagnostic is:
+#+begin_example
+"ansi" uses the terminal's palette, which the viewer does not draw;
+choose a theme with exact colours
+#+end_example
+The diagnostic was checked after the question; the documentation describes this
+rejection explicitly.
+The supervisor accepted the canvas regression for indexed colours and the
+source terminal checks for the remaining display gate.
+
+The implementation is committed at =61ff0bd51=.
+
+** Disposition
+:PROPERTIES:
+:ID: org:01a1944d-e05c-76da-9044-1bee6d233498
+:ADDED: [2026-10-31 Sat 16:31]
+:END:
+Supervisor decision 2026-10-31: closed without merging. The front cache
+works and regresses nothing, but the source-scroll comparison shows no
+speedup, so it would add code and a second cache layer for no measured gain.
+The work is kept as the branch =archive/C801-palette-front-cache= in case a
+later profile shows palette lookups on the frame path.
+
+** Result
+:PROPERTIES:
+:ID: org:01a19443-03a9-7214-a3ea-f3f64bee5b60
+:ADDED: [2026-10-31 Sat 16:19]
+:END:
+The palette owns a 32-slot exact-key front cache. Warm recurring indexed and
+RGB lookups avoid backing-map probes; collisions and unseen colours still use
+the canonical map. Reset clears the front cache before IDs are reused. Tests
+cover saturation, replacement, copying, ANSI and typed-syntax parity and zero
+warm allocations. The workspace suite, focused checks and clippy passed.
+
+The retained comparison of =1ea3f12c= and =199dc8875= used core 17, six
+rotating rounds and an A/A null. Print output matched; warm source-scroll
+parity matched. Cold 54-by-30 page parity differed across all arms, the known
+[[file:../C1002/index.org][C1002]] harness flake. Warm frame medians were close to the null; this run
+establishes no source-scroll speedup. Print instruction ratios stayed near
+1.0. The comparison predates the subsequent rebase onto C1001's modeline
+changes. Terminal inspection at 100 and 54 columns showed source syntax, theme
+changes, selection and scrolling; the supervisor accepted the canvas test for
+indexed colours.
