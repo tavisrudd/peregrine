@@ -77,7 +77,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C986/index.org][C986]] — One shared passwd home lookup with null-pointer guards (after C983).
 - [[file:../C987/index.org][C987]] — Panic sweep of string slicing in the Org renderer (after C983).
 - [[file:../C988/index.org][C988]] — Replace unsafe system calls that have std equivalents.
 - [[file:../C989/index.org][C989]] — Released-terminal token without unsafe.
