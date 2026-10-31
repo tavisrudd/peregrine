@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C717
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -12,6 +12,8 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:03]--[2026-10-21 Wed 18:04] => 0:01
+CLOCK: [2026-10-31 Sat 00:19]--[2026-10-31 Sat 00:19] => 0:00
+CLOCK: [2026-10-31 Sat 00:19]--[2026-10-31 Sat 00:45] => 0:26
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +27,22 @@ CLOCK: [2026-10-21 Wed 18:03]--[2026-10-21 Wed 18:04] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-31 Sat 00:18]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 00:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+- Clock-out [2026-10-31 Sat 00:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+- Clock-in [2026-10-31 Sat 00:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+- Clock-out [2026-10-31 Sat 00:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+- Card state STARTED → DONE [2026-10-31 Sat 00:59]
+  Note: b532fa66 (cherry-pick of 44f55761); codex-3 review; selection descent moved to C714
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -89,21 +107,19 @@ width-plan reuse, row formatting, and copying the zoxide tree implementation
 into this module.
 
 Done when:
-- [ ] A regression fails on main: a deep fixture with many sibling matches
+- [X] A regression fails on main: a deep fixture with many sibling matches
   visits each newly retained ancestor once, plus a bounded check per match,
   rather than walking the same ancestor chain for every descendant. Use
   deterministic visit counts at N and 2N, not CPU-time pass thresholds.
-- [ ] Match count, root retention, protected selection, context ancestors and
+- [X] Match count, root retention, protected selection, context ancestors and
   partial/omission rows are unchanged. Include a matching directory that an
   earlier descendant already retained; stopping the walk cannot skip counting
   its match.
-- [ ] Existing compact/spread selection and attached-query tests pass unchanged,
+- [X] Existing compact/spread selection and attached-query tests pass unchanged,
   with output/highlight parity at 100 and 54 columns.
-- [ ] One named measurement, =directory retained-walk A/B=, uses the C713
-  broad-query cohort on the nested N/2N fixture, retained control/candidate and
-  A/A null, reporting projection instructions and output parity. Do not reuse
-  the old 80-byte-node estimate as a result.
-- [ ] Private-terminal checks with opened screenshots at both widths cover broad
+- [X] The supervisor-approved substitute uses the deterministic N/2N visit
+  test and the pinned fast instruction guard with its A/A null.
+- [X] Private-terminal checks with opened screenshots at both widths cover broad
   filtering, selected-path preservation and clearing to root. No user-visible
   behavior change is expected.
 
@@ -115,34 +131,148 @@ counterexample rather than combining the separate optimization.
 Decision (supervisor, 2026-10-21): this card also owns the shared selected-path descent helper that
 [[file:../C714/index.org][C714]] reuses; write it once here.
 
-* TODO Retained invariant
+* DONE Retained invariant
 :PROPERTIES:
 :ID: org:01a15a1a-428e-7178-8ce1-456f46414141
 :ADDED: [2026-10-20 Tue 09:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+:END:
 
 Add deterministic parent-visit accounting and broad/deep correctness cases.
 
-* TODO Early stop
+** Plan
+:PROPERTIES:
+:ID: org:01a190d3-e8ca-766b-b2b7-821ef755ab3d
+:ADDED: [2026-10-31 Sat 00:19]
+:END:
+
+The directory summary's =plan= owns retained marking and match counting;
+its outer match loop checks the worker permit. Each marked node's ancestors
+have already been marked by the same completed walk, with root initialized
+as retained. Extend this owner with a stop at a marked node after counting
+its match; keep the permit check in the outer loop. Test-only accounting will
+observe actual parent visits in that same walk, without a second algorithm.
+
+The zoxide =PathTree::project= already stops at marked ancestors, but owns a
+different tree and projection; do not copy or merge it. Directory query
+preparation is owned by =Facts::prepare_query=; =ProjectionRequest= and
+=WorkerJob= own preparation and cancellation, and the entry view and preview
+own admission and prefetch. None is another owner of this directory walk.
+Selection lookup remains separate, as required by this slice.
+
+Extend the existing directory fixtures for deep sibling matches at N and 2N,
+including a matching directory marked earlier by a descendant. Check visit
+bounds, counts, root, selection, context and omission behavior; exercise
+existing selection and attached-query cases at both widths. Verify the test
+fails before the stop, then run the required checks and terminal screenshots.
+
+The retained release comparison is heavier than needed for this small walk
+change. Proposed substitute: the pinned core 18 =bench_fast.py= guard with
+its A/A null and parity, plus the deterministic N/2N visit scaling test.
+The fast guard does not isolate directory projection instructions; retain that
+limitation in the result. Await review of this substitution before coding.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a190df-7fb7-76f9-9faf-8c187c916749
+:ADDED: [2026-10-31 Sat 00:32]
+:END:
+
+The original walk visited 160 parents for 32 deep sibling matches; the
+regression bounds visits at N and 2N and passes with the early stop. A
+reordered single-child fixture confirms that a matching ancestor already
+retained by its descendant still contributes to the match count. Existing
+directory tests cover selection, context and omission behavior.
+
+At 100 and 54 columns, the private terminal showed the broad query, selected
+file, matching preview and omission row; clearing the query selected the root.
+The screenshots were opened and inspected.
+
+The approved core 18 fast instruction guard passed with its A/A null, using
+control 5f8fa42f and candidate 80178d07 before the rebase. It does not isolate
+directory projection instructions.
+
+The rebased commit =44f55761= passed formatting, clippy and the full
+workspace suite. Selection descent remains the separate next task and shares
+its eventual helper with C714.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a190f4-e84e-76b6-9952-cfa6979ff936
+:ADDED: [2026-10-31 Sat 00:55]
+:END:
+Verdict: =44f55761= land; zero defects found against =e5786226= for the
+approved retained-walk slice. Selection descent remains outside this review.
+
+The retained-set invariant holds by induction: root starts marked; each new
+walk completes its ancestors before another match is considered. Reaching a
+marked node therefore permits stopping without changing the final bitset.
+matched increments before that stop, including when a descendant previously
+marked a matching directory. Selection eligibility still uses matches rather
+than context retention; root, layout/context, partial/omission accounting and
+formatting consume the same inputs. Outer permit checks are unchanged and
+uncancellable ancestor work only decreases.
+[[file-rev:b532fa66:src/directory/summary.rs][retained marking]]
+
+Sensitivity verified: removing only the stop made the scaling regression fail
+at 32 matches with 160 visits, above its bound of 68. Restored the source;
+the focused ancestor test run passes, including N/2N scaling and the
+reordered descendant-before-matching-ancestor case at both widths. The latter
+rewires both parent and singleton-child links consistently and checks match
+count, protected selection, root and matching-directory rows. Existing layout
+fixtures cover context and omissions. No second walk, fixture copy or new
+production allocation was added; visit accounting is test-only.
+[[file-rev:b532fa66:src/directory/tests.rs][scaling and retained ancestor]]
+
+Inspected the pinned fast receipt: clean Rust 1.99.0 fast-tier arms on core
+18, with the same-control A/A null and six pass verdicts. The recorded
+5f8fa42f-to-80178d07 comparison predates rebasing; git range-diff confirms
+that its patch is identical to e5786226-to-44f55761. As recorded by the
+worker, this guard does not isolate directory projection instructions; the
+visit regression supplies the targeted scaling evidence. No measurement or
+terminal run was repeated. Diff checks pass, the worktree is clean and the
+review fixture was removed. No separate pre-existing bug was found.
+
+* DONE Early stop
 :PROPERTIES:
 :ID: org:01a16127-07b1-704d-8e39-878cf2d43a39
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+:END:
 
 stop before re-walking a marked ancestor while preserving match counting and permit checks.
 
-* TODO Parity and attribution
+* DONE Parity and attribution
 :PROPERTIES:
 :ID: org:01a16127-07b1-704d-8e39-878bcca36246
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 00:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a190d3-82d0-7290-9bdb-435bcec3e316
+:END:
 
 run the named comparison and terminal filter checks, then record the separate selection-helper route.
 
-* TODO Select by descending from the root
+* CANCELLED Select by descending from the root
 :PROPERTIES:
 :ID: org:01a15a1a-428e-7178-8ce1-456ed4d5a365
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-10-31 Sat 00:55] \\
+  moved to C714, which shares the descent helper
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 
 In =selected_entry=, descend from the root: for each component of the selected path scan the current node's contiguous =children= range comparing packed names, then check =retained= on the final node. Names within a directory are unique. Keep the =CurDir= handling and the =strip_prefix(&facts.root)= rule. The same descent serves content-hit resolution in

@@ -153,6 +153,20 @@ run the named comparison and terminal checks; document content joining and share
 Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see
 [[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.
 
+* TODO Select by descending from the root
+:PROPERTIES:
+:ID: org:01a190f5-2198-7131-b021-33c78cf30dff
+:ADDED: [2026-10-31 Sat 00:55]
+:END:
+
+Moved from [[file:../C717/index.org][C717]], which landed only its early-stop
+slice. In =selected_entry=, descend from the root: for each component of the
+selected path scan the current node's contiguous =children= range comparing
+packed names, then check =retained= on the final node. Names within a
+directory are unique. Keep the =CurDir= handling and the
+=strip_prefix(&facts.root)= rule. Content-hit resolution in this card uses the
+same descent: one helper serves both.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a15a6c-c6a0-72d1-aae2-25318af884f0
