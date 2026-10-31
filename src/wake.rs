@@ -837,22 +837,20 @@ impl UiWake {
     }
 
     pub(crate) fn poll(&self, timeout: std::time::Duration) -> std::io::Result<bool> {
-        use std::os::fd::AsRawFd;
+        use std::os::fd::AsFd;
         let started = Instant::now();
         loop {
             let left = timeout.saturating_sub(started.elapsed());
             let millis = left.as_nanos().div_ceil(1_000_000);
-            let mut fd = libc::pollfd {
-                fd: self.notifier.reader.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            // SAFETY: one valid, owned poll descriptor for this call.
-            let result = unsafe { libc::poll(&mut fd, 1, millis.min(i32::MAX as u128) as i32) };
-            if result >= 0 {
-                return Ok(result > 0);
-            }
-            let error = std::io::Error::last_os_error();
+            let mut fd = [crate::platform::poll::Slot::new(
+                Some(self.notifier.reader.as_fd()),
+                libc::POLLIN,
+            )];
+            let error =
+                match crate::platform::poll::poll(&mut fd, millis.min(i32::MAX as u128) as i32) {
+                    Ok(result) => return Ok(result > 0),
+                    Err(error) => error,
+                };
             if error.kind() != std::io::ErrorKind::Interrupted {
                 return Err(error);
             }

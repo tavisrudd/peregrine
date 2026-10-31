@@ -832,7 +832,10 @@ fn terminal_contract_probe() {
 fn real_terminal_contracts_hold_with_listener_on_and_off() {
     use std::{
         io::{Read, Write},
-        os::{fd::AsRawFd, unix::process::CommandExt},
+        os::{
+            fd::{AsFd, AsRawFd},
+            unix::process::CommandExt,
+        },
         process::Command,
     };
     fn expect(master: &mut std::fs::File, received: &mut Vec<u8>, wanted: &[u8]) {
@@ -847,13 +850,11 @@ fn real_terminal_contracts_hold_with_listener_on_and_off() {
                 String::from_utf8_lossy(wanted),
                 String::from_utf8_lossy(received)
             );
-            let mut fd = libc::pollfd {
-                fd: master.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            // SAFETY: the owned master and one initialized descriptor remain valid.
-            if unsafe { libc::poll(&mut fd, 1, 100) } <= 0 {
+            let mut fd = [crate::platform::poll::Slot::new(
+                Some(master.as_fd()),
+                libc::POLLIN,
+            )];
+            if !matches!(crate::platform::poll::poll(&mut fd, 100), Ok(n) if n > 0) {
                 continue;
             }
             let mut bytes = [0u8; 1024];

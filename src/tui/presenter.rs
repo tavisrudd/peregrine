@@ -16,7 +16,7 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use pere_render::{FrameComposer, StyledCell};
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[cfg(target_os = "linux")]
 use std::os::fd::AsRawFd;
 use std::{
     cell::RefCell,
@@ -344,26 +344,25 @@ impl UiOutput {
         }
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
         {
-            let fd = match &self.transport {
-                Transport::Stdout(stdout) => stdout.as_raw_fd(),
-                Transport::Tty(tty) => tty.borrow().get_ref().as_raw_fd(),
-            };
-            #[cfg(target_os = "linux")]
-            {
-                let mut queued = 0i32;
-                // SAFETY: fd remains open and queued is writable ioctl storage.
-                if unsafe { libc::ioctl(fd, libc::TIOCOUTQ, &mut queued) } == 0 && queued > 0 {
-                    return false;
+            fn ready(fd: std::os::fd::BorrowedFd<'_>) -> bool {
+                #[cfg(target_os = "linux")]
+                {
+                    let mut queued = 0i32;
+                    // SAFETY: fd remains borrowed and queued is writable storage.
+                    if unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCOUTQ, &mut queued) } == 0
+                        && queued > 0
+                    {
+                        return false;
+                    }
                 }
+                let mut descriptor = [crate::platform::poll::Slot::new(Some(fd), libc::POLLOUT)];
+                crate::platform::poll::poll(&mut descriptor, 0).is_ok_and(|n| n > 0)
+                    && descriptor[0].revents & libc::POLLOUT != 0
             }
-            let mut descriptor = libc::pollfd {
-                fd,
-                events: libc::POLLOUT,
-                revents: 0,
-            };
-            // SAFETY: one initialized pollfd, inspected synchronously without waiting.
-            (unsafe { libc::poll(&mut descriptor, 1, 0) > 0 })
-                && descriptor.revents & libc::POLLOUT != 0
+            match &self.transport {
+                Transport::Stdout(stdout) => ready(stdout.as_fd()),
+                Transport::Tty(tty) => ready(tty.borrow().get_ref().as_fd()),
+            }
         }
     }
 

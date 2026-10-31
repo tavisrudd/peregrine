@@ -280,19 +280,15 @@ fn hangup_task(
     writer: std::io::PipeWriter,
 ) -> impl FnOnce() + Send + 'static {
     move || {
-        let mut fd = libc::pollfd {
-            fd: 0,
-            events: 0,
-            revents: 0,
-        };
+        use std::os::fd::AsFd;
+        let stdin = std::io::stdin();
+        let mut fd = [crate::platform::poll::Slot::new(Some(stdin.as_fd()), 0)];
         loop {
-            // SAFETY: one valid `pollfd`; blocks until a hangup or error.
-            let ready = unsafe { libc::poll(&mut fd, 1, -1) };
-            if ready > 0 {
-                break;
-            }
-            if ready < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-                return;
+            match crate::platform::poll::poll(&mut fd, -1) {
+                Ok(ready) if ready > 0 => break,
+                Ok(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return,
             }
         }
         HUNG_UP.store(true, Ordering::Release);

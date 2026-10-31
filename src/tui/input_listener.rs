@@ -12,7 +12,7 @@ use std::{
     fs::File,
     io::{self, Read},
     os::{
-        fd::AsRawFd,
+        fd::AsFd,
         unix::{fs::OpenOptionsExt, net::UnixStream},
     },
     rc::Rc,
@@ -612,37 +612,19 @@ fn run(
         }
         let full = active && !producer.has_space();
         let mut descriptors = [
-            libc::pollfd {
-                fd: control_reader.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            },
-            libc::pollfd {
-                fd: signals.reader.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            },
-            libc::pollfd {
-                fd: if active && !full {
-                    file.as_raw_fd()
+            crate::platform::poll::Slot::new(Some(control_reader.as_fd()), libc::POLLIN),
+            crate::platform::poll::Slot::new(Some(signals.reader.as_fd()), libc::POLLIN),
+            crate::platform::poll::Slot::new(
+                if active && !full {
+                    Some(file.as_fd())
                 } else {
-                    -1
+                    None
                 },
-                events: libc::POLLIN,
-                revents: 0,
-            },
+                libc::POLLIN,
+            ),
         ];
-        // SAFETY: the initialized descriptors are owned for this call; -1
-        // excludes a paused/full tty entirely, including HUP readiness.
-        let result = unsafe {
-            libc::poll(
-                descriptors.as_mut_ptr(),
-                descriptors.len() as _,
-                if full { 1 } else { -1 },
-            )
-        };
-        if result < 0 {
-            let error = io::Error::last_os_error();
+        if let Err(error) = crate::platform::poll::poll(&mut descriptors, if full { 1 } else { -1 })
+        {
             if error.kind() == io::ErrorKind::Interrupted {
                 continue;
             }

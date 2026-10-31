@@ -80,6 +80,18 @@ fn warm_ui_transport_writes_allocate_nothing() {
 }
 
 #[test]
+fn warm_terminal_readiness_allocates_nothing() {
+    let (_master, output) = terminal_pair(54, 24);
+    assert!(output.decoration_ready());
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(output.decoration_ready());
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
 fn clipboard_sequence_is_osc_52_with_padded_base64() {
     assert_eq!(base64(b""), b"");
     assert_eq!(base64(b"f"), b"Zg==");

@@ -6,7 +6,7 @@ use crate::worker::{WorkerJob, WorkerPermit};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::{AsFd, FromRawFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -1172,30 +1172,26 @@ fn pump(
             }
         }
         let mut descriptors = [
-            libc::pollfd {
-                fd: socket.as_raw_fd(),
-                events: libc::POLLIN
+            crate::platform::poll::Slot::new(
+                Some(socket.as_fd()),
+                libc::POLLIN
                     | if sent < output.len() {
                         libc::POLLOUT
                     } else {
                         0
                     },
-                revents: 0,
-            },
-            libc::pollfd {
-                fd: wake_reader.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            },
+            ),
+            crate::platform::poll::Slot::new(Some(wake_reader.as_fd()), libc::POLLIN),
         ];
-        // SAFETY: two live sockets and their writable poll descriptors.
-        if unsafe { libc::poll(descriptors.as_mut_ptr(), descriptors.len() as _, 20) } < 0 {
-            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+        if let Err(error) = crate::platform::poll::poll(&mut descriptors, 20) {
+            if error.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
-            return Err(io::Error::last_os_error().to_string());
+            return Err(error.to_string());
         }
-        if descriptors[1].revents & libc::POLLIN != 0 {
+        let socket_events = descriptors[0].revents;
+        let wake_events = descriptors[1].revents;
+        if wake_events & libc::POLLIN != 0 {
             loop {
                 match wake_reader.read(&mut wake_bytes) {
                     Ok(0) => return Err("outgoing wake closed".into()),
@@ -1206,8 +1202,7 @@ fn pump(
                 }
             }
         }
-        let descriptor = &descriptors[0];
-        if sent < output.len() && descriptor.revents & libc::POLLOUT != 0 {
+        if sent < output.len() && socket_events & libc::POLLOUT != 0 {
             match socket.write(&output[sent..]) {
                 Ok(0) => return Err("socket write closed".into()),
                 Ok(count) => {
@@ -1218,7 +1213,7 @@ fn pump(
                 Err(error) => return Err(error.to_string()),
             }
         }
-        if descriptor.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+        if socket_events & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
             match socket.read(&mut chunk) {
                 Ok(0) if input.is_empty() => return Ok(()),
                 Ok(0) => return Err("truncated JSON record".into()),

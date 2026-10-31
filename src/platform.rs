@@ -3,6 +3,9 @@
 //! These imports preserve byte paths and descriptor identity. The document,
 //! window and command layers keep their existing platform-independent behavior.
 
+#[cfg(any(unix, all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(crate) mod poll;
+
 #[cfg(unix)]
 pub(crate) use std::os::unix::{ffi, net};
 

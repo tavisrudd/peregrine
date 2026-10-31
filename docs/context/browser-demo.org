@@ -9,7 +9,9 @@ serve the browsing and search scope approved on
 * Platform boundary
 The shared platform module selects byte-preserving filesystem extension traits
 and socket types. The WASIX compiler exposes these through =std::os::wasi=.
-Native code continues to use =std::os::unix=.
+Native code continues to use =std::os::unix=. The shared borrowed-descriptor,
+stack-backed poll boundary also compiles for WASIX controller transport; WASIX
+keeps its existing terminal poll path.
 
 The vendored terminal library shares its ANSI decoder and keyboard queries across
 Unix and WASIX. WASIX polls stdin and an event descriptor; worker completion writes

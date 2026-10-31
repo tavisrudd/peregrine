@@ -192,7 +192,8 @@ change notifications invalidate pending or in-flight launch bytes. Subsequent
 reads use the existing snapshot cache and fresh-read protocol.
 
 The outgoing queue wakes the socket worker through a nonblocking local socket
-pair after enqueue. The worker polls both descriptors and drains coalesced
+pair after enqueue. The worker uses the shared platform poll boundary for both
+descriptors and drains coalesced
 wakes into a fixed stack buffer, preserving bounded queues and partial writes.
 The cancellation timer remains bounded; output does not wait for its timeout.
 

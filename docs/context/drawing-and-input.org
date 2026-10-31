@@ -1328,6 +1328,10 @@ wake. Tree-only views and viewport previews always answer with point.
   application workspace tests. Positive fractional-millisecond waits round up
   to the polling interface's milliseconds, matching the previous Mio source;
   flooring them would repeatedly issue zero-timeout polls before the deadline.
+- Native UI wake, listener, hangup and output readiness waits share the
+  stack-backed =platform::poll= boundary. It borrows live descriptors and
+  represents excluded slots explicitly; each caller retains its own timeout,
+  readiness and interruption policy.
 - =src/tui/input_listener.rs=: the session-owned raw tty service and UI
   source injection. The listener batches up to four physical reads into
   =src/tui/input_ring.rs=, a fixed 64 KiB SPSC byte ring. Each aligned record
