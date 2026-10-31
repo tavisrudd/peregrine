@@ -115,12 +115,8 @@ yazi rather than pere.
 :ADDED: [2026-10-31 Sat 11:12]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Investigation recorded below; the cause found is tmux delivering a split
+wheel report to the active pane after its escape timer expires.
 
 ** Investigation 2026-10-31
 :PROPERTIES:

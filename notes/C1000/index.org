@@ -57,9 +57,6 @@ checks is broken (show one deliberate failure). No viewer changes.
 :ADDED: [2026-10-31 Sat 11:18]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
-
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+Make both directory checkers pass at 100 and 54 columns on main by waiting
+for text the picker actually draws at that width; prove each still fails on
+a real break. Gate and stop rules are in Scope and gate.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1006
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: tabwidth=4
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,45 @@
 :ID: org:01a1934c-ddd6-7731-bdb6-51f501359d9f
 :ADDED: [2026-10-31 Sat 11:50]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 12:58]--[2026-10-31 Sat 12:58] => 0:00
+CLOCK: [2026-10-31 Sat 12:59]--[2026-10-31 Sat 13:32] => 0:33
+CLOCK: [2026-10-31 Sat 13:33]--[2026-10-31 Sat 13:56] => 0:23
+CLOCK: [2026-10-31 Sat 13:59]--[2026-10-31 Sat 14:06] => 0:07
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 11:51]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 - Card state NEXT → STARTED [2026-10-31 Sat 12:58]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 12:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1938a-c77f-7eb0-8168-bfb8663ca549
+- Clock-out [2026-10-31 Sat 12:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1938a-c77f-7eb0-8168-bfb8663ca549
+- Clock-in [2026-10-31 Sat 12:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1938a-c77f-7eb0-8168-bfb8663ca549
+- Clock-out [2026-10-31 Sat 13:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1938a-c77f-7eb0-8168-bfb8663ca549
+- Clock-in [2026-10-31 Sat 13:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 13:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 13:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Clock-out [2026-10-31 Sat 14:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193aa-51db-7ac3-bfca-d6c15c0a4d9a
+- Card state STARTED → DONE [2026-10-31 Sat 14:07]
+  Note: 44811dd0 8252072f; four-column tab stops from one helper
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -65,27 +99,141 @@ configurable width is out of scope unless a settings mechanism for it
 already exists; report =question= rather than adding one.
 
 Done when:
-- [ ] Every tab-stop calculation calls one helper with width four; a search
+- [X] Every tab-stop calculation calls one helper with width four; a search
   for remaining local tab arithmetic finds none (record the search).
-- [ ] Tests on ANSI-stripped text: a tab-indented line renders identically
+- [X] Tests on ANSI-stripped text: a tab-indented line renders identically
   in a source view and in an Org code block, with stops at four; mixed tabs
   and wide characters keep correct columns; point movement, horizontal
   scroll and search highlights land on the right bytes on tab lines.
-- [ ] Existing source view and code block tests updated only where they
+- [X] Existing source view and code block tests updated only where they
   assert eight-column stops.
-- [ ] The fast guard (=scripts/bench_fast.py=) passes; no allocation added.
-- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots on a
+- [X] The fast guard (=scripts/bench_fast.py=) passes; no allocation added.
+- [X] Private-tmux checks at 100 and 54 columns with opened screenshots on a
   tab-indented source file (Go or a Makefile) and an Org code block.
 
-* TODO Tab width of four everywhere
+* DONE Tab width of four everywhere
 :PROPERTIES:
 :ID: org:01a1934c-ddd6-7731-bdb6-51f2e29af621
 :ADDED: [2026-10-31 Sat 11:50]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 13:32] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1938a-c77f-7eb0-8168-bfb8663ca549
+:END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Every tab layout now calls =pere_text::tab_width= with four-column stops:
+source views, document code blocks, the renderer, buffer projections and the
+canvas. A tab line renders the same in a source view and an Org code block.
+Landed as [[file-rev:44811dd0:crates/pere-text/src/lib.rs][the shared tab
+helper]] and its callers, with an unaligned-origin regression added in the
+fix round.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Plan
+:PROPERTIES:
+:ID: org:01a1938b-3671-7642-8965-39a98db1a96c
+:ADDED: [2026-10-31 Sat 12:58]
+:END:
+The search for tab stops and tab expansion found local arithmetic in
+=src/tui/source_view.rs=, =src/tui/buffer.rs=, =src/tui/canvas.rs=,
+=src/render.rs=, =src/render/code.rs= and =src/render/fused.rs=. The
+renderer also has a table-cell single-space replacement and label sanitation
+in =pere-text=; neither lays out tab stops. Extend =crates/pere-text= as the
+one shared owner of tab-stop distance, and replace each calculation while
+preserving its existing column origin and clipping. Keep source-view edits
+confined to tab expansion.
+
+Extend existing source, renderer, canvas and mapping tests to cover four-cell
+stops, wide characters, source-to-display correspondence, movement, scrolling,
+search and links. Compare source and Org code block output. Run the fast
+instruction guard on core 18 and the required checks; inspect source and Org
+fixtures at both terminal widths and open their screenshots. Record the final
+search and verification on this task.
+
+=README.md= says source tabs use eight-column stops. It is outside the
+allowed paths, but must be corrected for the user-facing specification. Please
+include it in scope before implementation; otherwise the docs gate conflicts
+with the allowed-path rule.
+
+** Verification
+:PROPERTIES:
+:ID: org:01a19398-12e5-7462-8969-d66578df407a
+:ADDED: [2026-10-31 Sat 13:12]
+:END:
+Source and Org Go code show the same four-column indentation at 100 and 54
+columns. Opened screenshots show aligned code and wide characters at both
+widths. The source search and Org cursor remain usable.
+
+A search for tab-stop names, escaped tab characters and four/eight-column
+modulo arithmetic in =src/= and =crates/= found the single calculation in
+=pere-text=; the remaining tab cases parse, sanitize or preserve text. The
+workspace tests cover source and Org parity, wide characters, source byte
+proof, sliced horizontal columns, point movement, links and search painting.
+
+The fast instruction guard passed with its interleaved null on core 18.
+The measured candidate precedes a rebase that changed only card bookkeeping;
+the implementation tree is unchanged. Existing warm allocation regressions
+pass, and the shared tab-stop calculation allocates nothing.
+
+Commit =49718759951a= passes formatting, clippy and the full workspace gate
+on the rebased tip.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a193bf-9f8d-77f8-b900-ae22f93e0882
+:ADDED: [2026-10-31 Sat 13:56]
+:END:
+
+Verdict for =497187599=: fix first. One P2 test-coverage defect.
+
+1. P2, [[file-rev:44811dd0:src/tui/canvas/tests.rs][canvas/tests.rs:825]].
+   The region tab regression now starts text at absolute column 4
+   (=region.x= is 3 and local =x= is 1), aligned with the new stops. It
+   therefore no longer detects using the frame column instead of the text
+   origin. Mutating Canvas and =GlyphColumns::tab= to advance tabs from the
+   absolute column leaves the existing canvas suite and selected source
+   tab/parity/click/link tests passing. A temporary unaligned probe,
+   =text_mapped(0, 3, "a\tb", 12)=, fails on that mutation: it ends at 9
+   instead of 8. The same probe passes on this tip and maps the tab to
+   columns 4-7. The current production code keeps the correct origin, but
+   the explicit off-by-origin regression gate is not covered. Smallest fix:
+   extend the existing region fixture with a non-aligned absolute origin
+   and assert its endpoint, mapped columns and clipped tab behavior.
+
+The code audit used =rg= for escaped tabs, tab-stop names, four/eight-column
+modulo arithmetic and equivalent mask arithmetic throughout =src/= and
+=crates/=. Only =pere_text::tab_width= defines tab-stop distance. Other
+modulo matches are unrelated; remaining tab cases parse, preserve or sanitize
+text rather than lay out stops. Each changed caller retains its original
+column expression and clipping. No allocation or per-row loop was added.
+README and both affected context docs describe four-column stops.
+
+Changing the shared helper to eight-column stops makes the new source/Org
+wide-character parity test fail. Restored-code checks pass for the helper,
+source byte/point mapping, horizontal slices, search painting, links,
+terminator clipping, canvas geometry and existing allocation ceilings,
+including the temporary unaligned-origin probe. All review mutations were
+removed; formatting passes. The worker's final workspace-test log and fast
+instruction receipt support the recorded passes. The receipt uses the named
+core 18 comparison and interleaved null; measured code is unchanged by the
+subsequent card-only rebase. Measurements were not rerun.
+
+Private-terminal Go and Org code-block screenshots at 100 and 54 columns
+show matching four-column indentation, wide characters and search highlights.
+
+Pre-existing UI issue, outside this change: at 100 columns, open a Go file
+whose tab-indented =println= line contains =horizontal_= followed by a long
+string. Toggle wrapping off, search for =horizontal=, accept, then invoke
+=M-x core/end-of-line=. The command reports that cursor movement is
+unavailable instead of revealing the physical line end. This also reproduces
+on the retained pre-change =45b469f5bd85= binary. Interactive keyboard-driven
+horizontal reveal is therefore not claimed green here; the byte-mapping and
+horizontal-slice unit checks pass.
+
+The region fixture now checks an unaligned text origin, the full tab's
+mapped columns and a tab clipped before its stop. Changing both canvas and
+glyph geometry to use absolute frame columns made the focused test fail at
+the endpoint: 6 instead of 8. The mutation was reverted.
+
+The review fix is in [[file-rev:8252072f:src/tui/canvas/tests.rs][the canvas tests]]. Formatting, clippy, the
+focused test and the full workspace suite passed on the rebased tip.
