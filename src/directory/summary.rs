@@ -1143,36 +1143,10 @@ fn selected_entry(
     retained: &[bool],
     permit: &WorkerPermit,
 ) -> Result<Option<usize>, String> {
-    use std::{os::unix::ffi::OsStrExt, path::Component};
-    let Ok(relative) = path.strip_prefix(&facts.root) else {
-        return Ok(None);
-    };
-    let mut names = Vec::new();
-    for component in relative.components() {
-        match component {
-            Component::Normal(name) => names.push(name.as_bytes()),
-            Component::CurDir => {}
-            _ => return Ok(None),
-        }
-    }
-    for (entry, node) in facts.nodes.iter().enumerate() {
-        permit.check()?;
-        if !retained[entry] || node.depth() != names.len() {
-            continue;
-        }
-        let mut current = entry;
-        let mut equal = true;
-        for name in names.iter().rev() {
-            let node = &facts.nodes[current];
-            if *name != &facts.names[node.name()] {
-                equal = false;
-                break;
-            }
-            current = node.parent().unwrap();
-        }
-        if equal {
-            return Ok(Some(entry));
-        }
-    }
-    Ok(None)
+    Ok(facts
+        .find_path(path, permit)?
+        .filter(|&entry| retained[entry]))
 }
+
+#[cfg(test)]
+mod tests;

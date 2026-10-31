@@ -1898,7 +1898,9 @@ eligible entries without constructing their relative labels or path highlights;
 content predicates still determine eligibility and retain their prepared match
 locations. Each content hit resolves its raw path through the snapshot's
 contiguous child ranges; hits without an eligible tree identity mark the result
-partial. Non-hit entries do not reconstruct paths. Direct children reconstruct their raw activation path with one
+partial. Non-hit entries do not reconstruct paths. Selection resolves its path
+through the same descent and checks the final node's retained eligibility.
+Direct children reconstruct their raw activation path with one
 allocation sized for the root and filename, retaining separators and raw bytes; nested
 paths keep the shared ancestry reconstruction. Nonempty file predicates reuse
 one sanitized label buffer, root-to-leaf ancestry vector, match-range vector and

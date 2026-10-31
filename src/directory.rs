@@ -426,6 +426,8 @@ impl Facts {
             };
             let mut found = None;
             for child in self.nodes[entry].children() {
+                #[cfg(test)]
+                PATH_LOOKUP_VISITS.with(|visits| visits.set(visits.get() + 1));
                 permit.check()?;
                 if self.names[self.nodes[child].name()] == *name {
                     found = Some(child);
@@ -532,6 +534,7 @@ impl Facts {
 
 #[cfg(test)]
 thread_local! {
+    static PATH_LOOKUP_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     // Const initialization keeps counting allocation-free and thread-local.
     static LABEL_ANCESTRY_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
