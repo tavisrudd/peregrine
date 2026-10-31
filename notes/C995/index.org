@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C995
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-10-30 Fri 23:31]
 :DEPENDS_ON: C990
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 14:43]--[2026-10-31 Sat 14:43] => 0:00
+CLOCK: [2026-10-31 Sat 14:44]--[2026-10-31 Sat 14:44] => 0:00
+CLOCK: [2026-10-31 Sat 14:45]--[2026-10-31 Sat 15:43] => 0:58
+CLOCK: [2026-10-31 Sat 15:43]--[2026-10-31 Sat 15:57] => 0:14
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
 - Card state TODO → STARTED [2026-10-31 Sat 14:43]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 14:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-out [2026-10-31 Sat 14:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-in [2026-10-31 Sat 14:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-out [2026-10-31 Sat 14:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-in [2026-10-31 Sat 14:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-out [2026-10-31 Sat 15:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+- Clock-in [2026-10-31 Sat 15:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 15:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 15:58]
+  Note: 63da8e61; thread, page size, clock and affinity through rustix; libc sched_getcpu retained
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -76,60 +110,148 @@ No getrusage/signal-mask conversion, CPU-placement policy change, macOS
 pthread naming replacement, perf-counter rewrite or loader FFI redesign.
 
 Done when:
-- [ ] Replace affinity.rs:221,223,230,353; pool.rs:405;
+- [X] Replace affinity.rs:221,223,230,353; pool.rs:405;
   interaction_timing.rs:200,216; interaction_collector.rs:377;
   bootstrap/code_pages.rs:133 and alloc_count.rs:79. Use CpuSet affinity,
-  set_name, sched_getcpu, ThreadCPUTime clock_gettime and page_size. Preserve
+  set_name, ThreadCPUTime clock_gettime and page_size; retain libc
+  sched_getcpu by user decision. Preserve
   cfgs, failed-sample policy, bounded CPU IDs and allocation-free fork-safe
   affinity restoration.
-- [ ] Affinity fixtures cover inherited-mask restoration, invalid CPUs and
+- [X] Affinity fixtures cover inherited-mask restoration, invalid CPUs and
   partial placement. Name tests retain truncation/NUL behavior. Sampling
   preserves units, page validation and failure policy; warm timing/name paths
   allocate zero and test CPU accounting retains its error contract.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
-- [ ] scripts/bench_fast.py passes the affected path with interleaved A/A
+- [X] scripts/bench_fast.py passes the affected path with interleaved A/A
   null and output/completion checks. Changed warm loops retain
   count_allocations coverage; record meaningful results and limitations.
-- [ ] Existing interaction timing workloads compare the CPU query with an
-  A/A null and explicit rseq/vDSO limits. Request quiet-host approval
-  before wall-time or latency-distribution measurements.
+- [X] Retain the CPU query and record rseq/vDSO limits. By user decision,
+  use the pinned instruction guard without wall-time or latency runs.
 
 Stop and record if:
 CpuSet changes admitted CPU IDs, pre_exec code allocates or locks, browser
 feature resolution fails or the changed CPU query fails its timing gate.
 Record the residual site or needed decision.
 
-* TODO Thread, page size and clock calls through rustix features
+* DONE Thread, page size and clock calls through rustix features
 :PROPERTIES:
 :ID: org:01a190a7-f4c4-77b1-851d-50b140fc98d8
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+:END:
 
-** TODO Features and scalar queries
+** Plan
+:PROPERTIES:
+:ID: org:01a193eb-270c-7387-bedc-57ba860c4253
+:ADDED: [2026-10-31 Sat 14:43]
+:END:
+The concept search found =CpuMask= and =pin= in affinity as the placement
+owner, the pool's stack buffer and =set_os_thread_name_bytes= as the naming
+owner, and =ThreadUsage= as the interaction sampling owner. The collector and
+code-page prefault each validate page size for their own distinct operations;
+=alloc_count::thread_cpu_time= owns test CPU accounting. Existing input-listener
+and presenter test probes are outside this card; no new parallel owner is needed.
+
+- Enable the three rustix features and extend those existing owners, retaining
+  platform gates, bounded names and CPU IDs, units, and error policies. Verify
+  rustix clock failure semantics before choosing the fallible API.
+- Extend existing fixtures for name truncation and NULs, page validation,
+  sampling and warm allocation coverage. Convert affinity using stack =CpuSet=;
+  verify inherited restoration, invalid IDs, partial placement and post-fork
+  allocation and locking constraints.
+- Run focused checks and browser feature resolution, then the pinned fast guard
+  and existing CPU-query workloads with an A/A null. Record rseq/vDSO limits;
+  request quiet-host approval before any wall-time or latency measurements.
+  Stop on the card's stated conditions and finish with the full branch gate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a193ec-2782-72fc-b217-89bfd4ff27e2
+:ADDED: [2026-10-31 Sat 14:44]
+:END:
+The rustix 1.1.5 default Linux backend implements =sched_getcpu= with a
+=getcpu= system call on architectures including AArch64, while the current
+libc query can use rseq. This adds a system call to each interaction sample on
+those targets, contrary to the assigned per-event constraint. On x86-64 rustix
+uses the vDSO, with a syscall fallback when that entry is unavailable. The
+rustix =use-libc= feature routes the query to libc, but changes the backend for
+all rustix operations and is outside the three features authorized for this
+card. Should the conversion retain libc on affected targets, or should the
+backend and scope be changed? The partial scalar edits remain uncommitted;
+no timing acceptance or other checks have run.
+
+** Retained CPU query
+:PROPERTIES:
+:ID: org:01a193ec-67da-7729-8da9-c64657b6b104
+:ADDED: [2026-10-31 Sat 14:45]
+:END:
+The interaction CPU query retains libc =sched_getcpu= by user decision:
+its vDSO or rseq path avoids a per-event system call on supported targets.
+The rustix Linux backend would issue a system call on some architectures.
+
+** DONE Features and scalar queries
 :PROPERTIES:
 :ID: org:01a190ae-388b-7488-8c3d-35b16f0bccff
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+:END:
 Enable thread, param and time; replace page/clock/name queries while
 preserving optional sampling and explicit error handling.
 
-** TODO Affinity conversion
+** DONE Affinity conversion
 :PROPERTIES:
 :ID: org:01a190ae-388b-7488-8c3d-35b0c9335231
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+:END:
 Use stack CpuSet for capture/restore; verify bounded CPU indices and
 post-fork safety with existing fixtures.
 
-** TODO Timing acceptance
+** DONE Timing acceptance
 :PROPERTIES:
 :ID: org:01a190ae-388b-7488-8c3d-35af8ddeedc0
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
-Run focused coverage, warm allocation checks and the fast guard; compare
-the existing interaction timing workloads for changed CPU-query cost.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ea-a4f8-7532-abac-403508d9405a
+:END:
+Run focused coverage, warm allocation checks and the fast guard. The CPU
+query stays unchanged; no wall-time or latency comparison is requested.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a19421-834e-75f2-9b38-1a522de377d7
+:ADDED: [2026-10-31 Sat 15:43]
+:END:
+Commit =3c3d8b27= uses stack rustix CPU sets for placement and restoration,
+retains the original CPU-ID bound, and shares one page-size query between the
+collector and executable prefault. Pool names use bounded stack storage and
+the thread CPU clock remains fallible. The browser build resolved the pinned
+WASIX rustix features. Focused coverage, full workspace tests, formatting and
+workspace clippy passed; warm naming, timing and restoration allocate nothing.
+
+The core-18 fast instruction guard passed all cases with its interleaved A/A
+null, output parity and completion checks. It counts user instructions, not
+kernel cost or wall-time distributions. The unchanged libc CPU query can use
+rseq or the vDSO depending on platform; rustix's query can require a syscall
+on other architectures. The full-mode thread CPU clock can enter the kernel
+even when its dispatch uses the vDSO. No latency comparison was requested.
 
 ** Survey reconciliation
 :PROPERTIES:
@@ -141,3 +263,42 @@ owned here because it shares time. rustix sched_getcpu returns usize;
 preserve the u32 conversion contract. Its vDSO path can cost more than glibc
 rseq; absence of a syscall is not performance acceptance.
 macOS pool.rs:410 remains an audited pthread_setname_np call.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1942e-f68b-73af-a106-ceb2742b21d9
+:ADDED: [2026-10-31 Sat 15:57]
+:END:
+
+Commit =3c3d8b27=: land. No findings.
+
+Only the authorized =thread=, =param= and =time= features were added.
+Neither lock file changes; no package or backend feature was added.
+[[file-rev:63da8e61:src/worker/pool.rs][Thread naming]] retains the 15-byte prefix, terminating NUL and embedded-NUL
+behavior without UTF-8 reinterpretation. The macOS call remains unchanged.
+[[file-rev:63da8e61:src/worker/affinity.rs][Affinity]] retains the original CPU-ID bound, exact-mask readback and
+inherited restoration. The child-only setter constructs its CPU set on the
+stack and reaches a direct syscall without allocation, initialization locks
+or callbacks; the pre-fork clone and post-fork boundary remain unchanged.
+
+One production page-size query serves the collector and executable prefault;
+their separate size validation and error policies remain. WASIX gates are
+intact. Default interaction capture still skips the CPU clock and getrusage.
+Full capture uses the same thread CPU clock, units and unavailable-sample
+policy through the fallible rustix API. The test CPU clock still panics on
+failure. The approved libc CPU observation is retained. Native rustix's
+reviewed clock, naming and affinity implementations match the corresponding
+fork source; warm dispatch adds no allocation or extra normal sampling call.
+A full CPU-clock sample can still enter the kernel, as before.
+
+Reviewer mutations are rejected by the regressions: strict whole-buffer NUL
+parsing loses the short OS name, pinning the wrong CPU loses the inherited
+mask, and an injected sampling allocation is counted on every warm read.
+The worker's recorded full workspace tests and clippy provide the positive
+arm on this exact tip. Temporary edits were restored and formatting passes.
+
+The exact-tip core-18 fast guard passes all cases with its interleaved A/A
+null, output parity and completion checks. It measures user instructions,
+not kernel cost or latency. The retained libc query's rseq/vDSO limits and
+full CPU-clock kernel entry are recorded on the card; no timing run or
+comparison was added. Temporary scratch was removed.
