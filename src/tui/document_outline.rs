@@ -842,7 +842,7 @@ impl App {
 impl App {
     pub(super) fn build_tree(&self) -> TreeOutline {
         let mut projection = outline_tree::TreeProjection::default();
-        projection.rebuild(&self.outline, |node| {
+        projection.rebuild(self.outline.as_ref(), |node| {
             matches!(
                 self.folded.get(self.outline[node].offset),
                 Some(crate::folds::Fold::Subtree | crate::folds::Fold::Children)

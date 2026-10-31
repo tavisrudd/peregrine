@@ -231,7 +231,7 @@ fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
     let mark = app.current_mark().unwrap();
     app.push_mark(mark);
     app.show_drawers = false;
-    app.outline = crate::tui::outline_items(&app.source, false);
+    app.outline = std::sync::Arc::new(crate::tui::outline_items(&app.source, false));
     app.reflow(app.width, app.height);
     assert!(!app.view.source_lines.contains(&Some(4)));
     assert!(app.pop_mark());

@@ -132,7 +132,7 @@ pub(super) struct App {
     /// A view requested the owning buffer's complete projection.
     pub(super) full_stage_demand: bool,
     pub(super) facts: Arc<crate::document::DocumentFacts>,
-    pub(super) outline: Vec<OutlineItem>,
+    pub(super) outline: Arc<Vec<OutlineItem>>,
     pub(super) source_line_base: usize,
     pub(super) total_source_lines: usize,
     pub(super) outline_generation: u64,
@@ -504,7 +504,12 @@ impl App {
         folded: Folds,
     ) -> Self {
         let range = document.canonical_range();
-        let outline = prepared_outline_items(&document, range.clone(), show_drawers, true);
+        let outline = Arc::new(prepared_outline_items(
+            &document,
+            range.clone(),
+            show_drawers,
+            true,
+        ));
         let source = document.text_view();
         let resource = document.resource().clone();
         let facts = document.facts();

@@ -1570,7 +1570,9 @@ wake. Tree-only views and viewport previews always answer with point.
   nothing at desktop and phone widths. Document menu preamble label formatting
   retains an allocation ceiling of two allocations per label for its clipped
   text and styled result string.
-  =Companion= retains each window's =OutlineTree= and =TreeSearch=,
+  Each document window retains its current outline as an immutable shared
+  snapshot, replaced whole when its outline is rebuilt. =Companion= retains
+  each window's =OutlineTree= and =TreeSearch=,
   including while hidden; visibility is a layout fact separate
   from contents interaction modes. =TreeRows= prepares only visible entries
   and caches them by outline generation, window width, theme generation and

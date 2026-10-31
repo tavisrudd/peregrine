@@ -1125,12 +1125,12 @@ impl App {
     /// search reveals matches from.
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
-        self.outline = prepared_outline_items(
+        self.outline = Arc::new(prepared_outline_items(
             self.buffer.prepared_document(),
             self.source_byte_base..self.source_byte_base + self.source.len(),
             show,
             self.source_line_base == 0,
-        );
+        ));
         self.outline_generation += 1;
         self.reflow(self.width, self.height);
     }
@@ -1704,7 +1704,7 @@ impl App {
     fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<Folds> {
         let mut folded = self.folded.clone();
         let applicable = outline_tree::fold_children(
-            &self.outline,
+            self.outline.as_ref(),
             index,
             fold,
             |index| self.outline_item_in_narrowing(index),
