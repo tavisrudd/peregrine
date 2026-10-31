@@ -6,6 +6,10 @@ use std::{
     os::fd::FromRawFd,
 };
 
+fn released_terminal() -> (ReleasedTerminal, TerminalReclaim) {
+    ReleasedTerminal::new(crate::worker::TerminalRelease::new())
+}
+
 fn sigttou_blocked() -> bool {
     // SAFETY: pthread_sigmask initializes local storage; sigismember reads it.
     unsafe {
@@ -51,9 +55,8 @@ fn terminal_fixture() {
     } else {
         None
     };
-    // The fixture starts with canonical terminal modes and no reader or
-    // presenter. This models the UI's successful release boundary.
-    let (grant, reclaim) = unsafe { ReleasedTerminal::new() };
+    // This isolated fixture exercises the worker protocol after release.
+    let (grant, reclaim) = released_terminal();
     let cancel = scenario == "cancel" || scenario == "raw-cancel";
     let emergency_mode = scenario == "emergency";
     let expected = scenario.clone();
@@ -242,19 +245,31 @@ fn inherited_terminal_reads_and_cleanup_survive_all_exit_paths() {
 
 #[test]
 fn an_unstarted_grant_acknowledges_without_touching_terminal_state() {
-    // Construct the private state directly: this test needs no terminal
-    // ownership assertion because no actual terminal is borrowed.
-    let state = Arc::new(ReturnState {
-        state: AtomicU8::new(PENDING),
-        error: AtomicI32::new(0),
-    });
-    let reclaim = TerminalReclaim(Arc::clone(&state));
+    let (grant, reclaim) = released_terminal();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1024 {
             assert!(!reclaim.restored().unwrap());
         }
     });
     assert_eq!(allocations, 0);
-    drop(ReleasedTerminal(Some(state)));
+    drop(grant);
     assert!(reclaim.restored().unwrap());
+}
+
+#[test]
+fn failed_restoration_stays_failed_after_the_session_is_dropped() {
+    let (grant, reclaim) = released_terminal();
+    let mut session = Session::new(grant);
+    session.terminal = Some(TerminalSnapshot {
+        tty: File::open("/dev/null").unwrap(),
+        foreground: 0,
+        // SAFETY: a zeroed termios is valid data for this failing ioctl fixture.
+        termios: unsafe { std::mem::zeroed() },
+    });
+    assert!(session.restore().is_err());
+    assert!(reclaim.restored().is_err());
+    assert!(session.restore().is_ok());
+    assert!(reclaim.restored().is_err());
+    drop(session);
+    assert!(reclaim.restored().is_err());
 }

@@ -9,6 +9,7 @@
 
 pub(super) mod editor;
 
+use crate::worker::TerminalRelease;
 use crossterm::{
     cursor::{Hide, Show},
     event::{
@@ -107,118 +108,138 @@ impl TerminalControl for Tty<'_> {
 /// Which of the session's terminal modes are in force. The terminal is
 /// process-wide, so one instance, [`MODES`], tracks it; leaving touches only
 /// what entering set up, so a failed start or a second leave writes nothing.
-struct TerminalModes {
-    raw: AtomicBool,
-    features: AtomicBool,
-    alternate: AtomicBool,
-}
-
-static MODES: TerminalModes = TerminalModes::new();
-
-impl TerminalModes {
-    const fn new() -> Self {
-        Self {
-            raw: AtomicBool::new(false),
-            features: AtomicBool::new(false),
-            alternate: AtomicBool::new(false),
-        }
+mod terminal_modes {
+    use super::*;
+    pub(super) struct TerminalModes {
+        pub(super) raw: AtomicBool,
+        pub(super) features: AtomicBool,
+        pub(super) alternate: AtomicBool,
     }
 
-    fn enter(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
-        if !self.raw.load(Ordering::Acquire) {
-            tty.enable_raw()?;
-            self.raw.store(true, Ordering::Release);
-        }
-        // The UI decoder reads cursor replies through the ring. Resume after
-        // raw mode is restored, before inline allocation can issue its query.
-        super::key_input::terminal_active(true);
-        if !self.features.load(Ordering::Acquire) {
-            let alternate = tty.prepare(output)?;
-            if alternate {
-                self.alternate.store(true, Ordering::Release);
-                execute!(output, EnterAlternateScreen)?;
+    pub(super) static MODES: TerminalModes = TerminalModes::new();
+
+    impl TerminalModes {
+        const fn new() -> Self {
+            Self {
+                raw: AtomicBool::new(false),
+                features: AtomicBool::new(false),
+                alternate: AtomicBool::new(false),
             }
-            // The write may stop partway through; guard cleanup still needs
-            // to restore every mode it could have enabled.
-            self.features.store(true, Ordering::Release);
-            execute!(
-                output,
-                PushKeyboardEnhancementFlags(
-                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                        | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
-                        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-                        | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
-                ),
-                EnableMouseCapture,
-                EnableFocusChange,
-                Print("\x1b[?1003h"),
-                // Bracketed paste is required for terminals to emit one
-                // Event::Paste instead of ordinary key events.
-                Print("\x1b[?2004h"),
-                Hide
-            )?;
         }
-        Ok(())
-    }
 
-    fn leave(&self, output: &mut impl Write, tty: &mut impl TerminalControl) -> io::Result<()> {
-        let was_raw = self.raw.swap(false, Ordering::AcqRel);
-        let raw = if was_raw { tty.disable_raw() } else { Ok(()) };
-        let tmux = tty.tmux();
-        let features = if self.features.swap(false, Ordering::AcqRel) {
-            let written = execute!(
-                output,
-                Print("\x1b[?1003l"),
-                Print("\x1b[?2004l"),
-                Print(super::presenter::pointer_shape_sequence(false, tmux)),
-                PopKeyboardEnhancementFlags,
-                DisableFocusChange,
-                DisableMouseCapture,
-                Show,
-                // The presenter turns autowrap off while it writes a frame;
-                // a panic or write error mid-frame must not leave it off.
-                Print("\x1b[?7h")
-            );
-            // With REPORT_EVENT_TYPES pushed, the terminal reports the
-            // release of the key that got us here (z of C-z, Enter of M-RET)
-            // as an escape sequence. Over a slow link that release can
-            // arrive after the pop, and the shell or editor that takes the
-            // terminal next would read it as typed text. Discard whatever
-            // input is pending once the flags are gone.
-            tty.discard_input();
-            written
-        } else {
-            Ok(())
-        };
-        let alternate = if self.alternate.swap(false, Ordering::AcqRel) {
-            execute!(output, LeaveAlternateScreen)
-        } else {
-            Ok(())
-        };
-        let presentation = if was_raw || tty.pending_restore() {
-            tty.restore(output)
-        } else {
-            Ok(())
-        };
-        raw.and(features).and(alternate).and(presentation)
-    }
-
-    fn released<T>(
-        &self,
-        output: &mut impl Write,
-        tty: &mut impl TerminalControl,
-        body: impl FnOnce() -> T,
-    ) -> io::Result<T> {
-        if let Err(error) = self.leave(output, tty) {
-            let _ = self.enter(output, tty);
-            return Err(error);
+        #[cfg(test)]
+        pub(super) fn fixture() -> Self {
+            Self::new()
         }
-        let value = body();
-        self.enter(output, tty)?;
-        Ok(value)
+
+        pub(super) fn enter(
+            &self,
+            output: &mut impl Write,
+            tty: &mut impl TerminalControl,
+        ) -> io::Result<()> {
+            if !self.raw.load(Ordering::Acquire) {
+                tty.enable_raw()?;
+                self.raw.store(true, Ordering::Release);
+            }
+            // The UI decoder reads cursor replies through the ring. Resume after
+            // raw mode is restored, before inline allocation can issue its query.
+            super::super::key_input::terminal_active(true);
+            if !self.features.load(Ordering::Acquire) {
+                let alternate = tty.prepare(output)?;
+                if alternate {
+                    self.alternate.store(true, Ordering::Release);
+                    execute!(output, EnterAlternateScreen)?;
+                }
+                // The write may stop partway through; guard cleanup still needs
+                // to restore every mode it could have enabled.
+                self.features.store(true, Ordering::Release);
+                execute!(
+                    output,
+                    PushKeyboardEnhancementFlags(
+                        KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                            | KeyboardEnhancementFlags::REPORT_EVENT_TYPES
+                            | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                            | KeyboardEnhancementFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+                    ),
+                    EnableMouseCapture,
+                    EnableFocusChange,
+                    Print("\x1b[?1003h"),
+                    // Bracketed paste is required for terminals to emit one
+                    // Event::Paste instead of ordinary key events.
+                    Print("\x1b[?2004h"),
+                    Hide
+                )?;
+            }
+            Ok(())
+        }
+
+        pub(super) fn leave(
+            &self,
+            output: &mut impl Write,
+            tty: &mut impl TerminalControl,
+        ) -> io::Result<Option<TerminalRelease>> {
+            let was_raw = self.raw.swap(false, Ordering::AcqRel);
+            let raw = if was_raw { tty.disable_raw() } else { Ok(()) };
+            let tmux = tty.tmux();
+            let features = if self.features.swap(false, Ordering::AcqRel) {
+                let written = execute!(
+                    output,
+                    Print("\x1b[?1003l"),
+                    Print("\x1b[?2004l"),
+                    Print(super::super::presenter::pointer_shape_sequence(false, tmux)),
+                    PopKeyboardEnhancementFlags,
+                    DisableFocusChange,
+                    DisableMouseCapture,
+                    Show,
+                    // The presenter turns autowrap off while it writes a frame;
+                    // a panic or write error mid-frame must not leave it off.
+                    Print("\x1b[?7h")
+                );
+                // With REPORT_EVENT_TYPES pushed, the terminal reports the
+                // release of the key that got us here (z of C-z, Enter of M-RET)
+                // as an escape sequence. Over a slow link that release can
+                // arrive after the pop, and the shell or editor that takes the
+                // terminal next would read it as typed text. Discard whatever
+                // input is pending once the flags are gone.
+                tty.discard_input();
+                written
+            } else {
+                Ok(())
+            };
+            let alternate = if self.alternate.swap(false, Ordering::AcqRel) {
+                execute!(output, LeaveAlternateScreen)
+            } else {
+                Ok(())
+            };
+            let presentation = if was_raw || tty.pending_restore() {
+                tty.restore(output)
+            } else {
+                Ok(())
+            };
+            raw.and(features).and(alternate).and(presentation)?;
+            Ok(was_raw.then(TerminalRelease::new))
+        }
+
+        pub(super) fn released<T>(
+            &self,
+            output: &mut impl Write,
+            tty: &mut impl TerminalControl,
+            body: impl FnOnce() -> T,
+        ) -> io::Result<T> {
+            if let Err(error) = self.leave(output, tty) {
+                let _ = self.enter(output, tty);
+                return Err(error);
+            }
+            let value = body();
+            self.enter(output, tty)?;
+            Ok(value)
+        }
     }
 }
 
+#[cfg(test)]
+use terminal_modes::TerminalModes;
+use terminal_modes::MODES;
 /// Put the terminal in the session's modes: raw input, its presentation,
 /// kitty keyboard flags, mouse and focus reporting, and a hidden cursor.
 /// Modes already in force are left alone.
@@ -233,12 +254,25 @@ pub(super) fn enter_terminal(output: &mut super::presenter::UiOutput) -> io::Res
 /// Undo what [`enter_terminal`] set up, and nothing else. Every step runs
 /// even when an earlier one fails.
 pub(super) fn leave_terminal(output: &mut super::presenter::UiOutput) -> io::Result<()> {
+    leave_terminal_modes(output).map(|_| ())
+}
+
+fn leave_terminal_modes(
+    output: &mut super::presenter::UiOutput,
+) -> io::Result<Option<TerminalRelease>> {
     super::key_input::terminal_active(false);
     super::key_input::invalidate_terminal_region();
     output.with_presentation(|output, presentation| {
         let tmux = output.tmux;
         MODES.leave(output, &mut Tty { presentation, tmux })
     })
+}
+
+/// Release an active presentation and grant one worker loan.
+pub(super) fn release_for_worker(
+    output: &mut super::presenter::UiOutput,
+) -> io::Result<TerminalRelease> {
+    leave_terminal_modes(output)?.ok_or_else(|| io::Error::other("terminal session was not active"))
 }
 
 /// Run `body` with the terminal handed back to the shell, then take it again.

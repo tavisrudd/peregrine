@@ -620,7 +620,8 @@ window owners.
   never added: each extraction card deletes its own, and a new need moves the item
   to a neutral module. It shares the embedded sources, the production-part cut and
   the test-only file list with the file-type guard (=src/test_fixtures.rs=),
-  which also checks embedded workspace-crate sources.
+  which also checks embedded workspace-crate sources. The same guard reserves
+  terminal release capability construction for the shared terminal-mode owner.
   ANSI stripping is owned by the =pere-text= leaf crate; its former directory-summary
   allowlist entry is removed, and renderer tests also use the neutral owner.
   Qualified name values also have a neutral owner; mode and xref name allowances

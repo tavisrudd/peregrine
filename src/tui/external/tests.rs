@@ -608,7 +608,7 @@ impl Write for BrokenWriter {
 
 #[test]
 fn leaving_touches_only_the_modes_that_were_entered() {
-    let modes = TerminalModes::new();
+    let modes = TerminalModes::fixture();
     let mut output = Vec::new();
     // Raw mode fails, for example when stdin is not a terminal: nothing
     // was entered, so leaving writes nothing and restores nothing.
@@ -663,8 +663,28 @@ fn leaving_touches_only_the_modes_that_were_entered() {
 }
 
 #[test]
+fn worker_release_requires_one_successful_active_leave() {
+    let modes = TerminalModes::fixture();
+    let mut output = Vec::new();
+    let mut tty = FakeTty::default();
+    assert!(modes.leave(&mut output, &mut tty).unwrap().is_none());
+    modes.enter(&mut output, &mut tty).unwrap();
+    let release = modes.leave(&mut output, &mut tty).unwrap().unwrap();
+    let (grant, reclaim) = crate::worker::ReleasedTerminal::new(release);
+    assert!(!reclaim.restored().unwrap());
+    assert!(modes.leave(&mut output, &mut tty).unwrap().is_none());
+    drop(grant);
+    assert!(reclaim.restored().unwrap());
+
+    modes.enter(&mut output, &mut tty).unwrap();
+    tty.fail_disable = true;
+    assert!(modes.leave(&mut output, &mut tty).is_err());
+    assert!(modes.leave(&mut output, &mut tty).unwrap().is_none());
+}
+
+#[test]
 fn inline_modes_never_enter_or_leave_the_alternate_screen() {
-    let modes = TerminalModes::new();
+    let modes = TerminalModes::fixture();
     let mut output = Vec::new();
     let mut tty = FakeTty {
         inline: true,
@@ -684,7 +704,7 @@ fn inline_modes_never_enter_or_leave_the_alternate_screen() {
 
 #[test]
 fn failed_inline_preparation_is_restored_without_unmatched_mode_pops() {
-    let modes = TerminalModes::new();
+    let modes = TerminalModes::fixture();
     let mut output = Vec::new();
     let mut tty = FakeTty {
         inline: true,
@@ -704,7 +724,7 @@ fn failed_inline_preparation_is_restored_without_unmatched_mode_pops() {
 
 #[test]
 fn a_partial_mode_write_is_cleaned_up_by_the_shared_leave_path() {
-    let modes = TerminalModes::new();
+    let modes = TerminalModes::fixture();
     let mut tty = FakeTty::default();
     assert_eq!(
         modes
@@ -722,7 +742,7 @@ fn a_partial_mode_write_is_cleaned_up_by_the_shared_leave_path() {
 
 #[test]
 fn a_failed_release_takes_the_terminal_back_without_running_the_body() {
-    let modes = TerminalModes::new();
+    let modes = TerminalModes::fixture();
     let mut output = Vec::new();
     let mut tty = FakeTty::default();
     modes.enter(&mut output, &mut tty).unwrap();

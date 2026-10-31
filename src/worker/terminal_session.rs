@@ -42,12 +42,8 @@ pub(crate) struct ReleasedTerminal(Option<Arc<ReturnState>>);
 pub(crate) struct TerminalReclaim(Arc<ReturnState>);
 
 impl ReleasedTerminal {
-    /// # Safety
-    /// The sole terminal owner must have successfully left raw/presentation
-    /// modes and must stop terminal reads and writes until `restored()` is true.
-    /// Only one grant may exist for that release. Minting grants is the audited
-    /// UI terminal-release boundary; this function performs no terminal I/O.
-    pub(crate) unsafe fn new() -> (Self, TerminalReclaim) {
+    /// Consume proof that the UI successfully released its active terminal.
+    pub(crate) fn new(_release: crate::worker::TerminalRelease) -> (Self, TerminalReclaim) {
         let state = Arc::new(ReturnState {
             state: AtomicU8::new(PENDING),
             error: AtomicI32::new(0),

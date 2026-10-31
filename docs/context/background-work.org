@@ -323,7 +323,11 @@ frames slower (see [[file:../../notes/C687/index.org][C687]]).
 
 On native targets, =src/worker/terminal_session.rs= runs inherited-stdio programs through a
 =WorkerPermit= after the sole UI terminal owner transfers a move-only
-=ReleasedTerminal=. The worker owns the child's process group, gives it the
+=ReleasedTerminal=. The terminal-mode owner mints a move-only release
+capability only after an active leave succeeds; the grant constructor consumes it.
+The neutral worker capability has a private field, and a source guard restricts its
+constructor to the shared terminal release owner.
+A failed or repeated leave cannot grant a worker loan. The worker owns the child's process group, gives it the
 controlling terminal, and resumes a child stopped by an early terminal read.
 It captures exact cooked termios before spawning, then kills and reaps the
 owned group before restoring both the original foreground group and termios.

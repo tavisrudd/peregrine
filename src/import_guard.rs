@@ -60,6 +60,14 @@ fn is_scanned(path: &str) -> bool {
         && !is_test_only_source(path)
 }
 
+fn production_code(text: &str) -> String {
+    production_part(text)
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The `crate::tui` items the production part of `text` names, each as the
 /// path after `crate::tui::`: `use` items (grouped and nested groups
 /// expanded, globs as `x::*`, `as` renames dropped), re-exports, and fully
@@ -67,11 +75,7 @@ fn is_scanned(path: &str) -> bool {
 /// Limitation: after `use crate::tui;` the `tui::X` uses in that file are not
 /// tracked separately. Comment lines are ignored.
 fn tui_edges(text: &str) -> BTreeSet<String> {
-    let code: String = production_part(text)
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let code = production_code(text);
     let mut edges = BTreeSet::new();
     let marker = regex::Regex::new(r"\bcrate::tui\b").unwrap();
     for found in marker.find_iter(&code) {
@@ -181,7 +185,9 @@ fn parse_tree<'a>(text: &'a [u8], prefix: &str, edges: &mut BTreeSet<String>) ->
 fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec<String> {
     let mut problems = Vec::new();
     for (file, name) in actual {
-        if !allowed.contains(&(file.as_str(), name.as_str())) {
+        if name == "TerminalRelease::new" {
+            problems.push(format!("{file} mints a terminal release outside its owner"));
+        } else if !allowed.contains(&(file.as_str(), name.as_str())) {
             problems.push(format!(
                 "{file} imports crate::tui::{name}: move the item to a neutral module instead of importing it from the TUI"
             ));
@@ -199,7 +205,14 @@ fn compare(actual: &BTreeSet<(String, String)>, allowed: &[(&str, &str)]) -> Vec
 
 fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
     let mut actual = BTreeSet::new();
+    let constructor = regex::Regex::new(r"\bTerminalRelease\s*::\s*new\b").unwrap();
     for (path, text) in sources {
+        if *path != "src/tui/external.rs"
+            && !is_test_only_source(path)
+            && constructor.is_match(&production_code(text))
+        {
+            actual.insert(((*path).to_owned(), "TerminalRelease::new".to_owned()));
+        }
         if is_scanned(path) {
             for name in tui_edges(text) {
                 actual.insert(((*path).to_owned(), name));
@@ -227,6 +240,18 @@ mod tests {
         let actual = actual_edges(SOURCES);
         let problems = compare(&actual, ALLOWED);
         assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn terminal_release_mint_is_reserved_for_the_release_owner() {
+        let sources = [
+            ("src/tui/external.rs", "TerminalRelease::new()"),
+            ("src/tui/external/tests.rs", "TerminalRelease::new()"),
+            ("src/worker.rs", "crate::worker::TerminalRelease\n :: new()"),
+        ];
+        let problems = compare(&actual_edges(&sources), &[]);
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].contains("src/worker.rs"));
     }
 
     #[test]

@@ -43,6 +43,19 @@ use pool::Lane;
 pub(crate) use pool::{current_thread_name, prewarm};
 pub(crate) use terminal_session::{ReleasedTerminal, TerminalReclaim, TerminalSnapshot};
 
+/// Proof that the UI terminal owner successfully released its active session.
+/// Only the shared release boundary may call the constructor; the source guard
+/// checks that protocol across production callers.
+pub(crate) struct TerminalRelease {
+    _private: (),
+}
+
+impl TerminalRelease {
+    pub(crate) fn new() -> Self {
+        Self { _private: () }
+    }
+}
+
 /// How long a job may run before its permit reports the deadline.
 pub(crate) const OPEN_DEADLINE: Duration = Duration::from_secs(15);
 /// How long after a job's deadline the UI keeps waiting, so a worker that

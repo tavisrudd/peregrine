@@ -350,13 +350,15 @@ impl Controller {
                 Ok(prepared) => {
                     let _context = self.context.map(crate::event_trace::context_guard);
                     let terminal = if prepared.policy == Policy::TerminalSession {
-                        if let Err(error) = super::leave_terminal(output) {
-                            let _ = super::enter_terminal(output);
-                            return Err(error);
-                        }
-                        // SAFETY: the shared session loop gates all terminal
-                        // reads and paints while this controller retains reclaim.
-                        let (terminal, reclaim) = unsafe { crate::worker::ReleasedTerminal::new() };
+                        let release = match super::release_for_worker(output) {
+                            Ok(release) => release,
+                            Err(error) => {
+                                let _ = super::enter_terminal(output);
+                                return Err(error);
+                            }
+                        };
+                        // The session loop gates reads and paints until reclaim.
+                        let (terminal, reclaim) = crate::worker::ReleasedTerminal::new(release);
                         self.reclaim = Some(reclaim);
                         Some(terminal)
                     } else {
