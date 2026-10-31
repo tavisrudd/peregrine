@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C998
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C989 full workspace run, 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1910c-2831-7557-9251-a4e25630a32a
 :ADDED: [2026-10-31 Sat 01:20]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 01:21]--[2026-10-31 Sat 01:30] => 0:09
+CLOCK: [2026-10-31 Sat 01:30]--[2026-10-31 Sat 01:46] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 01:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-31 Sat 01:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Clock-out [2026-10-31 Sat 01:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Clock-in [2026-10-31 Sat 01:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Clock-out [2026-10-31 Sat 01:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+- Card state STARTED → DONE [2026-10-31 Sat 01:46]
+  Note: ea52f294; test-only, supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -53,10 +73,49 @@ thirty full parallel runs or by forcing the suspected interleaving; if it does
 not reproduce, park the card with what to record next time (runbook rule for
 flaky tests). A fix keeps every assertion and passes the full workspace.
 
-* TODO Source view approximate-rows test flakes in full workspace runs
+* DONE Source view approximate-rows test flakes in full workspace runs
 :PROPERTIES:
 :ID: org:01a1910c-2831-7557-9251-a4df2c0aff79
 :ADDED: [2026-10-31 Sat 01:20]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 01:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1910c-9ca4-71f3-a2fd-7dc15f6cab4b
+:END:
 
 Reproduce first; record the full panic under this task.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a1910d-f347-715f-9237-85dc7dd10f3e
+:ADDED: [2026-10-31 Sat 01:22]
+:END:
+
+The initial wait accepts exact rows for line 1, but its poll can also drain
+exact results for chunk 3 from the real full-cache worker. The test clears
+chunk 2, but leaves chunk 3 in the cache. An approximate result for a chunk
+with exact cached rows is intentionally ignored. Waiting for chunk 3 to be
+exact before switching to the scripted channel forces this interleaving.
+With that ordering and no chunk 3 reset, the test fails at the same assertion.
+Clearing cached and partial rows for both scripted chunks makes their initial
+state independent of the worker while preserving all assertions.
+
+Original failure:
+
+#+begin_example
+---- tui::source_view::tests::approximate_rows_draw_but_stay_requested_until_exact_rows stdout ----
+
+thread 'tui::source_view::tests::approximate_rows_draw_but_stay_requested_until_exact_rows' (2646321) panicked at src/tui/source_view/tests.rs:2366:5:
+assertion failed: view.approximate.contains(&3)
+#+end_example
+
+** Validation
+:PROPERTIES:
+:ID: org:01a1910d-f347-715f-9237-85dbe61d05cb
+:ADDED: [2026-10-31 Sat 01:22]
+:END:
+
+Commit =ea52f294= forces the worker-finished-first order and clears both
+scripted chunks before injecting results. Formatting, clippy, the source-view
+tests and the full workspace test suite passed on that commit.
