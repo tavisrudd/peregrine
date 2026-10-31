@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C991
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
+- Card state TODO → STARTED [2026-10-31 Sat 14:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C991 — Terminal modes through rustix termios
 #+date: 2026-10-30
