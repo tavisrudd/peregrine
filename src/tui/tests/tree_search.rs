@@ -378,6 +378,40 @@ fn tree_search_labels_survive_background_stage_adoption() {
 }
 
 #[test]
+fn empty_tree_search_keeps_worker_labels_after_background_reflow() {
+    for width in [100, 54] {
+        let mut app = large_tree_app(400, width, "empty-search-stage.org");
+        app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        assert_eq!(app.tree_search().unwrap().query, "");
+        assert!(app.tree_cache.as_ref().unwrap().labels.is_empty());
+        app.record_resize(width, 35);
+
+        let mut stage = crate::tui::preparation::spawn_view_update(&app);
+        loop {
+            stage.wait_ready();
+            match stage.poll(&mut app) {
+                crate::tui::preparation::StagePoll::Pending => {}
+                crate::tui::preparation::StagePoll::Ready(prepared) => {
+                    assert!(prepared.install(&mut app).is_ok());
+                    break;
+                }
+                _ => panic!("background stage failed"),
+            }
+        }
+        let labels = &app.tree_cache.as_ref().unwrap().labels;
+        let counts = (labels.builds, labels.batches);
+        app.key(KeyEvent::new(KeyCode::Char('H'), KeyModifiers::NONE));
+        let labels = &app.tree_cache.as_ref().unwrap().labels;
+        assert_eq!((labels.builds, labels.batches), counts);
+        assert!(
+            counts.0 > 0,
+            "worker should prepare labels for empty search"
+        );
+        assert!(!app.tree_search().unwrap().matches.is_empty());
+    }
+}
+
+#[test]
 fn tree_search_labels_do_not_cross_incompatible_adoptions() {
     for case in [
         "content", "section", "drawers", "width", "theme", "headings",
