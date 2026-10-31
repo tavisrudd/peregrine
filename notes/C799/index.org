@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C799
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C698 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,34 @@
 - Card state TODO → STARTED [2026-10-30 Fri 23:19]
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-30 Fri 23:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Clock-out [2026-10-30 Fri 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Clock-in [2026-10-30 Fri 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Clock-out [2026-10-31 Sat 00:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Clock-in [2026-10-31 Sat 00:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Clock-out [2026-10-31 Sat 00:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+- Card state STARTED → DONE [2026-10-31 Sat 00:18]
+  Note: fd029dad; test-only, supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:25]--[2026-10-21 Wed 18:26] => 0:01
+CLOCK: [2026-10-30 Fri 23:20]--[2026-10-30 Fri 23:29] => 0:09
+CLOCK: [2026-10-30 Fri 23:29]--[2026-10-31 Sat 00:07] => 0:38
+CLOCK: [2026-10-31 Sat 00:07]--[2026-10-31 Sat 00:18] => 0:11
 :END:
 #+title: C799 — Frozen viewport-corpus parser test for release test builds
 #+date: 2026-10-21
@@ -75,22 +100,22 @@ Out of scope: Parser/window heuristics, production highlighting, time limits, sl
 repository-wide fixtures and weaker colour-parity assertions.
 
 Done when:
-- [ ] Replace filesystem enumeration and aggregate majority/count assumptions
+- [X] Replace filesystem enumeration and aggregate majority/count assumptions
   with fixed Rust fixtures and per-case expectations. Include a sequence of
   short top-level items and a viewport ending inside a long item that
   legitimately requires parsing farther.
-- [ ] Each case asserts its permitted exclusive window end, requested-row text
+- [X] Each case asserts its permitted exclusive window end, requested-row text
   and decoded appearance parity against an independently constructed chunk
   highlighter, and empty unrequested rows. A short-item case distinguishes
   viewport work from whole-chunk parsing.
-- [ ] Demonstrate the old majority contract failing for a frozen valid corpus of
+- [X] Demonstrate the old majority contract failing for a frozen valid corpus of
   long-item cases while the explicit per-case contract accepts them. Record
   whether the reported release assertion is that aggregate check; do not claim a
   reproduced release failure without executing it.
-- [ ] Demonstrate test sensitivity by temporarily forcing this viewport path to
+- [X] Demonstrate test sensitivity by temporarily forcing this viewport path to
   request the whole chunk: the short-item bound must fail. This mutation is
   verification during implementation and is never retained.
-- [ ] Focused tests pass in debug and release without repository file-count
+- [X] Focused tests pass in debug and release without repository file-count
   dependence, sleeps, elapsed-time assertions or changed production parser
   limits. No new allocation or performance gate is needed for this test-only
   repair.
@@ -102,41 +127,89 @@ this fixture repair.
 
 Decision (supervisor, 2026-10-21): the gate means the viewport plus the containing item's necessary context, as documented.
 
-* TODO Frozen cases
+* DONE Frozen cases
 :PROPERTIES:
 :ID: org:01a16120-f392-73aa-aec3-6895eae83abc
 :ADDED: [2026-10-21 Wed 18:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
 :END:
 
 Build small deterministic Rust sources with explicit item boundaries and select
 fixed first-chunk offsets.
 
-* TODO Per-case contract
+** Plan
+:PROPERTIES:
+:ID: org:01a190a5-c55c-7395-a024-93876c1a2c5a
+:ADDED: [2026-10-30 Fri 23:29]
+:END:
+The existing release test passed on the assigned main-based branch; the
+reported aggregate assertion did not fail in this run.
+
+The search found the existing =tree_highlighter= fixture and the named
+viewport test, =TreeHighlighter::visible_rows= and its =window_end= probe,
+=TreeColourer= and =window_lines= as the shared parse-window owner, and the
+separate syntect viewport test. Extend the named test using the existing
+fixture and parser owner; do not duplicate window selection.
+
+Use fixed short-item and long-item Rust cases with explicit exclusive ends.
+Compare requested text and decoded appearance with a separately constructed
+chunk highlighter, and assert unrequested rows are empty. Show the old
+majority rejects valid long-item cases, then temporarily force whole-chunk
+viewport demand to verify the short-item bound fails. Restore the mutation and
+run the focused test in both profiles. Stop on any card-specified condition.
+
+* DONE Per-case contract
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13eab4888b57
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
 :END:
 
 Replace corpus enumeration and majority checks with window-end, requested-cell
 parity and unrequested-row assertions.
 
-* TODO Sensitivity
+* DONE Sensitivity
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13e98a8c37f8
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
 :END:
 
 Prove the old aggregate rejects a valid long-item corpus and the new short-item
 bound catches whole-chunk overparsing.
 
-* TODO Acceptance
+Forcing whole-chunk viewport demand failed the short-item window bound:
+actual exclusive end 128, expected 3. The temporary mutation was restored.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9641-76ae-b4a1-13e8a8c1de2c
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1909d-57ff-7460-8257-6c823904b3ae
+:END:
 
 Run the focused test in both profiles and retain the actual failure
 classification. No UI check is required because runtime behaviour is unchanged.
+
+The original release test passed, so the reported aggregate failure did not
+reproduce. An initial valid long-item corpus failed the old majority condition.
+Review removed that aggregate assertion; the retained cases check each window.
 
 * COMMENT grooming
 :PROPERTIES:
