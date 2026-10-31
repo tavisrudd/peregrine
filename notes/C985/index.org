@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C985
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a1909e-fd75-7441-8e2c-892a2e715dc3
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 23:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:END:
+#+title: C985 — Remove unsafe blocks that are unneeded or have safe replacements
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1909e-fd75-7441-8e2c-892929f24686
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Global: the same =unsafe= sites as the memory safety audit (C984), seen
+from the other side: whether each one needs to exist.
+
+Today many =unsafe= blocks wrap calls that may have safe equivalents in the
+standard library or in crates already in the dependency tree (for example
+=rustix= or =nix= wrappers for =libc= calls, =std::thread::available_parallelism=,
+=OnceLock= instead of =static mut=, safe slicing instead of
+=get_unchecked=). Every =unsafe= block carries a proof obligation a reviewer
+must recheck on each change, so removing the unneeded ones shrinks the audit
+surface and the risk of future undefined behaviour.
+
+Target: a classified list of every production =unsafe= site: removable now
+with a named safe replacement and no new dependency, replaceable only with a
+new dependency, or required (with the reason). The removable ones become
+small fix cards, grouped by module, each with a performance note where the
+site is on a hot path (input, presenter, allocation counting).
+
+Reuse: the memory safety audit report (C984) for the per-site invariants.
+
+Origin: user request, 2026-10-30; the survey runs as a Claude sub-agent on
+the Opus model.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1909e-fd75-7441-8e2c-89280bf6c079
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Read-only survey: no source changes. The report goes in this card's
+directory as =report--unsafe-reduction.org=. Gate: each site is classified
+with its replacement or reason, hot-path sites carry a performance note, and
+the removable groups have fix cards ranked in =sequence.org=.
+
+* TODO Remove unsafe blocks that are unneeded or have safe replacements
+:PROPERTIES:
+:ID: org:01a1909e-fd75-7441-8e2c-8927094fd66f
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Sub-agent run; results land in the report and as fix cards.

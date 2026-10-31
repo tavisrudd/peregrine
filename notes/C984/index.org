@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C984
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-10-30
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:ID: org:01a1909e-fd27-7665-b519-1cece925c2da
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-30 Fri 23:21]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+:END:
+#+title: C984 — Memory safety audit of unsafe code and system boundaries
+#+date: 2026-10-30
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1909e-fd27-7665-b519-1ceb75799c5e
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Global: every =unsafe= block, =unsafe fn= and =unsafe impl= in the main
+crate, and its system boundaries (tree-sitter, the allocator, =libc= calls for
+terminals, signals, processes and CPU affinity), plus the lock-free and atomic
+code in the worker pool, wakeups and input ring.
+
+Today the workspace holds well over a hundred =unsafe= blocks in production
+code, concentrated in the worker threads and child processes, terminal input
+and wakeups, the presenter and the startup code-page handling. Their safety
+invariants have never been checked as a set. Undefined behaviour there can
+corrupt memory or crash the viewer under concurrency, cancellation or
+unusual input, and is invisible to the normal tests.
+
+Target: a report that lists each real defect (undefined behaviour, unsound
+safe API, latent hazard, or a panic reachable from untrusted input on the UI
+thread) with file and line, the broken invariant, a concrete scenario and
+the smallest fix, plus the sites checked and found sound. Each real defect
+becomes its own fix card.
+
+Origin: user request, 2026-10-30; the audit runs as a Claude sub-agent on the
+Fable model.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1909e-fd27-7665-b519-1ceaaafd581a
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Read-only audit: no source changes. The report goes in this card's
+directory as =report--memory-safety-audit.org=. Gate: every finding is
+grounded in the code at a named revision, and every real finding has a fix
+card ranked in =sequence.org=.
+
+* TODO Memory safety audit of unsafe code and system boundaries
+:PROPERTIES:
+:ID: org:01a1909e-fd27-7665-b519-1ce96f6ec8ff
+:ADDED: [2026-10-30 Fri 23:21]
+:END:
+
+Sub-agent run; results land in the report and as fix cards.
