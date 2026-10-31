@@ -160,12 +160,30 @@ class Viewer:
     def settle(self, quiet: float = 0.3, timeout: float = 8.0) -> None:
         """Read completed frames until none arrives for QUIET seconds, so input
         the viewer draws over several paced frames (a wheel burst) has landed."""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if not self._read_frame(min(deadline, time.monotonic() + quiet)):
+        now = time.monotonic()
+        deadline = now + timeout
+        quiet_until = now + quiet
+        while True:
+            read_until = min(deadline, quiet_until)
+            frame = self._read_frame(read_until)
+            now = time.monotonic()
+            status = self.process.poll()
+            if status is not None:
+                reason = "viewer exited"
+                break
+            if frame:
+                quiet_until = now + quiet
+            elif now >= quiet_until:
                 return
+            elif now < read_until:
+                reason = "terminal reader closed"
+                break
+            if now >= deadline:
+                reason = "quiet interval exceeded deadline"
+                break
         raise AssertionError(
-            f"width {self.width}: frames did not settle; frames={self.frames}\n{self.text()}"
+            f"width {self.width}: frames did not settle ({reason}); "
+            f"process={status} frames={self.frames}\n{self.text()}"
         )
 
     def wait_text(self, text: str, timeout: float = 8.0) -> None:

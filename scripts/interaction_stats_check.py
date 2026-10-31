@@ -35,17 +35,11 @@ SPANS = 512
 RECENT = 64
 
 
-def drain(view: Viewer, seconds: float = 0.2) -> None:
-    deadline = time.monotonic() + seconds
-    while view._read_frame(deadline):
-        pass
-
-
 def advance(view: Viewer, data: bytes, description: str) -> None:
     before = view.frames
     view.send(data)
     view.wait_for(lambda _text: view.frames > before, description, timeout=10)
-    drain(view)
+    view.settle(quiet=0.2)
 
 
 def find_text(view: Viewer, query: str) -> None:
@@ -224,12 +218,12 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
         view.send(b"xd")
         view.wait_for(lambda text: "Search:" in text and "needle.org" in text,
                       "physical x d directory initial content", timeout=10)
-        drain(view)
+        view.settle(quiet=0.2)
         view.send(b"needle")
         view.wait_for(lambda text: "Search: needle" in text
                       and "UNIQUE_DIRECTORY_PREVIEW" in text,
                       "directory updated rows and selected preview", timeout=10)
-        drain(view)
+        view.settle(quiet=0.2)
         assert not files_under(state), files_under(state)
         previous = set(state.glob("peregrine/interaction-stats-*.json"))
         view.execute("interaction-stats-dump")
@@ -284,16 +278,16 @@ def check_pointer_context(binary: Path, width: int, root: Path) -> None:
                 extra_env={"XDG_CONFIG_HOME": str(root / "config"),
                            "XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("fn pointer_owner")
-        drain(view)
+        view.settle(quiet=0.2)
         y = next(y for y, row in enumerate(view.rows()) if "let second" in row)
         # SGR mouse coordinates are one-based; exported decoded coordinates are zero-based.
         view.send(f"\x1b[<0;5;{y + 1}M".encode())
-        drain(view)
+        view.settle(quiet=0.2)
         view.send(f"\x1b[<0;5;{y + 1}m".encode())
-        drain(view)
+        view.settle(quiet=0.2)
         # A complete invalid prefix has explicit dispatch evidence, not a guessed command.
         view.send(b"\x18~")
-        drain(view)
+        view.settle(quiet=0.2)
         view.execute("interaction-stats-dump")
         _, report = wait_dump(view, state, set())
         records = report["trace"]["records"]
@@ -323,7 +317,7 @@ def check_retention_context(binary: Path, width: int, root: Path) -> None:
     with _viewer(binary, [readme], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("Org")
-        drain(view)
+        view.settle(quiet=0.2)
         for step in range(400):
             before = view.frames
             view.send(b"\x1b[C")
@@ -387,12 +381,12 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.send(b"\x1b[B" * 85)
         view.wait_for(lambda _text: view.frames > before and "value_080" in view.text(),
                       "source burst scroll", timeout=10)
-        drain(view, 0.4)
+        view.settle(quiet=0.4)
         advance(view, b"\x06", "source movement away from the line boundary")
         advance(view, b"\x01", "source beginning of line")
         point = (view.screen.cursor.x, view.screen.cursor.y)
         view.send(b"\x01" * 3)
-        drain(view, 0.3)
+        view.settle(quiet=0.3)
         assert (view.screen.cursor.x, view.screen.cursor.y) == point, view.text()
         assert not files_under(state), files_under(state)
 
@@ -443,7 +437,7 @@ def check(binary: Path, width: int, root: Path) -> None:
                       "global snapshot refresh", timeout=10)
         assert not files_under(state), files_under(state)
         refreshed_version = snapshot_version(view)
-        drain(view)
+        view.settle(quiet=0.2)
         assert snapshot_version(view) == refreshed_version, view.text()
         advance(view, b"\x06", "motion inside refreshed statistics")
         view.send(b"gi")
@@ -462,7 +456,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         # Inspect actual Braille sample colors and percentile backgrounds.
         find_text(view, "Recent events")
         view.wait_for(lambda text: "Recent events" in text, "frame reference and plot", timeout=10)
-        drain(view)
+        view.settle(quiet=0.2)
         cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
         dots = [cell for cell in cells if len(cell.data) == 1 and 0x2801 <= ord(cell.data) <= 0x28ff]
         event_colors = {"6dbe77", "dc8bc5", "5ac3d2", "efa65c", "aa94de", "b5ca73",
@@ -482,7 +476,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.wait_for(lambda text: "Latency breakdowns" in text and any("▁" <= char <= "█" for char in text),
                       "completed-result histogram", timeout=10)
         # All event and command breakdown bars share the aggregate's grey.
-        drain(view)
+        view.settle(quiet=0.2)
         cells = [cell for row in view.screen.buffer.values() for cell in row.values()]
         bars = [cell for cell in cells if "▁" <= cell.data <= "█"]
         assert bars and all(cell.fg == "8c8c8c" for cell in bars), view.text()
@@ -518,7 +512,7 @@ def check(binary: Path, width: int, root: Path) -> None:
         view.send(b"gi")
         view.wait_for(lambda _text: (snapshot_version(view) or 0) > version,
                       "fresh diagnostic before bounded trace dump", timeout=10)
-        drain(view)
+        view.settle(quiet=0.2)
         view.send(b"d")
         first, report = wait_dump(view, state, set())
         validate_report(report, view.process.pid)
@@ -547,18 +541,18 @@ def check_outline_dispatch(binary: Path, width: int, root: Path) -> None:
         with _viewer(binary, [source], width, case,
                     extra_env={"XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("Branch_0")
-            drain(view)
+            view.settle(quiet=0.2)
             view.send(b"t")
-            drain(view)
+            view.settle(quiet=0.2)
             if width >= 80:
                 view.send(b"\x07")  # Leave the visible companion inactive.
-                drain(view)
+                view.settle(quiet=0.2)
             y = next(y for y, row in enumerate(view.rows()) if "Branch_5" in row)
             x = view.rows()[y].index("Branch_5") + 2
             view.send(f"\x1b[<0;{x + 1};{y + 1}M\x1b[<0;{x + 1};{y + 1}m".encode())
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("messages")
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("interaction-stats-dump")
             _, report = wait_dump(view, state, set())
             records = report["retained_event_contexts"]["records"]
@@ -600,13 +594,13 @@ def check_search_dispatch_owners(binary: Path, width: int, root: Path) -> None:
         with _viewer(binary, [source], width, case,
                     extra_env={"XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("Heading_0" if suffix == "org" else "heading_0")
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("consult-outline")
-            drain(view)
+            view.settle(quiet=0.2)
             view.send(b"\x1b[B")
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("messages")
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("interaction-stats-dump")
             _, report = wait_dump(view, state, set())
             records = report["retained_event_contexts"]["records"]
@@ -641,7 +635,7 @@ def check_search_insertion(binary: Path, width: int, root: Path) -> None:
                     extra_env={"XDG_CONFIG_HOME": str(case / "config"),
                                "XDG_STATE_HOME": str(state)}) as view:
             view.wait_text("needle text")
-            drain(view)
+            view.settle(quiet=0.2)
             for delivery, finish in (("burst", b"\r"), ("slow", b"\x07")):
                 view.send(b"\x13")
                 view.wait_text("Isearch")
@@ -665,16 +659,16 @@ def check_search_insertion(binary: Path, width: int, root: Path) -> None:
             view.wait_text("Isearch")
             view.send(b"\x1b[200~PASTE\x1b[201~")
             view.send(b"\x11")  # An unrelated, unbound control key.
-            drain(view)
+            view.settle(quiet=0.2)
             assert re.search(r"Isearch[^\n]*:\s*$", view.text(), re.MULTILINE), view.text()
             assert "PASTE" not in view.text(), view.text()
             view.send(b"\x07")
             view.wait_for(lambda text: "Isearch" not in text, "cancelled paste control")
             view.send(b"g~")  # Preserve prefix and undefined-sequence evidence.
-            drain(view)
+            view.settle(quiet=0.2)
             view.send(b"gi")
             view.wait_text("interaction-stats")
-            drain(view)
+            view.settle(quiet=0.2)
             view.execute("interaction-stats-dump")
             _, report = wait_dump(view, state, set())
             records = report["retained_event_contexts"]["records"]
@@ -742,14 +736,14 @@ def check_entry_dispatch_owner(binary: Path, width: int, root: Path) -> None:
     with _viewer(binary, [source], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("Entry owner")
-        drain(view)
+        view.settle(quiet=0.2)
         view.execute("directory-mode")
         view.wait_text("Search:")
-        drain(view)
+        view.settle(quiet=0.2)
         view.send(b"\x1b[B")
-        drain(view)
+        view.settle(quiet=0.2)
         view.execute("messages")
-        drain(view)
+        view.settle(quiet=0.2)
         view.execute("interaction-stats-dump")
         _, report = wait_dump(view, state, set())
         records = report["retained_event_contexts"]["records"]
@@ -778,23 +772,23 @@ def check_chart_point_preview(binary: Path, width: int, root: Path) -> None:
             advance(view, b"\x1b[B", "chart sample")
         view.execute("interaction-stats")
         view.wait_text("Recent interactions", timeout=10)
-        drain(view)
+        view.settle(quiet=0.2)
         bars = [cell.data for row in view.screen.buffer.values() for cell in row.values()
                 if "▁" <= cell.data <= "█"]
         assert bars, view.text()
         find_text(view, bars[0])
         # Isearch accepts point after its match; move onto the glyph itself.
         advance(view, b"\x1b[D", "point onto the histogram bar")
-        drain(view)
+        view.settle(quiet=0.2)
         if width > 60:
             view.wait_for(lambda text: "Record " in text or "retained contributors" in text,
                           "automatic chart inspection", timeout=10)
             # Closing at the same point must not reopen on an idle frame.
             view.send(b"\x07")
-            drain(view)
+            view.settle(quiet=0.2)
             assert not view_has_inspection(view), view.text()
             view.execute("recenter-top-bottom")
-            drain(view)
+            view.settle(quiet=0.2)
             assert not view_has_inspection(view), view.text()
         else:
             assert not view_has_inspection(view), view.text()
@@ -802,15 +796,15 @@ def check_chart_point_preview(binary: Path, width: int, root: Path) -> None:
         view.wait_for(lambda _text: view_has_inspection(view),
                       "explicit chart inspection", timeout=10)
         view.send(b"\x07")
-        drain(view)
+        view.settle(quiet=0.2)
         find_text(view, "Recent events")
-        drain(view)
+        view.settle(quiet=0.2)
         dots = [cell.data for row in view.screen.buffer.values() for cell in row.values()
                 if "⠁" <= cell.data <= "⣿"]
         assert dots, view.text()
         find_text(view, dots[0])
         advance(view, b"\x1b[D", "point onto the timeline dot")
-        drain(view)
+        view.settle(quiet=0.2)
         if width > 60:
             view.wait_for(lambda _text: view_has_inspection(view),
                           "automatic timeline inspection", timeout=10)
@@ -834,7 +828,7 @@ def check_startup_population(binary: Path, width: int, root: Path) -> None:
     with _viewer(binary, [source], width, root,
                 extra_env={"XDG_STATE_HOME": str(state)}) as view:
         view.wait_text("fn startup_row_0", timeout=15)
-        drain(view)
+        view.settle(quiet=0.2)
         for _ in range(3):
             advance(view, b"\x1b[B", "source movement after startup")
         view.execute("interaction-stats")
@@ -1176,7 +1170,7 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
                 view.wait_text("preview-file-bravo.org")
         first_fill_arrival_us = None
         if surface != "project":
-            drain(view)
+            view.settle(quiet=0.2)
             assert "BODY_ALPHA" not in view.text(), "first fill starts without a provider"
             began_ns = time.monotonic_ns()
             view.send(b"\x1b[B" if surface == "link" else b"\x0e")
@@ -1184,7 +1178,7 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
             first_fill_arrival_us = (time.monotonic_ns() - began_ns) / 1000
         else:
             view.wait_text("BODY_ALPHA")
-        drain(view)
+        view.settle(quiet=0.2)
         first = len(view.observed)
         sent_ns = time.monotonic_ns()
         view.send(b"\x1b[B" if surface == "link" else b"\x0e")
@@ -1192,7 +1186,7 @@ def selection_frame_sample(binary: Path, root: Path, files: Path, width: int, su
         preview_arrival_us = (time.monotonic_ns() - sent_ns) / 1000
         assert all("BODY_ALPHA" in frame or "BODY_BRAVO" in frame
                    for frame in view.observed[first:]), "replacement published a blank preview"
-        drain(view)
+        view.settle(quiet=0.2)
         if surface == "project":
             # The flat picker's minor map does not expose M-x. Cancel only
             # after the measured preview is complete, retaining its trace.

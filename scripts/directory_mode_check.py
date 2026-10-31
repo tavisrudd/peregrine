@@ -126,8 +126,7 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
             view.wait_for(lambda screen: not root_focused(screen), "first child selection")
             # Finish observing the root-to-child preview layout before choosing
             # the mouse coordinate; narrow previews occupy the upper rows.
-            while view._read_frame(time.monotonic() + 0.15):
-                pass
+            view.settle(quiet=0.15)
             tree_row = next(row for row, line in enumerate(view.rows(), 1)
                             if "├" in line or "└" in line)
             down = f"\x1b[<65;2;{tree_row}M".encode() if mouse else b"\x1b[B"

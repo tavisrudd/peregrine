@@ -152,7 +152,13 @@ the shared row-budget path. Its outline Ctrl-click cases visit
 painted labels after tree scrolling and resize in Org and source views, from
 both focused and inactive trees. The viewer paces a wheel burst over several
 frames, so the check waits until frames stop arriving (=Viewer.settle=) before
-it clicks a label; a label found mid-burst moves before the click lands. It needs Python with =pyte=:
+it clicks a label; a label found mid-burst moves before the click lands.
+The shared observer requires a complete quiet interval after the last frame,
+within one overall deadline, and rejects viewer exit or early reader closure.
+Directory and interaction-statistics observers use that same helper with their
+own quiet intervals. Fixed observation windows and raw frame capture retain
+their separate contracts; picker protocol acknowledgements and other readers
+are covered by the follow-up adapter work. It needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/pere
