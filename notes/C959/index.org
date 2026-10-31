@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C959
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C761 question 2026-10-27: no generic capacity API for document and source providers held by Preview
 :CREATED_BY: opus-5.5-medium
@@ -34,8 +34,13 @@ CLOCK: [2026-10-28 Wed 17:25]--[2026-10-28 Wed 17:25] => 0:00
   Note: decision: full retained-byte accounting needs ~15 owners outside scope; Tavis to choose park vs size-threshold rule
   Agent: opus-5.5-medium
   Session-ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
+- Card state WAITING → TODO [2026-10-31 Sat 09:11]
+  Note: Parked by Tavis 2026-10-31
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C959 — Retained-bytes capability for preview providers
+#+filetags: :parked:
 #+date: 2026-10-27
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 

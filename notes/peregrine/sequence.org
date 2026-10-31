@@ -77,14 +77,11 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C987/index.org][C987]] — Panic sweep of string slicing in the Org renderer (after C983).
-- [[file:../C990/index.org][C990]] — Process control through rustix instead of libc.
 - [[file:../C991/index.org][C991]] — Terminal modes through rustix termios.
 - [[file:../C992/index.org][C992]] — Hangup watcher pipe and standard input without libc.
 - [[file:../C994/index.org][C994]] — One shared poll wrapper.
 - [[file:../C995/index.org][C995]] — Thread, page size and clock calls through rustix features.
 - [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
-- [[file:../C993/index.org][C993]] — Safe presenter row comparator.
 - [[file:../C714/index.org][C714]] — Directory query path rebuilding per keystroke.
 - [[file:../C801/index.org][C801]] — Palette colour lookup without hashing per SGR colour.
 - [[file:../C721/index.org][C721]] — Tree search label follow-ups: first keystroke off the UI thread, reflow carry, source trees.
