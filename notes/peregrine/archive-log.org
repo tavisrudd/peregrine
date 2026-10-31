@@ -814,6 +814,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-30 Fri 16:36] [[file:../C979/index.org][C979]] — Remote renamed and main pushed by the user
 - [2026-10-30 Fri 23:27] [[file:../C984/index.org][C984]] — report--memory-safety-audit.org; fixes C986, C987
 - [2026-10-30 Fri 23:39] [[file:../C985/index.org][C985]] — report--unsafe-reduction.org; fix cards C988-C997 (C996 parked)
+- [2026-10-30 Fri 23:50] [[file:../C697/index.org][C697]] — 4acb5d20; supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine

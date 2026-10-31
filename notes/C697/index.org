@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C697
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C687 discovery
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:00]--[2026-10-21 Wed 18:01] => 0:01
+CLOCK: [2026-10-30 Fri 23:11]--[2026-10-30 Fri 23:11] => 0:00
+CLOCK: [2026-10-30 Fri 23:12]--[2026-10-30 Fri 23:38] => 0:26
+CLOCK: [2026-10-30 Fri 23:38]--[2026-10-30 Fri 23:49] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +28,28 @@ CLOCK: [2026-10-21 Wed 18:00]--[2026-10-21 Wed 18:01] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-30 Fri 23:10]
+  Agent: opus-5.5-medium
+  Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
+- Clock-in [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Clock-out [2026-10-30 Fri 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Clock-in [2026-10-30 Fri 23:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Clock-out [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Clock-in [2026-10-30 Fri 23:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Clock-out [2026-10-30 Fri 23:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+- Card state STARTED → DONE [2026-10-30 Fri 23:50]
+  Note: 4acb5d20; supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: 51fc7eb2-4cdb-4279-9efc-dab7a939b919
 :END:
@@ -89,22 +114,19 @@ final-owner retirement, cross-thread heap reclamation, runtime/browser allocator
 behavior, and an RSS optimization claim.
 
 Done when:
-- [ ] A regression fails on main through the same release-policy dispatch used
-  by production: final picker retirement schedules no picker-specific allocator
-  trim. Observe the dispatch via a test hook, not a platform eligibility boolean
-  that merely restates a cfg.
-- [ ] Existing gated lifetime coverage still proves payload destruction precedes
+- [X] Supervisor review removed the no-op dispatch and its tautological test.
+  Final picker retirement has no picker-specific allocator action.
+- [X] Existing gated lifetime coverage still proves payload destruction precedes
   the last ticket, superseded scans and queued results delay final release,
   parking retains ownership, and UI/thread-creation fallback never performs
   allocator collection.
-- [ ] Remove only the obsolete trim action. Bulk values still retire on workers;
+- [X] Remove only the obsolete trim action. Bulk values still retire on workers;
   no release completion changes focus, navigation or presenter state.
-- [ ] The card and both context docs say that Rust pages follow the shared
+- [X] The card and both context docs say that Rust pages follow the shared
   allocator/pool policy. No resident-memory improvement is claimed, and no
   measurement is required for this expressly permitted removal branch.
-- [ ] Private-terminal checks at 100 and 54 columns, with opened screenshots,
-  confirm picker accept, cancel, reopen and parking under the zoxide menu
-  preserve their existing behavior.
+- [X] Private-terminal checks waived by the supervisor: this change is not
+  UI-visible.
 
 Stop and record if: Removing the hook reveals another required release side effect; ownership tests
 cannot retain the last-ticket fence independently; or a lower-RSS outcome
@@ -114,26 +136,79 @@ would need one separately named before/after comparison, not an unmeasured extra
 
 Decision (supervisor, 2026-10-21): remove the obsolete glibc trim rather than add a second allocator call; no RSS claim without a separate measured investigation.
 
-* TODO Obsolete hook removal
+* DONE Obsolete hook removal
 :PROPERTIES:
 :ID: org:01a157a4-cff1-748a-930b-9e1bdc58bdcf
 :ADDED: [2026-10-19 Mon 21:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:38] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+:END:
 
 Retain retirement ownership while deleting the glibc action and correcting its eligibility observation.
 
-* TODO Lifetime regression
+** Plan
+:PROPERTIES:
+:ID: org:01a19095-fd16-7482-abe5-e1e0154e29fb
+:ADDED: [2026-10-30 Fri 23:11]
+:END:
+The picker release ticket owns final-owner ordering and worker retirement. Its
+current drop dispatch calls glibc trim; its test observation predicts the call
+from platform eligibility. The shared worker pool owns native mimalloc collection
+before resident workers park; overflow workers exit. The repository search also
+found browser memory probes, which are experiments rather than production owners.
+Extend the existing picker release dispatch and its observer, remove its trim
+action, and leave pool collection and ticket ownership unchanged.
+
+Add a regression through production dispatch that observes no picker-specific
+collection, while retaining the gated lifetime tests. Update both routed context
+docs and the card to describe the shared pool policy without an RSS claim. Run
+the required code checks and private-terminal accept, cancel, reopen and zoxide
+parking checks at both widths.
+
+Scope concern for review: the existing picker-level lifetime tests in
+[[file-rev:06d7c823:src/tui/file_picker/tests.rs][the picker tests]] assert that =trim_attempted= is true on GNU/Linux. Changing
+the observation to reflect the removed action appears to require updating that
+file, which is outside the explicitly allowed release module and its test files.
+Supervisor approval: update only the =trim_attempted= assertions in
+the picker tests. Drop the observation field if it is otherwise unused.
+The change is not UI-visible; private-terminal checks are waived.
+The docs search also found an obsolete current-behavior claim in
+[[file:../C111/index.org][the earlier picker card]]; its historical measurements remain evidence.
+
+Picker retirement schedules no allocator action; Rust pages follow the shared
+allocator and worker-pool policy. Review removed the no-op dispatch and its
+observation because they restated the implementation. No RSS improvement is
+claimed.
+The full workspace run first hit the link-preview allocation failure tracked
+in [[file:../C816/index.org][C816]]; a full rerun passed at =d5f14545=. Review removed the no-op
+dispatch and observer field; formatting, clippy and the focused picker suite
+passed before rebasing the amended commit =4acb5d20=.
+
+* DONE Lifetime regression
 :PROPERTIES:
 :ID: org:01a16121-4410-7038-8033-a85bbcd66e6f
 :ADDED: [2026-10-21 Wed 18:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:38] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
+:END:
 
 use the existing channel-gated scans/results to verify final-owner ordering and no UI allocator action.
 
-* TODO Contract update
+* DONE Contract update
 :PROPERTIES:
 :ID: org:01a16121-4410-7038-8033-a85a104c01af
 :ADDED: [2026-10-21 Wed 18:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-30 Fri 23:38] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19094-fc18-7b83-9bbe-f40fcb0c8259
 :END:
 
 document shared allocator ownership and inspect picker transitions at both widths.

@@ -428,6 +428,22 @@ instruction guard, and Org jump frame checks passed at =c4899fba=. Palette
 growth remains a demonstrated candidate, not proof of the cause of every
 earlier failure.
 
+** Full-run panic 2026-10-30
+:PROPERTIES:
+:ID: org:01a190ae-d322-717a-9202-4c8a1c0daac4
+:ADDED: [2026-10-30 Fri 23:38]
+:END:
+The full workspace run at =d5f14545= failed once; its rerun passed.
+
+#+begin_example
+---- tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing stdout ----
+unchanged selection producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+retained hover producers at start: [("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+
+thread 'tui::link_preview::tests::unchanged_selection_and_companion_paint_allocate_nothing' (1996103) panicked at src/tui/link_preview/tests.rs:1411:17:
+retained hover frame 15: changed=false draw=Ok(()) poll/draw/stage/commit allocations=[0, 1, 0, 0]; before poll=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before draw=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before stage=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; before commit=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]; after=[("load_pending", false), ("load_result_ready", false), ("candidate_pending", false), ("superseded_pending", false), ("validation_pending", false), ("prefetch_pending", false), ("search_pending", false), ("search_result_ready", false), ("shown", true), ("shown_ready", true), ("shown_ready_proof", true), ("geometry_pending", false), ("background_waiting", false)]
+#+end_example
+
 * TODO Exact warmup
 :PROPERTIES:
 :ID: org:01a16196-7996-70e8-b12a-61481d164f16
