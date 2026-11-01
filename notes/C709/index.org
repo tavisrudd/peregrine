@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C709
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C660 review 2026-10-19
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:08]--[2026-10-21 Wed 18:09] => 0:01
+CLOCK: [2026-10-31 Sat 20:56]--[2026-10-31 Sat 20:57] => 0:01
+CLOCK: [2026-10-31 Sat 20:57]--[2026-10-31 Sat 21:10] => 0:13
+CLOCK: [2026-10-31 Sat 21:24]--[2026-10-31 Sat 21:49] => 0:25
+CLOCK: [2026-10-31 Sat 21:49]--[2026-10-31 Sat 21:58] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +29,34 @@ CLOCK: [2026-10-21 Wed 18:08]--[2026-10-21 Wed 18:09] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-31 Sat 20:56]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 20:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-out [2026-10-31 Sat 20:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-in [2026-10-31 Sat 20:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-out [2026-10-31 Sat 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-in [2026-10-31 Sat 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-out [2026-10-31 Sat 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-in [2026-10-31 Sat 21:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 21:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 22:04]
+  Note: 190c9438; hover preview loads attributed to the pointer event
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -86,19 +118,19 @@ ownership, tracing idle frames, new preview workers, and per-mode hover
 implementations.
 
 Done when:
-- [ ] A regression fails on main: pointer event A selects a hovered link,
+- [X] A regression fails on main: pointer event A selects a hovered link,
   polling runs under unrelated event B, and the resulting preview request/worker
   task retains A's event and admitted command through =DeferredOwner=.
-- [ ] Multiple hover changes before polling select the newest winning fact and
+- [X] Multiple hover changes before polling select the newest winning fact and
   its own event. Motion that selects nothing, leaves the body or loses its
   revision cannot supply a stale owner to a later load.
-- [ ] Hover precedence, retained-hover behavior and cursor fallback stay
+- [X] Hover precedence, retained-hover behavior and cursor fallback stay
   unchanged. Cursor-motion and mode-enable attribution still pass; geometry-only
   reprojection cannot borrow the last pointer event.
-- [ ] Owner capture is bounded Copy state with zero extra allocations in the
+- [X] Owner capture is bounded Copy state with zero extra allocations in the
   existing warm pointer-motion regression. No new owner is fabricated for
   synthetic unstamped input.
-- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
+- [X] At 100 and 54 columns, private-terminal checks with opened screenshots
   exercise hover-triggered previews and inspect one explicit trace dump for
   pointer-to-worker identity. This is causal validation, not a latency
   measurement.
@@ -108,29 +140,132 @@ another interaction root; retained-hover ownership cannot be distinguished from
 a new selection; or a source/document-specific hover copy is proposed. Record
 the owner/fact counterexample instead of guessing from the latest event.
 
-* TODO Hover fact owner
+* DONE Hover fact owner
 :PROPERTIES:
 :ID: org:01a1580c-fe82-7770-8373-52fdb773685f
 :ADDED: [2026-10-19 Mon 23:43]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+:END:
 
 Retain the delivered pointer's deferred owner beside the fact that changes preview selection.
 
-* TODO Selection handoff
+** Plan
+:PROPERTIES:
+:ID: org:01a19540-f5b6-7035-82da-33fe822a863d
+:ADDED: [2026-10-31 Sat 20:57]
+:END:
+The shared =HoverState= reducer installs hover facts, while the document
+companion selects hover, retained hover, then cursor facts.  Cursor movement
+and mode enable already capture =DeferredOwner=; =Companion::update_placement=
+installs it around the shared preview request.  The pointer decoder already
+supplies the event and command.  Extend the companion's existing owner handoff,
+not the preview engine or a second selection implementation.
+
+Capture Copy-only ownership alongside a changed hover fact in the existing
+hover handler, tied to its span and prepared revision.  Consume it only when
+that current fact wins selection; clear it on misses, replacement, or a poll
+that cannot use it.  Preserve movement and enable ownership, and do not assign
+an owner to geometry-only reprojection or unstamped input.
+
+Extend the existing companion attribution fixture to prove the pointer event
+and admitted command survive an unrelated poll, supersession and misses; cover
+revision invalidation and existing precedence.  Run the warm pointer allocation
+regression, required checks and pinned fast guard.  Check hover previews at both
+terminal widths and inspect a trace dump for pointer-to-worker identity; update
+the navigation context debt.
+
+* DONE Selection handoff
 :PROPERTIES:
 :ID: org:01a1612b-0826-70ca-9e11-2fe194f74470
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+:END:
 
 consume that owner only when its fact wins the existing preview request.
 
-* TODO Causal regression
+* DONE Causal regression
 :PROPERTIES:
 :ID: org:01a1612b-0826-70ca-9e11-2fe0c9270ee2
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+:END:
 
 add unrelated-poll, superseded-hover and no-hit cases, then inspect both terminal widths and update the debt note.
+
+The expected steady-state cost is one hover-span comparison per pointer
+update.  A changed hover also copies the existing event owner and retains the
+prepared revision; the selection poll performs bounded identity checks.  The
+fast guard checks the wider input path for an unintended instruction increase.
+
+The core 17 fast guard passed its interleaved instruction comparison and null
+on =355239edc= versus =583f1d0ca=.  Later rebases add C1010's test-only
+harness and C1025's preview target changes; the guard predates those changes.
+
+The regression failed on the original branch because the request had no
+initiating context.  It now covers superseded hover, unrelated poll, misses,
+revision mismatch, unstamped input, reprojection and worker cause; existing
+movement and hover-retention coverage passes.  Warm pointer motion remains
+allocation-free with and without the companion.
+
+At 100 columns the hovered Beta link and its selected preview appeared side by
+side; at 54 columns the hovered Alpha link and preview appeared above and
+below the separator.  Both screenshots were opened.  A trace dump linked the
+mouse event to the preview root and its worker task.  The real motion carried
+no admitted command; the focused trace regression proves a supplied admitted
+command is preserved.
+
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19578-fff3-76a9-9df5-0b97b7b477bc
+:ADDED: [2026-10-31 Sat 21:58]
+:END:
+Verdict: =67aa8ff31= land. No findings.
+
+Hover retains the existing DeferredOwner beside its span and prepared
+revision, then transfers it into the companion's existing owner handoff only
+when that fact wins. Misses, replacement and unusable passive projections
+discard it; consumption and the ordinary post-poll reset prevent reuse by
+later reprojection. Revision mismatch rejects the pending pointer owner.
+Cursor and enable attribution keep the same mechanism. No event root,
+cohort, worker or attribution channel was added. The =src/tui.rs= diff is
+confined to its existing hover handler.
+
+Disabling hover capture restores the base behavior and makes the new winning
+pointer regression fail with no initiating context instead of the latest
+pointer event. Restoring the tip passes the focused companion suite, covering
+supersession, misses, revision mismatch, unstamped input, reprojection,
+retention, movement/enable ownership and command-to-worker propagation.
+The existing warm-pointer checks pass; an additional temporary probe exercises
+changed owner captures, replacements and clears under a real context with
+zero allocations. Temporary source and test mutations are removed; formatting
+and diff checks pass and the detached worktree is clean.
+
+The retained core-17 fast guard passes. Its hover owner implementation matches
+this tip; both measured arms predate the same later C1010/C1025 changes. This
+is evidence for the isolated attribution change, not a fresh comparison of
+the combined latest input path. No measurement was repeated. The worker
+reports full workspace success on the assigned tip; that gate was not rerun.
+
+Private-terminal hover previews passed at 100 and 54 columns, and both
+screenshots were opened. An explicit desktop trace dump links each real
+pointer event to its own preview root and WorkerTask span. Real mouse motion
+has no admitted command; the focused trace regression verifies preservation
+when one is supplied. This is causal validation, not a latency result.
+The private server, viewers and review scratch are removed. No separate
+pre-existing defect was established.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -143,3 +278,6 @@ add unrelated-poll, superseded-hover and no-hit cases, then inspect both termina
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+The rebased tip =67aa8ff31= passes formatting, clippy and the full workspace
+suite.  Both terminal widths were rechecked on that tip and screenshots opened.

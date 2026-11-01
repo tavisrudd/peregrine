@@ -851,6 +851,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 21:25] [[file:../C1010/index.org][C1010]] — 2c09477a cf44d402; scripted loop harness for run_core, test-only seams
 - [2026-10-31 Sat 21:35] [[file:../C1025/index.org][C1025]] — 80d2981d 7945d7db; x d preview entries select on click; targets bounded by painted cells
 - [2026-10-31 Sat 21:55] [[file:../C1003/index.org][C1003]] — 654bff43 cbafc9df fa29b07c; x d modeline icon follows the selection
+- [2026-10-31 Sat 22:04] [[file:../C709/index.org][C709]] — 190c9438; hover preview loads attributed to the pointer event
 * meta
 :PROPERTIES:
 :LANE:     peregrine
