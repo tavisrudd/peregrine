@@ -875,3 +875,151 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
         assert!(nav.app.modeline_cache().unwrap().hover_at(None));
     }
 }
+
+#[test]
+fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    for width in [100, 54] {
+        for (query, target_name) in [
+            ("", "file.txt"),
+            ("folder/$", "file.txt"),
+            ("folder/$", "child"),
+            ("folder", "file.txt"),
+        ] {
+            let unique = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = Fixture(std::env::temp_dir().join(format!("pere-preview-click-{unique}")));
+            std::fs::create_dir_all(root.0.join("folder/child")).unwrap();
+            std::fs::write(root.0.join("folder/file.txt"), "preview file").unwrap();
+            let path = root.0.clone();
+            let (_fixture, mut nav) = directory_at(width, root, path.clone());
+            let layout = nav.app.frame_layout();
+            let mut map = Keymap::document_defaults();
+            map.set_modes(
+                &crate::mode::DIRECTORY_MODE,
+                &[Mode::Minibuffer, Mode::EntrySearch],
+                &[],
+            );
+            let deadline = Instant::now() + std::time::Duration::from_secs(10);
+            for ch in query.chars() {
+                nav.app.entries.as_mut().unwrap().command(
+                    Command::InputSelfInsert,
+                    KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE),
+                );
+            }
+            while nav.app.entries.as_ref().unwrap().waiting() {
+                nav.app.entries.as_mut().unwrap().poll();
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let mut canvas = Canvas::new(width, 30);
+            nav.app.draw_in(&mut canvas, layout).unwrap();
+            let tree = nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .allocations(layout)
+                .entries;
+            let row = (tree.y..tree.y + tree.height)
+                .find(|&y| canvas.row_text(y).contains("folder"))
+                .unwrap();
+            stage(&mut nav, layout);
+            commit(&mut nav, Some(1));
+            assert!(dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(1),
+                click(tree.x, row)
+            ));
+            while nav.app.entries.as_ref().unwrap().waiting() {
+                nav.app.entries.as_mut().unwrap().poll();
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            nav.app.draw_in(&mut canvas, layout).unwrap();
+            let preview = nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .allocations(layout)
+                .preview;
+            let row = (preview.y..preview.y + preview.height)
+                .find(|&y| canvas.row_text(y).contains(target_name))
+                .unwrap();
+            stage(&mut nav, layout);
+            commit(&mut nav, Some(2));
+            nav.app
+                .entries
+                .as_mut()
+                .unwrap()
+                .commit_preview_paint(Some(2), Instant::now());
+            assert!(!dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(1),
+                click(preview.x + 4, row)
+            ));
+            let target = nav
+                .app
+                .entries
+                .as_mut()
+                .unwrap()
+                .preview_for_test()
+                .pointer_target(row, preview.x + 4, Some(2));
+            assert!(target.is_some(), "width {width} query {query:?} preview {preview:?} row {row} screen {:?} selection {:?}", canvas.row_text(row), nav.app.entries.as_ref().unwrap().selected_target());
+            let motion = MouseEvent {
+                kind: MouseEventKind::Moved,
+                ..click(preview.x + 4, row)
+            };
+            assert!(dispatch(&mut nav, &mut map, layout, Some(2), motion));
+            let mut hovered = Canvas::new(width, 30);
+            nav.app.draw_in(&mut hovered, layout).unwrap();
+            assert_ne!(
+                hovered.row(row)[preview.x + 4].attrs & pere_render::Face::BOLD,
+                0
+            );
+            stage(&mut nav, layout);
+            commit(&mut nav, Some(3));
+            nav.app
+                .entries
+                .as_mut()
+                .unwrap()
+                .commit_preview_paint(Some(3), Instant::now());
+            assert!(dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(3),
+                click(preview.x + 4, row)
+            ));
+            while nav.app.entries.as_ref().unwrap().waiting() {
+                nav.app.entries.as_mut().unwrap().poll();
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert_eq!(
+                nav.app
+                    .entries
+                    .as_ref()
+                    .unwrap()
+                    .selected_target()
+                    .unwrap()
+                    .0,
+                path.join("folder").join(target_name)
+            );
+            if query == "folder" {
+                nav.app.draw_in(&mut canvas, layout).unwrap();
+                assert!(
+                    (0..30).all(|row| !canvas.row_text(row).contains("alpha.org")),
+                    "matching query remains active"
+                );
+            }
+        }
+    }
+}

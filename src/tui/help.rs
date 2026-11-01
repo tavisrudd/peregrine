@@ -276,6 +276,8 @@ const AREAS: &[Area] = &[
             Command::EntryNextMatch,
             Command::EntryPreviousMatch,
             Command::EntrySelectRow,
+            Command::EntryPreviewClick,
+            Command::EntryPreviewHover,
             Command::EntryRootClick,
             Command::EntryRootHover,
             Command::EntryParent,

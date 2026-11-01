@@ -1427,6 +1427,8 @@ pub(super) struct EntryWindow {
     keyboard_start: usize,
     selected: usize,
     preferred_target: Option<EntryIdentity>,
+    pending_preview_target: Option<PathBuf>,
+    preview_hover_row: Option<usize>,
     startup_location: Option<StartupLocation>,
     tree: OutlineTree,
     job: Option<WorkerJob<Retired<Prepared>>>,
@@ -1623,6 +1625,8 @@ impl EntryWindow {
             keyboard_start: 0,
             selected: 0,
             preferred_target: None,
+            pending_preview_target: None,
+            preview_hover_row: None,
             startup_location: None,
             tree: OutlineTree::new(0),
             job: None,
@@ -2468,6 +2472,15 @@ impl EntryWindow {
     }
 
     fn install_projection(&mut self, mut prepared: Prepared) {
+        if let Some(path) = self.pending_preview_target.as_ref() {
+            if prepared.projection.selected.as_ref() != Some(path) && !self.query.is_empty() {
+                self.query.clear();
+                self.input_cursor = 0;
+                self.schedule();
+                return;
+            }
+            self.pending_preview_target = None;
+        }
         if self.collection.is_some() || self.pending_selection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
         }
@@ -3304,6 +3317,7 @@ impl EntryWindow {
                 let edit =
                     edit_search_query(&mut self.query, &mut self.input_cursor, Some(command), key);
                 if edit == QueryEdit::Changed {
+                    self.pending_preview_target = None;
                     if self.snapshot.narrows_directories() {
                         self.preferred_target = None;
                     }
@@ -3533,6 +3547,65 @@ impl EntryWindow {
     pub(super) fn preview_top_for_test(&self) -> isize {
         self.preview.displayed_top_for_test()
     }
+    pub(super) fn preview_row_hover(
+        &mut self,
+        row: usize,
+        column: usize,
+        layout: FrameLayout,
+    ) -> bool {
+        let next = self.preview_row_at(row, column, layout);
+        super::segment_targets::update(&mut self.preview_hover_row, next)
+    }
+
+    pub(super) fn clear_preview_row_hover(&mut self) -> bool {
+        super::segment_targets::update(&mut self.preview_hover_row, None)
+    }
+
+    pub(super) fn hover_preview_row(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        serial: Option<u64>,
+    ) -> bool {
+        self.preview.hover(mouse, serial)
+    }
+
+    /// Resolve a real listing row, excluding empty space and omission rows.
+    fn preview_row_at(&self, row: usize, column: usize, layout: FrameLayout) -> Option<usize> {
+        if self.presentation != EntryPresentation::Preview {
+            return None;
+        }
+        let rect = self.allocations(layout).entries;
+        let local_column = column.checked_sub(rect.x)?;
+        if local_column >= rect.width {
+            return None;
+        }
+        let index = self.tree.row_at(
+            row,
+            TreeViewport {
+                body_start: rect.y,
+                height: rect.height,
+                width: rect.width,
+            },
+            self.projection.rows.len(),
+        )?;
+        let entry = self.projection.rows.get(index)?;
+        entry.target.as_ref()?;
+        let end = super::visible_width(&entry.text).min(rect.width);
+        super::segment_targets::hit(local_column, [(0, end, index)])
+    }
+
+    pub(super) fn preview_row_target(
+        &self,
+        row: usize,
+        column: usize,
+        layout: FrameLayout,
+    ) -> Option<&Path> {
+        let index = self.preview_row_at(row, column, layout)?;
+        self.projection.rows[index]
+            .target
+            .as_ref()
+            .map(|target| target.0.as_path())
+    }
     pub(super) fn preview_contains(&self, layout: FrameLayout, row: usize, column: usize) -> bool {
         let pair = self.allocations(layout);
         Self::preview_allocation_for(pair.preview, pair.entries).contains_body(layout, row, column)
@@ -3574,6 +3647,32 @@ impl EntryWindow {
         } else {
             self.publication.discard_staged();
         }
+    }
+    pub(super) fn select_preview_row(
+        &mut self,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> bool {
+        let Some(path) = self.preview.pointer_target(row, column, serial) else {
+            return false;
+        };
+        if let Some(index) = self.selectable.iter().position(|row| {
+            let entry = &self.projection.rows[*row];
+            entry.matched && entry.target.as_ref().is_some_and(|target| target.0 == path)
+        }) {
+            self.select_index(index);
+        } else {
+            self.pending_preview_target = Some(path.clone());
+            self.preferred_target = Some(EntryIdentity {
+                path,
+                location: None,
+                matched: true,
+            });
+            self.cancel_accept();
+            self.schedule();
+        }
+        true
     }
     pub(super) fn preview_pointer(
         &mut self,
@@ -3774,6 +3873,19 @@ impl EntryWindow {
                 },
             },
         );
+        if let Some((row, entry)) = self.preview_hover_row.and_then(|index| {
+            let row = index.checked_sub(self.tree.top)?;
+            (row < pair.entries.height)
+                .then(|| (row, self.projection.rows.get(index)))
+                .and_then(|(row, entry)| entry.map(|entry| (row, entry)))
+        }) {
+            rows.patch(
+                row,
+                0,
+                super::visible_width(&entry.text).min(pair.entries.width),
+                super::canvas::Patch::face(&super::faces::BOLD),
+            );
+        }
         if root_repainted {
             self.root_painted_end = first_painted
                 .filter(|(row, _)| *row == 0)
@@ -3895,6 +4007,7 @@ impl SearchSelection for EntryWindow {
         self.selected
     }
     fn selection_key(&mut self) {
+        self.pending_preview_target = None;
         self.cancel_accept();
         if self.preferred_target.take().is_some() {
             if self.pending_rows() {
@@ -3905,6 +4018,7 @@ impl SearchSelection for EntryWindow {
         }
     }
     fn select_index(&mut self, index: usize) {
+        self.pending_preview_target = None;
         let pending = self.pending_rows();
         self.direct_accept = None;
         self.startup_location = None;

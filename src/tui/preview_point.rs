@@ -60,6 +60,15 @@ pub(super) trait PreviewPoint:
     ) -> bool {
         false
     }
+    /// Identify a target in the provider's currently painted cell.
+    fn pointer_target(
+        &self,
+        _row: usize,
+        _column: usize,
+        _layout: FrameLayout,
+    ) -> Option<std::path::PathBuf> {
+        None
+    }
     fn prepared_action(
         &self,
         _position: &crate::document::PreparedPosition,
@@ -79,15 +88,38 @@ impl PreviewPoint for App {
         self.action_selection.as_ref()
     }
     fn clear_preview_hover(&mut self) -> bool {
-        super::buffer::LinkHover::clear_link_hover(self)
+        if let Some(entries) = self.entries.as_mut() {
+            entries.clear_preview_row_hover()
+        } else {
+            super::buffer::LinkHover::clear_link_hover(self)
+        }
     }
     fn preview_hover(&mut self, mouse: crossterm::event::MouseEvent, layout: FrameLayout) -> bool {
+        if let Some(entries) = self.entries.as_mut() {
+            return entries.preview_row_hover(
+                mouse.row as usize + layout.rects.total.y,
+                mouse.column as usize + layout.rects.total.x,
+                layout,
+            );
+        }
         super::buffer::LinkHover::hover_link(
             self,
             mouse,
             layout,
             super::window::MouseTarget::Window(layout.window),
         )
+    }
+
+    fn pointer_target(
+        &self,
+        row: usize,
+        column: usize,
+        layout: FrameLayout,
+    ) -> Option<std::path::PathBuf> {
+        self.entries
+            .as_ref()?
+            .preview_row_target(row, column, layout)
+            .map(std::path::Path::to_owned)
     }
 
     fn prepared_action(

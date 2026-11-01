@@ -1352,7 +1352,7 @@ the directory keeps its own view until it leaves.
 | Left click              | Select a tree row and update its preview                             |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row                    |
 | Wheel over preview      | Scroll preview content without changing the result                   |
-| Left click in preview   | Open the displayed file at the clicked source position               |
+| Left click in preview   | Select a listing entry or open a file at the clicked position        |
 | `ESC`, `C-g`            | Close the directory view and return to the invoking buffer           |
 | `C-u`                   | Clear the query                                                      |
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows              |
@@ -1420,7 +1420,9 @@ Preview uses the same selection, retained-buffer cache, readiness and publicatio
 pipeline as the named project file picker; moving selection keeps the previous preview until its replacement
 is ready. Files and directories preview above the tree on phone widths and to its right
 on wider screens. Directory previews show a bounded contents tree through three
-levels. Connected branches, mode icons and dimmed omission markers keep the tree
+levels. Hover a preview entry to highlight it; click it to select it in the tree
+and update the preview. If the query excludes that entry, the click clears the
+query; otherwise it stays in place. Connected branches, mode icons and dimmed omission markers keep the tree
 readable as the query narrows it. Very short windows hide preview. Opening uses the file's ordinary
 major mode in the current window and closes the departing directory view. Attached
 windows share discovery facts and keep their own search and preview until they leave.

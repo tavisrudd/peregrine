@@ -1389,6 +1389,40 @@ impl AuxiliaryPreview {
     ) -> std::io::Result<Option<FileMark>> {
         self.engine.pointer(nav, command, row, column, serial)
     }
+    /// Validate the provider and geometry that produced the accepted frame.
+    fn painted_auxiliary(&self, serial: Option<u64>) -> Option<&Painted> {
+        let painted = self.engine.painted.as_ref()?;
+        if serial != Some(painted.serial) {
+            return None;
+        }
+        let shown = self.engine.auxiliary_shown()?;
+        if shown.buffer.geometry_pending() {
+            return None;
+        }
+        let witness = shown
+            .buffer
+            .view()
+            .preview_witness(painted.stamp.buffer, painted.layout);
+        (painted.stamp == PaintStamp::of(&witness)).then_some(painted)
+    }
+
+    /// Query the displayed provider only when the exact painted geometry remains current.
+    pub(super) fn pointer_target(
+        &self,
+        row: usize,
+        column: usize,
+        serial: Option<u64>,
+    ) -> Option<std::path::PathBuf> {
+        let painted = self.painted_auxiliary(serial)?;
+        if !self.committed_selection(serial) {
+            return None;
+        }
+        self.engine
+            .auxiliary_shown()?
+            .buffer
+            .view()
+            .pointer_target(row, column, painted.layout)
+    }
     /// Hover shares the ordinary buffer capability and rejects a replaced,
     /// resized or unpublished provider before reading its cached row facts.
     pub(super) fn hover(
@@ -1396,55 +1430,26 @@ impl AuxiliaryPreview {
         mouse: crossterm::event::MouseEvent,
         serial: Option<u64>,
     ) -> bool {
-        let Some(painted) = self.engine.painted.as_ref() else {
+        let Some(layout) = self.painted_auxiliary(serial).map(|painted| painted.layout) else {
             return false;
         };
-        if serial != Some(painted.serial) {
-            return false;
-        }
         let Placement::Auxiliary {
             shown: Some(shown), ..
         } = &mut self.engine.placement
         else {
             return false;
         };
-        if shown.buffer.geometry_pending() {
-            return false;
-        }
-        let witness = shown
-            .buffer
-            .view()
-            .preview_witness(painted.stamp.buffer, painted.layout);
-        if painted.stamp != PaintStamp::of(&witness) {
-            return false;
-        }
-        if let Some(routed) = painted.layout.route_mouse(mouse) {
-            shown
-                .buffer
-                .view_mut()
-                .preview_hover(routed.event, painted.layout)
+        if let Some(routed) = layout.route_mouse(mouse) {
+            shown.buffer.view_mut().preview_hover(routed.event, layout)
         } else {
             shown.buffer.view_mut().clear_preview_hover()
         }
     }
     /// Lend only the hovered link from the same accepted auxiliary provider.
     pub(super) fn hover_title(&self) -> Option<super::hover_title::Source<'_>> {
-        let painted = self.engine.painted.as_ref()?;
-        let Placement::Auxiliary {
-            shown: Some(shown), ..
-        } = &self.engine.placement
-        else {
-            return None;
-        };
-        let source = shown.buffer.view().hover_title()?;
-        if shown.buffer.geometry_pending() {
-            return None;
-        }
-        let witness = shown
-            .buffer
-            .view()
-            .preview_witness(painted.stamp.buffer, painted.layout);
-        (painted.stamp == PaintStamp::of(&witness)).then_some(source)
+        let serial = self.engine.painted.as_ref()?.serial;
+        self.painted_auxiliary(Some(serial))?;
+        self.engine.auxiliary_shown()?.buffer.view().hover_title()
     }
 
     /// Resolve only an accepted producer-proved auxiliary cell; the provider

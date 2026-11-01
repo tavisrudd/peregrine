@@ -7239,6 +7239,7 @@ fn run_core_loop(
                             &mut runtime.navigation,
                             runtime.frame.display.presented,
                             mouse,
+                            runtime.frame.display.presenter.presented_serial(),
                         )
                     {
                         runtime.frame.display.redraw = true;
@@ -7303,10 +7304,30 @@ fn run_core_loop(
                     {
                         continue;
                     }
+                    let directory_preview_pointer = runtime.frame.input.overlay.is_none()
+                        && matches!(
+                            mouse.kind,
+                            MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+                        )
+                        && runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_ref()
+                            .is_some_and(|entries| {
+                                entries
+                                    .selected_target()
+                                    .is_some_and(|(_, directory)| *directory)
+                                    && entries.preview_contains(
+                                        runtime.frame.display.presented,
+                                        mouse.row as usize,
+                                        mouse.column as usize,
+                                    )
+                            });
                     let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
                         || (runtime.frame.input.overlay.is_none()
                             && runtime.navigation.app.entries.is_some());
-                    let preview_command = has_preview
+                    let preview_command = (has_preview && !directory_preview_pointer)
                         .then(|| {
                             runtime.frame.input.keymap.mouse_command_for(
                                 runtime.navigation.major_mode(),

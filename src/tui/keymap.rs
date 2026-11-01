@@ -87,6 +87,7 @@ pub(super) enum PointerArea {
     /// A selectable row in a generated directory tree.
     DirectoryRow,
     DirectoryRoot,
+    DirectoryPreview,
     /// The filename cells in a window's modeline.
     ModelineFilename,
     PreviewContent,
@@ -241,6 +242,8 @@ pub(crate) enum Command {
     EntrySelectRow,
     EntryRootClick,
     EntryRootHover,
+    EntryPreviewClick,
+    EntryPreviewHover,
     EntryParent,
     EntryToggleRoot,
     EntryRefresh,
@@ -985,6 +988,14 @@ impl Keymap {
             ("C-r", Command::EntryPreviousMatch),
             ("<directory-root> <down-mouse-1>", Command::EntryRootClick),
             ("<directory-root> <mouse-motion>", Command::EntryRootHover),
+            (
+                "<directory-preview> <down-mouse-1>",
+                Command::EntryPreviewClick,
+            ),
+            (
+                "<directory-preview> <mouse-motion>",
+                Command::EntryPreviewHover,
+            ),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
             ("<directory-row> <wheel-down>", Command::MenuNext),
@@ -1756,6 +1767,8 @@ impl Command {
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
             Self::EntryRootClick => "Browse the clicked root path directory; the current root stays unchanged.",
             Self::EntryRootHover => "Highlight the directory root path segment under the pointer.",
+            Self::EntryPreviewClick => "Select the clicked directory preview entry; clear the query if it excludes that entry.",
+            Self::EntryPreviewHover => "Highlight the directory preview entry under the pointer.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryToggleRoot => "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
@@ -1842,6 +1855,8 @@ impl Command {
         Self::EntrySelectRow,
         Self::EntryRootClick,
         Self::EntryRootHover,
+        Self::EntryPreviewClick,
+        Self::EntryPreviewHover,
         Self::EntryParent,
         Self::EntryToggleRoot,
         Self::EntryRefresh,
@@ -2191,6 +2206,8 @@ impl Command {
             Self::EntrySelectRow => Id::global("directory-select-row"),
             Self::EntryRootClick => Id::in_mode(Mode::EntrySearch, "root-click"),
             Self::EntryRootHover => Id::in_mode(Mode::EntrySearch, "root-hover"),
+            Self::EntryPreviewClick => Id::in_mode(Mode::EntrySearch, "preview-click"),
+            Self::EntryPreviewHover => Id::in_mode(Mode::EntrySearch, "preview-hover"),
             Self::EntryParent => Id::global("directory-parent"),
             Self::EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
             Self::EntryRefresh => Id::global("directory-refresh"),
@@ -2455,6 +2472,8 @@ impl Command {
                 | Self::EntrySelectRow
                 | Self::EntryRootClick
                 | Self::EntryRootHover
+                | Self::EntryPreviewClick
+                | Self::EntryPreviewHover
                 | Self::EntryParent
                 | Self::EntryToggleRoot
                 | Self::EntryRefresh
@@ -2520,6 +2539,8 @@ impl Command {
             }
             Self::EntryRootClick
             | Self::EntryRootHover
+            | Self::EntryPreviewClick
+            | Self::EntryPreviewHover
             | Self::EntrySearch
             | Self::EntryNextMatch
             | Self::EntryPreviousMatch
@@ -2761,6 +2782,10 @@ impl KeyChord {
                 out.push_str("<picker-preview>");
                 return out;
             }
+            ChordKey::Area(PointerArea::DirectoryPreview) => {
+                out.push_str("<directory-preview>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DirectoryRoot) => {
                 out.push_str("<directory-root>");
                 return out;
@@ -2938,6 +2963,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "picker-preview" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::PreviewContent),
+            modifiers,
+        });
+    }
+    if lower == "directory-preview" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DirectoryPreview),
             modifiers,
         });
     }

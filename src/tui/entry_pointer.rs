@@ -137,6 +137,7 @@ pub(super) fn clear_root_hover_outside(
     nav: &mut Navigation,
     layout: FrameLayout,
     mouse: MouseEvent,
+    serial: Option<u64>,
 ) -> bool {
     let Some(current) = witness(nav, layout) else {
         return false;
@@ -144,10 +145,15 @@ pub(super) fn clear_root_hover_outside(
     let Some(entries) = nav.app.entries.as_mut() else {
         return false;
     };
+    let cleared = if !entries.preview_contains(layout, mouse.row as usize, mouse.column as usize) {
+        entries.hover_preview_row(mouse, serial)
+    } else {
+        false
+    };
     if root_column(entries, current.allocation, current.root_painted_end, mouse).is_some() {
-        return false;
+        return cleared;
     }
-    entries.root_segment_hover(None)
+    entries.root_segment_hover(None) || cleared
 }
 
 /// Resolve the row press through its mode map before applying shared tree movement.
@@ -225,6 +231,25 @@ fn dispatch_entries(
     let column = mouse.column as usize;
     let row = mouse.row as usize;
     let rect = current.allocation;
+    if entries.preview_contains(layout, row, column)
+        && matches!(
+            mouse.kind,
+            MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+        )
+    {
+        let cleared = entries.root_segment_hover(None);
+        let Some((command, _mode)) = resolve(PointerArea::DirectoryPreview) else {
+            return cleared;
+        };
+        super::interaction_context::command(command, entries.root());
+        return match command {
+            Command::EntryPreviewClick => {
+                entries.select_preview_row(row, column, serial) || cleared
+            }
+            Command::EntryPreviewHover => entries.hover_preview_row(mouse, serial) || cleared,
+            _ => cleared,
+        };
+    }
     if !column.checked_sub(rect.x).is_some_and(|x| x < rect.width)
         || !row.checked_sub(rect.y).is_some_and(|y| y < rect.height)
         || !layout.body_input(layout.leaf_target()).is_some_and(|body| {
