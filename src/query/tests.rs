@@ -147,7 +147,7 @@ fn member_replaced_by_fifo_is_rejected_without_blocking() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("member.org", b"original")]);
     let path = fixture.path().join("member.org");
     let fifo = fixture.path().join("pipe");
-    crate::loading::fifo(&fifo);
+    crate::test_fixtures::test_fifo(&fifo, 0o600);
     let member = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject query FIFO", move |permit| {
         load_with(permit, &member, |path, permit, limit| {

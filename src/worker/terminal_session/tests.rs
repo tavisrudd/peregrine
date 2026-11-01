@@ -39,12 +39,8 @@ fn terminal_fixture() {
     let Some(scenario) = std::env::var_os("PERE_WORKER_TERMINAL_FIXTURE") else {
         return;
     };
-    // SAFETY: this disposable child owns its process/session; descriptor 0
-    // is the fresh slave PTY, never the user's controlling terminal.
-    unsafe {
-        assert!(libc::setsid() > 0);
-        assert_eq!(libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0), 0);
-    }
+    rustix::process::setsid().unwrap();
+    rustix::process::ioctl_tiocsctty(std::io::stdin()).unwrap();
     let tty = File::open("/dev/tty").unwrap();
     let mut attributes = read_termios(&tty).unwrap();
     attributes.set_speed(19_200).unwrap();
@@ -104,8 +100,7 @@ fn terminal_fixture() {
     });
     if cancel || emergency_mode {
         let until = Instant::now() + Duration::from_secs(5);
-        // SAFETY: observing this fixture's live terminal/process group.
-        while unsafe { libc::tcgetpgrp(0) == libc::getpgrp() }
+        while rustix::termios::tcgetpgrp(&tty).unwrap() == rustix::process::getpgrp()
             || ((expected == "raw-cancel" || emergency_mode)
                 && read_termios(&tty)
                     .unwrap()
@@ -123,7 +118,10 @@ fn terminal_fixture() {
             // No worker join precedes this emergency restoration.
             emergency.unwrap().restore().unwrap();
             assert_termios_eq(&read_termios(&tty).unwrap(), &original);
-            assert_eq!(unsafe { libc::tcgetpgrp(0) }, unsafe { libc::getpgrp() });
+            assert_eq!(
+                rustix::termios::tcgetpgrp(&tty).unwrap(),
+                rustix::process::getpgrp()
+            );
         } else {
             job.control.cancel();
         }
@@ -144,8 +142,10 @@ fn terminal_fixture() {
     }
     assert!(reclaim.restored().unwrap());
     assert_termios_eq(&read_termios(&tty).unwrap(), &original);
-    // SAFETY: this disposable process still owns the same controlling PTY.
-    assert_eq!(unsafe { libc::tcgetpgrp(0) }, unsafe { libc::getpgrp() });
+    assert_eq!(
+        rustix::termios::tcgetpgrp(&tty).unwrap(),
+        rustix::process::getpgrp()
+    );
     println!("TERMINAL_RESTORED_OK");
 }
 

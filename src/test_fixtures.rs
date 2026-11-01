@@ -473,6 +473,17 @@ pub(crate) fn open_test_pty(size: Option<libc::winsize>) -> (std::fs::File, std:
     }
 }
 
+/// Create a FIFO fixture with the requested permissions.
+#[cfg(unix)]
+pub(crate) fn test_fifo(path: &std::path::Path, mode: u32) {
+    rustix::fs::mkfifoat(
+        rustix::fs::CWD,
+        path,
+        rustix::fs::Mode::from_bits_truncate(mode),
+    )
+    .unwrap();
+}
+
 /// Connect all child terminal streams to the owned slave.
 #[cfg(unix)]
 pub(crate) fn test_pty_stdio(command: &mut std::process::Command, slave: std::fs::File) {

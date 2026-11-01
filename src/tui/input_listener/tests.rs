@@ -351,12 +351,8 @@ fn raw_listener_fixture_ignores_peer_sigwinch() {
         let (mut peer, _) = socket.accept().unwrap();
         peer.read_exact(&mut [0]).unwrap();
         let owner = std::process::id();
-        // SAFETY: this isolated controller sends a standard signal only
-        // to its own process, just as the parallel WinchFlag test does.
-        assert_eq!(
-            unsafe { libc::kill(owner as libc::pid_t, libc::SIGWINCH) },
-            0
-        );
+        rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::WINCH)
+            .unwrap();
         peer.write_all(&owner.to_ne_bytes()).unwrap();
     });
     raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops();
@@ -675,27 +671,13 @@ fn terminal_contract_probe() {
     };
     let enabled = mode == "on";
     {
-        use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
-        // SAFETY: stdin is the live PTY in this isolated probe.
-        let original = unsafe { libc::fcntl(0, libc::F_GETFL) };
-        assert!(original >= 0);
+        use std::os::unix::fs::MetadataExt;
+        let original = rustix::fs::fcntl_getfl(std::io::stdin()).unwrap();
         let reopened = terminal_file().unwrap();
-        // SAFETY: both descriptors remain live throughout these queries.
-        let flags = unsafe { libc::fcntl(reopened.as_raw_fd(), libc::F_GETFL) };
-        assert_ne!(flags & libc::O_NONBLOCK, 0);
-        // SAFETY: the reopened descriptor is owned by this probe.
-        assert_eq!(
-            unsafe {
-                libc::fcntl(
-                    reopened.as_raw_fd(),
-                    libc::F_SETFL,
-                    flags & !libc::O_NONBLOCK,
-                )
-            },
-            0
-        );
-        // SAFETY: stdin remains live and its flags must remain unchanged.
-        assert_eq!(unsafe { libc::fcntl(0, libc::F_GETFL) }, original);
+        let flags = rustix::fs::fcntl_getfl(&reopened).unwrap();
+        assert!(flags.contains(rustix::fs::OFlags::NONBLOCK));
+        rustix::fs::fcntl_setfl(&reopened, flags & !rustix::fs::OFlags::NONBLOCK).unwrap();
+        assert_eq!(rustix::fs::fcntl_getfl(std::io::stdin()).unwrap(), original);
         let actual = reopened.metadata().unwrap();
         let stdin = std::fs::metadata("/dev/stdin").unwrap();
         assert_eq!(
@@ -832,10 +814,7 @@ fn terminal_contract_probe() {
 fn real_terminal_contracts_hold_with_listener_on_and_off() {
     use std::{
         io::{Read, Write},
-        os::{
-            fd::{AsFd, AsRawFd},
-            unix::process::CommandExt,
-        },
+        os::{fd::AsFd, unix::process::CommandExt},
         process::Command,
     };
     fn expect(master: &mut std::fs::File, received: &mut Vec<u8>, wanted: &[u8]) {
@@ -920,12 +899,21 @@ fn real_terminal_contracts_hold_with_listener_on_and_off() {
         expect(&mut master, &mut received, b"RESUMED_SEND");
         master.write_all(b"y").unwrap();
         expect(&mut master, &mut received, b"RESIZE_SEND");
-        let size = libc::winsize { ws_col: 54, ..size };
-        // SAFETY: valid PTY, size and live child PID owned by this test.
-        unsafe {
-            assert_eq!(libc::ioctl(master.as_raw_fd(), libc::TIOCSWINSZ, &size), 0);
-            libc::kill(process.0.id() as libc::pid_t, libc::SIGWINCH);
-        }
+        rustix::termios::tcsetwinsize(
+            &master,
+            rustix::termios::Winsize {
+                ws_row: size.ws_row,
+                ws_col: 54,
+                ws_xpixel: size.ws_xpixel,
+                ws_ypixel: size.ws_ypixel,
+            },
+        )
+        .unwrap();
+        rustix::process::kill_process(
+            rustix::process::Pid::from_raw(process.0.id() as i32).unwrap(),
+            rustix::process::Signal::WINCH,
+        )
+        .unwrap();
         expect(&mut master, &mut received, b"CONTRACT_DONE");
         assert!(
             process.0.wait().unwrap().success(),

@@ -516,8 +516,10 @@ pub(super) mod link_handoff {
         );
         // The worker publishes its result only after run_bounded has
         // killed and reaped the process group.
-        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
-        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        assert_eq!(
+            rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap()),
+            Err(rustix::io::Errno::SRCH)
+        );
     }
 
     #[test]

@@ -47,10 +47,7 @@ fn a_sigwinch_raises_the_flag() {
     // Other tests' workers may wake the loop with SIGWINCH too, so this
     // asserts only that a raised signal is seen.
     let winch = WinchFlag::register();
-    // SAFETY: raising a signal this process handles touches no memory.
-    unsafe {
-        libc::raise(libc::SIGWINCH);
-    }
+    signal_hook::low_level::raise(libc::SIGWINCH).unwrap();
     assert!(winch.take());
 }
 

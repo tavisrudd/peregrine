@@ -1564,7 +1564,7 @@ fn prepared_tree_draw_has_zero_warm_allocations() {
 
 #[test]
 fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
-    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    use std::os::unix::fs::symlink;
     let root = std::env::temp_dir().join(format!("pere-entry-kinds-{}", std::process::id()));
     std::fs::create_dir_all(root.join("empty")).unwrap();
     std::fs::write(root.join("file.rs"), "text").unwrap();
@@ -1572,9 +1572,7 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
     symlink(root.join("file.rs"), root.join("file-link")).unwrap();
     symlink(root.join("missing"), root.join("broken-link")).unwrap();
     let fifo = root.join("pipe");
-    let fifo_name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
-    // mkfifo only creates an inert fixture; the adapter must never open it.
-    assert_eq!(unsafe { libc::mkfifo(fifo_name.as_ptr(), 0o600) }, 0);
+    crate::test_fixtures::test_fifo(&fifo, 0o600);
     let permit = WorkerPermit::for_test();
     let facts = crate::directory::Facts::scan(
         &root,

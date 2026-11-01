@@ -170,20 +170,8 @@ fn private_loop_terminal_driven(
             ws_ypixel: 0,
         };
         let (mut master, slave) = crate::test_fixtures::open_test_pty(Some(size));
-        // SAFETY: fcntl only changes this fixture's master descriptor. Reads
-        // must not block the deadline, and the child must not inherit it.
-        unsafe {
-            let flags = libc::fcntl(master.as_raw_fd(), libc::F_GETFL);
-            assert!(flags >= 0);
-            assert_eq!(
-                libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK),
-                0
-            );
-            assert_eq!(
-                libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC),
-                0
-            );
-        }
+        rustix::io::ioctl_fionbio(&master, true).unwrap();
+        rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC).unwrap();
         let input_probe = slave.try_clone().unwrap();
         let controls = drive.map(|_| std::os::unix::net::UnixStream::pair().unwrap());
         let mut command = Command::new(std::env::current_exe().unwrap());
@@ -261,14 +249,7 @@ fn private_loop_terminal_driven(
                     }
                 }
                 if held && !released && !drive.cancels {
-                    let mut pending: libc::c_int = -1;
-                    // SAFETY: the clone is this child's private slave PTY.
-                    assert_eq!(
-                        unsafe {
-                            libc::ioctl(input_probe.as_raw_fd(), libc::FIONREAD, &mut pending)
-                        },
-                        0
-                    );
+                    let pending = rustix::io::ioctl_fionread(&input_probe).unwrap();
                     if pending == 0 {
                         if sent < drive.packets.len() {
                             master.write_all(drive.packets[sent]).unwrap();
@@ -312,12 +293,9 @@ fn private_loop_terminal_driven(
         return false;
     }
 
-    // SAFETY: this branch runs only in the fresh child process. Its private
-    // slave PTY becomes its controlling terminal; no user terminal is touched.
-    unsafe {
-        assert!(libc::setsid() > 0);
-        assert_eq!(libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0), 0);
-    }
+    // This isolated child owns its private slave PTY.
+    rustix::process::setsid().unwrap();
+    rustix::process::ioctl_tiocsctty(std::io::stdin()).unwrap();
 
     true
 }

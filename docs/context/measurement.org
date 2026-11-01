@@ -255,7 +255,8 @@ outside the warm compositing claim.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Individual regression
-  fixtures remain embedded. =SOURCES= holds
+  fixtures remain embedded. =open_test_pty= owns private PTY descriptors, and
+  =test_fifo= creates FIFO fixtures with the caller's requested mode. =SOURCES= holds
   every =src/**/*.rs= and =crates/*/src/**/*.rs=
   file, embedded by =build.rs=, for tests that scan the production source (such as
   the mode loader's guard), and =is_test_only_source= tells those scans which files

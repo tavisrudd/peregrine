@@ -479,11 +479,9 @@ fn record_larger_than_hard_cap_fails_without_blocking() {
 #[cfg(unix)]
 #[test]
 fn fifo_is_rejected_and_failure_is_reported_once() {
-    use std::os::unix::ffi::OsStrExt;
     let dir = FixtureDir::new(&[]);
     std::fs::create_dir_all(dir.path()).unwrap();
-    let path = std::ffi::CString::new(dir.path().join(FILE_NAME).as_os_str().as_bytes()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    crate::test_fixtures::test_fifo(&dir.path().join(FILE_NAME), 0o600);
     let mut log = logging(dir.path());
     log.push_error("fifo".to_owned());
     let until = std::time::Instant::now() + Duration::from_secs(2);

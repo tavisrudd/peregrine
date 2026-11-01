@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_fixtures::replace_preserving_mtime;
 use std::fs::FileTimes;
-use std::os::unix::{ffi::OsStrExt, fs::symlink};
+use std::os::unix::fs::symlink;
 
 pub(crate) fn bounded_after(
     path: &Path,
@@ -15,12 +15,6 @@ pub(crate) fn bounded_after(
         |file, permit| read_raw_checked_bounded(file, permit, Some(limit)),
         after_read,
     )
-}
-
-pub(crate) fn fifo(path: &Path) {
-    let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
-    // SAFETY: the path remains valid for the call and mode is restricted.
-    assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
 }
 
 pub(crate) fn wait_for_rejection(job: crate::worker::WorkerJob<()>) -> Result<(), String> {
@@ -37,21 +31,14 @@ pub(crate) fn wait_for_rejection(job: crate::worker::WorkerJob<()>) -> Result<()
 }
 
 fn set_origin(file: &fs::File, physical: &str) {
-    use std::os::fd::AsRawFd;
     let bytes = serde_json::to_vec(&serde_json::json!({"path":physical,"cwd":"/origin"})).unwrap();
-    // SAFETY: the open descriptor and immutable JSON buffer outlive the call.
-    assert_eq!(
-        unsafe {
-            libc::fsetxattr(
-                file.as_raw_fd(),
-                c"user.pere.origin".as_ptr(),
-                bytes.as_ptr().cast(),
-                bytes.len(),
-                0,
-            )
-        },
-        0
-    );
+    rustix::fs::fsetxattr(
+        file,
+        c"user.pere.origin",
+        &bytes,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -375,7 +362,7 @@ fn nonregular_path_is_rejected_without_blocking_open() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
     std::fs::create_dir_all(fixture.path()).unwrap();
     let path = fixture.path().join("pipe");
-    fifo(&path);
+    crate::test_fixtures::test_fifo(&path, 0o600);
     let read_path = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject FIFO resource", move |permit| {
         read_file_snapshot(&read_path, permit)
@@ -391,7 +378,7 @@ fn ordinary_fifo_dispatch_uses_the_nonblocking_snapshot_reader() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
     std::fs::create_dir_all(fixture.path()).unwrap();
     let path = fixture.path().join("pipe.org");
-    fifo(&path);
+    crate::test_fixtures::test_fifo(&path, 0o600);
     let load_path = path.clone();
     let job = crate::worker::WorkerJob::spawn("Reject ordinary FIFO", move |permit| {
         load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
@@ -415,20 +402,13 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
     symlink("notes/C1", root.join("mount/C1")).unwrap();
     let physical = root.join("external-notes/C1/index.org");
     let metadata = serde_json::to_vec(&serde_json::json!({"path":physical,"cwd":physical.parent(),"repository":root.join("external-notes"),"link_repository":root.join("project")})).unwrap();
-    let cpath = std::ffi::CString::new(canonical.as_os_str().as_bytes()).unwrap();
-    // SAFETY: valid C strings and metadata bytes remain alive for the call.
-    assert_eq!(
-        unsafe {
-            libc::setxattr(
-                cpath.as_ptr(),
-                c"user.pere.origin".as_ptr(),
-                metadata.as_ptr().cast(),
-                metadata.len(),
-                0,
-            )
-        },
-        0
-    );
+    rustix::fs::setxattr(
+        &canonical,
+        c"user.pere.origin",
+        &metadata,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .unwrap();
     let alias = root.join("mount/C1/index.org");
     let loaded = crate::worker::WorkerJob::spawn("Mounted load fixture", move |permit| {
         load(&alias, None, None, 100, Some(permit), |path, _, _, _| {

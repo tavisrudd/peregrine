@@ -73,20 +73,22 @@ fn warm_openers_start_no_additional_workers() {
     };
     let reaped = |pid| {
         let until = Instant::now() + Duration::from_secs(5);
-        // SAFETY: pid was published by this owned fixture child.
-        while unsafe { libc::kill(pid, 0) } == 0 {
-            assert!(Instant::now() < until, "opener child was not reaped");
-            thread::yield_now();
+        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        loop {
+            match rustix::process::test_kill_process(pid) {
+                Ok(()) => {
+                    assert!(Instant::now() < until, "opener child was not reaped");
+                    thread::yield_now();
+                }
+                Err(error) => {
+                    assert_eq!(error, rustix::io::Errno::SRCH);
+                    break;
+                }
+            }
         }
-        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
-        // SAFETY: null status is valid; ECHILD proves the worker reaped it.
         assert_eq!(
-            unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) },
-            -1
-        );
-        assert_eq!(
-            io::Error::last_os_error().raw_os_error(),
-            Some(libc::ECHILD)
+            rustix::process::waitpid(Some(pid), rustix::process::WaitOptions::NOHANG).unwrap_err(),
+            rustix::io::Errno::CHILD
         );
     };
     let starts = pool.started.load(Ordering::Relaxed);

@@ -80,18 +80,20 @@ fn successful_detached_launcher_preserves_its_background_child() {
     struct Cleanup(i32, i32);
     impl Drop for Cleanup {
         fn drop(&mut self) {
-            // SAFETY: only kill if the disposable descendant still reserves
-            // the same group. Never signal a possibly reused group ID.
-            unsafe {
-                if libc::getpgid(self.1) == self.0 {
-                    libc::kill(-self.0, libc::SIGKILL);
-                }
+            let child = rustix::process::Pid::from_raw(self.1).unwrap();
+            let group = rustix::process::Pid::from_raw(self.0).unwrap();
+            if rustix::process::getpgid(Some(child)) == Ok(group) {
+                let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
             }
         }
     }
     let cleanup = Cleanup(group, child);
-    let live_group = unsafe { libc::getpgid(child) };
-    assert_eq!(live_group, group, "successful detached child must survive");
+    let live_group = rustix::process::getpgid(rustix::process::Pid::from_raw(child)).unwrap();
+    assert_eq!(
+        live_group.as_raw_pid(),
+        group,
+        "successful detached child must survive"
+    );
     assert!(!live_groups().contains(&group));
     drop(cleanup);
 }
@@ -1813,8 +1815,7 @@ fn low_priority_notification_follows_publication() {
     let job = WorkerJob::spawn_low_priority_waking_with("Low notify test", notify, |_| {
         #[cfg(target_os = "linux")]
         {
-            // SAFETY: querying the calling thread's priority has no side effects.
-            assert!(unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) } >= 10);
+            assert!(rustix::process::getpriority_process(None).unwrap() >= 10);
         }
         Ok(7)
     });

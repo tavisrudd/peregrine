@@ -1334,8 +1334,7 @@ fi
     std::env::set_var("PERE_REFRESH_TEST", fixture.path());
     let read_pids = || std::fs::read_to_string(fixture.path().join("pids")).unwrap_or_default();
     let alive = |pid: i32| {
-        // SAFETY: signal zero only checks for the child's existence.
-        unsafe { libc::kill(pid, 0) == 0 }
+        rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap()).is_ok()
     };
     let mut owner = TmuxRefresh::default();
     owner.request(Some("%1".as_ref()));

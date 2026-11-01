@@ -13,7 +13,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    os::fd::{FromRawFd, OwnedFd},
     path::Path,
     time::Instant,
 };
@@ -81,16 +81,8 @@ fn thread_counter(config: u64) -> Option<OwnedFd> {
 
 fn read_counter(counter: &Option<OwnedFd>) -> Option<u64> {
     let counter = counter.as_ref()?;
-    let mut value = 0u64;
-    // SAFETY: reads eight bytes into `value` from a counter we own.
-    let read = unsafe {
-        libc::read(
-            counter.as_raw_fd(),
-            (&mut value as *mut u64).cast(),
-            std::mem::size_of::<u64>(),
-        )
-    };
-    (read == std::mem::size_of::<u64>() as isize).then_some(value)
+    let mut bytes = [0u8; std::mem::size_of::<u64>()];
+    (rustix::io::read(counter, &mut bytes).ok()? == bytes.len()).then(|| u64::from_ne_bytes(bytes))
 }
 
 thread_local! {

@@ -35,14 +35,7 @@ fn waiting_provider_preserves_exact_location_without_blocking_owner_poll() {
     let release = fixture.0.join("release");
     let ready = fixture.0.join("ready");
     std::fs::write(&path, "* Source\n").unwrap();
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&release)
-            .status()
-            .unwrap()
-            .success(),
-        "could not create editor release FIFO"
-    );
+    crate::test_fixtures::test_fifo(&release, 0o666);
     // Existence acknowledges a complete payload, not an opened empty file.
     std::fs::write(
         &script,
@@ -200,8 +193,8 @@ fn cancelled_background_request_reaps_its_owned_process() {
     controller.cancel();
     assert!(!controller.pending());
     loop {
-        // SAFETY: signal zero only inspects this test's recorded child PID.
-        if unsafe { libc::kill(pid, 0) } < 0 {
+        if rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap()).is_err()
+        {
             break;
         }
         assert!(

@@ -1971,7 +1971,7 @@ fn fifo_ignore_does_not_block_directory_scan() {
     let tree = Tree::new();
     tree.file("visible.rs");
     let fifo = tree.0.join(".gitignore");
-    crate::loading::fifo(&fifo);
+    crate::test_fixtures::test_fifo(&fifo, 0o600);
     scan_with_fifo(&tree.0, &fifo);
     #[cfg(not(target_os = "wasi"))]
     with_global_configs(
@@ -1979,7 +1979,7 @@ fn fifo_ignore_does_not_block_directory_scan() {
         |tree, candidates| {
             for path in candidates {
                 fs::remove_file(path).unwrap();
-                crate::loading::fifo(path);
+                crate::test_fixtures::test_fifo(path, 0o600);
                 let facts = scan_with_fifo(&tree.0, path);
                 assert!(facts.unreadable_directories > 0);
                 assert!((1..facts.len()).any(|entry| facts.label(entry) == "visible.rs"));

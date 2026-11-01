@@ -446,22 +446,20 @@ fn bare_escape_finalizes_but_recognized_partial_sequences_do_not() {
 
 #[test]
 fn hangup_pipe_flags_and_empty_read() {
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsFd;
     let (reader, writer) = hangup_pipe().unwrap();
-    for end in [reader.as_raw_fd(), writer.as_raw_fd()] {
-        // SAFETY: the owned descriptor is open; these commands inspect flags.
-        unsafe {
-            assert_ne!(libc::fcntl(end, libc::F_GETFD) & libc::FD_CLOEXEC, 0);
-            assert_ne!(libc::fcntl(end, libc::F_GETFL) & libc::O_NONBLOCK, 0);
-        }
+    for end in [reader.as_fd(), writer.as_fd()] {
+        assert!(rustix::io::fcntl_getfd(end)
+            .unwrap()
+            .contains(rustix::io::FdFlags::CLOEXEC));
+        assert!(rustix::fs::fcntl_getfl(end)
+            .unwrap()
+            .contains(rustix::fs::OFlags::NONBLOCK));
     }
-    let mut byte = 0u8;
-    // SAFETY: the read end is open and `byte` is writable for one byte.
     assert_eq!(
-        unsafe { libc::read(reader.as_raw_fd(), (&mut byte as *mut u8).cast(), 1) },
-        -1
+        rustix::io::read(&reader, &mut [0]).unwrap_err(),
+        rustix::io::Errno::AGAIN
     );
-    assert_eq!(io::Error::last_os_error().kind(), io::ErrorKind::WouldBlock);
 }
 
 #[cfg(target_os = "linux")]
@@ -487,20 +485,15 @@ fn hangup_task_closes_pipe_when_thread_spawn_fails() {
 #[test]
 fn hangup_and_stdin_rebind_in_isolated_pty() {
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::os::fd::AsRawFd;
     use std::process::{Command, Stdio};
 
     const PROBE: &str = "PERE_TEST_HANGUP_PIPE";
     if std::env::var_os(PROBE).is_some() {
         let tty = std::fs::File::open("/dev/stdin").unwrap();
-        // SAFETY: both descriptors refer to the live PTY in this child.
-        let before = unsafe { libc::fcntl(tty.as_raw_fd(), libc::F_GETFL) };
+        let before = rustix::fs::fcntl_getfl(&tty).unwrap();
         use_terminal_input(&tty).unwrap();
-        assert_eq!(unsafe { libc::fcntl(0, libc::F_GETFL) }, before);
-        assert_eq!(
-            unsafe { libc::fcntl(tty.as_raw_fd(), libc::F_GETFL) },
-            before
-        );
+        assert_eq!(rustix::fs::fcntl_getfl(std::io::stdin()).unwrap(), before);
+        assert_eq!(rustix::fs::fcntl_getfl(&tty).unwrap(), before);
         watch_for_hangup();
         println!("HANGUP_PROBE_READY");
         std::io::stdout().flush().unwrap();
@@ -531,11 +524,7 @@ fn hangup_and_stdin_rebind_in_isolated_pty() {
         ws_ypixel: 0,
     };
     let (master, slave) = crate::test_fixtures::open_test_pty(Some(size));
-    // SAFETY: master is open and must not survive the child exec.
-    assert_eq!(
-        unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) },
-        0
-    );
+    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC).unwrap();
     let mut child = crate::test_fixtures::TestChild(
         Command::new(std::env::current_exe().unwrap())
             .args([
