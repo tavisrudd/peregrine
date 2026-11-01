@@ -104,6 +104,29 @@ on preparation. Source views already request nearby highlight chunks with
 bounded prefetch (=docs/context/source-view.org=, window demand policy); Org and
 Markdown documents and the prepared rows themselves do not.
 
+Adjacent-page preparation concerns ordinary Org, Markdown and source windows.
+On main =d1800e9bf=, document layout is already retained; document idle code-row
+scanning and source nearby-chunk demand also exist. The missing work is one
+shared, finite adjacent-styling admission policy, not a new page renderer.
+The recorded previous-page code-block wait is historical evidence; a current
+bounded regression must establish the remaining wait before implementation.
+
+The old accounting stop is partly superseded by C971:
+[[file-rev:d1800e9bf:src/render/code.rs::1048][CodeHighlightCache]] now declares and enforces a checked source-copy/retained-row capacity bound
+and can launch speculative work on the low-priority lane. That ceiling excludes
+native syntax-library and temporary row-building memory; eight MiB accounted
+per window is not a hard RSS or parser-heap promise. Reuse that bound rather
+than inventing another estimator. Source demand still needs an explicit safe
+cost/cancellation fact; absence of one remains a prerequisite boundary.
+
+Extend the existing buffer capability, CodeWorkset and source service demand
+under one window-owned policy at the successful-presentation boundary already
+used by C761. The legacy document idle scan and source adjacent selection are
+current policy copies to replace, not parallel loops to retain. Keep existing
+projection, cache, publication and foreground readiness owners. Origin: the
+user's idle adjacent-page request, the recorded C762 baseline, the approved
+8 MiB accounted budget and C971's completed prerequisite.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15fa7-b209-7603-a16a-164c17291804
@@ -185,161 +208,77 @@ instead of widening into a page renderer or bypassing styling readiness.
 
 Decisions (supervisor, 2026-10-21): this card is limited to one shared, byte-budgeted window policy for adjacent styling admission over the existing document and source demand paths. Budget: 8 MB accounted per window as a named constant; pages beyond it keep ordinary readiness. A demonstrated missing-layout wait gets its own card.
 
-* TODO Existing-demand baseline
+Allowed paths: =src/tui/buffer.rs= for a small generic preparation/cost capability;
+=src/tui/document_view/highlighting.rs=, =src/tui/source_view.rs= only adjacent
+demand adapters; =src/tui/frame_state.rs= for window-owned finite state;
+=src/tui.rs= only the existing successful-presentation dispatch and removal of
+legacy idle admission; existing source-scroll/document/frame fixtures and
+render/source/background/drawing/measurement context. C971's renderer is a
+read-only prerequisite. Parked C1013 directly overlaps loop/frame admission:
+coordinate before implementation. Parked C111 storage is untouched. C485/C538
+observers and C1040 startup tracing are not repair paths or new benchmarks.
+
+Out of scope: Another renderer, cache or scheduling loop; full-document projection changes;
+parser/native-heap accounting; syntax-session consolidation; neighbouring
+buffer previews; speculative disk reload; an all-files no-wait guarantee.
+
+Done when:
+- [ ] A current failing-on-main regression identifies the missing adjacent
+  styling wait, with existing layout explicitly excluded. Document and source
+  adapters expose checked preparation/cost facts or an explicit unsupported
+  result; resolve required prerequisites before new admission code.
+- [ ] One generic policy chooses the finite page above and below, charges
+  each underlying work identity once and enforces the existing combined
+  8 MiB source-copy/retained-output budget before allocation/admission. Overflow
+  or unaccountable work cannot be guessed into the budget.
+- [ ] Successful presentation plus the existing ready-input/foreground guard
+  is the one admission boundary. Remove competing document/source page-range
+  policy; result collection only collects armed work. Jobs are cancellable,
+  low-priority and yield to visible demand without a UI join or new clock.
+- [ ] Resource, fold, width, theme and viewport generations reject stale work.
+  Input/reversal cancels obsolete speculation; finite attempts stop after
+  the two-page set. Never evict a displayed provider to satisfy the budget.
+  Warm policy/collection checks allocate nothing or scan unrelated windows.
+- [ ] Existing fixtures cover both directions, long blocks/lines, unsupported
+  and over-budget work, rapid reversal, cancellation and identity replacement.
+  An in-budget prepared page paints without new styling wait; other pages
+  keep ordinary readiness and their limits are explicit. Preserve source
+  point/correspondence and C1034 coverage, and C803 label identity.
+- [ ] One retained adjacent-page control/candidate/null comparison uses the
+  existing scroll and document-frame owners, C349's strong completeness/parity
+  evidence where applicable, separate prepared-hit/idle-work observations and
+  the approved timing slot. No second renderer benchmark. Inspect 100/54-column
+  screenshots, run normal gates and update actual accounting/ownership docs.
+
+Stop and record if: The current wait is absent/already prepared, a safe source cost cannot be
+exposed in the allowed adapter, C971's limited accounting cannot meet the gate,
+or sharing needs another service, renderer, admission queue or policy choice.
+Stop at that prerequisite; do not disable existing source prefetch silently,
+claim a hard heap cap, or broaden the eight-MiB contract to admit unsafe work.
+
+* TODO Current admission facts
 :PROPERTIES:
 :ID: org:01a15fa7-b208-7076-aabc-4b939a92326a
 :ADDED: [2026-10-21 Wed 11:09]
 :END:
 
-Identify the remaining cold-page wait and its cost unit, correcting the claim that document prefetch/layout is absent.
+Reproduce the bounded wait and verify C971 plus source cost/cancellation capabilities with existing deterministic fixtures.
 
-
-
-** Plan
+* TODO Shared finite policy
 :PROPERTIES:
-:ID: org:01a184f7-8978-74fa-888e-9ef48bc3c727
-:ADDED: [2026-10-28 Wed 17:02]
+:ID: org:01a1978d-31b7-7152-9d2c-8ea50be391f3
+:ADDED: [2026-11-01 Sun 06:39]
 :END:
-First recheck the landed block job and reproduce the missing adjacent styling
-wait before proposing admission code. =CodeHighlightCache= now owns a
-=WorkerJob= and checks its permit between lines, but its caller still copies a
-whole block and its variable-sized styled rows have no exposed byte bound.
-Determine whether existing span, width and row facts bound the full retained
-and transient cost, including long lines and styling expansion. If they do
-not, the accounting stop still applies; cancellation ownership alone does not
-establish an 8 MiB bound. A checkpoint between lines also does not by itself
-bound cancellation latency within a long line.
 
-Extend the existing document highlight fixture to place a cold block in the
-previous page outside the directional idle margin, exhaust idle admission,
-then request that page and prove visible styling is waiting. Do not count the
-already retained document projection as preparation. Record the actual result;
-stop if the wait is absent, the work was already ready, or the needed cost
-cannot be accounted without changing the highlighter or source service.
+Select, account and cancel adjacent work through one window capability at the existing successful-presentation boundary.
 
-The concept search found document =CodeWorkset= and =prefetch_code_row=
-owning block demand and idle scanning; source =request_visible_with_demand=
-choosing nearby chunks and its service owning syntax work; document projection
-and source literal projection retaining layout; and C761's successful-frame
-boundary and entry speculative owner managing a different neighbour operation.
-The single shared owner to extend is window-owned preparation state at that
-successful-presentation boundary, dispatched through one generic buffer
-capability. It chooses both page ranges and the combined 8 MiB budget; adapters
-supply cost and preparation facts through existing workers, with no scheduling
-loops. Remove document idle admission and the source adjacent policy; result
-collection may only collect armed work. Leave =preview.rs= untouched.
-
-After the baseline gate, add a failing-on-main admission regression before
-implementation. Cover finite work, priority and nonjoining cancellation,
-generation rejection, both directions, reversal, long blocks, ready pages,
-zero warm allocations and no unrelated collection. Unsupported or over-budget
-work retains normal readiness. Complete the card's terminal checks and one
-retained adjacent-page comparison, with quiet-host approval before timing.
-Stop for scope review if the shared owner or cost proof needs excluded changes.
-
-** Baseline stop
+* TODO Acceptance
 :PROPERTIES:
-:ID: org:01a18419-1f2d-72ed-8d06-d24f1ce24720
-:ADDED: [2026-10-28 Wed 13:00]
+:ID: org:01a1978d-31b7-7152-9d2c-8ea4665d9e74
+:ADDED: [2026-11-01 Sun 06:39]
 :END:
-The document styling unit is a whole code block, not an adjacent page.
-[[file-rev:01da7f61:src/tui/document_view/highlighting.rs][CodeWorkset]] asks [[file-rev:01da7f61:src/render/code.rs][CodeHighlightCache]] for a row; the cache copies the entire
-block on the caller and starts a named thread that constructs and retains a
-variable-length vector of styled strings. The exposed block facts do not give
-an accounted bound on that retained output or worker memory, and the job is
-not a =WorkerJob=. Bounding only the requested page would not bound that work.
-Meeting the budget and cancellation gate for this unit requires a change to
-the whole-block highlighter, which the card explicitly makes a stop condition.
-A separate highlighter job should expose bounded accounting and cancellable
-worker ownership before shared page admission is attempted.
 
-The existing directional idle scan visits only a quarter viewport behind.
-A temporary regression positioned the end of a long block between that margin
-and the previous page, then paged back and asked for visible styling. Its
-runtime result remains unverified: the guarded build waited for the host lock
-and then refused to start with less than 6 GiB available. No assertion about a
-reproduced wait is made. The temporary test was removed; no source change was
-committed. Admission, terminal checks and comparison remain unstarted.
-
-** Plan review 2026-10-28
-:PROPERTIES:
-:ID: org:01a184f8-7bb8-727e-9837-fa587c98b352
-:ADDED: [2026-10-28 Wed 17:03]
-:END:
-Approve the updated Existing-demand baseline plan. No plan defects.
-Reviewed =codex/codex-2/C762-r2= at =e9df415e=, including landed
-C366 =901835c0=. No builds, tests or measurements were run.
-
-C366 clears the custom lifecycle part of the earlier stop; it does not clear
-its accounting part. Approval permits the baseline investigation, not bounded
-admission before its gates pass.
-
-1. [[file-rev:901835c0:src/render/code.rs][CodeHighlightCache]] now owns one finite WorkerJob, checks its permit
-   before setup, between source lines and before successful return, and
-   cancels on drop. Its existing row-span limit bounds the number of emitted
-   rows. It still copies the entire block before worker submission and retains
-   variable-sized styled strings. Those facts alone do not establish the
-   combined 8 MiB accounted budget, transient work bound or prompt cancellation
-   within one syntax call. The existing spawn also uses the normal worker
-   lane, so WorkerJob ownership alone does not prove low-priority speculation.
-   The updated plan correctly requires a cost proof from existing facts and
-   stops if it needs highlighter or source-service changes. Do not substitute
-   source byte length or page dimensions for that proof.
-2. The missing wait remains unverified. Extend the existing document highlight
-   fixture, exhaust the current idle admission, then request the cold previous
-   page outside its backward margin and observe visible styling readiness.
-   Run and record this baseline before any production change. Retained layout
-   is not new preparation. Stop if the wait is absent or the work is already
-   prepared; C366 landing is not evidence that this baseline gate passed.
-3. The revised plan resolves the earlier admission-boundary finding. Extend
-   the successful-publication site in
-   [[file-rev:e9df415e:src/tui.rs][the event loop]], beside C761's after_entry_present call, through one
-   generic buffer capability and window-owned finite state. Generic policy
-   chooses both ranges and the combined budget; adapters expose preparation
-   and cost facts. Remove prefetch_code_row's legacy idle admission and the
-   source adjacent-range policy rather than retaining competing schedulers.
-   Preserve visible demand, existing worker/checkpoint ownership and ready-input
-   guards. Result collection collects armed work only. No preview.rs edit is
-   proposed or authorized.
-4. If the baseline and accounting gates pass, add the failing-on-main admission
-   regression before implementation. Preserve finite attempts, foreground
-   priority, nonjoining cancellation, generation rejection, bounded retirement,
-   unsupported/over-budget fallback and zero warm allocations. Reuse existing
-   document/source/frame fixtures; do not create another preparation owner or
-   gate fixture. Scope review still precedes any excluded owner change.
-5. Keep the original terminal/source-proof gates and the single adjacent-page
-   A/B, including its document-page cohort, retained interleaved arms, A/A null,
-   parity and separate idle/prepared-hit counts. Quiet-host approval precedes
-   timing. Neither implementation nor measurement precedes the missing-wait
-   proof, and no unconditional all-large-files guarantee follows from it.
-
-
-** Baseline result
-:PROPERTIES:
-:ID: org:01a184fc-0fde-72c8-856b-eef3582a46bc
-:ADDED: [2026-10-28 Wed 17:07]
-:END:
-The previous-page styling wait is reproduced on =e9df415e=. A temporary
-focused regression used a 1,000-line Org source block followed by ordinary
-rows, at 80 columns and 24 terminal rows. It positioned the viewport half a
-page after the block, exhausted the existing idle scan, verified the block had
-not been requested, then moved back one page. Visible styling admission
-reported a wait. The test passed and was removed; this proves readiness, not
-a latency distribution or a missing layout. The full document projection was
-already retained.
-
-The accounting stop remains. [[file-rev:901835c0:src/render/code.rs][CodeHighlightCache]] now owns one
-=WorkerJob=, checks its permit between source lines and falls back to plain
-text on failure. Dropping the job requests cancellation without joining, but
-one long line can run between checks. The job still copies the entire block
-before spawning and builds a =Vec<String>= of styled rows. The row limit bounds
-row count, not string capacities or style expansion; neither retained output
-bytes nor transient syntax/highlighting memory has an exposed bound or a
-budget enforcement point. Existing block span and width facts therefore do not
-prove an 8 MiB accounted cost. The job also uses the normal worker lane.
-Safe bounded admission needs a separate highlighter change to expose and
-apply accounting and suitable priority; that is outside this card's paths and
-its explicit stop rule. No admission implementation was started.
+Preserve freshness and fallback, inspect both widths and run the one retained comparison; record unsupported cases and owning docs.
 
 * TODO Shared bounded admission
 :PROPERTIES:
@@ -459,3 +398,15 @@ verify cancellation/freshness and ready in-budget pages, then run the single com
 :ADDED: [2026-10-21 Wed 17:28]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1978d-31b7-7152-9d2c-8ea32068b991
+:ADDED: [2026-11-01 Sun 06:39]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Recheck current wait and per-adapter cost contracts first. Then implement only
+the bounded shared admission over supported existing work. An unaccountable
+source unit, missing layout or required service/highlighter redesign becomes
+an explicit prerequisite, not an extension of this implementation slice.
