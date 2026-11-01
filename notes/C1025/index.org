@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1025
+:LANE:     peregrine
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: in x d, clicking a file or directory in the directory preview moves the picker's focus and preview to it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a194ea-c017-7424-b3c3-4e10342a418b
+:ADDED: [2026-10-31 Sat 19:22]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-31 Sat 19:23]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
+#+title: C1025 — x d directory preview entries as click targets
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a194ea-c017-7424-b3c3-4e0feb8de545
+:ADDED: [2026-10-31 Sat 19:22]
+:END:
+
+Where: the =x d= directory picker, when its selected row is a directory and
+the preview pane (beside the tree when wide, above it when narrow) shows
+that directory's listing.
+
+Today: the directory preview lists the selected directory's files and
+subdirectories, but clicking an entry in it does nothing useful; to move
+into it the user goes back to the tree and navigates there by keys.
+
+Why it matters: the preview already shows the next level; it is the natural
+place to click when browsing down a tree, especially with a mouse or on a
+phone.
+
+Target: a click on a file or directory entry in the directory preview moves
+the picker's selection (its focus) to that entry, and the preview follows
+the new selection, exactly as if the user had selected that entry in the
+tree: a directory entry becomes the selected row and its listing becomes the
+preview; a file entry becomes the selected row and its file preview shows.
+Hover shows the entry as a target, using the same hover treatment as other
+pointer targets. The click is a named command in the =x d= keymap with a
+doc string, listed in =*help*= and the README.
+
+Reuse: the picker's existing selection path (the same move the tree's row
+click and the keyboard use), the shared preview owner that already renders
+the directory listing (its rows know which entry they show), the pointer
+region routing and keymap dispatch the tree rows use, and the shared
+segment hover from C1001 and C1004 where it fits. No second selection path
+and no preview-only navigation.
+
+Origin: Tavis request, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a194ea-c017-7424-b3c3-4e0ef7fbe060
+:ADDED: [2026-10-31 Sat 19:22]
+:END:
+
+Allowed paths: the =x d= entry view and its pointer routing, the shared
+preview's directory listing rows (only to expose which entry a row shows),
+the keymap and help entries, their tests, =README.md=,
+=docs/context/navigation-and-pickers.org=. Report =question= before
+touching the preview engine's loading or retention.
+
+Done when:
+- [ ] Clicking a directory entry in the preview selects it in the tree and
+  previews its listing; clicking a file entry selects it and previews the
+  file; tests through the keymap.
+- [ ] An entry the tree does not currently list (collapsed or beyond the
+  shown rows) still becomes the selection through the existing path, or the
+  card records why not.
+- [ ] Hover feedback on preview entries; the wheel over the preview keeps
+  its current behaviour.
+- [ ] No loading state when the new preview prepares (the pane keeps its
+  previous complete content until ready).
+- [ ] Fast guard passes; private-tmux checks at 100 and 54 columns with
+  opened screenshots.
+
+Stop and record if: the preview rows cannot name their entry without
+reaching into the preview engine's internals, or the selection path cannot
+select an entry outside the tree's current rows without a design change.
+
+* TODO x d directory preview entries as click targets
+:PROPERTIES:
+:ID: org:01a194ea-c017-7424-b3c3-4e0df6244d19
+:ADDED: [2026-10-31 Sat 19:22]
+:END:
+
+Find the existing selection path and how preview rows map to entries, plan,
+then implement the click and hover through the keymap. Gate in Scope and
+gate.
