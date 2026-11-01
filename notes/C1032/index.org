@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1032
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C719 full run with TMPDIR under ~/.cache/peregrine/tmp, codex-2 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a1960c-1738-7275-8e0e-24f527faafa3
+:ADDED: [2026-11-01 Sun 00:38]
+:END:
+#+title: C1032 — Tests fail when TMPDIR is a long path
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1960c-1738-7275-8e0e-24f42c900c8a
+:ADDED: [2026-11-01 Sun 00:38]
+:END:
+
+Global, test suite only. When the workspace tests run with =TMPDIR= set to a
+long directory (for example a worker scratch under
+=~/.cache/peregrine/tmp/=), eight tests fail that pass with the default
+=/tmp=: three path-spelling comparisons, four entry-pointer and entry-view
+path display checks, and the definition-exclusion search. Canonicalising
+=TMPDIR= fixes the spelling test, but the clipped wide-root test still panics
+in its length calculation and the exclusion search returns no results when
+run alone. It matters because a test that depends on where the temporary
+root lives fails for reasons unrelated to the change under test, and the
+panic suggests an unguarded =usize= subtraction in a fixture or in the path
+clipping code.
+
+Target: the suite passes with any writable =TMPDIR=, including a long and a
+symlinked one. Reuse the existing temporary-directory fixtures; fix the
+assumption in each (fixture width, canonical spelling, or the clipping code
+if the panic is in production).
+
+Origin: codex-2's full workspace run for C719, 2026-11-01.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1960c-1738-7275-8e0e-24f3ab3b416c
+:ADDED: [2026-11-01 Sun 00:38]
+:END:
+
+Allowed paths: the failing tests' modules and their fixtures; production
+path-clipping code only if the panic is there (record which).
+
+Done when:
+- [ ] The full workspace passes with =TMPDIR= set to a long directory under
+  =~/.cache/peregrine/tmp/= and to a symlinked one.
+- [ ] Any production panic found has a regression test.
+
+Stop and record if: a fix needs a product decision about path display.
+
+* TODO Temporary-root independence
+:PROPERTIES:
+:ID: org:01a1960c-1738-7275-8e0e-24f26adb47f8
+:ADDED: [2026-11-01 Sun 00:38]
+:END:
+
+Reproduce the eight failures with a long =TMPDIR=, find each test's
+assumption, and fix it in the shared fixture rather than per test.

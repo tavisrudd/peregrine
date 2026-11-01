@@ -45,8 +45,7 @@ Today:
 - The echo area's timed notice, the =notice= field of =FrameEcho=
   ([[file-rev:0a917781:src/tui/frame_echo.rs][frame_echo.rs (line 15)]], the
   owner of echo-area composition), is assigned directly from the loop with an
-  ad hoc duration of two or five seconds ([[file-rev:0a917781:src/tui.rs][line
-  5244]], [[file-rev:0a917781:src/tui.rs][line 9021]] among them). The fades
+  ad hoc duration of two or five seconds ([[file-rev:0a917781:src/tui.rs][line 5244]], [[file-rev:0a917781:src/tui.rs][line 9021]] among them). The fades
   of the pulse, modification-time and position notices are bookkept inline
   ([[file-rev:0a917781:src/tui.rs][lines 5711 to 5732]]).
 - On resize, manual refresh or focus gain the loop calls
@@ -81,6 +80,37 @@ Origin:
 [[id:org:01a193a6-8b91-751f-afda-870ba7ff45a8][the session facilities step]]
 of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
 by Tavis 2026-10-31.
+
+Global: the viewer event loop builds the borrowed data used by generated
+buffers, changes frame echo notices, and resets presentation after screen
+changes. Repeated argument bundles and direct field writes leave these rules
+spread across the loop and frame state. Moving them to their existing owners
+must preserve responsive input, the complete visible frame and interaction
+attribution on a phone over SSH.
+
+The echo transitions currently have separate admission points: pulse expiry
+precedes wheel-ramp handling; modification-time fade then position fade follow
+file-info polling; plain notice expiry follows log/notice polling. Wheel
+handling can end a turn before the later phases. Pulse and the two fades record
+distinct animation causes; ordinary notice expiry only requests redraw.
+Collapsing these into one undifferentiated tick changes the contract.
+
+Target: one phase-scoped echo transition implementation, invoked at those
+existing boundaries and followed immediately by its existing animation/redraw
+effects. FrameEcho owns notice state and label reuse; the session/frame-input
+owner applies timing effects. Session data remains borrowed, and screen reset
+methods preserve physical-resize, refresh, focus and layout-only differences.
+
+Reuse [[file-rev:8ca9cc597:src/tui/frame_echo.rs][FrameEcho's expiry and label-reuse helpers]],
+[[file-rev:8ca9cc597:src/tui/position_notice.rs][PositionNotice's phase/expiry rules]],
+[[file-rev:8ca9cc597:src/tui/frame_state.rs][SessionRuntime, FrameDisplay and FrameInput animation admission]],
+and [[file-rev:8ca9cc597:src/tui.rs][the borrowed session_data constructor and existing call order]].
+The existing scripted Source/Decoder and successful-frame fixtures provide
+loop coverage; C1031 owns complete idle-turn allocation coverage.
+
+Origin: [[id:org:01a193a6-8b91-751f-afda-870ba7ff45a8][the session-facilities step]]
+and the supervisor's 2026-11-01 request to refine its tick and validation
+contracts.
 
 * Scope and gate
 :PROPERTIES:
@@ -128,12 +158,65 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
+Allowed paths: - =src/tui.rs=: existing facility call sites and bounded test-only setup.
+- =src/tui/frame_echo.rs= and =src/tui/frame_state.rs=, with their tests.
+- Existing scripts/fixtures under =src/tui/tests/=; extend the current harness.
+- =docs/context/drawing-and-input.org=.
+
+Out of scope: Echo wording, composition priority, fade durations, added animation causes,
+redraw-policy changes, presenter internals, region-owner extraction, another
+clock or decoder in production, and the complete-idle-turn test owned by C1031.
+Do not combine different screen-reset policies or move expiry across phases.
+
+Done when:
+- [ ] FrameEcho has one phase-scoped transition method, with an explicit small
+  phase/effect value or equivalent borrowed facets. Invoke pulse, mtime,
+  position and plain-notice transitions at their current boundaries and order;
+  do not hoist them to a single point before or after wheel handling.
+- [ ] Each changed pulse/mtime/position phase admits its original named cause
+  exactly once through FrameInput, immediately after that transition. Plain
+  notice expiry keeps its current redraw-only effect. Preserve observation
+  timestamps and expiry clock sampling roles; do not substitute the earlier
+  turn-start instant for every existing clock sample.
+- [ ] Deterministic tests cover unchanged phases, phase changes, expiry and
+  position-label reuse, including simultaneous due transitions and the wheel
+  early-exit boundary. They fail if effects are merged, reordered or emitted
+  twice. Loop scripts reuse the existing successful-frame and runner fixtures;
+  any expiry-time control is test-only and local to the existing tick owner.
+- [ ] Borrowed session data is constructed in one owner without cloning it to
+  work around split borrows. The loop does not build its field bundles, write
+  echo notice fields, or issue presenter/canvas reset sequences directly.
+- [ ] Physical resize and manual refresh invalidate the terminal image; focus
+  gain keeps its existing focus handling; layout-only changes retain the
+  accepted image. All keep their existing position-proof invalidation and
+  cadence reset rules, with no new redraw requests.
+- [ ] Existing behavior tests keep their expectations; unit and loop fixtures
+  cover resize, focus gain, C-l and notice expiry. Open private-terminal
+  screenshots at 100 and 54 columns, including help after a buffer kill.
+- [ ] Repeated warmed tick, borrowed-data and reset paths allocate nothing;
+  retain existing component and real-motion-loop allocation guards. C1031
+  supplies the complete-idle-turn regression: do not claim the idle-wait or
+  Turn-dispatch component tests measure a complete idle turn.
+- [ ] Use the existing fast instruction guard's motion/key-repeat cohorts and
+  interleaved null. This replaces the older nonexistent idle-cohort wording;
+  do not add a benchmark or rerun C1031's work here. Record limits accurately.
+- [ ] The changed code shrinks over the finished branch, with loop and whole
+  production deltas recorded. Format, guarded focused tests/clippy and the
+  final full workspace gate pass; update the drawing context.
+
+Stop and record if: Preserving transition order or distinct animation admission requires a new
+policy; an accessor requires owned/cloned session snapshots or another cache;
+screen reset needs presenter internals; or deterministic expiry coverage needs
+a production clock branch. Record the exact boundary and proposed scope before
+widening. Preserve C1031's separate ownership and the existing redraw protocol.
+
 * TODO Session data accessor
 :PROPERTIES:
 :ID: org:01a193b7-dc64-7406-bf51-df38aafc9f22
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Add =SessionRuntime::session_data= and replace the loop's builds.
+
+Extend the existing borrowed session-data owner and replace the loop's argument bundles. Keep the remaining echo and screen-reset tasks in their existing order and apply the phase/effect contract above.
 
 * TODO Echo notices and tick
 :PROPERTIES:
@@ -150,3 +233,21 @@ blocks, with unit tests.
 :END:
 Add =FrameDisplay::screen_changed= and =restart_cadence= and replace the
 resize, focus and pacing resets.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1960b-8c1f-72e1-b0ee-cbe166ab160a
+:ADDED: [2026-11-01 Sun 00:38]
+:END:
+2026-11-01: Research proposal for supervisor vetting.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1960c-80b4-70e0-8010-1e9587e59c61
+:ADDED: [2026-11-01 Sun 00:39]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: No new card. Preserve the three existing TODO tasks in their current order.
+The ordered-task section replaces only the first task; merge-refinement.py
+retains the existing echo and screen-reset tasks, which use this contract.
