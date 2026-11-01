@@ -15,3 +15,33 @@ fn overlay_take_keeps_a_different_overlay_open() {
     assert!(overlay.is_none());
     assert!(!overlay.is_menu());
 }
+
+#[test]
+fn background_work_alone_does_not_take_input() {
+    use super::{BackgroundWork, Completion, FilePicker, Navigation, ScreenSize};
+    use std::time::Duration;
+
+    struct WorkOnly;
+    impl BackgroundWork for WorkOnly {
+        fn applicable(&self, _: &Navigation) -> bool {
+            true
+        }
+        fn pending_work(&self) -> bool {
+            true
+        }
+        fn wait_interval(&self) -> Option<Duration> {
+            Some(Duration::ZERO)
+        }
+        fn fit(&mut self, _: ScreenSize, _: Duration) {}
+        fn poll(&mut self) -> bool {
+            false
+        }
+        fn take_completion(&mut self) -> Option<(Completion, Option<Box<FilePicker>>, bool)> {
+            None
+        }
+    }
+    let mut work = WorkOnly;
+    assert!(work.pending_work());
+    assert!(work.entry_host().is_none());
+    assert!(work.pending_work());
+}

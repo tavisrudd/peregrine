@@ -25,8 +25,41 @@ use super::{
 use std::{
     io,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
+
+/// Work and input are independent capabilities of the active overlay.
+pub(super) trait BackgroundWork {
+    fn entry_host(&mut self) -> Option<&mut dyn EntryHost> {
+        None
+    }
+    fn applicable(&self, navigation: &Navigation) -> bool;
+    fn pending_work(&self) -> bool;
+    fn wait_interval(&self) -> Option<Duration>;
+    fn fit(&mut self, screen: ScreenSize, interval: Duration);
+    fn poll(&mut self) -> bool;
+    fn take_completion(&mut self) -> Option<(Completion, Option<Box<FilePicker>>, bool)>;
+}
+
+pub(super) enum Completion {
+    Cancel,
+    Accept {
+        root: PathBuf,
+        policy: super::root_policy::RootPolicy,
+    },
+}
+
+pub(super) trait EntryHost {
+    fn admission_applicable(&self, navigation: &Navigation) -> bool;
+    fn entries_mut(&mut self) -> &mut super::entry_view::EntryWindow;
+    fn command(
+        &mut self,
+        command: ViewCommand,
+        key: crossterm::event::KeyEvent,
+    ) -> super::entry_view::Action;
+    fn paste(&mut self, text: &str);
+    fn revoke_validation(&mut self);
+}
 
 /// What covers the frame besides its window: at most one minibuffer menu or
 /// panel. It is frame-local state (one frame today). Being one value, two
@@ -78,6 +111,24 @@ macro_rules! take_overlay {
 }
 
 impl Overlay {
+    pub(super) fn background_work_mut(&mut self) -> Option<&mut dyn BackgroundWork> {
+        match self {
+            Self::Zoxide(menu) => Some(menu.as_mut()),
+            _ => None,
+        }
+    }
+    pub(super) fn entry_host_mut(&mut self) -> Option<&mut dyn EntryHost> {
+        self.background_work_mut()?.entry_host()
+    }
+
+    /// Menus that retain their origin while handling the window's input.
+    pub(super) fn retains_menu_context(&mut self) -> bool {
+        matches!(
+            self,
+            Self::FilePicker(_) | Self::MarkPicker(_) | Self::CommandPalette(_) | Self::Choice(_)
+        ) || self.entry_host_mut().is_some()
+    }
+
     pub(super) fn is_none(&self) -> bool {
         matches!(self, Self::None)
     }
@@ -181,6 +232,61 @@ impl Overlay {
     take_overlay!(take_choice_list, Choice, ChoiceList);
 
     take_overlay!(take_xref, Xref, Box<XrefPicker>);
+}
+
+/// Route non-key input only when an overlay owns an entry host.
+pub(super) fn dispatch_entry_event(
+    runtime: &mut super::frame_state::SessionRuntime,
+    input: &crossterm::event::Event,
+) -> bool {
+    use super::keymap::Resolution;
+    use crossterm::event::{Event, MouseEventKind};
+    if matches!(input, Event::Key(_)) || runtime.frame.input.overlay.entry_host_mut().is_none() {
+        return false;
+    }
+    let paste_admitted = if matches!(input, Event::Paste(_)) {
+        let resolution = match runtime.frame.input.keymap.feed_paste() {
+            resolution @ Resolution::Command(ViewCommand::InputSelfInsert) => resolution,
+            _ => Resolution::Unbound,
+        };
+        super::interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+        super::interaction_context::key_resolution(resolution);
+        let owner = runtime.frame.input.overlay.key_mode();
+        super::admit_overlay_insertion(runtime, resolution, owner)
+    } else {
+        false
+    };
+    let identity = runtime
+        .navigation
+        .displayed_identity
+        .as_ref()
+        .and_then(|id| id.runtime());
+    if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
+        match input {
+            Event::Paste(text) if paste_admitted => host.paste(text),
+            Event::Mouse(mouse) => {
+                if matches!(
+                    mouse.kind,
+                    MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                ) {
+                    host.revoke_validation();
+                }
+                if let Some(identity) = identity {
+                    super::entry_pointer::dispatch_window(
+                        runtime.navigation.major_mode(),
+                        host.entries_mut(),
+                        &mut runtime.frame.input.keymap,
+                        runtime.frame.display.presented,
+                        identity,
+                        runtime.frame.display.presenter.presented_serial(),
+                        *mouse,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 fn project_file_picker(

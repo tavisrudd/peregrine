@@ -178,12 +178,37 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
 }
 
 #[test]
+fn hosted_input_passes_unsupported_commands_and_completes_once() {
+    let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
+    assert!(matches!(
+        menu.command(Command::Help, null_key()),
+        entry_view::Action::Pass
+    ));
+    assert!(menu.take_completion().is_none());
+    assert!(matches!(
+        menu.command(Command::EntryParent, null_key()),
+        entry_view::Action::Handled
+    ));
+    assert!(menu.take_completion().is_none());
+    assert!(matches!(
+        menu.command(Command::MenuCancel, null_key()),
+        entry_view::Action::Handled
+    ));
+    assert!(matches!(
+        menu.take_completion(),
+        Some((Action::Cancel, None, false))
+    ));
+    assert!(menu.take_completion().is_none());
+}
+
+#[test]
 fn settled_menu_retires_unowned_collection_work() {
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
-    menu.fit(menu.layout(ScreenSize {
+    let layout = menu.layout(ScreenSize {
         width: 100,
         height: 30,
-    }));
+    });
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| !menu.pending_work());
     let before = menu.entries.admissions_for_test();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -245,7 +270,7 @@ fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
         origin_witness: None,
         entries,
         validation: None,
-        ready: Action::Keep,
+        ready: None,
         validation_error: None,
     }
 }
@@ -305,15 +330,16 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     let snapshot =
         Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
     let mut menu = menu(snapshot, &SOURCE);
-    menu.fit(menu.layout(ScreenSize {
+    let layout = menu.layout(ScreenSize {
         width: 100,
         height: 30,
-    }));
+    });
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
     assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
-    menu.command_text(Command::InputSelfInsert, "b/");
+    menu.paste("b/");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     menu.command(Command::SelectionStart, null_key());
     assert_eq!(
@@ -322,9 +348,9 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     );
     menu.command(Command::MenuAccept, null_key());
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "");
-    assert!(matches!(menu.take_action(), Action::Keep));
+    assert!(menu.take_action().is_none());
     // Editing and then Enter narrows again; it must not choose the old root.
-    menu.command_text(Command::InputSelfInsert, "one");
+    menu.paste("one");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     menu.command(Command::SelectionStart, null_key());
     menu.command(Command::MenuNext, null_key());
@@ -349,9 +375,9 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     menu.command(Command::MenuAccept, null_key());
     menu.command(Command::MenuAccept, null_key());
     wait_for(&mut menu, |menu| {
-        matches!(menu.ready, Action::Accept { .. })
+        matches!(menu.ready, Some(Action::Accept { .. }))
     });
-    let Action::Accept { root: accepted, .. } = menu.take_action() else {
+    let Some(Action::Accept { root: accepted, .. }) = menu.take_action() else {
         unreachable!()
     };
     assert_eq!(accepted, root.join("src/b"));
@@ -381,7 +407,8 @@ fn leaf_projects_accept_once_even_with_preview_children() {
             let snapshot =
                 Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
             let mut menu = menu(snapshot, &SOURCE);
-            menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+            let layout = menu.layout(ScreenSize { width, height: 30 });
+            menu.entries.fit(layout);
             wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
             if projects_only {
                 menu.command(Command::ZoxideProjects, null_key());
@@ -396,9 +423,9 @@ fn leaf_projects_accept_once_even_with_preview_children() {
             );
             menu.command(Command::MenuAccept, null_key());
             wait_for(&mut menu, |menu| {
-                matches!(menu.ready, Action::Accept { .. })
+                matches!(menu.ready, Some(Action::Accept { .. }))
             });
-            let Action::Accept { root: accepted, .. } = menu.take_action() else {
+            let Some(Action::Accept { root: accepted, .. }) = menu.take_action() else {
                 unreachable!()
             };
             assert_eq!(accepted, root.join("src/ergodis-private"));
@@ -417,22 +444,23 @@ fn deferred_enter_accepts_a_new_leaf_after_narrowing_a_shared_stem() {
     let snapshot =
         Snapshot::from_output(root, output.as_bytes(), &WorkerPermit::for_test()).unwrap();
     let mut menu = menu(snapshot, &SOURCE);
-    menu.fit(menu.layout(ScreenSize {
+    let layout = menu.layout(ScreenSize {
         width: 100,
         height: 30,
-    }));
+    });
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     menu.command(Command::MenuAccept, null_key());
     assert!(
         menu.validation.is_none(),
         "shared stem narrows on first Enter"
     );
-    menu.command_text(Command::InputSelfInsert, "two");
+    menu.paste("two");
     menu.command(Command::MenuAccept, null_key());
     wait_for(&mut menu, |menu| {
-        matches!(menu.ready, Action::Accept { .. })
+        matches!(menu.ready, Some(Action::Accept { .. }))
     });
-    let Action::Accept { root: accepted, .. } = menu.take_action() else {
+    let Some(Action::Accept { root: accepted, .. }) = menu.take_action() else {
         unreachable!()
     };
     assert_eq!(accepted, root.join("src/two"));
@@ -512,11 +540,14 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         asynchronous.entries.load_preview_asynchronously();
         let layout = asynchronous.layout(ScreenSize { width, height: 30 });
         for menu in [&mut synchronous, &mut asynchronous] {
-            menu.fit(layout);
+            menu.entries.fit(layout);
             wait_for(menu, |menu| {
                 menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
             });
-            assert!(menu.waiting(), "the gated preview is still loading");
+            assert!(
+                menu.wait_interval().is_some(),
+                "the gated preview is still loading"
+            );
         }
         // The explicit synchronous control keeps the preview inside both barriers.
         assert!(synchronous.interaction_pending());
@@ -527,7 +558,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         assert!(!asynchronous.interaction_task_pending());
         assert!(!asynchronous.entries.holding_preview_frame());
         assert_eq!(
-            asynchronous.poll_interval(),
+            asynchronous.wait_interval().unwrap(),
             asynchronous.entries.poll_interval()
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -535,7 +566,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
                 assert!(!asynchronous.interaction_pending());
                 assert!(!asynchronous.interaction_task_pending());
                 assert!(!asynchronous.entries.holding_preview_frame());
-                asynchronous.poll_interval();
+                asynchronous.wait_interval().unwrap();
                 asynchronous.poll();
             }
         });
@@ -559,7 +590,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
         for menu in [&mut synchronous, &mut asynchronous] {
             let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            while menu.waiting() {
+            while menu.wait_interval().is_some() {
                 menu.poll();
                 assert!(std::time::Instant::now() < deadline, "preview did not load");
                 std::thread::sleep(Duration::from_millis(1));
@@ -596,13 +627,13 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
             asynchronous.entries.selected_target().unwrap().0,
             root.join("one")
         );
-        assert!(asynchronous.waiting());
+        assert!(asynchronous.wait_interval().is_some());
         assert!(!asynchronous.interaction_pending());
         assert!(!asynchronous.entries.holding_preview_frame());
         let (_, retained) = preview_text(&mut asynchronous, layout);
         assert_eq!(retained, preview);
         GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        while asynchronous.waiting() {
+        while asynchronous.wait_interval().is_some() {
             asynchronous.poll();
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -652,7 +683,8 @@ fn fitted_gated_fixture(
     let guard = GateGuard(gate);
     let (files, snapshot) = gated_fixture(files, choices);
     let mut menu = asynchronous_menu(snapshot, gate);
-    menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+    let layout = menu.layout(ScreenSize { width, height: 30 });
+    menu.entries.fit(layout);
     FittedGatedFixture {
         _gate: guard,
         menu,
@@ -661,7 +693,7 @@ fn fitted_gated_fixture(
 }
 fn settle_preview(menu: &mut Menu) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while menu.waiting() {
+    while menu.wait_interval().is_some() {
         menu.poll();
         assert!(std::time::Instant::now() < deadline, "preview did not load");
         std::thread::sleep(Duration::from_millis(1));
@@ -684,7 +716,7 @@ fn asynchronous_poll_interval_is_short_only_within_the_preview_grace() {
     wait_for(menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
-    assert!(menu.waiting());
+    assert!(menu.wait_interval().is_some());
     let started = menu.entries.preview_load_started_for_test().unwrap();
     assert_eq!(menu.entries.asynchronous_poll_interval(started), SHORT);
     assert_eq!(
@@ -711,9 +743,14 @@ fn asynchronous_poll_interval_is_short_only_within_the_preview_grace() {
     );
     menu.command(Command::MenuAccept, null_key());
     assert!(menu.validation.is_some());
-    assert_eq!(menu.poll_interval(), entry_view::ENTRY_WORK_POLL);
-    wait_for(menu, |menu| matches!(menu.ready, Action::Accept { .. }));
-    assert!(menu.waiting(), "acceptance does not wait for the preview");
+    assert_eq!(menu.wait_interval(), Some(entry_view::ENTRY_WORK_POLL));
+    wait_for(menu, |menu| {
+        matches!(menu.ready, Some(Action::Accept { .. }))
+    });
+    assert!(
+        menu.wait_interval().is_some(),
+        "acceptance does not wait for the preview"
+    );
     GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
     settle_preview(menu);
     assert!(menu.entries.preview_load_started_for_test().is_none());
@@ -721,7 +758,7 @@ fn asynchronous_poll_interval_is_short_only_within_the_preview_grace() {
         menu.entries.asynchronous_poll_interval(started),
         entry_view::ENTRY_WORK_POLL
     );
-    assert_eq!(menu.poll_interval(), entry_view::ENTRY_WORK_POLL);
+    assert!(menu.wait_interval().is_none());
 }
 
 #[test]
@@ -746,18 +783,26 @@ fn asynchronous_enter_validates_and_accepts_while_the_first_preview_loads() {
     menu.command(Command::MenuAccept, null_key());
     assert!(menu.interaction_pending(), "validation is foreground work");
     wait_for(menu, |menu| menu.validation_error.is_some());
-    assert!(matches!(menu.take_action(), Action::Keep));
-    assert!(menu.waiting(), "the gated preview is still loading");
+    assert!(menu.take_action().is_none());
+    assert!(
+        menu.wait_interval().is_some(),
+        "the gated preview is still loading"
+    );
     assert!(!menu.interaction_pending());
     // Enter before the query's rows exist is deferred, then accepted.
-    menu.command_text(Command::InputSelfInsert, "two");
+    menu.paste("two");
     menu.command(Command::MenuAccept, null_key());
-    wait_for(menu, |menu| matches!(menu.ready, Action::Accept { .. }));
-    let Action::Accept { root: accepted, .. } = menu.take_action() else {
+    wait_for(menu, |menu| {
+        matches!(menu.ready, Some(Action::Accept { .. }))
+    });
+    let Some(Action::Accept { root: accepted, .. }) = menu.take_action() else {
         unreachable!()
     };
     assert_eq!(accepted, fixture.path().join("two"));
-    assert!(menu.waiting(), "the gated preview is still loading");
+    assert!(
+        menu.wait_interval().is_some(),
+        "the gated preview is still loading"
+    );
     assert!(!menu.interaction_pending());
     GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
     settle_preview(menu);
@@ -788,7 +833,7 @@ fn asynchronous_projects_toggle_settles_without_the_preview() {
         menu.entries.selected_target().unwrap().0,
         fixture.path().join("project")
     );
-    assert!(menu.waiting());
+    assert!(menu.wait_interval().is_some());
     assert!(!menu.interaction_pending());
     assert!(!menu.interaction_task_pending());
     assert!(!menu.entries.holding_preview_frame());
@@ -832,7 +877,7 @@ fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
         width: 100,
         height: 30,
     });
-    menu.fit(layout);
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
@@ -865,7 +910,7 @@ fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
         menu.command(Command::MenuNext, null_key());
     }
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-    assert!(menu.waiting());
+    assert!(menu.wait_interval().is_some());
     flush(&mut menu);
     assert_eq!(menu.entries.pending_preview_publication(), Some(step));
     GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -903,7 +948,7 @@ fn shared_loader_failure_keeps_the_menu_and_reports_its_error() {
     menu.entries.command(Command::EntryRefresh, null_key());
     wait_for(&mut menu, |menu| menu.error().is_some());
     assert_eq!(menu.error(), Some("Zoxide fixture query failed"));
-    assert!(matches!(menu.take_action(), Action::Keep));
+    assert!(menu.take_action().is_none());
     assert!(menu.entries.selected_target().is_none());
 }
 #[cfg(unix)]
@@ -949,22 +994,22 @@ fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {
         width: 100,
         height: 30,
     });
-    menu.fit(layout);
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
     assert!(menu.entries.allocations(layout).preview.width > 0);
     assert!(matches!(
         menu.command(Command::MenuAccept, null_key()),
-        Action::Keep
+        entry_view::Action::Handled
     ));
     wait_for(&mut menu, |menu| {
-        matches!(menu.ready, Action::Accept { .. })
+        matches!(menu.ready, Some(Action::Accept { .. }))
     });
-    let Action::Accept {
+    let Some(Action::Accept {
         root: accepted,
         policy,
-    } = menu.take_action()
+    }) = menu.take_action()
     else {
         panic!("expected directory acceptance");
     };
@@ -986,20 +1031,20 @@ fn failed_destination_validation_keeps_choices_and_can_be_cancelled() {
         width: 100,
         height: 30,
     });
-    menu.fit(layout);
+    menu.entries.fit(layout);
     wait_for(&mut menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
     menu.command(Command::MenuAccept, null_key());
     wait_for(&mut menu, |menu| menu.validation_error.is_some());
-    assert!(matches!(menu.take_action(), Action::Keep));
+    assert!(menu.take_action().is_none());
     assert_eq!(
         menu.entries.selected_target().unwrap().0.as_os_str(),
         path.as_os_str()
     );
     assert!(matches!(
         menu.command(Command::MenuCancel, null_key()),
-        Action::Cancel
+        entry_view::Action::Handled
     ));
 }
 
@@ -1091,7 +1136,8 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         );
         menu.entries
             .set_refresh_failure_policy(entry_view::RefreshFailurePolicy::RetainInstalled);
-        menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+        let layout = menu.layout(ScreenSize { width, height: 30 });
+        menu.entries.fit(layout);
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
@@ -1103,7 +1149,7 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
             .contains("4,096 choices"));
         assert!(menu.error().is_none());
         assert!(menu.echo().unwrap().contains("4,096 choices"));
-        menu.command_text(Command::InputSelfInsert, "no-such-choice");
+        menu.paste("no-such-choice");
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         let notice = menu.entries.minibuffer_notice().unwrap().text;
         assert!(notice.contains("0 matches") && notice.contains("4,096 choices"));
@@ -1120,7 +1166,7 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         assert!(!menu.entries.projects_only());
         menu.command(Command::InputKillAll, null_key());
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-        menu.command_text(Command::InputSelfInsert, "one");
+        menu.paste("one");
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });

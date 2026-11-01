@@ -2451,6 +2451,10 @@ Ordinary echo messages retain their existing placement and face.
 :ADDED: [2026-10-08 Thu 22:07]
 :END:
 
+Overlay work and entry input dispatch through separate capabilities at the
+existing polling and event boundaries. A work-only capability leaves input
+unconsumed; pointer and paste admission retain their original witnesses.
+
 The zoxide overlay uses the shared entry controller's canvas and responsive
 preview allocation. Its named minor map layers shared minibuffer editing and
 menu movement over the invoking buffer; pointer selection uses the same

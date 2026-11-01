@@ -1,3 +1,4 @@
+use super::super::overlay::{BackgroundWork, EntryHost};
 use super::super::frame_present::{self, PresentFacets};
 use std::{io, time::Instant};
 
@@ -2501,7 +2502,7 @@ fn presented_zoxide_admits_and_paints_a_prefetched_neighbour() {
                 menu.entries_mut().named_command(Command::MenuNext);
             },
             "query" => if let Overlay::Zoxide(menu) = &mut session.frame.input.overlay {
-                menu.command_text(Command::InputSelfInsert, "choice-two");
+                menu.paste("choice-two");
             },
             "resize" => session.frame.display.surface.width = 54,
             "theme" => { super::super::faces::activate_auto_dim("#123456"); },
@@ -2654,7 +2655,7 @@ fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
                 let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
                     session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
                 let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();
-                menu.command_text(Command::InputSelfInsert, "choices-two");
+                menu.paste("choices-two");
                 while !menu.entries_mut().acceptance_ready() {
                     menu.poll();
                     assert!(Instant::now() < deadline);

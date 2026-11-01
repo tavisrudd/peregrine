@@ -1138,7 +1138,7 @@ fn settle_entry_frame(runtime: &mut SessionRuntime) {
     let mut opening = None;
     loop {
         runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
-        super::super::poll_entry_early(runtime, &mut opening);
+        let _ = super::super::poll_entry_early(runtime, &mut opening);
         super::super::poll_entry_after_pacing(runtime);
         if runtime.frame.optional_dirty & PREVIEW_READY_DIRTY == 0 {
             break;
@@ -1156,7 +1156,7 @@ fn entry_unrelated_turns_skip_both_admissions_and_allocate_nothing() {
         let mut opening = None;
         runtime.frame.display.redraw = false;
         runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
-        super::super::poll_entry_early(&mut runtime, &mut opening);
+        let _ = super::super::poll_entry_early(&mut runtime, &mut opening);
         assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
         assert!(!runtime.frame.display.redraw);
         let before = runtime
@@ -1168,10 +1168,7 @@ fn entry_unrelated_turns_skip_both_admissions_and_allocate_nothing() {
             .admissions_for_test();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                assert!(matches!(
-                    super::super::poll_entry_early(&mut runtime, &mut opening),
-                    super::super::EntryPoll::Keep
-                ));
+                assert!(super::super::poll_entry_early(&mut runtime, &mut opening).is_none());
                 assert!(!super::super::poll_entry_after_pacing(&mut runtime));
             }
         });
@@ -1219,7 +1216,7 @@ fn entry_metadata_released_during_pacing_publishes_without_another_turn() {
                 .set_metadata_for_test(job);
             runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
             let mut opening = None;
-            super::super::poll_entry_early(&mut runtime, &mut opening);
+            let _ = super::super::poll_entry_early(&mut runtime, &mut opening);
             assert!(
                 !runtime.navigation.app.entries.as_ref().unwrap().waiting(),
                 "metadata is delivery work, not a host interaction barrier"
@@ -1227,7 +1224,7 @@ fn entry_metadata_released_during_pacing_publishes_without_another_turn() {
             assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
             if input_during_pacing {
                 // Input returns before paced collection; retain its bit.
-                super::super::poll_entry_early(&mut runtime, &mut opening);
+                let _ = super::super::poll_entry_early(&mut runtime, &mut opening);
                 assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
             }
             released.store(true, Ordering::Release);
@@ -1290,7 +1287,7 @@ fn clean_entry_resize_arms_geometry_without_a_worker_wake() {
     refit(&mut runtime);
     assert_ne!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
     let mut opening = None;
-    super::super::poll_entry_early(&mut runtime, &mut opening);
+    let _ = super::super::poll_entry_early(&mut runtime, &mut opening);
     let entries = runtime.navigation.app.entries.as_ref().unwrap();
     assert_eq!(entries.admissions_for_test().1, before + 1);
     assert!(
@@ -1335,7 +1332,7 @@ fn parked_entry_guard_skips_clean_layout_and_delivers_resize_once() {
         let interval = runtime.frame.display.frame_rate.interval();
         runtime.frame.display.redraw = false;
         runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
-        super::super::poll_entry_early(&mut runtime, &mut None);
+        let _ = super::super::poll_entry_early(&mut runtime, &mut None);
         assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
         assert!(!runtime.frame.display.redraw);
         let peer = runtime.navigation.attached_window_mut(owner).unwrap();
@@ -1452,7 +1449,7 @@ fn entry_idle_pass_profile() {
         let mut session = entry_session(&fixture, width);
         let mut pending_entries = None;
         let mut pass = || {
-            black_box(super::super::poll_entry_early(
+            let _ = black_box(super::super::poll_entry_early(
                 &mut session,
                 &mut pending_entries,
             ));
@@ -2021,13 +2018,10 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         ))
     };
     let mut pending = None;
-    let cancel_menu = menu(&runtime);
-    finish_zoxide_menu(
-        cancel_menu,
-        zoxide::Action::Cancel,
-        &mut runtime,
-        &mut pending,
-    );
+    let mut cancel_menu = menu(&runtime);
+    cancel_menu.set_action(zoxide::Action::Cancel);
+    runtime.frame.input.overlay = Overlay::Zoxide(cancel_menu);
+    finish_overlay_work(&mut runtime, &mut pending);
     assert!(pending.is_none());
     assert_eq!(
         runtime
@@ -2044,16 +2038,13 @@ fn zoxide_cancel_and_jump_keep_standalone_window_policy_and_collection() {
         destination.clone(),
         fixture.root.clone(),
     ] {
-        let jump_menu = menu(&runtime);
-        finish_zoxide_menu(
-            jump_menu,
-            zoxide::Action::Accept {
-                policy: policy(root.clone()),
-                root: root.clone(),
-            },
-            &mut runtime,
-            &mut pending,
-        );
+        let mut jump_menu = menu(&runtime);
+        jump_menu.set_action(zoxide::Action::Accept {
+            policy: policy(root.clone()),
+            root: root.clone(),
+        });
+        runtime.frame.input.overlay = Overlay::Zoxide(jump_menu);
+        finish_overlay_work(&mut runtime, &mut pending);
         settle(&mut runtime, pending.take().unwrap());
         assert_eq!(runtime.navigation.selected_window_ref(), owner);
         let entries = runtime.navigation.app.entries.as_ref().unwrap();

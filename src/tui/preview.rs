@@ -717,17 +717,15 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
     let mut changed = false;
     if let Some(entries) = &mut runtime.navigation.app.entries {
         entries.dirty |= super::entry_view::ENTRY_PREVIEW;
-        entries.set_preview_frame_interval(interval);
-        entries.fit(layout);
-        changed |= entries.poll();
+        changed |= entries.poll_fitted(layout, interval);
     }
-    if let super::overlay::Overlay::Zoxide(menu) = &mut runtime.frame.input.overlay {
-        menu.entries_mut().dirty |= super::entry_view::ENTRY_PREVIEW;
-        menu.entries_mut().set_preview_frame_interval(interval);
-        menu.fit(menu.layout(runtime.frame.display.surface));
-        // Validation and acceptance remain with the menu owner. This boundary
-        // only collects its entry rows and shared auxiliary preview.
-        changed |= menu.entries_mut().poll();
+    if let Some(work) = runtime.frame.input.overlay.background_work_mut() {
+        work.fit(runtime.frame.display.surface, interval);
+    }
+    if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
+        let entries = host.entries_mut();
+        entries.dirty |= super::entry_view::ENTRY_PREVIEW;
+        changed |= entries.poll();
     }
     if !runtime.frame.input.has_deferred_input() {
         if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
@@ -749,21 +747,27 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
     changed
 }
 
-/// The existing owners retain pending work across frame admissions. The
-/// frame bit schedules the next collection; each preview keeps its own proof.
-pub(super) fn frame_boundary_waiting(runtime: &mut super::frame_state::SessionRuntime) -> bool {
-    runtime
+/// Retain each owner's outstanding work for the next frame admission.
+pub(super) fn retain_frame_work(runtime: &mut super::frame_state::SessionRuntime) {
+    let overlay = &mut runtime.frame.input.overlay;
+    let pending = runtime
         .navigation
         .app
         .entries
         .as_ref()
-        .is_some_and(|entries| entries.waiting())
-        || match &mut runtime.frame.input.overlay {
-            super::overlay::Overlay::Zoxide(menu) => menu.entries_mut().waiting(),
-            overlay => overlay
-                .preview_mut()
-                .is_some_and(|preview| preview.waiting()),
-        }
+        .is_some_and(|entries| entries.pending() || entries.waiting())
+        || overlay
+            .background_work_mut()
+            .is_some_and(|work| work.pending_work())
+        || overlay
+            .entry_host_mut()
+            .is_some_and(|host| host.entries_mut().waiting())
+        || overlay
+            .preview_mut()
+            .is_some_and(|preview| preview.waiting());
+    if pending {
+        runtime.frame.optional_dirty |= super::frame_state::PREVIEW_READY_DIRTY;
+    }
 }
 
 /// Whether an auxiliary preview's loading belongs to its host's interaction.

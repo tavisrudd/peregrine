@@ -8,6 +8,7 @@ use super::entry_view::{
 use super::file_picker::FilePicker;
 use super::keymap::Command;
 use super::navigation::{BufferKey, Navigation};
+use super::overlay::{BackgroundWork, EntryHost};
 use super::root_policy::RootPolicy;
 use super::window::{
     BodyMinimum, CandidateCapacity, FrameLayout, LayoutRequest, PanelSpace, ResponsivePolicy,
@@ -192,11 +193,7 @@ impl EntryQuery for Query {
     }
 }
 
-pub(super) enum Action {
-    Keep,
-    Cancel,
-    Accept { root: PathBuf, policy: RootPolicy },
-}
+pub(super) use super::overlay::Completion as Action;
 struct Destination {
     root: PathBuf,
     policy: RootPolicy,
@@ -209,7 +206,7 @@ pub(super) struct Menu {
     origin_witness: Option<super::buffer_store::IdentityWitness>,
     entries: EntryWindow,
     validation: Option<WorkerJob<Destination>>,
-    ready: Action,
+    ready: Option<Action>,
     validation_error: Option<String>,
 }
 impl Menu {
@@ -245,29 +242,18 @@ impl Menu {
             origin_witness: None,
             entries,
             validation: None,
-            ready: Action::Keep,
+            ready: None,
             validation_error: None,
         };
         menu.entries.fit(menu.layout(screen));
         menu.entries.command(Command::EntryRefresh, null_key());
         menu
     }
-    pub(super) fn applicable(&self, nav: &Navigation) -> bool {
-        self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
-    }
     pub(super) fn capture_origin(&mut self, nav: &Navigation) {
         self.origin_witness = nav
             .displayed_identity
             .as_ref()
             .map(|identity| identity.witness());
-    }
-    pub(super) fn admission_applicable(&self, nav: &Navigation) -> bool {
-        self.applicable(nav)
-            && self.origin_witness.as_ref().is_some_and(|witness| {
-                nav.displayed_identity
-                    .as_ref()
-                    .is_some_and(|identity| witness.matches(identity))
-            })
     }
     pub(super) fn layout(&self, size: ScreenSize) -> FrameLayout {
         let mut request = LayoutRequest::for_screen(
@@ -286,31 +272,12 @@ impl Menu {
     pub(super) fn entries_mut(&mut self) -> &mut EntryWindow {
         &mut self.entries
     }
-    pub(super) fn fit(&mut self, layout: FrameLayout) {
-        self.entries.fit(layout);
-    }
-    pub(super) fn waiting(&self) -> bool {
-        self.validation.is_some() || self.entries.waiting()
-    }
-    pub(super) fn pending_work(&self) -> bool {
-        self.validation.is_some() || self.entries.pending()
-    }
     /// Selection work, excluding progressive entry discovery and idle metadata.
     pub(super) fn interaction_pending(&self) -> bool {
         self.validation.is_some() || self.entries.interaction_pending()
     }
     pub(super) fn interaction_task_pending(&self) -> bool {
         self.validation.is_some() || self.entries.interaction_task_pending()
-    }
-    /// How long the run loop waits for input while the menu has work:
-    /// validation uses the ordinary work interval, everything else follows
-    /// the entry window's policy.
-    pub(super) fn poll_interval(&self) -> std::time::Duration {
-        if self.validation.is_some() {
-            entry_view::ENTRY_WORK_POLL
-        } else {
-            self.entries.poll_interval()
-        }
     }
     pub(super) fn error(&self) -> Option<&str> {
         self.validation_error
@@ -321,39 +288,13 @@ impl Menu {
         self.error()
             .or_else(|| self.entries.minibuffer_notice().map(|notice| notice.text))
     }
-    pub(super) fn poll(&mut self) -> bool {
-        let mut changed = self.entries.poll();
-        if let Some(result) = self.validation.as_ref().and_then(WorkerJob::poll) {
-            self.validation = None;
-            match result {
-                Ok(destination) => {
-                    self.ready = Action::Accept {
-                        root: destination.root,
-                        policy: destination.policy,
-                    }
-                }
-                Err(error) => self.validation_error = Some(error),
-            }
-            changed = true;
-        }
-        if self.entries.take_pending_accept() {
-            if matches!(
-                self.entries.named_command(Command::MenuAccept),
-                entry_view::Action::EnterDirectory(_)
-            ) {
-                self.accept();
-            }
-            changed = true;
-        }
-        changed
+    #[cfg(test)]
+    fn take_action(&mut self) -> Option<Action> {
+        self.ready.take()
     }
-    pub(super) fn take_action(&mut self) -> Action {
-        std::mem::replace(&mut self.ready, Action::Keep)
-    }
-    pub(super) fn revoke_validation(&mut self) {
-        self.validation = None;
-        self.ready = Action::Keep;
-        self.validation_error = None;
+    #[cfg(test)]
+    pub(super) fn set_action(&mut self, action: Action) {
+        self.ready = Some(action);
     }
     fn accept(&mut self) {
         let Some((root, true)) = self.entries.selected_target().cloned() else {
@@ -372,25 +313,6 @@ impl Menu {
             "zoxide-destination",
             move |permit| validate_destination(root, resolve_symlinks, permit),
         ));
-    }
-    pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
-        self.revoke_validation();
-        if matches!(
-            command,
-            Command::MenuCancel | Command::BuryBuffer | Command::KillBuffer | Command::Quit
-        ) {
-            return Action::Cancel;
-        }
-        let action = self.entries.command(command, key);
-        if matches!(action, entry_view::Action::EnterDirectory(_)) {
-            self.accept();
-        }
-        Action::Keep
-    }
-    pub(super) fn command_text(&mut self, command: Command, text: &str) -> Action {
-        self.revoke_validation();
-        self.entries.command_text(command, text);
-        Action::Keep
     }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> std::io::Result<()> {
         self.entries.draw(canvas, layout)?;
@@ -440,6 +362,102 @@ fn validate_destination(
     permit.check()?;
     Ok(Destination { root, policy })
 }
+impl BackgroundWork for Menu {
+    fn entry_host(&mut self) -> Option<&mut dyn EntryHost> {
+        Some(self)
+    }
+    fn applicable(&self, nav: &Navigation) -> bool {
+        self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
+    }
+    fn pending_work(&self) -> bool {
+        self.validation.is_some() || self.entries.pending()
+    }
+    fn wait_interval(&self) -> Option<std::time::Duration> {
+        if self.validation.is_some() {
+            Some(entry_view::ENTRY_WORK_POLL)
+        } else {
+            self.entries.waiting().then(|| self.entries.poll_interval())
+        }
+    }
+    fn poll(&mut self) -> bool {
+        let mut changed = self.entries.poll();
+        if let Some(result) = self.validation.as_ref().and_then(WorkerJob::poll) {
+            self.validation = None;
+            match result {
+                Ok(destination) => {
+                    self.ready = Some(Action::Accept {
+                        root: destination.root,
+                        policy: destination.policy,
+                    })
+                }
+                Err(error) => self.validation_error = Some(error),
+            }
+            changed = true;
+        }
+        if self.entries.take_pending_accept() {
+            if matches!(
+                self.entries.named_command(Command::MenuAccept),
+                entry_view::Action::EnterDirectory(_)
+            ) {
+                self.accept();
+            }
+            changed = true;
+        }
+        changed
+    }
+    fn fit(&mut self, screen: ScreenSize, interval: std::time::Duration) {
+        self.entries.set_preview_frame_interval(interval);
+        let layout = self.layout(screen);
+        self.entries.fit(layout);
+    }
+    fn take_completion(&mut self) -> Option<(Action, Option<Box<FilePicker>>, bool)> {
+        self.ready
+            .take()
+            .map(|action| (action, self.previous.take(), self.cancel_pick))
+    }
+}
+impl EntryHost for Menu {
+    fn admission_applicable(&self, nav: &Navigation) -> bool {
+        self.applicable(nav)
+            && self.origin_witness.as_ref().is_some_and(|witness| {
+                nav.displayed_identity
+                    .as_ref()
+                    .is_some_and(|identity| witness.matches(identity))
+            })
+    }
+    fn entries_mut(&mut self) -> &mut EntryWindow {
+        Menu::entries_mut(self)
+    }
+    fn command(&mut self, command: Command, key: KeyEvent) -> entry_view::Action {
+        if matches!(
+            command,
+            Command::MenuCancel | Command::BuryBuffer | Command::KillBuffer | Command::Quit
+        ) {
+            self.revoke_validation();
+            self.ready = Some(Action::Cancel);
+            return entry_view::Action::Handled;
+        }
+        let action = self.entries.command(command, key);
+        if matches!(action, entry_view::Action::Pass) {
+            return entry_view::Action::Pass;
+        }
+        self.revoke_validation();
+        if matches!(action, entry_view::Action::EnterDirectory(_)) {
+            self.accept();
+        }
+        entry_view::Action::Handled
+    }
+    fn paste(&mut self, text: &str) {
+        self.revoke_validation();
+        self.entries.command_text(Command::InputSelfInsert, text);
+    }
+    fn revoke_validation(&mut self) {
+        self.validation = None;
+        self.ready = None;
+        self.validation_error = None;
+    }
+}
+
 fn null_key() -> KeyEvent {
     KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)
 }

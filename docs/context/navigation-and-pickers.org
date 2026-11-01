@@ -2492,6 +2492,11 @@ prefixes searchable. Projection prepares dim connectors, muted ancestors, normal
 project descendants and amber Git roots, without icons or numbered gutters.
 The right pane retains the existing directory source and preview styling.
 
+The overlay owns separate background-work and entry-input capabilities.
+Polling, input and typed completion use those capabilities; a work-only owner
+does not take input. The host still delegates selection and preview to the
+entry controller, and its origin check borrows the existing resource key.
+
 The shared entry controller owns window-local directory scope, query/focus
 checkpoints and consecutive-Enter authority. A provider capability enables
 narrowing; its scoped-query method supplies the projection facts. A leaf is
