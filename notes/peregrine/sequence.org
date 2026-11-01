@@ -85,7 +85,6 @@ lowest risk to highest.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 - [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
-- [[file:../C889/index.org][C889]] — Bound generated path-tree expansion.
 - [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.

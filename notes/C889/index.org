@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C889
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169a7-7922-70f9-82ae-fda755b3ff4d
 :ADDED: [2026-10-23 Fri 09:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 23:29]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C889 — Bound generated path-tree expansion
 #+date: 2026-10-23
