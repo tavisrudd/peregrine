@@ -2,16 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C720
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C703 work 2026-10-20
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :ID: org:01a15a1b-2fa0-7767-a144-b5afd5856474
 :ADDED: [2026-10-20 Tue 09:18]
+:CLOCK_SESSION_ID: 01a19639-cc94-7161-a44a-810eff9356fd
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:13]--[2026-10-21 Wed 18:14] => 0:01
+CLOCK: [2026-11-01 Sun 01:29]--[2026-11-01 Sun 01:29] => 0:00
+CLOCK: [2026-11-01 Sun 01:29]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +27,18 @@ CLOCK: [2026-10-21 Wed 18:13]--[2026-10-21 Wed 18:14] => 0:01
 - Clock-out [2026-10-21 Wed 18:14]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-11-01 Sun 01:28]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
 :END:
 #+title: C720 — Fold marker hidden by truncation ellipsis
 #+date: 2026-10-20
@@ -109,6 +124,29 @@ Decision (supervisor, 2026-10-21): where the body cannot fit both indicators and
 :END:
 
 Assert the two distinct indicator positions on an overflowing folded literal row.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1963a-4179-76e5-b891-8eb4c57e187e
+:ADDED: [2026-11-01 Sun 01:29]
+:END:
+Search found the retained horizontal slice and its width key in
+=source_view/line_layout.rs=, the literal column slicer and its source proof
+in =tui/buffer=, and the existing cursor motion owner in =cursor_motion.rs=.
+=draw_leaf= separately reserves fold space for nonliteral rows and paints the
+suffix; horizontal point, edge and neighbor reveal each calculate their own
+width. The directory and document fold markers serve different layouts.
+
+First extend the existing source-view test fixture to demonstrate distinct
+fold and truncation indicators at both widths on the unchanged code. Then make
+=source_view/line_layout.rs= the single owner of the truncated row decoration
+budget, used by slicing, drawing and all horizontal reveal paths, retaining
+the existing literal projection and cursor proof owners. Cover styled and
+pending rows, panning, Unicode, exact fits, narrow safe clipping and endpoint
+proof; preserve wrapped and unfolded behavior and existing allocation guards.
+Inspect private-terminal screenshots at both widths, update the source context,
+and run the card's checks and applicable instruction guard. Stop for any gate
+mismatch or required change outside the allowed paths.
 
 * TODO Unified row budget
 :PROPERTIES:
