@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C664
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
+CLOCK: [2026-11-01 Sun 14:22]--[2026-11-01 Sun 14:22] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -31,6 +32,15 @@ CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
 - Clock-out [2026-11-01 Sun 13:37]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state TODO → STARTED [2026-11-01 Sun 14:21]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 14:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 14:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -435,6 +445,37 @@ partial semantics or run another latency campaign to evade the boundary.
 
 Add conservative query refinement with differential subset properties and fixed widening counterexamples.
 
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a198fd-de8a-7037-aba2-9d02b60420df
+:ADDED: [2026-11-01 Sun 14:22]
+:END:
+- Extend the shared parsed grammar in
+  [[file-rev:258e08fb8ea5:src/search_pattern/syntax.rs][Query and Term]]
+  with one conservative implication proof, using the existing
+  [[file-rev:258e08fb8ea5:src/search_pattern.rs][Orderless compiler]]
+  and equal matching options. Compare AND groups and OR alternatives as
+  predicates; prove only safe term changes and return false otherwise.
+  Handle directory separator and content semantics explicitly at the caller
+  boundary; do not infer safety from a raw query prefix.
+- Extend the existing Orderless property tests with generated edits at every
+  cursor position and candidate text and annotations. Check every accepted
+  implication against actual matchers, both option sets, and fixed widening
+  cases including negation, alternatives, regex, anchors and escapes.
+- Existing owners: Query parses operators; Orderless compiles and matches;
+  QueryFacts and CachedPlan own directory projection; EntryWindow's QueryKey
+  and OwnedQuery own query identity and completed work; SpeculativeOpen owns
+  opening prefetch. Directory content search owns its existing listing and
+  evaluation. This task adds no cache, preparation, admission or worker.
+  The existing search_ui narrows_query is a separate conservative string
+  check for line search; assess its shared semantics and scope with review
+  before introducing any overlapping proof, since that file is outside the
+  allowed paths.
+- Run focused matcher tests, formatting, workspace clippy, and the required
+  workspace gate before the implementation handoff. Stop on a counterexample
+  or if merging an existing owner requires an out-of-scope path.
 
 ** Decision
 :PROPERTIES:
