@@ -135,6 +135,30 @@ fn header_range_reuses_only_the_same_deepest_node() {
 }
 
 #[test]
+fn scrolling_top_reuses_section_but_rechecks_visibility() {
+    for width in [100, 54] {
+        let outline = outline(width);
+        let mut header = HeaderLine::default();
+        let now = Instant::now();
+        header.refresh(&outline, now);
+        let visibility = outline.visibility.get();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for step in 1..=20 {
+                let mut inputs = outline.inputs.get();
+                inputs.offset = 120 + step;
+                inputs.top = 12 + step;
+                outline.inputs.set(inputs);
+                header.refresh(&outline, now);
+            }
+        });
+        assert_eq!(outline.lookups.get(), 1);
+        assert_eq!(outline.ranges.get(), 1);
+        assert_eq!(outline.visibility.get(), visibility + 20);
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
 fn every_header_and_layout_input_invalidates_without_allocating() {
     let outline = outline(100);
     let now = Instant::now();
@@ -180,7 +204,7 @@ fn every_header_and_layout_input_invalidates_without_allocating() {
         });
         assert_eq!(allocations, 0);
         assert_eq!(resolves.get(), index + 1);
-        assert_eq!(outline.lookups.get(), before + usize::from(index != 0));
+        assert_eq!(outline.lookups.get(), before + usize::from(index > 1));
     }
     let before = outline.lookups.get();
     header.note_pace(Some(now + HEADER_HOLD));

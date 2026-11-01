@@ -406,40 +406,50 @@ impl HeaderLine {
     pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
         let anchor = HeaderAnchor::Point;
         let inputs = outline.header_inputs(anchor);
-        if !self.hold_expired && self.due().is_none_or(|due| now < due) {
-            if let (Some(inputs), Some(reuse)) = (inputs, self.reuse) {
-                debug_assert_eq!(self.chain.first().copied(), reuse.terminal);
-                // Reject point/range changes before comparing context facts.
-                if inputs.offset >= reuse.start
-                    && inputs.offset < reuse.end
-                    && super::window::LayoutKey::from(inputs)
-                        == super::window::LayoutKey::from(reuse.inputs)
-                {
-                    return false;
+        let reusable = inputs.zip(self.reuse).filter(|(inputs, reuse)| {
+            let same_context = HeaderInputs {
+                top: reuse.inputs.top,
+                ..*inputs
+            };
+            inputs.offset >= reuse.start
+                && inputs.offset < reuse.end
+                && super::window::LayoutKey::from(same_context)
+                    == super::window::LayoutKey::from(reuse.inputs)
+        });
+        if let Some((inputs, mut reuse)) = reusable {
+            debug_assert_eq!(self.chain.first().copied(), reuse.terminal);
+            if inputs.top == reuse.inputs.top
+                && !self.hold_expired
+                && self.due().is_none_or(|due| now < due)
+            {
+                return false;
+            }
+            // A changed top affects visibility and the hold, not ancestry.
+            reuse.inputs = inputs;
+            self.reuse = Some(reuse);
+        } else {
+            self.reuse = None;
+            self.chain.clear();
+            let mut entry = outline.header_entry(anchor);
+            if let Some(inputs) = inputs {
+                let range = match entry {
+                    Some(terminal) => outline.header_node_range(terminal, inputs.offset),
+                    // Without an outline node, exact same-line reuse remains safe.
+                    None => Some((inputs.offset, inputs.offset.saturating_add(1))),
+                };
+                if let Some((start, end)) = range {
+                    self.reuse = Some(HeaderReuse {
+                        inputs,
+                        terminal: entry,
+                        start,
+                        end,
+                    });
                 }
             }
-        }
-        self.reuse = None;
-        self.chain.clear();
-        let mut entry = outline.header_entry(anchor);
-        if let Some(inputs) = inputs {
-            let range = match entry {
-                Some(terminal) => outline.header_node_range(terminal, inputs.offset),
-                // Without an outline node, exact same-line reuse remains safe.
-                None => Some((inputs.offset, inputs.offset.saturating_add(1))),
-            };
-            if let Some((start, end)) = range {
-                self.reuse = Some(HeaderReuse {
-                    inputs,
-                    terminal: entry,
-                    start,
-                    end,
-                });
+            while let Some(current) = entry {
+                self.chain.push(current);
+                entry = outline.outline_parent(current);
             }
-        }
-        while let Some(current) = entry {
-            self.chain.push(current);
-            entry = outline.outline_parent(current);
         }
         match outline.header_visibility() {
             HeaderVisibility::Offscreen => self.collect::<true>(outline),

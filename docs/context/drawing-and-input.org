@@ -2532,9 +2532,10 @@ The shared =HeaderOutline= interface supplies cheap source offsets and typed
 projection, outline, fold/narrowing, theme and geometry inputs. The header
 retains its deepest node and a child-free source interval. Point motion inside
 that interval reuses the breadcrumb before entry lookup, visibility checks or
-label work. A changed viewport, generation or due hold performs the ordinary
-computation. A held segment is retained only when its entry remains in point's
-current outline chain with the same target and label.
+label work. A changed viewport top reuses the node and ancestry while
+rechecking visibility and the hold. Other context changes or leaving the
+interval resolve the entry again. A held segment is retained only when its
+entry remains in point's current outline chain with the same target and label.
 
 Plain breadcrumb labels remain the fitting and hit-test coordinates. The shared
 =HeaderOutline= capability also supplies ordered inline-face spans, keyed by
