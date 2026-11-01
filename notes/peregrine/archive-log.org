@@ -881,6 +881,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 06:44] [[file:../C538/index.org][C538]] — Landed 1720840d7 on supervisor diff check (scripts only); watchdog flake filed as C1041
 - [2026-11-01 Sun 09:28] [[file:../C1040/index.org][C1040]] — Landed ac36afc3e ac7a43058 cb18ca8cf (cherry-pick); review codex-3 land; early diagnostics opt-in
 - [2026-11-01 Sun 09:43] [[file:../C1013/index.org][C1013]] — Landed 25f4de934 8a253c952 e7ff2f1e9; review codex-3; guard accepted by Tavis; test-only fix round on supervisor diff check
+- [2026-11-01 Sun 10:13] [[file:../C1042/index.org][C1042]] — Landed 456829abb on supervisor diff check (test-only gate)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

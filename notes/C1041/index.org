@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1041
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on C538, codex-1, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -27,8 +27,11 @@ CLOCK: [2026-11-01 Sun 06:49]--[2026-11-01 Sun 07:11] => 0:22
   Note: Not reproduced in 30 full runs; parked with next-capture plan
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state TODO → STARTED [2026-11-01 Sun 10:13]
+  Note: Recurred twice in C1042 runs; unparked
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
-#+filetags: :parked:
 #+title: C1041 — Document loop harness test times out waiting for a worker wake
 #+date: 2026-11-01
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -120,3 +123,14 @@ in [[file-rev:6f78566e817e:src/tui/interaction_collector/tests.rs][the collector
 =matches!(collector.poll(), Some(Reply::Snapshot(_)))= was false at line 57. The
 remaining workspace executables in that run were not started. This is outside
 the document-loop investigation; its full output remains in the local run log.
+
+
+** Recurrence
+:PROPERTIES:
+:ID: org:01a19851-1db4-7780-8372-2e0846f38c90
+:ADDED: [2026-11-01 Sun 10:13]
+:END:
+The watchdog timeout recurred twice on 2026-11-01 during C1042's runs: once in
+a 30-run baseline and once in the first final-tip workspace run. It is a
+recurring flake, so the card is unparked; instrument per the next-capture plan
+and catch it under full-suite load.

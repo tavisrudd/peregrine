@@ -158,7 +158,6 @@ lowest risk to highest.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).
-- [[file:../C1041/index.org][C1041]] — Document loop harness test times out waiting for a worker wake (parked).
 
 * meta
 :PROPERTIES:
