@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C933
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C158 review 2026-10-26: clicking a heading link in the outline tree selects the heading instead of following it (Org and Markdown alike; LinkHover and LineLinks exclude tree focus), and header-row hover previews stay empty on a fresh view because the shared hovered-preview path reads only body row links
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17af1-c73d-7703-b5fd-5565750d3f69
 :ADDED: [2026-10-26 Mon 18:20]
+:CLOCK_SESSION_ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 13:21]--[2026-11-01 Sun 13:22] => 0:01
+CLOCK: [2026-11-01 Sun 13:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 13:21]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 13:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
 :END:
 #+title: C933 — Links in the tree and header row: hover, follow and preview
 #+date: 2026-10-26
@@ -20,7 +39,20 @@
 :ADDED: [2026-10-26 Mon 18:20]
 :END:
 
-Links in the tree and header row: hover, follow and preview
+In Org and Markdown document windows, a link in an outline-tree heading
+selects the heading when clicked instead of following the link. A fresh view's
+header link can be hovered, but its passive preview remains empty. These
+failures hide the link destination and make the tree inconsistent with the
+contents. Hover, follow and passive preview should work on painted link cells
+in both surfaces, with the ordinary tree selection retained elsewhere.
+
+The shared [[file-rev:9844f633:src/tui/outline_tree.rs][tree painter]] supplies painted row extents;
+[[file-rev:9844f633:src/tui/segment_targets.rs][segment targets]] admit painted cells. The document's
+[[file-rev:9844f633:src/tui/document_outline.rs][link hover and tree adapter]],
+[[file-rev:9844f633:src/tui.rs][presented-link and line-link capabilities]],
+[[file-rev:9844f633:src/tui/header_line.rs][header links]], and
+[[file-rev:9844f633:src/tui/link_preview.rs][passive preview owner]] already supply the interaction and
+selection machinery. The C158 review identified both defects.
 
 * Scope and gate
 :PROPERTIES:
@@ -28,17 +60,83 @@ Links in the tree and header row: hover, follow and preview
 :ADDED: [2026-10-26 Mon 18:20]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+** Allowed paths
+:PROPERTIES:
+:ID: org:01a198c6-d028-7357-89e3-22596c08c4c0
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+- =src/tui.rs= outside the event-loop regions under C1014; =src/tui/buffer.rs=,
+  =src/tui/document_outline.rs=, =src/tui/outline_tree.rs=,
+  =src/tui/header_line.rs=, =src/tui/segment_targets.rs=,
+  =src/tui/link_preview.rs= and their test modules.
+- =scripts/header_link_check.py=, =scripts/link_preview_check.py= and an
+  existing pointer-route checker if needed; =README.md= and the affected
+  context docs for current behaviour and measurement evidence.
 
-* TODO Links in the tree and header row: hover, follow and preview
+** Out of scope
+:PROPERTIES:
+:ID: org:01a198c6-d028-7357-89e3-2258e4b49181
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+Other tree interactions, link resolution policy, source-mode behaviour,
+new preview engines, event-loop changes under C1014 and unrelated cleanup.
+
+** Done when
+:PROPERTIES:
+:ID: org:01a198c6-d028-7357-89e3-2257b7101c90
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+- [ ] Org and Markdown tree heading links hover, follow and preview using
+  painted link cells; nonlinks retain tree selection and clipped, stale,
+  padding and unpainted cells cannot activate a target.
+- [ ] Fresh header-link hover selects its actual preview, including transitions
+  between links and departure; existing header follow and body preview remain.
+- [ ] Real pointer-route regressions cover both widths 100 and 54, Org and
+  Markdown, tree focus and responsive layout, plus adjacent nonlink and clipped
+  cells. Exercise real terminal screens and inspect screenshots at both widths.
+- [ ] Relevant automated regressions, workspace checks, docs check and the
+  affected-path fast instruction guard pass; record meaningful limitations.
+
+** Stop rules
+:PROPERTIES:
+:ID: org:01a198c6-d028-7357-89e3-2256c63e2323
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+Stop for a supervisor decision if correct painted-cell identity requires a
+second implementation, a merge outside allowed paths, changes in C1014's loop
+regions, or a change to link policy. Record any other blocker or budget limit
+under the task.
+
+* TODO Tree and header link interaction
 :PROPERTIES:
 :ID: org:01a17af1-c73d-7703-b5fd-55622e9da340
 :ADDED: [2026-10-26 Mon 18:20]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+On main at =9844f633=, code-path inspection confirms both defects: the
+presented-link capability rejects tree focus and only queries header and body;
+tree mouse presses enter the selection controller. Link hover also rejects
+tree focus. The hovered-preview capability reads only body-row links, while
+header hover has a separate prepared link fact. This confirms the routing and
+missing data path; real pointer regressions remain required at the gate.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+** Plan
+:PROPERTIES:
+:ID: org:01a198c6-d028-7357-89e3-22554a44d568
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+1. Trace painted tree labels and header facts through the shared pointer and
+   link capabilities; carry only proved painted-cell identity and prepared
+   revision to the existing hover and presented-link owners.
+2. Extend the single passive preview selection owner to consume the same hover
+   fact for body, tree and header, retaining its existing revision and stale
+   work checks. Keep ordinary selection for nonlink tree cells.
+3. Add pointer-route regressions and inspect the real terminal at both widths;
+   run the required checks and update the affected current-state docs.
+
+Existing owners found: =outline_tree= paints and records extents;
+=segment_targets= tests painted cells; =LinkHover= and =PresentedLinks= route
+hover and follow; =header_line= owns header link facts; =LineLinks= supplies
+preview facts and =link_preview::Companion= owns preview selection, retention,
+worker admission and prefetch. Extend those owners; do not duplicate their
+preparation, speculative work or thread ownership.
