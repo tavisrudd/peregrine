@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C1033
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   codex-3 review of C889, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a19618-6b1a-74c3-a45d-c127fa6720cf
 :ADDED: [2026-11-01 Sun 00:52]
+:CLOCK_SESSION_ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 01:26]--[2026-11-01 Sun 01:26] => 0:00
+CLOCK: [2026-11-01 Sun 01:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 01:26]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-out [2026-11-01 Sun 01:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-in [2026-11-01 Sun 01:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
 :END:
 #+title: C1033 — Zoxide preparation allocation test depends on test order
 #+date: 2026-11-01
@@ -59,3 +78,20 @@ Stop and record if: the ceiling can only hold by raising it.
 :END:
 
 Warm the counted projection before measuring and check both run orders.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19637-a47d-74f9-b07f-080acd44862f
+:ADDED: [2026-11-01 Sun 01:26]
+:END:
+The existing allocation test owns the fixture and ceiling. Its
+=Snapshot::prepare= delegates through =Snapshot::project= to the shared
+=PathTree::project=; the same path performs the counted preparation. Existing
+allocation tests use =count_allocations= and warm process or thread state
+outside the measured closure. No second preparation owner or helper is needed.
+
+Extend the existing test by calling the same =snapshot.prepare= with the same
+arguments before counting, retaining the ceiling. Check the isolated test and
+the zoxide module, then remove the warm-up temporarily and verify the isolated
+test fails before restoring it. Run the required checks and full workspace suite
+on the rebased tip. Stop if the ceiling requires an increase.

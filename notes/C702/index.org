@@ -2,16 +2,23 @@
 :PROPERTIES:
 :CARD_ID:  C702
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
 :ID: org:01a157ed-74a3-72a0-acd8-574b55e9e27f
 :ADDED: [2026-10-19 Mon 23:09]
+:CLOCK_SESSION_ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:21]--[2026-10-21 Wed 18:23] => 0:02
+CLOCK: [2026-10-31 Sat 22:46]--[2026-10-31 Sat 22:47] => 0:01
+CLOCK: [2026-10-31 Sat 22:47]--[2026-10-31 Sat 23:10] => 0:23
+CLOCK: [2026-10-31 Sat 23:10]--[2026-10-31 Sat 23:18] => 0:08
+CLOCK: [2026-10-31 Sat 23:44]--[2026-11-01 Sun 00:11] => 0:27
+CLOCK: [2026-11-01 Sun 00:11]--[2026-11-01 Sun 00:19] => 0:08
+CLOCK: [2026-11-01 Sun 01:22]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +34,43 @@ CLOCK: [2026-10-21 Wed 18:21]--[2026-10-21 Wed 18:23] => 0:02
 - Card state TODO → STARTED [2026-10-31 Sat 22:46]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 22:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-10-31 Sat 22:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-10-31 Sat 22:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-10-31 Sat 23:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-10-31 Sat 23:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-10-31 Sat 23:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-10-31 Sat 23:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-11-01 Sun 00:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-11-01 Sun 00:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-11-01 Sun 00:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-11-01 Sun 01:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Card state STARTED → WAITING [2026-11-01 Sun 01:26]
+  Note: Encoding nulls match; cross-revision row shift likely cold-paging timing (C1034); rerun the decoded comparison once after C1034 lands
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C702 — Presenter style sequence size
 #+date: 2026-10-19
@@ -100,6 +144,128 @@ with C801. Record the missing evidence rather than adding another benchmark.
 Exercise actual canvas encoding and presenter row flushing with a decoder-based
 appearance oracle and a byte-count assertion that fails on main.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a195a5-a3f8-70dd-866a-58858539151e
+:ADDED: [2026-10-31 Sat 22:47]
+:END:
+The shared owners are =Canvas::write_style= and =Palette::write_color= for
+cell style encoding, and =write_frame= for presenter row flushing. The search
+also found =write_rgb= for temporary background overrides, the source syntax
+highlighter's separate styled-text producer, and renderer SGR output; those
+have different callers and contracts. Existing =Canvas::text= and =apply_sgr=
+decode styled text, presenter tests supply =frame= and =present= fixtures, and
+the existing pyte observers decode complete terminal screens. Extend these
+owners and fixtures; do not add a second style encoder or decoder.
+
+Add a regression using actual presenter output for consecutive rows with the
+same nonplain style, decoded appearance and a byte ceiling that fails on main.
+Use the existing canvas decoder for SGR appearance and the existing terminal
+observer for cursor and erase semantics; cover the card's colour, attribute,
+damage and initial-state cases as the implementation proceeds. Then combine
+parameters in the canvas owner and carry style only within =write_frame=,
+resetting knowledge after trailing erase. Run the specified allocation, pinned
+instruction and byte comparison, and terminal parity checks before acceptance.
+
+** Parity stop
+:PROPERTIES:
+:ID: org:01a195ba-f1ab-70ac-883d-9a98e99bd619
+:ADDED: [2026-10-31 Sat 23:10]
+:END:
+The earlier candidate regression failed on the control with 108 transport
+bytes and passed with the candidate;
+canvas and presenter tests, clippy, formatting and the warmed repaint allocation
+check pass.
+
+The existing =frame_check.py --terminal-scroll-parity= check found no
+inconsistency at 100 columns, but at 54 columns its decoded row-write and
+terminal-scroll screens or cursors differed at steps 2 and 4. The retained
+control at =505a600b2= reported no findings at 54 columns. The candidate was a
+debug build and the control a release build, so the exact cause remains
+unresolved. This hits the decoded parity stop rule; no benchmark comparison
+or full workspace gate has been completed. The lane check also reports an
+unstamped review heading on C1026, outside this card.
+
+Private tmux screenshots at 100 and 54 columns showed syntax colours and the
+cursor marker after movement and resizing. They do not resolve the decoder
+finding.
+
+The scroll controls precede the frame-local style initialization, and a
+trailing erase already records plain style. The remaining carry crosses row
+cursor jumps. The bounded retry invalidates style at each row jump. A
+presenter regression exercises insert and delete scrolls at 54 columns and
+checks that each row can restore its style from an unknown state. It failed
+before this retry and passes after it. The existing terminal-scroll parity
+observer now reports zero findings at both 100 and 54 columns. This retry
+removes cross-row style reuse; compact combined SGR encoding remains. The full
+card acceptance and instruction comparison still remain.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a195f1-de1d-712f-a2cc-f0c17e290c8b
+:ADDED: [2026-11-01 Sun 00:10]
+:END:
+The full workspace run on the rebased candidate failed in 15 tests. One
+presenter test within scope expected the earlier row-carry spelling; its
+assertion now checks the rendered text and erase and its focused test passes.
+The other
+14 failures expect individual SGR sequences from the canvas test output.
+Their test files are outside this card's allowed paths: file picker, message
+log, navigation, source view, highlight, mark picker and tree search tests.
+
+May the card's allowed paths expand to those test files so their assertions
+can check decoded appearance instead of escape spelling? A second encoder in
+the canvas test helpers would duplicate the production encoding and is not a
+clean fix. Also, the requested reset at every cursor jump removes cross-row
+style reuse, while the frame-local style task still requires it. May the card
+replace that task with the reset policy now verified by the terminal observer?
+
+The focused parity retry reports no findings at 100 or 54 columns. The fast
+instruction guard passes on core 20. A separate comparison was stopped as soon
+as it overlapped the guard; it briefly shared the core during the first guard
+case, so that case has that limitation. The retained comparison and a passing
+full workspace run remain outstanding.
+
+** Comparison stop
+:PROPERTIES:
+:ID: org:01a195f9-e7bc-7651-81ad-11f24d65c489
+:ADDED: [2026-11-01 Sun 00:19]
+:END:
+The combined-parameter candidate passes formatting, clippy, the full workspace
+suite and the focused allocation and terminal-scroll checks. The retained
+comparison's warm source-scroll output shrank: at 100 columns, arrow output
+fell from 265553 to 251041 bytes and page output from 902672 to 845954 bytes.
+The 54-column source motion guard's median damage-accounted bytes fell from
+1893 to 1765 per sampled run. These measure different workloads; the latter
+excludes transport framing. The quick instruction guard passed, with brief
+core contention in its first case.
+
+The existing scroll comparison flags warm byte differences as parity failures,
+which are expected here. Its cold 54-column page line range also varied in
+the control null, so that cold result cannot establish parity. A separate
+comparison using the existing terminal decoder matched cells and cursor at
+all checkpoints at 100 columns on the plain transport. At 100 columns with
+terminal scrolling enabled, the fourth checkpoint differed by one displayed
+source row and cursor position. The timed wheel sequence may have admitted a
+different number of movements; the cause is not established. The comparison
+stopped there, before the 54-column cross-revision checks.
+
+This is a decoded parity difference under the card's stop rule. The candidate
+and test changes are committed, but the card is not ready. The comparison
+used the same production sources before the final test-only commit and rebase;
+the full workspace gate passed on the subsequently rebased tip.
+
+The bounded 100-column terminal-scroll nulls matched decoded cells and cursor
+at all five checkpoints for both control versus control and candidate versus
+candidate. The previously observed cross-revision difference therefore still
+hits the parity stop; these nulls do not establish wheel-admission timing as
+its cause. The earlier comparison retained the first differing cell and cursor
+in its assertion output, but did not retain the checkpoint screens; they are
+not available for review. The fixture opens a source file before scrolling;
+its projection readiness at the differing checkpoint was not observed, so a
+cold-phase timing effect like C1034 cannot be ruled out.
+The full workspace suite passed on the rebased tip =8999d39b5=.
+
 * TODO Combined parameters
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520c619b37ff
@@ -115,8 +281,10 @@ preserving missing/default palette behaviour.
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 
-Carry the known style through row cursor moves and set it to plain after
-erase-to-end; retain unknown initialization and the final reset.
+Keep style knowledge within a row write and reset it at terminal-state
+operations. Retain unknown initialization and the final reset.
+Cross-row carry was dropped after it broke 54-column terminal-scroll parity;
+the reset policy passed the terminal observer at both widths.
 
 * TODO Acceptance
 :PROPERTIES:

@@ -17,7 +17,7 @@
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+filetags: :parked:
-#+title: C1035 — Exact paging across unprepared over-cap source lines
+#+title: C1035 — Exact paging across unprepared source lines and page bursts
 #+date: 2026-11-01
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -35,14 +35,20 @@ row until the background worker installs its complete geometry, because the
 shared literal projector measures the whole line and the partial-window
 producer skips lines over its byte budget. A page up into such a line, or a
 page down across it, therefore lands on a different line than it would after
-preparation finishes. It matters only for files with very long lines paged
-during the first moments after opening, so it is parked.
+preparation finishes. The same happens for a coalesced burst of page keys
+over ordinary lines: C1034 re-windows one page ahead of the motion, and a
+burst that moves several pages at once crosses that coverage (in C1034's
+held-producer fixture at 100 columns, a 400-row burst ended on line 1680
+with the complete projection and on line 1830 with it released later). It
+matters only when paging during the first moments after opening a large
+file, so it is parked.
 
-Target: a page key over an unprepared over-cap line moves as it would on the
-complete projection, without blocking input, a loading state or scanning the
+Target: a page key or coalesced page burst over unprepared lines (over-cap
+lines included) moves as it would on the complete projection, without blocking input, a loading state or scanning the
 whole line on the key path. That likely needs a bounded way to find a long
-line's wrapped end (for example a prepared index of wrap points), which is a
-design choice to make before code.
+line's wrapped end (for example a prepared index of wrap points) and a row
+map that can be extended without rebuilding whole-file counts on the key
+path, which is a design choice to make before code.
 
 Reuse: the coverage owner C1034 extended (=cover_viewport_projection= and
 =project_viewport_window= in =src/tui/source_view.rs=), the literal

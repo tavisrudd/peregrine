@@ -85,7 +85,6 @@ lowest risk to highest.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 - [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
-- [[file:../C1033/index.org][C1033]] — Zoxide preparation allocation test depends on test order.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 - [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
 - [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.
@@ -173,7 +172,7 @@ lowest risk to highest.
 - [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
 - [[file:../C59/index.org][C59]] — Typed style runs for document code blocks.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
-- [[file:../C1035/index.org][C1035]] — Exact paging across unprepared over-cap source lines (parked).
+- [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 
 * meta
 :PROPERTIES:
