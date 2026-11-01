@@ -10,6 +10,17 @@
 :ID: org:01a10f10-26d4-7268-9059-518a5c31e2af
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- Clock-in [2026-11-01 Sun 13:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 13:28]--[2026-11-01 Sun 13:35] => 0:07
+:END:
 #+title: C369 — Frame observer stage-completion barrier
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -130,6 +141,274 @@ never replace it with a longer quiet delay.
 
 Resolve the interface question and specify the accepted-input prefix, foreground readiness and accepted-frame witness using existing owners, after C1012 overlap is cleared.
 
+** Barrier design 2026-11-01
+:PROPERTIES:
+:ID: org:01a198d2-1f98-7690-ba68-c22f1e2018f4
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Proposal for review, based on main =4391de31b=. No implementation, builds,
+tests or measurements were performed. Option A supplies the general controller
+barrier. Two contract choices and two narrow scope grants below still need
+review before implementation.
+
+*** Existing owners
+:PROPERTIES:
+:ID: org:01a198d2-1f98-7690-ba68-c22eaa09a89c
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+[[file-rev:4391de31b:src/frontend/protocol.rs][Control, Request and Target]]
+validate the version-1 JSONL vocabulary.
+[[file-rev:4391de31b:src/frontend/transport.rs][Client and QueuedControl]]
+own bounded socket ingress, request IDs, disconnect, cancellation and replies.
+[[file-rev:4391de31b:src/tui/frontend.rs][Service]] owns the session discriminator
+and builds the existing JSON session snapshot. Snapshot is currently a
+serde_json Value, not a separate typed frame-image protocol. Extend these
+owners; do not create a barrier socket, registry or snapshot encoder.
+
+[[file-rev:4391de31b:src/tui/input_listener.rs][Listener]] alone reads the
+nonblocking terminal and publishes physical reads into
+[[file-rev:4391de31b:src/tui/input_ring.rs][the SPSC raw ring]]. The UI-owned
+[[file-rev:4391de31b:src/tui/input_ingress.rs][Reader]] lazily feeds the existing
+streaming parser; [[file-rev:4391de31b:src/tui/key_input.rs][Decoder]] retains
+Alt lookahead. InputEvent stamps identify observed events, not byte prefixes.
+FrameInput retains typeahead, deferred commands/events and replay intent.
+The listener's existing RUN/PAUSE/STOP acknowledgement proves terminal
+ownership release, not that preceding terminal input was read or dispatched.
+Do not reuse that acknowledgement as a completion certificate.
+
+[[file-rev:4391de31b:src/tui/interaction_readiness.rs][Interaction readiness]]
+and SessionRuntime::observe_readiness already distinguish task completion
+from render completion. FrameDisplay owns redraw and accepted layout;
+[[file-rev:4391de31b:src/tui/frame_present.rs][publish]] commits proofs only
+after successful presentation. Presenter::presented_serial is the accepted
+image identity. Extend those facts, without using trace enablement or adding
+another list of mode/provider pending states.
+
+Current approximations overlap but are not interchangeable: frame_check's
+settle heuristic, Service's pending-command finish condition, and interaction
+timing's task/render observations. Leave ordinary command acknowledgement
+semantics unchanged; the barrier uses one shared read-only readiness query
+also used by observe_readiness. The presentation fixtures and scripted loop
+already provide completed-frame observation and gated worker publication.
+
+*** Wire proposal
+:PROPERTIES:
+:ID: org:01a198d2-1f98-7690-ba68-c22d05702550
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Use the existing inherited =--frontend-fd= connection and JSON-RPC 2.0 JSONL.
+Advertise =frame-barrier= only for an interactive session with the ordered
+listener. Extend initialization/snapshot frame metadata with an opaque input
+stream epoch. It changes on listener replacement or terminal handoff; it is
+not a trace event ID. Resource-only print and unsupported direct/browser
+input paths advertise no capability and return unsupported, never success.
+
+Proposed request, with illustrative identities:
+
+#+begin_src json
+{"jsonrpc":"2.0","id":"controller:b1","method":"ui.frame_barrier","params":{"session":"s1","connection":"c1","frame":"f0","input":{"epoch":"i1","through_byte":"512"},"timeout_ms":10000,"geometry":{"columns":54,"rows":30}}}
+#+end_src
+
+Add a FrameBarrier variant to Control and decode it in the existing protocol
+owner. Reuse Target's session/connection/frame validation facts, extracting
+the common validation rather than copying it. This is a frame-wide request:
+a selected window or buffer may legitimately change because of the prefix.
+Do not require the old selected buffer to remain installed. Capture live
+FrameId and connection/session identity; deleting/replacing that frame or
+input stream invalidates the pending observation.
+
+The byte position is an unsigned decimal u64 string, avoiding JSON client
+number precision loss. Reject malformed/overflowing positions and timeouts
+outside 1..30000 ms with the existing invalid-params error. Geometry is an
+optional assertion about the accepted final frame, required by resize replay.
+It does not inject a resize or impose an order on coalesced SIGWINCH signals.
+Allow one live barrier per frame; a second receives busy through existing
+bounded request admission. Its deadline belongs to Service and participates
+in the existing controller wait deadline, without idle polling when unarmed.
+
+Proposed successful result:
+
+#+begin_src json
+{"jsonrpc":"2.0","id":"controller:b1","result":{"session":"s1","connection":"c1","frames":[],"buffers":[],"barrier":{"frame":"f0","input_epoch":"i1","through_byte":"512","admitted_through_byte":"512","presentation_serial":"37","image":"presented","output_epoch":"o1","output_through_byte":"18420"}}}
+#+end_src
+
+The session/frames/buffers fields are populated by Service::snapshot, with
+its ordinary frame/window/buffer contents; empty arrays above only abbreviate
+that example. Add barrier facts to that same result, not a parallel snapshot.
+=image= is presented or retained. Retained means the still-valid accepted
+image after a proved no-op; it does not mean an unrendered changed result.
+The certificate means completion, not success of every user command: a failed
+command can finish by presenting its existing error result, and a cancelled
+command can finish through its existing cancellation policy. Do not add a
+per-command outcome ledger to implement this observation.
+
+*** Ordered ingress witness
+:PROPERTIES:
+:ID: org:01a198d2-1f98-7690-ba68-c22c94bf3f5b
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Recommendation: use an exact byte prefix, rather than assuming descriptor
+arrival order. The observer owns the PTY writer and counts every successful
+raw write, including terminal-query replies, from the advertised listener
+epoch. It sends no user bytes before initialization establishes that epoch.
+It stops writing after byte N until the reply. Partial writes count only the
+bytes actually written; resize ioctls do not count as terminal bytes.
+
+The listener maintains a checked cumulative data-byte position independently
+of ring storage positions, whose headers and wrap padding are not input.
+Attach data positions to existing physical-read records. One cold asynchronous
+fence ticket names epoch and N. Submit it through the listener's existing
+control wake; do not call the blocking lifecycle wait_ack on the UI thread.
+The listener continues its normal bounded reads, publishing through N before
+acknowledging the ticket with its ring publication boundary. If the socket
+request wins the race and only N-1 bytes have arrived, acknowledgement is
+impossible. A control acknowledgement, WouldBlock, short read, empty ring,
+worker wake or input timestamp alone cannot substitute for this byte bound.
+Preserve full-ring backpressure and normal read batching. Pause, terminal
+release, EOF or listener failure invalidate the ticket.
+
+A listener receipt proves publication, not admission. Reader must account
+for buffered bytes, parser state and retained filtered-query events; Decoder
+must account for its pending lookahead and deferred Esc. The UI marks the
+prefix admitted only after all bytes through N have been decoded, discarded
+by the existing parser policy, or retained in the existing input owners.
+It can mark it drained only after those owners have executed or disposed of
+all their events, including typeahead, deferred and replay slots. Observe at
+the common completed-turn boundary, after local early/current input has been
+handled or put back; queue emptiness midway through a turn is insufficient.
+No second decoder, transport escape marker or synthetic user key is involved.
+
+Do not finalize a partial CSI, UTF-8 sequence or paste to satisfy the fence.
+A lone Esc uses its existing escape deadline. A prefix ending inside another
+incomplete terminal sequence cannot complete until the sequence completes,
+or times out as an incomplete-input observation. A small read-only parser
+boundary query is needed; no parser or key interpretation policy changes.
+
+Question: should later input produce superseded, or should the reply mean
+at least the requested prefix, possibly including later input? Recommend
+superseded for this first contract: the checker needs an exact end state and
+must stop writing until the reply. Do not hold or reorder later input to
+preserve a checkpoint. If the UI crosses N before certification, reject the
+exact-prefix request; do not claim a historical frame that was not retained.
+
+Question: is the initial API limited to controllers that own and count the
+PTY input stream? Recommend yes. A count cannot identify the controller's
+prefix if an untracked human/terminal writer interleaves bytes. Such clients
+must report unsupported observation. Supporting them would need an explicitly
+reviewed in-band transport marker or another writer agreement, rather than
+pretending a listener drain orders independent descriptors. The chosen option
+A alone does not settle that writer-ownership requirement.
+
+*** Readiness and accepted image
+:PROPERTIES:
+:ID: org:01a198d2-1f98-7690-ba68-c22b8dabc4d7
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Factor the existing task/render facts out of observe_readiness so timing and
+the barrier ask the same question. Supply loop-local pending visit/opening
+facts at their existing boundary. FrameInput supplies its existing queue and
+replay facts; Reader/Decoder supply only their own ingress facts. Include
+foreground staging, cursor/search waits and visible projection/geometry
+readiness through the existing owners. Preserve the existing exclusion of
+optional discovery, asynchronous preview follow-up, syntax prefetch, fades
+and idle metadata; explicit acceptance retains its current provider wait.
+A stale ghost or retained body while foreground reflow is pending is not a
+completed result. Geometry assertions must match the accepted frame.
+
+Once ingress is drained and those facts are ready, a changed result still
+requires its ordinary successful publication. Capture accepted serial and
+layout at the existing publish-success site; failed writes/flushes issue no
+certificate. No redraw, timer animation or cursor-publication permit is
+created for a barrier. For a no-op, readiness plus no outstanding redraw or
+image invalidation can reuse the previously accepted serial only after the
+prefix's completed turn proves that the result did not require a new image.
+An absent or invalidated accepted image cannot satisfy the retained case.
+Keep the pending receipt/certificate as small frame-owned data, not a tracer.
+
+A successful flush does not prove the observer has read the PTY bytes yet.
+The reply therefore also needs the exact cumulative output byte position at
+that accepted flush, plus an output stream epoch. Count all successful writes
+through the existing UiOutput/Transport seam, including startup controls and
+synchronized-update brackets; share the counter across cloned transports.
+Do not derive it from Written::bytes, which excludes some framing/control
+bytes, or count raw FRAME_END sequences as presenter serials. The checker
+reads through the certified output position and captures that prefix, even
+if later independent output has already arrived. A quiet interval is not the
+output witness. Terminal handoff or writes bypassing that transport invalidate
+its epoch; this slice must not certify across external terminal ownership.
+
+Scope approval needed before implementation: the transport byte counter and
+its read-only FrameOutput fact require the UiOutput/Transport portion of
+[[file-rev:4391de31b:src/tui/presenter.rs][presenter.rs]]. No encoder, scroll,
+style, composition or presenter acceptance algorithm changes are proposed.
+The current card excludes presenter internals, so this narrow seam needs an
+explicit grant. Also permit only the parser-boundary query in
+[[file-rev:4391de31b:crates/pere-input/src/lib.rs][pere-input]], with its existing
+tests; the current Source/Decoder/listener scope does not name that file.
+Without these grants, record the missing witnesses and stop before coding.
+
+*** Failure and cancellation
+:PROPERTIES:
+:ID: org:01a198d2-1f97-7694-a535-ceb1de64a407
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Reuse Client::reply and its existing error envelope, currently code -32004
+for application failures, with stable barrier-prefixed reason strings:
+stale-owner, unsupported, busy, cancelled, superseded, incomplete-input,
+input-lost, presentation-failed and timeout. Invalid fields keep the existing
+-32602 response. No timeout has a successful snapshot result attached.
+A deadline reports which phase lacked proof: listener receipt, ingress drain,
+foreground readiness or accepted output. Keep that diagnostic bounded.
+
+request.cancel targets only the barrier observation. It must not cancel
+input, stage work or an unrelated ui.execute/ui.open transaction. Release
+the fence ticket and late acknowledgements by request generation. Disconnect
+releases the same state with no reply possible; shutdown, frame deletion,
+input/output epoch replacement and presentation failure invalidate it once.
+Do not replace the existing mutating-request Pending record or its cleanup
+semantics with a second execution path. The barrier is observational state
+owned by the same Service, and must bypass admit_controller's cursor permit.
+
+*** Ordering tests and observer adoption
+:PROPERTIES:
+:ID: org:01a198d2-1f97-7694-a535-ceb03becf308
+:ADDED: [2026-11-01 Sun 13:34]
+:END:
+Extend the existing protocol/transport and Service fixtures for bounded
+fields, capability advertisement, reused snapshot shape, epochs, one-slot
+busy admission, cancel generations, deadline errors and disconnect cleanup.
+Use the listener's headless/socket fixture and raw-ring capacity tests to
+hold terminal publication while the control request arrives first. Receipt
+must remain absent through N-1, survive ring wrap/full recovery, and arrive
+only after all N bytes are release-published and acquire-observed. Exercise
+splits inside a read, fragmented UTF-8/CSI/paste, ordinary Esc expiry and
+filtered terminal replies; stamps and an empty ring must not satisfy it.
+
+Extend the real Source/Decoder loop harness with gated stage and cursor/search
+producers, typeahead followers, deferred named commands, replay-after-present,
+no-op, failed/cancelled command, changed owner and later-input supersession.
+Keep the gates closed while asserting no reply despite an unchanged screen.
+Reuse frame_present/TestOutput fixtures for failed write, failed flush,
+retained-image invalidation and successful output serial/byte correspondence.
+Assert that a barrier never grants cursor authority or manufactures a frame.
+Use scripted deadlines and publication gates, with bounded watchdogs only;
+no sleep or quiet duration establishes ordering. Include cloned-output and
+partial-write tests for the shared output position. Allocation checks cover
+unarmed readiness and repeated checks after completion; cold JSON reply
+serialization is separate from the zero-allocation warm predicate.
+
+Extend frame_check.capture, not another recorder: pass the existing controller
+socket fixture, count the exact successful input writes, and await a barrier
+after each sequential step and once after each complete burst. Multiplex PTY
+and controller reads so neither transport blocks the other's progress.
+Persist the raw input/output and request/epoch/prefix/serial/output-position
+facts. Keep every intermediate-frame consistency assertion. For resize cases,
+assert final accepted dimensions rather than treating SIGWINCH as a counted
+byte or promising delivery of every intermediate resize. Mutation tests must
+reject early socket replies, old serials, missing output bytes, duplicate or
+stale replies and timeout-as-success. The historical runs remain provisional
+until the reviewed witness is implemented; no replay was performed here.
+
 ** Decision
 :PROPERTIES:
 :ID: org:01a198be-c706-7739-8dd4-f602721acb18
@@ -139,6 +418,24 @@ Tavis chose option A on 2026-11-01 (window plan
 =decision-controller-frame-barrier=): a general read-only controller barrier
 with an ordered terminal-listener fence. Review its wire and ingress witness
 before implementation.
+
+** Design decisions
+:PROPERTIES:
+:ID: org:01a198d3-15f6-76e9-8218-1f0feb257936
+:ADDED: [2026-11-01 Sun 13:35]
+:END:
+Supervisor, 2026-11-01, on codex-3's barrier design above:
+- Later input supersedes: a barrier reply means exactly the requested input
+  prefix; if later input arrives first, reply =superseded=. Input is never
+  held or reordered to keep a checkpoint.
+- The initial API serves controllers that own and count the PTY input stream;
+  other clients report the barrier as unsupported. An in-band transport marker
+  for untracked writers is a separate, reviewed step.
+- Scope granted: the UiOutput/Transport byte counter and its read-only
+  FrameOutput fact in =src/tui/presenter.rs= (no encoder, scroll, style,
+  composition or acceptance changes), and the read-only parser-boundary query
+  in =crates/pere-input/src/lib.rs= with its existing tests (no parser or key
+  interpretation changes).
 
 * TODO Shared barrier and observer
 :PROPERTIES:
