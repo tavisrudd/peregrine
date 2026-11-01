@@ -54,6 +54,12 @@ fn ordinary_file_startup_defers_the_recorder_and_adds_no_stages() {
         .unwrap()
         .is_none());
     assert!(!crate::event_trace::enabled());
+    let resource = crate::worker::WorkerJob::spawn("Initial resource", |_| {
+        assert!(!crate::event_trace::enabled());
+        assert!(crate::event_trace::startup_stage("initial resource load").is_none());
+        Ok(())
+    });
+    resource.wait_result().unwrap();
     for (path, text) in [
         ("/test.org", "* Heading\nBody\n"),
         ("/test.md", "# Heading\n`file`\n"),
@@ -156,6 +162,8 @@ fn instrumented_document_startup_records_each_preparation_stage() {
     for expected in PREPARATION_STAGES {
         assert!(names.contains(expected), "missing stage {expected}");
     }
+    #[cfg(target_os = "linux")]
+    assert!(names.contains("startup worker thread identity"));
 }
 
 #[cfg(not(target_os = "wasi"))]
