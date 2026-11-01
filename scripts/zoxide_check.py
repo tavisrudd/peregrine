@@ -84,6 +84,9 @@ def wait_listing(view: Viewer, *, file_picker: bool = False) -> None:
 
 
 def fixture(root: Path) -> tuple[Path, Path, Path, dict[str, str], Path]:
+    # The picker formats text relative to its process cwd, which the OS
+    # resolves through cache symlinks. Use that spelling for fixture paths.
+    root = root.resolve()
     project_a = root / "project-a"
     project_b = root / "project-b"
     (project_a / ".git").mkdir(parents=True)

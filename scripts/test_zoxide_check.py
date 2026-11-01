@@ -1,5 +1,7 @@
 """Zoxide settling retains bounded frames and the picker output protocol."""
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from test_core_event_check import ClockedViewer
@@ -47,6 +49,19 @@ class ZoxideSettleTests(unittest.TestCase):
     def test_early_picker_output_is_rejected(self):
         with self.assertRaisesRegex(AssertionError, 'results escaped'):
             self.run_settle(FakePicker(output=b'premature'))
+
+
+class FixtureTests(unittest.TestCase):
+    def test_fixture_uses_the_process_cwd_spelling_through_a_symlink(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            real = root / 'real'
+            real.mkdir()
+            alias = root / 'alias'
+            alias.symlink_to(real, target_is_directory=True)
+            start, _, target, _, _ = zoxide_check.fixture(alias)
+            self.assertEqual(start, real / 'project-a/nested-a/start.org')
+            self.assertEqual(target, real / 'project-b/space target')
 
 
 if __name__ == '__main__':
