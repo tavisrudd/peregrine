@@ -843,6 +843,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 17:48] [[file:../C1000/index.org][C1000]] — c06f884e; directory checkers match clipped text at 100 and 54
 - [2026-10-31 Sat 18:21] [[file:../C1023/index.org][C1023]] — c5d10826 b5fc6ca0 62881f7e; three checker fixes, retention case filed as viewer bug C1024
 - [2026-10-31 Sat 18:59] [[file:../C802/index.org][C802]] — 0be89090 54ed2947 33d10870; first tree-search keystroke prepares labels on a worker
+- [2026-10-31 Sat 19:20] [[file:../C1024/index.org][C1024]] — 6e04c7c0; Right and Left cross soft wraps; small horizontal instruction cost accepted
 * meta
 :PROPERTIES:
 :LANE:     peregrine

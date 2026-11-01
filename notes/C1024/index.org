@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1024
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1023 checker investigation 2026-10-31: retention case at 54 columns on main
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a194af-228a-745a-b525-3d02d064c8aa
 :ADDED: [2026-10-31 Sat 18:17]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 18:24]--[2026-10-31 Sat 18:24] => 0:00
+CLOCK: [2026-10-31 Sat 18:24]--[2026-10-31 Sat 18:55] => 0:31
+CLOCK: [2026-10-31 Sat 18:55]--[2026-10-31 Sat 18:56] => 0:01
+CLOCK: [2026-10-31 Sat 18:58]--[2026-10-31 Sat 19:15] => 0:17
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 18:24]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 18:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-out [2026-10-31 Sat 18:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-in [2026-10-31 Sat 18:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-out [2026-10-31 Sat 18:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-in [2026-10-31 Sat 18:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-out [2026-10-31 Sat 18:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
+- Clock-in [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 19:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 19:20]
+  Note: 6e04c7c0; Right and Left cross soft wraps; small horizontal instruction cost accepted
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -68,20 +102,104 @@ tests, =docs/context/drawing-and-input.org=. No per-mode copy. Report
 =question= if the fix needs a correspondence the producer does not provide.
 
 Done when:
-- [ ] A regression through the keymap fails on main: Right across a soft
+- [X] A regression through the keymap fails on main: Right across a soft
   wrap reaches the continuation, Left returns, at 54 columns.
-- [ ] Movement inside rows, across real line ends and across folded or
+- [X] Movement inside rows, across real line ends and across folded or
   hidden text is unchanged (existing tests pass).
-- [ ] =check_retention_context= passes at 54 and 100 columns.
-- [ ] Fast guard passes; private-tmux check at 100 and 54 columns with opened
-  screenshots.
+- [X] =check_retention_context= passes at 54 and 100 columns.
+- [X] Fast guard assessed; the supervisor accepted its measured regression.
+  Private-tmux checks at 100 and 54 columns have opened screenshots.
 
-* TODO Right arrow stops at a wrapped row's end instead of moving onto its continuation
+* DONE Right arrow stops at a wrapped row's end instead of moving onto its continuation
 :PROPERTIES:
 :ID: org:01a194af-228a-745a-b525-3cff1588b5f2
 :ADDED: [2026-10-31 Sat 18:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:56] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194b4-ee8c-7100-814d-36031e38aeb8
 :END:
 
 Reproduce with the README at 54 columns, find why the movement primitive does
 not cross the soft-wrap boundary, and fix it in the shared primitive. Gate in
 Scope and gate.
+
+The keymap regression reproduced the 54-column stall on the starting revision:
+the next proved cell was a row-end boundary whose source byte belonged to the
+continuation, so row membership rejected it. Character motion now skips an
+uninstallable candidate and retains its accepted anchor when it needs another
+viewport. The regression crosses the boundary in both directions.
+
+The fast instruction guard does not pass. The first candidate added about
+1.2% in wide horizontal movement while validating every character stop twice.
+Commit =bdb6829b5b25= limits the additional check to explicit row-end
+boundaries. Its pinned guard still reports regressions: wide horizontal
+cohorts rose 0.17% to 0.21%, and phone vertical cohorts rose 0.11% to 0.18%.
+The corresponding A/A maximum deviations were 0.02% to 0.15%. The supervisor
+accepts this cost if it cannot be avoided within the bounded follow-up.
+Vertical commands map to =NextRow= and =PreviousRow=, and the new row-end
+check runs only for =ForwardCell= and =BackwardCell=. Vertical commands test
+the command discriminator but do not enter the boundary check. The measured
+cost is accepted on =bdb6829b5b25=; no further design is needed for this gate.
+
+The full workspace tests, cursor-focused tests, formatting and clippy pass.
+The retention observer passes at 54 and 100 columns. In a private terminal,
+Right crossed the README image wrap and Left returned to the prior cell at 54
+columns; the 100-column line remained navigable. Opened screenshots showed
+properly aligned wrapped and unwrapped text and modelines at both widths.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a194b5-6a28-7256-9a68-0260d09c13bb
+:ADDED: [2026-10-31 Sat 18:24]
+:END:
+The keymap maps character commands through =cursor_dispatch= to the shared
+=cursor_motion= engine. Its =KeyboardCells::next_cell= walks proved cells in
+painted row order; =current_cell= restores the accepted visual stop, and the
+canvas correspondence supplies each cell's source hit. The older
+=motion::move_presented_cell= is test-only and calls the same cell-map walk.
+Existing frame-state fixtures exercise dispatch and presentation; reuse them
+for a 54-column keymap regression that fails on main and checks both arrows.
+
+Trace the failing boundary through those owners, including source byte, affinity
+and visual-stop retention. Extend the one shared owner responsible, using only
+producer-proved correspondence; stop for a question if that proof is absent.
+Run the existing movement coverage, retention checker at both widths, fast
+instruction guard on core 18, and the required private-terminal checks with
+opened screenshots. Update the movement context if its description changes.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194e3-bf2d-765e-b36f-81620472868a
+:ADDED: [2026-10-31 Sat 19:15]
+:END:
+Verdict: =bdb6829b5= land. No findings.
+
+The fix stays in the shared cursor-motion owner. A spare flag marks an
+existing producer-proved boundary without enlarging cell storage. Horizontal
+character motion skips only an explicit boundary that the window cannot
+install. The next stop still comes from the accepted correspondence image;
+its source byte and affinity are preserved. A viewport continuation retains
+the last accepted stop rather than the rejected boundary.
+
+Vertical commands do not execute the new boundary lookup, point validation
+or skipping loop. They only test the command discriminator. The named fast
+guard compares =925519df277d= with this exact candidate and reports a
+regression, consistent with the supervisor's accepted cost. It was not rerun.
+
+Restoring both production files to =925519df2= makes the new keymap
+regression fail because Right never crosses the image wrap. Restoring the
+fix passes it, including Left's return to the complete original target.
+The cursor-focused tests also pass, covering real line ends, wrapped and
+blank rows, Unicode, tabs, hidden text, folds, preferred columns, retained
+stops and viewport continuations. Formatting and diff checks pass. The
+worker's full workspace, clippy and retention-observer results were not
+repeated.
+
+Private-terminal inspection at 54 columns observed Right move from screen
+cell (52, 2) to (2, 3), and Left return to (52, 2), using zero-based screen
+coordinates. At 100 columns the same image line remains navigable without a
+wrap. Both screenshots were opened; text, wrapping and modelines align.
+Temporary source changes are restored. The private server, viewers and
+review scratch are removed. No separate pre-existing defect was found.
