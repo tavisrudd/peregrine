@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1026
 :LANE:     peregrine
-:TODO_STATE: NEXT
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: in x d, double click on a tree file opens it, on a directory changes x d's root to it
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 22:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Card state NEXT → STARTED [2026-10-31 Sat 22:13]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
