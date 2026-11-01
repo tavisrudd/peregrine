@@ -356,6 +356,16 @@ pub(crate) fn run_with_fixture_home(test: &str) -> bool {
     })
 }
 
+/// A short private directory for Unix socket paths, whose OS limit can be
+/// smaller than a valid TMPDIR. Other fixture files stay under TMPDIR.
+#[cfg(unix)]
+pub(crate) fn socket_fixture() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("pere-s-")
+        .tempdir_in("/tmp")
+        .unwrap()
+}
+
 /// Physical temporary base for fixtures whose identity is compared after
 /// filesystem canonicalization. Individual test paths may still add aliases.
 pub(crate) fn fixture_temp_root() -> PathBuf {

@@ -1496,7 +1496,7 @@ impl Drop for ResidentPages {
 #[test]
 fn resident_memory_growth_ignores_neighbor_unmapping() {
     use std::io::{Read, Write};
-    let directory = tempfile::tempdir().unwrap();
+    let directory = crate::test_fixtures::socket_fixture();
     if !crate::test_fixtures::run_isolated(
         "tui::interaction_collector::tests::resident_memory_growth_ignores_neighbor_unmapping",
         |command| {

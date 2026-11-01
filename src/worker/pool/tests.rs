@@ -24,7 +24,8 @@ fn warm_openers_start_no_additional_workers() {
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[]);
     std::fs::create_dir_all(fixture.path()).unwrap();
-    let socket = fixture.path().join("opener.sock");
+    let socket_dir = crate::test_fixtures::socket_fixture();
+    let socket = socket_dir.path().join("opener.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     listener.set_nonblocking(true).unwrap();
     fixture.executable("xdg-open", b"#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$PERE_OPENER_STUB_LOG\"\nexec \"$PERE_OPENER_TEST_EXE\" --exact worker::pool::tests::warm_openers_start_no_additional_workers\n");

@@ -465,7 +465,7 @@ pub(super) mod link_handoff {
         if let Some(socket) = std::env::var_os(CASE) {
             use std::io::Write;
             let socket = PathBuf::from(socket);
-            let root = socket.parent().unwrap();
+            let root = PathBuf::from(std::env::var_os("PERE_TEST_LINK_CANCELLATION_ROOT").unwrap());
             fs::write(root.join("started"), []).unwrap();
             fs::write(root.join("pid"), format!("{}\n", std::process::id())).unwrap();
             let mut peer = std::os::unix::net::UnixStream::connect(socket).unwrap();
@@ -477,14 +477,18 @@ pub(super) mod link_handoff {
             return;
         }
         let fixture = Fixture::new("cancel");
+        let socket_dir = crate::test_fixtures::socket_fixture();
+        let socket = socket_dir.path().join("client.sock");
         let script = fixture.script(
             "client",
-            r#"PERE_TEST_LINK_CANCELLATION_CLIENT="$0.socket" exec "$0.bin" --exact tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client --nocapture"#,
+            &format!(
+                r#"PERE_TEST_LINK_CANCELLATION_CLIENT='{}' PERE_TEST_LINK_CANCELLATION_ROOT="${{0%/*}}" exec "$0.bin" --exact tui::external::tests::link_handoff::dropping_link_worker_cancels_and_reaps_the_client --nocapture"#,
+                socket.display()
+            ),
         );
         std::os::unix::fs::symlink(std::env::current_exe().unwrap(), fixture.path("client.bin"))
             .unwrap();
-        let listener =
-            std::os::unix::net::UnixListener::bind(fixture.path("client.socket")).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
         listener.set_nonblocking(true).unwrap();
         let (result_tx, result_rx) = mpsc::channel();
         // The worker is deliberately not runnable until startup observation

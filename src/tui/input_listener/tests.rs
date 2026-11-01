@@ -336,7 +336,7 @@ fn raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops() {
 #[test]
 fn raw_listener_fixture_ignores_peer_sigwinch() {
     use std::io::{Read, Write};
-    let directory = tempfile::tempdir().unwrap();
+    let directory = crate::test_fixtures::socket_fixture();
     if !crate::test_fixtures::run_isolated(
         "tui::key_input::listener::tests::raw_listener_fixture_ignores_peer_sigwinch",
         |command| {
