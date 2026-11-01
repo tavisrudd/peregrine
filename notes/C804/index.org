@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C804
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C711 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-10-21 Wed 18:12]
 :DEPENDS_ON: C711
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 20:19]--[2026-10-31 Sat 20:34] => 0:15
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C711 [2026-10-21 Wed 18:12]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-10-31 Sat 20:18]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 20:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 20:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Card state STARTED → DONE [2026-10-31 Sat 20:34]
+  Note: 39555fdd; one shared settle_activity for raw readers and pick waits
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -99,22 +112,22 @@ result protocol, frame_check migration, longer sleeps/timeouts and all-checker
 mechanical substitutions.
 
 Done when:
-- [ ] The supervisor accepts the bounded split and C711's canonical policy is
+- [X] The supervisor accepts the bounded split and C711's canonical policy is
   available before implementation.
-- [ ] A deterministic fake-clock/raw-reader regression fails on main's unbounded
+- [X] A deterministic fake-clock/raw-reader regression fails on main's unbounded
   Client.drain: continuously arriving bytes hit an overall deadline and report
   failure. No real sleeping or extra load is required.
-- [ ] The raw adapter resets quiet on actual received bytes, accepts a full
+- [X] The raw adapter resets quiet on actual received bytes, accepts a full
   quiet interval, handles fragmented sequences and propagates EOF, process exit
   and read errors distinctly from quiet success. Preserve pyte feeding and popup
   text assertions.
-- [ ] Viewer completed-frame settling and raw-byte settling share one deadline
+- [X] Viewer completed-frame settling and raw-byte settling share one deadline
   policy through explicit callbacks/data. Adapters do not duplicate the deadline
   loop or pretend tmux raw bytes are complete application frames.
-- [ ] Fixed observation windows, picker no-output assertions, process-exit waits
+- [X] Fixed observation windows, picker no-output assertions, process-exit waits
   and post-exit restoration drains keep their semantics. Document the remaining
   true quiet migrations as follow-ups rather than exemptions.
-- [ ] The changed tmux picker checker passes at 100 and 54 columns for opening,
+- [X] The changed tmux picker checker passes at 100 and 54 columns for opening,
   acceptance, cancellation and changed-pane rejection; open private-terminal
   screenshots. No latency or performance measurement is required.
 
@@ -127,41 +140,91 @@ enlarging the slice.
 Decision (supervisor, 2026-10-21): split approved. This card is the tmux raw-client quiet adapter; frame_check's capture observer and the remaining wrapper waits moved to
 [[file:../C805/index.org][C805]].
 
-* TODO Contract review
+* DONE Contract review
 :PROPERTIES:
 :ID: org:01a1612a-ba24-76b4-84c2-4fbd7637fb9c
 :ADDED: [2026-10-21 Wed 18:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Reconcile this inventory with landed C711 and confirm raw activity, process
 liveness and error outcomes.
 
-* TODO Raw regression
+The approved split and C711 are on main. =Viewer.settle= owns the bounded
+quiet deadline and consumes completed-frame activity; =Client.drain= reads raw
+bytes and feeds pyte, while its attached tmux process supplies liveness.
+The raw reader can distinguish select timeout, EOF and read errors. Other
+quiet loops include the frame capture and zoxide wrapper assigned to C805;
+statistics and cursor sampling, picker output assertions and restoration
+remain separate contracts.
+
+Plan: extract the deadline policy from =Viewer.settle= as the shared owner,
+passing explicit frame or byte activity and liveness callbacks. Exercise the
+actual =Client.drain= with virtual arrivals before migration, then adapt its
+reader without changing pyte feeding. Compare every picker case at both widths
+against main, inspect screenshots, and document the retained contracts.
+
+* DONE Raw regression
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-16073244a627
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:19] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Drive the actual Client drain through virtual arrivals, including never-quiet,
 quiet-at-boundary, fragmented data and EOF.
 
-* TODO Adapter
+The continuous-byte regression fails on main because the unbounded drain
+returns after all arrivals rather than failing at the deadline. Virtual-clock
+coverage also checks the boundary, fragments, process exit and reader errors.
+
+* DONE Adapter
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-1606db88a7e0
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Delegate Client.drain to the shared policy with a raw-byte reader adapter while
 retaining screen feeding and diagnostics.
 
-* TODO Acceptance
+Commit =c7894bd0= delivers the adapter. The shared deadline policy accepts
+activity callbacks for completed frames or
+raw bytes. The raw reader feeds every fragment to pyte and raises distinct EOF
+and read errors. The client exit and deadline failures retain screen context.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-967f-7563-8705-1605f809f8b1
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+:END:
 
 Check the focused Python tests and actual tmux picker at both widths, then
 document deliberate waits and proposed remaining slices.
+
+Formatting, clippy, focused Python regressions and full workspace tests pass
+on the rebased commit. Main and the candidate both pass opening, acceptance, cancellation,
+changed-pane rejection, multi-selection and copy-mode cases at 100 and 54
+columns. The opened screenshots show the matching picker and search at both
+widths; the phone view also shows the preview. Fixed observation and picker
+protocol boundaries remain in place; C805 owns the remaining quiet adapters.
 
 * COMMENT grooming
 :PROPERTIES:
