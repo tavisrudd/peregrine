@@ -486,7 +486,7 @@ fn compose_once(
     frame.display.prefix_menu.paint(&mut frame.display.canvas);
     let overlay_echo = match &frame.input.overlay {
         Overlay::FilePicker(picker) => frame_echo::OverlayEcho::Picker(picker.echo()),
-        Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Picker(menu.error()),
+        Overlay::Zoxide(menu) => frame_echo::OverlayEcho::Picker(menu.echo()),
         Overlay::Xref(picker) => {
             frame_echo::OverlayEcho::Picker(picker.echo().or(picker.preview.error.as_deref()))
         }

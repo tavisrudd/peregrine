@@ -72,23 +72,29 @@ impl EntrySource for ZoxideSource {
 struct Snapshot {
     root: PathBuf,
     tree: entry_view::path_tree::PathTree,
+    overflow: bool,
 }
 impl Snapshot {
     fn empty(root: PathBuf) -> Self {
         Self {
             root,
             tree: entry_view::path_tree::PathTree::default(),
+            overflow: false,
         }
     }
     /// Ranked, deduplicated history in zoxide order; the shared tree owns grouping.
-    fn from_paths(root: &Path, paths: Vec<PathBuf>, permit: &WorkerPermit) -> Result<Self, String> {
+    fn from_paths(
+        root: &Path,
+        mut paths: Vec<PathBuf>,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
         if paths.is_empty() {
             return Err("Zoxide returned no directories".to_owned());
         }
-        if paths.len() > CHOICE_LIMIT {
-            return Err("Zoxide returned too many directory choices".to_owned());
-        }
+        let overflow = paths.len() > CHOICE_LIMIT;
+        paths.truncate(CHOICE_LIMIT);
         let mut snapshot = Self::empty(root.to_owned());
+        snapshot.overflow = overflow;
         // Git marker probes run here; their own stage keeps cold opens attributable.
         snapshot.tree = permit.trace_stage("zoxide-path-tree", || {
             entry_view::path_tree::PathTree::from_paths(paths, permit)
@@ -115,6 +121,9 @@ impl Snapshot {
 }
 
 impl EntrySnapshot for Snapshot {
+    fn source_notice(&self) -> Option<&'static str> {
+        self.overflow.then_some("Limited to best 4,096 choices")
+    }
     fn narrows_directories(&self) -> bool {
         true
     }
@@ -307,6 +316,10 @@ impl Menu {
         self.validation_error
             .as_deref()
             .or_else(|| self.entries.notice_error())
+    }
+    pub(super) fn echo(&self) -> Option<&str> {
+        self.error()
+            .or_else(|| self.entries.minibuffer_notice().map(|notice| notice.text))
     }
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = self.entries.poll();

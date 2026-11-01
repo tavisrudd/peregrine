@@ -27,16 +27,53 @@ fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
     assert_eq!(projection.keyboard_start_row, 0);
 }
 #[test]
-fn malformed_empty_and_excessive_choices_are_explicit_errors() {
+fn malformed_and_empty_choices_are_explicit_errors() {
     let permit = WorkerPermit::for_test();
     for bytes in [b"".as_slice(), b"relative\n", b"/bad\0name\n"] {
         assert!(Snapshot::from_output(Path::new("/origin"), bytes, &permit).is_err());
     }
-    let mut output = Vec::new();
-    for index in 0..=CHOICE_LIMIT {
-        output.extend_from_slice(format!("/{index}\n").as_bytes());
+}
+
+#[test]
+fn choice_limit_keeps_the_ranked_prefix() {
+    let permit = WorkerPermit::for_test();
+    let mut output = String::new();
+    for index in 0..CHOICE_LIMIT {
+        output.push_str(&format!("/choice-{index:04}\n"));
     }
-    assert!(Snapshot::from_output(Path::new("/origin"), &output, &permit).is_err());
+    let exact = Snapshot::from_output(Path::new("/origin"), output.as_bytes(), &permit).unwrap();
+    assert_eq!(exact.source_notice(), None);
+    assert_eq!(
+        exact
+            .prepare("", CHOICE_LIMIT + 10, None, &permit)
+            .unwrap()
+            .matched,
+        CHOICE_LIMIT
+    );
+    output.push_str("/choice-4096\ninvalid tail\n");
+    let limited = Snapshot::from_output(Path::new("/origin"), output.as_bytes(), &permit).unwrap();
+    assert_eq!(
+        limited.source_notice(),
+        Some("Limited to best 4,096 choices")
+    );
+    let all = limited
+        .prepare("", CHOICE_LIMIT + 10, None, &permit)
+        .unwrap();
+    assert_eq!(all.matched, CHOICE_LIMIT);
+    assert_eq!(
+        limited
+            .prepare("choice-4095", 10, None, &permit)
+            .unwrap()
+            .matched,
+        1
+    );
+    assert_eq!(
+        limited
+            .prepare("choice-4096", 10, None, &permit)
+            .unwrap()
+            .matched,
+        0
+    );
 }
 #[test]
 fn invalid_query_retains_no_false_matches() {
@@ -1046,13 +1083,10 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
     static REFRESH_SOURCE: RefreshSource = RefreshSource(AtomicBool::new(false));
     let (fixture, _) = gated_fixture(&[], &["one", "two"]);
     for width in [100, 54] {
+        let mut paths = vec![fixture.path().join("one"), fixture.path().join("two")];
+        paths.extend((0..CHOICE_LIMIT - 1).map(|i| fixture.path().join(format!("extra-{i}"))));
         let mut menu = asynchronous_menu(
-            Snapshot::from_paths(
-                fixture.path(),
-                vec![fixture.path().join("one"), fixture.path().join("two")],
-                &WorkerPermit::for_test(),
-            )
-            .unwrap(),
+            Snapshot::from_paths(fixture.path(), paths, &WorkerPermit::for_test()).unwrap(),
             &REFRESH_SOURCE,
         );
         menu.entries
@@ -1061,6 +1095,26 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         wait_for(&mut menu, |menu| {
             menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
         });
+        assert!(menu
+            .entries
+            .minibuffer_notice()
+            .unwrap()
+            .text
+            .contains("4,096 choices"));
+        assert!(menu.error().is_none());
+        assert!(menu.echo().unwrap().contains("4,096 choices"));
+        menu.command_text(Command::InputSelfInsert, "no-such-choice");
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        let notice = menu.entries.minibuffer_notice().unwrap().text;
+        assert!(notice.contains("0 matches") && notice.contains("4,096 choices"));
+        menu.command(Command::ZoxideProjects, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(menu
+            .entries
+            .minibuffer_notice()
+            .unwrap()
+            .text
+            .contains("4,096 choices"));
         let selected = menu.entries.selected_target().cloned();
         REFRESH_SOURCE.0.store(true, Ordering::SeqCst);
         menu.entries.command(Command::EntryRefresh, null_key());
@@ -1068,6 +1122,10 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         assert!(menu
             .error()
             .is_some_and(|error| error.contains("Path tree exceeds")));
+        let notice = menu.entries.minibuffer_notice().unwrap().text;
+        assert!(notice.contains("Path tree exceeds"));
+        assert!(!notice.contains("4,096 choices"));
+        assert!(menu.echo().unwrap().contains("Path tree exceeds"));
         assert_eq!(menu.entries.selected_target(), selected.as_ref());
         REFRESH_SOURCE.0.store(false, Ordering::SeqCst);
         menu.entries.command(Command::EntryRefresh, null_key());

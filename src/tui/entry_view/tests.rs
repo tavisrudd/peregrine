@@ -1658,6 +1658,9 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     let basename = fixture.0.file_name().unwrap().to_string_lossy();
     let start = indent + basename.find("项目").unwrap();
     projection.rows[0].highlights = vec![(start, start + 2)];
+    let feedback = Arc::new(SourceFeedback::Notice("Limited choices"));
+    entries.buffer.current.lock().unwrap().source_feedback = Some(feedback.clone());
+    entries.source_feedback = Some(feedback);
     entries.install_projection(Prepared::new(entries.revision, projection));
     let row = &entries.projection.rows[0];
     let plain = pere_text::strip_ansi(&row.text);
@@ -1678,6 +1681,11 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
             for _ in 0..20 {
                 canvas.begin_frame(width, 30);
                 entries.draw(&mut canvas, layout).unwrap();
+                assert!(entries
+                    .minibuffer_notice()
+                    .unwrap()
+                    .text
+                    .contains("Limited choices"));
             }
         });
         assert_eq!(count, 0, "prepared directory path drawing allocated");

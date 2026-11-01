@@ -2394,7 +2394,9 @@ when pere starts; a relative `_ZO_DATA_DIR` is resolved against pere's startup
 directory. Anything else zoxide may still read (an unknown database version,
 content pere's reader rejects, a `db.txt` under a relative `_ZO_DATA_DIR`, or
 both files at once) runs `zoxide query --list` instead; only read errors and a
-database over 32 MiB fail directly.
+database over 32 MiB fail directly. The menu keeps the best 4,096 distinct
+choices and shows a notice if more are available. Filtering searches those
+retained choices, and match counts describe that retained set.
 
 Shared folders collapse into one tree; sibling branches follow their first
 appearance in the ranking. Git project roots are amber, directories inside

@@ -2475,6 +2475,11 @@ starts and while rows, discovery and validation are quiet, otherwise the
 ordinary 16 ms work interval. Attached windows and other ordinary entry hosts
 share this asynchronous readiness. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
+The source snapshot retains the first 4,096 ranked distinct choices before
+expanding the tree, and records whether a further eligible choice exists. The
+shared entry source-feedback owner displays that limitation with query counts;
+a refresh error takes priority. Native decoding still validates the admitted
+database in full; fallback validation stops after its first overflow witness.
 Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
 retain first-appearance order, so repeated branches coalesce without sorting.
 Tree construction admits at most 65,536 nodes, 4,096 levels and a

@@ -336,6 +336,17 @@ fn fallback_ignores_unpublished_paths_after_the_overflow_witness() {
     let mut output: Vec<u8> = (0..CHOICE_LOOKAHEAD)
         .flat_map(|index| format!("/choice-{index}\n").into_bytes())
         .collect();
+    // A duplicate before the witness does not consume a slot.
+    let witness = format!("/choice-{}\n", CHOICE_LIMIT);
+    output.truncate(output.len() - witness.len());
+    output.extend_from_slice(b"/choice-0\n");
+    let mut invalid_witness = output.clone();
+    invalid_witness.extend_from_slice(b"relative\n");
+    assert!(ordered_output(&invalid_witness, &WorkerPermit::for_test()).is_err());
+    invalid_witness.truncate(output.len());
+    invalid_witness.extend_from_slice(b"/bad\0name\n");
+    assert!(ordered_output(&invalid_witness, &WorkerPermit::for_test()).is_err());
+    output.extend_from_slice(witness.as_bytes());
     output.extend_from_slice(b"relative\n/bad\0name\n\xff\n");
     let paths = ordered_output(&output, &WorkerPermit::for_test()).unwrap();
     assert_eq!(paths.len(), CHOICE_LOOKAHEAD);
@@ -681,6 +692,12 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
         .map(|(index, path)| (path.as_str(), index as f64 + 1.0, 0))
         .collect();
     let permit = WorkerPermit::for_test();
+    let mut malformed = binary(&records);
+    malformed.push(0);
+    assert!(matches!(
+        decode(malformed, Format::Binary, &permit),
+        Err(Error::Retry(Reason::DecodeIncompatible))
+    ));
     let decoded = decode(binary(&records), Format::Binary, &permit).unwrap();
     let ranked = decoded.rank(0, &permit).unwrap();
     let choices = decoded.eligible(&ranked, false, &permit).unwrap();
@@ -693,6 +710,19 @@ fn eligibility_keeps_ranked_limit_and_one_overflow_witness() {
         .eligible(&ranked[..CHOICE_LIMIT], false, &permit)
         .unwrap();
     assert_eq!(exact.len(), CHOICE_LIMIT);
+    use crate::tui::entry_view::EntrySnapshot;
+    let exact_snapshot =
+        super::super::Snapshot::from_paths(fixture.path(), exact, &permit).unwrap();
+    assert_eq!(exact_snapshot.source_notice(), None);
+    let limited = super::super::Snapshot::from_paths(fixture.path(), choices, &permit).unwrap();
+    assert!(limited.source_notice().is_some());
+    assert_eq!(
+        limited
+            .prepare("", CHOICE_LIMIT + 10, None, &permit)
+            .unwrap()
+            .matched,
+        CHOICE_LIMIT
+    );
 }
 
 #[test]

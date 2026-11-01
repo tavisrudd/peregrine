@@ -145,6 +145,10 @@ pub(crate) type NavigationContinuation =
     Box<dyn FnOnce(usize, &WorkerPermit) -> Result<EntryLoad, String> + Send>;
 pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     fn root(&self) -> &Path;
+    /// Persistent source limitation, independent of query and projection.
+    fn source_notice(&self) -> Option<&'static str> {
+        None
+    }
     /// Ordered directory providers can narrow without replacing their facts.
     fn narrows_directories(&self) -> bool {
         false
@@ -1153,12 +1157,20 @@ pub(super) enum RefreshFailurePolicy {
 }
 
 enum SourceFeedback {
+    Notice(&'static str),
     RefreshError(String),
 }
 
 impl SourceFeedback {
+    fn from_snapshot(snapshot: &OwnedSnapshot) -> Option<Arc<Self>> {
+        snapshot
+            .source_notice()
+            .map(|notice| Arc::new(Self::Notice(notice)))
+    }
+
     fn text(&self) -> &str {
         match self {
+            Self::Notice(notice) => notice,
             Self::RefreshError(error) => error,
         }
     }
@@ -1584,6 +1596,7 @@ impl EntryWindow {
         // An unopened seed has no prepared rows yet. Its lexical label is replaced
         // atomically with the first worker-prepared projection and chrome.
         let chrome = Arc::new(Retired::new(EntryChrome::seed(snapshot.root())));
+        let source_feedback = SourceFeedback::from_snapshot(&snapshot);
         let root_path = crate::paths::DirectoryPathLabel::new(
             snapshot.root(),
             root_policy
@@ -1634,7 +1647,7 @@ impl EntryWindow {
                     discovery: None,
                     discovery_error: None,
                     installed: true,
-                    source_feedback: None,
+                    source_feedback: source_feedback.clone(),
                 }),
             }),
             snapshot,
@@ -1695,7 +1708,7 @@ impl EntryWindow {
             accepting: false,
             pending_accept: false,
             notice: String::new(),
-            source_feedback: None,
+            source_feedback,
             notice_is_error: false,
             notice_is_match_count: false,
             show_root_preview: false,
@@ -1894,16 +1907,23 @@ impl EntryWindow {
             && !self.discovery_pending()
     }
     pub(super) fn notice_error(&self) -> Option<&str> {
-        self.source_feedback
-            .as_deref()
-            .map(SourceFeedback::text)
-            .or_else(|| self.notice_is_error.then_some(self.notice.as_str()))
+        match self.source_feedback.as_deref() {
+            Some(SourceFeedback::RefreshError(error)) => Some(error),
+            _ => self.notice_is_error.then_some(self.notice.as_str()),
+        }
     }
     fn feedback(&self) -> (&str, bool) {
         if let Some(error) = self.collection_error.as_deref() {
             (error, false)
-        } else if let Some(source) = self.source_feedback.as_deref() {
-            (source.text(), false)
+        } else if let Some(SourceFeedback::RefreshError(error)) = self.source_feedback.as_deref() {
+            (error, false)
+        } else if self.notice.is_empty() {
+            (
+                self.source_feedback
+                    .as_deref()
+                    .map_or("", SourceFeedback::text),
+                false,
+            )
         } else {
             (
                 &self.notice,
@@ -2694,6 +2714,13 @@ impl EntryWindow {
             self.notice =
                 "Resumed location is outside the picker listing; edit query to continue".to_owned();
         }
+        if let Some(SourceFeedback::Notice(source)) = self.source_feedback.as_deref() {
+            if !self.notice.is_empty() {
+                self.notice.insert_str(0, " · ");
+            }
+            self.notice.insert_str(0, source);
+            self.notice_is_match_count = false;
+        }
         self.replay_selection_intents();
     }
     /// Resolve this entry window's complete allocation without scheduling work.
@@ -2806,7 +2833,10 @@ impl EntryWindow {
         shared.discovery = None;
         shared.revision += 1;
         match result {
-            Ok(snapshot) => shared.snapshot = snapshot,
+            Ok(snapshot) => {
+                shared.source_feedback = SourceFeedback::from_snapshot(&snapshot);
+                shared.snapshot = snapshot;
+            }
             Err(error) => {
                 shared.discovery_error =
                     Some(format!("Discovery failed: {error}; refresh to retry"));
@@ -2920,10 +2950,10 @@ impl EntryWindow {
                                     .as_ref()
                                     .and_then(WorkerJob::initiating_context);
                                 shared.revision_reason = publication::Reason::Refresh;
+                                shared.source_feedback = SourceFeedback::from_snapshot(&snapshot);
                                 shared.snapshot = snapshot;
                                 shared.policy = self.refresh_policy;
                                 shared.installed = true;
-                                shared.source_feedback = None;
                             }
                             Err(error) => {
                                 shared.source_feedback =
