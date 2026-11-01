@@ -1211,6 +1211,14 @@ and colour follow the source-view wrap sigil under card C895).
   of the raw spawn path; the shared cooperative owner (sticky owners with
   bounded turns) is parked.
 
+- <<decision-hosted-palette-return>> User direction, 2026-11-01: =M-x= and
+  =*help*= work while the =M-z= zoxide menu (an entry-host overlay) is open.
+  The menu is suspended while the palette or help runs; cancelling the
+  palette or returning from help restores it with its query and selected
+  entry; a hosted command picked from =M-x= revalidates and acts on that
+  menu. This is one bounded, shared suspend-and-return boundary, not a
+  general overlay stack. Work: [[file:../notes/C890/index.org][C890]].
+
 
 ** Compiled startup image
 :PROPERTIES:
