@@ -205,8 +205,8 @@ use input_orchestration::MinorModes;
 use input_orchestration::{
     active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,
-    select_input_window, typeahead_input, wheel_pane, window_minor_mode, window_motion,
-    with_buffer_minor_modes, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
+    select_input_window, typeahead_input, wheel_pane, window_minor_mode, with_buffer_minor_modes,
+    PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
 use interaction_input::InputEvent;
@@ -1318,18 +1318,10 @@ impl App {
         });
     }
 
-    fn link_flash_deadline(&self) -> Option<Instant> {
-        self.link_flash.as_ref().map(LinkPulse::next_deadline)
-    }
-
     fn pulse_current_line(&mut self) {
         self.link_flash = self
             .pulse_mark()
             .map(|mark| LinkPulse::new(mark.source_line, String::new()));
-    }
-
-    fn expire_link_flash(&mut self, now: Instant) -> bool {
-        pulse::tick(&mut self.link_flash, now)
     }
 
     fn record_link_jump(&mut self, before: Option<Mark>) {
@@ -3038,19 +3030,77 @@ fn confirmation_outcome(target: &str, answer: Answer, queued: Option<u64>) -> St
     }
 }
 
-fn companion_view(nav: &mut Navigation) -> &mut dyn window::CompanionView {
-    match &mut nav.source_view {
-        Some(view) => view,
-        None => &mut nav.app,
+impl buffer::EmbeddedCodeWork for App {
+    fn stage_requested(&self, include_drop: bool) -> bool {
+        self.stage_start.is_some() || (include_drop && self.stage_drop)
+    }
+    fn geometry_hold(&self) -> bool {
+        self.reflow_pending()
+            || self
+                .entries
+                .as_ref()
+                .is_some_and(entry_view::EntryWindow::holding_preview_frame)
+    }
+    fn code_waiting(&self) -> bool {
+        self.waiting_for_code_highlighting()
+    }
+    fn code_or_search_pending(&self) -> bool {
+        self.waiting_for_code_highlighting() || self.search_work_pending()
+    }
+    fn prefetch_code_row(&mut self) -> bool {
+        App::prefetch_code_row(self)
+    }
+}
+
+impl buffer::SelectedView for App {
+    fn outline_unavailable(&self) -> Option<&str> {
+        self.outline.is_empty().then_some(buffer::NO_OUTLINE)
+    }
+    fn outline_frame_notice(&self) -> Option<&str> {
+        (!self.tree_only() && self.search().is_none())
+            .then(|| self.outline_unavailable())
+            .flatten()
+    }
+
+    fn embedded_code_work(&mut self) -> Option<&mut dyn buffer::EmbeddedCodeWork> {
+        Some(self)
+    }
+
+    fn claim_diagnostics(&self) -> Option<&[String]> {
+        self.buffer.prepared_document().claim_diagnostics()
+    }
+    fn scroll_body_enabled(&self) -> bool {
+        !self.tree_only()
+            && self.search().is_none()
+            && self.tree_search().is_none()
+            && self.viewport_preview.is_none()
+    }
+    fn selected_input_mode(&self) -> Option<keymap::Mode> {
+        (self.search().is_some() || self.tree_search().is_some())
+            .then_some(keymap::Mode::Minibuffer)
+    }
+    fn selected_search_command(
+        &mut self,
+        command: Option<keymap::Command>,
+        key: Option<KeyEvent>,
+        paste: Option<&str>,
+    ) -> bool {
+        self.search_input_command(command, key, paste)
+    }
+    fn selected_named_command(&mut self, command: keymap::Command) -> bool {
+        self.named_input_command(command)
+    }
+    fn link_flash(&self) -> &Option<LinkPulse> {
+        &self.link_flash
+    }
+    fn link_flash_mut(&mut self) -> &mut Option<LinkPulse> {
+        &mut self.link_flash
     }
 }
 
 /// The selected window's link hover.
 fn selected_link_hover(nav: &mut Navigation) -> &mut dyn buffer::LinkHover {
-    match &mut nav.source_view {
-        Some(view) => view,
-        None => &mut nav.app,
-    }
+    nav.selected_view_mut()
 }
 
 fn run_companion_command(
@@ -3063,8 +3113,9 @@ fn run_companion_command(
 ) -> io::Result<bool> {
     let waits_for_layout = nav.staging()
         && match command {
-            ViewCommand::AcceptTree => companion_view(nav).tree_focused(),
-            ViewCommand::HideTree => companion_view(nav)
+            ViewCommand::AcceptTree => nav.selected_view_mut().tree_focused(),
+            ViewCommand::HideTree => nav
+                .selected_view_mut()
                 .companion()
                 .is_some_and(|tree| tree.shown),
             _ => false,
@@ -3078,7 +3129,7 @@ fn run_companion_command(
     {
         return Ok(true);
     }
-    Ok(window::companion_command(companion_view(nav), command))
+    Ok(window::companion_command(nav.selected_view_mut(), command))
 }
 
 fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option<String>) {
@@ -5615,13 +5666,15 @@ fn run_core_loop(
                 && runtime.navigation.stage_wait.is_none()
                 && runtime.frame.input.window_wait.is_none()
                 && runtime.frame.input.pending_cursor.is_none()
-                && !companion_view(&mut runtime.navigation)
+                && !runtime
+                    .navigation
+                    .selected_view_mut()
                     .companion()
                     .is_some_and(|tree| tree.accepting);
             runtime.frame.input.release_typeahead_if(held_input_ready);
-            companion_view(&mut runtime.navigation).pointer_window(None);
+            runtime.navigation.selected_view_mut().pointer_window(None);
             let window = runtime.frame.selection.selected();
-            let focused = if companion_view(&mut runtime.navigation).tree_focused() {
+            let focused = if runtime.navigation.selected_view_mut().tree_focused() {
                 window::MouseTarget::Companion(window)
             } else {
                 window::MouseTarget::Window(window)
@@ -5652,8 +5705,11 @@ fn run_core_loop(
                 runtime.frame.input.burst = 0;
                 runtime.frame.display.redraw = true;
             }
-            if runtime.navigation.source_view.is_none()
-                && runtime.navigation.app.stage_start.is_some()
+            if runtime
+                .navigation
+                .selected_view_mut()
+                .embedded_code_work()
+                .is_some_and(|work| work.stage_requested(false))
             {
                 runtime.frame.display.redraw |= run_search_stage(
                     &mut runtime.navigation,
@@ -5714,17 +5770,7 @@ fn run_core_loop(
             {
                 runtime.frame.display.redraw = true;
             }
-            let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
-                || {
-                    runtime
-                        .navigation
-                        .app
-                        .buffer
-                        .prepared_document()
-                        .claim_diagnostics()
-                },
-                |view| view.buffer.diagnostics.claim(),
-            );
+            let diagnostics = runtime.navigation.selected_view().claim_diagnostics();
             if let Some(diagnostics) = diagnostics {
                 let first = diagnostics.first().cloned();
                 for diagnostic in diagnostics {
@@ -5799,10 +5845,11 @@ fn run_core_loop(
                 runtime.frame.input.which_key_visible = true;
                 runtime.frame.display.redraw = true;
             }
-            if runtime.navigation.source_view.as_mut().map_or_else(
-                || runtime.navigation.app.expire_link_flash(now),
-                |view| view.expire_link_flash(now),
-            ) {
+            if runtime
+                .navigation
+                .selected_view_mut()
+                .expire_link_flash(now)
+            {
                 runtime.frame.input.animation(now, "link-pulse-expired");
                 runtime.frame.display.redraw = true;
             }
@@ -5837,7 +5884,7 @@ fn run_core_loop(
                     runtime.scroll_other_window(other, tree, amount);
                     break 'turn Ok(Continue);
                 }
-                wheel_pane(companion_view(&mut runtime.navigation), tree, amount);
+                wheel_pane(runtime.navigation.selected_view_mut(), tree, amount);
                 runtime.frame.display.redraw = true;
             }
             if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {
@@ -5894,13 +5941,7 @@ fn run_core_loop(
             }
             runtime.frame.tick_echo(frame_echo::EchoPhase::Notice, now);
             if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
-                let current: &dyn PositionData = runtime
-                    .navigation
-                    .source_view
-                    .as_ref()
-                    .map_or(&runtime.navigation.app as &dyn PositionData, |view| {
-                        view as &dyn PositionData
-                    });
+                let current = runtime.navigation.selected_view();
                 runtime.frame.echo.mtime_notice =
                     current.modified_label().map(|label| PositionNotice {
                         label: label.to_owned(),
@@ -6021,22 +6062,23 @@ fn run_core_loop(
                     let preview_changed = poll_entry_after_pacing(runtime);
                     runtime.frame.display.redraw |= preview_changed;
                 }
-                let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
-                    && companion_view(&mut runtime.navigation)
+                let companion_pending = runtime.navigation.selected_view_mut().tree_focused()
+                    && runtime
+                        .navigation
+                        .selected_view_mut()
                         .companion()
                         .is_some_and(|tree| tree.shown && tree.previewed != Some(tree.cursor))
-                    && runtime.navigation.source_view.as_ref().map_or_else(
-                        || runtime.navigation.app.frame_layout().companion.is_some(),
-                        |view| view.frame_layout().companion.is_some(),
-                    );
-                let geometry_pending = (runtime.navigation.source_view.is_none()
-                    && (runtime.navigation.app.reflow_pending()
-                        || runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_ref()
-                            .is_some_and(entry_view::EntryWindow::holding_preview_frame)))
+                    && runtime
+                        .navigation
+                        .selected_view()
+                        .frame_layout()
+                        .companion
+                        .is_some();
+                let geometry_pending = runtime
+                    .navigation
+                    .selected_view_mut()
+                    .embedded_code_work()
+                    .is_some_and(|work| work.geometry_hold())
                     || runtime.other_window_geometry_pending();
                 // After a divider drag, a window waiting for its rows shows its
                 // old rows as a ghost rather than holding the frame.
@@ -6622,9 +6664,11 @@ fn run_core_loop(
                         break 'turn Ok(Continue);
                     }
                 }
-                if runtime.navigation.source_view.is_none()
-                    && (runtime.navigation.app.stage_drop
-                        || runtime.navigation.app.stage_start.is_some())
+                if runtime
+                    .navigation
+                    .selected_view_mut()
+                    .embedded_code_work()
+                    .is_some_and(|work| work.stage_requested(true))
                     && run_search_stage(
                         &mut runtime.navigation,
                         try_io!('turn, key_input::poll(Duration::ZERO)),
@@ -6643,11 +6687,18 @@ fn run_core_loop(
                     runtime.frame.display.redraw = false;
                     break 'turn Ok(Continue);
                 }
-                if runtime.navigation.source_view.is_none()
+                if runtime
+                    .navigation
+                    .selected_view_mut()
+                    .embedded_code_work()
+                    .is_some()
                     && !try_io!('turn, key_input::poll(Duration::ZERO))
                 {
-                    if runtime.navigation.app.waiting_for_code_highlighting()
-                        || runtime.navigation.app.search_work_pending()
+                    if runtime
+                        .navigation
+                        .selected_view_mut()
+                        .embedded_code_work()
+                        .is_some_and(|work| work.code_or_search_pending())
                     {
                         runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
                     }
@@ -6655,16 +6706,28 @@ fn run_core_loop(
                         break 'turn Ok(Redraw);
                     }
                     if !deadline_frame
-                        && runtime.navigation.app.waiting_for_code_highlighting()
+                        && runtime
+                            .navigation
+                            .selected_view_mut()
+                            .embedded_code_work()
+                            .is_some_and(|work| work.code_waiting())
                         && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
                     {
                         break 'turn Ok(Continue);
                     }
                 }
-                if runtime.navigation.source_view.is_none()
+                if runtime
+                    .navigation
+                    .selected_view_mut()
+                    .embedded_code_work()
+                    .is_some()
                     && runtime.navigation.stage_rx.is_none()
                     && !try_io!('turn, key_input::poll(Duration::ZERO))
-                    && runtime.navigation.app.prefetch_code_row()
+                    && runtime
+                        .navigation
+                        .selected_view_mut()
+                        .embedded_code_work()
+                        .is_some_and(|work| work.prefetch_code_row())
                 {
                     break 'turn Ok(Continue);
                 }
@@ -6756,10 +6819,7 @@ fn run_core_loop(
                         (None, true, Some(command), false)
                     }
                     input_orchestration::InputChoice::ReadTerminal => {
-                        let flash_due = runtime.navigation.source_view.as_ref().map_or_else(
-                            || runtime.navigation.app.link_flash_deadline(),
-                            SourceView::link_flash_deadline,
-                        );
+                        let flash_due = runtime.navigation.landing_deadline();
                         let flash_due = [
                             flash_due,
                             runtime
@@ -6958,11 +7018,10 @@ fn run_core_loop(
                     // in a minibuffer or picker it keeps its own meaning (the file
                     // picker's parent directory, recentering a search).
                     let minibuffer_open = !runtime.frame.input.overlay.is_none()
-                        || runtime.navigation.source_view.as_ref().map_or(
-                            runtime.navigation.app.search().is_some()
-                                || runtime.navigation.app.tree_search().is_some(),
-                            |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
-                        );
+                        || runtime
+                            .navigation
+                            .input_mode()
+                            .is_some_and(|mode| mode != KeyMode::Tree);
                     let refreshes = matches!(input, Event::FocusGained)
                         || refreshes_screen(&input, minibuffer_open);
                     // A size that no longer matches the terminal becomes a resize event
@@ -7122,7 +7181,9 @@ fn run_core_loop(
                         || runtime.navigation.stage_wait.is_some()
                         || runtime.frame.input.window_wait.is_some()
                         || runtime.frame.input.pending_cursor.is_some()
-                        || companion_view(&mut runtime.navigation)
+                        || runtime
+                            .navigation
+                            .selected_view_mut()
                             .companion()
                             .is_some_and(|tree| tree.accepting)
                     {
@@ -7349,7 +7410,7 @@ fn run_core_loop(
                             );
                             let binding = if command == Some(ViewCommand::SelectAndHideTree) {
                                 window::companion_node_click(
-                                    companion_view(&mut runtime.navigation),
+                                    runtime.navigation.selected_view_mut(),
                                     routed.event,
                                     runtime.frame.display.presented.body_input(routed.target),
                                 )
@@ -7368,7 +7429,7 @@ fn run_core_loop(
                                     &mut runtime.frame.input.which_key_visible,
                                 );
                                 window::run_companion_mouse(
-                                    companion_view(&mut runtime.navigation),
+                                    runtime.navigation.selected_view_mut(),
                                     binding,
                                 );
                                 runtime.frame.display.redraw = true;
@@ -7404,7 +7465,7 @@ fn run_core_loop(
                             && !runtime.frame.input.overlay.is_menu()
                         {
                             if matches!(mouse.kind, MouseEventKind::Down(_))
-                                && companion_view(&mut runtime.navigation).tree_focused()
+                                && runtime.navigation.selected_view_mut().tree_focused()
                             {
                                 pointer_context::owner(
                                     runtime.navigation.major_mode(),
@@ -7417,7 +7478,7 @@ fn run_core_loop(
                                 interaction_context::implementation(keymap::Mode::Tree.name());
                             }
                             if let Some(binding) = window::inactive_companion_mouse_in(
-                                companion_view(&mut runtime.navigation),
+                                runtime.navigation.selected_view_mut(),
                                 routed.event,
                                 runtime.frame.display.presented.body_input(routed.target),
                             ) {
@@ -7438,7 +7499,7 @@ fn run_core_loop(
                                     &mut runtime.frame.input.which_key_visible,
                                 );
                                 window::run_companion_mouse(
-                                    companion_view(&mut runtime.navigation),
+                                    runtime.navigation.selected_view_mut(),
                                     binding,
                                 );
                                 break 'turn Ok(Redraw);
@@ -7477,13 +7538,15 @@ fn run_core_loop(
                             let tree = matches!(routed.target, window::MouseTarget::Companion(_));
                             if matches!(mouse.kind, MouseEventKind::Down(_)) {
                                 window::focus_companion(
-                                    companion_view(&mut runtime.navigation),
+                                    runtime.navigation.selected_view_mut(),
                                     tree,
                                     false,
                                 );
                             }
-                            runtime.frame.display.redraw |=
-                                companion_view(&mut runtime.navigation).pointer_window(Some(tree));
+                            runtime.frame.display.redraw |= runtime
+                                .navigation
+                                .selected_view_mut()
+                                .pointer_window(Some(tree));
                         }
                         input = Event::Mouse(local);
                         Some(routed.target)
@@ -8094,14 +8157,10 @@ fn run_core_loop(
                                 break 'turn Ok(Continue);
                             }
                         }
-                        let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                            view.search_input_command(command, original_key, None)
-                        } else {
-                            runtime
-                                .navigation
-                                .app
-                                .search_input_command(command, original_key, None)
-                        };
+                        let handled = runtime
+                            .navigation
+                            .selected_view_mut()
+                            .selected_search_command(command, original_key, None);
                         if handled {
                             if command.is_none() {
                                 interaction_context::legacy_handler(
@@ -8523,12 +8582,7 @@ fn run_core_loop(
                         }
                         KeyResolution::Command(ViewCommand::StoreLink) => {
                             let nav = &runtime.navigation;
-                            let place = nav
-                                .source_view
-                                .as_ref()
-                                .map_or(&nav.app as &dyn buffer::StorePoint, |view| {
-                                    view as &dyn buffer::StorePoint
-                                });
+                            let place = nav.selected_view();
                             match store_link::store_link(nav.major_mode(), place.point_place()) {
                                 Ok((link, context)) => kill::kill_new(
                                     &mut runtime.navigation,
@@ -8775,11 +8829,10 @@ fn run_core_loop(
                         KeyResolution::Command(
                             command @ (ViewCommand::Start | ViewCommand::End),
                         ) => {
-                            if let Some(view) = runtime.navigation.source_view.as_mut() {
-                                view.named_input_command(command);
-                            } else {
-                                runtime.navigation.app.named_input_command(command);
-                            }
+                            runtime
+                                .navigation
+                                .selected_view_mut()
+                                .selected_named_command(command);
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(command) => {
@@ -8809,12 +8862,10 @@ fn run_core_loop(
                                 admitted_scroll = true;
                             }
                             if owner_input && !physical_page {
-                                let handled =
-                                    if let Some(view) = runtime.navigation.source_view.as_mut() {
-                                        view.named_input_command(command)
-                                    } else {
-                                        runtime.navigation.app.named_input_command(command)
-                                    };
+                                let handled = runtime
+                                    .navigation
+                                    .selected_view_mut()
+                                    .selected_named_command(command);
                                 if handled {
                                     break 'turn Ok(Redraw);
                                 }
@@ -8848,50 +8899,24 @@ fn run_core_loop(
                 if let Some(burst) = ScrollBurst::from_event(&input)
                     .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
                 {
-                    let body = runtime.navigation.source_view.as_ref().map_or_else(
-                        || {
-                            !runtime.navigation.app.tree_only()
-                                && runtime.navigation.app.search().is_none()
-                                && runtime.navigation.app.tree_search().is_none()
-                                && runtime.navigation.app.viewport_preview.is_none()
-                                && match burst {
-                                    ScrollBurst::Wheel(_, row) => mouse_target
-                                        .and_then(|target| {
-                                            runtime.frame.display.presented.body_input(target)
-                                        })
-                                        .is_some_and(|body| {
-                                            body.contains(
-                                                match input {
-                                                    Event::Mouse(mouse) => mouse.column as usize,
-                                                    _ => 0,
-                                                },
-                                                row as usize,
-                                            )
-                                        }),
-                                    _ => runtime.navigation.app.viewport_height() > 0,
-                                }
-                        },
-                        |view| {
-                            let (_, _, body_start, viewport) = view.panel_geometry();
-                            view.input_mode().is_none()
-                                && match burst {
-                                    ScrollBurst::Wheel(_, row) => mouse_target
-                                        .and_then(|target| {
-                                            runtime.frame.display.presented.body_input(target)
-                                        })
-                                        .is_some_and(|body| {
-                                            body.contains(
-                                                match input {
-                                                    Event::Mouse(mouse) => mouse.column as usize,
-                                                    _ => 0,
-                                                },
-                                                row as usize,
-                                            )
-                                        }),
-                                    _ => (body_start..body_start + viewport).contains(&body_start),
-                                }
-                        },
-                    );
+                    let view = runtime.navigation.selected_view();
+                    let body = view.scroll_body_enabled()
+                        && match burst {
+                            ScrollBurst::Wheel(_, row) => mouse_target
+                                .and_then(|target| {
+                                    runtime.frame.display.presented.body_input(target)
+                                })
+                                .is_some_and(|body| {
+                                    body.contains(
+                                        match input {
+                                            Event::Mouse(mouse) => mouse.column as usize,
+                                            _ => 0,
+                                        },
+                                        row as usize,
+                                    )
+                                }),
+                            _ => view.frame_layout().rects.body.height > 0,
+                        };
                     if body {
                         let count = try_io!('turn, collect_scroll_burst(
                             burst,
@@ -8907,7 +8932,7 @@ fn run_core_loop(
                             || burst.wheel_direction().is_some()
                             || matches!(burst, ScrollBurst::Page(_))
                         {
-                            let page = window_motion(&mut runtime.navigation).window_rows().height;
+                            let page = runtime.navigation.selected_view_mut().window_rows().height;
                             let amount = match burst {
                                 ScrollBurst::Wheel(direction, _) => {
                                     // The burst holds only ticks over this target.
@@ -8931,9 +8956,11 @@ fn run_core_loop(
                                 ),
                                 _ => burst.amount(count, page),
                             };
-                            window_motion(&mut runtime.navigation)
+                            runtime
+                                .navigation
+                                .selected_view_mut()
                                 .apply_scroll_burst(burst, amount);
-                            window::synchronize_companion(companion_view(&mut runtime.navigation));
+                            window::synchronize_companion(runtime.navigation.selected_view_mut());
                             break 'turn Ok(Redraw);
                         }
                     }
@@ -8994,31 +9021,6 @@ fn run_core_loop(
                 && !matches!(input, Event::Key(_))
                 && !runtime.frame.input.overlay.retains_menu_context()
             {
-                if let Event::Key(key) = input {
-                    if key.kind != KeyEventKind::Release
-                        && key.modifiers.is_empty()
-                        && key.code == KeyCode::Char('t')
-                        && runtime
-                            .navigation
-                            .source_view
-                            .as_ref()
-                            .is_some_and(|view| view.input_mode().is_none())
-                    {
-                        if let Some(message) = runtime
-                            .navigation
-                            .source_view
-                            .as_ref()
-                            .and_then(SourceView::tree_unavailable_message)
-                        {
-                            runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                            runtime
-                                .frame
-                                .echo
-                                .notice(message.to_owned(), Duration::from_secs(2));
-                            break 'turn Ok(Redraw);
-                        }
-                    }
-                }
                 let pointer_point = match &input {
                     Event::Mouse(mouse)
                         if mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
@@ -9335,17 +9337,18 @@ fn run_core_loop(
                 if key.kind != KeyEventKind::Release
                     && key.modifiers.is_empty()
                     && key.code == KeyCode::Char('t')
-                    && !runtime.navigation.app.tree_only()
-                    && runtime.navigation.app.search().is_none()
-                    && runtime.navigation.app.outline.is_empty()
                 {
-                    let message = "No outline for this file";
-                    runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                    runtime
-                        .frame
-                        .echo
-                        .notice(message.to_owned(), Duration::from_secs(2));
-                    break 'turn Ok(Redraw);
+                    let message = runtime
+                        .navigation
+                        .selected_view()
+                        .outline_frame_notice()
+                        .map(str::to_owned);
+                    if buffer::outline_notice(
+                        message,
+                        buffer::OutlineNotice::Frame(&mut runtime.frame.echo),
+                    ) {
+                        break 'turn Ok(Redraw);
+                    }
                 }
             }
             match input {

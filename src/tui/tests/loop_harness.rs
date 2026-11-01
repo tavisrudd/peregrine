@@ -1047,6 +1047,115 @@ fn source_loop_opens_fixture_and_quits() {
         .any(|frame| frame.rows.iter().any(|row| row.contains("sample_function"))));
 }
 
+// Both providers receive the same physical commands through the real decoder.
+fn selected_view_steps(label: &'static str) -> Vec<Step> {
+    let k = |ms, code, modifiers| Step::Input(Duration::from_millis(ms), key(code, modifiers));
+    vec![
+        Step::Frame(label),
+        k(1, KeyCode::Down, KeyModifiers::NONE),
+        Step::Frame(label),
+        k(2, KeyCode::Char('s'), KeyModifiers::CONTROL),
+        Step::Frame("Isearch"),
+        k(3, KeyCode::Char('a'), KeyModifiers::NONE),
+        Step::Frame("Isearch"),
+        k(4, KeyCode::Char('l'), KeyModifiers::CONTROL),
+        Step::Frame("Isearch"),
+        k(5, KeyCode::Char('g'), KeyModifiers::CONTROL),
+        Step::Frame(label),
+        k(6, KeyCode::Char('t'), KeyModifiers::NONE),
+        Step::Frame(label),
+        k(7, KeyCode::Char('t'), KeyModifiers::NONE),
+        Step::Frame(label),
+        Step::Input(
+            Duration::from_millis(8),
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                column: 5,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            }),
+        ),
+        Step::Frame(label),
+        k(9, KeyCode::Char('c'), KeyModifiers::NONE),
+        Step::Frame("Stored:"),
+        k(10, KeyCode::Char('-'), KeyModifiers::ALT),
+    ]
+}
+
+#[test]
+fn selected_document_commands_run_through_the_loop() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::selected_document_commands_run_through_the_loop",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        checkpoints,
+        selected_view_steps("First"),
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+}
+
+#[test]
+fn selected_source_commands_run_through_the_loop() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::selected_source_commands_run_through_the_loop",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        ..
+    } = source_script_fixture(
+        "sample.rs",
+        b"fn sample_function() {\n    let banana = 42;\n}\n",
+        false,
+    );
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        checkpoints,
+        selected_view_steps("sample_function"),
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        false,
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+}
+
 fn install_shutdown_probe(runtime: &mut tui::frame_state::SessionRuntime, dir: &std::path::Path) {
     runtime
         .messages

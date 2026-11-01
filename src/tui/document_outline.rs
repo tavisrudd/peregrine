@@ -468,12 +468,11 @@ impl window::CompanionView for App {
             && buffer::LinkHover::clear_link_hover(self)
     }
     fn can_summon(&mut self) -> bool {
-        if self.outline.is_empty() {
-            self.echo_message = Some("No outline for this file".to_owned().into());
-            false
-        } else {
-            true
-        }
+        let message = super::buffer::SelectedView::outline_unavailable(self).map(str::to_owned);
+        !super::buffer::outline_notice(
+            message,
+            super::buffer::OutlineNotice::Buffer(&mut self.echo_message),
+        )
     }
     fn ensure_companion(&mut self) {
         if self.tree_cache.is_none() {

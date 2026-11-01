@@ -2,6 +2,7 @@
 
 use super::support::finish_classified_link_job;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::tui::buffer::SelectedView;
 use crate::tui::App;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{path::Path, time::Duration};

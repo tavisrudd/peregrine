@@ -2015,7 +2015,7 @@ impl SessionRuntime {
         if let Some(cache) = self.navigation.window_mut().modeline_cache() {
             self.frame.display.redraw |= cache.hover_at(None);
         }
-        let view = companion_view(&mut self.navigation);
+        let view = self.navigation.selected_view_mut();
         self.frame.display.redraw |= view.pointer_window(Some(true));
         view.pointer_window(None);
     }
@@ -2323,7 +2323,7 @@ impl SessionRuntime {
             .frame
             .selection
             .tree_share(self.frame.selection.selected());
-        companion_view(&mut self.navigation).set_tree_share(share);
+        self.navigation.selected_view_mut().set_tree_share(share);
     }
 
     /// Whether the selected view needs fitting to its allocation.

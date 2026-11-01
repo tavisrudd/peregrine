@@ -1,5 +1,6 @@
 use super::super::mark_picker::spawn_full_mark_view;
 use crate::test_fixtures::{poll_until, replace_preserving_mtime};
+use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
     use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
@@ -4776,7 +4777,6 @@ fn g_m_without_marks_in_the_buffer_says_so() {
 #[test]
 fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
     use crate::tui::{
-        companion_view,
         preview::{Landing, Preview, Target},
         window,
     };
@@ -4792,10 +4792,10 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
                 );
             }
             nav.window_mut().fit(width, 30);
-            window::focus_companion(companion_view(&mut nav), true, false);
-            window::focus_companion(companion_view(&mut nav), false, false);
+            window::focus_companion(nav.selected_view_mut(), true, false);
+            window::focus_companion(nav.selected_view_mut(), false, false);
             let origin = nav.location();
-            let identity = companion_view(&mut nav).companion().unwrap() as *const _ as usize;
+            let identity = nav.selected_view_mut().companion().unwrap() as *const _ as usize;
             let mut selected = origin.clone();
             selected.mark.source_line = if source { 40 } else { 3 };
             selected.mark.heading_offset = None;
@@ -4814,7 +4814,7 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
                 !preview.waiting(),
                 "same-buffer marks do not load a replacement"
             );
-            let companion = companion_view(&mut nav).companion().unwrap();
+            let companion = nav.selected_view_mut().companion().unwrap();
             assert!(companion.shown);
             assert_eq!(companion as *const _ as usize, identity);
             let layout = nav
@@ -4825,7 +4825,7 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
             preview.restore(&mut nav);
             assert_eq!(nav.location(), origin);
             assert_eq!(
-                companion_view(&mut nav).companion().unwrap() as *const _ as usize,
+                nav.selected_view_mut().companion().unwrap() as *const _ as usize,
                 identity
             );
         }
@@ -6327,4 +6327,36 @@ fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
         nav.app.source_origin(nav.app.cursor).unwrap().source.path,
         files.a
     );
+}
+
+#[test]
+fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation() {
+    let files = Files::new("selected-provider");
+    let mut nav = navigation_at(&files.a);
+    assert_eq!(nav.selected_view().selected_input_mode(), None);
+    assert!(nav
+        .selected_view_mut()
+        .selected_named_command(super::super::keymap::Command::IsearchForward));
+    assert!(nav.selected_view().selected_input_mode().is_some());
+
+    let link = super::super::FileLink {
+        path: files.rust.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    nav.source_view = Some(SourceView::open(&link, WIDTH, HEIGHT).unwrap());
+    assert_eq!(nav.selected_view().selected_input_mode(), None);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            assert_eq!(nav.selected_view().selected_input_mode(), None);
+            assert_eq!(nav.selected_view_mut().selected_input_mode(), None);
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(nav
+        .selected_view_mut()
+        .selected_named_command(super::super::keymap::Command::IsearchForward));
+    assert!(nav.selected_view().selected_input_mode().is_some());
 }

@@ -7967,7 +7967,7 @@ fn only_the_unselected_window_body_and_tree_take_the_dim_background() {
             // Summon the tree in both windows.
             for _ in 0..2 {
                 window::companion_command(
-                    companion_view(&mut session.navigation),
+                    session.navigation.selected_view_mut(),
                     ViewCommand::ToggleTree,
                 );
                 session.run_window_command(ViewCommand::OtherWindow);
@@ -8077,12 +8077,14 @@ fn modeline_bands_stay_inside_windows_and_headers_keep_their_background() {
     for tree in [false, true] {
         for _ in 0..2 {
             if tree
-                && !companion_view(&mut session.navigation)
+                && !session
+                    .navigation
+                    .selected_view_mut()
                     .companion()
                     .is_some_and(|companion| companion.shown)
             {
                 window::companion_command(
-                    companion_view(&mut session.navigation),
+                    session.navigation.selected_view_mut(),
                     ViewCommand::ToggleTree,
                 );
             }

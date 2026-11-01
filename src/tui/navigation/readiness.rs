@@ -26,10 +26,7 @@ pub(in crate::tui) enum VisitUpdate {
 
 impl Navigation {
     pub(in crate::tui) fn landing_deadline(&self) -> Option<std::time::Instant> {
-        self.source_view.as_ref().map_or_else(
-            || self.app.link_flash_deadline(),
-            SourceView::link_flash_deadline,
-        )
+        self.selected_view().link_flash_deadline()
     }
 
     /// Collect one launch result, retrying its geometry before installation.

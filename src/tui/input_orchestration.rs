@@ -314,14 +314,6 @@ impl WheelRamp {
     }
 }
 
-/// Movement in the window: its buffer's view.
-pub(super) fn window_motion(nav: &mut Navigation) -> &mut dyn PointMotion {
-    match &mut nav.source_view {
-        Some(view) => view,
-        None => &mut nav.app,
-    }
-}
-
 /// A wheel burst for the pane under the pointer (`tree` true for a window's
 /// outline companion), keeping companion and contents in step. Every window,
 /// selected or not, scrolls through this one path.

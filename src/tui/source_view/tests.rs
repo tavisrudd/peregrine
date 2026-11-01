@@ -1,5 +1,6 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 
 use super::*;
@@ -10729,4 +10730,31 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
         "source tree wheel retains search stepping"
     );
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn selected_source_capabilities_follow_prompt_and_commands() {
+    use buffer::SelectedView;
+    let link = FileLink {
+        path: "selected.rs".into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(b"fn banana() {}\n".to_vec(), None);
+    let mut view =
+        SourceView::from_resource(&link, &crate::mode::RUST_MODE, 80, 24, None, resource).unwrap();
+    assert!(view.scroll_body_enabled());
+    assert!(view.embedded_code_work().is_none());
+    assert!(view.outline_frame_notice().is_none());
+    assert!(view.outline_unavailable().is_some());
+    assert_eq!(view.selected_input_mode(), None);
+    assert!(!view.selected_search_command(None, None, None));
+    assert!(view.selected_named_command(Command::IsearchForward));
+    assert!(view.selected_input_mode().is_some());
+    assert!(!view.scroll_body_enabled());
+    assert!(view.selected_search_command(Some(Command::InputSelfInsert), None, Some("banana")));
+    assert!(view.link_flash_deadline().is_none());
+    assert!(!view.expire_link_flash(Instant::now()));
 }

@@ -505,6 +505,76 @@ impl<
 #[cfg(test)]
 mod tests;
 
+pub(super) const NO_OUTLINE: &str = "No outline for this file";
+
+/// The existing echo destination chooses the outline notice's lifetime and effect.
+pub(super) enum OutlineNotice<'a> {
+    Buffer(&'a mut Option<super::message_log::Echo>),
+    Frame(&'a mut super::frame_echo::FrameEcho),
+}
+
+pub(super) fn outline_notice(message: Option<String>, destination: OutlineNotice<'_>) -> bool {
+    let Some(message) = message else {
+        return false;
+    };
+    match destination {
+        OutlineNotice::Buffer(echo) => *echo = Some(message.into()),
+        OutlineNotice::Frame(echo) => {
+            echo.pulse = Some(super::pulse::LinkPulse::echo(&message));
+            echo.notice(message, Duration::from_secs(2));
+        }
+    }
+    true
+}
+
+/// Optional embedded-code and staged document work, admitted by the frame.
+pub(super) trait EmbeddedCodeWork {
+    fn stage_requested(&self, include_drop: bool) -> bool;
+    fn geometry_hold(&self) -> bool;
+    fn code_waiting(&self) -> bool;
+    fn code_or_search_pending(&self) -> bool;
+    fn prefetch_code_row(&mut self) -> bool;
+}
+
+/// Capabilities used by the selected-window event loop.
+pub(super) trait SelectedView:
+    PreviewView
+    + super::motion::PointMotion
+    + super::motion::CursorWindow
+    + super::window::CompanionView
+    + PresentedLinks
+    + StorePoint
+    + super::PositionData
+{
+    fn embedded_code_work(&mut self) -> Option<&mut dyn EmbeddedCodeWork> {
+        None
+    }
+    fn outline_unavailable(&self) -> Option<&str>;
+    fn outline_frame_notice(&self) -> Option<&str> {
+        None
+    }
+    fn claim_diagnostics(&self) -> Option<&[String]>;
+    fn scroll_body_enabled(&self) -> bool;
+    fn selected_input_mode(&self) -> Option<super::keymap::Mode>;
+    fn selected_search_command(
+        &mut self,
+        command: Option<super::keymap::Command>,
+        key: Option<crossterm::event::KeyEvent>,
+        paste: Option<&str>,
+    ) -> bool;
+    fn selected_named_command(&mut self, command: super::keymap::Command) -> bool;
+    fn link_flash(&self) -> &Option<super::pulse::LinkPulse>;
+    fn link_flash_mut(&mut self) -> &mut Option<super::pulse::LinkPulse>;
+    fn link_flash_deadline(&self) -> Option<Instant> {
+        self.link_flash()
+            .as_ref()
+            .map(super::pulse::LinkPulse::next_deadline)
+    }
+    fn expire_link_flash(&mut self, now: Instant) -> bool {
+        super::pulse::tick(self.link_flash_mut(), now)
+    }
+}
+
 /// A literal line laid out for a window. Columns remain in the unwrapped
 /// display space, so links and source positions use the same map after reflow.
 pub(super) struct LiteralRow {

@@ -907,7 +907,7 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
             if let Some(view) = session.navigation.source_view.as_mut() {
                 view.wait_for_outline();
             }
-            window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+            window::companion_command(session.navigation.selected_view_mut(), ViewCommand::ToggleTree);
             fit_active_view(
                 session.frame.display.requested,
                 &mut session.navigation.app,
@@ -1509,7 +1509,7 @@ fn tree_header_owner_changes_at_phone_width_and_beside_a_split() {
         settle_highlighting(&mut session);
         publish_checked(&mut session, "before tree toggle");
         for _ in 0..4 {
-            window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+            window::companion_command(session.navigation.selected_view_mut(), ViewCommand::ToggleTree);
             fit_active_view(session.frame.display.requested, &mut session.navigation.app,
                 session.navigation.source_view.as_mut(), &mut session.navigation.stage_rx);
             while session.navigation.stage_rx.is_some() {
@@ -1628,7 +1628,7 @@ fn changing_one_windows_tree_and_focus_keeps_unaffected_windows() {
                         && rect.x + rect.width != selected_rect.x)
                     .map(|rect| (selected, rect)));
                 for command in [ViewCommand::ToggleTree, ViewCommand::HideTree] {
-                    window::companion_command(companion_view(&mut session.navigation), command);
+                    window::companion_command(session.navigation.selected_view_mut(), command);
                     settle_retention_layout(&mut session);
                     publish_with_untouched_windows(&mut session, &untouched, "one tree toggled");
                 }
@@ -1846,7 +1846,7 @@ fn scrolling_one_window_keeps_another_windows_tree_pane() {
     session.frame.display.presenter = super::super::presenter::ScreenPresenter::new(true);
     session.run_window_command(ViewCommand::SplitWindowRight);
     settle_retention_layout(&mut session);
-    window::companion_command(companion_view(&mut session.navigation), ViewCommand::ToggleTree);
+    window::companion_command(session.navigation.selected_view_mut(), ViewCommand::ToggleTree);
     settle_retention_layout(&mut session);
     publish_checked(&mut session, "tree beside another window");
     assert!(session.frame.display.presented.companion.is_some());

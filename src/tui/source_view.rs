@@ -2545,8 +2545,7 @@ impl SourceView {
     /// fills when the outline arrives.
     fn no_outline_message(&self) -> Option<&str> {
         self.outline_failure.as_deref().or_else(|| {
-            (self.outline_ready && self.buffer.outline.is_empty())
-                .then_some("No outline for this file")
+            (self.outline_ready && self.buffer.outline.is_empty()).then_some(buffer::NO_OUTLINE)
         })
     }
 
@@ -4809,18 +4808,8 @@ impl SourceView {
         self.link_landing = Some(mark);
     }
 
-    pub(super) fn link_flash_deadline(&self) -> Option<Instant> {
-        self.link_flash
-            .as_ref()
-            .map(super::LinkPulse::next_deadline)
-    }
-
     pub(super) fn hovering_link(&self) -> bool {
         self.hovered_link.is_some() || self.header.hover().is_some()
-    }
-
-    pub(super) fn expire_link_flash(&mut self, now: Instant) -> bool {
-        super::pulse::tick(&mut self.link_flash, now)
     }
 
     #[cfg(test)]
@@ -5815,8 +5804,7 @@ impl SourceView {
         use super::keymap::Command as C;
         match command {
             C::ToggleTree => {
-                if let Some(message) = self.tree_unavailable_message() {
-                    self.echo_message = Some(message.to_owned().into());
+                if !super::window::CompanionView::can_summon(self) {
                     return true;
                 }
                 return super::window::companion_command(self, command);
@@ -8666,6 +8654,39 @@ impl buffer::TreeLabelReadiness for SourceView {
     }
 }
 
+impl buffer::SelectedView for SourceView {
+    fn outline_unavailable(&self) -> Option<&str> {
+        self.tree_unavailable_message()
+    }
+
+    fn claim_diagnostics(&self) -> Option<&[String]> {
+        self.buffer.diagnostics.claim()
+    }
+    fn scroll_body_enabled(&self) -> bool {
+        self.input_mode().is_none()
+    }
+    fn selected_input_mode(&self) -> Option<super::keymap::Mode> {
+        self.input_mode()
+    }
+    fn selected_search_command(
+        &mut self,
+        command: Option<super::keymap::Command>,
+        key: Option<KeyEvent>,
+        paste: Option<&str>,
+    ) -> bool {
+        self.search_input_command(command, key, paste)
+    }
+    fn selected_named_command(&mut self, command: super::keymap::Command) -> bool {
+        self.named_input_command(command)
+    }
+    fn link_flash(&self) -> &Option<super::LinkPulse> {
+        &self.link_flash
+    }
+    fn link_flash_mut(&mut self) -> &mut Option<super::LinkPulse> {
+        &mut self.link_flash
+    }
+}
+
 impl buffer::InteractionReadiness for SourceView {
     fn interaction_task_pending(&self) -> bool {
         self.search_work_pending()
@@ -9059,12 +9080,11 @@ impl super::window::CompanionView for SourceView {
         tree == Some(true) && buffer::LinkHover::clear_link_hover(self)
     }
     fn can_summon(&mut self) -> bool {
-        if let Some(message) = self.tree_unavailable_message() {
-            self.echo_message = Some(message.to_owned().into());
-            false
-        } else {
-            true
-        }
+        let message = buffer::SelectedView::outline_unavailable(self).map(str::to_owned);
+        !buffer::outline_notice(
+            message,
+            buffer::OutlineNotice::Buffer(&mut self.echo_message),
+        )
     }
     fn ensure_companion(&mut self) {
         self.refresh_companion_projection();

@@ -343,11 +343,7 @@ impl Buffer {
         layout: super::window::FrameLayout,
         target: super::window::MouseTarget,
     ) -> Option<super::buffer::SelectedLink> {
-        use super::buffer::PresentedLinks;
-        match self {
-            Self::Document(document) => document.app.presented_link(mouse, layout, target),
-            Self::Source(view) => view.presented_link(mouse, layout, target),
-        }
+        self.selected_view().presented_link(mouse, layout, target)
     }
     pub(super) fn mode_runtime_owner(&self) -> &dyn super::buffer::ModeRuntimeOwner {
         match self {
@@ -532,41 +528,39 @@ impl Buffer {
 
     /// The view with its outline companion, for wheel input.
     pub(super) fn companion_view(&mut self) -> &mut dyn super::window::CompanionView {
-        match self {
-            Buffer::Document(document) => &mut document.app,
-            Buffer::Source(view) => &mut **view,
-        }
+        self.selected_view_mut()
     }
 
     /// The view's link hover, for a window other than the selected one.
     pub(super) fn link_hover(&mut self) -> &mut dyn super::buffer::LinkHover {
-        match self {
-            Buffer::Document(document) => &mut document.app,
-            Buffer::Source(view) => &mut **view,
-        }
+        self.selected_view_mut()
     }
 
     /// The hovered link's echoed target, if the view hovers one.
     pub(super) fn link_hover_echo(&self) -> Option<&str> {
-        use super::buffer::LinkHover;
-        match self {
-            Buffer::Document(document) => document.app.link_hover_echo(),
-            Buffer::Source(view) => view.link_hover_echo(),
-        }
+        self.selected_view().link_hover_echo()
     }
 
-    pub(super) fn view(&self) -> &dyn PreviewView {
+    fn selected_view(&self) -> &dyn super::buffer::SelectedView {
         match self {
             Self::Document(document) => &document.app,
             Self::Source(view) => &**view,
         }
     }
     /// The view the buffer shows, through the interfaces every view shares.
-    pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
+    fn selected_view_mut(&mut self) -> &mut dyn super::buffer::SelectedView {
         match self {
             Buffer::Document(document) => &mut document.app,
             Buffer::Source(view) => &mut **view,
         }
+    }
+
+    pub(super) fn view(&self) -> &dyn PreviewView {
+        self.selected_view()
+    }
+
+    pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
+        self.selected_view_mut()
     }
 
     /// A buffer loaded for a preview, about to be kept: a document view that
@@ -1345,13 +1339,7 @@ impl Navigation {
         }
     }
     pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
-        self.source_view.as_ref().map_or_else(
-            || {
-                (self.app.search().is_some() || self.app.tree_search().is_some())
-                    .then_some(super::keymap::Mode::Minibuffer)
-            },
-            |view| view.input_mode(),
-        )
+        self.selected_view().selected_input_mode()
     }
     #[cfg(test)]
     pub(super) fn new(
@@ -1640,21 +1628,28 @@ impl Navigation {
         }
     }
 
-    /// The view on screen: the source view, or else the document.
-    pub(super) fn window(&self) -> &dyn PreviewView {
+    /// The selected provider, without refreshing its buffer state.
+    pub(super) fn selected_view(&self) -> &dyn super::buffer::SelectedView {
         match &self.source_view {
             Some(view) => view,
             None => &self.app,
         }
     }
 
-    /// The view on screen, to change it.
-    pub(super) fn window_mut(&mut self) -> &mut dyn PreviewView {
-        self.refresh_buffer_state();
+    pub(super) fn selected_view_mut(&mut self) -> &mut dyn super::buffer::SelectedView {
         match &mut self.source_view {
             Some(view) => view,
             None => &mut self.app,
         }
+    }
+
+    pub(super) fn window(&self) -> &dyn PreviewView {
+        self.selected_view()
+    }
+
+    pub(super) fn window_mut(&mut self) -> &mut dyn PreviewView {
+        self.refresh_buffer_state();
+        self.selected_view_mut()
     }
 
     /// Put another view on screen for a preview, leaving the file on screen

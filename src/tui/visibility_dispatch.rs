@@ -181,9 +181,9 @@ pub(super) fn run_visibility_command(
         cursor_dispatch::capture_projection(&mut nav.app);
     }
     nav.refresh_buffer_state();
-    let companion = command.folds_contents() && companion_view(nav).tree_focused();
+    let companion = command.folds_contents() && nav.selected_view_mut().tree_focused();
     if companion {
-        companion_view(nav).set_tree_focus(false);
+        nav.selected_view_mut().set_tree_focus(false);
     }
     match command {
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
@@ -221,7 +221,7 @@ pub(super) fn run_visibility_command(
         _ => return Some(command),
     }
     if companion {
-        let view = companion_view(nav);
+        let view = nav.selected_view_mut();
         window::reflect_contents_point(view);
         view.set_tree_focus(true);
     }
@@ -242,7 +242,7 @@ pub(super) fn run_waiting_command(
     }
     match nav.take_stage_wait() {
         Some((command, _)) if command.companion_action() => {
-            window::companion_command(companion_view(nav), command);
+            window::companion_command(nav.selected_view_mut(), command);
             (true, None)
         }
         // An ordinary pop was already resolved as a mark action before the

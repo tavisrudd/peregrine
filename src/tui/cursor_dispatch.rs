@@ -372,7 +372,7 @@ fn run_projection(
     };
     if runtime.frame.input.pending_cursor.is_none()
         && matches!(command, ViewCommand::LineUp | ViewCommand::LineDown)
-        && super::window::companion_command(super::companion_view(&mut runtime.navigation), command)
+        && super::window::companion_command(runtime.navigation.selected_view_mut(), command)
     {
         runtime.frame.input.pending_cursor = None;
         return;
