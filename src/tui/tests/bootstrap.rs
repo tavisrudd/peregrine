@@ -3,6 +3,46 @@
 use super::{supports_scroll_regions, DeferredExtras};
 use std::path::PathBuf;
 
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn early_file_startup_carries_one_request_into_initial_workers() {
+    let root = tempfile::tempdir().unwrap();
+    if !crate::test_fixtures::run_isolated(
+        "tui::bootstrap::tests::early_file_startup_carries_one_request_into_initial_workers",
+        |command| {
+            command
+                .env("HOME", root.path())
+                .env("XDG_CONFIG_HOME", root.path())
+                .env("XDG_STATE_HOME", root.path())
+                .env_remove("PERE_WORKER_AFFINITY");
+        },
+    ) {
+        return;
+    }
+    let early = super::EarlyStartup::start(None, false).unwrap();
+    let expected = early.request.context;
+    for label in ["Initial resource", "Initial document"] {
+        let job = {
+            let _context = early.enter();
+            crate::worker::WorkerJob::spawn(label, move |_| {
+                let current = crate::event_trace::current().unwrap();
+                let stage = if label == "Initial document" {
+                    super::super::document_preparation_stage(false)
+                } else {
+                    crate::event_trace::stage("startup handoff test")
+                };
+                Ok((current, stage.is_some()))
+            })
+        };
+        let (observed, recorded) = job.wait_result().unwrap();
+        assert_eq!(observed.event_id, expected.event_id);
+        assert_eq!(observed.trace_id, expected.trace_id);
+        assert_ne!(observed.span_id, expected.span_id);
+        assert!(recorded);
+    }
+    assert!(crate::event_trace::current().is_none());
+}
+
 /// No result receiver can be made from a bare channel. Publication methods
 /// belong to UiSender; remaining send/try_send calls are worker requests only.
 fn ui_channel_violations(path: &str, source: &str) -> Vec<String> {

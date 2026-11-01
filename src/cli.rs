@@ -947,30 +947,45 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         }
     }
     let file = resolved.path;
+    // Both document and source launches retain the same request and recorder
+    // through the initial resource worker. Noninteractive output stays inert.
+    let early_startup = if interactive && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        Some(
+            tui::EarlyStartup::start(initial_target.as_ref(), args.zoom).unwrap_or_else(|error| {
+                diagnostic!("pere: {error}");
+                process::exit(1)
+            }),
+        )
+    } else {
+        None
+    };
     let load_path = file.clone();
     let preferred = crate::paths::is_stdin_buffer(&file).then(|| mode::mode_for(&file));
-    let envelope = crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
-        crate::loading::load(
-            &load_path,
-            None,
-            preferred,
-            width,
-            Some(permit),
-            |path, _, loaded_mode, width| {
-                if let Some(loaded) = loaded_mode.load_special(path, width) {
-                    loaded
-                } else {
-                    input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
-                        plain,
-                        styled: None,
-                    })
-                }
-            },
-        )
-        .map_err(|error| error.to_string())
-    })
-    .wait_result()
-    .unwrap_or_else(|error| {
+    let load = {
+        let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
+        crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
+            let _stage = crate::event_trace::stage("initial resource load");
+            crate::loading::load(
+                &load_path,
+                None,
+                preferred,
+                width,
+                Some(permit),
+                |path, _, loaded_mode, width| {
+                    if let Some(loaded) = loaded_mode.load_special(path, width) {
+                        loaded
+                    } else {
+                        input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                            plain,
+                            styled: None,
+                        })
+                    }
+                },
+            )
+            .map_err(|error| error.to_string())
+        })
+    };
+    let envelope = load.wait_result().unwrap_or_else(|error| {
         diagnostic!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
@@ -990,9 +1005,13 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 envelope,
                 initial_target,
                 args.zoom,
-                &args.files[1..],
-                args.fps,
-                args.escape_time,
+                tui::FileStartup {
+                    duplicate: None,
+                    extra_files: &args.files[1..],
+                    fps: args.fps,
+                    escape_time: args.escape_time,
+                    early: early_startup,
+                },
             ) {
                 diagnostic!("pere: {error}");
                 process::exit(1);
@@ -1086,30 +1105,36 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         }
         _ => None,
     };
-    let prepared = crate::worker::WorkerJob::spawn("Initial document", move |permit| {
-        let prepared = document::OutlineDocument::prepare_resource_with_structure(
-            envelope.mode,
-            envelope.resource,
-            &envelope.path,
-            escapes,
-            prepare_structure,
-        )?;
-        let source_location = source_coordinates
-            .map(|(line, column)| {
-                crate::navigation_target::ResolvedSource::in_document(
-                    &prepared,
-                    &envelope.path,
-                    line,
-                    column,
-                    permit,
-                )?
-                .ok_or_else(|| "source position is outside the loaded text".to_owned())
-            })
-            .transpose()?;
-        Ok((envelope.path, prepared, source_location))
-    })
-    .wait_result()
-    .unwrap_or_else(|error| {
+    let full_usage = early_startup
+        .as_ref()
+        .is_some_and(tui::EarlyStartup::full_usage);
+    let preparation = {
+        let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
+        crate::worker::WorkerJob::spawn("Initial document", move |permit| {
+            let _stage = tui::document_preparation_stage(full_usage);
+            let prepared = document::OutlineDocument::prepare_resource_with_structure(
+                envelope.mode,
+                envelope.resource,
+                &envelope.path,
+                escapes,
+                prepare_structure,
+            )?;
+            let source_location = source_coordinates
+                .map(|(line, column)| {
+                    crate::navigation_target::ResolvedSource::in_document(
+                        &prepared,
+                        &envelope.path,
+                        line,
+                        column,
+                        permit,
+                    )?
+                    .ok_or_else(|| "source position is outside the loaded text".to_owned())
+                })
+                .transpose()?;
+            Ok((envelope.path, prepared, source_location))
+        })
+    };
+    let prepared = preparation.wait_result().unwrap_or_else(|error| {
         diagnostic!("{}: {error}", display_home_path(&file));
         process::exit(1);
     });
@@ -1177,11 +1202,12 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             initial_target,
             source_location,
             args.zoom,
-            tui::DocumentStartup {
+            tui::FileStartup {
                 duplicate: duplicate.as_ref(),
                 extra_files: &args.files[1..],
                 fps: args.fps,
                 escape_time: args.escape_time,
+                early: early_startup,
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.

@@ -190,7 +190,7 @@ polling and emit no FpsWait span; automatic phone frames use 60 FPS. No
 backpressure heuristic is installed. Cycling goes 30, 60, 120, unrestricted.
 
 =src/tui/startup_timing.rs= captures a bounded launch request and one causal
-identity before initial source scheduling. The tracker registers that interaction
+identity before initial interactive file loading. The tracker registers that interaction
 from the saved main-entry clock after collector construction. Startup has a
 reserved cohort separate from mouse motion, functional notifications and
 independent controller commands. Generic no-change completion cannot consume it;

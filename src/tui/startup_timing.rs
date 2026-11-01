@@ -4,6 +4,31 @@ use crate::event_trace::{self as trace, Context, Record, StartupTarget, StartupT
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use std::path::Path;
 
+/// Associate the initial document worker with syscall diagnostics only when
+/// this existing startup trace actually records its preparation stage.
+pub(crate) fn document_preparation_stage(full_usage: bool) -> Option<trace::SpanGuard> {
+    let stage = trace::stage("initial document preparation");
+    #[cfg(target_os = "linux")]
+    if full_usage && stage.is_some() {
+        // The bounded child span brackets the one syscall so an external
+        // diagnostic can align this worker's trace and syscall clocks.
+        let identity = trace::stage("startup worker thread identity");
+        let tid = rustix::thread::gettid();
+        let mut name = [0u8; 16];
+        // SAFETY: PR_GET_NAME writes at most 16 bytes to the supplied buffer.
+        // This trace-only marker also bounds the external syscall clock.
+        unsafe { libc::prctl(libc::PR_GET_NAME, name.as_mut_ptr(), 0, 0, 0) };
+        drop(identity);
+        trace::attribute(
+            "pere.startup.os_tid",
+            trace::AttributeValue::U64(tid.as_raw_nonzero().get() as u64),
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = full_usage;
+    stage
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Request {
     pub context: Context,

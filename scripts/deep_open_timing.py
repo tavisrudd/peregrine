@@ -128,7 +128,7 @@ def startup_content(view: TimingViewer, case: tuple) -> tuple[bool, bool]:
     return visible, styled_row(view, *style)[1]
 
 
-def validate_startup(report: dict, case: tuple, path: Path) -> dict:
+def validate_startup(report: dict, case: tuple, path: Path) -> tuple[dict, list[dict]]:
     """Use shared startup attribution and require this file and mode."""
     sample, records = startup_attribution(report, "")
     end = next(record for record in records if record["type"] == "event_ended")
@@ -143,7 +143,7 @@ def validate_startup(report: dict, case: tuple, path: Path) -> dict:
     expected = os.fsencode(path)
     assert destination["original_byte_length"] == len(expected), destination
     assert bytes(destination["path_bytes"]) == expected[-64:], destination
-    return sample
+    return sample, records
 
 
 def fixtures(root: Path) -> None:
@@ -214,8 +214,8 @@ def peak_rss_kb(pid: int) -> int | None:
     return None
 
 
-def stage_spans(report: dict, event_id: int | None = None) -> list[list]:
-    """Named stage and worker spans relative to the startup root when present."""
+def startup_spans(report: dict, event_id: int | None = None) -> tuple[list, list]:
+    """Select the retained startup root and its same-trace spans."""
     spans = report["resourceSpans"][0]["scopeSpans"][0]["spans"]
     roots = [span for span in spans if span["name"] == "event.Startup"
              and (event_id is None or any(
@@ -226,12 +226,19 @@ def stage_spans(report: dict, event_id: int | None = None) -> list[list]:
         finish = int(roots[0]["endTimeUnixNano"])
         spans = [span for span in spans if span["traceId"] == roots[0]["traceId"]
                  and int(span["startTimeUnixNano"]) < finish]
+    return roots, spans
+
+
+def stage_spans(report: dict, event_id: int | None = None) -> list[list]:
+    """Named stage and worker spans relative to the startup root when present."""
+    roots, spans = startup_spans(report, event_id)
     roots = [int(span["startTimeUnixNano"]) for span in roots]
     named = []
     for span in spans:
-        for attribute in span["attributes"]:
-            if attribute["key"] in ("pere.stage.name", "pere.task.name"):
-                named.append((attribute["value"]["stringValue"],
+        attributes = span_attributes(span)
+        for key in ("pere.stage.name", "pere.task.name"):
+            if key in attributes:
+                named.append((attributes[key],
                               int(span["startTimeUnixNano"]), int(span["endTimeUnixNano"])))
     if not named:
         return []
@@ -240,34 +247,150 @@ def stage_spans(report: dict, event_id: int | None = None) -> list[list]:
             for name, start, end in sorted(named, key=lambda item: item[1])]
 
 
+def frame_witness(report: dict, records: list[dict], usable_frame: int) -> dict:
+    """Join raw synchronized-frame ordinals to successful startup serials."""
+    trace = report["trace"]
+    assert trace["transport_records_dropped"] == 0, "startup trace transport loss"
+    assert trace["old_records_evicted"] == 0, "startup trace retention loss"
+    presentations = [record for record in records if record["type"] == "presentation"]
+    serials = {record["serial"]: record for record in presentations}
+    assert len(serials) == len(presentations), "duplicate startup presentation serial"
+    assert usable_frame > 0 and all(serial in serials for serial in range(1, usable_frame + 1)), \
+        "startup presentation sequence does not prove observed frames"
+    accepted = [serials[serial] for serial in range(1, usable_frame + 1)]
+    assert accepted[0]["changed"] and accepted[0]["rows"] > 0, accepted[0]
+    assert len({record["frame"] for record in accepted}) == 1, accepted
+    assert all(a["at_ns"] <= b["at_ns"] for a, b in zip(accepted, accepted[1:])), accepted
+    return {"first_flush_ns": accepted[0]["at_ns"],
+            "usable_flush_ns": accepted[-1]["at_ns"],
+            "usable_serial": usable_frame}
+
+
+def span_attributes(span: dict) -> dict:
+    return {item["key"]: next(iter(item["value"].values())) for item in span["attributes"]}
+
+
+def require_stages_before_first(report: dict, event_id: int, first_flush_ns: int,
+                                required: set[str]) -> None:
+    roots, spans = startup_spans(report, event_id)
+    boundary = int(roots[0]["startTimeUnixNano"]) + first_flush_ns
+    proved = {span_attributes(span).get("pere.stage.name") for span in spans
+              if int(span["endTimeUnixNano"]) <= boundary}
+    assert required <= proved, ("missing pre-frame startup stages", required - proved)
+
+
+def clock_offset_range() -> tuple[int, int]:
+    """Bracket realtime minus the monotonic clock without assuming no preemption."""
+    before = time.perf_counter_ns()
+    realtime = time.time_ns()
+    after = time.perf_counter_ns()
+    return realtime - after, realtime - before
+
+
+def syscall_stage_counts(report: dict, event_id: int, first_flush_ns: int,
+                         calls: list[tuple[int, int, str, str]],
+                         observed_clock_shift_ns: int = 0) -> dict:
+    """Count only syscall starts proved inside the worker stage and first flush."""
+    if observed_clock_shift_ns > 1_000_000:
+        return {"status": "unavailable: realtime clock changed during observation"}
+    roots, spans = startup_spans(report, event_id)
+    named = [(span, span_attributes(span)) for span in spans]
+    owners = [(span, attrs) for span, attrs in named
+              if attrs.get("pere.stage.name") == "initial document preparation"]
+    markers = [(span, attrs) for span, attrs in named
+               if attrs.get("pere.stage.name") == "startup worker thread identity"]
+    if len(owners) != 1 or len(markers) != 1:
+        return {"status": "unavailable: worker identity stage missing or ambiguous"}
+    owner, owner_attrs = owners[0]
+    marker, marker_attrs = markers[0]
+    if "pere.startup.os_tid" not in owner_attrs or marker_attrs.get("thread.id") != owner_attrs.get("thread.id"):
+        return {"status": "unavailable: worker identity is not linked"}
+    owner_start, owner_end = int(owner["startTimeUnixNano"]), int(owner["endTimeUnixNano"])
+    marker_start, marker_end = int(marker["startTimeUnixNano"]), int(marker["endTimeUnixNano"])
+    if (not owner.get("spanId") or marker.get("parentSpanId") != owner["spanId"]
+            or not owner_start <= marker_start <= marker_end <= owner_end):
+        return {"status": "unavailable: identity is not inside the document worker"}
+    tid = int(owner_attrs["pere.startup.os_tid"])
+    markers_in_trace = [call for call in calls if call[0] == tid and call[2] == "prctl"
+                        and "PR_GET_NAME" in call[3]]
+    if len(markers_in_trace) != 1:
+        return {"status": "unavailable: syscall clock marker missing or ambiguous"}
+    stamp = markers_in_trace[0][1]
+    # strace timestamps have microsecond resolution. The marker syscall is
+    # bracketed by this worker's trace span, bounding the two clocks' offset.
+    lo = stamp - marker_end - observed_clock_shift_ns
+    hi = stamp + 1000 - marker_start + observed_clock_shift_ns
+    if lo > hi:
+        return {"status": "unavailable: inconsistent clock marker"}
+    first = int(roots[0]["startTimeUnixNano"]) + first_flush_ns
+    counts = {}
+    statx = [(thread, at) for thread, at, syscall, _ in calls if syscall == "statx"]
+    for span, attrs in named:
+        name = attrs.get("pere.stage.name")
+        if not name or attrs.get("thread.id") != owner_attrs.get("thread.id"):
+            continue
+        start = int(span["startTimeUnixNano"])
+        span_end = int(span["endTimeUnixNano"])
+        if start < owner_start or span_end > owner_end:
+            continue
+        end = min(span_end, first)
+        if start >= end:
+            continue
+        key = str(name)
+        definite = sum(1 for thread, at in statx if thread == tid
+                       and at >= start + hi and at + 1000 <= end + lo)
+        possible = sum(1 for thread, at in statx if thread == tid
+                       and at + 1000 >= start + lo and at <= end + hi)
+        counts[key] = {"definite": definite, "possible": possible}
+    def before_first(items):
+        return {"definite": sum(at + 1000 <= first + lo for _, at in items),
+                "possible": sum(at <= first + hi for _, at in items)}
+    return {"status": "bounded", "worker_tid": tid,
+            "clock_uncertainty_ns": hi - lo,
+            "observed_clock_shift_ns": observed_clock_shift_ns,
+            "statx_by_overlapping_stage": counts,
+            "statx_before_first_flush_all_tasks": before_first(statx),
+            "statx_before_first_flush_document_worker": before_first(
+                [(thread, at) for thread, at in statx if thread == tid])}
+
+
 def run_case(binary: Path, root: Path, case: tuple, timeout: float,
              stages: bool = False, settle_ms: float = 0, startup: bool = False,
-             syscalls: bool = False) -> dict:
+             syscalls: bool = False, require_document_stages: bool = False) -> dict:
     scratch = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine")) / "tmp"
     scratch.mkdir(parents=True, exist_ok=True)
     home = Path(tempfile.mkdtemp(prefix=f"{case[0]}-", dir=scratch))
     try:
-        return run_case_in(binary, root, case, timeout, stages, settle_ms, home, startup, syscalls)
+        return run_case_in(binary, root, case, timeout, stages, settle_ms, home,
+                           startup, syscalls, require_document_stages)
     finally:
         shutil.rmtree(home, ignore_errors=True)
 
 
 def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: bool,
                 settle_ms: float, home: Path, startup: bool = False,
-                syscalls: bool = False) -> dict:
+                syscalls: bool = False, require_document_stages: bool = False) -> dict:
     name, width, arguments, keyword, target = case
     result = {"case": name, "first_frame_ms": None, "target_ms": None, "styled_ms": None,
               "rss_kb": None, "frames_before_target": 0}
     trace_path = home / "syscalls.log"
     # Convert the raw monotonic receipt clock to strace's realtime clock.
-    clock_offset = time.time_ns() - time.perf_counter_ns() if syscalls else 0
+    clock_before = clock_offset_range() if syscalls else None
+    clock_offset = sum(clock_before) // 2 if clock_before else 0
+    clock_after = None
     cutoff_ns = None
+    usable_frame = None
+    report = None
+    sample = None
+    witness = None
     prefix = ["strace", "-f", "-ttt", "-s", "0", "-o", str(trace_path)] if syscalls else None
     with TimingViewer(binary, [], width, home, command_prefix=prefix,
                       arguments=[a.replace("{}", str(root)) for a in arguments],
                       tui_flag=arguments[0] != "peek",
                       extra_env={"XDG_STATE_HOME": str(home / "state"),
-                                 "XDG_CACHE_HOME": str(home / "cache")}) as view:
+                                 "XDG_CACHE_HOME": str(home / "cache"),
+                                 **({"PERE_INTERACTION_USAGE": "full"}
+                                    if syscalls and require_document_stages else {})}) as view:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if not view._read_frame(deadline):
@@ -283,6 +406,9 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
                 result["target_ms"] = at
             if styled:
                 cutoff_ns = view.last_frame_receipt_ns + clock_offset
+                usable_frame = view.frames
+                if syscalls:
+                    clock_after = clock_offset_range()
                 result["styled_ms"] = at
                 break
         result["rss_kb"] = peak_rss_kb(view.process.pid)
@@ -304,10 +430,24 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
             _, report = wait_dump(view, home / "state", set())
             if startup:
                 path = Path(arguments[0].replace("{}", str(root)))
-                sample = validate_startup(report, STARTUP_CASES[path.name], path)
+                sample, records = validate_startup(report, STARTUP_CASES[path.name], path)
+                witness = frame_witness(report, records, usable_frame)
                 result["main_to_successful_flush_ms"] = sample["completed_result_us"] / 1000
+                result["first_frame_flush_ms"] = witness["first_flush_ns"] / 1e6
+                result["usable_frame_flush_ms"] = witness["usable_flush_ns"] / 1e6
+                result["usable_frame_serial"] = witness["usable_serial"]
                 result["stages"] = stage_spans(report, sample["event_id"])
                 assert result["stages"], "startup stage attribution unavailable"
+                if require_document_stages:
+                    required = {"initial resource load", "initial document preparation",
+                                "document projection", "document structure",
+                                "document view construction and styling"}
+                    if syscalls:
+                        required.add("startup worker thread identity")
+                    if path.name == "large.md":
+                        required |= {"markdown parse and projection", "markdown code-span resolution"}
+                    require_stages_before_first(report, sample["event_id"],
+                                                witness["first_flush_ns"], required)
             else:
                 result["stages"] = stage_spans(report)
         if result["styled_ms"] is None:
@@ -315,13 +455,25 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
     if syscalls:
         assert cutoff_ns is not None
         counts = {}
+        calls = []
         for line in trace_path.read_text().splitlines():
-            match = re.match(r"^\d+\s+(\d+)\.(\d+)\s+([a-zA-Z_][a-zA-Z_0-9]*)\(", line)
-            if match and int(match[1]) * 1_000_000_000 + int(match[2].ljust(9, "0")) <= cutoff_ns:
-                counts[match[3]] = counts.get(match[3], 0) + 1
+            match = re.match(r"^(\d+)\s+(\d+)\.(\d+)\s+([a-zA-Z_][a-zA-Z_0-9]*)\((.*)", line)
+            if not match:
+                continue
+            at = int(match[2]) * 1_000_000_000 + int(match[3].ljust(9, "0"))
+            calls.append((int(match[1]), at, match[4], match[5]))
+            if at <= cutoff_ns:
+                counts[match[4]] = counts.get(match[4], 0) + 1
         assert counts, "no startup syscalls captured"
+        assert clock_before is not None and clock_after is not None
+        shift = max(abs(clock_before[0] - clock_after[1]),
+                    abs(clock_before[1] - clock_after[0]))
+        attribution = syscall_stage_counts(report, sample["event_id"],
+                                           witness["first_flush_ns"], calls, shift)
+        if require_document_stages:
+            assert attribution["status"] == "bounded", attribution
         return {"case": name, "diagnostic": "traced calls begun before usable-frame receipt",
-                "syscalls": counts}
+                "syscalls": counts, "first_frame_statx_attribution": attribution}
     return result
 
 
@@ -342,17 +494,28 @@ def main() -> None:
                         help="after the campaign trace one launch per case; discard traced latency")
     parser.add_argument("--startup-campaign", action="store_true",
                         help="use pinned large-file startup fixtures at 100/54 columns")
+    parser.add_argument("--startup-cases", default=",".join(STARTUP_CASES),
+                        help="comma-separated startup fixture filenames")
+    parser.add_argument("--instrumented-arm", type=int, default=0,
+                        help="1-based arm required to retain document startup stages")
+    parser.add_argument("--syscall-arm", type=int, default=1,
+                        help="1-based arm for the separate syscall diagnostic")
     parser.add_argument("--settle-ms", type=float, default=0,
                         help="after the styled frame, read frames this long, then report "
                              "peak memory and recoloured lines")
     args = parser.parse_args()
     if args.syscall_diagnostic and not args.startup_campaign:
         parser.error("--syscall-diagnostic requires --startup-campaign")
+    if not 0 <= args.instrumented_arm <= len(args.binary) or not 1 <= args.syscall_arm <= len(args.binary):
+        parser.error("arm indices must refer to a supplied binary")
     args.root = args.root.resolve()
     wanted = args.cases.split(",")
     if args.startup_campaign:
+        wanted_startup = args.startup_cases.split(",")
+        if not wanted_startup or any(name not in STARTUP_CASES for name in wanted_startup):
+            parser.error("unknown startup fixture")
         cases = [(f"{name}@{width}", width, ["{}/" + name], None, None)
-                 for name in STARTUP_CASES for width in (100, 54)]
+                 for name in wanted_startup for width in (100, 54)]
         startup_fixtures(args.root)
         args.stages = True
     else:
@@ -365,9 +528,10 @@ def main() -> None:
     arms = names if len(set(names)) == len(names) else [f"arm-{i + 1}" for i in range(len(names))]
     for round_ in range(1, args.rounds + 1):
         for case in cases:
-            for arm, binary in zip(arms, args.binary):
+            for index, (arm, binary) in enumerate(zip(arms, args.binary), 1):
                 result = run_case(binary.resolve(), args.root, case, args.timeout, args.stages,
-                                  args.settle_ms, args.startup_campaign)
+                                  args.settle_ms, args.startup_campaign,
+                                  require_document_stages=index == args.instrumented_arm)
                 result.update(round=round_, arm=arm)
                 if args.jsonl:
                     with args.jsonl.open("a") as out:
@@ -381,8 +545,9 @@ def main() -> None:
                 print(json.dumps(result), flush=True)
     if args.syscall_diagnostic:
         for case in cases:
-            result = run_case(args.binary[0].resolve(), args.root, case, args.timeout,
-                              True, 0, True, True)
+            result = run_case(args.binary[args.syscall_arm - 1].resolve(), args.root, case,
+                              args.timeout, True, 0, True, True,
+                              args.syscall_arm == args.instrumented_arm)
             print(json.dumps(result), flush=True)
             if args.jsonl:
                 with args.jsonl.open("a") as out:

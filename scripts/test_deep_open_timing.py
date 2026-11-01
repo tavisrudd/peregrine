@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pyte
 
-from deep_open_timing import STARTUP_CASES, stage_spans, startup_content, validate_startup
+from deep_open_timing import (STARTUP_CASES, frame_witness, require_stages_before_first,
+                              stage_spans, startup_content, syscall_stage_counts,
+                              validate_startup)
 
 
 def report():
@@ -57,7 +59,7 @@ class StartupObserverTest(unittest.TestCase):
     def test_attribution_rejects_absent_failed_or_stale_evidence(self):
         valid = report()
         case = STARTUP_CASES["large.org"]
-        self.assertEqual(validate_startup(valid, case, Path('/test.org'))['event_id'], 1)
+        self.assertEqual(validate_startup(valid, case, Path('/test.org'))[0]['event_id'], 1)
         for mutation in ('missing', 'failed', 'failed_flush', 'stale', 'wrong_path', 'wrong_mode'):
             value = copy.deepcopy(valid)
             if mutation == 'missing':
@@ -90,6 +92,75 @@ class StartupObserverTest(unittest.TestCase):
         value['resourceSpans'][0]['scopeSpans'][0]['spans'].remove(root)
         with self.assertRaises(AssertionError):
             stage_spans(value, 1)
+
+    def test_frame_witness_rejects_gaps_duplicates_and_loss(self):
+        value = {"trace": {"transport_records_dropped": 0, "old_records_evicted": 0}}
+        records = [{"type": "presentation", "serial": 1, "frame": 0, "at_ns": 100,
+                    "changed": True, "rows": 30},
+                   {"type": "presentation", "serial": 2, "frame": 0, "at_ns": 200}]
+        self.assertEqual(frame_witness(value, records, 2),
+                         {"first_flush_ns": 100, "usable_flush_ns": 200, "usable_serial": 2})
+        with self.assertRaises(AssertionError):
+            frame_witness(value, records[1:], 2)
+        with self.assertRaises(AssertionError):
+            frame_witness(value, records + records[:1], 2)
+        wrong_frame = copy.deepcopy(records)
+        wrong_frame[1]['frame'] = 1
+        with self.assertRaises(AssertionError):
+            frame_witness(value, wrong_frame, 2)
+        blank_first = copy.deepcopy(records)
+        blank_first[0]['changed'] = False
+        with self.assertRaises(AssertionError):
+            frame_witness(value, blank_first, 2)
+        value['trace']['transport_records_dropped'] = 1
+        with self.assertRaises(AssertionError):
+            frame_witness(value, records, 2)
+        value['trace']['transport_records_dropped'] = 0
+        value['trace']['old_records_evicted'] = 1
+        with self.assertRaises(AssertionError):
+            frame_witness(value, records, 2)
+
+    def test_required_stages_must_finish_before_the_first_flush(self):
+        root = span('event.Startup', 'one')
+        phase = span('stage', 'one', attribute='document projection')
+        value = {'resourceSpans': [{'scopeSpans': [{'spans': [root, phase]}]}]}
+        require_stages_before_first(value, 1, 1000000, {'document projection'})
+        with self.assertRaises(AssertionError):
+            require_stages_before_first(value, 1, 999999, {'document projection'})
+
+    def test_syscall_attribution_requires_a_unique_same_thread_marker(self):
+        root = span('event.Startup', 'one')
+        owner = span('stage', 'one', attribute='initial document preparation')
+        owner['spanId'] = 'owner'
+        owner['attributes'] += [
+            {'key': 'thread.id', 'value': {'intValue': '5'}},
+            {'key': 'pere.startup.os_tid', 'value': {'intValue': '17'}},
+        ]
+        marker = span('stage', 'one', attribute='startup worker thread identity')
+        marker['parentSpanId'] = 'owner'
+        marker['startTimeUnixNano'], marker['endTimeUnixNano'] = '1100000', '1104000'
+        marker['attributes'].append({'key': 'thread.id', 'value': {'intValue': '5'}})
+        phase = span('stage', 'one', attribute='markdown code-span resolution')
+        phase['startTimeUnixNano'], phase['endTimeUnixNano'] = '1200000', '1400000'
+        phase['attributes'].append({'key': 'thread.id', 'value': {'intValue': '5'}})
+        value = {'resourceSpans': [{'scopeSpans': [{'spans': [root, owner, marker, phase]}]}]}
+        calls = [(17, 5102000, 'prctl', 'PR_GET_NAME, ...'),
+                 (17, 5250000, 'statx', '...'), (18, 5250000, 'statx', '...')]
+        result = syscall_stage_counts(value, 1, 500000, calls)
+        self.assertEqual(result['status'], 'bounded')
+        self.assertEqual(result['statx_by_overlapping_stage']['markdown code-span resolution'],
+                         {'definite': 1, 'possible': 1})
+        self.assertEqual(result['statx_before_first_flush_all_tasks']['definite'], 2)
+        self.assertEqual(result['statx_before_first_flush_document_worker']['definite'], 1)
+        self.assertTrue(syscall_stage_counts(value, 1, 500000, calls[1:])['status'].startswith('unavailable'))
+        self.assertTrue(syscall_stage_counts(value, 1, 500000, calls + calls[:1])['status'].startswith('unavailable'))
+        self.assertTrue(syscall_stage_counts(value, 1, 500000, calls, 1_000_001)['status'].startswith('unavailable'))
+        wrong_marker = [(18, 5102000, 'prctl', 'PR_GET_NAME, ...'), *calls[1:]]
+        self.assertTrue(syscall_stage_counts(value, 1, 500000, wrong_marker)['status'].startswith('unavailable'))
+        edge = [calls[0], (17, 5200000, 'statx', '...')]
+        bounded = syscall_stage_counts(value, 1, 500000, edge)
+        self.assertEqual(bounded['statx_by_overlapping_stage']['markdown code-span resolution'],
+                         {'definite': 0, 'possible': 1})
 
 
 if __name__ == '__main__':

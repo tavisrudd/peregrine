@@ -272,6 +272,7 @@ impl App {
         runtime: crate::mode::runtime::Runtime,
         picker: Option<super::buffer::PickerRows>,
     ) -> Self {
+        let _stage = crate::event_trace::stage("document view construction and styling");
         runtime.initialize(source.resource());
         let startup = source.mode().startup_visibility(source);
         let mut app = Self::with_literals_and_preview(

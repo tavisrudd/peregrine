@@ -365,6 +365,10 @@ impl Default for Tracker {
 }
 
 impl Tracker {
+    pub(super) fn full_usage(&self) -> bool {
+        self.full_usage
+    }
+
     pub(super) fn start(
         &mut self,
         settings: super::config::Telemetry,

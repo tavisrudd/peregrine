@@ -40,8 +40,9 @@ mod startup_timing;
 use bootstrap::Startup;
 pub(crate) use bootstrap::{
     run, run_directory_launcher, run_frontend, run_pick, run_source, take_terminal_input,
-    DocumentStartup,
+    EarlyStartup, FileStartup,
 };
+pub(crate) use startup_timing::document_preparation_stage;
 mod buffer;
 mod buffer_store;
 mod canvas;

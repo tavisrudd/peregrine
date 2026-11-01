@@ -213,11 +213,34 @@ impl Environment {
     }
 }
 
-pub(crate) struct DocumentStartup<'a> {
+/// The one startup recorder and request carried through initial file loading.
+pub(crate) struct EarlyStartup {
+    telemetry: Telemetry,
+    request: super::startup_timing::Request,
+}
+
+impl EarlyStartup {
+    pub(crate) fn start(target: Option<&InitialTarget>, zoom: bool) -> io::Result<Self> {
+        let request = super::startup_timing::Request::new(target, zoom);
+        let telemetry = Telemetry::start()?;
+        Ok(Self { telemetry, request })
+    }
+
+    pub(crate) fn enter(&self) -> crate::event_trace::ContextGuard {
+        crate::event_trace::context_guard(self.request.context)
+    }
+
+    pub(crate) fn full_usage(&self) -> bool {
+        self.telemetry.interaction_timing.full_usage()
+    }
+}
+
+pub(crate) struct FileStartup<'a> {
     pub duplicate: Option<&'a crate::paths::DuplicateId>,
     pub extra_files: &'a [PathBuf],
     pub fps: Option<super::FpsPolicy>,
     pub escape_time: Option<u64>,
+    pub early: Option<EarlyStartup>,
 }
 
 pub(crate) fn run(
@@ -226,14 +249,19 @@ pub(crate) fn run(
     target: Option<InitialTarget>,
     source_location: Option<ResolvedSource>,
     zoom: bool,
-    options: DocumentStartup<'_>,
+    options: FileStartup<'_>,
 ) -> io::Result<()> {
+    let (telemetry, startup_request) = options.early.map_or((None, None), |early| {
+        (Some(early.telemetry), Some(early.request))
+    });
     run_interactive(
         source,
         path,
         target,
         zoom,
         Startup {
+            telemetry,
+            startup_request,
             initial_mode_runtime: Some(source.runtime.clone()),
             source_location,
             duplicate: options.duplicate,
@@ -474,9 +502,7 @@ pub(crate) fn run_source(
     envelope: crate::loading::Envelope,
     target: Option<InitialTarget>,
     zoom: bool,
-    extra_files: &[PathBuf],
-    fps: Option<super::FpsPolicy>,
-    escape_time: Option<u64>,
+    options: FileStartup<'_>,
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -484,7 +510,13 @@ pub(crate) fn run_source(
             "source viewer needs a terminal",
         ));
     }
-    let startup_request = super::startup_timing::Request::new(target.as_ref(), zoom);
+    let EarlyStartup {
+        telemetry,
+        request: startup_request,
+    } = match options.early {
+        Some(early) => early,
+        None => EarlyStartup::start(target.as_ref(), zoom)?,
+    };
     let (width, height) = terminal::size()?;
     let mut link = FileLink {
         // The same absolute path as links and pickers use, so the view is
@@ -528,7 +560,6 @@ pub(crate) fn run_source(
         None => {}
     }
     // The open job's spans need the recorder installed before it starts.
-    let telemetry = Telemetry::start()?;
     let job = {
         let _context = crate::event_trace::context_guard(startup_request.context);
         async_open::prepare_initial_source_from_envelope(
@@ -554,9 +585,9 @@ pub(crate) fn run_source(
             telemetry: Some(telemetry),
             initial_source_job: Some(job),
             startup_request: Some(startup_request),
-            extra_files,
-            fps,
-            escape_time,
+            extra_files: options.extra_files,
+            fps: options.fps,
+            escape_time: options.escape_time,
             ..Startup::default()
         },
     )

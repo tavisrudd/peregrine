@@ -21,6 +21,10 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   consume the inherited mode preparation envelope, rather than invoking a
   separate print evaluator.
 
+Interactive file startup installs its existing telemetry and launch identity
+before the initial resource worker, then transfers them into the document or
+source session. Noninteractive output does not start the viewer collector.
+
 Native Org queries evaluate at load, every two seconds when dependencies change,
 and through =core/update-mode-content=. Automatic and forced updates retain the
 loaded host; C-l explicitly replaces a file-backed host. Tables, lists and bounded

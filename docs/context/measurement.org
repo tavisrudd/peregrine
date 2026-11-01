@@ -141,12 +141,26 @@ those traced timings are discarded and the counts include observer and tracer
 boundary effects. Parent receipt includes process creation and terminal
 transport but not physical display or SSH delivery.
 
+The startup observer joins raw synchronized-frame ordinals to successful
+startup presentation serials, rejects trace transport or retention loss, and
+checks required instrumented stages finished before the first flush. Its
+=startup-cases=, =instrumented-arm= and =syscall-arm= options select the
+existing fixtures and comparison arms. The document worker's trace-only
+thread identity stage brackets =gettid= and =PR_GET_NAME= only with the existing
+=PERE_INTERACTION_USAGE=full= diagnostic policy; neither call runs by default
+or when tracing is off. The separate syscall diagnostic enables that policy,
+which may perturb execution, and uses the marker to bound clock alignment. It
+associates =statx= starts by worker and overlapping stage,
+and reports definite and possible counts. It rejects ambiguous markers and
+excessive observed clock shifts rather than inventing ownership. The calibration assumes
+no undetected transient realtime clock step between its endpoint observations.
+
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,
-with the same epoch in trace export and statistics. Early task spans can precede
-recorder installation and remain unavailable (a source launch installs the
-recorder before its open job); a total startup duration does not
-prove complete phase attribution. Worker result delivery carries existing task
+with the same epoch in trace export and statistics. Interactive file launches
+install the recorder before their initial resource worker; other launch routes
+may still begin tasks earlier. A total startup duration does not prove complete
+phase attribution. Worker result delivery carries existing task
 context and creates no new interaction. It does not observe physical terminal painting or
 SSH delivery. First visible response is retained separately and remains absent
 from the default completed-result charts. Task completion and render-state

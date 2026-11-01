@@ -512,11 +512,13 @@ impl OutlineDocument {
         escapes: Escapes,
         structure: bool,
     ) -> Result<Self, String> {
+        let projection_stage = crate::event_trace::stage("document projection");
         let preparation = runtime.prepare(
             resource.text().map_err(|error| error.to_string())?,
             &resource,
             escapes,
         )?;
+        drop(projection_stage);
         let crate::mode::runtime::PreparedProjection {
             projection,
             diagnostics,
@@ -529,6 +531,7 @@ impl OutlineDocument {
             appearance,
             actions,
         } = projection;
+        let validation_stage = crate::event_trace::stage("document projection validation");
         let sanitized = pere_text::sanitize_text(Cow::Borrowed(text.as_ref()));
         if (origins.is_some() || !appearance.is_empty() || !actions.spans.is_empty())
             && sanitized != text
@@ -548,6 +551,7 @@ impl OutlineDocument {
         origins.validate(&text)?;
         validate_appearance(&text, &appearance)?;
         actions.validate(&text)?;
+        drop(validation_stage);
         let document = Self::build(
             mode,
             resource,
@@ -568,6 +572,7 @@ impl OutlineDocument {
     }
 
     fn prepare_structure(self) -> Result<Self, String> {
+        let _stage = crate::event_trace::stage("document structure");
         let permit = crate::worker::WorkerPermit::current();
         let facts = structure::SourceFacts::build_with_context(
             &self.prepared.text,
@@ -1308,6 +1313,7 @@ fn markdown_projection(
     path: Option<&Path>,
     style: Escapes,
 ) -> (String, Vec<LiteralSpan>) {
+    let parser_stage = crate::event_trace::stage("markdown parse and projection");
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
         .iter()
@@ -1696,6 +1702,7 @@ fn markdown_projection(
             _ => {}
         }
     }
+    drop(parser_stage);
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
     let mut title_counts: StableHashMap<&str, usize> = StableHashMap::default();
@@ -1715,6 +1722,7 @@ fn markdown_projection(
             heading_targets.insert(id.to_owned(), target);
         }
     }
+    let code_stage = crate::event_trace::stage("markdown code-span resolution");
     let mut resolved = StableHashMap::default();
     let commit_root = path.and_then(project_root);
     let mut edits: Vec<Edit> =
@@ -1805,6 +1813,7 @@ fn markdown_projection(
             }
         }
     }
+    drop(code_stage);
     // A link over several lines stays as it is.
     let links = links
         .into_iter()
