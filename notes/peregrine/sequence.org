@@ -83,13 +83,11 @@ lowest risk to highest.
 
 
 - [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
-- [[file:../C1037/index.org][C1037]] — Motion benchmark runs leave private tmux servers and viewers running.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
 - [[file:../C111/index.org][C111]] — Large file listing memory.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
-- [[file:../C349/index.org][C349]] — Strengthen source scroll comparison and sample completeness.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
 - [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
 - [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
