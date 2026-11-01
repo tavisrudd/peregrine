@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1045
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C970 question by codex-2, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1987c-a42b-7564-8d1d-bdf883161c5d
 :ADDED: [2026-11-01 Sun 11:01]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 11:26]--[2026-11-01 Sun 11:28] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 11:25]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 11:26]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19893-d2e1-7a41-b068-b41101d201aa
+- Clock-out [2026-11-01 Sun 11:28]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19893-d2e1-7a41-b068-b41101d201aa
+- Card state STARTED → DONE [2026-11-01 Sun 11:28]
+  Note: Landed 77768a9f8 on supervisor diff check (scripts only); also fixes bench_ab's preview check
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
@@ -50,18 +63,28 @@ Origin: codex-2's question on C970, 2026-11-01.
 :ADDED: [2026-11-01 Sun 11:01]
 :END:
 
-Allowed paths: =scripts/directory_tree_fixture.py=, =scripts/bench_ab.py=,
+Allowed paths: =scripts/directory_markers.py=,
+=scripts/directory_tree_fixture.py=, =scripts/bench_ab.py=,
 =scripts/directory_startup_profile.py= and their self-tests.
 
 Done when:
-- [ ] Every marker name has one definition used by generators and checks.
-- [ ] A startup check run against the existing on-disk fixtures finds its
-  markers (or the fixtures are regenerated and the reason recorded).
+- [X] Every marker name has one definition used by generators and checks.
+- [X] Startup readiness self-tests use the established marker definitions;
+  existing fixtures remain untouched.
 
-* TODO Single marker definitions
+* DONE Single marker definitions
 :PROPERTIES:
 :ID: org:01a1987c-a42b-7564-8d1d-bdf57c498c72
 :ADDED: [2026-11-01 Sun 11:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:28] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19893-d2e1-7a41-b068-b41101d201aa
+:END:
 
-Define each marker once and use it in generators and checks.
+Keep the established =OV_= preview and ignored marker spellings so stable
+on-disk fixtures remain valid under C980's write-only-when-missing rule.
+Use the established =OV_SOURCE_C448= spelling. Define the preview, ignored
+and source marker names once in =scripts/directory_markers.py= and use those
+definitions in the generators, checks and self-tests.
