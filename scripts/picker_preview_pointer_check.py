@@ -30,9 +30,7 @@ def wheel(view: Viewer, label: str, ticks: int = 8) -> None:
 
 
 def inset_chrome(view: Viewer, target: str) -> None:
-    deadline = time.monotonic() + 0.2
-    while view._read_frame(deadline):
-        pass
+    view.settle(quiet=0.2)
     rows = view.rows()
     if view.width < 80:
         rule = next(i for i, row in enumerate(rows) if row.strip() == "─" * view.width)

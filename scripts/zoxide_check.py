@@ -34,9 +34,7 @@ CANCEL = b"\x07"
 
 
 def settle(view: Viewer) -> None:
-    deadline = time.monotonic() + .08
-    while view._read_frame(deadline):
-        pass
+    view.settle(quiet=.08)
     if isinstance(view, Picker):
         view.quiet()
 

@@ -167,8 +167,12 @@ picker no-output assertions, process-exit waits and restoration drains retain
 their protocol boundaries. The frame capture uses the shared policy for its
 quiet waits, requiring a completed synchronized frame as well as silence; its
 fixed observation windows and raw receipt timestamps remain separate. The
-zoxide and other wrapper waits are follow-up work in C805. The core event
-checker needs Python with =pyte=:
+The zoxide wrapper and the preview-chrome setup use the shared completed-frame
+quiet wait; zoxide still checks the picker's output separately. The preview
+pointer check retains fixed observation windows for chrome no-ops, rejected
+clicks and checking every frame after acceptance. Nested dragging retains its
+fixed windows so the observer checks each drag frame and its raw output over
+the same interval. The core event checker needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/pere
