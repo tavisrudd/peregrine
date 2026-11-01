@@ -780,7 +780,27 @@ pub(super) enum WindowChange {
     Refit,
 }
 
+pub(super) enum ScreenChange {
+    Resize,
+    Refresh,
+    Focus,
+    Layout,
+}
+
 impl FrameDisplay {
+    pub(super) fn screen_changed(&mut self, change: ScreenChange) {
+        match change {
+            ScreenChange::Resize | ScreenChange::Refresh => self.presenter.invalidate(),
+            ScreenChange::Focus => self.presenter.focus_gained(&self.canvas),
+            ScreenChange::Layout => {}
+        }
+        self.canvas.positions.failed();
+    }
+
+    pub(super) fn restart_cadence(&mut self) {
+        self.last_frame = None;
+    }
+
     /// A resize of the frame to its own size, replayed so the one resize path
     /// fits the selected window to a changed allocation.
     pub(super) fn refit_event(&self) -> Event {
@@ -2749,3 +2769,5 @@ impl FrameRuntime {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(in crate::tui) use tests::{session, Fixture};

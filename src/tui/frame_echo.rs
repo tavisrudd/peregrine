@@ -24,6 +24,8 @@ pub(super) enum EchoPhase {
 }
 
 pub(super) struct FrameEcho {
+    #[cfg(test)]
+    pub(super) test_clock: std::rc::Rc<std::cell::Cell<Option<Instant>>>,
     pub last_path: Option<PathBuf>,
     pub notice: Option<(String, Option<Instant>)>,
     pub pulse: Option<LinkPulse>,
@@ -120,7 +122,16 @@ impl FrameEcho {
     /// the original transition did. The caller admits its distinct effect.
     #[inline]
     pub(super) fn tick(&mut self, phase: EchoPhase, observed: Instant) -> bool {
+        #[cfg(test)]
+        if let Some(now) = self.test_clock.get() {
+            return self.tick_at(phase, observed, now);
+        }
         self.tick_with(phase, observed, Instant::now)
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_clock(&self) -> std::rc::Rc<std::cell::Cell<Option<Instant>>> {
+        std::rc::Rc::clone(&self.test_clock)
     }
 
     #[cfg(test)]
@@ -137,14 +148,17 @@ impl FrameEcho {
     ) -> bool {
         match phase {
             EchoPhase::Pulse => self.expire_pulse(observed),
-            EchoPhase::Notice => self.expire_notice(clock()),
+            EchoPhase::Notice => {
+                let now = clock();
+                self.notice
+                    .take_if(|(_, until)| until.is_some_and(|until| now >= until))
+                    .is_some()
+            }
             EchoPhase::Mtime | EchoPhase::Position => {
-                let (notice, last) = match phase {
-                    EchoPhase::Mtime => (&mut self.mtime_notice, &mut self.last_mtime_phase),
-                    EchoPhase::Position => {
-                        (&mut self.position_notice, &mut self.last_position_phase)
-                    }
-                    _ => unreachable!(),
+                let (notice, last) = if phase == EchoPhase::Mtime {
+                    (&mut self.mtime_notice, &mut self.last_mtime_phase)
+                } else {
+                    (&mut self.position_notice, &mut self.last_position_phase)
                 };
                 let Some(current) = notice.as_ref() else {
                     return false;
@@ -372,18 +386,6 @@ impl FrameEcho {
 
     pub(super) fn expire_pulse(&mut self, now: Instant) -> bool {
         super::pulse::tick(&mut self.pulse, now)
-    }
-
-    pub(super) fn expire_notice(&mut self, now: Instant) -> bool {
-        let expired = self
-            .notice
-            .as_ref()
-            .and_then(|(_, until)| *until)
-            .is_some_and(|until| now >= until);
-        if expired {
-            self.notice = None;
-        }
-        expired
     }
 }
 

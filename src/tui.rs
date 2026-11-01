@@ -6968,7 +6968,7 @@ fn run_core_loop(
                         {
                             // The first input after a pause draws at once, even right
                             // after a background frame; only later inputs are paced.
-                            runtime.frame.display.last_frame = None;
+                            runtime.frame.display.restart_cadence();
                         }
                     }
                     // The frame takes the terminal's size; the selected window's view
@@ -6996,16 +6996,16 @@ fn run_core_loop(
                         // Worker wakes can leave an unchanged-size resize queued.
                         // Keep the accepted terminal image for that layout-only
                         // event; clearing it would flash every unrelated pane.
-                        if terminal_resized || manual_refresh {
-                            runtime.frame.display.presenter.invalidate();
+                        let change = if terminal_resized {
+                            frame_state::ScreenChange::Resize
+                        } else if manual_refresh {
+                            frame_state::ScreenChange::Refresh
                         } else if focus_gained {
-                            runtime
-                                .frame
-                                .display
-                                .presenter
-                                .focus_gained(&runtime.frame.display.canvas);
-                        }
-                        runtime.frame.display.canvas.positions.failed();
+                            frame_state::ScreenChange::Focus
+                        } else {
+                            frame_state::ScreenChange::Layout
+                        };
+                        runtime.frame.display.screen_changed(change);
                         runtime.frame.display.redraw = true;
                     }
                     let paste_owner = if matches!(input, Event::Paste(_)) {
@@ -9328,7 +9328,7 @@ fn run_core_loop(
                         );
                         // A new rate starts its cadence from this frame.
                         if display.frame_rate != rate {
-                            display.last_frame = None;
+                            display.restart_cadence();
                         }
                     }
                 }
@@ -9766,6 +9766,12 @@ fn run_core_loop(
             runtime.frame.display.redraw |= pending_redraw;
             Ok(Continue)
         };
+        #[cfg(test)]
+        crate::event_trace::emit(crate::event_trace::Record::Attribute {
+            context: crate::event_trace::Context::root(crate::event_trace::new_event_id()),
+            key: "test.turn-boundary",
+            value: crate::event_trace::AttributeValue::Bool(true),
+        });
         if let Some(outcome) = turn?.apply(&mut runtime.frame.display.redraw) {
             return Ok(outcome);
         }

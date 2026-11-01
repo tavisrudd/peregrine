@@ -9,7 +9,7 @@ use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
     io,
     rc::Rc,
@@ -20,6 +20,8 @@ use std::{
 #[derive(Debug)]
 pub(in crate::tui) enum Step {
     Frame(&'static str),
+    FrameWithout(&'static str),
+    EchoClock(Rc<Cell<Option<Instant>>>, Option<Instant>),
     Input(Duration, Event),
     Click(Duration, &'static str, Option<u16>),
     RepeatClick(Duration),
@@ -103,6 +105,11 @@ impl Source for Script {
                     })
                 }
                 Some(Step::AwaitExit) => return self.wait(timeout),
+                Some(Step::EchoClock(clock, now)) => {
+                    clock.set(*now);
+                    self.steps.pop_front();
+                    return Ok(PollResult::Timeout);
+                }
                 Some(Step::Release(_)) => {
                     let Some(Step::Release(release)) = self.steps.pop_front() else {
                         unreachable!()
@@ -117,13 +124,13 @@ impl Source for Script {
                     self.steps.pop_front();
                     return Ok(PollResult::Timeout);
                 }
-                Some(Step::Frame(text)) => {
+                Some(Step::Frame(text) | Step::FrameWithout(text)) => {
                     let output = self.output.borrow();
+                    let absent = matches!(self.steps.front(), Some(Step::FrameWithout(_)));
                     if output.frames.len() > self.last_frame
-                        && output
-                            .frames
-                            .last()
-                            .is_some_and(|frame| frame.rows.iter().any(|row| row.contains(text)))
+                        && output.frames.last().is_some_and(|frame| {
+                            frame.rows.iter().any(|row| row.contains(text)) != absent
+                        })
                     {
                         self.last_frame = output.frames.len();
                         self.checkpoints.borrow_mut().push(self.last_frame - 1);
@@ -223,6 +230,40 @@ fn assert_cursor(frame: &super::support::TestFrame, cursor: (usize, usize), row:
     assert_eq!(text.chars().nth(cursor.0), Some(cell));
 }
 
+fn document_script_fixture() -> (
+    crate::test_fixtures::FixtureDir,
+    std::path::PathBuf,
+    crate::document::OutlineDocument,
+) {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[(
+        "sample.org",
+        b"* First\nBody\n* Second\nMore\n",
+    )]);
+    let path = fixture.path().join("sample.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "* First\nBody\n* Second\nMore\n",
+        &path,
+    );
+    (fixture, path, source)
+}
+
+fn initialize_document_script(
+    source: &crate::document::OutlineDocument,
+    path: &std::path::Path,
+    transport: &mut tui::presenter::UiOutput,
+) -> Box<tui::bootstrap::Initialized<'static>> {
+    tui::bootstrap::initialize(
+        source,
+        path,
+        None,
+        false,
+        tui::bootstrap::Startup::default(),
+        transport,
+    )
+    .unwrap()
+}
+
 #[test]
 fn document_loop_replays_events_and_worker_wake() {
     let state =
@@ -236,16 +277,7 @@ fn document_loop_replays_events_and_worker_wake() {
     ) {
         return;
     }
-    let fixture = crate::test_fixtures::FixtureDir::new(&[(
-        "sample.org",
-        b"* First\nBody\n* Second\nMore\n",
-    )]);
-    let path = fixture.path().join("sample.org");
-    let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
-        "* First\nBody\n* Second\nMore\n",
-        &path,
-    );
+    let (_fixture, path, source) = document_script_fixture();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let script = Script::new(
@@ -286,15 +318,7 @@ fn document_loop_replays_events_and_worker_wake() {
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-    let mut initialized = tui::bootstrap::initialize(
-        &source,
-        &path,
-        None,
-        false,
-        tui::bootstrap::Startup::default(),
-        &mut transport,
-    )
-    .unwrap();
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
@@ -356,6 +380,171 @@ fn document_loop_replays_events_and_worker_wake() {
             assert_eq!(allocations, 0, "warm idle turns allocated");
         }
     }
+}
+
+#[test]
+fn loop_refreshes_screen_and_expires_notice() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::loop_refreshes_screen_and_expires_notice",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    initialized
+        .runtime
+        .frame
+        .echo
+        .notice("Timed notice".to_owned(), Duration::from_secs(60));
+    let clock = initialized.runtime.frame.echo.test_clock();
+    let expired = Instant::now() + Duration::from_secs(120);
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("Timed notice"),
+            Step::EchoClock(Rc::clone(&clock), Some(expired)),
+            Step::FrameWithout("Timed notice"),
+            Step::EchoClock(clock, None),
+            Step::Input(Duration::from_millis(1), Event::Resize(54, 30)),
+            Step::Frame("First"),
+            Step::Input(Duration::from_millis(2), Event::FocusGained),
+            Step::Frame("First"),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+            ),
+            Step::Frame("First"),
+            Step::Input(
+                Duration::from_millis(4),
+                key(KeyCode::Char('-'), KeyModifiers::ALT),
+            ),
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let output = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    assert!(!output.frames[checkpoints[1]]
+        .rows
+        .iter()
+        .any(|row| row.contains("Timed notice")));
+    assert_eq!(output.frames[checkpoints[2]].size, (54, 30));
+}
+
+#[test]
+fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
+    use crate::event_trace::{self as trace, AttributeValue, Record};
+    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::{
+        self, window, LinkPulse, NoticeFade, OutlineDocument, PositionNotice, ViewCommand,
+    };
+    use std::{cell::RefCell, rc::Rc};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::wheel_early_exit_keeps_echo_admissions_on_separate_turns",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("echo-wheel-boundary");
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let mut runtime = session(&fixture, 100);
+    runtime.run_window_command(ViewCommand::SplitWindowRight);
+    let selected = runtime.frame.selection.selected();
+    let other = runtime.frame.selection.windows().next(selected).unwrap();
+    let due = Instant::now() - Duration::from_secs(4);
+    runtime
+        .frame
+        .input
+        .wheel_ramp
+        .push(&mut runtime.navigation.pace, 1, 2, due);
+    runtime.frame.input.wheel_window = Some(window::MouseTarget::Window(other));
+    let echo = &mut runtime.frame.echo;
+    let mut pulse = LinkPulse::echo("pulse");
+    pulse.started = due;
+    echo.pulse = Some(pulse);
+    echo.notice = Some(("notice".into(), Some(due)));
+    echo.mtime_notice = Some(PositionNotice {
+        label: "mtime".into(),
+        since: due,
+        fade: NoticeFade::Mtime,
+    });
+    echo.position_notice = Some(PositionNotice {
+        label: "position".into(),
+        since: due,
+        fade: NoticeFade::Position,
+    });
+    echo.last_mtime_phase = 0;
+    echo.last_position_phase = 0;
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('-'), KeyModifiers::ALT),
+        )],
+    );
+    let _script = tui::key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.clone(),
+        recent_files: vec![path],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    let mut records = Vec::new();
+    trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    let events: Vec<_> = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::Attribute {
+                key: "pere.timer.reason",
+                value: AttributeValue::Text(reason),
+                ..
+            } => Some(*reason),
+            Record::Attribute {
+                key: "test.turn-boundary",
+                ..
+            } => Some("turn"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            "echo-pulse-expired",
+            "wheel-ramp",
+            "turn",
+            "mtime-notice-fade",
+            "position-notice-fade",
+            "turn"
+        ]
+    );
 }
 
 #[test]

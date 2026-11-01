@@ -436,6 +436,7 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
 
 fn composed_echo(now: Instant) -> crate::tui::frame_echo::FrameEcho {
     crate::tui::frame_echo::FrameEcho {
+        test_clock: Default::default(),
         last_path: None,
         notice: Some(("frame notice".into(), Some(now + Duration::from_secs(2)))),
         pulse: None,

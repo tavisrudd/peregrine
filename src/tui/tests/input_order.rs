@@ -1,5 +1,6 @@
 fn frame_echo() -> FrameEcho {
     FrameEcho {
+        test_clock: Default::default(),
         last_path: None,
         notice: None,
         pulse: None,

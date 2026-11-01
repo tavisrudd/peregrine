@@ -105,6 +105,15 @@ through the same boundary. =SessionRuntime::request_quit= delegates survey
 policy according to user or external origin; unchanged external waits fall
 through, while completed survey and forced-signal exits are already decisions.
 
+=SessionRuntime::session_data= lends generated-buffer data alongside the
+mutable navigation, overlay and display facets. FrameEcho advances each echo
+phase at its existing loop boundary; FrameRuntime admits the corresponding
+animation once, or requests redraw alone for ordinary notice expiry. Pulse
+advances before wheel handling, while the two fades and notice expiry remain
+on their later boundaries. FrameDisplay owns screen-reset policies: resize and
+refresh invalidate the image, focus delegates to the presenter, and layout
+alone retains it. All invalidate position proofs; cadence restarts separately.
+
 Interaction capture is separate from frame-budget reports. =src/tui/interaction_input.rs=
 owns move-only event stamps; =src/tui/interaction_timing.rs= retains bounded
 frame-local causal lifecycles through queueing, dispatch, replay and completion.

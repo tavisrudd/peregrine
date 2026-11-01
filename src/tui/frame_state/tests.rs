@@ -520,6 +520,8 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             ghost: false,
         },
         echo: FrameEcho {
+            #[cfg(test)]
+            test_clock: Default::default(),
             last_path: None,
             notice: None,
             pulse: None,
@@ -659,12 +661,12 @@ fn frame_owns_styling_clock_and_preserves_it_under_covering_overlay() {
     );
 }
 
-struct Fixture {
+pub(in crate::tui) struct Fixture {
     root: PathBuf,
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(in crate::tui) fn new(name: &str) -> Self {
         let root = std::env::temp_dir().join(format!("pere-windows-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
@@ -680,7 +682,7 @@ impl Fixture {
         Self { root }
     }
 
-    fn path(&self, file: &str) -> PathBuf {
+    pub(in crate::tui) fn path(&self, file: &str) -> PathBuf {
         self.root.join(file)
     }
 
@@ -948,7 +950,7 @@ fn unrelated_source_key_keeps_both_source_bits_clear() {
     }
 }
 
-fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
+pub(in crate::tui) fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
     session_on(fixture, "a.org", width, TEST_MINIMUM)
 }
 
@@ -8032,8 +8034,8 @@ fn echo_phases_transition_independently_and_reuse_position_label() {
     }
     let fade = start + Duration::from_millis(1100);
     for phase in [EchoPhase::Mtime, EchoPhase::Position] {
-        assert!(echo.tick_at(phase, fade, fade));
-        assert!(!echo.tick_at(phase, fade, fade));
+        assert!(echo.tick_at(phase, start, fade));
+        assert!(!echo.tick_at(phase, start, fade));
     }
     let due = start + Duration::from_secs(3);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -8043,8 +8045,13 @@ fn echo_phases_transition_independently_and_reuse_position_label() {
             EchoPhase::Position,
             EchoPhase::Notice,
         ] {
-            assert!(echo.tick_at(phase, due, due));
-            assert!(!echo.tick_at(phase, due, due));
+            let observed = if phase == EchoPhase::Pulse {
+                due
+            } else {
+                start
+            };
+            assert!(echo.tick_at(phase, observed, due));
+            assert!(!echo.tick_at(phase, observed, due));
         }
     });
     assert_eq!(allocations, 0);
@@ -8074,6 +8081,46 @@ fn borrowed_session_data_uses_live_owners_without_allocating() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn screen_changes_preserve_their_image_policies_and_clear_position_proofs() {
+    use super::ScreenChange;
+    for (change, preserves) in [
+        (ScreenChange::Layout, true),
+        (ScreenChange::Focus, true),
+        (ScreenChange::Resize, false),
+        (ScreenChange::Refresh, false),
+    ] {
+        let fixture = Fixture::new("screen-change");
+        let mut runtime = session(&fixture, 100);
+        runtime.frame.display.presenter =
+            ScreenPresenter::with_capabilities(super::super::presenter::TerminalCapabilities {
+                focus_preservation: crate::platform::FocusPreservation::Preserved,
+                ..Default::default()
+            });
+        present_cursor_frame(&mut runtime, 100);
+        let witness = runtime
+            .navigation
+            .position_witness(runtime.frame.display.presented)
+            .unwrap();
+        let serial = runtime.frame.display.presenter.presented_serial();
+        let display = &mut runtime.frame.display;
+        display.last_frame = Some(Instant::now());
+        display.redraw = false;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            display.screen_changed(change);
+            display.restart_cadence();
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            display.presenter.presented_serial(),
+            if preserves { serial } else { None }
+        );
+        assert!(!display.canvas.positions.current(&witness));
+        assert!(display.last_frame.is_none());
+        assert!(!display.redraw);
+    }
 }
 
 #[test]

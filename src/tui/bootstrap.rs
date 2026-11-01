@@ -1041,6 +1041,8 @@ pub(super) fn initialize<'a>(
                 ghost: false,
             },
             echo: frame_state::FrameEcho {
+                #[cfg(test)]
+                test_clock: Default::default(),
                 last_path: last_echo_path,
                 notice: echo_notice,
                 pulse: echo_pulse,
