@@ -479,3 +479,28 @@ commit card notes only when no worker's fast-forward is pending.
   and worker targets live in `~/.cache/peregrine/target/codex-<n>`.
 - A worker that ends a fix round on another card stops by protocol; tell it
   explicitly to resume its parked card from the WIP commit.
+- Codex quota (Tavis, 2026-10-31): when `/status` shows the weekly limit at
+  0%, Codex runs on paid credits; ask Tavis before spending them. On
+  2026-10-31 he said to use the credits.
+- Plan reviews (2026-10-31): the supervisor approves plans for small,
+  well-specified cards itself; foundation, refactor-series and cleanup cards
+  get a review-worker plan review before code.
+- Measurement acceptance (2026-10-31): a small instruction cost is accepted
+  for a user-reported correctness fix (C1008, C1024), and a regression smaller
+  than the A/A null's own maximum deviation is accepted with the limit
+  recorded (C1011). An optimization with no measured gain closes without
+  merging, its branch kept as `archive/C<ID>-<slug>` (C801).
+- Pointer targets come only from painted cells, through the shared painted
+  extent and `src/tui/segment_targets.rs`; a target over a clipped blank cell
+  is the defect class C1004 and C1025 both hit (root-cause rule applied).
+- `c` mechanics: cards made with `c new` keep a placeholder in the task body,
+  and `c set done` refuses until it is replaced, so fill the task body when
+  filing. A group card cannot close while members are open: return it to
+  TODO as the group parent. `c worktree complete` needs a DONE card; for a
+  partial slice that leaves the card open, use `c worktree release`.
+- Checker failures found on main during a card are filed as their own card
+  (C1023, C1028); a card whose gate depends on those checkers is judged on
+  per-case parity with main, migrating only callers that match.
+- `quiet-wait.sh` matches peregrine test binaries by name and ignores paused
+  (`T`) and zombie (`Z`) processes; a defunct `cargo-clippy` kept it waiting
+  forever before.
