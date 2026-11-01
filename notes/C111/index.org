@@ -2,13 +2,16 @@
 :PROPERTIES:
 :CARD_ID:  C111
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: 863M RSS after stress-testing x f on /home, then narrowing into an Org file; the listing looks retained
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eebe-8852-71b1-bbdd-147a97a7e295
 :ADDED:    [2026-09-29 Tue 12:57]
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 04:12]--[2026-11-01 Sun 04:12] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 07:26]
@@ -18,6 +21,15 @@
   Note: Allocator release passed with equivalent retained assets; compact storage and the cold-transition gate remain open.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a11e25-31be-7963-b839-9ba3e248952a
+- Card state TODO → STARTED [2026-11-01 Sun 04:12]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 04:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 04:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
 :END:
 #+title: C111 — Large file listing memory
 #+date: 2026-09-29
@@ -680,6 +692,34 @@ Stop and report =question= if that would import discovery or controller
 policy, or cannot preserve ranking and entries outside the root; the
 alternative, a smaller shared parent/name store used by Facts and the file
 picker, then becomes its own bounded extraction card first.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19706-e914-716e-938d-4c89b14c206f
+:ADDED: [2026-11-01 Sun 04:12]
+:END:
+The shared owner is [[file-rev:3af744462:src/directory.rs][Directory Facts]]:
+its packed nodes, name arena and reconstruction already serve directory
+facts; [[file-rev:3af744462:src/directory/scan.rs][the scanner]] supplies
+construction and admission. Extend that owner with listing and seed semantics,
+without importing discovery or controller policy. Check node, byte and depth
+bounds before allocation, preserving raw paths, outside-root entries and
+cancellation; stop for the specified owner question if these cannot hold.
+
+[[file-rev:3af744462:src/tui/file_picker.rs][FilePicker]] already owns scan
+publication, seed merging, rank and selection; its existing worker and
+[[file-rev:3af744462:src/tui/file_picker/release.rs][retirement ticket]] own
+scan and destruction lifetimes. Extend their fixtures for the contract, then
+use the shared store through that publication path, retaining stable order and
+removing per-file cloned merge identities. The entry-view path tree and its
+speculative preparation serve a different controller; do not copy or migrate
+those. [[file-rev:3af744462:src/search_pattern.rs][Orderless]] remains the
+matching owner: use reusable reconstruction scratch unless a generic prefix
+proof preserves its results. Extend existing parity and allocation fixtures.
+
+Run the card's single allocator-aware memory and query campaign after a
+measurement GO, inspect both terminal widths, and run the required checks.
+Document the shared owner and results within the allowed paths.
 
 * TODO Packed publication and queries
 :PROPERTIES:
