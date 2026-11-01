@@ -1452,15 +1452,29 @@ impl App {
         } else {
             search.refresh(&entries, range, tree.cursor, false);
         }
-        let row = search.matches.get(search.selected).copied();
         tree.state.search = Some(search);
+        self.publish_tree_search(preview, false);
+        Ok(())
+    }
+    /// Complete a query using its prepared matches and the shared jump rule.
+    pub(in crate::tui) fn publish_tree_search(&mut self, preview: bool, select_origin: bool) {
+        let Some(tree) = self.tree_cache.as_mut() else {
+            return;
+        };
+        let cursor = tree.cursor;
+        let Some(search) = tree.state.search.as_mut() else {
+            return;
+        };
+        if select_origin {
+            search.select_from_origin(cursor, false);
+        }
+        let row = search.matches.get(search.selected).copied();
         tree.state.query_ready();
         if preview {
             if let Some(row) = row {
                 self.select_tree_match(row);
             }
         }
-        Ok(())
     }
 }
 

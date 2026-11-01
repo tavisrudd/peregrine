@@ -423,6 +423,9 @@ impl Companion {
             }
         }
     }
+    pub fn search_pending(&self) -> bool {
+        matches!(self.search_readiness, TreeSearchReadiness::Pending(id) if id == self.query_id)
+    }
     pub fn query_changed(&mut self) {
         self.query_id.0 = self.query_id.0.wrapping_add(1);
         self.search_readiness = TreeSearchReadiness::Pending(self.query_id);
@@ -794,6 +797,10 @@ impl TreeSearch {
                 }
             }
         }
+        self.select_from_origin(origin, clamp);
+        Ok(())
+    }
+    pub fn select_from_origin(&mut self, origin: usize, clamp: bool) {
         self.selected = if self.direction < 0 {
             self.matches
                 .partition_point(|&row| row <= origin)
@@ -813,7 +820,6 @@ impl TreeSearch {
                 0
             }
         };
-        Ok(())
     }
 }
 

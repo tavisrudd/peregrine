@@ -88,6 +88,79 @@ fn first_tree_search_edit_returns_while_label_producer_is_held() {
 }
 
 #[test]
+fn pending_tree_search_selects_match_after_background_reflow() {
+    use std::time::Duration;
+
+    for width in [100, 54] {
+        let mut app = App::new(
+            "* Alpha\n* Beta target\n",
+            Path::new("reflow.org"),
+            width,
+            30,
+        );
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        let (started, release) = hold_tree_labels(&mut app);
+        app.tree_search_input_command(
+            None,
+            Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+        );
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+        app.record_resize(width, 35);
+        let mut stage = crate::tui::preparation::spawn_view_update(&app);
+        loop {
+            stage.wait_ready();
+            match stage.poll(&mut app) {
+                crate::tui::preparation::StagePoll::Pending => {}
+                crate::tui::preparation::StagePoll::Ready(prepared) => {
+                    assert!(prepared.install(&mut app).is_ok());
+                    break;
+                }
+                _ => panic!("background stage failed"),
+            }
+        }
+        let _ = release.send(());
+        assert_eq!(app.tree_search().unwrap().matches, [1]);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.tree_search_input_command(Some(ViewCommand::MenuAccept), None);
+        assert!(app.tree_search().is_none());
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+    }
+}
+
+#[test]
+fn completed_tree_search_keeps_selection_after_background_reflow() {
+    for width in [100, 54] {
+        let mut app = App::new(
+            "* Alpha target\n* Beta target\n",
+            Path::new("reflow-ready.org"),
+            width,
+            30,
+        );
+        app.enter_tree();
+        super::support::start_tree_search(&mut app, "target");
+        app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        app.record_resize(width, 35);
+        let mut stage = crate::tui::preparation::spawn_view_update(&app);
+        loop {
+            stage.wait_ready();
+            match stage.poll(&mut app) {
+                crate::tui::preparation::StagePoll::Pending => {}
+                crate::tui::preparation::StagePoll::Ready(prepared) => {
+                    assert!(prepared.install(&mut app).is_ok());
+                    break;
+                }
+                _ => panic!("background stage failed"),
+            }
+        }
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        assert_eq!(app.tree_search().unwrap().selected, 1);
+    }
+}
+
+#[test]
 fn tree_label_result_is_rejected_after_outline_replacement() {
     use std::sync::Arc;
     use std::time::Duration;
@@ -140,12 +213,20 @@ fn destroying_tree_owner_releases_held_outline_after_cancellation() {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
-    let mut app = App::new("* Alpha\n* Beta target\n", Path::new("destroy.org"), 100, 30);
+    let mut app = App::new(
+        "* Alpha\n* Beta target\n",
+        Path::new("destroy.org"),
+        100,
+        30,
+    );
     app.enter_tree();
     app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
     let (started, release) = hold_tree_labels(&mut app);
     let outline = Arc::downgrade(&app.outline);
-    app.tree_search_input_command(None, Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)));
+    app.tree_search_input_command(
+        None,
+        Some(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE)),
+    );
     started.recv_timeout(Duration::from_secs(5)).unwrap();
     drop(app);
     release.send(()).unwrap();

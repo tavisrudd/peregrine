@@ -68,6 +68,15 @@ impl App {
                 }
             }
         }
+        // A compatible prepared stage has complete matches. If the displayed
+        // query was still pending, finish the same selection as label delivery.
+        if previous
+            .tree_cache
+            .as_ref()
+            .is_some_and(|tree| tree.state.search.is_some() && tree.state.search_pending())
+        {
+            self.publish_tree_search(true, true);
+        }
         self.link_landing = previous.link_landing.clone();
         // Landing geometry belongs to this preparation, not a reused line number.
         self.link_flash = self
