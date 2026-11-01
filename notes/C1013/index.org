@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1013
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 4, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,17 @@
 :DEPENDS_ON: C1010
 :GROUPS: C1009
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 04:41]--[2026-11-01 Sun 04:41] => 0:00
+CLOCK: [2026-11-01 Sun 04:41]--[2026-11-01 Sun 04:43] => 0:02
+CLOCK: [2026-11-01 Sun 04:43]--[2026-11-01 Sun 04:57] => 0:14
+CLOCK: [2026-11-01 Sun 04:57]--[2026-11-01 Sun 05:32] => 0:35
+CLOCK: [2026-11-01 Sun 05:33]--[2026-11-01 Sun 05:35] => 0:02
+CLOCK: [2026-11-01 Sun 05:36]--[2026-11-01 Sun 05:57] => 0:21
+CLOCK: [2026-11-01 Sun 05:57]--[2026-11-01 Sun 05:59] => 0:02
+CLOCK: [2026-11-01 Sun 06:07]--[2026-11-01 Sun 06:08] => 0:01
+CLOCK: [2026-11-01 Sun 06:08]--[2026-11-01 Sun 06:10] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
@@ -20,6 +31,64 @@
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 - Card state TODO → STARTED [2026-11-01 Sun 04:33]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 04:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 04:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 04:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 04:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 04:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 04:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 04:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 05:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 05:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 05:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 05:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 05:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 05:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 05:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 06:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 06:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-in [2026-11-01 Sun 06:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Clock-out [2026-11-01 Sun 06:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19720-8e86-74b0-b282-b634484a6877
+- Card state STARTED → WAITING [2026-11-01 Sun 06:10]
+  Note: Tavis: accept +0.05-0.12% motion instructions (no single site; trace counts identical) for a refactor shrinking production 65 lines?
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
@@ -229,6 +298,219 @@ smaller shared implementation.
 
 Extend FrameInput's existing wake/snapshot boundary with explicit trigger and timing inputs; preserve all three sites and their input stamps, then verify unchanged ordering through the existing harness.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a19721-22eb-75df-bbc7-a533d1844332
+:ADDED: [2026-11-01 Sun 04:41]
+:END:
+- Existing copies: the event loop filters wakes before snapshot admission in
+  both input-choice arms, then filters again after inline resize normalization.
+  The first two forget the event; the last forgets the current timing record.
+  Extend =FrameInput::input_after_snapshot= as the shared boundary, passing
+  wake eligibility, timing-record choice and the current trigger explicitly.
+  Keep survey input start and inline size normalization at their current
+  ordering points; return the wake effect to the frame owner for its dirty
+  bits and timer. Preserve snapshot cancellation and input stamps.
+- The two pending-open matches classify with =typeahead_input= and duplicate
+  bounded queue, drop, resize and ignore handling. Extend FrameInput's
+  existing snapshot/typeahead ownership with one hold classification and
+  typed effects. SessionRuntime applies resize/redraw and its existing
+  =request_quit= with =QuitOrigin= and =Turn=. A typed reason distinguishes
+  initial load from launcher and other waits; no navigation state is copied.
+- Three readiness triples call =interaction_readiness::task_pending= and
+  =pending=, with local pending-visit and pending-entry facts. Extend the
+  session owner to observe them at the same three presentation barriers;
+  keep the other readiness predicates at their present sites.
+- =admit_command_to= already owns repeat and statistics admission;
+  =admit_owned_command= already records pointer owner and command. Extend
+  that one admission boundary with borrowed, pre-mutation mode and resource
+  facts, including split overlay callers. Remove adjacent duplicate telemetry
+  only where admission owns it; preserve separate routing and target facts.
+- Commit in task order: wake/snapshot boundary and harness coverage;
+  typeahead effects and readiness; telemetry admission. Each commit includes
+  its relevant tests, documentation and net physical line delta in its
+  message. Count test-gated lines separately and require both the loop and
+  overall production diff to shrink at the finished tip.
+- Reuse the Source/Decoder scripted loop and its gated worker/startup fixtures
+  for interleaved wakes, snapshot cancellation and holds, cap, resize and
+  distinct quit cases. Extend existing input-order and frame-state tests for
+  owner facts and warm allocations, and compare scripted key/click and deferred
+  overlay statistics to main. Run existing scripts before and after, focused
+  tests and clippy per commit, full workspace on the rebased tip, the fast
+  motion/key-repeat guard with its A/A null on core 17, and the prescribed
+  private-terminal checks at both widths. C1031 owns full idle-turn coverage.
+
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19723-1bf7-75f8-8dc0-b41cf7572739
+:ADDED: [2026-11-01 Sun 04:43]
+:END:
+Approve against the refined contract. No plan changes requested.
+
+Concept checks on =e83110fde= confirm the three wake filters, two pending-open
+hold matches, three readiness observations and adjacent command telemetry.
+The plan extends their existing owners rather than introducing another input
+pipeline. Wake eligibility, event-versus-current timing disposal and trigger
+remain explicit site facts. Survey input start, inline resize normalization,
+pending/ready snapshot cancellation and ingress stamps keep their current
+ordering; the later wake-only pass must not repeat snapshot admission.
+
+FrameInput classifies holds and returns typed effects. SessionRuntime retains
+navigation resize/redraw and the existing C1011 =request_quit=, =QuitOrigin=
+and =Turn= boundary. Launcher quit remains queued; initial source/resource
+load quit requests user quit; other waits keep their current policy. Caps,
+dropped/ignored outcomes and replay order remain unchanged. No second quit,
+navigation, decoder, clock, queue or local Turn is proposed.
+
+Borrowed mode/resource facts are captured before mutation and recorded once
+through the shared command admission boundary, including split overlay
+callers. Preserve the existing snapshot-reply and already-admitted overlay
+insertion guards, and retain distinct pointer routing/target facts. The plan
+keeps each readiness call at its current observation barrier, including the
+post-composition observation before successful presentation.
+
+Existing Source/Decoder scripts, completion observations and gated startup/
+worker fixtures can cover wakes between keys, snapshot cancellation/holds,
+typeahead capacity, resize and both quit cases without sleeps. Input-order,
+frame-state and scripted telemetry fixtures remain the parity oracle, with
+mutations required to reject wrong triggers, owners, caps, order or quit
+policy. Warm component and real-motion allocation checks remain; C1031 owns
+complete idle-turn coverage. The planned guard is the existing motion/key-repeat
+comparison with its null, not a new idle workload.
+
+The loop and whole physical production diff must both shrink; count explicit
+test-gated lines separately rather than substituting code-only counts. The
+plan records those deltas, extends existing fixtures, keeps the refined paths
+and requires final gates and opened 100/54-column pending-open screenshots.
+This was a plan-only review; no source changes, builds or measurements ran.
+
+** Measurement model
+:PROPERTIES:
+:ID: org:01a19728-8896-745e-a57f-6d87b2794ce4
+:ADDED: [2026-11-01 Sun 04:49]
+:END:
+The refactor removes no input or drawing events. Each existing admission still
+performs one wake predicate and, when applicable, the same snapshot or hold
+classification. Borrowed owner facts and typed effects should cost only a few
+branches per admitted event and no warm allocation; the fast motion/key-repeat
+guard checks for a material instruction regression against its A/A null.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1975a-fedf-7207-aeb3-658bcfd2d930
+:ADDED: [2026-11-01 Sun 05:44]
+:END:
+The first fast motion comparison on core 17 rejected the branch: median
+candidate instruction counts were 0.07% to 0.12% above control, while the
+interleaved null medians stayed within 0.02% of parity. Four of six cohorts
+were classified as regressions. This is an instruction-only result; it does
+not establish a latency change. The control was =443d8d3b= and the candidate
+was =73c4a8a3=. The guard remains open while the added admission cost is
+investigated. The candidate retained a separate wake-admission call on the
+key path; the first correction asks the compiler to inline that shared boundary
+and keeps wake eligibility and timing-record order unchanged. The repeated
+comparison at =8dffbc47= still rejected three cohorts, with median increases
+of 0.08% to 0.12%; this inline hint did not remove the regression.
+The second correction keeps the shared readiness observation inlined at its
+three existing frame barriers, restoring the former call-site shape without
+moving an observation across presentation. At =8c923562= the guard still
+rejected three cohorts: candidate median instructions were 0.05% to 0.12%
+above control, with null medians within 0.05% of parity. The two inlining
+approaches did not meet the gate. These counts do not establish a latency
+change.
+
+The branch retains the shared admission changes in =8a946355=, =ee9eef3a=
+and =8c923562=. Relative to =443d8d3b=, the loop's source file shrinks by
+196 physical production lines and the whole production diff shrinks by 65;
+test-gated files grow by 422 lines. The Source/Decoder scripts pass on the
+control and candidate for interleaved worker wakes, bounded typeahead, resize,
+initial-load quit, and launcher quit with its opening withheld. The snapshot
+script starts with the refresh hold already pending and tests cancellation and
+later input ordering; it does not gate a real collector snapshot.
+
+Formatting, focused tests and clippy pass for the commits. The complete
+workspace passed with default temporary-directory settings on =73c4a8a3=,
+before the two inlining changes; it has not run on the current tip. Opened
+private-terminal screenshots on that earlier tip show the queued twelve-step
+movement landing on line 13 after startup and resize at both widths. Exact
+key/click telemetry parity against the control remains to be checked.
+
+The next worker should attribute the per-key instruction difference at the
+shared admission and readiness boundaries before another implementation
+attempt. The fast guard and final-tip workspace gate remain open.
+
+** Instruction attribution
+:PROPERTIES:
+:ID: org:01a19770-5b8b-73dd-9b69-b7238878ed7f
+:ADDED: [2026-11-01 Sun 06:08]
+:END:
+The requested single-cohort attribution did not identify one site that explains
+the guard regression. Callgrind could not execute the native control binary:
+its decoder rejected an AVX-512 instruction during startup. The fallback used
+=perf record= on the pinned UI thread, with a period of 1,000 user instructions,
+for 256 alternating left/right keys on
+[[file-rev:443d8d3b:docs/context/render.org][the render context]] at 170 by 48.
+The normal motion fixture checked every key and completed frame on both arms.
+The control was =443d8d3b= and the candidate was =8c923562=.
+
+The table gives sample counts, not exact executed instruction counts; each
+sample carries a nominal weight of 1,000 instructions. The profiler throttled
+255 times in the control and 253 times in the candidate. These weights thus
+cannot account for all instructions and cannot establish the small guard delta.
+
+| Sampled function                       | Control | Candidate | Difference |
+|----------------------------------------+---------+-----------+------------|
+| =Canvas::capture_positions=            |     495 |       919 |       +424 |
+| =App::frame_layout=                    |     785 |      1157 |       +372 |
+| =event_trace::emit=                    |     204 |       460 |       +256 |
+| =Tracker::transition=                  |     125 |       323 |       +198 |
+| =CanvasRegion::capture_correspondence= |      77 |       261 |       +184 |
+| =Canvas::write_text_in=                |    3460 |      2852 |       -608 |
+| =memmove=                              |    1060 |       593 |       -467 |
+
+The large opposing shifts exceed the total difference of 345 samples, so they
+cannot attribute the approximately 100-instruction-per-key guard increase to a
+single shared admission site. No further fix was attempted. The current tip
+still fails the equivalence gate; the final-tip full workspace and exact
+key/click telemetry parity remain open.
+
+** Trace event counts
+:PROPERTIES:
+:ID: org:01a19771-dc22-7399-8c53-da45a12ea1d3
+:ADDED: [2026-11-01 Sun 06:09]
+:END:
+For the same 170 by 48 render-context motion cohort, the existing motion
+observer drove 256 alternating left/right keys on each retained arm and
+verified one completed, changed presentation per key with no lost trace
+records. The control was =443d8d3b= and the candidate was =8c923562=.
+Every key had the same ordered sequence of trace record types and phase spans
+on both arms.
+
+| Record or phase            | Ctrl/key | Cand/key | Ctrl | Cand |
+|----------------------------+----------+----------+------+------|
+| All retained records       |       36 |       36 | 9216 | 9216 |
+| Command                    |        1 |        1 |  256 |  256 |
+| Dispatch-owner resource    |        1 |        1 |  256 |  256 |
+| Phase spans                |       12 |       12 | 3072 | 3072 |
+| Recorded phase transitions |       11 |       11 | 2816 | 2816 |
+| Final phase at completion  |        1 |        1 |  256 |  256 |
+| Presentation               |        1 |        1 |  256 |  256 |
+
+The phase sequence was Queue, Dispatch, Task, RenderReady, Task, RenderReady,
+Composite, Task, RenderReady, Encode, Write and Task for every key in both
+arms. The last span is recorded at completion; the preceding spans record
+phase changes. Calls that return without changing phase do not emit a span and
+are not counted by this trace.
+
+The admission owner has no call to =Tracker::transition=. For ordinary key
+admission, the candidate calls =interaction_context::command_at= once inside
+admission; the control called =interaction_context::command= once beside it,
+which delegates to the same function. That function returns before emitting
+when tracing is disabled on both arms, and =event_trace::emit= also checks
+whether recording is active. The observed command and resource counts show no
+duplicate emission for this cohort. No emission-removal fix was justified;
+the fast equivalence gate remains open.
+
 * TODO Typeahead and readiness
 :PROPERTIES:
 :ID: org:01a193be-162f-72c0-bace-755b38ffce19
@@ -237,7 +519,28 @@ Extend FrameInput's existing wake/snapshot boundary with explicit trigger and ti
 Merge the typeahead matches into =hold_or_drop= and the readiness triples into
 =observe_readiness=.
 
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1972f-2aa0-70a0-8640-2c746ec59673
+:ADDED: [2026-11-01 Sun 04:56]
+:END:
+The remaining shared telemetry move reaches two admission sites outside the
+allowed =run_core_loop= call sites in
+[[file-rev:e83110fd:src/tui.rs][src/tui.rs]]: =entry_preview_pointer= records
+its detached entry root, and =dispatch_shared_paste= records the current
+navigation resource. Both call =FrameInput::admit_command= immediately before
+recording the command. Moving attribution into that existing admission owner
+requires passing their borrowed resource facts at these two calls and removing
+the adjacent records. Leaving either record outside admission would preserve
+a second attribution path; using the current navigation path for the detached
+entry root could change ownership.
+
+May the allowed paths include these two named call sites in =src/tui.rs= for
+this admission move? The branch has two green commits for wake admission and
+pending-input/readiness; the full card gates and telemetry move remain open.
+
 * TODO Telemetry inside admission
+Allowed: admission and adjacent telemetry in =entry_preview_pointer= and =dispatch_shared_paste=.
 :PROPERTIES:
 :ID: org:01a193be-162f-72c0-bace-755a363c0742
 :ADDED: [2026-10-31 Sat 13:54]
