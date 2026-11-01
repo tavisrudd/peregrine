@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1028
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1027 parity run 2026-10-31: many zoxide and preview-pointer checker cases fail identically on main
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19599-3444-767a-aa7d-3686f79ae455
 :ADDED: [2026-10-31 Sat 22:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 22:36]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1028 — Zoxide and picker preview pointer checker cases fail on main
 #+date: 2026-10-31
