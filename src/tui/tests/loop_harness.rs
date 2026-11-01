@@ -21,8 +21,7 @@ use std::{
 pub(in crate::tui) enum Step {
     Frame(&'static str),
     Input(Duration, Event),
-    Click(Duration, &'static str),
-    ClickInRow(Duration, &'static str, u16),
+    Click(Duration, &'static str, Option<u16>),
     RepeatClick(Duration),
     Timeout,
     // Ignore nonblocking probes; consume only the eventual idle wait.
@@ -54,10 +53,8 @@ impl Script {
         let steps: VecDeque<_> = steps.into_iter().collect();
         let mut last = Duration::ZERO;
         for step in &steps {
-            if let Step::Input(offset, _)
-            | Step::Click(offset, _)
-            | Step::ClickInRow(offset, _, _)
-            | Step::RepeatClick(offset) = step
+            if let Step::Input(offset, _) | Step::Click(offset, _, _) | Step::RepeatClick(offset) =
+                step
             {
                 assert!(*offset >= last, "script timestamps must be ordered");
                 last = *offset;
@@ -112,12 +109,9 @@ impl Source for Script {
                     };
                     release.send(()).map_err(io::Error::other)?;
                 }
-                Some(
-                    Step::Input(..)
-                    | Step::Click(..)
-                    | Step::ClickInRow(..)
-                    | Step::RepeatClick(..),
-                ) => return Ok(PollResult::Ready),
+                Some(Step::Input(..) | Step::Click(..) | Step::RepeatClick(..)) => {
+                    return Ok(PollResult::Ready)
+                }
                 Some(Step::IdleTimeout) if timeout.is_zero() => return Ok(PollResult::Timeout),
                 Some(Step::IdleTimeout | Step::Timeout) => {
                     self.steps.pop_front();
@@ -167,9 +161,9 @@ impl Source for Script {
         self.read_stamped().map(|(event, _, _)| event)
     }
     fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
-        let (offset, event) = match self.steps.pop_front() {
-            Some(Step::Input(offset, event)) => (offset, event),
-            Some(Step::Click(offset, text)) => {
+        let (offset, event, click) = match self.steps.pop_front() {
+            Some(Step::Input(offset, event)) => (offset, Some(event), None),
+            Some(Step::Click(offset, text, column)) => {
                 let output = self.output.borrow();
                 let frame = output
                     .frames
@@ -181,57 +175,34 @@ impl Source for Script {
                     .enumerate()
                     .find_map(|(row, line)| line.find(text).map(|byte| (row, byte)))
                     .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?;
-                let column = tui::visible_width(&frame.rows[row][..byte]);
-                self.last_click = Some((column as u16, row as u16));
-                (
-                    offset,
-                    Event::Mouse(MouseEvent {
-                        kind: MouseEventKind::Down(MouseButton::Left),
-                        column: column as u16,
-                        row: row as u16,
-                        modifiers: KeyModifiers::NONE,
-                    }),
-                )
-            }
-            Some(Step::ClickInRow(offset, text, column)) => {
-                let output = self.output.borrow();
-                let frame = output
-                    .frames
-                    .last()
-                    .ok_or_else(|| io::Error::other("click needs a completed frame"))?;
-                let row = frame
-                    .rows
-                    .iter()
-                    .position(|line| line.contains(text))
-                    .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?
-                    as u16;
-                self.last_click = Some((column, row));
-                (
-                    offset,
-                    Event::Mouse(MouseEvent {
-                        kind: MouseEventKind::Down(MouseButton::Left),
-                        column,
-                        row,
-                        modifiers: KeyModifiers::NONE,
-                    }),
-                )
+                let column =
+                    column.unwrap_or_else(|| tui::visible_width(&frame.rows[row][..byte]) as u16);
+                (offset, None, Some((column, row as u16)))
             }
             Some(Step::RepeatClick(offset)) => {
                 self.last_frame = self.output.borrow().frames.len();
-                let (column, row) = self
-                    .last_click
-                    .ok_or_else(|| io::Error::other("repeat needs a click"))?;
                 (
                     offset,
-                    Event::Mouse(MouseEvent {
-                        kind: MouseEventKind::Down(MouseButton::Left),
-                        column,
-                        row,
-                        modifiers: KeyModifiers::NONE,
-                    }),
+                    None,
+                    Some(
+                        self.last_click
+                            .ok_or_else(|| io::Error::other("repeat needs a click"))?,
+                    ),
                 )
             }
             _ => return Err(io::Error::other("script read without input")),
+        };
+        let event = if let Some(event) = event {
+            event
+        } else {
+            let (column, row) = click.expect("click coordinates");
+            self.last_click = Some((column, row));
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
         };
         if let Event::Resize(width, height) = event {
             self.output.borrow_mut().size = (width, height);
@@ -287,7 +258,7 @@ fn document_loop_replays_events_and_worker_wake() {
                 key(KeyCode::Down, KeyModifiers::NONE),
             ),
             Step::Frame("Second"),
-            Step::Click(Duration::from_millis(2), "Second"),
+            Step::Click(Duration::from_millis(2), "Second", None),
             Step::Frame("Second"),
             Step::Input(
                 Duration::from_millis(3),
@@ -972,7 +943,7 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
                 key(KeyCode::Char('d'), KeyModifiers::NONE),
             ),
             Step::Frame("alpha.org"),
-            Step::ClickInRow(Duration::from_millis(2), "alpha.org", 3),
+            Step::Click(Duration::from_millis(2), "alpha.org", Some(3)),
             Step::Frame("Alpha payload"),
             Step::Input(
                 Duration::from_millis(3),
