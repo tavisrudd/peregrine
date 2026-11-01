@@ -2,18 +2,17 @@
 :PROPERTIES:
 :CARD_ID:  C1033
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   codex-3 review of C889, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a19618-6b1a-74c3-a45d-c127fa6720cf
 :ADDED: [2026-11-01 Sun 00:52]
-:CLOCK_SESSION_ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 01:26]--[2026-11-01 Sun 01:26] => 0:00
-CLOCK: [2026-11-01 Sun 01:26]
+CLOCK: [2026-11-01 Sun 01:26]--[2026-11-01 Sun 01:49] => 0:23
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 01:26]
@@ -28,6 +27,13 @@ CLOCK: [2026-11-01 Sun 01:26]
 - Clock-in [2026-11-01 Sun 01:26]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-out [2026-11-01 Sun 01:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Card state STARTED → DONE [2026-11-01 Sun 01:49]
+  Note: Landed ccd93609d on supervisor diff check (test-only)
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1033 — Zoxide preparation allocation test depends on test order
 #+date: 2026-11-01
@@ -66,15 +72,20 @@ Origin: codex-3's review of C889, 2026-11-01.
 Allowed paths: =src/tui/zoxide/tests.rs=.
 
 Done when:
-- [ ] The test passes run alone and with the module, ceiling unchanged.
-- [ ] Removing the warm-up makes the alone run fail again.
+- [X] The test passes run alone and with the module, ceiling unchanged.
+- [X] Removing the warm-up makes the alone run fail again.
 
 Stop and record if: the ceiling can only hold by raising it.
 
-* TODO Warm-up before counting
+* DONE Warm-up before counting
 :PROPERTIES:
 :ID: org:01a19618-6b1a-74c3-a45d-c124dc04bf83
 :ADDED: [2026-11-01 Sun 00:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:49] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
 :END:
 
 Warm the counted projection before measuring and check both run orders.
@@ -95,3 +106,8 @@ arguments before counting, retaining the ceiling. Check the isolated test and
 the zoxide module, then remove the warm-up temporarily and verify the isolated
 test fails before restoring it. Run the required checks and full workspace suite
 on the rebased tip. Stop if the ceiling requires an increase.
+
+The same projection now warms before counting. The isolated test and zoxide
+module pass with the original ceiling; removing the warm-up again fails at 427
+allocations against 384. Formatting, clippy and the full workspace suite pass
+on the rebased tip =ccd93609d=.
