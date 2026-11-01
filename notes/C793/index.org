@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C793
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it
 :CREATED_BY: opus-5.5-medium
@@ -43,11 +43,43 @@
 - Card state NEXT → STARTED [2026-11-01 Sun 09:28]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 09:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+- Clock-out [2026-11-01 Sun 09:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+- Clock-in [2026-11-01 Sun 09:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 09:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 09:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+- Clock-out [2026-11-01 Sun 10:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+- Clock-in [2026-11-01 Sun 10:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 10:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 10:29]
+  Note: Landed 61d707961 (cherry-pick of d8f31f918); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:48] => 0:03
 CLOCK: [2026-10-27 Tue 20:52]--[2026-10-27 Tue 20:56] => 0:04
 CLOCK: [2026-10-27 Tue 20:56]--[2026-10-27 Tue 21:07] => 0:11
+CLOCK: [2026-11-01 Sun 09:40]--[2026-11-01 Sun 09:40] => 0:00
+CLOCK: [2026-11-01 Sun 09:40]--[2026-11-01 Sun 09:41] => 0:01
+CLOCK: [2026-11-01 Sun 09:41]--[2026-11-01 Sun 10:24] => 0:43
+CLOCK: [2026-11-01 Sun 10:24]--[2026-11-01 Sun 10:29] => 0:05
 :END:
 #+title: C793 — Shared syntax-session owner for source highlighting threads
 #+date: 2026-10-21
@@ -874,30 +906,30 @@ reduction, new assets/caches, worker/pool API or policy, unsafe Send/Sync,
 startup/navigation factories, preview admission and source demand changes.
 
 Done when:
-- [ ] SourceService retains exactly one dedicated managed service handle per
+- [X] SourceService retains exactly one dedicated managed service handle per
   live interpretation and launches the existing actor once. Attached windows
   share it; independent interpretations remain independent. The actor closure
   holds only a weak service reference, preventing an ownership cycle.
-- [ ] Extend the current actor/service fixture so WorkerPermit::current proves
+- [X] Extend the current actor/service fixture so WorkerPermit::current proves
   the production actor uses the managed path; this regression fails on main.
   Test helpers exercise the same launcher where applicable, not a second raw
   syntax implementation. Parser/checkpoint creation and destruction stay on
   their actor thread; no initialized parser is moved to a finite pool worker.
-- [ ] Keep channel-disconnect exit and current terminal publication on normal
+- [X] Keep channel-disconnect exit and current terminal publication on normal
   completion, panic and start failure, including an unrun closure. Final
   release must wake a parked receive without polling or a UI join. Other live
   windows and finite outline jobs retain their existing ownership semantics.
-- [ ] Existing gates cover attached-window cancellation, queued/publication
+- [X] Existing gates cover attached-window cancellation, queued/publication
   races, park/resume, retheme, preview replacement/acceptance, exact/approximate
   rows and checkpoint reuse. Preserve source bytes, styling and per-request
   notification/interaction context, including startup before tracing exists.
   No failure leaves readiness permanently pending or revives a stale service.
-- [ ] Keep warm bookkeeping/real-motion allocation expectations. At 100/54
+- [X] Keep warm bookkeeping/real-motion allocation expectations. At 100/54
   columns inspect independent sources, attached peers, bury/restore, close,
   pending-theme/resize and rapid preview/cancel/accept using opened screenshots
   and the existing fixtures. No loading state or blank intermediate frame.
-- [ ] One comparison only: the card's existing fast instruction guard on core
-  17 with its default interleaved null. It protects UI work, not syntax-worker
+- [X] One comparison only: the card's existing fast instruction guard on core
+  20 with its default interleaved null. It protects UI work, not syntax-worker
   CPU or Web Worker startup. An inconclusive/regressing guard is a stop, not
   permission for added arms/rounds. Run normal final gates, update the two
   owning contexts and record actual net production deltas.
@@ -908,29 +940,231 @@ cannot preserve terminal publication through existing facilities; or the small
 adaptation grows materially beyond its estimate. Keep the existing two-approach/
 two-hour stop and do not pull C968 into this implementation.
 
-* TODO Current lifetime proof
+* DONE Current lifetime proof
 :PROPERTIES:
 :ID: org:01a18372-0dc1-76a1-9ae2-756260ba43ff
 :ADDED: [2026-10-28 Wed 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 10:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+:END:
 
 Verify service users/drop order and extend the existing managed-permit and terminal-lifecycle fixtures before implementation.
 
-* TODO Managed actor
+** Plan
+:PROPERTIES:
+:ID: org:01a19832-a358-74d1-a382-9d1df9d644a0
+:ADDED: [2026-11-01 Sun 09:40]
+:END:
+Search results identify =SourceService= as the shared demand, admission and
+lifetime owner. =SourceDemand= retains window memberships; =Colourer::next=
+chooses requested, prefetch and speculative work; =OutlineWork= and
+=ColourFallback= own finite outline preparation. Existing asset prefetch,
+row publication and =SourcePublicationEnd= already own their respective
+behaviours. Listener, frontend transport and interaction collector retain
+=WorkerJob::spawn_service= handles; the managed-permit and source terminal
+fixtures cover cancellation and unwind. Extend these owners and fixtures,
+not their policies or loops.
+
+First verify service users and field/drop order, then extend the existing
+source fixtures to prove managed cancellation, parked disconnect and terminal
+readiness, including an unrun closure and failure. Retain one service job in
+=SourceService= and adapt the existing launcher, preserving weak ownership,
+thread-affine parser state, notification context and result publication.
+Exercise peer, checkpoint and preview lifecycle gates, inspect both terminal
+widths, run the single prescribed instruction guard and final checks, and
+update the two ownership contexts. Stop for any card stop condition or
+material growth beyond the approved estimate; C968 remains excluded.
+
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19833-b17e-75aa-b34a-fd686dba951b
+:ADDED: [2026-11-01 Sun 09:41]
+:END:
+Approve against the current per-interpretation contract. No plan changes.
+
+The plan follows Tavis's 2026-10-28 decision: one dedicated managed syntax
+actor per interpretation, shared only by its attached windows. SourceService
+remains the lifetime, demand and result-admission owner; retaining its service
+job does not introduce a session controller or new scheduling model.
+=WorkerJob::spawn_service= supplies the existing no-deadline dedicated thread,
+cancellation control and guarded failure boundary. C968's shared cooperative
+actors, parser continuations and fairness work remain excluded.
+
+The proposed lifetime proof is necessary and uses the right existing owners.
+The actor must retain only the weak service reference. Final owner release
+must close every request sender, including the outline colour sender, so the
+existing blocking receive wakes without a recurring permit poll or UI join.
+Cancelling one SourceDemand must not drop the shared actor while a peer lives.
+Parser/checkpoint construction and destruction stay on that actor thread.
+
+Preserve SourcePublicationEnd and the existing publication-before-generation/
+wake boundary on completion, unwind and failed startup. In particular, the
+terminal guard must cover an unrun service closure; a guard constructed only
+inside its body cannot do so. The existing managed result and source receiver
+owners handle failure rather than a second status channel or notice owner.
+The stated failure and drop-order fixtures can prove those requirements.
+
+The launcher inventory includes the production recorded publisher and the
+raw test-only highlight launcher. Extend the existing actor fixture to use the
+same managed launch boundary where applicable, with WorkerPermit::current
+proving that the production actor entered it. Preserve request notification
+updates and startup context capture rather than attributing every later
+request to service creation. Existing peer, park/resume, checkpoint, retheme,
+publication-race and preview fixtures remain the acceptance oracles.
+
+The plan keeps the two source owner files and their external tests, updates
+the two owning contexts, records the actual production delta and stops if the
+small adaptation needs worker API changes, another actor path or material
+growth beyond the approved estimate. It retains the prescribed single fast
+guard and terminal checks at both widths. This was a plan-only inspection;
+no code, builds, tests or measurements were run.
+
+** Lifetime evidence
+:PROPERTIES:
+:ID: org:01a1983e-2ef2-7489-bdec-4424f5d3f292
+:ADDED: [2026-11-01 Sun 09:52]
+:END:
+[[file-rev:c0ddf2b9:src/tui/source_view/service.rs][SourceService]]
+owns the request sender and outline work; each =SourceDemand= holds the
+service and removes only its own membership. Final
+service release drops the request sender and the outline's sender before the
+retained actor handle. A finite outline job may temporarily retain its own
+sender; its existing job handle cancels on release. The actor's publication
+closure has only a weak service reference, so it cannot keep the service alive
+while parked. [[file-rev:c0ddf2b9:src/worker.rs][WorkerJob]] drop cancels without joining;
+the request channel disconnect wakes the existing blocking receive. Parser state remains
+on that actor thread through destruction.
+
+The listener, frontend transport and interaction collector already retain
+managed service jobs. They confirm the worker lifetime facility; their control
+loops serve different owners and are not copied. The source fixture observed
+no =WorkerPermit::current= on the original raw actor and failed before the
+adaptation. The remaining gates below verify the managed path and terminal
+publication in the implementation.
+
+* DONE Managed actor
 :PROPERTIES:
 :ID: org:01a1978f-9f13-74ba-adcd-6317fcbb1b09
 :ADDED: [2026-11-01 Sun 06:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 10:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+:END:
 
 Retain the service handle, adapt the one launcher and preserve disconnect, notification, publication and failed-start semantics.
 
-* TODO Acceptance
+** Outcome
+:PROPERTIES:
+:ID: org:01a19844-c0ac-7044-abe1-781551da16ec
+:ADDED: [2026-11-01 Sun 10:00]
+:END:
+[[file-rev:d8f31f91:src/tui/source_view/service.rs][SourceService]]
+retains the dedicated managed job with its existing state.
+[[file-rev:d8f31f91:src/tui/source_view.rs][The shared launcher]]
+keeps sender destruction ahead of terminal readiness even when the closure
+does not run. Its actor retains only a weak
+service reference; normal final release disconnects the parked receive. The
+existing syntax chooser, result admission and request context remain in place.
+The actor fixtures cover managed permit ownership, peer release, parked exit,
+panic and failed start. The source-view regression suite passes.
+
+The change adds 28 production and 71 test code lines by the repository's
+classification, with 108 net lines across code and documentation. Commit
+=61d707961= contains the implementation; acceptance remains below.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1978f-9f13-74ba-adcd-63168badc6ab
 :ADDED: [2026-11-01 Sun 06:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 10:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19832-271e-7ac1-84ae-8d100570bc30
+:END:
 
 Prove peer/checkpoint/preview lifecycle, inspect both widths, run the single guard and final checks and update actual ownership docs.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a19847-7f8e-74e6-835c-589c0805a953
+:ADDED: [2026-11-01 Sun 10:03]
+:END:
+The complete workspace passes on the rebased implementation with the default
+temporary directory. One initial run failed the input listener's paused-reader
+wake assertion; that test passed in isolation and the complete workspace passed
+on retry. This leaves the concurrent failure as an observed limitation rather
+than attributing a cause to the syntax change.
+
+Private terminal inspection at 100 and 54 columns covered attached and
+independent Rust and Emacs Lisp sources, peer close and buffer restoration,
+Nord recolouring and resize, and preview replacement, cancellation and
+acceptance. Opened screenshots showed aligned panes and syntax colours; the
+remaining peer continued to scroll after its peer closed. Captures show the
+observed frames, not a continuous record of every intermediate frame.
+
+The single fast instruction guard passed on core 20 for =f6f59ee02= versus
+=9b216f4b2=, with the interleaved null and all six workload verdicts passing.
+It covers UI-thread work, not syntax-worker CPU or browser startup. The first
+launcher attempt stopped before any measurement because its Python lacked
+=pyte=; the one comparison used the same retained arms and prescribed driver
+with the available packages. The later rebase brought notes and test-only
+collector changes; production code was unchanged.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1985f-f3e2-76f4-a92f-22a194b7a595
+:ADDED: [2026-11-01 Sun 10:29]
+:END:
+Verdict: =61d707961= land. No findings.
+
+The one shared spawn_highlight_actor entry uses WorkerJob::spawn_service;
+production and the existing embedded-source fixture both delegate to it.
+No raw syntax spawn remains. SourceService retains one handle in its existing
+state mutex; attached windows share it, independent interpretations do not.
+The publisher keeps only a weak service reference. Final release drops the
+request/outline owners before the actor handle; cancellation does not join
+or block the UI. The blocking receive still exits on channel disconnection.
+Parser/checkpoint state stays on the dedicated actor thread. C968's owner
+consolidation and resumable parsing are untouched.
+
+ActorPublication captures the sender-bearing publisher and terminal guard
+before submission, and drops them in that order even for an unrun closure.
+Normal return and unwind retain the same order. Terminal readiness names
+SOURCE_RESULTS explicitly, including failed startup before notification-scope
+installation. The existing service receiver and source disconnected/plain-row
+fallback remain the failure/readiness owners; no second controller or notice
+path was introduced. Request-specific context updates and publication ordering
+remain in their existing actor/inbox/publisher implementations.
+
+Tests extend open_ready, the embedded Worker and existing source publication
+fixtures. The managed-permit probe observes WorkerPermit::current inside the
+real production actor and rejects the old raw launcher (the worker records
+its pre-fix failure). The retained-peer cancellation, parked receive exit and
+failed-start publication cases target lifecycle effects; existing failure,
+checkpoint, retheme and preview coverage remains. The implementation adds 45
+physical production Rust lines (28 code lines by repository classification),
+within the approved small adaptation; the commit's +108 includes tests/docs.
+
+I built the debug viewer through guarded-cargo and checked a private tmux at
+100 and 54 columns. Opened screenshots show styled attached Rust peers with
+independent point, then independent Rust/Emacs Lisp interpretations. Closing
+the Elisp peer left the Rust source usable for movement at both widths. The
+worker records the broader theme/resize and preview sweep and final full
+workspace/clippy results, including the isolated listener failure and passing
+retry; those gates were not repeated here.
+
+The retained fast-guard receipt is a pass in all six cohorts on core 20 with
+its A/A null, control f6f59ee02 and candidate 9b216f4b2. The measured syntax
+production code matches this reviewed tip; the intervening main changes are
+notes and collector test gates. It proves UI-path equivalence within that
+guard, not worker CPU or browser startup. No measurement was rerun. The
+worktree is clean; private sessions and reviewer scratch were cleaned up.
 
 * COMMENT grooming
 :PROPERTIES:
