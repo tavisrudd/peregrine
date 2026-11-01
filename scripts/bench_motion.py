@@ -768,8 +768,8 @@ class Viewer:
         self.pane = self.call("new-session", "-d", "-s", "motion", "-x", str(size[0]),
                               "-y", str(size[1]), "-P", "-F", "#{pane_id}",
                               "exec " + shlex.join(command)).strip()
-        self.wait(lambda text: "(" in text and bool(text.strip()), "initial viewport")
         self.process_pid = int(self.call("display-message", "-p", "-t", self.pane, "#{pane_pid}"))
+        self.wait(lambda text: "(" in text and bool(text.strip()), "initial viewport")
         if Path(f"/proc/{self.process_pid}/exe").resolve() != binary.resolve():
             raise MotionStop("pane PID is not the viewer main/UI thread")
 
@@ -978,23 +978,35 @@ class Viewer:
     def close(self):
         try:
             if self.sender:
-                self.sender.close()
+                try:
+                    self.sender.close()
+                except BaseException:
+                    pass
             if self.counter:
-                self.counter.close()
-            if self.owned:
-                subprocess.run(self.tmux + ["kill-server"], env=self.environment,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if (self.process_pid and Path(f"/proc/{self.process_pid}/exe").resolve()
-                        == self.binary):
-                    try:
-                        os.kill(self.process_pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                try:
+                    self.counter.close()
+                except BaseException:
+                    pass
         finally:
-            for path in self.root.glob("state/**/*.json"):
-                path.unlink(missing_ok=True)
-            for name in ("motion.ansi", "motion.closed"):
-                (self.root / name).unlink(missing_ok=True)
+            try:
+                if self.owned:
+                    try:
+                        subprocess.run(self.tmux + ["kill-server"], env=self.environment,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       timeout=min(getattr(self.args, "timeout", 2), 2))
+                    except BaseException:
+                        pass
+                    if self.process_pid:
+                        try:
+                            if Path(f"/proc/{self.process_pid}/exe").resolve() == self.binary:
+                                os.kill(self.process_pid, signal.SIGKILL)
+                        except OSError:
+                            pass
+            finally:
+                for path in self.root.glob("state/**/*.json"):
+                    path.unlink(missing_ok=True)
+                for name in ("motion.ansi", "motion.closed"):
+                    (self.root / name).unlink(missing_ok=True)
 
 
 def source_target(repo, surface):
@@ -1057,9 +1069,11 @@ def run_case(args, binary, surface, direction, size, root, env, repo, *, capture
             result["reports"] = [report]
         return result
     finally:
-        if completion:
-            completion.close()
-        view.close()
+        try:
+            if completion:
+                completion.close()
+        finally:
+            view.close()
 
 
 def run_motion(args, parser, common):

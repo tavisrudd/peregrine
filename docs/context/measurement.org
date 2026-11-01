@@ -1043,6 +1043,8 @@ flags are expected by chance.
 =--motion-instructions-only= omits latency distributions. Using
 =--motion-instructions-only --rounds 1 --motion-keys 4= validates the counter
 driver without a baseline.
+Each motion case owns its private tmux server and viewer through cleanup even
+when setup, measurement or teardown raises an exception or is interrupted.
 Normal comparisons default to six rounds and 32 keys per run. Wall-time latency
 runs need supervisor coordination. The motion mode does not run or alter the
 print, picker, startup or scroll modes. Config, state, data and cache XDG paths
