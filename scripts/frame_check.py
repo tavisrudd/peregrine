@@ -61,6 +61,7 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import pty
@@ -935,15 +936,82 @@ def colours(fg: tuple[str, ...], bg: tuple[str, ...], text: str) -> tuple[str, .
     return tuple(colour for colour, char in zip(fg, text) if not char.isspace())
 
 
-def narrow_line(document: Path) -> int:
-    """The line of the top-level heading nearest the middle of an Org or
-    Markdown file, not the first or last: the heading the narrow run
-    narrows to, with text outside the narrowing on both sides."""
-    marker = "# " if document.suffix == ".md" else "* "
-    lines = document.read_text().splitlines()
-    headings = [number for number, line in enumerate(lines, 1) if line.startswith(marker)]
-    middle = len(lines) // 2
-    return min(headings[1:-1] or headings, key=lambda number: abs(number - middle))
+# The source positions and expected scope are independent fixture metadata. The
+# outline provider proves the heading sequence before any position is used.
+MARKDOWN_FIXTURE_HASH = "47ffb559184172ea746f59272d36fe97068e30dd106403d432795d3c78e03ca6"
+MARKDOWN_HEADINGS = [(1, 1, "First"), (11, 1, "Repeated"),
+                     (15, 2, "Repeated"), (19, 3, "Child"),
+                     (23, 2, "Following"), (27, 1, "Last")]
+MARKDOWN_TARGET = 15
+MARKDOWN_SENTINELS = ("BEFORE_SENTINEL", "INSIDE_SENTINEL", "AFTER_SENTINEL")
+
+
+def narrow_line(binary: Path, document: Path) -> int | None:
+    """Choose a proved fixture heading, or an interior Org heading."""
+    data = document.read_bytes()
+    if document.suffix.lower() == ".md":
+        if hashlib.sha256(data).hexdigest() != MARKDOWN_FIXTURE_HASH:
+            return None
+        tree = subprocess.run([str(binary), "--tree", str(document)], check=True,
+                              capture_output=True, text=True).stdout.splitlines()
+        expected = ["*" * depth + " " + label for _, depth, label in MARKDOWN_HEADINGS]
+        return MARKDOWN_TARGET if tree == expected else None
+    lines = data.decode().splitlines()
+    headings = [number for number, line in enumerate(lines, 1) if line.startswith("* ")]
+    return min(headings[1:-1], key=lambda number: abs(number - len(lines) // 2),
+               default=None)
+
+
+class NarrowingTests(unittest.TestCase):
+    def test_fixture_targets_are_provider_proved(self):
+        from unittest.mock import patch
+
+        fixture = ROOT / "scripts/fixtures/frame_narrow.md"
+        lines = fixture.read_text().splitlines()
+        tree = "\n".join("*" * depth + " " + label
+                         for _, depth, label in MARKDOWN_HEADINGS) + "\n"
+        with patch(__name__ + ".subprocess.run") as run:
+            run.return_value.stdout = tree
+            self.assertEqual(narrow_line(Path("viewer"), fixture), 15)
+            self.assertEqual(lines[14], "## Repeated")
+            raw = [n for n, line in enumerate(lines, 1) if line.startswith("# ")]
+            self.assertNotEqual(min(raw[1:-1], key=lambda n: abs(n - len(lines) // 2)), 15)
+            self.assertEqual([depth for _, depth, _ in MARKDOWN_HEADINGS], [1, 1, 2, 3, 2, 1])
+            run.return_value.stdout = tree.replace("** Repeated", "** Missing")
+            self.assertIsNone(narrow_line(Path("viewer"), fixture))
+        # The old marker scan selects a false fenced heading near the middle
+        # for this compact case; an unproved caller document is unsupported.
+        with tempfile.TemporaryDirectory() as directory:
+            document = Path(directory) / "other.md"
+            document.write_text("# First\n```sh\n# false\n```\n# Last\n")
+            self.assertIsNone(narrow_line(Path("viewer"), document))
+            document.write_text("no headings\n")
+            self.assertIsNone(narrow_line(Path("viewer"), document))
+            org = Path(directory) / "empty.org"
+            org.write_text("no headings\n")
+            self.assertIsNone(narrow_line(Path("viewer"), org))
+            report = check("unsupported", Path("viewer"), document, 54, 30,
+                           False, NARROW_RUNS)
+            self.assertTrue(any("unsupported narrowing coverage" in finding
+                                for finding in report.findings))
+
+    def test_outside_row_still_fails_after_narrowing(self):
+        from unittest.mock import patch
+
+        captured = Capture(b"", [], [0.0])
+        rows = ["header", "outside body", "modeline", "echo"]
+        bg = [tuple(["default"] * len(row)) for row in rows]
+        frame = Frame(0, 0.1, rows, bg, bg)
+        for width in (100, 54):
+            with self.subTest(width=width), \
+                    patch(__name__ + ".narrow_line", return_value=2), \
+                    patch(__name__ + ".capture", return_value=captured), \
+                    patch(__name__ + ".frames", return_value=[frame]), \
+                    patch(__name__ + ".reference_rows", side_effect=[
+                        {"outside body": [0]}, {"outside body": [0]}, {}]):
+                report = check("negative", Path("viewer"), Path("fixture.org"),
+                               width, 4, False, NARROW_RUNS, layout_changes=True)
+            self.assertTrue(any("text outside the narrowing" in item for item in report.findings))
 
 
 def point_moves(shown: list[Frame], runs: list, keys: list[float]) -> list[tuple[Frame, str, str]]:
@@ -1003,7 +1071,14 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
     staged = runs is STAGE_RUNS
     if not drawers:
         runs = without_drawers(runs)
-    jump = ["--jump", f"line:{narrow_line(document)}"] if narrow else []
+    target = narrow_line(binary, document) if narrow else None
+    if narrow and target is None:
+        report.findings.append(f"{name}: unsupported narrowing coverage: no proved eligible heading")
+        return report
+    if narrow and document.suffix.lower() == ".md":
+        print(f"{name}: provider-proved Repeated at line {target}; "
+              "scope ends before Following at line 23")
+    jump = ["--jump", f"line:{target}"] if narrow else []
     captured = capture(binary, document, width, height, runs, jump)
     shown = frames(captured, width, height, report)
     dump_capture(dump, name, captured, shown)
@@ -1021,6 +1096,17 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         reference_width = max(known, key=lambda entry: entry[:2])[1]
         inside = reference_rows(binary, document, reference_width, source, [*jump, "--zoom"])
         outside = {text for text in reference if text.strip() and text not in inside}
+        if document.suffix.lower() == ".md":
+            before, within, after = MARKDOWN_SENTINELS
+            if (not all(any(marker in row for row in reference) for marker in (before, within, after))
+                    or not any(within in row for row in inside)
+                    or any(marker in row for marker in (before, after) for row in inside)):
+                report.findings.append(f"{name}: fixture narrowing scope disagrees with sentinels")
+            if not captured.keys or not any(
+                frame.at > captured.keys[0] and any(within in row for row in frame.rows)
+                for frame in shown
+            ):
+                report.findings.append(f"{name}: no post-narrow frame shows the inside sentinel")
     symbols = source_symbols(binary, document) if source else []
     # Each frame's body origin from the frame itself. A source view wrapped
     # at this width shows rows the truncating reference does not hold.

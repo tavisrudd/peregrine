@@ -375,7 +375,15 @@ outside the warm compositing claim.
   Historical streams recorded before C313 used RET for the action named
   =fold=; they remain historical reproductions and do not prove entry folding.
   Run cross-layer action-binding and reference regressions with
-  =python3 -m unittest scripts.frame_check= using a Python with pyte.
+  =PYTHONPATH=scripts python3 -m unittest scripts.frame_check= using a Python with pyte.
+  Markdown narrowing coverage uses the committed =scripts/fixtures/frame_narrow.md=
+  fixture: its source positions and scope sentinels are explicit, and its heading
+  sequence must agree with the viewer's =--tree= provider. Other Markdown contents
+  report unsupported narrowing coverage and make the check fail; they are not
+  parsed by the observer. Pass the fixture with =--markdown= when running that
+  cohort. The existing outside-row detector remains active on every post-narrow
+  frame, and an injected outside row is a negative replay regression.
+
 - [[file-rev:16d0846f:scripts/core_event_check.py][scripts/core_event_check.py]]: drives named commands, mouse routes, navigation,
   picker acceptance and tree resize through the real event loop at desktop and
   phone widths; its invocation and screenshot companion are in the
