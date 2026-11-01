@@ -573,7 +573,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(TimedViewer.observed_at(observer, search_prompt), 10)
 
     def test_tree_readiness_requires_full_count_and_preview(self):
-        full = "Search: 1447 matches\n1000 unlisted\nOV_PREVIEW_000000"
+        full = "Search: 1447 matches\n1000 unlisted\nPERE_PREVIEW_000000"
         self.assertTrue(tree_listing_ready(full, 1_447))
         self.assertTrue(tree_preview_ready(full, 1_447, "PERE_PREVIEW_000000"))
         self.assertFalse(tree_listing_ready("Search: 1000 matches\n1000 unlisted", 1_447))
@@ -607,7 +607,7 @@ class ReadinessTests(unittest.TestCase):
 
     def test_picker_readiness_distinguishes_reused_source_from_fresh_preview(self):
         initial = "header\nDISPLAYED_SOURCE_MARKER\n1/1000 Find file:"
-        fresh = "header\nOV_PREVIEW_000000\n2/1000 Find file:"
+        fresh = "header\nPERE_PREVIEW_000000\n2/1000 Find file:"
         stale_and_fresh = "DISPLAYED_SOURCE_MARKER\n" + fresh
         self.assertTrue(picker_initial_ready(initial, 1_000, "DISPLAYED_SOURCE_MARKER"))
         self.assertFalse(picker_initial_ready(initial, 1_001, "DISPLAYED_SOURCE_MARKER"))
