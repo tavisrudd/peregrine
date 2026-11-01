@@ -3056,26 +3056,6 @@ fn frame_report(
     }
 }
 
-/// The session's data that generated buffers read (see
-/// [`crate::mode::Generator`]), the one place it is gathered; `mode` is
-/// the major mode of the buffer on screen.
-fn session_data<'a>(
-    messages: &'a MessageLog,
-    keymap: &'a Keymap,
-    mode: &'static MajorMode,
-    navigation: &'a std::sync::Arc<crate::resource::NavigationContext>,
-    interaction_statistics: Option<&'a interaction_statistics::Snapshot>,
-) -> crate::mode::SessionData<'a> {
-    crate::mode::SessionData {
-        navigation: Some(navigation),
-        interaction_statistics: interaction_statistics
-            .map(|snapshot| (snapshot.version, &snapshot.projection)),
-        log: messages,
-        keymap,
-        mode,
-    }
-}
-
 /// The generated buffer a command shows: `*help*` for help, else `*log*`.
 fn generated_path(command: ViewCommand) -> &'static str {
     match command {
@@ -4446,18 +4426,8 @@ fn finish_zoxide_menu(
         zoxide::Action::Accept { root, policy } => {
             if let Some(mut picker) = menu.previous.take() {
                 picker.jump_to(root, policy);
-                let session = session_data(
-                    &runtime.messages,
-                    &runtime.frame.input.keymap,
-                    runtime.navigation.major_mode(),
-                    &runtime.navigation_defaults,
-                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                );
-                picker.show_selection(
-                    &mut runtime.navigation,
-                    &session,
-                    runtime.frame.display.requested.height,
-                );
+                let (session, navigation, _, display) = runtime.session_data();
+                picker.show_selection(navigation, &session, display.requested.height);
                 runtime.frame.input.overlay = Overlay::FilePicker(picker);
             } else {
                 *pending_entries = entry_view::Opening::jump(
@@ -5689,21 +5659,11 @@ fn run_core_loop(
                         .navigation
                         .buffer_list(runtime.frame.window_order())
                         .paths();
-                    if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
+                    let (session, navigation, overlay, display) = runtime.session_data();
+                    if let Overlay::FilePicker(picker) = overlay {
                         if picker.refresh_buffers(&buffers) {
-                            let session = session_data(
-                                &runtime.messages,
-                                &runtime.frame.input.keymap,
-                                runtime.navigation.major_mode(),
-                                &runtime.navigation_defaults,
-                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                            );
-                            picker.show_selection(
-                                &mut runtime.navigation,
-                                &session,
-                                runtime.frame.display.requested.height,
-                            );
-                            runtime.frame.display.redraw = true;
+                            picker.show_selection(navigation, &session, display.requested.height);
+                            display.redraw = true;
                         }
                     }
                 }
@@ -5895,20 +5855,12 @@ fn run_core_loop(
             {
                 runtime.messages.note_echo(status, kind);
             }
-            if runtime.navigation.major_mode().generator().is_some()
-                && refresh_loop_generated(
-                    &session_data(
-                        &runtime.messages,
-                        &runtime.frame.input.keymap,
-                        runtime.navigation.major_mode(),
-                        &runtime.navigation_defaults,
-                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                    ),
-                    &mut runtime.navigation,
-                )
-            {
-                runtime.frame.display.timer.log_refreshed();
-                runtime.frame.display.redraw = true;
+            if runtime.navigation.major_mode().generator().is_some() {
+                let (session, navigation, _, display) = runtime.session_data();
+                if refresh_loop_generated(&session, navigation) {
+                    display.timer.log_refreshed();
+                    display.redraw = true;
+                }
             }
             if !matches!(
                 runtime.frame.input.overlay,
@@ -6489,18 +6441,10 @@ fn run_core_loop(
                         }
                         // The scan may have changed the selection (in launcher
                         // mode it makes the first one); preview it.
-                        let session = session_data(
-                            &runtime.messages,
-                            &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
-                            &runtime.navigation_defaults,
-                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                        );
-                        picker.show_selection(
-                            &mut runtime.navigation,
-                            &session,
-                            runtime.frame.display.requested.height,
-                        );
+                        let (session, navigation, overlay, display) = runtime.session_data();
+                        if let Overlay::FilePicker(picker) = overlay {
+                            picker.show_selection(navigation, &session, display.requested.height);
+                        }
                         break 'turn Ok(Redraw);
                     }
                 }
@@ -8837,18 +8781,12 @@ fn run_core_loop(
                                 break 'turn Ok(Continue);
                             }
                             runtime.frame.input.snapshot_refresh_pending = false;
-                            let session = session_data(
-                                &runtime.messages,
-                                &runtime.frame.input.keymap,
-                                runtime.navigation.major_mode(),
-                                &runtime.navigation_defaults,
-                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                            );
-                            runtime.navigation.open_generated(
+                            let (session, navigation, _, display) = runtime.session_data();
+                            navigation.open_generated(
                                 Path::new(generated_path(command)),
                                 &session,
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
+                                display.requested.width,
+                                display.requested.height,
                             );
                             break 'turn Ok(Redraw);
                         }
@@ -8871,51 +8809,31 @@ fn run_core_loop(
                                 }
                                 break 'turn Ok(Continue);
                             }
-                            let session = session_data(
-                                &runtime.messages,
-                                &runtime.frame.input.keymap,
-                                runtime.navigation.major_mode(),
-                                &runtime.navigation_defaults,
-                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                            );
                             let visit = if command == ViewCommand::KillBuffer {
-                                runtime
-                                    .navigation
+                                let (session, navigation, _, display) = runtime.session_data();
+                                navigation
                                     .kill_buffer(
                                         &session,
-                                        runtime.frame.display.requested.width,
-                                        runtime.frame.display.requested.height,
+                                        display.requested.width,
+                                        display.requested.height,
                                     )
                                     .map(|visit| (visit, Return::Kill))
                             } else {
+                                let size = runtime.frame.display.requested;
                                 runtime
                                     .navigation
-                                    .bury_buffer(
-                                        runtime.frame.display.requested.width,
-                                        runtime.frame.display.requested.height,
-                                    )
+                                    .bury_buffer(size.width, size.height)
                                     .map(|visit| (visit, Return::History))
                                     .or_else(|| {
-                                        let session = session_data(
-                                            &runtime.messages,
-                                            &runtime.frame.input.keymap,
-                                            runtime.navigation.major_mode(),
-                                            &runtime.navigation_defaults,
-                                            runtime
-                                                .frame
-                                                .input
-                                                .interaction_timing
-                                                .snapshot
-                                                .as_ref(),
-                                        );
-                                        runtime
-                                            .navigation
+                                        let (session, navigation, _, display) =
+                                            runtime.session_data();
+                                        navigation
                                             .step_buffer(
                                                 true,
                                                 None,
                                                 &session,
-                                                runtime.frame.display.requested.width,
-                                                runtime.frame.display.requested.height,
+                                                display.requested.width,
+                                                display.requested.height,
                                             )
                                             .map(|visit| (visit, Return::Step))
                                     })
@@ -8935,19 +8853,13 @@ fn run_core_loop(
                         KeyResolution::Command(
                             command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
                         ) => {
-                            let session = session_data(
-                                &runtime.messages,
-                                &runtime.frame.input.keymap,
-                                runtime.navigation.major_mode(),
-                                &runtime.navigation_defaults,
-                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                            );
-                            if let Some(visit) = runtime.navigation.step_buffer(
+                            let (session, navigation, _, display) = runtime.session_data();
+                            if let Some(visit) = navigation.step_buffer(
                                 command == ViewCommand::PreviousBuffer,
                                 cancelled_step.as_ref(),
                                 &session,
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
+                                display.requested.width,
+                                display.requested.height,
                             ) {
                                 // A return supersedes a link still opening.
                                 runtime.navigation.pending_source_open = None;
@@ -9353,17 +9265,11 @@ fn run_core_loop(
                     break 'turn Ok(Redraw);
                 } else if close && pending_visit.is_none() {
                     // The view's close key invokes the same kill operation as `q`.
-                    let session = session_data(
-                        &runtime.messages,
-                        &runtime.frame.input.keymap,
-                        runtime.navigation.major_mode(),
-                        &runtime.navigation_defaults,
-                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                    );
-                    let Some(visit) = runtime.navigation.kill_buffer(
+                    let (session, navigation, _, display) = runtime.session_data();
+                    let Some(visit) = navigation.kill_buffer(
                         &session,
-                        runtime.frame.display.requested.width,
-                        runtime.frame.display.requested.height,
+                        display.requested.width,
+                        display.requested.height,
                     ) else {
                         break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
                     };
@@ -9469,13 +9375,7 @@ fn run_core_loop(
                 } else if let Some(mode) = picker_mode {
                     interaction_context::implementation(mode.name());
                 }
-                let session = session_data(
-                    &runtime.messages,
-                    &runtime.frame.input.keymap,
-                    runtime.navigation.major_mode(),
-                    &runtime.navigation_defaults,
-                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                );
+                let (session, navigation, _, display) = runtime.session_data();
                 let picker_command = picker_command.or_else(|| {
                     (matches!(input, Event::Paste(_)) && overlay_insertion_admitted)
                         .then_some(ViewCommand::InputSelfInsert)
@@ -9483,10 +9383,10 @@ fn run_core_loop(
                 match picker.handle_command(
                     input,
                     picker_command.or(overlay_command),
-                    &mut runtime.navigation,
+                    navigation,
                     &session,
-                    runtime.frame.display.requested,
-                    runtime.frame.display.presented,
+                    display.requested,
+                    display.presented,
                 ) {
                     FilePickerAction::Keep => {
                         runtime.frame.input.overlay = Overlay::FilePicker(picker)

@@ -8005,6 +8005,27 @@ include!("../tests/frame_present.rs");
 include!("../tests/input_order.rs");
 
 #[test]
+fn borrowed_session_data_uses_live_owners_without_allocating() {
+    let fixture = Fixture::new("borrowed-session-data");
+    let mut runtime = session(&fixture, 100);
+    let log = &runtime.messages as *const _;
+    let keymap = &runtime.frame.input.keymap as *const _;
+    let defaults = &runtime.navigation_defaults as *const _;
+    let mode = runtime.navigation.major_mode();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            let (data, navigation, _, _) = runtime.session_data();
+            assert_eq!(data.log as *const _, log);
+            assert_eq!(data.keymap as *const _, keymap);
+            assert_eq!(data.navigation.unwrap() as *const _, defaults);
+            assert!(std::ptr::eq(data.mode, mode));
+            assert!(std::ptr::eq(data.mode, navigation.major_mode()));
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
 fn repeated_turn_dispatch_does_not_allocate() {
     let mut redraw = false;
     let (_, allocations) = crate::alloc_count::count_allocations(|| {

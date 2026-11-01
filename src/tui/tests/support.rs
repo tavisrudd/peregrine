@@ -420,3 +420,17 @@ impl crate::tui::presenter::FrameOutput for TestOutput {
         }
     }
 }
+
+/// Borrow the supplied owners for tests of generated buffers.
+pub(super) fn generated_session<'a>(
+    messages: &'a crate::tui::MessageLog,
+    keymap: &'a crate::tui::keymap::Keymap,
+    mode: &'static crate::mode::MajorMode,
+    defaults: &'a std::sync::Arc<crate::resource::NavigationContext>,
+) -> crate::mode::SessionData<'a> {
+    let mut data = crate::mode::SessionData::with_log(messages);
+    data.keymap = keymap;
+    data.mode = mode;
+    data.navigation = Some(defaults);
+    data
+}

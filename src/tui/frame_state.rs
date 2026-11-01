@@ -847,6 +847,35 @@ pub(super) fn hold_window_frame(
 }
 
 impl SessionRuntime {
+    pub(super) fn session_data(
+        &mut self,
+    ) -> (
+        crate::mode::SessionData<'_>,
+        &mut Navigation,
+        &mut Overlay,
+        &mut FrameDisplay,
+    ) {
+        let data = crate::mode::SessionData {
+            navigation: Some(&self.navigation_defaults),
+            interaction_statistics: self
+                .frame
+                .input
+                .interaction_timing
+                .snapshot
+                .as_ref()
+                .map(|snapshot| (snapshot.version, &snapshot.projection)),
+            log: &self.messages,
+            keymap: &self.frame.input.keymap,
+            mode: self.navigation.major_mode(),
+        };
+        (
+            data,
+            &mut self.navigation,
+            &mut self.frame.input.overlay,
+            &mut self.frame.display,
+        )
+    }
+
     pub(super) fn request_quit(&mut self, now: Instant, origin: QuitOrigin) -> QuitDecision {
         let before = survey::quit_deadline(&self.navigation);
         let allowed = match origin {
