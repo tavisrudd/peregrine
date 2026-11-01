@@ -2,13 +2,27 @@
 :PROPERTIES:
 :CARD_ID:  C890
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169a7-7957-740d-9b16-c31f238f3c1d
 :ADDED: [2026-10-23 Fri 09:45]
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 10:25]--[2026-11-01 Sun 10:25] => 0:00
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 10:24]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 10:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 10:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
 :END:
 #+title: C890 — Shared entry-host overlay dispatch and hosted command availability
 #+date: 2026-10-23
@@ -138,6 +152,39 @@ command or claim discoverability from a static predicate test alone.
 :END:
 
 Extend existing overlay fixtures for work- only fall-through, explicit handled results, completion and origin/pointer witnesses; keep unrelated overlays' expectations.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1985b-dd6a-732f-b776-0fe03432a744
+:ADDED: [2026-11-01 Sun 10:25]
+:END:
+The existing [[file-rev:e9ff1447d:src/tui/overlay.rs][Overlay]] owns the active menu; its zoxide host owns
+validation and delegates query, selection and auxiliary preview to EntryWindow.
+The early loop poll and [[file-rev:e9ff1447d:src/tui/preview.rs][frame-boundary poll]] currently repeat zoxide
+variant dispatch. EntryWindow already owns refresh retention, admission,
+worker jobs and speculative preview preparation; Preview owns its own retained
+providers and prefetch. Extend those owners, not their algorithms.
+
+- Add small separate overlay work and input capabilities at Overlay's existing
+  boundary. Work exposes the existing poll, readiness, layout, origin and
+  completion operations; input returns explicit handled or pass-through with a
+  typed completion. A work-only owner must not consume input. Extend existing
+  fixtures for those contracts and preserve pointer and paste witnesses.
+- Route both collection boundaries and the loop's input and completion through
+  that owner, retaining their existing admission timing. Derive hosted command
+  facts from the host's actual supported commands, and use the same facts for
+  resolution and discovery. Keep the borrowed origin check and the existing
+  entry-window selection, refresh and preview paths. The current command ID
+  for EntryRefresh is =core/directory-refresh=; test its reachable behaviour.
+- For discovery, use one bounded frame-owned suspended menu for both palette
+  and help, with the existing palette owner recheck and help keymap generation.
+  Restore the same menu on cancellation or return; revalidate its origin before
+  dispatching a selected hosted command. Do not introduce a general stack.
+- Exercise the existing loop and overlay fixtures, including stale origins,
+  cancellation, pointer geometry, paste and unrelated overlays. Check failed
+  refresh retention and discovery in private terminals at both widths, inspect
+  screenshots, run the fast instruction guard and the required branch gates,
+  and update the relevant context docs and README.
 
 * TODO Shared dispatch and hosted facts
 :PROPERTIES:
