@@ -190,6 +190,76 @@ pub(super) fn type_query(nav: &mut crate::tui::navigation::Navigation, query: &s
     }
 }
 
+/// Decode the actual row output with the canvas's shared SGR parser.
+pub(in crate::tui) fn decoded_appearance(canvas: &Canvas) -> Canvas {
+    let mut decoded = Canvas::new(canvas.width(), canvas.height());
+    for row in 0..canvas.height() {
+        decoded.text(row, 0, &canvas.row_ansi(row), canvas.width());
+    }
+    decoded
+}
+
+pub(in crate::tui) fn has_background(canvas: &Canvas, color: [u8; 3]) -> bool {
+    let decoded = decoded_appearance(canvas);
+    (0..decoded.height()).any(|row| {
+        decoded
+            .row(row)
+            .iter()
+            .any(|cell| decoded.palette.rgb_of(cell.bg) == Some(color))
+    })
+}
+
+pub(in crate::tui) fn row_has_rgb_foreground(canvas: &Canvas, row: usize) -> bool {
+    let decoded = decoded_appearance(canvas);
+    decoded
+        .row(row)
+        .iter()
+        .any(|cell| decoded.palette.rgb_of(cell.fg).is_some())
+}
+
+pub(in crate::tui) fn text_has_color(
+    canvas: &Canvas,
+    text: &str,
+    color: [u8; 3],
+    foreground: bool,
+) -> bool {
+    use unicode_width::UnicodeWidthStr;
+    let decoded = decoded_appearance(canvas);
+    (0..decoded.height()).any(|row| {
+        let shown = decoded.row_text(row);
+        shown.match_indices(text).any(|(byte, _)| {
+            let start = UnicodeWidthStr::width(&shown[..byte]);
+            let end = start + UnicodeWidthStr::width(text);
+            decoded.row(row).get(start..end).is_some_and(|cells| {
+                cells.iter().all(|cell| {
+                    decoded
+                        .palette
+                        .rgb_of(if foreground { cell.fg } else { cell.bg })
+                        == Some(color)
+                })
+            })
+        })
+    })
+}
+
+pub(in crate::tui) fn row_has_other_background(
+    canvas: &Canvas,
+    row: usize,
+    excluded: [u8; 3],
+) -> bool {
+    let decoded = decoded_appearance(canvas);
+    let mut found = false;
+    for cell in decoded.row(row) {
+        if let Some(color) = decoded.palette.rgb_of(cell.bg) {
+            if color == excluded {
+                return false;
+            }
+            found = true;
+        }
+    }
+    found
+}
+
 pub(super) fn rgb(canvas: &Canvas, id: u16) -> Option<[u8; 3]> {
     canvas.palette.rgb_of(id)
 }

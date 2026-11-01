@@ -1,4 +1,5 @@
 use super::{EchoKind, EntryKind, Level, MessageLog, LOG_LIMIT};
+use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
 
 /// `*log*` as the window shows it: its text and the literal spans of
@@ -494,9 +495,7 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
     let highlighted = |app: &mut super::super::App| {
         let mut frame = super::super::Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
-        frame
-            .ansi()
-            .contains(super::super::faces::SELECTED_LINE.ansi)
+        appearance::has_background(&frame, super::super::faces::SELECTED_LINE.bg.unwrap())
     };
     highlighted(&mut app); // The first frame records where point starts.
     app.jump_to_heading(app.outline[1].offset).unwrap();

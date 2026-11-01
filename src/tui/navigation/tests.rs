@@ -1,5 +1,6 @@
 use super::super::mark_picker::spawn_full_mark_view;
 use crate::test_fixtures::{poll_until, replace_preserving_mtime};
+use crate::tui::tests::support as appearance;
 fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
     use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -4231,14 +4232,16 @@ fn history_and_marks_return_to_a_buried_source_view_as_left() {
 fn first_frame_is_highlighted(view: &mut SourceView) -> bool {
     let mut frame = crate::tui::canvas::Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    let code_rows: Vec<String> = (0..frame.height())
+    let code_rows: Vec<usize> = (0..frame.height())
         .filter(|&row| {
             let text = frame.row_text(row);
             text.contains("let item_") || text.contains("fn ")
         })
-        .map(|row| frame.row_ansi(row))
         .collect();
-    !code_rows.is_empty() && code_rows.iter().all(|row| row.contains("\x1b[38;2;"))
+    !code_rows.is_empty()
+        && code_rows
+            .iter()
+            .all(|&row| appearance::row_has_rgb_foreground(&frame, row))
 }
 
 #[test]
@@ -4313,7 +4316,10 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     // Its line is highlighted: `x b` previews a location.
     let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
     view.draw(&mut frame).unwrap();
-    assert!(frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    assert!(appearance::has_background(
+        &frame,
+        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+    ));
     // Cancelling puts it back in the list, as it was left.
     picker.preview.restore(&mut nav);
     assert_eq!(nav.app.buffer.path(), files.b);
@@ -4408,7 +4414,7 @@ fn find_file_previews_a_file_without_the_current_line_and_buffers_with_it() {
     let selected_line = |nav: &mut Navigation| {
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
         nav.app.draw(&mut frame).unwrap();
-        frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi)
+        appearance::has_background(&frame, crate::tui::faces::SELECTED_LINE.bg.unwrap())
     };
     let mut nav = navigation_at(&files.a);
     let messages = MessageLog::default();
@@ -5297,7 +5303,7 @@ fn buried_source_views_park_workers_and_eviction_releases_them() {
     }
     let mut frame = crate::tui::canvas::Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    assert!(frame.ansi().contains("\x1b[38;"));
+    assert!((0..frame.height()).any(|row| appearance::row_has_rgb_foreground(&frame, row)));
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use super::support::app;
 use crate::folds::Folds;
 use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
+use crate::tui::tests::support as appearance;
 use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
@@ -19,7 +20,7 @@ fn current_line_survives_a_background_render_with_new_drawers_or_folds() {
     let highlighted = |app: &mut App| {
         let mut frame = Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
-        frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi)
+        appearance::has_background(&frame, crate::tui::faces::SELECTED_LINE.bg.unwrap())
     };
     let mut app = App::new(source, path, 80, 18);
     let document = app.buffer.prepared_document().clone();
@@ -86,17 +87,26 @@ fn current_line_highlight_starts_after_navigation_and_stays_off_in_preview() {
     let mut app = App::new("* First\nBody.\n* Second\n", Path::new("x.org"), 80, 18);
     let mut frame = Canvas::new(200, 60);
     app.draw(&mut frame).unwrap();
-    assert!(!frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    assert!(!appearance::has_background(
+        &frame,
+        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+    ));
 
     app.set_point_row(1);
     let mut frame = Canvas::new(200, 60);
     app.draw(&mut frame).unwrap();
-    assert!(frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    assert!(appearance::has_background(
+        &frame,
+        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+    ));
 
     app.picker_rows = Some(5);
     let mut frame = Canvas::new(200, 60);
     app.draw(&mut frame).unwrap();
-    assert!(!frame.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    assert!(!appearance::has_background(
+        &frame,
+        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+    ));
 }
 
 /// Org, Markdown, `*log*` and `*help*` draw point's row through the one

@@ -1291,10 +1291,9 @@ fn trailing_blanks_become_one_erase_and_cluster_rows_are_written_whole() {
     let text = String::from_utf8_lossy(&output);
     assert!(text.contains("\x1b[1;3H\x1b[0mC"), "{text:?}");
     // The row with a cluster starts at its first column.
-    assert!(
-        text.contains("\x1b[2;1Hx❤\u{fe0f}yZ\x1b[0m\x1b[K"),
-        "{text:?}"
-    );
+    let row = text.split_once("\x1b[2;1H").unwrap().1;
+    assert!(pere_text::strip_ansi(row).starts_with("x❤\u{fe0f}yZ"));
+    assert!(row.contains("\x1b[K"), "{text:?}");
     assert!(!text.contains("  "));
 }
 

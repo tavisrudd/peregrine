@@ -17,6 +17,7 @@ use super::{
 };
 use crate::tui::label::color_directory_segments;
 use crate::tui::message_log::MessageLog;
+use crate::tui::tests::support as appearance;
 use crate::tui::{
     canvas::Canvas,
     navigation::{Buffer, Navigation},
@@ -1192,7 +1193,7 @@ fn rust_preview_is_presented_only_after_visible_syntax_is_ready() {
     assert!(view.first_viewport_ready());
     let mut frame = Canvas::new(80, 12);
     view.draw(&mut frame).unwrap();
-    assert!(frame.row_ansi(1).contains("\x1b[38;2;"));
+    assert!(appearance::row_has_rgb_foreground(&frame, 1));
     fs::remove_dir_all(root).unwrap();
 }
 

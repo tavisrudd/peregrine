@@ -1,5 +1,6 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use crate::tui::tests::support as appearance;
 
 use super::*;
 use crate::tui::{
@@ -3792,23 +3793,26 @@ fn source_current_line_highlight_waits_for_navigation() {
     let mut view = SourceView::open(&link, 80, 12).unwrap();
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    assert!(!frame
-        .ansi()
-        .contains(super::super::faces::SELECTED_LINE.ansi));
+    assert!(!appearance::has_background(
+        &frame,
+        super::super::faces::SELECTED_LINE.bg.unwrap()
+    ));
 
     view.go_to(2);
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    assert!(frame
-        .ansi()
-        .contains(super::super::faces::SELECTED_LINE.ansi));
+    assert!(appearance::has_background(
+        &frame,
+        super::super::faces::SELECTED_LINE.bg.unwrap()
+    ));
 
     view.external_picker_rows = Some(5);
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    assert!(!frame
-        .ansi()
-        .contains(super::super::faces::SELECTED_LINE.ansi));
+    assert!(!appearance::has_background(
+        &frame,
+        super::super::faces::SELECTED_LINE.bg.unwrap()
+    ));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -3831,7 +3835,10 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
     view.draw(&mut frame).unwrap();
     let pending = frame.ansi();
     assert!(pending.contains("let sample = 42;"));
-    assert!(!pending.contains(super::super::faces::SELECTED_LINE.ansi));
+    assert!(!appearance::has_background(
+        &frame,
+        super::super::faces::SELECTED_LINE.bg.unwrap()
+    ));
 
     view.cache.insert(
         0,
@@ -3841,8 +3848,12 @@ fn visible_pending_source_row_uses_cells_then_cached_syntax_stays_colored() {
     );
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    let cached = frame.ansi();
-    assert!(cached.contains("\x1b[38;2;125;200;125mlet sample = 42;"));
+    assert!(appearance::text_has_color(
+        &frame,
+        "let sample = 42;",
+        [125, 200, 125],
+        true
+    ));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -4067,13 +4078,23 @@ fn landing_pulse_composes_in_visible_source_row() {
     view.link_flash = Some(pulse);
     let mut frame = Canvas::new(200, 60);
     view.draw_at(&mut frame, now).unwrap();
-    assert!(frame.ansi().contains("\x1b[48;2;44;93;164manswer"));
+    assert!(appearance::text_has_color(
+        &frame,
+        "answer",
+        [44, 93, 164],
+        false
+    ));
     // The time decides the pulse, not the wall clock: a second later it
     // has ended.
     let mut stalled = Canvas::new(200, 60);
     view.draw_at(&mut stalled, now + Duration::from_secs(1))
         .unwrap();
-    assert!(!stalled.ansi().contains("\x1b[48;2;44;93;164manswer"));
+    assert!(!appearance::text_has_color(
+        &stalled,
+        "answer",
+        [44, 93, 164],
+        false
+    ));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -4717,7 +4738,10 @@ fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
     // `g m` previews a location: its line is highlighted.
     let mut frame = Canvas::new(80, 24);
     view.draw(&mut frame).unwrap();
-    assert!(frame.ansi().contains(faces::SELECTED_LINE.ansi));
+    assert!(appearance::has_background(
+        &frame,
+        faces::SELECTED_LINE.bg.unwrap()
+    ));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -4960,9 +4984,8 @@ fn source_link_opens_at_target_and_loads_visible_chunk() {
     assert!(!view.waiting());
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    let frame = frame.ansi();
-    assert!(frame.contains("item_200"));
-    assert!(!frame.contains("\x1b[48;2;38;38;38m"));
+    assert!(frame.ansi().contains("item_200"));
+    assert!(!appearance::has_background(&frame, [38, 38, 38]));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -6231,7 +6254,7 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
     }
     let mut frame = Canvas::new(200, 60);
     view.draw(&mut frame).unwrap();
-    assert!(frame.ansi().contains("\x1b[48;2;139;0;0m"));
+    assert!(appearance::has_background(&frame, [139, 0, 0]));
     view.handle(key(KeyCode::Esc));
     view.wait_for_search_work();
     assert!(!view.handle(Event::Key(KeyEvent::new(

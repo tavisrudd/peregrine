@@ -1,5 +1,6 @@
 //! Ring order, labels, asynchronous preparation and parity.
 
+use crate::tui::tests::support as appearance;
 use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use std::path::Path;
@@ -191,7 +192,10 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
     assert_eq!(nav.app.current_mark().unwrap().source_line, 4);
     let mut drawn = Canvas::new(80, 24);
     nav.app.draw(&mut drawn).unwrap();
-    assert!(drawn.ansi().contains(crate::tui::faces::SELECTED_LINE.ansi));
+    assert!(appearance::has_background(
+        &drawn,
+        crate::tui::faces::SELECTED_LINE.bg.unwrap()
+    ));
     std::fs::remove_file(path).unwrap();
 }
 

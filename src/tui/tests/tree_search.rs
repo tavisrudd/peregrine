@@ -4,6 +4,7 @@ use super::support::{app, narrowing_command};
 use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
+use crate::tui::tests::support as appearance;
 use crate::tui::{App, Canvas, HEADER_ROWS};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -533,8 +534,14 @@ fn preview_rows_carry_the_link_pulse() {
     assert!(pere_text::strip_ansi(&row).contains("A berry."));
     // The pulse paints its background on the previewed line; the stale
     // hover does not.
-    assert!(row.contains("\x1b[48;2;"), "{row:?}");
-    assert!(!row.contains(crate::tui::faces::LINK_HOVER.ansi));
+    assert!(
+        appearance::row_has_other_background(
+            &frame,
+            HEADER_ROWS + screen_row as usize,
+            crate::tui::faces::LINK_HOVER.bg.unwrap(),
+        ),
+        "{row:?}"
+    );
 }
 
 /// Open the tree of a large outline with some folds, focused, at `width`.
