@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1010
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 1, approved by Tavis 2026-10-31
 :CREATED_BY: sonnet-5.5-medium
@@ -11,11 +11,80 @@
 :ADDED: [2026-10-31 Sat 13:45]
 :GROUPS: C1009
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 17:45]--[2026-10-31 Sat 17:46] => 0:01
+CLOCK: [2026-10-31 Sat 17:57]--[2026-10-31 Sat 18:01] => 0:04
+CLOCK: [2026-10-31 Sat 18:10]--[2026-10-31 Sat 18:11] => 0:01
+CLOCK: [2026-10-31 Sat 18:57]--[2026-10-31 Sat 18:57] => 0:00
+CLOCK: [2026-10-31 Sat 18:58]--[2026-10-31 Sat 18:58] => 0:00
+CLOCK: [2026-10-31 Sat 18:58]--[2026-10-31 Sat 20:51] => 1:53
+CLOCK: [2026-10-31 Sat 20:52]--[2026-10-31 Sat 20:55] => 0:03
+CLOCK: [2026-10-31 Sat 21:01]--[2026-10-31 Sat 21:10] => 0:09
+CLOCK: [2026-10-31 Sat 21:10]--[2026-10-31 Sat 21:24] => 0:14
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 - Card state TODO → STARTED [2026-10-31 Sat 17:45]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 17:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 17:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 17:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 18:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 18:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 18:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 18:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 20:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 21:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 21:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Clock-out [2026-10-31 Sat 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19540-786e-70b2-9123-37eeac5f274c
+- Card state STARTED → DONE [2026-10-31 Sat 21:25]
+  Note: 2c09477a cf44d402; scripted loop harness for run_core, test-only seams
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -108,28 +177,28 @@ Out of scope: moving any loop body; changing decoding, the listener thread or
 wake semantics; replacing private-tmux checks for UI-visible changes.
 
 Done when:
-- [ ] A test opens a fixture through =run_core=, replays a script of keys, a
+- [X] A test opens a fixture through =run_core=, replays a script of keys, a
   mouse click, a resize and worker wakes with timestamps, and asserts on
   ANSI-stripped frames and the returned outcome.
-- [ ] First scripts cover opening a document and a source file, cursor motion,
+- [X] First scripts cover opening a document and a source file, cursor motion,
   opening and cancelling a picker, a resize, and quit.
-- [ ] The production path still reads the static =Terminal= source and writes
+- [X] The production path still reads the static =Terminal= source and writes
   the real transports; the source selection is one branch, measured with the
   input hop harness.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
+- [X] Behaviour is unchanged: existing tests pass with their expectations
   untouched; =scripts/frame_check.py= gives the same result on a real terminal
   before and after.
-- [ ] No new allocation on the idle or key-repeat paths (=count_allocations=
+- [X] No new allocation on the idle or key-repeat paths (=count_allocations=
   idle regression at its recorded ceiling); the fast guard
   =scripts/bench_fast.py= passes on the idle and key-repeat paths with its
   interleaved A/A null (instruction counts).
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+- [X] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
   tests pass on each commit; the guarded full workspace tests pass on the
   finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+- [X] Private-tmux checks at 100 and 54 columns, with screen text and opened
   screenshots per =docs/context/ui-testing.org=, show startup, motion, a
   picker and quit as on main.
-- [ ] =docs/context/ui-testing.org= explains how to add a harness script.
+- [X] =docs/context/ui-testing.org= explains how to add a harness script.
 
 Stop and record if: preserving the code needs a behaviour change; a second
 implementation of a behaviour would appear (a copy of logic that already
@@ -137,26 +206,351 @@ exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state. Also stop if the scripted
 source needs a second decoder or a second wake path.
 
-* TODO Scripted input source
+* DONE Scripted input source
 :PROPERTIES:
 :ID: org:01a193b6-31df-7414-9b79-e3b7e6c773b1
 :ADDED: [2026-10-31 Sat 13:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
 :END:
 Make the input source selectable for a whole run: a scripted =Source= with
 timestamps and worker wakes through =UiWake=, the static =Terminal= in
 production.
 
-* TODO In-memory output and run_core test
+** Plan
+:PROPERTIES:
+:ID: org:01a194a8-3bab-7797-83ca-67a6be79a3e7
+:ADDED: [2026-10-31 Sat 18:10]
+:END:
+=key_input::Source= and =Decoder= own input and normalization. Install a
+scoped test source for the entire run and restore decoder and wake state on
+exit or panic. Production retains the static =Terminal= and real transports;
+the source-selection branch is the only new production cost. The input-hop
+harness provides =UiWake= notifier mechanics, not a scheduler.
+
+Represent scripts as typed steps: timestamped existing =Event= values,
+explicit poll timeouts, worker-completion barriers, completed-frame assertions
+and expected outcome. Steps are ordered by sequence, including equal timestamps.
+A source poll admits the next eligible event only when earlier barriers have
+completed; a barrier waits for the actual owner result to be published through
+its existing notifier before advancing. Bound each barrier and script exhaustion
+with a watchdog that fails with the pending step. Do not sleep or manufacture
+worker completion. Timestamps describe input ingress and decoder observations;
+they do not advance =Instant::now=. Real worker ordering is controlled by the
+barriers, not by timestamps. Escape and loop timer expiry remain real-clock
+behavior; if a deterministic expiry script requires a controllable clock, the
+clock seam in decoder or loop bodies exceeds the card's permitted paths and
+must be resolved before implementation.
+
+=UiOutput::Transport= owns headless dimensions, readiness and shared capture
+across clones. Scripted resize updates that same geometry before delivering the
+resize event; later =size= and =physical_size= calls read it. Reuse the
+frame-presentation =TestOutput= write and flush failure/capture fixture and the
+presenter's successful presentation boundary for complete screen snapshots;
+assertions observe persistent composed screen state after successful frames,
+not stripped individual flush chunks. =frame_check.py= already splits updates
+and replays them with pyte; do not create another terminal interpreter. If
+sharing the fixture or observing the completed canvas requires changes beyond
+the allowed test and presenter paths, request that scope before implementing.
+Include a second frame changing one region and a resize with a physical-size
+recheck, as well as document and source startup, motion, picker cancellation,
+click, wake and quit. Document the typed steps and barrier policy for later
+cards. Compare =frame_check.py= before and after, check both terminal widths,
+allocation coverage and the core 17 fast guard, and run the required code gates.
+
+** Plan review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194a0-7ac7-70a3-b793-b67344e54802
+:ADDED: [2026-10-31 Sat 18:01]
+:END:
+Verdict: revise before coding. The Source/Decoder and UiOutput/Transport
+owners are the right seams; two foundation contracts remain unspecified.
+
+1. P2: Define the script format and deterministic advancement policy.
+   Timestamped events and a UiWake notification alone do not schedule owner
+   completion or control time. The existing
+   [[file-rev:c0ba90bec:src/tui/key_input.rs][decoder]] reads Instant::now for Escape expiry and lookahead,
+   and the loop's timers also use real time. Real startup and picker workers
+   can publish before or after the next scripted key regardless of its
+   ingress timestamp. Specify a small typed sequence of existing Events,
+   timestamps, timeout results, completion barriers and assertions, with
+   same-time ordering and bounded exhaustion/watchdog behavior. State which
+   clock the timestamps control and how a real result is published through
+   the existing notifier before the next step becomes eligible. If timer
+   expiry requires a clock seam beyond the permitted signature changes,
+   resolve that scope before implementation. Do not substitute sleeps or
+   an unconditional synthetic Worker result for completion ordering. The
+   input-hop driver supplies notifier mechanics, not a deterministic owner
+   scheduler; its Linux timing machinery should remain separate.
+
+2. P2: Define headless geometry and completed-frame observation, including
+   their reuse boundary. A byte buffer plus flush capture is insufficient:
+   [[file-rev:c0ba90bec:src/tui/presenter.rs][UiOutput::size and physical_size]] currently query a real terminal,
+   and later focus/resize checks query it again. Memory transport must own
+   initial dimensions, synchronized scripted resize dimensions, readiness
+   and shared capture across cloned transports. Specify how assertions
+   observe successfully completed screen state after incremental writes,
+   rather than ANSI-stripping arbitrary flush chunks. Existing
+   [[file-rev:c0ba90bec:src/tui/tests/frame_present.rs][frame-presentation output fixtures]] already retain writes and flush outcomes;
+   [[file-rev:c0ba90bec:scripts/frame_check.py][Capture and frames]] already split synchronized updates and replay them
+   into a persistent screen. Name the capture/replay pieces to share or
+   adapt, with any necessary test-file scope adjustment, instead of adding
+   another terminal interpreter or parallel capture harness. Include a
+   second-frame test where only one region changes, and a resize followed
+   by a physical-size recheck.
+
+The overlap search found Source scripts and stamped-input fixtures in the
+key-input tests, output capture in frame-presentation/cursor-publication
+tests, shared construction helpers and the existing Python terminal drivers.
+None currently runs the whole run_core loop, so a thin whole-run adapter is
+needed. Reuse the existing event values, Source normalization and decoder
+state; the script must not decode terminal bytes again. A scoped source
+installation should cover every input entry point and restore decoder/wake
+state on exit or panic. Keep memory/script facilities test-only and retain
+the static Terminal path; the production cost claim needs to remain explicit
+at the source-selection boundary.
+
+No implementation, builds, tests or measurements were started for this plan
+review. Supervisor HOLD remains in force.
+
+** Plan re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194a9-4d92-7428-aa89-cd650c21ff9d
+:ADDED: [2026-10-31 Sat 18:11]
+:END:
+Verdict: accept the revised plan. Both prior findings are answered; no
+remaining design finding in this scope. This does not grant wider file scope.
+
+The typed sequence uses existing Events, timestamped ingress, explicit poll
+outcomes, real completion barriers, frame assertions and an expected outcome.
+Sequence order breaks equal-time ties; barriers require actual publication
+through the existing notifier and have bounded watchdog failures. It forbids
+sleeps and fabricated completion. The clock contract is explicit: timestamps
+control ingress/decoder observations, while Escape and loop expiry retain real
+Instant time. Deterministic timer-expiry coverage requiring another clock seam
+is deferred for a separate scope decision. Source and Decoder remain the input
+owners, with scoped installation and cleanup on exit or panic.
+
+Memory Transport owns dimensions and readiness and shares capture across
+clones. Resize updates its dimensions before event delivery, so subsequent
+physical-size rechecks agree. Assertions observe persistent composed screen
+state only after successful presentation, with a partial second frame and a
+resize/recheck regression. Reusing the frame-presentation capture/failure
+fixture and existing presenter snapshots avoids another terminal interpreter;
+the existing Python replay remains the real-terminal comparison owner.
+
+The concrete reuse and scope boundaries are:
+- [[file-rev:c0ba90bec:src/tui/tests/frame_present.rs][The existing TestOutput fixture]] is the identified sharing boundary. Extend or
+  extract it under the standing associated-test-file allowance; name that
+  reuse in the implementation plan rather than creating another fixture.
+- [[file-rev:c0ba90bec:src/tui/frame_present.rs][The successful frame transaction]] owns final presentation commitment. If a test-only
+  composed-canvas hook cannot stay in the permitted presenter code, request
+  this path explicitly. Keep the transaction and production path unchanged.
+- A decoder clock seam or loop-body clock edits remain unapproved and are
+  unnecessary for the stated ingress-only timing contract.
+
+The production-hook and clock cases are the scope boundaries the revised
+plan already says to stop and resolve, not authorization to broaden this card. No second decoder, wake
+scheduler or parallel capture harness is proposed. Production retains static
+Terminal and real transports, with only the stated source-selection cost.
+
+Reading and card editing only; no builds, tests or measurements were run.
+Supervisor HOLD remains in force.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194d3-cdff-763f-8064-a28b1c8288d6
+:ADDED: [2026-10-31 Sat 18:57]
+:END:
+The permitted =UiOutput= memory transport can retain writes and dimensions,
+but it never receives the composed canvas. =ScreenPresenter= accepts a generic
+=Write= and the existing =mark_presented= receives only a cursor. A byte
+capture cannot observe a complete screen after incremental frames without a
+second terminal interpreter, which the accepted plan rules out.
+
+May I add a test-only callback at the successful publication boundary in
+=src/tui/frame_present.rs=, passing the composed canvas to a test-only default
+method on =FrameOutput= in the already permitted =src/tui/presenter.rs=? The
+memory transport can then retain complete text rows only after successful
+presentation; failed frames do not publish snapshots. Reuse and extract the
+existing =src/tui/tests/frame_present.rs= =TestOutput= under the approved
+associated-test allowance. This names the complete additional production file:
+=src/tui/frame_present.rs=. No production clock seam is needed for the planned
+ingress-only timestamps, and the callback is compiled out of production.
+
+The supervisor approved the test-only callback in =src/tui/frame_present.rs=
+and the =FrameOutput= method in =src/tui/presenter.rs=. Failed presentations
+publish no snapshot. The existing output fixture may be extracted as planned.
+
+** Listener test seam
+:PROPERTIES:
+:ID: org:01a194d4-a483-70ed-8a90-1ffe35828915
+:ADDED: [2026-10-31 Sat 18:58]
+:END:
+The script must use the existing worker wake collection, including generation
+and nested collection handling. That behavior belongs to =Listener= in
+=src/tui/input_listener.rs=; =key_input::begin_collection= delegates to it
+only while a listener is installed. A standalone =UiWake= can notify, but
+would need a second implementation of collection and acknowledgement to drive
+the loop. The existing listener constructor for a supplied descriptor is
+private, and its public constructor opens the real terminal.
+
+May I add a test-only entry point in =src/tui/input_listener.rs= and shared
+wake setup in the permitted =src/tui/input_hop_harness.rs= to construct and
+install the existing listener with an idle private socket? The scripted
+=Source= would supply events to the existing decoder while worker publication
+and collection use the actual listener and its =UiWake=. The listener thread,
+wake behavior and production code remain unchanged. This is an additional
+out-of-scope file for test setup, not a frame hook or a clock seam.
+
+The supervisor approved the test-only constructor in
+=src/tui/input_listener.rs=. Production listener behavior stays unchanged.
+
+** Validation and measurement question
+:PROPERTIES:
+:ID: org:01a1953b-bec0-7757-80be-cfe3cfc00768
+:ADDED: [2026-10-31 Sat 20:51]
+:END:
+The harness opens Org and source fixtures through =run_core=, with typed
+events, frame barriers, a real worker publication and bounded watchdogs. It
+checks cursor movement, a proved click, buffer-picker cancellation, resize
+and quit. The shared output fixture retains completed composed frames; its
+regressions cover partial updates, failed flushes and shared physical size.
+The production source, frame callback and memory transport have no added
+runtime branch: their scripted parts are compiled only in test builds.
+
+The rebased tip =e396522ab= passed formatting, clippy, the full workspace
+suite and the existing idle allocation and input-hop functional regressions.
+An earlier full run had one unrelated projection-cache failure; that case
+passed alone and the next full run passed. The core 17 fast guard passes its
+interleaved null and motion instruction cases. The control and candidate
+=frame_check.py= runs both reported zero findings; both exclude some wrapped
+source rows from scroll and colour reference checks. Private-terminal checks
+at 100 and 54 columns covered startup, movement, picker cancellation and
+quit, with both screenshots opened. The frame comparison preceded a rebase
+whose main-side changes affected test scripts and documentation, not the
+viewer or =frame_check.py=.
+
+The remaining gate wording asks for the selection branch to be measured by
+the input-hop harness and for the fast guard to pass an idle instruction path.
+There is no production selection branch in this implementation. The existing
+hop contract checks wake mechanics, not selection; the documented fast guard
+measures key motion with kernel waits and excludes monitored idle slices. No
+independent idle instruction comparison was run.
+
+May the zero-production-branch proof, the passing idle allocation and hop
+functional tests, and the passing prescribed fast guard satisfy those two gate
+items? Otherwise, please specify the required idle comparison and its allowed
+paths.
+
+The supervisor accepted the zero-production-branch proof, the passing idle
+allocation and input-hop functional tests, and the prescribed fast guard as
+satisfying the two measurement gate items. No separate idle comparison is
+required.
+
+The final rebased tip =80e11c88a= passes formatting, clippy and the full
+workspace suite. The last rebase changed card and lane metadata only; viewer
+code and the measured instruction paths stayed the same.
+
+** Projection-cache flake
+:PROPERTIES:
+:ID: org:01a1953d-27ea-73b1-a495-62b0b6e12a28
+:ADDED: [2026-10-31 Sat 20:52]
+:END:
+The full workspace run once failed the existing
+=tree_show_joins_an_inflight_tree_width_render= projection-cache test. The
+same case passed alone, and the next full workspace run passed. The panic was:
+
+#+begin_example
+thread 'tui::document_view::projection::tests::tree_show_joins_an_inflight_tree_width_render' (95420) panicked at src/tui/document_view/projection/tests.rs:512:39:
+called `Option::unwrap()` on a `None` value
+#+end_example
+
+* DONE In-memory output and run_core test
 :PROPERTIES:
 :ID: org:01a193be-15df-7310-b3b6-6c06f605ae7c
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+:END:
 Add an in-memory =Transport= to =UiOutput= and a =run_core= test that replays
 a script and returns ANSI-stripped frames.
 
-* TODO First scripts and docs
+* DONE First scripts and docs
 :PROPERTIES:
 :ID: org:01a193be-15df-7310-b3b6-6c05bbf6a0e0
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+:END:
 Write the first scripts listed in the gate and document the script format.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1954d-222b-77d2-ba19-5b609065554a
+:ADDED: [2026-10-31 Sat 21:10]
+:END:
+Verdict: =80e11c88a= fix first. One P2 coverage finding.
+
+1. P2: [[file-rev:2c09477a:src/tui/tests/loop_harness.rs][The document script's cursor assertions]], lines 245--251,
+   accept any cursor change instead of proving the scripted destination.
+   Temporarily map =LineDown= to =ForwardCell= in the shared cursor command
+   adapter: Down moves right, but both loop example scripts still pass.
+   The first checkpoint assertion only compares inequality, and matching
+   Second's text at a frame barrier does not prove where point landed.
+   Assert the expected cursor row and column after Down, and its row text
+   or corresponding fixture destination; likewise verify the click lands
+   on Second. Keep these assertions at the captured checkpoints so a wrong
+   command or landing cannot be hidden by later events. Add the wrong-motion
+   mutation to the example's failing-behavior proof.
+
+All new runtime seams are compiled only in tests: scripted source storage,
+selection, headless listener construction, memory transport and the frame
+callback. Production retains Terminal and its real transports with no new
+selection branch. The script uses Source and the existing Decoder, real
+listener collection and UiWake, with no second decoder or wake scheduler.
+The extracted TestOutput is shared with the existing frame transaction tests;
+there is no new ANSI interpreter or parallel capture fixture.
+
+Typed steps retain order, including equal ingress timestamps, and document
+that timestamps do not advance the real clock. Frame and real worker-result
+barriers wait without sleeps and have a bounded watchdog. Resize updates
+shared physical dimensions before event delivery. Completed canvas snapshots
+are recorded after successful presentation and retain unchanged rows. Moving
+the callback ahead of failure admission makes the failed-flush regression
+fail with three snapshots instead of two. Restoring the tip passes that test,
+physical-size clone coverage, decoder/real-worker collection and both loop
+examples. The direction mutation above establishes the remaining gap.
+Temporary source changes are restored; formatting and diff checks pass.
+
+The retained core-17 fast guard passes. Its control and candidate viewer
+sources match the assigned revisions across metadata-only rebases. The
+zero-production-branch proof satisfies the supervisor's amended measurement
+gate; no separate idle comparison or repeated measurement was run. The
+worker records passing idle-allocation/hop checks, full workspace and clippy,
+and zero findings for both frame-check arms with their documented wrapped
+source exclusions. Those broader checks were not repeated.
+
+Private-terminal startup, Down movement, buffer-picker open/cancel and quit
+passed at 100 and 54 columns. Both screenshots were opened and showed the
+normal document and picker layout. The private servers, viewers and review
+scratch are removed; the detached worktree is clean. No separate pre-existing
+defect was established.
+
+The review fix asserts each captured cursor column, row, row text and cell,
+including the document click on Second.  With LineDown temporarily mapped to
+ForwardCell, the document example failed at =(2, 0)= instead of =(2, 1)=,
+and the source example failed at =(1, 0)= instead of =(0, 1)=.  The movement
+adapter was restored after the mutation check.
+
+The rebased review tip =c0fd8f9fa= passes formatting, clippy and the full
+workspace suite.
