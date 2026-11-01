@@ -57,7 +57,6 @@ disk and lands first.
 :END:
 
 - [[file:../C1030/index.org][C1030]] — Cursor commands run from M-x refuse to move after the palette closes.
-- [[file:../C1051/index.org][C1051]] — Phone tree acceptance leaves point offscreen after a retained preview.
 
 
 The added defects prioritize unbounded captured output and lost retained source
