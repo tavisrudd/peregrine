@@ -3302,7 +3302,7 @@ impl EntryWindow {
             self.direct_accept = None;
         }
         match command {
-            Command::EntrySelectRow => return Action::Handled,
+            Command::EntrySelectRow | Command::EntrySelectOrAcceptRow => return Action::Handled,
             Command::EntryNextMatch | Command::IsearchForward => {
                 self.step_match(true);
             }
@@ -3827,13 +3827,13 @@ impl EntryWindow {
     }
     pub(super) fn pointer_select(
         &mut self,
-        screen_row: usize,
+        cell: (usize, usize),
         viewport: TreeViewport,
         now: std::time::Instant,
     ) -> bool {
         let Some(row) = self
             .tree
-            .row_at(screen_row, viewport, self.projection.rows.len())
+            .row_at(cell.1, viewport, self.projection.rows.len())
         else {
             return false;
         };
@@ -3841,7 +3841,21 @@ impl EntryWindow {
             return false;
         };
         self.tree
-            .click(screen_row, viewport, self.projection.rows.len(), now, true);
+            .click(cell, viewport, self.projection.rows.len(), now, true);
+        self.select_index(index);
+        true
+    }
+    pub(super) fn pointer_double_click(
+        &mut self,
+        cell: (usize, usize),
+        now: std::time::Instant,
+    ) -> bool {
+        let Some(row) = self.tree.double_click(cell, now, true) else {
+            return false;
+        };
+        let Ok(index) = self.selectable.binary_search(&row) else {
+            return false;
+        };
         self.select_index(index);
         true
     }

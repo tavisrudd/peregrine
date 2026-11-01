@@ -642,7 +642,7 @@ fn directory_row_presses_resolve_through_the_mode_map() {
                 PointerArea::DirectoryRow,
                 press(MouseButton::Left, KeyModifiers::NONE)
             ),
-            Some(Command::EntrySelectRow),
+            Some(Command::EntrySelectOrAcceptRow),
         );
         for (button, modifiers) in [
             (MouseButton::Right, KeyModifiers::NONE),

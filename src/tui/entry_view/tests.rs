@@ -714,7 +714,7 @@ fn match_movement_skips_context_but_includes_matching_directories() {
     assert_eq!(entries.selected, directory);
     let row = entries.selectable[context];
     assert!(entries.pointer_select(
-        row,
+        (0, row),
         TreeViewport {
             body_start: 0,
             height: 30,
@@ -767,7 +767,7 @@ fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection()
         assert_eq!(entries.selected_target().unwrap().0, child);
     }
     assert!(entries.pointer_select(
-        0,
+        (0, 0),
         TreeViewport {
             body_start: 0,
             height: 20,
@@ -805,7 +805,7 @@ fn directory_root_requires_pointer_selection_and_empty_roots_have_no_selection()
         assert!(empty.selected_target().is_none());
     }
     assert!(empty.pointer_select(
-        0,
+        (0, 0),
         TreeViewport {
             body_start: 0,
             height: 20,
@@ -1033,7 +1033,7 @@ fn keyboard_selection_skips_omissions_and_root_accept_is_noop() {
     window.select_endpoint(false);
     assert_eq!(window.tree.cursor, 1);
     assert!(window.pointer_select(
-        0,
+        (0, 0),
         TreeViewport {
             body_start: 0,
             height: 20,
@@ -1062,7 +1062,7 @@ fn returning_to_first_child_reveals_root_without_selecting_it() {
     assert_eq!(window.tree.cursor, 1);
     assert_eq!(window.tree.top, 0);
     assert!(window.pointer_select(
-        0,
+        (0, 0),
         TreeViewport {
             body_start: 0,
             height: 20,
@@ -4846,12 +4846,12 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
     };
     let omission = entries.projection.rows.len() - 1;
     let before = (entries.tree.cursor, entries.selected);
-    assert!(!entries.pointer_select(omission, viewport, std::time::Instant::now()));
+    assert!(!entries.pointer_select((0, omission), viewport, std::time::Instant::now()));
     assert_eq!((entries.tree.cursor, entries.selected), before);
     entries.accepting = true;
     entries.pending_accept = true;
     let row = entries.selectable[0];
-    assert!(entries.pointer_select(row, viewport, std::time::Instant::now()));
+    assert!(entries.pointer_select((0, row), viewport, std::time::Instant::now()));
     assert!(!entries.accepting && !entries.pending_accept);
 }
 

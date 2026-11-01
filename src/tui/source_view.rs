@@ -6818,7 +6818,7 @@ impl SourceView {
                             .and_then(|(layout, target)| layout.body_input(target))
                             .unwrap();
                         if self.tree.click(
-                            mouse.row as usize,
+                            (mouse.column as usize, mouse.row as usize),
                             TreeViewport {
                                 body_start: body.origin.1,
                                 height: body.visible.y + body.visible.height - body.origin.1,

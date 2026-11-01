@@ -26,7 +26,7 @@ fn directory_help_groups_entry_commands_without_org_bindings() {
         Command::EntrySearch,
         Command::EntryNextMatch,
         Command::EntryPreviousMatch,
-        Command::EntrySelectRow,
+        Command::EntrySelectOrAcceptRow,
         Command::EntryParent,
         Command::EntryToggleRoot,
         Command::EntryRefresh,

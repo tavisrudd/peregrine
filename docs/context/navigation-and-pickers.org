@@ -2148,8 +2148,8 @@ Production rollout belongs to a follow-up to [[file:../../notes/C404/index.org][
 bounded spike]] and [[file:../../notes/C405/index.org][production integration]].
 Directory selection has an entry identity; it does not provide
 source-byte cursor or saved-mark correspondence for synthetic rows. The named
-=core/directory-select-row= mouse command uses an entry-window presentation
-witness containing the frame/window owner, live provider runtime, projection
+=core/directory-search-select-or-accept-row= mouse command uses an entry-window
+presentation witness containing the frame/window owner, live provider runtime, projection
 generation, painted tree top and body allocation. The presenter authorizes it
 only after a successful complete frame. Relative wheel movement requires the
 same presented owner, runtime and allocation but does not depend on a row
@@ -2158,8 +2158,11 @@ All visible entry windows stage and commit this shared presentation contract.
 Query, refresh, resize, scroll and owner
 changes invalidate old row eligibility. Clicks select through the shared tree
 primitive and ordinary selection effects, without admitting synthetic source
-positions. Preview, chrome and omission rows do not select entries. Deep
-indentation can exceed the tree width and clip entry labels; width-aware ancestor
+positions. A second click on the same screen cell within the shared tree
+interval invokes the existing Enter acceptance action for the first row, even
+when the preview has moved the tree between clicks. The first click requires
+the presented-row witness; the second retains that first target. Other preview,
+chrome and omission clicks do not select tree entries. Deep indentation can exceed the tree width and clip entry labels; width-aware ancestor
 presentation belongs to production integration.
 
 * Provider filesystem navigation

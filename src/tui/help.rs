@@ -270,12 +270,13 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Directory trees",
-        intro: "x f and C-x C-f open the temporary directory view at the project root or invocation directory; modeline path segments open their directory and the filename opens its containing directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter opens files or reroots at directories. Hover a root path segment to highlight it; click an ancestor segment to browse it. The current root segment does nothing. The selected path in the modeline has the same hover; clicking a directory segment browses it in this view, and its basename does nothing. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
+        intro: "x f and C-x C-f open the temporary directory view at the project root or invocation directory; modeline path segments open their directory and the filename opens its containing directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter or a double click opens files or reroots at directories. Hover a root path segment to highlight it; click an ancestor segment to browse it. The current root segment does nothing. The selected path in the modeline has the same hover; clicking a directory segment browses it in this view, and its basename does nothing. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
         commands: &[
             Command::EntrySearch,
             Command::EntryNextMatch,
             Command::EntryPreviousMatch,
             Command::EntrySelectRow,
+            Command::EntrySelectOrAcceptRow,
             Command::EntryPreviewClick,
             Command::EntryPreviewHover,
             Command::EntryRootClick,

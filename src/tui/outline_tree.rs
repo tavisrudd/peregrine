@@ -440,7 +440,7 @@ impl Companion {
     /// already selected that row without moving contents.
     pub fn click(
         &mut self,
-        screen_row: usize,
+        cell: (usize, usize),
         viewport: TreeViewport,
         end: usize,
         now: Instant,
@@ -451,7 +451,8 @@ impl Companion {
         }
         let double = self
             .tree
-            .click(screen_row, viewport, end, now, consume_double);
+            .click(cell, viewport, end, now, consume_double)
+            .is_some();
         if double || self.tree.last_click.is_some() {
             self.previewed = None;
         }
@@ -598,7 +599,7 @@ pub(super) struct OutlineTree {
     pub range_start: usize,
     pub range_end: usize,
     pub recenter: RecenterCycle,
-    pub last_click: Option<(usize, Instant)>,
+    pub last_click: Option<((usize, usize), usize, Instant)>,
 }
 impl OutlineTree {
     pub fn new(count: usize) -> Self {
@@ -620,29 +621,46 @@ impl OutlineTree {
         let row = self.top.checked_add(offset)?;
         (row >= self.range_start && row < end.min(self.range_end)).then_some(row)
     }
-    /// Select a visible row; report a second click within the double-click interval.
+    /// Take a timely second click on the first click's screen cell.
+    pub fn double_click(
+        &mut self,
+        cell: (usize, usize),
+        now: Instant,
+        consume: bool,
+    ) -> Option<usize> {
+        let (previous, row, at) = self.last_click?;
+        if previous != cell || now.saturating_duration_since(at) > Duration::from_millis(400) {
+            self.last_click = None;
+            return None;
+        }
+        self.last_click = if consume {
+            None
+        } else {
+            Some((cell, row, now))
+        };
+        self.cursor = row;
+        Some(row)
+    }
+
+    /// Select a visible row; return the first row on a timely second click.
     pub fn click(
         &mut self,
-        screen_row: usize,
+        cell: (usize, usize),
         viewport: TreeViewport,
         end: usize,
         now: Instant,
         consume_double: bool,
-    ) -> bool {
-        let Some(row) = self.row_at(screen_row, viewport, end) else {
+    ) -> Option<usize> {
+        if let Some(row) = self.double_click(cell, now, consume_double) {
+            return Some(row);
+        }
+        let Some(row) = self.row_at(cell.1, viewport, end) else {
             self.last_click = None;
-            return false;
+            return None;
         };
         self.cursor = row;
-        let double = self.last_click.is_some_and(|(previous, at)| {
-            previous == row && now.duration_since(at) <= Duration::from_millis(400)
-        });
-        self.last_click = if double && consume_double {
-            None
-        } else {
-            Some((row, now))
-        };
-        double
+        self.last_click = Some((cell, row, now));
+        None
     }
     /// Draw the visible rows. `focused` is keyboard focus in the tree;
     /// `active` whether its window is the selected one, whose selected row

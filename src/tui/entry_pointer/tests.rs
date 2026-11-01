@@ -320,6 +320,32 @@ fn named_dispatch_selects_painted_rows_at_phone_and_translated_desktop_sizes() {
             .unwrap()
             .0
             .ends_with("beta.org"));
+        if width == 100 && offset == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            assert!(dispatch(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(7),
+                click(allocation.x, row)
+            ));
+            assert!(nav
+                .app
+                .entries
+                .as_mut()
+                .unwrap()
+                .take_accept(width, 30)
+                .is_none());
+            assert!(nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .selected_target()
+                .unwrap()
+                .0
+                .ends_with("beta.org"));
+        }
         let up = MouseEvent {
             kind: crossterm::event::MouseEventKind::ScrollUp,
             ..click(allocation.x, allocation.y)
@@ -465,6 +491,116 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
 }
 
 #[test]
+fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    for (width, directory_target) in [(100, false), (54, false), (100, true), (54, true)] {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let fixture = Fixture(std::env::temp_dir().join(format!("pere-double-{unique}")));
+        let path = fixture.0.clone();
+        std::fs::create_dir_all(path.join("child")).unwrap();
+        let (_fixture, mut nav) = directory_at(width, fixture, path.clone());
+        let layout = nav.app.frame_layout();
+        let mut canvas = Canvas::new(width, 30);
+        nav.app.draw_in(&mut canvas, layout).unwrap();
+        let rect = nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .allocations(layout)
+            .entries;
+        let name = if directory_target {
+            "child"
+        } else {
+            "alpha.org"
+        };
+        let row = (rect.y + 1..rect.y + rect.height)
+            .find(|&row| canvas.row_text(row).contains(name))
+            .unwrap();
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(7));
+        let first = dispatch_with_root(&mut nav, &mut map, layout, Some(7), click(rect.x, row));
+        assert!(first.0);
+        assert!(first.1.is_none());
+        assert!(nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with(name));
+        // Selection can move the tree below a preview at phone width.
+        nav.app
+            .draw_in(&mut Canvas::new(width, 30), layout)
+            .unwrap();
+        if width == 54 {
+            let moved = nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .allocations(layout)
+                .entries;
+            assert!(row < moved.y, "the first cell now belongs to the preview");
+        }
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(8));
+        let second = dispatch_double(&mut nav, &mut map, layout, Some(8), click(rect.x, row))
+            .unwrap_or_else(|| {
+                panic!("double click not detected at width {width}, directory {directory_target}")
+            });
+        assert!(second.0, "second click must reach the tree row");
+        if directory_target {
+            let mut root = second.1;
+            let entries = nav.app.entries.as_mut().unwrap();
+            let deadline = Instant::now() + std::time::Duration::from_secs(10);
+            while root.is_none() {
+                entries.fit(layout);
+                entries.poll();
+                if entries.take_pending_accept() {
+                    if let super::super::entry_view::Action::EnterDirectory(path) =
+                        entries.named_command(Command::MenuAccept)
+                    {
+                        root = Some((path, true));
+                    }
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert_eq!(root, Some((path.join(name), true)));
+        } else {
+            assert!(second.1.is_none());
+            let entries = nav.app.entries.as_mut().unwrap();
+            let deadline = Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                entries.fit(layout);
+                entries.poll();
+                if entries.take_pending_accept() {
+                    entries.named_command(Command::MenuAccept);
+                }
+                if let Some((key, _)) = entries.take_accept(width, 30) {
+                    assert_eq!(key.0, path.join(name));
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+    }
+}
+
+#[test]
 fn root_segments_use_painted_witness_and_named_pointer_commands() {
     use crate::tui::{canvas::Canvas, keymap::Mode};
     for width in [100, 54] {
@@ -553,7 +689,8 @@ fn root_segments_use_painted_witness_and_named_pointer_commands() {
                 click(rect.x + ancestor_col, rect.y)
             )
             .1
-            .as_deref(),
+            .as_ref()
+            .map(|(path, _)| path.as_path()),
             Some(ancestor)
         );
         assert!(
@@ -615,7 +752,8 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
             click(rect.x + col, rect.y)
         )
         .1
-        .as_deref(),
+        .as_ref()
+        .map(|(path, _)| path.as_path()),
         Some(ancestor)
     );
     assert_eq!(

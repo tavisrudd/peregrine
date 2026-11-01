@@ -248,11 +248,44 @@ fn tree_click_ignores_chrome_and_consumes_a_document_double_click() {
         width: 54,
     };
     let now = Instant::now();
-    assert!(!tree.click(2, view, 5, now, true));
+    assert_eq!(tree.click((0, 2), view, 5, now, true), None);
     assert_eq!(tree.cursor, 1);
-    assert!(tree.click(2, view, 5, now + Duration::from_millis(100), true));
-    assert!(!tree.click(2, view, 5, now + Duration::from_millis(200), true));
-    assert!(!tree.click(4, view, 5, now, true));
+    assert_eq!(
+        tree.click((0, 2), view, 5, now + Duration::from_millis(100), true),
+        Some(1)
+    );
+    assert_eq!(
+        tree.click((0, 2), view, 5, now + Duration::from_millis(200), true),
+        None
+    );
+    assert_eq!(tree.click((0, 4), view, 5, now, true), None);
     assert_eq!(tree.cursor, 1);
     assert!(tree.last_click.is_none());
+}
+
+#[test]
+fn double_click_retains_first_row_after_viewport_moves() {
+    let mut tree = OutlineTree::new(8);
+    let first = TreeViewport {
+        body_start: 1,
+        height: 6,
+        width: 54,
+    };
+    let moved = TreeViewport {
+        body_start: 4,
+        height: 3,
+        width: 54,
+    };
+    let now = Instant::now();
+    assert_eq!(tree.click((3, 2), first, 8, now, true), None);
+    assert_eq!(
+        tree.click((3, 2), moved, 8, now + Duration::from_millis(100), true),
+        Some(1)
+    );
+    assert_eq!(tree.cursor, 1);
+    assert_eq!(tree.click((3, 5), moved, 8, now, true), None);
+    assert_eq!(
+        tree.click((4, 5), moved, 8, now + Duration::from_millis(100), true),
+        None
+    );
 }

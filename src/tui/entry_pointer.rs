@@ -183,19 +183,74 @@ pub(super) fn dispatch_with_root(
     layout: FrameLayout,
     serial: Option<u64>,
     mouse: MouseEvent,
-) -> (bool, Option<std::path::PathBuf>) {
+) -> (bool, Option<(std::path::PathBuf, bool)>) {
+    if let Some(result) = dispatch_double(nav, keymap, layout, serial, mouse) {
+        return result;
+    }
     let Some(current) = witness(nav, layout) else {
         return (false, None);
     };
     let mode = nav.major_mode();
     let entries = nav.app.entries.as_mut().expect("entry witness owner");
     let mut root = None;
-    let changed = dispatch_entries(entries, layout, current, serial, mouse, &mut root, |area| {
-        keymap
-            .mouse_command(area, mouse)
-            .map(|command| (command, mode))
-    });
+    let changed = dispatch_entries(
+        entries,
+        layout,
+        current,
+        serial,
+        mouse,
+        Some(&mut root),
+        |area| {
+            keymap
+                .mouse_command(area, mouse)
+                .map(|command| (command, mode))
+        },
+    );
     (changed, root)
+}
+
+/// Route a proven second tree click before any preview consumes its cell.
+pub(super) fn dispatch_double(
+    nav: &mut Navigation,
+    keymap: &mut Keymap,
+    layout: FrameLayout,
+    serial: Option<u64>,
+    mouse: MouseEvent,
+) -> Option<(bool, Option<(std::path::PathBuf, bool)>)> {
+    if mouse.kind != MouseEventKind::Down(MouseButton::Left) || !mouse.modifiers.is_empty() {
+        return None;
+    }
+    let current = witness(nav, layout)?;
+    if current.owner.frame != layout.frame || current.owner.window != layout.window {
+        return None;
+    }
+    let mode = nav.major_mode();
+    let entries = nav.app.entries.as_mut()?;
+    if !entries.pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now()) {
+        return None;
+    }
+    if keymap.mouse_command(PointerArea::DirectoryRow, mouse)
+        != Some(Command::EntrySelectOrAcceptRow)
+    {
+        return None;
+    }
+    super::interaction_context::command(Command::EntrySelectOrAcceptRow, entries.root());
+    super::pointer_context::capture(
+        layout,
+        serial,
+        crate::event_trace::PointerRegion::DirectoryRow,
+        None,
+        None,
+    );
+    super::pointer_context::owner(mode, entries.root());
+    if let Some((path, _)) = entries.selected_target() {
+        super::pointer_context::target(path);
+    }
+    let root = match entries.named_command(Command::MenuAccept) {
+        super::entry_view::Action::EnterDirectory(path) => Some((path, true)),
+        _ => None,
+    };
+    Some((true, root))
 }
 
 /// Resolve commands for a parked entry window without changing frame focus.
@@ -209,7 +264,7 @@ pub(super) fn dispatch_window(
     mouse: MouseEvent,
 ) -> bool {
     let current = entry_witness(entries, runtime, layout);
-    dispatch_entries(entries, layout, current, serial, mouse, &mut None, |area| {
+    dispatch_entries(entries, layout, current, serial, mouse, None, |area| {
         keymap
             .mouse_command_for(
                 mode,
@@ -230,7 +285,7 @@ fn dispatch_entries(
     current: Witness,
     serial: Option<u64>,
     mouse: MouseEvent,
-    root: &mut Option<std::path::PathBuf>,
+    root: Option<&mut Option<(std::path::PathBuf, bool)>>,
     resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static crate::mode::MajorMode)>,
 ) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
@@ -239,6 +294,7 @@ fn dispatch_entries(
     let column = mouse.column as usize;
     let row = mouse.row as usize;
     let rect = current.allocation;
+    let now = Instant::now();
     if entries.preview_contains(layout, row, column)
         && matches!(
             mouse.kind,
@@ -300,7 +356,9 @@ fn dispatch_entries(
             .root_segment(local_column)
             .filter(|path| *path != entries.root())
         {
-            *root = Some(path.to_owned());
+            if let Some(root) = root {
+                *root = Some((path.to_owned(), false));
+            }
         }
         return true;
     }
@@ -322,7 +380,10 @@ fn dispatch_entries(
         }
         return true;
     }
-    if command != Command::EntrySelectRow {
+    if !matches!(
+        command,
+        Command::EntrySelectRow | Command::EntrySelectOrAcceptRow
+    ) {
         return false;
     }
     if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial) {
@@ -330,13 +391,13 @@ fn dispatch_entries(
     }
     super::interaction_context::command(command, entries.root());
     let selected = entries.pointer_select(
-        row,
+        (column, row),
         TreeViewport {
             body_start: rect.y,
             height: rect.height,
             width: rect.width,
         },
-        Instant::now(),
+        now,
     );
     if selected {
         super::pointer_context::capture(

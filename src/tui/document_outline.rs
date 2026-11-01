@@ -1767,7 +1767,7 @@ impl App {
             {
                 let end = tree.range_end;
                 if tree.state.click(
-                    mouse.row as usize,
+                    (mouse.column as usize, mouse.row as usize),
                     TreeViewport {
                         body_start: body.unwrap().origin.1,
                         height: body.unwrap().visible.y + body.unwrap().visible.height

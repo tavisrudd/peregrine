@@ -1262,6 +1262,8 @@ the query and its editing cursor. Parent movement retains this zoom state until
 it reaches the project root. Ordinary endpoint toggles start a fresh empty query.
 Search starts immediately: type an Orderless query, select
 with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a directory.
+A single click selects a tree row; a double click accepts it like `RET`
+(`core/directory-search-select-or-accept-row`).
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 Directory paths include their final `/`: `src/` matches the directory itself
 as well as paths below it, including in `pere pick`. Nested paths such as

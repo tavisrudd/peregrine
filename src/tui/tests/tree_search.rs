@@ -57,7 +57,7 @@ fn first_tree_search_edit_returns_while_label_producer_is_held() {
     let tree = app.tree_cache.as_mut().unwrap();
     let end = tree.range_end;
     assert!(!tree.state.click(
-        1,
+        (0, 1),
         crate::tui::outline_tree::TreeViewport {
             body_start: 0,
             height: 20,

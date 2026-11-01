@@ -240,6 +240,7 @@ pub(crate) enum Command {
     EntryNextMatch,
     EntryPreviousMatch,
     EntrySelectRow,
+    EntrySelectOrAcceptRow,
     EntryRootClick,
     EntryRootHover,
     EntryPreviewClick,
@@ -996,7 +997,10 @@ impl Keymap {
                 "<directory-preview> <mouse-motion>",
                 Command::EntryPreviewHover,
             ),
-            ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
+            (
+                "<directory-row> <down-mouse-1>",
+                Command::EntrySelectOrAcceptRow,
+            ),
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
             ("<directory-row> <wheel-down>", Command::MenuNext),
             ("C-l", Command::EntryParent),
@@ -1765,6 +1769,7 @@ impl Command {
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
+            Self::EntrySelectOrAcceptRow => "Select the clicked directory row; double click to accept it.",
             Self::EntryRootClick => "Browse the clicked root path directory; the current root stays unchanged.",
             Self::EntryRootHover => "Highlight the directory root path segment under the pointer.",
             Self::EntryPreviewClick => "Select the clicked directory preview entry; clear the query if it excludes that entry.",
@@ -1853,6 +1858,7 @@ impl Command {
         Self::EntryNextMatch,
         Self::EntryPreviousMatch,
         Self::EntrySelectRow,
+        Self::EntrySelectOrAcceptRow,
         Self::EntryRootClick,
         Self::EntryRootHover,
         Self::EntryPreviewClick,
@@ -2203,7 +2209,8 @@ impl Command {
             Self::EntrySearch => Id::global("directory-search"),
             Self::EntryNextMatch => Id::global("directory-next-match"),
             Self::EntryPreviousMatch => Id::global("directory-previous-match"),
-            Self::EntrySelectRow => Id::global("directory-select-row"),
+            Self::EntrySelectRow => Id::in_mode(Mode::Zoxide, "select-row"),
+            Self::EntrySelectOrAcceptRow => Id::in_mode(Mode::EntrySearch, "select-or-accept-row"),
             Self::EntryRootClick => Id::in_mode(Mode::EntrySearch, "root-click"),
             Self::EntryRootHover => Id::in_mode(Mode::EntrySearch, "root-hover"),
             Self::EntryPreviewClick => Id::in_mode(Mode::EntrySearch, "preview-click"),
@@ -2470,6 +2477,7 @@ impl Command {
                 | Self::EntryNextMatch
                 | Self::EntryPreviousMatch
                 | Self::EntrySelectRow
+                | Self::EntrySelectOrAcceptRow
                 | Self::EntryRootClick
                 | Self::EntryRootHover
                 | Self::EntryPreviewClick
@@ -2680,6 +2688,7 @@ impl Command {
             | Self::WhichKeyNextPage
             | Self::WhichKeyHelp
             | Self::EntrySelectRow
+            | Self::EntrySelectOrAcceptRow
             | Self::InputSelfInsert
             | Self::PreviewScrollUp
             | Self::PreviewScrollDown

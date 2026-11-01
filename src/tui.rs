@@ -7379,6 +7379,23 @@ fn run_core_loop(
                         {
                             break 'turn Ok(Continue);
                         }
+                        let early_entry = if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                            && mouse.modifiers.is_empty()
+                            && runtime.frame.input.overlay.is_none()
+                            && runtime.navigation.source_view.is_none()
+                            && runtime.navigation.app.entries.is_some()
+                        {
+                            runtime.activate_key_modes();
+                            entry_pointer::dispatch_double(
+                                &mut runtime.navigation,
+                                &mut runtime.frame.input.keymap,
+                                runtime.frame.display.presented,
+                                runtime.frame.display.presenter.presented_serial(),
+                                mouse,
+                            )
+                        } else {
+                            None
+                        };
                         let directory_preview_pointer = runtime.frame.input.overlay.is_none()
                             && matches!(
                                 mouse.kind,
@@ -7402,16 +7419,17 @@ fn run_core_loop(
                         let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
                             || (runtime.frame.input.overlay.is_none()
                                 && runtime.navigation.app.entries.is_some());
-                        let preview_command = (has_preview && !directory_preview_pointer)
-                            .then(|| {
-                                runtime.frame.input.keymap.mouse_command_for(
-                                    runtime.navigation.major_mode(),
-                                    &[keymap::Mode::Minibuffer],
-                                    keymap::PointerArea::PreviewContent,
-                                    mouse,
-                                )
-                            })
-                            .flatten();
+                        let preview_command =
+                            (has_preview && !directory_preview_pointer && early_entry.is_none())
+                                .then(|| {
+                                    runtime.frame.input.keymap.mouse_command_for(
+                                        runtime.navigation.major_mode(),
+                                        &[keymap::Mode::Minibuffer],
+                                        keymap::PointerArea::PreviewContent,
+                                        mouse,
+                                    )
+                                })
+                                .flatten();
                         if let Some(command) = preview_command {
                             let serial = runtime.frame.display.presenter.presented_serial();
                             if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
@@ -7458,19 +7476,22 @@ fn run_core_loop(
                                 != runtime.frame.display.presented.rects.modeline.y
                         {
                             runtime.activate_key_modes();
-                            let (changed, root) = entry_pointer::dispatch_with_root(
-                                &mut runtime.navigation,
-                                &mut runtime.frame.input.keymap,
-                                runtime.frame.display.presented,
-                                runtime.frame.display.presenter.presented_serial(),
-                                mouse,
-                            );
+                            let (changed, root) = early_entry.unwrap_or_else(|| {
+                                entry_pointer::dispatch_with_root(
+                                    &mut runtime.navigation,
+                                    &mut runtime.frame.input.keymap,
+                                    runtime.frame.display.presented,
+                                    runtime.frame.display.presenter.presented_serial(),
+                                    mouse,
+                                )
+                            });
                             runtime.frame.display.redraw |= changed;
                             if changed {
                                 runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
                             }
-                            if let Some(root) = root {
-                                pending_entries = start_entry_directory(runtime, root, false);
+                            if let Some((root, enter_directory)) = root {
+                                pending_entries =
+                                    start_entry_directory(runtime, root, enter_directory);
                                 runtime.frame.display.redraw = true;
                             }
                             break 'turn Ok(Continue);
