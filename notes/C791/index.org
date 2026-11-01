@@ -2,13 +2,27 @@
 :PROPERTIES:
 :CARD_ID:  C791
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C790 integration: fixed preview cycles reuse capacity after C767; C735 allocator choice needs an isolated comparison
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a160a9-a40d-7713-903e-8fb80b78d6ab
 :ID: org:01a160cf-4b8d-749e-92ce-c1d89f5b5848
 :ADDED: [2026-10-21 Wed 16:32]
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 06:37]--[2026-11-01 Sun 06:38] => 0:01
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 06:37]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 06:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 06:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 :END:
 #+title: C791 — Recheck the Wasm allocator with pooled preview workers
 #+date: 2026-10-21
@@ -118,6 +132,33 @@ normal runtime or timing builds. A material interaction regression is a
 median more than 1% worse (the fast guard's equivalence bound) or a p99 worse
 than the A/A null's largest deviation; the System allocator stays unless
 equivalence is established.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1978b-c52f-73de-bfd8-0275a036436b
+:ADDED: [2026-11-01 Sun 06:38]
+:END:
+The existing [[file-rev:d1800e9bf:src/main.rs][allocator selection]] owns the process allocator;
+[[file-rev:d1800e9bf:src/alloc_count.rs][the test allocator]] counts per-thread calls, not live bytes. Extend that
+allocator owner for an opt-in WASIX diagnostic gauge only if an accessible
+full-viewer gauge is absent; stop if exposing it requires changes outside scope.
+The [[file-rev:d1800e9bf:src/worker/pool.rs][pool]] owns retirement and skips WASIX collection; keep that policy
+and the syntax-actor baseline identical. The separate known-block probe is not
+viewer liveness evidence.
+
+Pin the pooled revision, SDK, browser, corpus and arm configurations using the
+existing [[file-rev:d1800e9bf:browser-demo/build.py][build]] and [[file-rev:d1800e9bf:browser-demo/prepare.py][prepare]] owners. Extend the existing
+[[file-rev:d1800e9bf:browser-demo/memory-check.cjs][preview observer]] for any missing completeness, identity, live-byte and
+category evidence; reuse its capacity predicate and acceptance/reset checks.
+Retain independently labelled timing and diagnostic modules, with native
+behavior unchanged. Test the gauge and observer, including negative cases.
+
+Request a quiet-host slot before the single six-round interleaved campaign at
+both widths, with fresh guests and ten cycles each. Compare per-category median
+and p99 against the declared bounds and control null, report diagnostic overhead
+and distinguish live bytes, capacity and timing. Inspect both screenshots; retain
+System if reuse or timing equivalence is inconclusive. Stop on any card gate or
+scope boundary that cannot be met.
 
 * TODO Controlled comparison
 :PROPERTIES:
