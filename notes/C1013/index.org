@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1013
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 4, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -11,7 +11,6 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :DEPENDS_ON: C1010
 :GROUPS: C1009
-:CLOCK_SESSION_ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 04:41]--[2026-11-01 Sun 04:41] => 0:00
@@ -25,7 +24,9 @@ CLOCK: [2026-11-01 Sun 06:07]--[2026-11-01 Sun 06:08] => 0:01
 CLOCK: [2026-11-01 Sun 06:08]--[2026-11-01 Sun 06:10] => 0:02
 CLOCK: [2026-11-01 Sun 08:06]--[2026-11-01 Sun 08:09] => 0:03
 CLOCK: [2026-11-01 Sun 08:10]--[2026-11-01 Sun 08:15] => 0:05
-CLOCK: [2026-11-01 Sun 08:58]
+CLOCK: [2026-11-01 Sun 08:58]--[2026-11-01 Sun 09:01] => 0:03
+CLOCK: [2026-11-01 Sun 09:03]--[2026-11-01 Sun 09:25] => 0:22
+CLOCK: [2026-11-01 Sun 09:26]--[2026-11-01 Sun 09:43] => 0:17
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -117,6 +118,25 @@ CLOCK: [2026-11-01 Sun 08:58]
 - Clock-in [2026-11-01 Sun 08:58]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 09:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 09:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 09:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 09:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 09:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Card state STARTED → DONE [2026-11-01 Sun 09:43]
+  Note: Landed 25f4de934 8a253c952 e7ff2f1e9; review codex-3; guard accepted by Tavis; test-only fix round on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1013 — One terminal input admission path
 #+date: 2026-10-31
@@ -245,29 +265,29 @@ Out of scope: changing which events count as wakes, the typeahead cap, or
 readiness semantics; the redraw protocol (C569).
 
 Done when:
-- [ ] The loop contains one call for each of terminal event admission,
+- [X] The loop contains one call for each of terminal event admission,
   typeahead hold and readiness observation; no wake filter, typeahead =match=
   or readiness triple remains inline.
-- [ ] Telemetry is recorded inside admission, and the interaction statistics
+- [X] Telemetry is recorded inside admission, and the interaction statistics
   records for a scripted key and click sequence match main.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
+- [X] Behaviour is unchanged: existing tests pass with their expectations
   untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
+- [X] A script in the scripted loop harness (built by
   [[file:../C1010/index.org][C1010]]) covers worker wakes interleaved with
   keys, typeahead during a pending open including the cap and a resize, and a
   snapshot taken mid-input.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
+- [X] =run_core_loop= shrinks; the card note records the net production line
   change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
+- [X] No new allocation on the idle or key-repeat paths: the idle allocation
   regression (=count_allocations= over repeated idle turns) stays at its
   recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
+- [X] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
   paths with its interleaved A/A null (instruction counts), per
   =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+- [X] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
   tests pass on each commit; the guarded full workspace tests pass on the
   finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+- [X] Private-tmux checks at 100 and 54 columns, with screen text and opened
   screenshots per =docs/context/ui-testing.org=, cover typing ahead while a
   large file opens, and a resize during it.
 
@@ -287,24 +307,24 @@ command attribution, snapshot ordering or redraw protocol; a new decoder,
 clock seam, admission queue or local Turn; implementing C1031.
 
 Done when:
-- [ ] Each wake/snapshot, typeahead and readiness site delegates to its
+- [X] Each wake/snapshot, typeahead and readiness site delegates to its
   shared owner; the site-specific trigger and timing semantics are explicit.
-- [ ] FrameInput returns hold effects to the session owner. Resize and
+- [X] FrameInput returns hold effects to the session owner. Resize and
   origin-aware quit use the existing session operations and C1011 Turn.
-- [ ] Admission records pre-mutation owner facts once. Scripted keys,
+- [X] Admission records pre-mutation owner facts once. Scripted keys,
   clicks and deferred/split-overlay commands retain main's telemetry.
-- [ ] Existing Source/Decoder loop scripts deterministically cover wakes
+- [X] Existing Source/Decoder loop scripts deterministically cover wakes
   between keys, snapshot cancellation/holds, typeahead capacity and resize,
   launcher-quit queuing and initial-load quit. Use gates, not sleeps.
-- [ ] Existing expectations remain unchanged; new assertions fail when the
+- [X] Existing expectations remain unchanged; new assertions fail when the
   moved trigger, owner, cap, ordering or quit distinction is broken.
-- [ ] No warm allocation is added. Keep component and real-motion allocation
+- [X] No warm allocation is added. Keep component and real-motion allocation
   checks; measure any new repeat-path work with count_allocations. Do not
   claim a pre-existing full-idle-turn test; that coverage belongs to C1031.
-- [ ] Run the documented fast motion/key-repeat instruction guard with its
+- [X] Run the documented fast motion/key-repeat instruction guard with its
   interleaved A/A null. There is no idle cohort in the existing fast guard;
   do not require or invent one for this card.
-- [ ] The loop shrinks and the finished production diff shrinks overall;
+- [X] The loop shrinks and the finished production diff shrinks overall;
   record both deltas. Formatting, focused tests and clippy pass per commit;
   full workspace tests pass on the final rebased tip. Private-tmux checks
   at 100 and 54 columns cover pending-open typeahead and resize, with opened
@@ -316,10 +336,15 @@ scope. Do not resolve a borrow conflict by cloning session state or moving
 navigation/quit into FrameInput. Record the exact boundary that prevents a
 smaller shared implementation.
 
-* TODO Terminal event admission
+* DONE Terminal event admission
 :PROPERTIES:
 :ID: org:01a193b7-dcc7-746c-9735-bd4e3125f38f
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 09:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 
 Extend FrameInput's existing wake/snapshot boundary with explicit trigger and timing inputs; preserve all three sites and their input stamps, then verify unchanged ordering through the existing harness.
@@ -545,10 +570,15 @@ Tavis accepted the fast guard result on 2026-11-01: motion cohorts 0.05% to
 0.12% above control, no single attributable site, trace and tracker counts
 identical per key, for a refactor that shrinks production by 65 lines.
 
-* TODO Typeahead and readiness
+* DONE Typeahead and readiness
 :PROPERTIES:
 :ID: org:01a193be-162f-72c0-bace-755b38ffce19
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 09:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 Merge the typeahead matches into =hold_or_drop= and the readiness triples into
 =observe_readiness=.
@@ -573,11 +603,16 @@ May the allowed paths include these two named call sites in =src/tui.rs= for
 this admission move? The branch has two green commits for wake admission and
 pending-input/readiness; the full card gates and telemetry move remain open.
 
-* TODO Telemetry inside admission
+* DONE Telemetry inside admission
 Allowed: admission and adjacent telemetry in =entry_preview_pointer= and =dispatch_shared_paste=.
 :PROPERTIES:
 :ID: org:01a193be-162f-72c0-bace-755a363c0742
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 09:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 Move the telemetry calls into =admit_command= and =admit_owned_command=.
 
@@ -647,6 +682,26 @@ passes on =8c923562e=. I opened its wide and phone screenshots: both show
 complete styled source and the cursor on line 13 after queued movement and
 resize. The accepted fast guard is not reopened; inspection found no new
 per-key work beyond the moved operations. The worktree remains clean.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a19824-dae2-7416-894e-be7e73622887
+:ADDED: [2026-11-01 Sun 09:25]
+:END:
+The [[file-rev:e7ff2f1e9:src/tui/tests/loop_harness.rs][scripted loop]] and
+[[file-rev:e7ff2f1e9:src/tui/tests/frame_present.rs][entry preview fixture]] now check actual key, click, paste, detached preview
+and split-palette routes. The same stable command, mode, resource and pointer
+assertions pass with the test fixture on control =443d8d3b= and on the
+candidate. Link target and dispatch-owner resources remain distinct records;
+the split palette retains its separate pointer-owner and command-owner records.
+
+Each requested mutation fails its corresponding assertion: replacing the
+detached root with the navigation path, recording the command twice, and
+admitting the window command after the owner changes. Source startup scripts
+now share their existing fixture and optional publication gate. The focused
+checks passed. Formatting, clippy and the full workspace passed on the
+rebased tip with the default temporary directory. Tavis accepted the existing
+instruction guard; the review fixes change tests only.
 
 * COMMENT grooming
 :PROPERTIES:
