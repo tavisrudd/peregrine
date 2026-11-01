@@ -840,6 +840,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 16:49] [[file:../C994/index.org][C994]] — 607d4795 4f7a92df c7322414; one borrowed-descriptor poll wrapper
 - [2026-10-31 Sat 17:11] [[file:../C714/index.org][C714]] — b1fec5ac 632621c3 fd780d49 1f231f26 bbd1a989; sibling prefix reuse, content hits and selection by one descent
 - [2026-10-31 Sat 17:31] [[file:../C711/index.org][C711]] — eb8702bd 31b18fa1; shared bounded settle, directory checker migrated; stats window kept; failures on main filed as C1023
+- [2026-10-31 Sat 17:48] [[file:../C1000/index.org][C1000]] — c06f884e; directory checkers match clipped text at 100 and 54
 * meta
 :PROPERTIES:
 :LANE:     peregrine

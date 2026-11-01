@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1000
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C714 terminal checks 2026-10-31: directory_mode_check.py and directory_content_check.py fail identically on control and candidate
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1932f-72d1-7709-9a68-7588d1149a0c
 :ADDED: [2026-10-31 Sat 11:18]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 17:33]--[2026-10-31 Sat 17:48] => 0:15
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 17:33]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 17:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Card state STARTED → DONE [2026-10-31 Sat 17:48]
+  Note: c06f884e; directory checkers match clipped text at 100 and 54
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -56,12 +69,39 @@ Allowed paths: the two checker scripts and their shared helpers under
 main at 100 and 54 columns, and each still fails when the behaviour it
 checks is broken (show one deliberate failure). No viewer changes.
 
-* TODO Directory checkers time out where the tree column clips their awaited text
+* DONE Directory checkers time out where the tree column clips their awaited text
 :PROPERTIES:
 :ID: org:01a1932f-72d1-7709-9a68-7585c8d65293
 :ADDED: [2026-10-31 Sat 11:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 17:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
 :END:
 
 Make both directory checkers pass at 100 and 54 columns on main by waiting
 for text the picker actually draws at that width; prove each still fails on
 a real break. Gate and stop rules are in Scope and gate.
+
+Commit =885ff76be= passes formatting, clippy, the predicate regressions and
+the full workspace tests on the rebased branch tip.
+
+The directory-mode checker matches the expected root against the path cells
+actually drawn, with a child row proving tree structure. A shortened path is
+accepted only at the tree border or terminal edge. The content checker
+compares scope and pending-query status labels against visible cells, retaining
+its query, match-count, selection and preview checks. Wrong paths, scopes,
+counts and labels truncated away from the edge are rejected by predicate
+regressions, including a clipped scan indicator that must not impersonate a
+scope. Both complete checker runs pass at 100 and 54 columns.
+
+Injected broken interactions also fail: suppressing Down times out at first
+child selection in directory mode, and suppressing the scope toggle times out
+at whole-file results in directory content search. The shared observer's
+settle and completed-frame waits remain the owners of synchronization.
+
+A separate observation: replacing the initial Down with Up still satisfies
+the existing first-child assertion because it checks only that the root lost
+focus. That older assertion does not identify which child gained focus; this
+card retains it and does not expand into that separate checker issue.
