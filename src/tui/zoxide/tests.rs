@@ -234,6 +234,8 @@ fn preparation_allocations_have_a_linear_ceiling() {
         let permit = WorkerPermit::for_test();
         let snapshot =
             Snapshot::from_output(Path::new("/origin"), output.as_bytes(), &permit).unwrap();
+        // Exclude one-time matcher initialization from projection allocations.
+        snapshot.prepare("choice", count, None, &permit).unwrap();
         let (projection, allocations) = crate::alloc_count::count_allocations(|| {
             snapshot.prepare("choice", count, None, &permit).unwrap()
         });
