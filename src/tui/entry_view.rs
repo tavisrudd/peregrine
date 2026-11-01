@@ -1433,6 +1433,7 @@ pub(super) struct EntryWindow {
     preview_painted_width: usize,
     startup_location: Option<StartupLocation>,
     tree: OutlineTree,
+    click_target: Option<PathBuf>,
     job: Option<WorkerJob<Retired<Prepared>>>,
     query_job: Option<WorkerJob<Queried>>,
     query_key: Option<QueryKey>,
@@ -1633,6 +1634,7 @@ impl EntryWindow {
             preview_painted_width: 0,
             startup_location: None,
             tree: OutlineTree::new(0),
+            click_target: None,
             job: None,
             query_job: None,
             query_key: None,
@@ -2566,6 +2568,14 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        if self
+            .click_target
+            .as_deref()
+            .is_some_and(|path| self.selectable_path_index(path, false).is_none())
+        {
+            self.click_target = None;
+            self.tree.last_click = None;
+        }
         self.publication.accept_rows(accepted_generation);
         if let Some(layout) = self.fitted_layout {
             if self.adopt_geometry(layout) {
@@ -3667,6 +3677,13 @@ impl EntryWindow {
             self.publication.discard_staged();
         }
     }
+    fn selectable_path_index(&self, path: &Path, matched_only: bool) -> Option<usize> {
+        self.selectable.iter().position(|row| {
+            let entry = &self.projection.rows[*row];
+            (!matched_only || entry.matched)
+                && entry.target.as_ref().is_some_and(|target| target.0 == path)
+        })
+    }
     pub(super) fn select_preview_row(
         &mut self,
         row: usize,
@@ -3676,10 +3693,7 @@ impl EntryWindow {
         let Some(path) = self.preview.pointer_target(row, column, serial) else {
             return false;
         };
-        if let Some(index) = self.selectable.iter().position(|row| {
-            let entry = &self.projection.rows[*row];
-            entry.matched && entry.target.as_ref().is_some_and(|target| target.0 == path)
-        }) {
+        if let Some(index) = self.selectable_path_index(&path, true) {
             self.select_index(index);
         } else {
             self.pending_preview_target = Some(path.clone());
@@ -3842,6 +3856,10 @@ impl EntryWindow {
         };
         self.tree
             .click(cell, viewport, self.projection.rows.len(), now, true);
+        self.click_target = self.projection.rows[row]
+            .target
+            .as_ref()
+            .map(|target| target.0.clone());
         self.select_index(index);
         true
     }
@@ -3850,10 +3868,15 @@ impl EntryWindow {
         cell: (usize, usize),
         now: std::time::Instant,
     ) -> bool {
-        let Some(row) = self.tree.double_click(cell, now, true) else {
+        let target = self.click_target.take();
+        let Some(_row) = self.tree.double_click(cell, now, true) else {
             return false;
         };
-        let Ok(index) = self.selectable.binary_search(&row) else {
+        let Some(index) = target
+            .as_deref()
+            .and_then(|path| self.selectable_path_index(path, false))
+        else {
+            self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
             return false;
         };
         self.select_index(index);

@@ -600,6 +600,101 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
     }
 }
 
+fn first_row_click(name: &str) -> (Fixture, Navigation, Keymap, FrameLayout, MouseEvent) {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    let (fixture, mut nav) = directory(54);
+    let layout = nav.app.frame_layout();
+    let mut canvas = Canvas::new(54, 30);
+    nav.app.draw_in(&mut canvas, layout).unwrap();
+    let rect = nav
+        .app
+        .entries
+        .as_ref()
+        .unwrap()
+        .allocations(layout)
+        .entries;
+    let row = (rect.y + 1..rect.y + rect.height)
+        .find(|&row| canvas.row_text(row).contains(name))
+        .unwrap();
+    let mut map = Keymap::document_defaults();
+    map.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[Mode::Minibuffer, Mode::EntrySearch],
+        &[],
+    );
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(7));
+    let mouse = click(rect.x, row);
+    assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), mouse).0);
+    assert!(nav
+        .app
+        .entries
+        .as_ref()
+        .unwrap()
+        .selected_target()
+        .unwrap()
+        .0
+        .ends_with(name));
+    (fixture, nav, map, layout, mouse)
+}
+
+#[test]
+fn double_click_never_accepts_a_replacement_row() {
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("alpha.org");
+    let entries = nav.app.entries.as_mut().unwrap();
+    entries.command_text(Command::InputSelfInsert, "beta");
+    let deadline = Instant::now() + std::time::Duration::from_millis(350);
+    while entries.waiting() {
+        entries.poll();
+        assert!(
+            Instant::now() < deadline,
+            "query must settle inside the click interval"
+        );
+        std::thread::yield_now();
+    }
+    assert!(entries.selected_target().unwrap().0.ends_with("beta.org"));
+    nav.app
+        .draw_in(&mut super::super::canvas::Canvas::new(54, 30), layout)
+        .unwrap();
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(8));
+    assert!(dispatch_double(&mut nav, &mut map, layout, Some(8), mouse).is_none());
+    let entries = nav.app.entries.as_mut().unwrap();
+    assert!(!entries.take_pending_accept());
+    assert!(entries.take_accept(54, 30).is_none());
+}
+
+#[test]
+fn double_click_follows_the_first_target_after_rows_move() {
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("beta.org");
+    let entries = nav.app.entries.as_mut().unwrap();
+    entries.command_text(Command::InputSelfInsert, "beta");
+    let deadline = Instant::now() + std::time::Duration::from_millis(350);
+    while entries.waiting() {
+        entries.poll();
+        assert!(
+            Instant::now() < deadline,
+            "query must settle inside the click interval"
+        );
+        std::thread::yield_now();
+    }
+    nav.app
+        .draw_in(&mut super::super::canvas::Canvas::new(54, 30), layout)
+        .unwrap();
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(8));
+    assert!(dispatch_double(&mut nav, &mut map, layout, Some(8), mouse).is_some());
+    assert!(nav
+        .app
+        .entries
+        .as_ref()
+        .unwrap()
+        .selected_target()
+        .unwrap()
+        .0
+        .ends_with("beta.org"));
+}
+
 #[test]
 fn root_segments_use_painted_witness_and_named_pointer_commands() {
     use crate::tui::{canvas::Canvas, keymap::Mode};
