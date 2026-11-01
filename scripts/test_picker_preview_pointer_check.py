@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from test_core_event_check import ClockedViewer
-from picker_preview_pointer_check import inset_chrome
+from picker_preview_pointer_check import inset_chrome, requested_preview_ready
 
 
 class FakeView(ClockedViewer):
@@ -35,6 +35,33 @@ class PreviewSettleTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'deadline'):
                 inset_chrome(view, 'target')
         self.assertEqual(view.sent, [])
+
+
+class PreviewReadinessTests(unittest.TestCase):
+    def test_target_and_preview_are_both_required_without_mode_label(self):
+        class Frame:
+            width = 100
+            frames = 2
+            def __init__(self):
+                self.lines = ['ROW_000 org preview content', '1/1 Find file preview-file.org']
+            def rows(self):
+                return self.lines
+            def text(self):
+                return '\n'.join(self.lines)
+        view = Frame()
+        def ready():
+            return requested_preview_ready(view, 1, 'find-project-file',
+                                           'preview-file.org', 'ROW_000 org preview content')
+        self.assertTrue(ready())
+        view.lines[0] = 'ROW_000 md preview content'
+        self.assertFalse(ready())
+        view.lines = ['ROW_000 org preview content', '1/1 Find file preview-file.md']
+        self.assertFalse(ready())
+        view.lines[-1] = '0/1 Find file preview-file.org'
+        self.assertFalse(ready())
+        view.lines[-1] = '1/1 Find file preview-file.org'
+        view.frames = 1
+        self.assertFalse(ready())
 
 
 if __name__ == '__main__':

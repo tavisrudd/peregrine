@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from core_event_check import Viewer
+from directory_root_toggle_check import prompt_query
 
 
 def wheel(view: Viewer, label: str, ticks: int = 8) -> None:
@@ -61,13 +62,22 @@ def preview_row_placed(view: Viewer, label: str, mode: str, width: int) -> bool:
     return False
 
 
+def requested_preview_ready(view: Viewer, before: int, mode: str, target: str,
+                            marker: str) -> bool:
+    text = view.text()
+    prompt = "Search:" if mode == "directory-mode" else "Find file"
+    return (view.frames > before and preview_row_placed(view, marker, mode, view.width)
+            and (f"{prompt} {target}" in text and "1 matches" in text
+                 if mode == "directory-mode" else target in text and "1/1" in text))
+
+
 def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
              scratch: Path) -> None:
     scratch.mkdir()
     view = Viewer(binary, [root / "start.org"], width, scratch)
     prompt = "Search:" if mode == "directory-mode" else "Find file"
     target = f"preview-file.{suffix}"
-    preview_mode = {"org": "Org", "md": "Markdown", "rs": "Rust"}[suffix]
+    marker = f"ROW_000 {suffix} preview content"
     try:
         view.wait_text("Origin body.")
         def enter() -> None:
@@ -75,14 +85,11 @@ def exercise(binary: Path, root: Path, width: int, mode: str, suffix: str,
             view.wait_text(prompt)
             if mode == "directory-mode":
                 view.send(b"\x15")
-                view.wait_for(lambda text: any(line.strip() == prompt for line in text.splitlines()),
-                              "fresh directory query")
+                view.wait_for(lambda _text: prompt_query(view) == "", "fresh directory query")
             before_query = view.frames
             view.send(target.encode())
-            view.wait_for(lambda text: view.frames > before_query and "ROW_000" in text
-                          and (mode == "directory-mode" or any(target in line and f"({preview_mode})" in line for line in view.rows()))
-                          and (f"{prompt} {target}" in text and "1 matches" in text if mode == "directory-mode"
-                               else target in text and "1/1" in text), "requested preview target")
+            view.wait_for(lambda _text: requested_preview_ready(view, before_query, mode, target, marker),
+                          "requested preview target")
         enter()
         first_row = 0 if mode == "find-project-file" or width < 80 else 1
         assert "ROW_000" in view.rows()[first_row], (
@@ -227,7 +234,7 @@ def main() -> None:
         (root / "start.org").write_text("* Origin\nOrigin body.\n")
         for suffix, prefix in (("org", "* "), ("md", "# "), ("rs", "// ")):
             (root / f"preview-file.{suffix}").write_text("".join(
-                f"{prefix}ROW_{line:03d} preview content\n" for line in range(100)))
+                f"{prefix}ROW_{line:03d} {suffix} preview content\n" for line in range(100)))
         folder = root / "preview-folder"
         folder.mkdir()
         for line in range(80):
