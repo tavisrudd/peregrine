@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:50] => 0:02
+CLOCK: [2026-11-01 Sun 15:00]--[2026-11-01 Sun 15:01] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,12 @@ CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:50] => 0:02
 - Clock-out [2026-10-21 Wed 18:50]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 15:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C647 — Source --print colours with tree-sitter like the viewer
 #+date: 2026-10-18
@@ -38,6 +45,22 @@ CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:50] => 0:02
 Since [[file:../C636/index.org][C636]], the viewer colours Rust with tree-sitter and the =syntax-*=
 faces, but a non-TTY =--print= of a source file still colours with bat, so
 the two outputs disagree.
+
+In noninteractive source output, pretty printing still uses bat while the
+settled Rust viewer uses generated tree-sitter captures and named syntax
+faces. At main fce0107b0,
+[[file-rev:fce0107b0:src/headless.rs::134][print_source_pretty]]
+receives a syntax token/theme only, and cli.rs calls it for full and zoomed
+output. Named syntax-face overrides therefore cannot produce viewer parity.
+Use the mode's existing Highlight capability and captured SyntaxColours to
+select the shared producer, retaining current output framing and syntect-mode
+behaviour. TreeHighlighter, parse_whole, capture_palette and bat_row already
+own tree parsing, capture styling and row serialization; TypedChunkBuilder is
+the existing typed-row alternative. Expose a narrow worker-owned row visitor,
+not another tree-sitter-to-ANSI writer or an App. highlight_excerpt and
+highlight_ordered_rows are other existing styling consumers to audit for the
+shared seam; this slice must not migrate their policies silently. Origin:
+C636's accepted tree-sitter colours and the C647/C648 interface split.
 
 * Scope and gate
 :PROPERTIES:
@@ -112,14 +135,68 @@ excerpt-context behaviour. Record the seam rather than copying the painter.
 
 Decision (supervisor, 2026-10-21): keep the present excerpt-context policy; broader contextual excerpt highlighting is a separate change if needed. This card defines the shared row-production interface that C648 reuses.
 
-* TODO Output contract
+Allowed paths: headless.rs and the source-output branch of cli.rs; source_view/highlight.rs
+and highlight/ts_colour.rs for exposing the existing row visitor; source_view.rs
+and the tui.rs re-export only if necessary for that facade. Existing producer,
+output_style and source_zoom tests; README and source-view/file-info context.
+
+Out of scope: No App/SourceView/service construction just for printing, new serializer,
+parser/query generator, grammar activation, source-block recolouring, new
+flags or syntect-mode output change. Preserve approved standalone excerpt
+context for zoom. Serialize any tui.rs re-export hunk after C1014/C1016;
+never enter their selected-view/overlay regions. C933 hover commands and
+C664 entry queries are independent; C54 renderer edits are out of scope.
+
+Done when:
+- A real CLI regression with isolated faces/config fails on main and compares
+  decoded Rust text/styles against the existing settled row producer at
+  100/54 columns. Keep syntect output byte-identical. Use the existing shared
+  ANSI decoder; no test-local encoder or capture harness.
+- Pass immutable mode/Highlight and full SyntaxColours explicitly from CLI.
+  Reuse capture resolution, bounded palette cache and bat_row, selecting once
+  by capability. Follow future descriptors without extension/name branches.
+- Preserve stdout/pretty/plain policy, sanitation and excerpt context, EOF
+  with/without newline, empty source, BOM, CRLF, tabs, invalid bytes and controls.
+  Include multiline syntax straddling a zoom boundary; do not parse hidden
+  host context when the approved policy is a standalone excerpt.
+- Preparation goes through WorkerJob/WorkerPermit with cancellation and the
+  existing size/window policies. Emit bounded row batches; do not retain a
+  second full styled file or tree. In particular a file over the existing
+  whole-tree byte limit must use existing bounded windows, not raise it.
+- Reuse source/highlight/CLI fixtures. Cover parser failure/plain fallback and
+  named-face/theme layers, and inspect viewer/CLI screenshots at both widths.
+  One affected source-print instruction comparison with A/A null records
+  intended appearance differences and retained/peak storage; no latency
+  campaign. Keep existing warm allocation gates and ordinary final checks.
+
+Stop and record if: Sharing needs UI/session construction, another writer, changes to syntect
+bytes or large-file parse/retention policy, or batching cannot bound transient
+styled output. A new large retained tree/store requires a Tavis memory
+trade-off before implementation. Two approaches or about two hours per task.
+
+* TODO CLI parity oracle
 :PROPERTIES:
 :ID: org:01a152cf-c0d8-70a5-82d4-8536b8af375b
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Add real-CLI face-sensitive regressions and define full/excerpt context and
-final-newline behaviour against existing output.
+Add real-command face/theme and excerpt/framing cases using the existing row producer and shared decoder.
+
+* TODO Shared row visitor
+:PROPERTIES:
+:ID: org:01a19922-080d-75e9-9a9a-5a70beba2e9f
+:ADDED: [2026-11-01 Sun 15:01]
+:END:
+
+Expose explicit capability/appearance inputs and bounded cancellable production without a new service or writer.
+
+* TODO Headless integration
+:PROPERTIES:
+:ID: org:01a19922-080d-75e9-9a9a-5a6ff36ffdc2
+:ADDED: [2026-11-01 Sun 15:01]
+:END:
+
+Route only supported descriptors through that seam, preserve other outputs, then validate comparison, terminal parity and docs.
 
 * TODO Shared row access
 :PROPERTIES:
@@ -159,3 +236,13 @@ CLI/source docs.
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19922-080d-75e9-9a9a-5a6e4f14a92e
+:ADDED: [2026-11-01 Sun 15:01]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep print first, then C648 snippets on its shared row-production interface.
+C637/C806/C957 add descriptors, not a language list in the headless path.

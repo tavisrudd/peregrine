@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:51]--[2026-10-21 Wed 18:52] => 0:01
+CLOCK: [2026-11-01 Sun 15:02]--[2026-11-01 Sun 15:03] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,12 @@ CLOCK: [2026-10-21 Wed 18:51]--[2026-10-21 Wed 18:52] => 0:01
 - Clock-out [2026-10-21 Wed 18:52]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 15:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C623 — Startup record matches the usable-frame definition
 #+date: 2026-10-18
@@ -56,6 +63,25 @@ found these gaps between the recording and that definition:
   the syntax parse that took most of the time was invisible.
 - Not yet checked: whether task spans that start after startup completes, and
   inherit the startup context, are still listed under the startup.
+
+The global startup interaction report should name active work before its one
+usable frame and show later work as follow-up without charging startup past
+completion. At main fce0107b0, the placeholder and raw syntax-thread claims
+are stale: C624 suppressed the placeholder and C793 routes syntax through
+WorkerJob::spawn_service. That service deliberately omits a lifetime
+WorkerTask span because it waits idle. A narrower gap remains:
+[[file-rev:fce0107b0:src/tui/source_view.rs][highlight_worker_publishing]]
+records syntax assets/theme/detection and requested/context chunk Stage spans
+but no named active syntax WorkerTask interval. Preserve those stages and add
+only finite active-work task coverage under the existing initiating/request
+context. The ordinary Source outline job already names its whole parse; do
+not add another task for that same work.
+[[file-rev:fce0107b0:src/worker.rs::263][WorkerPermit::trace_task]]
+already supplies the named child scope. Tracker/complete_startup own the
+main-entry-to-successful-usable-flush interval; interaction_details already
+clips crossing spans and labels wholly late spans as follow-up. The shared
+startup_attribution observer checks the usable flush. Origin: the usable
+startup definition and C623's earlier narrowed active-syntax attribution gate.
 
 * Scope and gate
 :PROPERTIES:
@@ -137,14 +163,67 @@ changing startup waits.
 
 Decision (supervisor, 2026-10-21): the application interval stays at main entry and the external observer interval at pre-spawn launch; a trusted parent-clock contract would be a separate decision.
 
-* TODO Current-gap regression
+Allowed paths: Active-work boundaries in source_view.rs and service.rs only if permit/context
+plumbing requires it, with existing syntax/service fixtures. Existing
+interaction_details tests and startup_interaction_check.py plus its shared
+attribution tests. Background-work and UI-testing context docs. worker.rs only
+for a demonstrated missing access seam; trace_task itself already exists.
+
+Out of scope: No src/tui.rs loop edits or C1014/C1016 owners, new recorder/clock, idle service
+span, scheduling/lifecycle migration, timeline layout or C1040 startup schema.
+Keep diagnostics-off startup installation order. C933 link hover, C664 query
+history and C54 renderer reflow are independent.
+
+Done when:
+- A deterministic source/service fixture gates setup and requested active work
+  and fails on main for missing named WorkerTask coverage under the correct
+  event/span. Extend existing collector fixtures; do not add a second recorder.
+- Active setup and parse/colour operations use the existing trace_task scope,
+  preserving named nested stages and success/error status. No span brackets
+  inbox receive, idle lifetime, waiting for whole-parse colours or publication.
+  Do not duplicate the already named Source outline worker.
+- Request replacement follows its existing causal context; later unrelated
+  input does not inherit startup. Fixed-timestamp detail/phase tests retain
+  both crossing and wholly-after-completion cases, with all post-completion
+  work excluded from startup totals and histograms. Dropped trace evidence is
+  explicit, never fabricated task names or synthetic completion.
+- Existing startup readiness is unchanged: one usable successful flush, no
+  placeholder. Application main-entry and external pre-spawn launch intervals
+  keep their different names. Existing TTY peek and deep FILE:LINE cases at
+  100/54 verify content, styled readiness and retained attribution; open images.
+- Diagnostics off adds no allocation, formatting, syscall or changed startup
+  order. Reuse tracing-disabled tests and the fast instruction guard with A/A
+  null; the gated event evidence is the one attribution check, with no new
+  wall-time campaign or repeated startup latency comparison.
+
+Stop and record if: Attribution cannot retain the exact request owner, needs idle time as work,
+changes startup waits, or requires a new tracing/service architecture. Recheck
+whether existing Stage reporting already meets the requested evidence before
+adding a duplicate phase. Two approaches or about two hours per task.
+
+* TODO Active interval oracle
 :PROPERTIES:
 :ID: org:01a150af-d68d-77a4-93c7-7c55add904e0
 :ADDED: [2026-10-18 Sun 13:24]
 :END:
 
-Capture actual syntax setup and requested work with a deterministic gate,
-proving the missing named interval.
+Extend existing syntax and trace fixtures to prove the specific missing task and preserve idle/follow-up exclusions.
+
+* TODO Existing task scope
+:PROPERTIES:
+:ID: org:01a19923-8be4-7439-8991-b4c746f4476a
+:ADDED: [2026-11-01 Sun 15:03]
+:END:
+
+Carry the service permit only where needed and wrap finite active operations under their existing causal context.
+
+* TODO Report acceptance
+:PROPERTIES:
+:ID: org:01a19923-8be4-7439-8991-b4c6ccb3440a
+:ADDED: [2026-11-01 Sun 15:03]
+:END:
+
+Preserve phase clipping/readiness, extend the shared startup observer evidence, then run guard, terminal and docs checks.
 
 * TODO Named active work
 :PROPERTIES:
@@ -184,3 +263,14 @@ document the delivered and still-separate clock policies.
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19923-8be4-7439-8991-b4c5e63c2f2b
+:ADDED: [2026-11-01 Sun 15:03]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep only missing active syntax task attribution plus evidence. Cancel the
+obsolete raw-spawn migration, placeholder and parent-clock requirements as
+already delivered or separately decided; do not rewrite readiness/reporting.

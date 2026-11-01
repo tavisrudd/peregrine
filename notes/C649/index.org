@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:48] => 0:00
+CLOCK: [2026-11-01 Sun 14:58]--[2026-11-01 Sun 14:59] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,12 @@ CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:48] => 0:00
 - Clock-out [2026-10-21 Wed 18:48]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 14:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C649 — Startup heading jumps, zoom and reload reuse the one source parse
 #+date: 2026-10-18
@@ -37,6 +44,20 @@ CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:48] => 0:00
 
 [[file:../C636/index.org][C636]] parses a source once for outline and colours on a normal open. Heading
 jumps at startup, =--zoom= and reload still run a separate outline parse.
+
+In source views, reload maps point, folds, marks, search and peer windows from
+old bytes to new bytes. At main fce0107b0, Map::new still parses the old source
+again even when its interpretation already published an outline. This repeats
+preparation and delays reload. Reuse ready immutable outline facts belonging
+to the captured old interpretation; retain the existing worker fallback when
+none were ready. The new source still uses its ordinary preparation.
+[[file-rev:fce0107b0:src/tui/source_view/reload.rs][State::capture_with and Map::new]]
+own capture and mapping. PreparedOutline now contains Arc-backed symbols,
+parents and line indexes; SourceService retains its ready result, and the view
+installs those immutable arrays. Reuse that handle/array set, not a copied
+symbol arena or global cache. ready_outline already waits for the new source
+on the reload worker. Origin: the earlier C649 reload-only decision after
+C636 shared parsing and C655 bounded target resolution.
 
 * Scope and gate
 :PROPERTIES:
@@ -108,14 +129,64 @@ work.
 
 Decision (supervisor, 2026-10-21): split approved. This card is reuse of an already ready old outline during reload; startup fallback and name resolution moved to [[file:../C807/index.org][C807]].
 
-* TODO Reload regression
+Allowed paths: src/tui/source_view/reload.rs and existing tests; source_view.rs and
+source_view/service.rs only for borrowing the already-ready outline with its
+interpretation identity. Source-view/background-work context docs.
+
+Out of scope: No src/tui.rs or event-loop edits, startup lookup, new parser/cache/service,
+whole-tree retention, larger parse limits or waiting for old unfinished work.
+C1014/C1016 selection/overlay work, C933 link/hover commands, C664 query history
+and C54 renderer list reflow are independent. Source file overlap is with
+C933's source adapters only; isolate the capture/outline fields and serialize
+any overlapping hunk rather than changing link ownership.
+
+Done when:
+- A regression counts actual old/new parse boundaries through reload mapping.
+  On main a ready old outline is reparsed; after the fix it is shared, while
+  the new interpretation performs its required ordinary preparation once.
+- Capture clones only immutable handles, with exact resource and interpretation
+  identity. Same-size replacement, mode replacement and another window's
+  outline cannot satisfy the guard; absent/failed/pending facts use the old
+  worker fallback without waiting on the UI thread.
+- Existing mapping fixtures compare folds, point/affinity, marks, narrowing,
+  search and peer restoration against fresh old-outline preparation. Include
+  duplicate symbols, cancellation and stale/superseded reload adoption.
+- No full symbol copy or new long-lived tree is added. Retained memory is the
+  existing immutable facts kept alive for the bounded reload transaction and
+  retired through the current owner when it completes or is cancelled.
+- Reuse existing reload/source/service fixtures. Parser counts and existing
+  stage attribution are the evidence; no timing campaign is needed. Run the
+  standard fast motion guard with A/A null for the changed source path, keep
+  allocation guards, and inspect reload screenshots at 100 and 54 columns.
+
+Stop and record if: An exact ready outline cannot be captured without starting/consuming another
+window's work, bulk-copying on the UI thread, changing mapping semantics or
+keeping a syntax tree. Stop for scope approval rather than adding another
+outline owner. Two approaches or about two hours per task.
+
+* TODO Reload count oracle
 :PROPERTIES:
 :ID: org:01a152cf-c157-74e0-85ad-9e6962af94f0
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Count the real old/new parse boundaries and compare mapping against fresh
-old-outline preparation.
+Extend the existing mapping fixture to distinguish unnecessary old parsing from required new interpretation preparation.
+
+* TODO Captured immutable facts
+:PROPERTIES:
+:ID: org:01a19920-5bf1-7507-8883-ff9b8f729982
+:ADDED: [2026-11-01 Sun 14:59]
+:END:
+
+Share ready outline facts under exact resource and interpretation identity, preserving the absent/pending fallback.
+
+* TODO Mapping and acceptance
+:PROPERTIES:
+:ID: org:01a19920-5bf1-7507-8883-ff9abcc64159
+:ADDED: [2026-11-01 Sun 14:59]
+:END:
+
+Consume the capture through Map::new, cover stale and peer cases, then run the one guard, terminal checks and doc updates.
 
 * TODO Captured outline
 :PROPERTIES:
@@ -155,3 +226,13 @@ separately scoped remaining routes.
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19920-5bf1-7507-8883-ff99902faf40
+:ADDED: [2026-11-01 Sun 14:59]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the approved reload-only slice. C807 owns demonstrated startup fallback
+reuse; C647/C648 own row styling. No change to those routes here.

@@ -43,6 +43,24 @@ The type-information-at-point highlighter still colours Rust with syntect,
 so its snippet colours can differ from the buffer's tree-sitter colours since
 [[file:../C636/index.org][C636]].
 
+The source window's idle type-information notice can use different colours
+from the buffer. At main fce0107b0, PointInformation supplies the actual mode,
+resource position and window/runtime identity; Controller::poll uses the mode
+for LSP hover but sends only path and syntax theme into highlight_excerpt.
+That helper re-infers a filename mode and always loads syntect. A Rust
+signature therefore ignores tree-sitter syntax faces, and an explicitly chosen
+mode can disagree with its filename. Capture the actual Highlight capability
+and full immutable appearance, then colour the bounded standalone signature
+through C647's shared row visitor. Keep the notice's exact plain text.
+[[file-rev:fce0107b0:src/tui/point_information.rs][Controller and Capture]]
+own debounce, worker, cached plain text, restyling and stale-result rejection;
+[[file-rev:fce0107b0:src/tui/source_view/highlight.rs][highlight_excerpt and TreeHighlighter]]
+own excerpt admission and row styling. Directory summary's content excerpts
+are another existing caller, with a 64 KiB per-projection budget and their own
+current syntax policy; preserve it explicitly rather than adding another
+point-information painter. Origin: the C636 colour migration and approved
+C647-first, standalone-fragment decision.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a152cf-c118-76da-86bf-9d500606ee8f
@@ -115,14 +133,72 @@ clients.
 
 Decision (supervisor, 2026-10-21): standalone-fragment styling, as the helper documents. Depends on C647 and reuses its shared row-production interface.
 
-* TODO Appearance regression
+Allowed paths: point_information.rs and its existing fixtures; source_view/highlight.rs and
+highlight/ts_colour.rs for the common excerpt adapter; tui.rs only for its
+existing re-export. directory/summary.rs only for explicit argument adaptation
+that preserves current output. Source-view/drawing context docs and focused
+tests. No loop or command-routing changes.
+
+Out of scope: LSP protocol/timing, multiline documentation, full host-file parsing, synthetic
+signature wrappers, new grammars, directory recolouring or preview scheduling.
+C1014/C1016 may touch the selected-view/overlay loop, never those hunks here.
+C933's pointer link hover command is different from idle type information;
+share existing point facts and avoid changing its hover/preview owner.
+C664 owns directory query/projection lifetime: adapt excerpt arguments only,
+preferably after its current entry slice; C54 rendering is independent.
+
+Done when:
+- A controller/excerpt regression fails on main for a Rust signature with a
+  named syntax-face override and a misleading filename with explicit mode.
+  Compare decoded rows with C647's real producer, not a second serializer.
+- The worker receives actual mode capability and full SyntaxColours including
+  face layers. Supported tree-sitter snippets use existing capture resolution
+  and row writer without loading syntect assets. Other modes and directory
+  excerpts preserve their prior policy through explicit inputs; no caller-name
+  or extension switch in generic styling.
+- Keep the 1,024-byte, one-line, no-escape admission, WorkerPermit cancellation,
+  exact stripped-text check and panic/plain fallback. Standalone parsing never
+  reads or reparses the full host resource or invents a body around a signature.
+- Theme/face changes restyle cached plain text on the existing worker, with no
+  new LSP query. Window/runtime/resource/point/mode replacement and stale
+  appearance cannot install old styles. Preserve debounce and empty retries.
+- Existing point-information and directory-excerpt fixtures retain every old
+  assertion; add face-sensitive parity, cancellation, plain fallback and
+  misleading-mode cases. Warm idle polling/echo and unchanged warm draws
+  allocate zero; a bounded fragment adds no retained tree or syntax service.
+- Inspect controlled-server type notices at 100/54, including face changes,
+  narrow fitting and changing point before completion. One standard fast
+  motion guard with A/A null checks the touched idle owner; no latency campaign
+  or repeat LSP benchmark is needed. Keep ordinary final checks and docs true.
+
+Stop and record if: The fragment cannot preserve exact text, C647 requires a SourceView/service,
+directory parity needs a second excerpt implementation, or a fix needs C933's
+hover routing or C664's query policy. No new large-memory store is authorized.
+Two approaches or about two hours per task.
+
+* TODO Bounded appearance oracle
 :PROPERTIES:
 :ID: org:01a152cf-c118-76da-86bf-9d4ff78de742
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
 
-Add mode-override and face-sensitive tests through the real excerpt/controller
-seam, with exact plain-text preservation.
+Extend controller/producer fixtures for real mode, named faces, exact text and directory unchanged-output policy.
+
+* TODO Shared excerpt inputs
+:PROPERTIES:
+:ID: org:01a19922-cb6f-7618-9171-428708b81ca2
+:ADDED: [2026-11-01 Sun 15:02]
+:END:
+
+Feed captured capability/appearance to C647's row visitor, preserving bounds, cancellation and fallback.
+
+* TODO Controller acceptance
+:PROPERTIES:
+:ID: org:01a19922-cb6f-7618-9171-42862c9833d9
+:ADDED: [2026-11-01 Sun 15:02]
+:END:
+
+Retain cached-plain restyling and identity guards, then validate allocations, guard, real notices and docs.
 
 * TODO Shared excerpt adapter
 :PROPERTIES:
@@ -162,3 +238,13 @@ the controlled terminal scenarios and docs.
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19922-cb6f-7618-9171-428588934ae3
+:ADDED: [2026-11-01 Sun 15:02]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Implement after C647's shared row interface lands. No new snippet/parser
+foundation here; stop if that interface cannot serve the bounded fragment.

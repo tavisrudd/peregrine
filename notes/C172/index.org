@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:53]--[2026-10-21 Wed 18:54] => 0:01
+CLOCK: [2026-11-01 Sun 15:03]--[2026-11-01 Sun 15:04] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,12 @@ CLOCK: [2026-10-21 Wed 18:53]--[2026-10-21 Wed 18:54] => 0:01
 - Clock-out [2026-10-21 Wed 18:54]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 15:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C172 — Cache isearch matchers by query
 #+date: 2026-09-29
@@ -67,6 +74,25 @@ formatted twice, with =format!= on every frame: document painting writes
 "Isearch", "Imenu" and "Tree search" the same way. One =search_ui= function
 writes the counter and a label (kind and direction) into a caller-owned
 buffer, and every search prompt uses it.
+
+In the M-x command palette, unchanged warm frames still compile the query and
+allocate its prompt and highlight ranges. At main fce0107b0,
+[[file-rev:fce0107b0:src/tui/command_palette.rs][refresh and draw]]
+both call Orderless::new; draw also formats the counter and calls ranges_from
+per visible entry. Its allocation fixture explicitly permits this cost.
+Prepare one owned matcher keyed by exact query/options outside paint, retain
+range/prompt scratch with the palette, and preserve matching and presentation.
+[[file-rev:fce0107b0:src/search_pattern.rs][Orderless and ranges_into]]
+are the compiler and reusable range owner; tui/orderless.rs is only a facade.
+search_ui::selection_counter_into already writes to caller storage. C664 has
+landed the shared parsed implication proof, not a compiled-query cache: use
+its grammar/options without duplicating a parser or implication implementation.
+C890's hosted command facts and bounded return seam are now live. Origin:
+C172's no-per-frame compilation rule and its approved M-x-only first slice;
+C226's duplicate prompt formatting was already absorbed here.
+Other current draw constructors in document paint, source search/symbol
+panels, outline_tree, choice_list and file_picker belong to C808's bounded
+migrations; theme picking already uses choice_list rather than another painter.
 
 * Scope and gate
 :PROPERTIES:
@@ -171,14 +197,79 @@ the first slice.
 
 Decision (supervisor, 2026-10-21): split approved. This card introduces the shared query cache and prompt writer and migrates M-x; the remaining views moved to [[file:../C808/index.org][C808]]. If regex range allocation blocks the zero-allocation gate, C288 becomes a prerequisite rather than weakening the gate.
 
-* TODO Ownership regression
+Allowed paths: tui/orderless.rs for the small shared owned wrapper over search_pattern;
+command_palette.rs and its existing tests/test_support; search_ui.rs for the
+one prompt writer extending selection_counter_into. Navigation/pickers and
+drawing context docs. Engine paths require scope approval if the existing
+range API cannot meet the gate; do not silently implement C288 here.
+
+Out of scope: No src/tui.rs loop or C1014 selected-view/C1016 overlay dispatch edits,
+completion ranking, command availability, namespace rendering, new query
+semantics, global cache, history stack, mutable matcher shared across workers
+or C664 survivor cache. C933 tree/header hover and C54 list reflow are
+independent. C288 owns regex traversal/allocations; C718 owns classification.
+
+Done when:
+- A counted-compilation regression through existing M-x refresh/draw fails on
+  main and shows compilation only when exact query or compile options change,
+  before draw. Cover initial/empty query, deletion, replacement, invalid regex
+  and option-only changes; selection/direction/geometry do not recompile.
+- The shared wrapper owns one compiled Orderless, its text/options identity
+  and reusable range scratch. Draw borrows prepared state; it cannot repair
+  stale state by compiling. All production query edits refresh before paint;
+  test-only direct edits follow that same contract.
+- Membership uses the existing name-plus-qualified-name Candidate and doc
+  annotation. Displayed-name ranges retain the current character offset past
+  bindings. Differential fixtures cover literal, regex, affixes, smart case,
+  Unicode, annotations and no range leakage between entries or after errors.
+- One prompt writer composes counter, label and optional direction into retained
+  storage using selection_counter_into. M-x prompt text, cursor clipping and
+  selection remain identical; no per-frame format allocation is replaced by
+  another allocating intermediate string.
+- Warm M-x frames at 100/54 allocate zero after capacity is warm, for literal
+  and regex queries and multiple visible-row counts. Replace the existing
+  matcher-cost allowance without weakening semantic assertions. If engine
+  allocations remain, identify C288 as a prerequisite rather than changing
+  options or counting only the wrapper while paint still allocates.
+- Preserve C890's supported versus invocable-by-name distinction, owner
+  revalidation, suspended_host and nested-help return behaviour. Extend its
+  existing palette/loop fixtures; no second command table or return owner.
+- A focused guard excludes compiler construction from the migrated painter.
+  Keep remaining live sites explicitly on C808. One standard fast motion/
+  key-repeat instruction guard with A/A null checks shared-path regression;
+  deterministic compilation/allocation counts establish this slice's benefit,
+  without a new latency campaign. Inspect M-x editing/acceptance/cancel and
+  hosted-help return at 100/54, then update docs and run ordinary final checks.
+
+Stop and record if: Any production mutation can reach paint with stale compile identity, a cache
+must cross worker mutation boundaries or become global, range allocation needs
+C288, or preserving C890 return state requires overlay/loop changes. Do not
+widen to all search clients or lower the whole-frame allocation gate. Two
+approaches or about two hours per task.
+
+* TODO Palette ownership oracle
 :PROPERTIES:
 :ID:       org:01a0f069-456c-7cb3-bbc9-5e23e9ba074a
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-Count real compilation through M-x refresh/draw and cover option-only
-invalidation and stale-query admission.
+Extend existing compilation, allocation and semantic fixtures, preserving direct-edit and hosted-return contracts.
+
+* TODO Shared compiled state
+:PROPERTIES:
+:ID: org:01a19924-aa7a-74d3-9c6c-f837dde40868
+:ADDED: [2026-11-01 Sun 15:04]
+:END:
+
+Introduce the small exact-key matcher owner and reusable ranges, then use it for M-x refresh and paint.
+
+* TODO Prompt and acceptance
+:PROPERTIES:
+:ID: org:01a19924-aa7a-74d3-9c6c-f836ba9419fd
+:ADDED: [2026-11-01 Sun 15:04]
+:END:
+
+Reuse the shared counter writer for retained prompt storage, validate full warm frames and guard/UI parity, then update docs.
 
 * TODO Shared query cache
 :PROPERTIES:
@@ -243,3 +334,14 @@ Added 2026-10-19 from the hot-loop performance review (main d54d8aa7). Sites tha
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19924-aa7a-74d3-9c6c-f835d32b2e21
+:ADDED: [2026-11-01 Sun 15:04]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the approved M-x foundation. C808 owns later isearch/tree/picker client
+migrations and the eventual global no-draw-compilation gate. Do not claim
+those other current constructors are fixed by this slice.

@@ -32,6 +32,25 @@ already made bounded name lookup fast, and forcing it to wait for a full parse
 would undo that. This card exists only if a real startup case still parses the
 same source twice.
 
+A source heading jump at startup can resolve its name with a whole outline,
+then prepare the same interpretation again for its ordinary outline/colours.
+At main fce0107b0,
+[[file-rev:fce0107b0:src/tui/bootstrap.rs::560][run_source]]
+still calls resolve_target_in before starting the opening worker; a rejected
+bounded lookup calls parse and discards its symbols after obtaining the line.
+SourceService later starts the ordinary outline/colour preparation. This is
+a current duplicate-parse candidate, not an executed reproduction. A Rust
+impl with a method addressed as Foo / bar is suitable: bounded plain_word
+rejects spaces, while resolve_symbol trims path components. Prove the selected
+method and actual whole-parse count before coding reuse. Target one shared
+preparation without slowing successful bounded name lookup.
+[[file-rev:fce0107b0:src/source_outline.rs][resolve_bounded and resolve_target]]
+own matching; async_open owns initial source preparation; SourceService's
+OutlineWork owns the shared parse and immutable PreparedOutline. The source
+constructor's structural-search initial_outline handoff is another existing
+route to inspect, not permission for a second startup cache. Origin: the
+approved startup fallback split from C649 after C655.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16150-f605-7421-977c-4c734103c8a3
@@ -112,14 +131,66 @@ rather than optimizing by count alone.
 
 Decision (supervisor, 2026-10-21): the heading fallback is this card's slice; structural search and other startup routes are examined separately only if they still duplicate work.
 
-* TODO Duplicate gate
+Allowed paths: bootstrap.rs, async_open.rs and the source_view.rs startup placement seam;
+source_view/service.rs for consuming the ordinary interpretation result;
+source_outline.rs and target_selection.rs for generic bounded/fallback facts.
+Their existing fixtures and source-view/background-work context docs.
+
+Out of scope: No src/tui.rs selected-view or overlay edits (C1014/C1016), C933 link/hover
+routing, C664 query caches, C54 rendering or new startup trace schema. Preserve
+C1040 diagnostics-off startup sequence. No mode-specific branch, global cache,
+new long-lived tree, increased whole-parse limit or blocking UI wait.
+
+Done when:
+- First extend existing source-outline/open fixtures to count actual parsing
+  and prove the spaced-path target. Separate bounded included-range parsing,
+  whole-source parsing and normal colour windows. No claim from spawn counts.
+- A failing-main regression reaches ordinary startup and reduces duplicate
+  whole parsing to one interpretation-owned preparation. Resolve fallback on
+  the existing opening worker and publish only the usable target viewport.
+- Successful bounded lookup retains its route. Missing/ambiguous targets,
+  modes without bounded lookup, plain line startup and zoom keep their
+  existing errors/selection. Reuse the existing matching owner, not a second
+  path/name interpretation.
+- Any handoff carries exact immutable resource/mode interpretation identity;
+  cancellation, mode/resource replacement and failed preparation reject stale
+  facts. Preserve shared parse-to-colour delivery and its failure fallback.
+- No extra tree or full symbol copy is retained. A fallback-produced outline
+  alone is not proof that colour preparation reused its syntax tree: count
+  real parse boundaries and stop if sharing requires a new retained tree.
+- Reuse source/open/service fixtures and existing stage evidence. One parser
+  count comparison establishes reuse; no latency campaign. Keep allocation
+  gates and run the standard fast guard with A/A null. Inspect real heading
+  startup at 100/54 columns, including first target frame and opened images.
+
+Stop and record if: No duplicate whole parse is reproduced, resolution semantics differ from the
+ordinary outline, bounded success would wait for full parsing, or shared
+colour preparation needs a second retained tree. Stop for a memory/design
+choice before retaining another tree. Two approaches or about two hours.
+
+* TODO Successful fallback oracle
 :PROPERTIES:
 :ID: org:01a16150-f605-7421-977c-4c728c490ba5
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
 
-Build one valid fallback fixture, count actual whole-parse boundaries and prove
-the target result.
+Prove the target and count actual parsing through the ordinary opening path; cancel if the premise is absent.
+
+* TODO One preparation handoff
+:PROPERTIES:
+:ID: org:01a19921-18df-74dd-9e12-ae3ba813c936
+:ADDED: [2026-11-01 Sun 15:00]
+:END:
+
+Extend existing opening and interpretation owners so fallback placement and colours consume one proved preparation.
+
+* TODO Adoption and acceptance
+:PROPERTIES:
+:ID: org:01a19921-18df-74dd-9e12-ae3a24beb72d
+:ADDED: [2026-11-01 Sun 15:00]
+:END:
+
+Cover cancellation/identity/errors and bounded success, then run count, guard, terminal and documentation checks.
 
 * TODO Generic fallback handoff
 :PROPERTIES:
@@ -159,3 +230,15 @@ corrected fallback.
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19921-18df-74dd-9e12-ae39469a862b
+:ADDED: [2026-11-01 Sun 15:00]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the approved heading-fallback slice and its reproduction gate. Reload
+belongs to C649; structural-search or zoom duplicates need their own proven
+case before inclusion. If the required duplicate is absent, recommend cancel
+rather than speculative caching.
