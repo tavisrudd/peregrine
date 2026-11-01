@@ -1576,8 +1576,14 @@ then =setarch=, =taskset= and =choom=. It records instruction, cycle, branch,
 branch-miss and page-fault counters plus each counter's enabled fraction.
 Counters cover the command tree launched beneath =perf= through normal viewer
 exit, including wrapper startup, the viewer, child tasks, source loading, the
-selected route and shutdown. These are whole-command comparisons, not isolated
-directory-scan costs. The harness records viewer-process RSS/HWM at
+selected route and shutdown. At the caller's stop boundary the shared process
+finalizer sends the normal viewer exit, waits for the counter and collects its
+evidence before the observer reaps its private group. A failed stop, counter
+exit or collection still reaps the group; a surviving group invalidates the
+sample. The same finalizer orders the motion counter's acknowledged disable,
+exit and collection without changing its UI-thread-only scope. Ordinary viewer
+teardown keeps its existing group cleanup. These are whole-command comparisons,
+not isolated directory-scan costs. The harness records viewer-process RSS/HWM at
 readiness milestones and after dismissing the picker overlay; that sample is
 diagnostic and does not prove that an allocator released memory. The fixture
 (=directory-trees/<digest>/= in the fixture directory, written only when

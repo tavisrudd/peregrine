@@ -255,7 +255,7 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
                 "source restored from find-file picker", timeout)
             milestones["rss_overlay_closed_kb"] = process_memory_kb(
                 viewer.process.pid, viewer.binary)
-            viewer.send(b"q")
+            stop_input = b"q"
         else:
             prompt_ns, prompt_rss = wait_ready(
                 viewer, search_prompt, "directory Search prompt", timeout)
@@ -322,17 +322,16 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
                     "source restored from directory search", timeout)
                 milestones["rss_overlay_closed_kb"] = process_memory_kb(
                     viewer.process.pid, viewer.binary)
-                viewer.send(b"q")
+                stop_input = b"q"
             else:
-                viewer.send(b"\x07")
+                stop_input = b"\x07"
 
         try:
-            returncode = viewer.process.wait(timeout=timeout)
+            counters = viewer.finish_counter(
+                lambda: viewer.send(stop_input),
+                lambda: parse_counters(counter_path) if use_perf else None, timeout)
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(f"{route} did not exit normally after its readiness milestones") from error
-        if returncode != 0:
-            raise RuntimeError(f"{route} viewer/perf process exited {returncode}")
-        counters = parse_counters(counter_path) if use_perf else None
         first_frame_ms = ((viewer.observed_frames[0]["at_ns"] - started) / 1e6
                           if viewer.observed_frames else None)
         source_ready_ms = ((source_ready_ns - started) / 1e6

@@ -25,6 +25,11 @@ import tempfile
 import termios
 import time
 
+if __package__:
+    from .process_finalization import finalize
+else:
+    from process_finalization import finalize
+
 try:
     import pyte
 except ImportError as error:  # give a useful failure without the optional dependency
@@ -238,7 +243,42 @@ class Viewer:
             f"resize to width {width}",
         )
 
+    def finish_counter(self, stop, collect, timeout):
+        """Finish an explicitly controlled run before reaping its private group."""
+        def end_work():
+            if self.process.poll() is not None:
+                raise RuntimeError("counter leader exited before the stop boundary")
+            stop()
+
+        def wait():
+            result = self.process.wait(timeout=timeout)
+            if result != 0:
+                raise RuntimeError(f"viewer/counter process exited {result}")
+            return result
+
+        def cleanup(completed):
+            # A group remaining after its leader exits is an invalid sample.
+            try:
+                try:
+                    os.killpg(self.process.pid, 0)
+                except ProcessLookupError:
+                    survivors = False
+                else:
+                    survivors = True
+            finally:
+                self.close()
+            if completed and survivors:
+                raise RuntimeError("viewer/counter group had surviving processes")
+
+        return finalize(self, end_work, wait, lambda _: collect(), cleanup)
+
     def close(self) -> None:
+        if getattr(self, "master", None) is None:
+            return
+        if not hasattr(self, "process"):
+            os.close(self.master)
+            self.master = None
+            return
         try:
             os.killpg(self.process.pid, signal.SIGTERM)
         except ProcessLookupError:
@@ -258,6 +298,7 @@ class Viewer:
             except ProcessLookupError:
                 pass
         os.close(self.master)
+        self.master = None
 
     def __enter__(self) -> Viewer:
         return self

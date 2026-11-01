@@ -20,6 +20,11 @@ import sys
 import time
 import unittest
 
+if __package__:
+    from .process_finalization import finalize
+else:
+    from process_finalization import finalize
+
 SIZES = ((170, 48), (54, 30))
 SURFACES = ("docs/context/render.org", "src/tui.rs", "*interaction-stats*")
 DIRECTIONS = {"left-right": ("Left", "Right"), "up-down": ("Up", "Down")}
@@ -649,19 +654,28 @@ class Counter:
             raise MotionStop("cannot isolate/count the UI thread with perf") from error
 
     def finish(self):
-        self.control("disable")
-        self.process.send_signal(signal.SIGINT)
-        _, error = self.process.communicate(timeout=5)
-        if self.process.returncode not in (0, 130, -signal.SIGINT):
-            raise MotionStop("UI-thread perf failed: " + error.decode(errors="replace"))
-        return counter_value(self.path.read_text(), self.event)
+        def stop():
+            self.control("disable")
+            self.process.send_signal(signal.SIGINT)
+
+        def wait():
+            _, error = self.process.communicate(timeout=5)
+            if self.process.returncode not in (0, 130, -signal.SIGINT):
+                raise MotionStop("UI-thread perf failed: " + error.decode(errors="replace"))
+
+        return finalize(self, stop, wait,
+                        lambda _: counter_value(self.path.read_text(), self.event),
+                        lambda completed: None if completed else self.close())
 
     def close(self):
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
-        os.close(self.write)
-        os.close(self.ack)
+        for name in ("write", "ack"):
+            fd = getattr(self, name, None)
+            if fd is not None:
+                os.close(fd)
+                setattr(self, name, None)
 
 
 class ControlSender:
