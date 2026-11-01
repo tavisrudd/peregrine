@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1012
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 3, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,12 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 01:57]--[2026-11-01 Sun 01:58] => 0:01
+CLOCK: [2026-11-01 Sun 01:06]--[2026-11-01 Sun 01:07] => 0:01
+CLOCK: [2026-11-01 Sun 01:24]--[2026-11-01 Sun 03:04] => 1:40
+CLOCK: [2026-11-01 Sun 03:04]--[2026-11-01 Sun 03:21] => 0:17
+CLOCK: [2026-11-01 Sun 03:21]--[2026-11-01 Sun 03:35] => 0:14
+CLOCK: [2026-11-01 Sun 03:36]--[2026-11-01 Sun 04:27] => 0:51
+CLOCK: [2026-11-01 Sun 04:27]--[2026-11-01 Sun 04:32] => 0:05
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -31,6 +37,46 @@ CLOCK: [2026-11-01 Sun 01:57]--[2026-11-01 Sun 01:58] => 0:01
 - Clock-out [2026-11-01 Sun 01:58]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-in [2026-11-01 Sun 01:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 01:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-out [2026-11-01 Sun 03:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-in [2026-11-01 Sun 03:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 03:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 03:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-out [2026-11-01 Sun 03:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-in [2026-11-01 Sun 03:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-out [2026-11-01 Sun 04:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-in [2026-11-01 Sun 04:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 04:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 04:33]
+  Note: Landed aa354d9ae 01d31c07c e2d826dd9 (cherry-pick); review and narrow re-review codex-3 land; guard inconclusive on A/A power only, accepted
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1012 — Session data, echo notice and screen change owners
 #+date: 2026-10-31
@@ -181,38 +227,38 @@ clock or decoder in production, and the complete-idle-turn test owned by C1031.
 Do not combine different screen-reset policies or move expiry across phases.
 
 Done when:
-- [ ] FrameEcho has one phase-scoped transition method, with an explicit small
+- [X] FrameEcho has one phase-scoped transition method, with an explicit small
   phase/effect value or equivalent borrowed facets. Invoke pulse, mtime,
   position and plain-notice transitions at their current boundaries and order;
   do not hoist them to a single point before or after wheel handling.
-- [ ] Each changed pulse/mtime/position phase admits its original named cause
+- [X] Each changed pulse/mtime/position phase admits its original named cause
   exactly once through FrameInput, immediately after that transition. Plain
   notice expiry keeps its current redraw-only effect. Preserve observation
   timestamps and expiry clock sampling roles; do not substitute the earlier
   turn-start instant for every existing clock sample.
-- [ ] Deterministic tests cover unchanged phases, phase changes, expiry and
+- [X] Deterministic tests cover unchanged phases, phase changes, expiry and
   position-label reuse, including simultaneous due transitions and the wheel
   early-exit boundary. They fail if effects are merged, reordered or emitted
   twice. Loop scripts reuse the existing successful-frame and runner fixtures;
   any expiry-time control is test-only and local to the existing tick owner.
-- [ ] Borrowed session data is constructed in one owner without cloning it to
+- [X] Borrowed session data is constructed in one owner without cloning it to
   work around split borrows. The loop does not build its field bundles, write
   echo notice fields, or issue presenter/canvas reset sequences directly.
-- [ ] Physical resize and manual refresh invalidate the terminal image; focus
+- [X] Physical resize and manual refresh invalidate the terminal image; focus
   gain keeps its existing focus handling; layout-only changes retain the
   accepted image. All keep their existing position-proof invalidation and
   cadence reset rules, with no new redraw requests.
-- [ ] Existing behavior tests keep their expectations; unit and loop fixtures
+- [X] Existing behavior tests keep their expectations; unit and loop fixtures
   cover resize, focus gain, C-l and notice expiry. Open private-terminal
   screenshots at 100 and 54 columns, including help after a buffer kill.
-- [ ] Repeated warmed tick, borrowed-data and reset paths allocate nothing;
+- [X] Repeated warmed tick, borrowed-data and reset paths allocate nothing;
   retain existing component and real-motion-loop allocation guards. C1031
   supplies the complete-idle-turn regression: do not claim the idle-wait or
   Turn-dispatch component tests measure a complete idle turn.
-- [ ] Use the existing fast instruction guard's motion/key-repeat cohorts and
+- [X] Use the existing fast instruction guard's motion/key-repeat cohorts and
   interleaved null. This replaces the older nonexistent idle-cohort wording;
   do not add a benchmark or rerun C1031's work here. Record limits accurately.
-- [ ] The changed code shrinks over the finished branch, with loop and whole
+- [X] The changed code shrinks over the finished branch, with loop and whole
   production deltas recorded. Format, guarded focused tests/clippy and the
   final full workspace gate pass; update the drawing context.
 
@@ -222,10 +268,21 @@ screen reset needs presenter internals; or deterministic expiry coverage needs
 a production clock branch. Record the exact boundary and proposed scope before
 widening. Preserve C1031's separate ownership and the existing redraw protocol.
 
-* TODO Session data accessor
+* DONE Session data accessor
 :PROPERTIES:
 :ID: org:01a193b7-dc64-7406-bf51-df38aafc9f22
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- State "TODO"       from "DONE" [2026-11-01 Sun 03:35] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Extend the existing borrowed session-data owner and replace the loop's argument bundles. Keep the remaining echo and screen-reset tasks in their existing order and apply the phase/effect contract above.
@@ -276,18 +333,248 @@ context, and record loop and total production line deltas. Stop at the card's
 stated boundaries if split borrowing, timing or reset policy requires scope
 or behaviour changes.
 
-* TODO Echo notices and tick
+
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1965d-3c97-75d4-b8fa-ba93773d3f0b
+:ADDED: [2026-11-01 Sun 01:07]
+:END:
+Approve the plan as written against the refined contract.
+
+The phase-scoped transition stays at the existing pulse, mtime, position and
+plain-notice boundaries, in that order. The wheel early exit remains between
+pulse and the later phases. Original animation causes are admitted once
+through FrameInput; plain expiry remains redraw-only. Existing observation
+and expiry clock roles, PositionNotice rules and retained label storage are
+preserved rather than replaced by another timing implementation.
+
+Concept checks confirm the single borrowed SessionData constructor, repeated
+consumer bundles, timed-notice writes, inline fade bookkeeping, loop reset
+sequence, cadence writes and frame-state position resets named by the plan.
+The borrowed-facet approach retains one constructor without owned snapshots.
+FrameDisplay keeps distinct physical resize, refresh, focus and layout-only
+policies, including their existing redraw and proof invalidation effects.
+
+The plan extends the existing generated-buffer, echo, pacing, frame-state
+and Source/Decoder successful-frame fixtures. Its simultaneous-phase and
+wheel-exit tests must reject reordered or duplicate effects; local test-only
+expiry control avoids a production clock seam. No new harness is needed.
+The finished branch must shrink both the loop and total changed production
+code, as the refined gate requires; reporting deltas alone is insufficient.
+No implementation or build was reviewed for this plan-only request.
+
+** Outcome and validation
+:PROPERTIES:
+:ID: org:01a19714-166e-77af-bad1-36221f3eb8fd
+:ADDED: [2026-11-01 Sun 04:27]
+:END:
+The session lends generated-buffer data with the mutable facets its consumers
+need. Echo transitions retain their turn boundaries and animation causes;
+the scripted wheel-tail exit shows that the later fades wait for the next
+turn. The screen owner retains resize, refresh, focus and layout policies.
+Warm transition, data and reset checks allocate nothing.
+
+The review-fix branch removes 100 physical production lines from
+=run_core_loop=. Across the changed production files the raw diff is +259/-242;
+excluding 24 added test-gated lines gives seven fewer physical production
+lines. This counts physical lines rather than =loc_split.py='s code lines.
+Format, focused tests, clippy and the full workspace gate pass on =e2d826dd9=
+with the default TMPDIR. Existing real-motion allocation coverage remains;
+component checks do not establish complete idle-turn allocation coverage.
+
+Private terminal checks at 100 and 54 columns showed the source text and
+notice, then its expiry, and opened help after killing its previous buffer.
+Resize, focus input and C-l kept help readable. Opened screenshots showed
+aligned text, modelines and wrapped help at both widths. Those checks preceded
+this review fix, whose UI changes preserve the same behaviour.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a196d7-67af-74a5-aa31-389e9908a3cd
+:ADDED: [2026-11-01 Sun 03:21]
+:END:
+Verdicts: =fbdcbb5ec= fix first for finding 1. =ac46e7b24=,
+=f01d7d3a0= and =b78a8378d= fix first for finding 2 in their transition and
+scripted-validation group. The contents of =2baaee047=, =b39485535=,
+=684f4897a= and =c7ee776d8= can land as fixups folded into those owners.
+Two P2 findings; no production behaviour regression found.
+
+1. P2: The physical production shrinkage gate is not met. Across
+   =src/tui.rs=, =frame_echo.rs= and =frame_state.rs= the diff is
+   +240/-222, net +18 physical lines. Excluding the twelve newly added,
+   explicitly test-gated lines still leaves +6. The confirmed =loc_split.py=
+   result of -6 counts noncomment, nontest code lines; it is a different
+   metric and does not discharge this gate. The loop itself shrinks by 100
+   production lines. Growth is avoidable: the old
+   [[file-rev:c7ee776d8:src/tui.rs::3058][free session-data constructor]]
+   now has only one caller, the
+   [[file-rev:c7ee776d8:src/tui/frame_state.rs::888][runtime accessor]].
+   Move its borrowed record construction into that owner, removing the
+   forwarding layer, and report both deltas again. There is no need to clone
+   data or widen scope. Keep the inline hints needed by the guard rather than
+   removing them to change the count.
+
+2. P2: The new
+   [[file-rev:c7ee776d8:src/tui/tests/loop_harness.rs::487][notice-expiry script]]
+   waits for a real one-second deadline. Its scripted timestamps do not
+   advance the echo clock. The
+   [[file-rev:c7ee776d8:src/tui/frame_state/tests.rs::8008][phase test]]
+   always passes identical observation and expiry instants, and the wheel
+   trace filters only the four expected reasons. A reviewer probe changed
+   expiry decisions to use the observation timestamp and admitted an extra
+   animation for ordinary notice expiry: all five new cases still passed.
+   The accepted deterministic clock-role and redraw-only guarantees therefore
+   lack regressions. Extend the owner-local test clock at an explicit script
+   barrier after the notice's completed frame; use distinct observation and
+   expiry samples and assert that ordinary expiry admits no animation at all.
+   Reuse the document script's setup instead of repeating its bootstrap for
+   the notice case. Keep clock control test-only and local to the tick owner.
+
+The production moves otherwise preserve the original boundaries: pulse precedes
+wheel handling; mtime and position follow file-info polling; plain expiry
+follows log/notices. Causes remain distinct and plain expiry is redraw-only.
+Phase/expiry sampling roles remain separate in the actual implementation.
+Hoisting mtime before the wheel early exit makes the new wheel regression fail;
+restoring the branch makes it pass. Screen reset priority and its four policies
+match the base, cadence writes retain their sites, and session data borrows the
+live owners without clones. Warm transition, borrowed-data and reset allocation
+checks pass; existing real-loop allocation expectations are retained.
+
+Squash the two inline-attribute commits and the clock-wrapper correction into
+the echo commit, and the test-module visibility/classification correction into
+the wheel-test change. Prefer the planned three owner commits with their
+regressions attached. These are corrections to the same changes, not separate
+delivered behaviour. The inline commits add attributes; they do not put the
+old loop bodies back. Earlier guards regressed; the final inlined version
+passes equivalence in all six cohorts with its null, and its two measured
+owner files match this tip. No latency conclusion follows.
+
+Focused checks and formatting pass after restoring every probe. The worker
+records the final workspace/clippy gate. Private-tmux checks at 100 and 54
+columns cover a file-info skin notice and its expiry, killing and reopening
+help, physical resizing, focus input and C-l. Opened screenshots show the
+notice, help text and chrome at both widths. No viewer or private server
+remains; the reviewer worktree is clean.
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19719-0609-77cd-8716-40ca07b45de8
+:ADDED: [2026-11-01 Sun 04:32]
+:END:
+Verdict: land =aa354d9ae=, =01d31c07c= and =e2d826dd9= against
+=6ac5370f4=. Both prior findings are resolved; no remaining finding in this
+narrow re-review.
+
+1. The physical production shrink gate passes. Independent diff accounting
+   gives +259/-242 across the four named production files. Twenty-four added
+   lines are explicitly test-gated, with no removed test-gated lines:
+   six in =src/tui.rs=, two in =bootstrap.rs=, fourteen in =frame_echo.rs=
+   and two in =frame_state.rs=. Excluding those gives +235/-242, net -7.
+   Per-file production deltas are -131, zero, +57 and +67 respectively.
+   The loop itself shrinks by 100 production lines (raw -94, including six
+   added test lines). These are physical lines, including comments and blanks,
+   not code-only counts. The free session-data forwarding constructor is
+   removed; the borrowed record now lives directly in
+   [[file-rev:e2d826dd9:src/tui/frame_state.rs][SessionRuntime's accessor]]. No further removal is required for this gate.
+
+2. Both original negative probes now fail. Substituting the observation instant
+   for expiry samples fails the phase transition assertion. Admitting an
+   extra animation for plain notice expiry fails the complete wheel trace,
+   which includes the unexpected =echo-notice-expired= reason. The restored
+   branch passes both regressions and the deterministic notice script.
+   [[file-rev:e2d826dd9:src/tui/frame_echo.rs][FrameEcho carries the test-only clock handle]] in its type, without a
+   process-global or thread-local clock. The script advances it after the
+   successful notice frame, then observes a completed frame without the
+   notice; it does not wait for the sixty-second real deadline. The only
+   [[file-rev:e2d826dd9:src/tui/bootstrap.rs][bootstrap change]] initializes that test-gated field, as approved.
+
+Formatting passes, temporary probes are restored and the reviewer worktree is
+clean. The three owner commits incorporate the previous fixup churn. The
+supervisor accepted the fast guard: all cohorts pass equivalence without a
+directional regression; its overall inconclusive power result came from the
+one A/A detectable difference of 1.008% against the 1% threshold. No additional
+measurement or UI work was needed for these two findings.
+
+* DONE Echo notices and tick
 :PROPERTIES:
 :ID: org:01a193be-1623-7073-90f3-a536ebc2b000
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- State "TODO"       from "DONE" [2026-11-01 Sun 03:35] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:END:
 Add =FrameEcho::notice= and =tick=, replace the direct notice writes and fade
 blocks, with unit tests.
 
-* TODO Screen change reset
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a196e4-de56-764c-80ca-3f2145ec76a2
+:ADDED: [2026-11-01 Sun 03:35]
+:END:
+The phase test now uses distinct observation and expiry samples, and the
+wheel trace checks every timer admission. Both reviewer probes fail as intended;
+the restored focused echo and generated-buffer tests pass. The session-data
+constructor has moved into the runtime accessor; these changes are uncommitted.
+
+The remaining deterministic notice script needs the script barrier and the
+live FrameEcho to share a test-only clock handle. The existing =tick_at=
+accepts a clock only when called directly; the production loop calls =tick=
+and the script cannot borrow the live runtime while it runs. FrameEcho has no
+shared interior-mutable field. A process-global or thread-local clock would
+conflict with the protocol's requirement to carry data in types.
+
+May this fix add a =#[cfg(test)]= clock handle to FrameEcho and initialize it
+in [[file-rev:c7ee776d8:src/tui/bootstrap.rs][bootstrap]]? That initializer is outside the card's allowed paths. The
+handle would stay on the echo owner and be advanced by the existing scripted
+frame barrier, with no production clock branch or new clock owner. The scope
+rule requires stopping before changing that file. Commit folding and the
+final workspace and instruction gates remain pending.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a196fc-0040-7547-a73c-de5fdb6154f7
+:ADDED: [2026-11-01 Sun 04:00]
+:END:
+The deterministic script shares a test-only clock handle with FrameEcho and
+advances it after the notice frame. The supervisor approved the single
+[[file-rev:c7ee776d8:src/tui/bootstrap.rs][bootstrap]] construction-site initialization outside the original paths;
+there is no production clock branch. The generated-buffer fixture shares the
+existing test SessionData constructor. The clock-role probe fails the phase
+assertion, and the extra-notice-animation probe fails the complete ordered
+wheel trace; both pass after restoration.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19714-166e-77af-bad1-36214c1f5dd3
+:ADDED: [2026-11-01 Sun 04:27]
+:END:
+The fast guard comparing =32030dd6b= and =1a7ddfc7f= passed corrected
+equivalence in all six cohorts, with no directional regression. Its overall
+verdict was inconclusive: the desktop interaction-statistics cohort's live
+A/A variance gave a 1.008% minimum detectable difference, just above the 1%
+power threshold. The measured candidate preceded the final rebase; later main
+changes are not part of this comparison. The protocol asks for the named guard
+and no extra rounds; the card asks for a pass. Should this result be accepted,
+or should the guard be repeated on the final tip? No latency is inferred.
+The supervisor accepted this guard result on 2026-11-01.
+
+* DONE Screen change reset
 :PROPERTIES:
 :ID: org:01a193be-1623-7073-90f3-a53584484967
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
 :END:
 Add =FrameDisplay::screen_changed= and =restart_cadence= and replace the
 resize, focus and pacing resets.

@@ -103,7 +103,6 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1013/index.org][C1013]] — One terminal input admission path.
 - [[file:../C1014/index.org][C1014]] — Selected view accessor for the event loop.
 - [[file:../C1015/index.org][C1015]] — Command executor table outside the event loop.
 - [[file:../C1016/index.org][C1016]] — Overlay owner trait.

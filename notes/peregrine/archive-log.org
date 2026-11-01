@@ -871,6 +871,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 03:50] [[file:../C803/index.org][C803]] — Landed 385002bb7 (cherry-pick of 2ca1e5201); review codex-3 land
 - [2026-11-01 Sun 04:09] [[file:../C893/index.org][C893]] — Landed c3c81e28b 3af744462 (cherry-pick); review codex-3; test-only fix round on supervisor diff check
 - [2026-11-01 Sun 04:21] [[file:../C349/index.org][C349]] — Landed 01021537b f4bb6d2ba 6894581e3 (cherry-pick); review codex-3 land
+- [2026-11-01 Sun 04:33] [[file:../C1012/index.org][C1012]] — Landed aa354d9ae 01d31c07c e2d826dd9 (cherry-pick); review and narrow re-review codex-3 land; guard inconclusive on A/A power only, accepted
 * meta
 :PROPERTIES:
 :LANE:     peregrine
