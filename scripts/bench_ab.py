@@ -118,7 +118,7 @@ DEFAULT_DOCS = [
 ]
 ARMS = ("control", "candidate", "control-null")
 ORDERS = list(itertools.permutations(ARMS))
-SCROLL_RECORD = "PERE_SCROLL_V1 "
+SCROLL_RECORD = "PERE_SCROLL_V2 "
 FRAME_END = b"\x1b[?2026l"
 PICKER_START_KEYS = b"\x1bxfind-project-file\r"
 
@@ -1073,7 +1073,7 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
 class ScrollEvidenceTests(unittest.TestCase):
     def records(self):
         return [(round_index, arm, {
-            "version": 1, "input": kind, "preparation": preparation,
+            "version": 2, "input": kind, "preparation": preparation,
             "size": "54x30", "recipe": "sweep", "wrap": "indented",
             "steps": {"arrow": 800, "page": 320, "wheel": 480}[kind],
             "body": "retained", "fixture": "fixture", "theme": "default",
@@ -1081,6 +1081,7 @@ class ScrollEvidenceTests(unittest.TestCase):
             "paint_coverage": "complete" if preparation == "settled" else "cold",
             "paint_issue": None if preparation == "settled" else "asynchronous cold syntax",
             "frame_hash": "a" * 16, "movement_hash": "b" * 16,
+            "projection_rows": [0] * {"arrow": 800, "page": 320, "wheel": 480}[kind],
         }) for round_index in range(2) for arm in ARMS
                 for kind in ("arrow", "page", "wheel") for preparation in ("cold", "settled")]
 
@@ -1097,6 +1098,13 @@ class ScrollEvidenceTests(unittest.TestCase):
             self.assertTrue(result["complete"])
             self.assertFalse(result["parity"])
 
+    def test_projection_row_number_is_raw_evidence_not_position_parity(self):
+        records = self.records()
+        records[0][2]["projection_rows"][0] = 42
+        result = self.compare(records)["54x30 arrow cold"]
+        self.assertTrue(result["complete"])
+        self.assertTrue(result["movement_parity"])
+
     def test_missing_settled_case_round_duplicates_and_failure_are_incomplete(self):
         records = self.records()
         for changed, failures in (
@@ -1108,8 +1116,8 @@ class ScrollEvidenceTests(unittest.TestCase):
             self.assertTrue(any(not row["complete"] for row in self.compare(changed, failures).values()))
 
     def test_missing_or_old_strong_fields_are_incomplete(self):
-        for field, value in (("version", 0), ("version", True), ("movement_hash", None),
-                             ("frame_hash", None), ("paint_coverage", [])):
+        for field, value in (("version", 1), ("version", True), ("movement_hash", None),
+                             ("frame_hash", None), ("paint_coverage", []), ("projection_rows", [])):
             records = self.records()
             records[0][2][field] = value
             self.assertFalse(self.compare(records)["54x30 arrow cold"]["complete"])
@@ -1170,9 +1178,12 @@ def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
                         for i in range(rounds)] for arm in ARMS}
         rows = [row for samples in by_arm.values() for group in samples for row in group]
         def valid(row):
-            return (type(row.get("version")) is int and row["version"] == 1
+            return (type(row.get("version")) is int and row["version"] == 2
                     and row.get("recipe") == "sweep"
                     and row.get("steps") == {"arrow": 800, "page": 320, "wheel": 480}[kind]
+                    and isinstance(row.get("projection_rows"), list)
+                    and len(row["projection_rows"]) == row["steps"]
+                    and all(type(index) is int and index >= 0 for index in row["projection_rows"])
                     and row.get("wrap") == "indented" and row.get("body") == "retained"
                     and row.get("theme") == "default" and isinstance(row.get("full_cache"), bool)
                     and isinstance(row.get("full_eligible"), bool)

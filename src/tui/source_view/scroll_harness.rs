@@ -25,14 +25,14 @@ impl ScrollEvidence {
 
     fn movement(
         &mut self,
-        position: (usize, usize),
+        point: usize,
         top_position: Option<(usize, usize)>,
         part: Option<(usize, usize)>,
         column: Option<(usize, usize)>,
         source: Option<(usize, usize)>,
         horizontal_offset: usize,
     ) {
-        for value in [position.0, position.1, horizontal_offset] {
+        for value in [point, horizontal_offset] {
             self.movements.write(&(value as u64).to_le_bytes());
         }
         for value in [top_position, part, column, source] {
@@ -190,24 +190,38 @@ fn scroll_evidence_distinguishes_frame_boundaries_and_movement_order() {
     let mut first = ScrollEvidence::default();
     first.frame(b"ab");
     first.frame(b"c");
-    first.movement((1, 2), None, Some((1, 0)), None, None, 0);
-    first.movement((3, 4), None, Some((3, 1)), None, None, 0);
+    first.movement(1, None, Some((1, 0)), None, None, 0);
+    first.movement(3, None, Some((3, 1)), None, None, 0);
     let mut second = ScrollEvidence::default();
     second.frame(b"a");
     second.frame(b"bc");
-    second.movement((3, 4), None, Some((3, 1)), None, None, 0);
-    second.movement((1, 2), None, Some((1, 0)), None, None, 0);
+    second.movement(3, None, Some((3, 1)), None, None, 0);
+    second.movement(1, None, Some((1, 0)), None, None, 0);
     assert_ne!(first.frame_hash(), second.frame_hash());
     assert_ne!(first.movement_hash(), second.movement_hash());
     let mut changed_paint = ScrollEvidence::default();
     changed_paint.frame(b"ax");
     changed_paint.frame(b"c");
     assert_ne!(first.frame_hash(), changed_paint.frame_hash());
+    let mut projection_rows = Vec::with_capacity(1);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         first.frame(b"painted frame");
-        first.movement((1, 2), None, Some((1, 0)), None, None, 0);
+        first.movement(1, None, Some((1, 0)), None, None, 0);
+        projection_rows.push(2);
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn scroll_movement_evidence_detects_point_and_viewport_changes() {
+    let mut baseline = ScrollEvidence::default();
+    baseline.movement(10, Some((7, 0)), Some((10, 0)), None, Some((100, 0)), 0);
+    let mut point = ScrollEvidence::default();
+    point.movement(11, Some((7, 0)), Some((10, 0)), None, Some((100, 0)), 0);
+    let mut viewport = ScrollEvidence::default();
+    viewport.movement(10, Some((8, 0)), Some((10, 0)), None, Some((100, 0)), 0);
+    assert_ne!(baseline.movement_hash(), point.movement_hash());
+    assert_ne!(baseline.movement_hash(), viewport.movement_hash());
 }
 
 fn run_scroll(
@@ -286,6 +300,7 @@ fn run_scroll(
     let mut lowest_line = initial_line;
     let mut highest_line = initial_line;
     let mut samples = Vec::with_capacity(steps);
+    let mut projection_rows = Vec::with_capacity(steps);
     let mut misses = 0;
     let mut emitted_bytes = 0;
     let mut eligible_frames = 0;
@@ -342,8 +357,9 @@ fn run_scroll(
         let total = started.elapsed().as_micros();
         // Evidence hashing is outside the measured frame interval.
         evidence.frame(&painted);
+        projection_rows.push(view.top);
         evidence.movement(
-            (view.point, view.top),
+            view.point,
             view.visible
                 .line_at(view.top)
                 .map(|line| (line, view.visible.part_at(view.top))),
@@ -479,9 +495,9 @@ fn run_scroll(
         worst.4,
     );
     eprintln!(
-        "PERE_SCROLL_V1 {}",
+        "PERE_SCROLL_V2 {}",
         serde_json::json!({
-            "version": 1,
+            "version": 2,
             "input": input.name(),
             "preparation": if preparation == Preparation::Cold { "cold" } else { "settled" },
             "size": format!("{width}x{height}"),
@@ -497,6 +513,7 @@ fn run_scroll(
             "paint_issue": if preparation == Preparation::Cold { Some("asynchronous cold syntax") } else { paint_issue },
             "frame_hash": evidence.frame_hash(),
             "movement_hash": evidence.movement_hash(),
+            "projection_rows": projection_rows,
             "p50": percentile(&samples, 50),
             "p95": percentile(&samples, 95),
             "max": samples[samples.len() - 1],
