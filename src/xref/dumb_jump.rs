@@ -283,12 +283,9 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
                 let reported =
                     std::ffi::OsString::from_vec(pending[consumed..consumed + end].to_vec());
                 consumed += end + 1;
-                let path = Path::new(&reported);
-                let path = if path.is_absolute() {
-                    path.to_owned()
-                } else {
-                    query.root.join(path)
-                };
+                // rg reports paths relative to its working directory, already
+                // including the supplied search root when that root is relative.
+                let path = Path::new(&reported).to_owned();
                 if !seen.insert(path.clone()) {
                     continue;
                 }

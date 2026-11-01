@@ -582,7 +582,11 @@ fn definition_search_excludes_generated_directories_after_mode_globs() {
     if Command::new("rg").arg("--version").output().is_err() {
         return;
     }
-    let root = std::env::temp_dir().join(format!("pere-xref-exclusions-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("pere-xref-exclusions-{}", std::process::id()));
+    // A second copy of the relative root must not accidentally resolve to the
+    // same files, even when TMPDIR itself is short.
+    let depth = std::env::current_dir().unwrap().components().count() + 2;
+    let root = base.join(vec!["nested"; depth].join("/"));
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::write(
         root.join(".gitignore"),
@@ -660,7 +664,7 @@ fn definition_search_excludes_generated_directories_after_mode_globs() {
             assert_eq!(names, ["ignored.rs", "ordinary.rs", "ordinary_nested.rs"]);
         }
     }
-    std::fs::remove_dir_all(root).unwrap();
+    std::fs::remove_dir_all(base).unwrap();
 }
 
 /// Times definition searches over this repository from `src/tui.rs`,
