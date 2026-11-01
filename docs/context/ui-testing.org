@@ -572,8 +572,8 @@ Bootstrap validation combines frontend publication checks, standalone picker
 transport and restoration checks, and ordinary document/source event checks.
 The launch module does not supply a mock terminal lifecycle; failure, withheld
 readiness, shutdown and result-output ordering remain real-terminal cases.
-[[file:../../notes/C538/index.org][Startup observer repair]] tracks stale query,
-clipped mode-label and empty-query count predicates separately from viewer fixes.
+[[file:../../notes/C538/index.org][Startup observer repair]] records the query,
+clipped mode-label and empty-query count contracts separately from viewer fixes.
 
 The =frontend_startup_check.py= checker observes every completed frame for Org,
 Markdown and source resources at 100 and 54 columns. Immediate and withheld
@@ -597,9 +597,13 @@ choom -n 1000 -- python3 scripts/frontend_startup_check.py --binary target/debug
 :END:
 The =terminal_wake_check.py= checker overlaps typed directory queries and immediate
 scope/view commands with SIGWINCH, then waits without sending another terminal
-byte. A withheld command fails the check. It accepts named binaries and attempt
-counts for debug/release and control/candidate runs at desktop and phone widths.
-Terminal loss and SIGTERM exercise prompt exit and terminal restoration.
+byte. Its two query terms occur on different fixture lines: both numbered
+results prove whole-file scope and flat occurrence view even when the phone
+notice clips the scope hint. The shared prompt observer checks the exact query
+and painted cursor; desktop frames also require the full mode labels. It
+accepts named binaries and attempt counts for debug/release and
+control/candidate runs at both widths. Terminal loss and SIGTERM exercise
+prompt exit and terminal restoration.
 
 #+begin_src sh
 # Use Python with pyte; sixty attempts exercise simultaneous readiness repeatedly.

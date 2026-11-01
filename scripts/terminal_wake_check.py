@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import os
 import pty
+import re
 from pathlib import Path
 import signal
 import tempfile
@@ -23,10 +24,12 @@ import subprocess
 import termios
 
 from core_event_check import Viewer
+from directory_root_toggle_check import prompt_state
 
 
 WIDTHS = (100, 54)
 ATTEMPTS = 4
+QUERY = "alpha.rs # FIRST SECOND"
 
 
 def parse_binary(value: str) -> tuple[str, Path]:
@@ -45,6 +48,26 @@ def signal_wake(view: Viewer, count: int = 1) -> None:
         view.process.send_signal(signal.SIGWINCH)
 
 
+def wake_result_ready(view: Viewer) -> bool:
+    """Prove the query, scope and flat result rows on one completed frame."""
+    if prompt_state(view) != (QUERY, len(QUERY)):
+        return False
+    rows = view.rows()
+    prompt = next((row for row in rows if "Search:" in row), "")
+    if view.width == 100 and not (
+        "whole-file content" in prompt and "occurrences" in prompt
+    ):
+        return False
+    # Each term occurs on a different line: line scope has no hits. The two
+    # numbered rows below their file prove whole-file scope and flat view.
+    for index in range(len(rows) - 2):
+        if (rows[index].split()[-1:] == ["alpha.rs"]
+                and re.fullmatch(r"[ ›]*1 // needle FIRST *", rows[index + 1])
+                and re.fullmatch(r"[ ›]*2 // needle SECOND *", rows[index + 2])):
+            return True
+    return False
+
+
 def exercise_attempt(binary: Path, width: int, attempt: int, scratch: Path) -> None:
     root = scratch / f"{binary.parent.name}-{width}-{attempt}"
     root.mkdir()
@@ -60,7 +83,7 @@ def exercise_attempt(binary: Path, width: int, attempt: int, scratch: Path) -> N
         # The query, wake events and commands are sent without observing an
         # intermediate query frame. No terminal bytes are sent after M-t;
         # the following wait can complete only if both keys are dispatched.
-        view.send(b"alpha.rs # needle")
+        view.send(QUERY.encode())
         signal_wake(view)
         view.send(b"\x1bs")  # M-s: line content -> whole-file content.
         signal_wake(view, 2)
@@ -68,10 +91,7 @@ def exercise_attempt(binary: Path, width: int, attempt: int, scratch: Path) -> N
         signal_wake(view)
 
         view.wait_for(
-            lambda screen: "Search: alpha.rs # needle" in screen
-            and "whole-file content" in screen
-            and "occurrences" in screen
-            and "2 matches" in screen,
+            lambda _screen: wake_result_ready(view),
             "query and immediate M-s/M-t after SIGWINCH wakes",
             timeout=4,
         )

@@ -420,8 +420,11 @@ outside the warm compositing claim.
   binding, changed-file reload with the mode enabled and subsequent disable.
   These timings include process scheduling, resource preparation and PTY observation.
 - =scripts/terminal_wake_check.py=: terminal-input/SIGWINCH overlap checks that
-  require dispatch without further input, plus terminal-loss and fatal-signal
-  cleanup. This observes correctness and liveness, not hardware counters.
+  require dispatch without further input. Distinct query terms on separate
+  lines prove scope through both numbered occurrence rows at either width;
+  desktop also checks the visible mode labels. Terminal-loss and fatal-signal
+  checks cover cleanup. This observes correctness and liveness, not hardware
+  counters.
 - =scripts/arrow_motion_check.py=: counted interior and edge movement, reversal,
   quiet settling and wheel comparison on complete PTY frames. It covers Org and
   Rust at desktop/phone widths with legacy and Kitty keys. Write-to-frame tails
