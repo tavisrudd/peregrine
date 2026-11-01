@@ -32,6 +32,11 @@ pub(super) struct Companion {
     layout_epoch: Option<LayoutEpoch>,
     hover: Option<(usize, usize, usize)>,
     retained_hover: Option<RetainedLink>,
+    hover_owner: Option<(
+        PreparedRevision,
+        (usize, usize, usize),
+        crate::event_trace::DeferredOwner,
+    )>,
     cursor_selected: bool,
     hover_retention_armed: bool,
     point_row: usize,
@@ -164,6 +169,15 @@ impl Companion {
         self.preview.set_source_layout(defaults);
     }
 
+    pub(super) fn record_hover(
+        &mut self,
+        span: Option<(usize, usize, usize)>,
+        revision: PreparedRevision,
+    ) {
+        self.hover_owner =
+            span.map(|span| (revision, span, crate::event_trace::DeferredOwner::current()));
+    }
+
     fn new() -> Self {
         let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
         preview.set_readiness(PreviewReadiness::Asynchronous);
@@ -183,6 +197,7 @@ impl Companion {
             layout_epoch: None,
             hover: None,
             retained_hover: None,
+            hover_owner: None,
             cursor_selected: false,
             hover_retention_armed: false,
             point_row: 0,
@@ -644,6 +659,7 @@ impl App {
         // Incomplete host projections do not establish absence of a link. Keep
         // the last settled intent while still updating cover and placement.
         if self.viewport_preview.is_some() || self.reflow_pending() {
+            companion.hover_owner = None;
             let covered_changed = self.link_preview_covered != covered;
             self.link_preview_covered = covered;
             if companion.revision.as_ref() != Some(&self.buffer.prepared_document().revision()) {
@@ -725,6 +741,14 @@ impl App {
         }
         if self.cursor_visibility.motion_epochs() != companion.motion_epochs {
             companion.owner = Some(self.cursor_visibility.motion_owner());
+        }
+        if let Some((hover_revision, span, owner)) = companion.hover_owner.take() {
+            if hovered_fact.is_some()
+                && self.hovered_link == Some(span)
+                && hover_revision == revision
+            {
+                companion.owner = Some(owner);
+            }
         }
         companion.point_row = self.cursor;
         companion.motion_epochs = self.cursor_visibility.motion_epochs();

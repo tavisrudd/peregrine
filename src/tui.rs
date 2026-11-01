@@ -2405,6 +2405,7 @@ impl App {
     /// Returns true when the highlight or the echo changed.
     fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
         self.hover_pointer = Some(mouse);
+        let previous_hover = self.hovered_link;
         let fact = self
             .link_span_at_in(mouse, body)
             .map(|hit| buffer::HoverFact {
@@ -2427,12 +2428,21 @@ impl App {
                     anchor: false,
                 })
             });
-        buffer::HoverState {
+        let changed = buffer::HoverState {
             link: &mut self.hovered_link,
             header: &mut self.header,
             echo: &mut self.echo_message,
         }
-        .update(fact, buffer::HoverMiss::ReplaceEcho)
+        .update(fact, buffer::HoverMiss::ReplaceEcho);
+        if self.hovered_link != previous_hover {
+            if let Some(companion) = self.link_preview.as_mut() {
+                companion.record_hover(
+                    self.hovered_link,
+                    self.buffer.prepared_document().revision(),
+                );
+            }
+        }
+        changed
     }
 
     #[cfg(test)]

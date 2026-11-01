@@ -84,6 +84,150 @@ fn preview_load_records_under_the_last_movement_before_it() {
     assert!(app.link_preview.as_ref().unwrap().owner.is_none());
 }
 
+fn hover_fixture() -> App {
+    let mut app = linked();
+    let plain = plain_row(&app);
+    app.set_point_row(plain);
+    app.toggle_link_preview();
+    app.poll_link_preview(false, Duration::ZERO);
+    app.reflow(100, 30);
+    app
+}
+
+fn hover_mouse(
+    app: &App,
+    index: usize,
+) -> (
+    crossterm::event::MouseEvent,
+    Option<super::super::window::InputRegion>,
+) {
+    let hit = app.link_hits()[index].clone();
+    let layout = app.frame_layout();
+    let body = layout.body_input(super::super::window::MouseTarget::Window(layout.window));
+    let mouse = crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Moved,
+        column: (body.unwrap().origin.0 + hit.start) as u16,
+        row: (body.unwrap().origin.1 + hit.row - app.top) as u16,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    };
+    (mouse, body)
+}
+
+fn hover_under(app: &mut App, context: crate::event_trace::Context, index: usize) {
+    use crate::event_trace;
+    let (mouse, body) = hover_mouse(app, index);
+    let _context = event_trace::context_guard(context);
+    let _command = event_trace::command_guard(Some(event_trace::CommandIdentity {
+        namespace: &["core"],
+        mode: None,
+        name: "mouse-move",
+    }));
+    app.update_hover_in(mouse, body);
+}
+
+#[test]
+fn hover_load_records_under_the_winning_pointer_event() {
+    use crate::event_trace::{self, Context};
+    let mut app = hover_fixture();
+    let first = Context::root(event_trace::new_event_id());
+    let last = Context::root(event_trace::new_event_id());
+    hover_under(&mut app, first, 0);
+    hover_under(&mut app, last, 1);
+    let _ambient = event_trace::context_guard(Context::root(event_trace::new_event_id()));
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested_context(&app), Some(last));
+}
+
+#[test]
+fn hover_owner_does_not_survive_a_miss_or_revision_change() {
+    use crate::event_trace::{self, Context};
+    let mut app = hover_fixture();
+    let pointer = Context::root(event_trace::new_event_id());
+    hover_under(&mut app, pointer, 0);
+    let mouse = crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Moved,
+        column: 0,
+        row: 0,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    };
+    app.update_hover_in(mouse, None);
+    app.poll_link_preview(false, Duration::ZERO);
+    assert!(app.link_preview.as_ref().unwrap().hover_owner.is_none());
+    assert_eq!(requested_context(&app), None);
+
+    hover_under(&mut app, pointer, 0);
+    let other = linked();
+    app.link_preview
+        .as_mut()
+        .unwrap()
+        .hover_owner
+        .as_mut()
+        .unwrap()
+        .0 = other.buffer.prepared_document().revision();
+    let _ambient = event_trace::context_guard(Context::root(event_trace::new_event_id()));
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested_context(&app), None);
+    assert!(app.link_preview.as_ref().unwrap().hover_owner.is_none());
+}
+
+#[test]
+fn unstamped_hover_and_later_reprojection_do_not_borrow_poll_owner() {
+    use crate::event_trace::{self, Context};
+    let mut app = hover_fixture();
+    let (mouse, body) = hover_mouse(&app, 0);
+    app.update_hover_in(mouse, body);
+    let _ambient = event_trace::context_guard(Context::root(event_trace::new_event_id()));
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested_context(&app), None);
+    assert!(app.link_preview.as_ref().unwrap().hover_owner.is_none());
+    app.reflow(90, 30);
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested_context(&app), None);
+}
+
+#[test]
+fn hover_request_carries_pointer_command_to_preview_worker() {
+    use crate::event_trace::{self as trace, Context, Phase, Record};
+    if !crate::test_fixtures::run_isolated(
+        "tui::link_preview::tests::hover_request_carries_pointer_command_to_preview_worker",
+        |_| {},
+    ) {
+        return;
+    }
+    let mut reader = trace::start_session(256, 64, std::time::Instant::now()).unwrap();
+    let mut app = hover_fixture();
+    let pointer = Context::root(trace::new_event_id());
+    hover_under(&mut app, pointer, 1);
+    let _ambient = trace::context_guard(Context::root(trace::new_event_id()));
+    app.poll_link_preview(false, Duration::ZERO);
+    let preview = app.link_preview.as_mut().unwrap().preview_for_test();
+    let worker = preview.requested_context().unwrap();
+    preview.settle_for_test();
+    trace::flush();
+    let mut records = Vec::new();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    assert!(records.iter().any(|record| matches!(record,
+        Record::PreviewCause { id, initiating, command: Some(command) }
+            if *id == worker.event_id && *initiating == pointer && command.name == "mouse-move")));
+    assert!(records.iter().any(|record| matches!(record,
+        Record::Span { id, phase: Phase::WorkerTask, .. } if *id == worker.event_id)));
+}
+
+#[test]
+fn warm_hover_with_companion_allocates_nothing() {
+    let mut app = hover_fixture();
+    let (mouse, body) = hover_mouse(&app, 0);
+    app.update_hover_in(mouse, body);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..8 {
+            std::hint::black_box(app.update_hover_in(mouse, body));
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
 #[test]
 fn movement_owner_capture_and_install_allocate_nothing() {
     use crate::event_trace::{self, Context};

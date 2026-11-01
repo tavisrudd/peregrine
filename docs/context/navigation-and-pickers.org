@@ -2594,7 +2594,10 @@ one poll attributes the load to the latest key, which is also the event whose
 frame publishes it. Enabling the mode owns its first load, a details action
 reached by movement belongs to that movement, and an owner whose poll selected
 nothing is dropped so a later reflow or revision load stays unattributed.
-Hover-selected loads have no owner yet.
+A changed hover fact retains its pointer event and admitted command with the
+companion until selection observes it.  Only the matching span and prepared
+revision can carry that owner into the request; a miss or an unused owner is
+cleared.  Reprojection does not reuse a consumed pointer event.
 
 Hover echo does not require a companion. The shared title controller uses
 the same destination-only resolver as link previews, preserving authored
