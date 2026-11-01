@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C485
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C483 validation: frame_check narrow_line chooses fenced shell comments as Markdown headings
 :CREATED_BY: gpt-6.1-sol-medium
@@ -10,8 +10,21 @@
 :ID: org:01a12358-f180-714f-bfe3-6d984261828f
 :ADDED: [2026-10-09 Fri 18:06]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 06:26]--[2026-11-01 Sun 06:35] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 06:24]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 06:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1977f-7d06-74c2-aa8c-02d8183dea6a
+- Clock-out [2026-11-01 Sun 06:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1977f-7d06-74c2-aa8c-02d8183dea6a
+- Card state STARTED → DONE [2026-11-01 Sun 06:35]
+  Note: Landed 6c805a700 on supervisor diff check (scripts and fixture only)
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
@@ -77,22 +90,22 @@ changes, silently accepting no target or suppressing outside-row diagnostics,
 and presenting a different fixture as a repair to arbitrary Markdown parsing.
 
 Done when:
-- [ ] The narrowing case names a proved non-first/non-last heading, its source
+- [X] The narrowing case names a proved non-first/non-last heading, its source
   target and independently expected scope. Fenced shell comments, indented
   code and heading-like body lines never become targets. Supported nested
   heading levels remain covered through provider facts or explicit fixtures.
-- [ ] Files without a proved eligible target report unsupported narrowing
+- [X] Files without a proved eligible target report unsupported narrowing
   coverage explicitly; they do not crash with an empty min, silently fall back
   to an arbitrary line, or count a skipped case as passing. Document any
   fixture-only limitation for caller-supplied Markdown files.
-- [ ] Extend existing frame/reference fixtures for nested headings, fences,
+- [X] Extend existing frame/reference fixtures for nested headings, fences,
   repeated labels, no eligible interior heading and mixed body text. The
   selector regression fails with the raw marker scan. A deliberately injected
   outside-section body row still fails the existing detector after repair.
-- [ ] Independent sentinel text before, within and after the chosen scope
+- [X] Independent sentinel text before, within and after the chosen scope
   proves --jump/--zoom and every post-narrow frame use that scope at 100/54
   columns. Preserve complete-frame, current-line and replay diagnostics.
-- [ ] One functional comparison: the existing narrow cohort with a pinned
+- [X] One functional comparison: the existing narrow cohort with a pinned
   fixture at both widths, including the negative replay and opened screenshots.
   This is observer correctness, not latency or a renderer performance claim;
   no new instruction or wall-time benchmark is needed. Run focused script
@@ -103,10 +116,15 @@ viewer narrowing semantics or another recorder. Record the missing fact or
 use the bounded committed-fixture option; do not broaden parser scope or hide
 an actual outside-section row.
 
-* TODO Target evidence
+* DONE Target evidence
 :PROPERTIES:
 :ID: org:01a12358-f180-714f-bfe3-6d955a27497e
 :ADDED: [2026-10-09 Fri 18:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1977f-7d06-74c2-aa8c-02d8183dea6a
 :END:
 
 Extend existing reference/replay fixtures with an explicit interior heading and before/inside/after sentinels; choose one proof source.
@@ -130,18 +148,44 @@ existing outside-row comparison. Extend its fixtures with negative replay and
 no-target cases. Check the narrow cohort and sentinels at 100 and 54 columns,
 open both screenshots, run focused and full gates, and document coverage.
 
-* TODO Selection contract
+** Result
+:PROPERTIES:
+:ID: org:01a19785-9a9d-76ab-8197-5c9d2e4e6ac3
+:ADDED: [2026-11-01 Sun 06:31]
+:END:
+The [[file-rev:6c805a700:scripts/fixtures/frame_narrow.md][committed fixture]] pins source positions and sentinel scope.
+The viewer's outline must match its heading sequence before the nested repeated
+heading is selected. Other Markdown contents report unsupported coverage. The retained
+outside-row detector rejects an injected row at both widths.
+
+The narrow cohort passed at 100 and 54 columns with the inside sentinel and no
+outside rows. Opened screenshots at both widths showed the selected heading,
+inside text and child, with aligned content and no outside sentinel. This
+covers the fixture, not arbitrary Markdown heading discovery. Focused observer
+tests, formatting, clippy and full workspace tests passed on the branch tip.
+
+* DONE Selection contract
 :PROPERTIES:
 :ID: org:01a1977e-ed48-70bf-927c-cbfbefc8dfad
 :ADDED: [2026-11-01 Sun 06:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1977f-7d06-74c2-aa8c-02d8183dea6a
+:END:
 
 Replace raw scanning and report unsupported cases explicitly while keeping the one existing narrowing comparison.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1977e-ed48-70bf-927c-cbfa5c55a579
 :ADDED: [2026-11-01 Sun 06:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1977f-7d06-74c2-aa8c-02d8183dea6a
 :END:
 
 Retain positive and negative detector checks, inspect both widths and document exact fixture/provider coverage and limitations.

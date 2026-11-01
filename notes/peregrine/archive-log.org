@@ -876,6 +876,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 05:13] [[file:../C1032/index.org][C1032]] — Landed 805cdef14..a276d4854 (cherry-pick); review codex-3 land; includes relative-root definition search fix
 - [2026-11-01 Sun 06:17] [[file:../C102/index.org][C102]] — Landed f230e278c (cherry-pick); review codex-3 land; budget missed, attribution in C1040
 - [2026-11-01 Sun 06:21] [[file:../C442/index.org][C442]] — CANCELLED: No defect: shared plain_corpus_lines already keeps inherited COMMENT state
+- [2026-11-01 Sun 06:32] [[file:../C726/index.org][C726]] — CANCELLED: Stale: zoxide preview is async and not an interaction barrier (decision-zoxide-async-preview)
+- [2026-11-01 Sun 06:35] [[file:../C485/index.org][C485]] — Landed 6c805a700 on supervisor diff check (scripts and fixture only)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C726
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C723 performance review; preview remains a separate foreground dependency
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a15a35-986e-7a62-9ebd-6b2463eccb5a
 :ID: org:01a15a90-d37c-7196-b12a-a0f9fa376b39
 :ADDED: [2026-10-20 Tue 11:26]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-01 Sun 06:32]
+  Note: Stale: zoxide preview is async and not an interaction barrier (decision-zoxide-async-preview)
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C726 — Profile and reduce zoxide selected-preview completion wait
 #+date: 2026-10-20
@@ -68,3 +74,65 @@ recommend small-fix placement for the measured investigation, without claiming
 that a latency improvement is already established.
 
 Evidence: [[file-rev:02b57f37:src/tui/zoxide.rs][zoxide asynchronous preview setup]] (lines 215-227) and [[file-rev:02b57f37:src/tui/entry_view.rs][entry preview readiness]] (lines 2906-2912, 2958-2966).
+
+* Disposition
+:PROPERTIES:
+:ID: org:01a19786-ed31-7531-93b4-09d490de59d3
+:ADDED: [2026-11-01 Sun 06:32]
+:END:
+Cancelled (supervisor, 2026-11-01): the premise is stale. The =M-z= zoxide
+menu selects asynchronous preview readiness, and
+=AuxiliaryPreview::interaction_waiting= in =src/tui/preview.rs= returns false
+for an asynchronous preview, so the selected preview is not a foreground
+interaction dependency; the user decision =decision-zoxide-async-preview= in
+the window plan makes that the intended completion boundary (codex-3
+refinement, verified by the supervisor).
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19786-c4e6-7011-bd7e-d62afdbe19b4
+:ADDED: [2026-11-01 Sun 06:32]
+:END:
+
+** Codex-ready refinement 2026-11-01
+:PROPERTIES:
+:ID: org:01a19786-c4e6-7011-bd7e-d6291ecf09af
+:ADDED: [2026-11-01 Sun 06:32]
+:END:
+Context:
+The M-z zoxide menu no longer waits for its selected directory preview as a
+foreground interaction dependency on main =d1800e9bf=. The host explicitly
+selects asynchronous readiness in
+[[file-rev:d1800e9bf:src/tui/zoxide.rs::235][zoxide setup]]. Shared
+[[file-rev:d1800e9bf:src/tui/preview.rs::911][AuxiliaryPreview::interaction_waiting]] returns false for that policy, and
+both EntryWindow foreground readiness methods delegate to it. The existing
+gated-preview fixture proves host rows can publish while first preview loading
+is blocked. The window plan's decision-zoxide-async-preview makes this an
+intentional completion boundary, not unfinished optimization.
+
+EntryWindow::waiting still includes dirty preview work so delivery remains
+armed; it is not the host interaction's completion test. The earlier inventory
+on this card conflated those meanings. The route profiler also retains a
+composite menu-plus-preview usable_frame predicate and a separate options_ready
+observation; that observer boundary does not restore a runtime foreground wait.
+Preview latency may still merit a separately attributed asynchronous-work study,
+but no current regression or missing optimization was established here.
+
+The existing owners remain EntryWindow, AuxiliaryPreview and zoxide_profile;
+there is no need for another scheduler, readiness implementation or recorder.
+C1013 admission is parked and read-only here; C111's parked file-picker storage
+is unrelated. C485/C538 observers and C1040 startup attribution have no direct
+file overlap. Origin: C723's earlier composite route measurement, superseded
+for foreground completion by the recorded asynchronous-preview policy.
+
+Recommended split:
+Disposition: recommend cancel this stale foreground-wait card. Do not dispatch
+its inherited small-fix or move preview work back into the parent interaction.
+If a measured asynchronous-preview critical path remains important, the
+supervisor should scope that distinct outcome using the existing profiler and
+causal owner evidence, not revive the false foreground dependency.
+
+Open questions for Tavis:
+None required to cancel the obsolete dependency claim. A new asynchronous
+preview optimization would need current evidence and its own bounded gate.
+No build, test or measurement ran in this refinement.

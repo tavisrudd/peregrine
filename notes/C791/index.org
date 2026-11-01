@@ -29,6 +29,22 @@ with transient mimalloc workers. Pool reuse changes that context but does not
 prove mimalloc now reuses capacity. Keep the runtime allocator until a fresh
 comparison establishes a reason to change it.
 
+The direct WASIX viewer still selects the runtime System allocator on main
+=d1800e9bf=; native builds select mimalloc. Worker-pool retirement skips native
+mimalloc collection on WASIX. The fixed browser preview workload already shows
+runtime-allocator capacity reuse, but it does not compare mimalloc under the
+same pooled workers. This remains a controlled experiment, not evidence that
+the default should change or that the earlier allocator diagnosis was wrong.
+
+Reuse [[file-rev:d1800e9bf:browser-demo/memory-check.cjs][the full-viewer fixed-cycle observer]], build/prepare manifests and fresh
+browser guests. The separate memory-probe exercises known block lifetimes and
+cannot substitute for full-viewer application allocation evidence. Guest linear
+capacity, outstanding live allocations, browser/process RSS and interaction
+latency are distinct quantities. Source interpretations also retain their own
+syntax actors; finite-job pool reuse must not be described as consolidation
+of every parser thread. Origin: C735's transient-worker allocator result and
+C790's later runtime-allocator preview-cycle reuse.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a160cf-4b8d-749e-92ce-c1d6f97d6d4a
@@ -44,31 +60,96 @@ guest capacity and interaction timing separately. Preserve native mimalloc.
 Accept an allocator change only with repeated capacity reuse and no material
 interaction regression; retain the current allocator if evidence is inconclusive.
 
-* TODO Recheck the Wasm allocator with pooled preview workers
+Allowed paths: =browser-demo/= existing build/prepare, memory observers/probe and focused tests;
+=src/main.rs= only target-gated allocator selection for controlled arms;
+=src/alloc_count.rs= only approved diagnostic support; =src/worker/pool.rs=
+only an explicitly approved WASIX collection option if the experiment needs
+one. Browser/background/measurement context and browser README. Preserve native
+allocator and collection branches. C485/C538 observer repairs and C1040 startup
+trace stages are separate; no changes there. Parked C1013/C111 are unrelated.
+Coordinate C793's syntax-actor lifetime baseline; do not vary it between arms.
+
+Out of scope: Native allocator changes, speculative default switching, new worker/parser
+ownership, preview-cache redesign, new packages, conflating guest capacity with
+live bytes or RSS, and silently adding collection as a second changed variable.
+
+Done when:
+- [ ] Pin SDK/toolchain, allocator configurations, pooled-worker revision,
+  browser, fixture corpus and the existing forty-key directory-preview cycle
+  at desktop/phone geometry. Build/retain independently identifiable modules;
+  every arm runs in a fresh guest with the same readiness/content assertions.
+- [ ] One quiet-host campaign after state=measure and GO: six interleaved
+  control/candidate/null guest runs per fixed case, ten identical cycles each,
+  retaining every finite cycle peak and exact input/result completeness.
+  Separate warming from recurring growth; use the existing reuse predicate
+  without changing its sixteen-MiB allowance or dropping missing rounds.
+- [ ] Report outstanding allocation evidence separately from guest capacity
+  and interaction categories. Known-block probe results remain diagnostic,
+  not a full-viewer liveness gauge. Diagnostic instrumentation overhead and
+  any collection policy are declared before interpreting timing.
+- [ ] Preserve output, selected-preview identity, teardown/reset and native
+  allocator behaviour. Existing observer negative tests reject recurring
+  growth, missing samples, unequal cycles and wrong content. Open both browser
+  widths' screenshots and retain the existing acceptance/reset checks.
+- [ ] A switch requires repeated capacity reuse plus the predeclared interaction
+  equivalence gate, using the same category and control-null variation. An
+  inconclusive comparison retains System and records the limit; no extra
+  campaign or optimization is required. Document the actual conclusion and
+  run the normal final checks for any selected target-gated change.
+
+Stop and record if: Fresh identical guests, live-allocation evidence or a meaningful timing gate
+cannot be obtained; worker/collection policy changes between arms; a gauge
+requires unapproved persistent hot-path instrumentation; or default switching
+would affect native builds. Record the missing capability rather than extending
+this into allocator/worker/cache redesign.
+
+* TODO Experiment contract
 :PROPERTIES:
 :ID: org:01a160cf-4b8d-749e-92ce-c1d531a62649
 :ADDED: [2026-10-21 Wed 16:32]
 :END:
 
-Run one controlled allocator comparison with the committed browser tools.
-Separate initial warming from recurring cycle growth and preserve the isolated
-native allocator branch. Record whether thread reuse changes the original
-allocator attribution; do not broaden this task into preview-cache redesign.
+Verify the current pooled baseline and pin both allocator arms before building.
 
-** Reproduction
+Decisions (supervisor, 2026-11-01): if existing diagnostics cannot expose
+full-viewer outstanding live bytes, an opt-in WASIX-only allocator gauge is
+allowed in a separately labelled diagnostic build for both arms, never in
+normal runtime or timing builds. A material interaction regression is a
+median more than 1% worse (the fast guard's equivalence bound) or a p99 worse
+than the A/A null's largest deviation; the System allocator stays unless
+equivalence is established.
+
+* TODO Controlled comparison
 :PROPERTIES:
-:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f08103
-:ADDED: [2026-10-26 Mon 14:02]
+:ID: org:01a19789-1411-71d7-9d38-ac3d096cc96d
+:ADDED: [2026-11-01 Sun 06:35]
 :END:
 
-Measurement card: the fresh-guest allocator comparison, repeated preview
-cycle, guest-capacity samples and interaction timing were not run. They require
-the browser memory workload and cross-arm measurements, which this research
-batch does not initiate. The allocator path in the card still exists: WASIX
-selects =std::alloc::System= while native builds select mimalloc, and pool
-retirement skips mimalloc collection on WASIX. Recommend small-fix placement
-for the remaining measurement because the questioned allocator path is still
-present; the prior runtime-allocator capacity result does not compare mimalloc
-under pooled workers.
+Extend existing observers only as needed, retain modules and obtain GO for the one complete fresh-guest campaign.
 
-Evidence: [[file-rev:02b57f37:src/main.rs][platform allocator selection]] (lines 52-71) and [[file-rev:02b57f37:src/worker/pool.rs][pool retirement behavior]] (lines 350-371).
+* TODO Disposition
+:PROPERTIES:
+:ID: org:01a19789-1411-71d7-9d38-ac3c9d591965
+:ADDED: [2026-11-01 Sun 06:35]
+:END:
+
+Retain or select the allocator from the declared gate, report warming/live/capacity/timing separately and update owning context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19788-d547-7739-a17e-8d0862fc0d6f
+:ADDED: [2026-11-01 Sun 06:34]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19789-1411-71d7-9d38-ac3b88fbbfdb
+:ADDED: [2026-11-01 Sun 06:35]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: One measurement-first comparison with current runtime allocation as the retained
+default. Resolve missing live-allocation evidence and acceptance margins before
+GO. Change the WASIX default only if the comparison meets the predeclared gate;
+retain System on an inconclusive result. No cache or worker redesign belongs
+in this allocator experiment.

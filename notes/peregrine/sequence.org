@@ -89,7 +89,6 @@ lowest risk to highest.
 - [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
 - [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
-- [[file:../C726/index.org][C726]] — Profile and reduce zoxide selected-preview completion wait.
 - [[file:../C791/index.org][C791]] — Recheck the Wasm allocator with pooled preview workers.
 
 ** 3. User requests and decided designs
