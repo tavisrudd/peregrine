@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C803
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C721 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16126-ad14-7104-a8d4-ffd9495b3133
 :ADDED: [2026-10-21 Wed 18:08]
-:CLOCK_SESSION_ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 :LOGBOOK:
 - Clock-in [2026-10-21 Wed 18:26]
@@ -36,12 +35,33 @@
 - Clock-in [2026-11-01 Sun 02:12]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-out [2026-11-01 Sun 02:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-in [2026-11-01 Sun 02:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-out [2026-11-01 Sun 03:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-in [2026-11-01 Sun 03:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 03:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 03:50]
+  Note: Landed 385002bb7 (cherry-pick of 2ca1e5201); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:27] => 0:01
 CLOCK: [2026-11-01 Sun 02:10]--[2026-11-01 Sun 02:11] => 0:01
 CLOCK: [2026-11-01 Sun 02:11]--[2026-11-01 Sun 02:12] => 0:01
-CLOCK: [2026-11-01 Sun 02:12]
+CLOCK: [2026-11-01 Sun 02:12]--[2026-11-01 Sun 02:32] => 0:20
+CLOCK: [2026-11-01 Sun 02:33]--[2026-11-01 Sun 03:09] => 0:36
+CLOCK: [2026-11-01 Sun 03:34]--[2026-11-01 Sun 03:50] => 0:16
 :END:
 #+title: C803 — Tree search labels for source outlines
 #+date: 2026-10-21
@@ -135,28 +155,28 @@ query-result narrowing, outline parsing, source-specific search loops, and
 changes to searchable text.
 
 Done when:
-- [ ] A real source tree regression at 1,000 and 2,000 symbols fails on main's
+- [X] A real source tree regression at 1,000 and 2,000 symbols fails on main's
   per-entry allocations. After initial preparation, a later search edit
   strips/formats zero labels and has bounded query/result/scratch allocations,
   rather than allocations proportional to symbol count, using C701's
   later-keystroke bound as the comparison.
-- [ ] Cached and previously undrawn rows produce identical matches to the
+- [X] Cached and previously undrawn rows produce identical matches to the
   existing row-text oracle at 100 and 54 columns. Cover line-number queries,
   Unicode, indentation, fold marker, preamble, empty query, deletion and
   qualified/body-only names.
-- [ ] Shared TreeRows storage holds fold-independent plain source labels by
+- [X] Shared TreeRows storage holds fold-independent plain source labels by
   outline node. Fold projection changes reuse valid node labels; outline
   replacement invalidates them even when symbol count is unchanged. Theme/width
   changes follow an explicit cache key and never use stale node identity.
-- [ ] A small shared label-parts capability composes optional fold decoration
+- [X] A small shared label-parts capability composes optional fold decoration
   into the caller's scratch and matches once. Document and source modes supply
   text and insertion facts; shared code owns matching. Preserve the source
   prefix-marker and document suffix-marker positions.
-- [ ] Initial filling is outside repeated per-entry matching; warm source tree
+- [X] Initial filling is outside repeated per-entry matching; warm source tree
   drawing and repeated search remain allocation-bounded. Cancellation and
   narrowed projections never index a label using the projected-row number as
   node identity.
-- [ ] Private-terminal source-tree checks at 100 and 54 columns exercise
+- [X] Private-terminal source-tree checks at 100 and 54 columns exercise
   repeated edits, hidden rows, folds, narrowing, cancel and outline replacement;
   open screenshots and compare matching/selection. No new timing measurement is
   needed.
@@ -185,26 +205,26 @@ cache; changes to document C721/C802 adoption; row painting, cursor proof,
 C1036, or synchronous bulk label construction on the first key.
 
 Done when:
-- [ ] Actual source TreeSearch at 1,000 and 2,000 symbols has zero label
+- [X] Actual source TreeSearch at 1,000 and 2,000 symbols has zero label
   conversions on later edits. Reuse C701's bound: the larger case allocates
   at most four more allocations and fewer than 64 total for the edit.
   Separate matcher/result capacity from label construction in the assertions.
-- [ ] Existing source-row text is the parity oracle for cached and undrawn
+- [X] Existing source-row text is the parity oracle for cached and undrawn
   symbols at 100/54 columns: line numbers, Unicode, indentation, prefix fold
   mark, preamble, empty/deleted queries and excluded qualified/body-only text.
-- [ ] One label-parts composition/matching implementation serves source and
+- [X] One label-parts composition/matching implementation serves source and
   document providers; prefix and suffix decoration positions remain distinct
   provider facts. Keep other providers' existing default behaviour.
-- [ ] Source labels have one immutable-outline identity and node indexing.
+- [X] Source labels have one immutable-outline identity and node indexing.
   Fold/narrowing projection changes reuse valid labels; same-count content
   replacement cannot reuse stale text. Document adoption guards stay intact.
-- [ ] First-fill work uses the existing WorkerJob/permit path, cancels between
+- [X] First-fill work uses the existing WorkerJob/permit path, cancels between
   symbols and rejects stale outline/query results. A held producer proves
   immediate query input with previous complete rows, without a loading state.
-- [ ] Extend current source/document fixtures and allocation guards; new
+- [X] Extend current source/document fixtures and allocation guards; new
   regressions fail on main. Check both terminal widths with opened screenshots
   for repeated edits, folds, narrowing, cancellation and outline replacement.
-- [ ] One measurement: the existing fast instruction guard with its null,
+- [X] One measurement: the existing fast instruction guard with its null,
   documenting that ordinary motion is not a source-search latency benchmark.
   Allocation/build-count regressions establish the claimed mechanism. Run
   normal final branch checks and update cache lifetime/key documentation.
@@ -215,10 +235,15 @@ sharing requires mode dispatch or another cache; or cold preparation needs
 new input/loading policy. Record the missing capability instead of widening
 into document adoption, source painting or a second search engine.
 
-* TODO Source contract
+* DONE Source contract
 :PROPERTIES:
 :ID: org:01a16126-ad13-7751-b3f2-0ed2910227e8
 :ADDED: [2026-10-21 Wed 18:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:09] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 
 Extend existing source and shared tree fixtures with row-text parity, two-size later-edit allocation/build counts, held label preparation and equal-sized immutable-outline replacement regressions.
@@ -287,32 +312,118 @@ existing held-label fixture should also be extended rather than copied.
 The planned fast instruction guard is an ordinary-motion guard, not evidence
 of search latency. This was a reading-only plan review; no builds were run.
 
-* TODO Shared composition
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a196ab-3677-7199-9716-425f01fd7cb2
+:ADDED: [2026-11-01 Sun 02:32]
+:END:
+The plan review requires extending the existing held-label fixture. Its gate
+and blocking operation currently live in the document-only
+[[file-rev:0856d90c:src/tui/document_outline.rs][HeadingLabels renderer]], while the source producer does not use that
+renderer. Sharing the fixture without a second gate needs the test-only gate
+and its blocking operation moved to the shared
+[[file-rev:0856d90c:src/tui/outline_tree.rs][outline tree owner]], with the document renderer calling that shared gate.
+The card permits document adapter changes only for shared composition.
+May that test-only gate refactor be included? The source-only test gate was
+removed; the implementation and other regressions remain uncommitted.
+
+Supervisor approved moving the fixture and test gate to the shared outline
+tests. Both document and source tests use it; document assertions stay intact.
+
+The failing source fixture first measured 2,009 and 4,009 allocations for
+1,000 and 2,000 symbols. The shared-label implementation passed its bounded
+later-edit and source/document search checks before this fixture question.
+
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a196cc-8980-73b1-97f7-13e56f43a43d
+:ADDED: [2026-11-01 Sun 03:09]
+:END:
+[[file-rev:2ca1e520:src/tui/outline_tree.rs][The shared tree matcher]] composes prepared label parts once for both
+providers. [[file-rev:2ca1e520:src/tui/source_view.rs][Source labels]] are keyed by the immutable symbols owner, indexed
+by outline node and prepared with cancellation on the existing worker path.
+Fold and narrowing changes reuse them, and replacement rejects stale labels.
+Reload restoration uses the same preparation under its existing worker permit.
+The two-size regressions establish the later-edit allocation bound and preserve
+row-text matching for cached and undrawn symbols.
+
+* DONE Shared composition
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7efb0461f5f
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:09] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 
 Extract the small prepared-label/decoration capability used by document
 matching; preserve default compatibility for other tree providers.
 
-* TODO Source labels
+* DONE Source labels
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7ee07e303a5
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:09] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 
 Fill node-indexed TreeRows once per valid outline owner and supply source label
 parts to that capability, keeping folds separate.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7ed033246b9
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:09] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+:END:
 
 Verify bounded later edits, source/document parity and terminal behaviour, then
 document cache keys and lifetime.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a196f2-500a-77b0-90aa-86e7203ea16a
+:ADDED: [2026-11-01 Sun 03:50]
+:END:
+Verdict: land =385002bb7=. No findings.
+
+[[file-rev:385002bb7:src/tui/outline_tree.rs][The shared label-parts composition and matcher]] serve both providers.
+[[file-rev:385002bb7:src/tui/document_outline.rs][Documents supply suffix facts]]; source entries supply the prefix insertion
+boundary. There is no source-only matcher or second plain-label cache.
+[[file-rev:385002bb7:src/tui/source_view.rs][Source preparation]] uses the existing cancellable worker and wake path,
+checks permits between symbols and matches the current query on publication.
+Weak owner identity rejects same-count replacement without conflating fold
+projection changes with outline replacement. Reload restoration prepares under
+its existing worker permit. The shared held-label fixture preserves every
+existing document assertion.
+
+The focused source-tree tests pass, including row-text parity at both widths,
+held preparation and cancellation, stale replacement, zero warm redraw
+allocations and the 1,000/2,000-symbol later-edit bound. Restoring per-entry
+formatting makes that bound fail with 2,009/4,009 allocations; restoring the
+branch passes. Formatting passes. The worker reports full workspace tests and
+clippy on this tip. The recorded six-case fast instruction comparison passes
+with its null; its measured production code matches this tip. It establishes
+ordinary-motion equivalence, not tree-search latency.
+
+Private-terminal checks at 100 and 54 columns exercised an undrawn symbol,
+query clearing and deletion, body-only nonmatches, fold-marker search,
+narrowing, cancellation and a same-count rename followed by reload. The new
+name matched and the old name did not. Six opened screenshots showed the
+selected symbol and prefix fold marker correctly in the desktop companion and
+phone tree. No loading state appeared. Temporary probes were restored and the
+private viewers were stopped.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -339,3 +450,28 @@ No document-preparation or adoption redesign is included.
 :ADDED: [2026-10-21 Wed 18:29]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Terminal validation
+:PROPERTIES:
+:ID: org:01a196ad-e33d-772f-b775-70cf06072e35
+:ADDED: [2026-11-01 Sun 02:35]
+:END:
+At 100 and 54 columns, source-tree edits selected the expected matching
+symbol, including previously undrawn rows. Fold-marker searches found the
+folded parent, and searches did not match its hidden children. Narrowing and
+cancellation retained usable selection. Replacing a symbol without changing
+the symbol count and reloading made the new name searchable and the old name
+absent at both widths. Opened screenshots showed the selected match and fitted labels in
+the side-by-side desktop view and the single-pane phone view.
+Reload restoration also prepares source labels under its existing worker
+permit before restoring the query and its selected symbol.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a196c9-c183-777c-99bd-726b125f4e3d
+:ADDED: [2026-11-01 Sun 03:06]
+:END:
+The fast instruction guard passed with its interleaved null on core 18. The
+later rebase added only card bookkeeping. This checks ordinary motion; it is
+not a source tree-search latency measurement. The allocation regression
+establishes bounded later query edits independently.
