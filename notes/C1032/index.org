@@ -2,17 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C1032
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C719 full run with TMPDIR under ~/.cache/peregrine/tmp, codex-2 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a1960c-1738-7275-8e0e-24f527faafa3
 :ADDED: [2026-11-01 Sun 00:38]
-:CLOCK_SESSION_ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
 :END:
 :CLOCK:
-CLOCK: [2026-11-01 Sun 04:10]
+CLOCK: [2026-11-01 Sun 04:10]--[2026-11-01 Sun 04:17] => 0:07
+CLOCK: [2026-11-01 Sun 04:18]--[2026-11-01 Sun 04:20] => 0:02
+CLOCK: [2026-11-01 Sun 04:20]--[2026-11-01 Sun 04:22] => 0:02
+CLOCK: [2026-11-01 Sun 04:23]--[2026-11-01 Sun 04:50] => 0:27
+CLOCK: [2026-11-01 Sun 04:50]--[2026-11-01 Sun 04:54] => 0:04
+CLOCK: [2026-11-01 Sun 04:55]--[2026-11-01 Sun 05:00] => 0:05
+CLOCK: [2026-11-01 Sun 05:01]--[2026-11-01 Sun 05:13] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 04:09]
@@ -21,6 +26,49 @@ CLOCK: [2026-11-01 Sun 04:10]
 - Clock-in [2026-11-01 Sun 04:10]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 04:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 04:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 04:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 04:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 04:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 04:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 04:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 04:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 04:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 04:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-out [2026-11-01 Sun 05:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+- Clock-in [2026-11-01 Sun 05:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 05:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 05:13]
+  Note: Landed 805cdef14..a276d4854 (cherry-pick); review codex-3 land; includes relative-root definition search fix
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1032 — Tests fail when TMPDIR is a long path
 #+date: 2026-11-01
@@ -89,9 +137,9 @@ Allowed paths: the failing tests' modules and their fixtures; production
 path-clipping code only if the panic is there (record which).
 
 Done when:
-- [ ] The full workspace passes with =TMPDIR= set to a long directory under
+- [X] The full workspace passes with =TMPDIR= set to a long directory under
   =~/.cache/peregrine/tmp/= and to a symlinked one.
-- [ ] Any production panic found has a regression test.
+- [X] Any production panic found has a regression test.
 
 Stop and record if: a fix needs a product decision about path display.
 
@@ -114,22 +162,22 @@ fixtures, or forcing the suite back to /tmp. Do not overwrite process-global
 environment in parallel tests; use run_isolated for environment cases.
 
 Done when:
-- [ ] Record the current failing cases under a default root, a long writable
+- [X] Record the current failing cases under a default root, a long writable
   root and a symlink to it. Run affected tests alone as well as together so
   independent matcher/environment initialization cannot hide failures.
-- [ ] Shared fixture changes remove unintended dependence on temporary-base
+- [X] Shared fixture changes remove unintended dependence on temporary-base
   length and physical spelling while keeping explicit lexical/symlink/raw
   identity cases meaningful. Use one root policy rather than per-test fixes.
-- [ ] Directory fixtures still exercise their intended painted clipping,
+- [X] Directory fixtures still exercise their intended painted clipping,
   pointer targets and selection at 100 and 54 columns. The wide-root case
   neither underflows nor silently stops testing a clipped wide character.
-- [ ] Definition exclusion still finds the same ordinary files and rejects
+- [X] Definition exclusion still finds the same ordinary files and rejects
   generated directories for absolute/relative roots, with and without ignore
   files; classify any zero-result failure before choosing a repair.
-- [ ] New regressions fail on the old assumption. If a production panic is
+- [X] New regressions fail on the old assumption. If a production panic is
   found, add a focused production regression and keep the existing shared
   clipping implementation as its owner.
-- [ ] One validation matrix: final full workspace tests under default, long
+- [X] One validation matrix: final full workspace tests under default, long
   and symlinked TMPDIR, with the actual root forms recorded. No latency/RSS
   benchmark is needed for fixture-only work. Production hot-path changes,
   if separately justified, need the usual fast guard instead of an invented
@@ -140,29 +188,238 @@ policy, a matcher/ignore behaviour change or an unapproved production owner.
 Preserve the failing inputs and smallest boundary; do not mask them with
 shorter roots, skipped cases or broad normalization.
 
-* TODO Root-sensitive failure inventory
+* DONE Root-sensitive failure inventory
 :PROPERTIES:
 :ID: org:01a1960c-1738-7275-8e0e-24f26adb47f8
 :ADDED: [2026-11-01 Sun 00:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 05:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+:END:
 
 Reproduce the reported cases in the three root forms and isolation, locating fixture versus production causes.
 
-* TODO Shared fixture repairs
+The supervisor approved a separate production fix for relative-root candidates.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1970f-fd4f-7252-b9b1-92ad73c9c100
+:ADDED: [2026-11-01 Sun 04:22]
+:END:
+The initial isolated cases all pass with the default root. With a 126-byte
+root under =~/.cache/peregrine/tmp/=, all 13 cases fail both alone and in the
+full workspace: three physical-spelling comparisons, five painted-root
+checks, four Unix socket path limits and the relative definition search. A
+symlink to that root reproduces the three spelling comparisons, four painted
+checks, the external socket failure and the definition failure alone; the
+other socket paths fit its shorter lexical spelling. The affected module runs
+also reproduce the painted and search failures. The wide-glyph panic is the
+fixture's checked subtraction, before production clipping runs.
+
+- Fix the approved relative-root defect in the existing candidate reader in
+  [[file-rev:3af744462:src/xref/dumb_jump.rs][dumb-jump search]], with absolute and nested relative-root regression cases
+  that fail on the old code. Commit this fix separately.
+- Extend [[file-rev:3af744462:src/test_fixtures.rs][FixtureDir]] as the single physical-root policy, preserving explicit raw
+  and symlink cases. The additional spelling modules are
+  [[file-rev:3af744462:src/cli/tests.rs][CLI tests]], [[file-rev:3af744462:src/loading/tests.rs][loading tests]] and
+  [[file-rev:3af744462:src/tui/navigation/reload/tests.rs][reload tests]].
+- Extend the existing directory fixture and =run_isolated= for a controlled
+  home-relative display context. Use =DirectoryPathLabel= and the painted
+  extent to construct the clipped wide-glyph case; retain 54- and 100-column
+  target, selection and raw-path assertions. The formatter and entry painter
+  remain the only owners of display geometry.
+- Add one shared short private socket-directory fixture in test support; the
+  four affected socket tests call it while their other files stay under
+  =TMPDIR=. No socket addressing implementation is shared today.
+- Run affected cases alone and together, then formatting, clippy and the full
+  default, long and symlinked workspace matrix. Record results and commits.
+
+The production input listener and wake paths use unnamed socket pairs; the
+controller transport receives an inherited socket descriptor. No production
+socket pathname derived from =TMPDIR= or a user directory was found.
+
+The separate lexical reference and mention reader also joins a relative
+ripgrep result to the supplied root. Its shared path interpretation warrants
+a follow-up; this card's approved production change is the definition reader.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1970b-63d4-759d-a7fc-0cd8ab029795
+:ADDED: [2026-11-01 Sun 04:17]
+:END:
+The isolated definition-exclusion test passes with the default temporary root
+and returns no candidates with a long root under =~/.cache/peregrine/tmp/=. The
+failure occurs for the relative-root case; its absolute-root check passes.
+A direct ripgrep probe of the same relative root finds the expected files.
+
+In [[file-rev:3af744462:src/xref/dumb_jump.rs][definition candidate discovery]], ripgrep returns paths already prefixed by
+the relative search root, and the candidate reader joins that root a second
+time. The doubled path resolves to nonexistent files for this long root. The
+short default root happens to resolve despite the second prefix. This points
+to a production relative-root path interpretation defect, not a fixture length
+or ignore-rule failure. The matrix has not yet been completed; its first
+queued group was stopped at the card's matcher-behaviour stop condition.
+
+May this card fix the existing candidate path owner and add a regression, or
+should that production defect move to a separately scoped card? Changing the
+fixture to conceal the doubled root would weaken the relative-root assertion.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1970d-b274-73ad-82be-6a8fc60d1f3f
+:ADDED: [2026-11-01 Sun 04:20]
+:END:
+The initial full workspace run with a 126-byte temporary-root spelling found
+four additional socket fixture failures: the external handoff, interaction
+collector, input listener and worker pool tests all exceed the Unix socket
+path limit. The first three use separate test-local socket fixtures outside the
+allowed paths; the fourth uses =FixtureDir=. The card requires any writable
+temporary root and forbids masking the input with a shorter root.
+
+May this card extend those test modules and consolidate socket addressing in a
+shared fixture, or should these cases move to a separate scoped card? The
+existing long root and its failing cases remain available for reproduction.
+The production definition fix and the rest of the matrix are still pending.
+
+The same run found three physical-spelling comparisons in
+[[file-rev:3af744462:src/cli/tests.rs][CLI tests]], [[file-rev:3af744462:src/loading/tests.rs][loading tests]] and
+[[file-rev:3af744462:src/tui/navigation/reload/tests.rs][reload tests]]. The four entry-pointer and one entry-view failures concern
+painted root visibility or fixture arithmetic; the definition failure is the
+separately approved relative-root defect. The default-root affected modules
+passed. Under the symlinked root the affected modules reproduced three pointer
+failures, the entry-view failure and the definition failure; their full-suite
+run remains pending.
+
+* DONE Shared fixture repairs
 :PROPERTIES:
 :ID: org:01a1967e-537c-722c-a710-00b81711d63d
 :ADDED: [2026-11-01 Sun 01:43]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 05:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+:END:
 
 Extend the existing root and painted-layout fixtures, preserving lexical identity and every functional assertion.
 
-* TODO Matrix closeout
+The shared physical-root policy keeps deliberate aliases within each fixture.
+Directory fixtures use an isolated home for stable geometry; the wide-glyph
+case derives its boundary from the painted root row. Socket fixtures use one
+private short directory while other files remain under the requested root.
+
+The fixes are in =805cdef14=, =dfc6dfef2=, =34f0dd9f6=, =4a999908a=,
+=be56db9be= and =a276d4854=. The lexical reference reader's separate
+relative-root interpretation remains follow-up work for the supervisor.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19729-37e8-75b8-8704-840a0fe9e041
+:ADDED: [2026-11-01 Sun 04:50]
+:END:
+The rebased default workspace passes. Under the 126-byte root, all workspace
+unit tests pass, but the newly merged
+[[file-rev:3af744462:tests/fix_org_links.rs][link-maintenance integration fixture]] fails its authored absolute-base case.
+The fixture writes the lexical =~/.cache= alias into the Org file, while Git
+reports the same repository under its physical =/cache= path. The command
+then reports that the link escaped its repository and exits 2. The case also
+fails alone; its temporary repository needs the same physical-root policy as
+=FixtureDir= while retaining its absolute-link assertion.
+
+The supervisor approved one shared root module for unit and integration tests.
+
+Integration tests compile as a separate crate and cannot call the helper in
+=src/test_fixtures.rs=. May this card add a small shared test-root module
+accessible to both the unit fixture and the integration fixture, and extend
+scope to =tests/fix_org_links.rs= and that shared module? This keeps one root
+policy instead of duplicating canonicalization. The long full run stopped at
+this integration failure; the final symlinked run has not started.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1972d-5748-749d-b5a4-9d803696c1a0
+:ADDED: [2026-11-01 Sun 04:54]
+:END:
+The shared root module fixes the isolated link-maintenance regression under
+the long root. The next full default-root run fails only the source-route
+checks: =src/test_root.rs= has no context route. The existing route owner is
+[[file-rev:3af744462:docs/context/measurement.org][measurement context]], which already covers =src/test_fixtures.rs=.
+May this card add the new test-support file to that route? The full long and
+symlinked runs remain pending after this required routing change.
+
+* DONE Matrix closeout
 :PROPERTIES:
 :ID: org:01a1967e-537c-722c-a710-00b7d89aa368
 :ADDED: [2026-11-01 Sun 01:43]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 05:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+:END:
 
 Prove the old assumptions fail, run the full root matrix and final checks, and record any separate production finding explicitly.
+
+The full workspace passes on =a276d4854= with the default temporary root, a
+126-byte lexical root below =~/.cache/peregrine/tmp/=, and a symlink below
+that cache directory to the same root. Formatting and workspace clippy pass.
+The nested relative definition case fails on the original reader with default
+=TMPDIR=; the absolute and relative exclusion cases pass with and without
+ignore files after the fix. Initial failures and their isolation are recorded
+under the inventory task. The production controller takes an inherited socket
+and input notification uses unnamed socket pairs.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1973e-1e31-76eb-a9b8-fc2624c87c36
+:ADDED: [2026-11-01 Sun 05:13]
+:END:
+Verdict: land =805cdef14=, =dfc6dfef2=, =34f0dd9f6=, =4a999908a=,
+=be56db9be= and =a276d4854= against =e83110fde=. No findings.
+
+[[file-rev:a276d4854:src/xref/dumb_jump.rs][The definition candidate reader]] keeps ripgrep's already-prefixed path rather
+than joining the relative root again. Its strengthened nested-root regression
+fails with the original reader under default TMPDIR: the absolute-root check
+passes, then relative discovery returns no candidates. Restoring the branch
+passes absolute and relative roots, with and without ignore files. The fix is
+isolated in its own commit and does not alter absolute-path handling.
+
+[[file-rev:a276d4854:src/test_root.rs][One physical temporary-base policy]] serves FixtureDir and the integration
+fixture through the approved path include; additional local roots delegate to
+it rather than copying canonicalization. Explicit aliases and raw names within
+fixtures remain meaningful. Display fixtures isolate HOME through the existing
+process helper, keeping usable geometry without changing production display.
+The wide-glyph test obtains its padding from the painted extent and still
+asserts a blank clipped cell with no click target. Selection, raw targets,
+search spans, warm allocation checks and both-width assertions are retained.
+The changed label expectation uses the existing home-aware formatter; it does
+not drop the display assertion.
+
+[[file-rev:a276d4854:src/test_fixtures.rs][One private short socket fixture]] serves all four affected IPC cases. Only
+socket locations leave TMPDIR; script files, logs and other fixture data keep
+the requested root. No functional assertion or deadline was weakened. The
+measurement context routes the shared root module. Production input/wake paths
+use unnamed socket pairs, and controller transport takes an inherited socket
+descriptor; no production socket pathname derived from TMPDIR was found.
+
+Ten focused cases pass under default TMPDIR, a 126-byte lexical root below the
+cache temporary directory, and a symlink to that root. The authored absolute-base
+integration regression also passes under the latter two forms. The worker
+records format and clippy success on this exact tip, plus full workspace
+success under all three root forms; the review did not repeat that full matrix.
+Reviewer formatting and diff checks pass. Private-terminal M-. navigation at
+100 and 54 columns opens the expected declaration; both opened screenshots
+show its text and filename. The nested relative-root proof is the regression,
+not that ordinary terminal check. Temporary mutations are restored and viewers
+are stopped.
+
+Pre-existing, separately scoped: the lexical reference/mention reader still
+joins the root to an already-prefixed relative ripgrep path in
+[[file-rev:a276d4854:src/xref/dumb_jump.rs::211][parse_match]]. A nested relative root therefore produces a doubled reference
+path. This was already recorded by the worker for supervisor follow-up; the
+approved production slice fixes definition discovery only.
 
 * COMMENT grooming
 :PROPERTIES:
