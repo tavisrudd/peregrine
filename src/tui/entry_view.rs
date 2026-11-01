@@ -2276,6 +2276,33 @@ impl EntryWindow {
     pub(super) fn modeline_path(&self) -> &str {
         Self::label(&self.selection_label, &self.selection_work.chrome.root)
     }
+    pub(super) fn modeline_resource_path(&self) -> Option<&Path> {
+        self.selected_target()
+            .map(|(path, _)| path.as_path())
+            .or_else(|| Some(self.root()))
+            .filter(|path| path.is_absolute())
+    }
+
+    pub(super) fn modeline_cache(&mut self) -> &mut super::ModelineCache {
+        &mut self.modeline
+    }
+
+    pub(super) fn modeline_pointer_action(
+        &self,
+        command: Command,
+        column: usize,
+    ) -> Option<Action> {
+        if command != Command::ModelineOpenPath {
+            return None;
+        }
+        Some(match self.modeline.target(column) {
+            Some(target) if target.is_directory && target.directory != self.root() => {
+                Action::Root(target.directory.clone())
+            }
+            _ => Action::Handled,
+        })
+    }
+
     /// The status-line details: collection progress while it runs, else the
     /// selection's metadata.
     pub(super) fn modeline_details(&self) -> &str {
@@ -3760,6 +3787,12 @@ impl EntryWindow {
             )?;
         }
         let rect = layout.rects.modeline;
+        let resource_path = self
+            .selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows[*row].target.as_ref())
+            .map(|(path, _)| path.as_path())
+            .unwrap_or_else(|| self.snapshot.root());
         let status = self.modeline.text_with_options(
             Self::label(&self.selection_label, &self.selection_work.chrome.root),
             self.buffer.mode,
@@ -3767,6 +3800,7 @@ impl EntryWindow {
             super::modeline::ModelineOptions {
                 details: Self::details(&self.collection_status, &self.metadata_details),
                 show_major_mode_name: false,
+                resource_path: Some(resource_path),
                 ..super::modeline::ModelineOptions::default()
             },
         );

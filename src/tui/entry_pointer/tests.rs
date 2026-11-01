@@ -769,3 +769,109 @@ fn wheel_over_root_segments_uses_directory_row_commands() {
             .ends_with("alpha.org"));
     }
 }
+
+#[test]
+fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
+    use crate::tui::{canvas::Canvas, keymap::Mode, ModelineData};
+    for width in [100, 54] {
+        let root = Fixture(std::env::temp_dir().join(format!("m{}", std::process::id())));
+        let path = root.0.clone();
+        let (_fixture, mut nav) = directory_at(width, root, path.clone());
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.command(
+            Command::MenuNext,
+            KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
+        );
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let layout = nav.app.frame_layout();
+        let mut canvas = Canvas::new(width, 30);
+        nav.app.draw_in(&mut canvas, layout).unwrap();
+        assert_eq!(
+            nav.app.modeline_resource_path(),
+            Some(path.join("alpha.org").as_path())
+        );
+        let cache = nav.app.modeline_cache().unwrap();
+        let directory_column = (0..width)
+            .find(|&column| {
+                cache
+                    .target(column)
+                    .is_some_and(|target| target.is_directory && target.directory != path)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "width {width}, modeline: {}",
+                    canvas.row_text(layout.rects.modeline.y)
+                )
+            });
+        let basename_column = (0..width)
+            .find(|&column| {
+                cache
+                    .target(column)
+                    .is_some_and(|target| !target.is_directory)
+            })
+            .unwrap();
+        let directory = cache.target(directory_column).unwrap().directory.clone();
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        let click_event = click(directory_column, layout.rects.modeline.y);
+        let command = map
+            .mouse_command_for(
+                &crate::mode::DIRECTORY_MODE,
+                &[],
+                PointerArea::ModelineFilename,
+                click_event,
+            )
+            .unwrap();
+        assert_eq!(command, Command::ModelineOpenPath);
+        assert!(
+            matches!(nav.app.entries.as_ref().unwrap().modeline_pointer_action(command, directory_column),
+            Some(super::super::entry_view::Action::Root(root)) if root == directory)
+        );
+        assert!(matches!(
+            nav.app
+                .entries
+                .as_ref()
+                .unwrap()
+                .modeline_pointer_action(command, basename_column),
+            Some(super::super::entry_view::Action::Handled)
+        ));
+        let motion = MouseEvent {
+            kind: MouseEventKind::Moved,
+            ..click_event
+        };
+        assert_eq!(
+            map.mouse_command_for(
+                &crate::mode::DIRECTORY_MODE,
+                &[],
+                PointerArea::ModelineFilename,
+                motion
+            ),
+            Some(Command::ModelineHoverPath)
+        );
+        assert!(nav
+            .app
+            .modeline_cache()
+            .unwrap()
+            .hover_at(Some(directory_column)));
+        let mut hovered = Canvas::new(width, 30);
+        nav.app.draw_in(&mut hovered, layout).unwrap();
+        assert_ne!(
+            hovered.row(layout.rects.modeline.y)[directory_column].attrs & pere_render::Face::BOLD,
+            0
+        );
+        assert_eq!(
+            pere_text::strip_ansi(&canvas.row_text(layout.rects.modeline.y)),
+            pere_text::strip_ansi(&hovered.row_text(layout.rects.modeline.y))
+        );
+        assert!(nav.app.modeline_cache().unwrap().hover_at(None));
+    }
+}

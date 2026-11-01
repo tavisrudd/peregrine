@@ -460,8 +460,8 @@ impl App {
 
 impl ModelineData for App {
     fn modeline_resource_path(&self) -> Option<&Path> {
-        if self.entries.is_some() {
-            return None;
+        if let Some(entries) = &self.entries {
+            return entries.modeline_resource_path();
         }
         self.buffer
             .resource()
@@ -476,7 +476,10 @@ impl ModelineData for App {
         self.buffer.resource().revision.as_deref()
     }
     fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
-        self.entries.is_none().then_some(&mut self.modeline)
+        Some(match &mut self.entries {
+            Some(entries) => entries.modeline_cache(),
+            None => &mut self.modeline,
+        })
     }
     fn modeline_stale(&self) -> bool {
         self.buffer.prepared_document().resource().stale()

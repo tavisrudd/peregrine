@@ -7357,6 +7357,7 @@ fn run_core_loop(
                     if runtime.frame.input.overlay.is_none()
                         && runtime.navigation.source_view.is_none()
                         && runtime.navigation.app.entries.is_some()
+                        && mouse.row as usize != runtime.frame.display.presented.rects.modeline.y
                     {
                         runtime.activate_key_modes();
                         let (changed, root) = entry_pointer::dispatch_with_root(
@@ -8050,9 +8051,18 @@ fn run_core_loop(
                             .app
                             .entries
                             .as_mut()
-                            .map(|entries| match original_key {
-                                Some(key) => entries.command(command, key),
-                                None => entries.named_command(command),
+                            .map(|entries| {
+                                if let Some(Event::Mouse(mouse)) = event_input {
+                                    if let Some(action) = entries
+                                        .modeline_pointer_action(command, mouse.column as usize)
+                                    {
+                                        return action;
+                                    }
+                                }
+                                match original_key {
+                                    Some(key) => entries.command(command, key),
+                                    None => entries.named_command(command),
+                                }
                             })
                             .unwrap_or(entry_view::Action::Pass);
                         if let Some(entries) = runtime.navigation.app.entries.as_ref() {

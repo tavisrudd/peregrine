@@ -2664,4 +2664,7 @@ painting. Hover highlights a displayed segment; clicking an ancestor starts the
 existing reroot transaction, while clicking the current root leaves it unchanged.
 The presented entry row witness authorizes the pointer target and retains the
 actual painted row end, excluding cells left blank by clipped wide glyphs. Wheel
-input over the root uses the ordinary directory-row movement commands.
+input over the root uses the ordinary directory-row movement commands. The
+directory modeline lends the same cache and selected absolute path to the shared
+modeline pointer commands. Its directory segment action uses the existing reroot
+transaction; its basename action is a no-op.
