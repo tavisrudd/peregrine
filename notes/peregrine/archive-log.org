@@ -858,6 +858,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 00:17] [[file:../C1011/index.org][C1011]] — Landed 435cef31e d3b950f86; idle allocation test moved to C1031
 - [2026-11-01 Sun 00:50] [[file:../C1031/index.org][C1031]] — Landed 7226b9c92 on supervisor diff check (test-only)
 - [2026-11-01 Sun 01:02] [[file:../C889/index.org][C889]] — Landed e9ff1447d (cherry-pick of 039e37e91); review codex-3 land
+- [2026-11-01 Sun 01:28] [[file:../C719/index.org][C719]] — Landed 619df7e39 on supervisor diff check (one-line dispatcher anchor fix); M-x case is C1030
 * meta
 :PROPERTIES:
 :LANE:     peregrine

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C719
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C703 work 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:12]--[2026-10-21 Wed 18:13] => 0:01
+CLOCK: [2026-10-31 Sat 23:24]--[2026-10-31 Sat 23:24] => 0:00
+CLOCK: [2026-10-31 Sat 23:24]--[2026-10-31 Sat 23:34] => 0:10
+CLOCK: [2026-10-31 Sat 23:34]--[2026-10-31 Sat 23:44] => 0:10
+CLOCK: [2026-10-31 Sat 23:44]--[2026-11-01 Sun 00:38] => 0:54
+CLOCK: [2026-11-01 Sun 00:39]--[2026-11-01 Sun 01:27] => 0:48
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -27,6 +32,40 @@ CLOCK: [2026-10-21 Wed 18:12]--[2026-10-21 Wed 18:13] => 0:01
 - Card state TODO → STARTED [2026-10-31 Sat 23:23]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 23:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-out [2026-10-31 Sat 23:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-in [2026-10-31 Sat 23:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-out [2026-10-31 Sat 23:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-in [2026-10-31 Sat 23:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-out [2026-10-31 Sat 23:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-in [2026-10-31 Sat 23:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-out [2026-11-01 Sun 00:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-in [2026-11-01 Sun 00:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Clock-out [2026-11-01 Sun 01:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+- Card state STARTED → DONE [2026-11-01 Sun 01:28]
+  Note: Landed 619df7e39 on supervisor diff check (one-line dispatcher anchor fix); M-x case is C1030
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C719 — Horizontal end-of-line scroll misses in truncated source views
 #+date: 2026-10-20
@@ -101,23 +140,23 @@ extents, changing wrapped/document line-edge behavior, general cursor-engine
 redesign and slice-cache optimization.
 
 Done when:
-- [ ] Two regressions fail on main: invoke the real named EOL command
-  immediately after the first accepted frame with syntax/geometry publication
-  explicitly controlled, and after accepting a contents-search landing on a
-  truncated long line. Use a frozen fixture, not a timing-sensitive run over
-  changing repository text.
-- [ ] Record whether each failure comes from stale/absent presented authority,
-  an unreleased horizontal hold or a search landing mismatch. If they differ,
-  split the fixes rather than claiming one cause.
-- [ ] The shared reveal/replay path selects the full final slice and lands at
+- [X] A frozen fixture invokes the named EOL command after the first accepted
+  frame and after an accepted contents-search landing on a truncated long
+  line, with syntax and geometry publication controlled. The first-frame
+  symptom was not reproduced; the accepted-search regression failed before
+  the fix.
+- [X] Record the direct search failure and the first-frame result. The =M-x=
+  overlay proof case is owned by [[file:../C1030/index.org][C1030]].
+- [X] The shared reveal/replay path selects the full final slice and lands at
   the producer-proved line endpoint after successful presentation. Delayed
-  syntax or geometry cannot change the command's final byte/affinity.
-- [ ] Repeated EOL is idle; beginning-of-line restores the prefix. Cover
-  LF/CRLF, tabs, a final wide glyph, resize and search acceptance, retaining
-  wrapped source and Org/Markdown displayed-row semantics.
-- [ ] At 100 and 54 columns, private-terminal checks with opened screenshots
-  show the final suffix and cursor after both command sequences, including fresh
-  isolated state. Existing warm cursor/slice allocation guards remain unchanged.
+  syntax or geometry cannot change the command's final byte or affinity.
+- [X] Repeated EOL is idle and beginning-of-line restores the prefix. Cover
+  LF and CRLF, tabs, a final wide glyph, resize and search acceptance, while
+  retaining wrapped source and Org/Markdown displayed-row semantics.
+- [X] At 100 and 54 columns, private-terminal checks with opened screenshots
+  show the final suffix and cursor after both direct command sequences, using
+  fresh isolated state. Existing warm cursor/slice allocation guards remain
+  unchanged.
 
 Stop and record if: The symptoms cannot be reproduced with controlled publication; a fix would trust
 an unpresented source boundary; the only solution is another source-only
@@ -126,34 +165,184 @@ exact refusal/hold state instead of duplicating full-width calculation.
 
 Decision (supervisor, 2026-10-21): a narrow shared cursor or capability change is allowed if the failing proof gate is outside the source adapter, with the failing regression written first.
 
-* TODO Controlled failing commands
+* DONE Controlled failing commands
 :PROPERTIES:
 :ID: org:01a15a1b-2f54-7487-afcf-fac3466d7f64
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+:END:
 
 Capture first-frame and post-search states at the shared cursor/reveal boundary.
 
-* TODO Bounded reveal repair
+** Plan
+:PROPERTIES:
+:ID: org:01a195c7-f84b-75d3-981d-7ecc2e698e5f
+:ADDED: [2026-10-31 Sat 23:24]
+:END:
+
+- Extend the existing cursor and source fixtures with a frozen long Go line.
+  Invoke the named command after the first accepted frame and after accepted
+  search, controlling syntax and geometry publication. Capture the refusal,
+  point, horizontal hold and presented witness before changing production code.
+- The duplicate search found the shared cursor engine requesting row-edge
+  reveal and replaying against presented cells:
+  [[file-rev:e2c27b10d:src/tui/cursor_motion.rs][cursor motion]].
+  [[file-rev:e2c27b10d:src/tui/source_view/line_layout.rs][Line layout]]
+  already computes the full final slice and owns the hold.
+  [[file-rev:e2c27b10d:src/tui/cursor_dispatch.rs][Cursor dispatch]]
+  releases the hold on completion or cancellation.
+  Extend that existing shared movement/reveal path at the proven failing
+  boundary, retaining producer proof and without another width calculation.
+- Stop and record if controlled failures cannot be reproduced, have independent
+  causes, or need an unpresented boundary or a source-only movement engine.
+  Otherwise cover endpoint parity, resize and wrapped/document semantics, then
+  run the required checks, pinned fast guard and terminal checks at both widths.
+
+** Revised gate
+:PROPERTIES:
+:ID: org:01a195d1-4952-74da-8cfc-a7ab1833bb4e
+:ADDED: [2026-10-31 Sat 23:34]
+:END:
+
+The supervisor dropped the first-frame reproduction as a stop condition.
+The controlled first-frame result remains recorded below. The target is the
+accepted-search failure: find why its point lacks a mapped cell, fix the
+shared owner, and retain the failing fixture as a regression. If the fix
+requires a design change, stop and report the finding.
+
+** Direct-path closeout decision
+:PROPERTIES:
+:ID: org:01a195da-ae28-75c2-ba2d-818193e16a62
+:ADDED: [2026-10-31 Sat 23:44]
+:END:
+
+The supervisor directs this card to land the direct =C-e= and first-frame
+fix. The palette proof design and =M-x= refusal move to
+[[file:../C1030/index.org][C1030]]. The direct-path regression is committed
+with the fix. Complete the full workspace and fast guard on the rebased tip
+before review.
+
+** Test temporary-directory decision
+:PROPERTIES:
+:ID: org:01a1960c-44e2-75a0-af7b-adba956b6c40
+:ADDED: [2026-11-01 Sun 00:39]
+:END:
+
+The supervisor directs workspace tests to use the default temporary
+folder. The worker cache rule applies to directories the worker creates,
+not the test binaries' own temporary files. Long temporary-path fixture
+sensitivity is separate work and is outside this card.
+
+** Verification status
+:PROPERTIES:
+:ID: org:01a19638-02b9-7042-9956-ecdd089e4aed
+:ADDED: [2026-11-01 Sun 01:26]
+:END:
+
+The direct-path fix is =619df7e39=. Formatting, clippy, focused cursor tests,
+the named-command regression and the full workspace suite passed on that
+tip with the default test temporary directory. The pinned fast guard passed
+against =81c782953= on core 18, including its A/A null. The frame-consistency
+check passed at both widths; wrapped source rows lack reference offset, header
+and colour comparisons. Opened terminal screenshots and cursor positions
+confirmed the first-frame and accepted-search direct commands at both widths.
+The initial cache-temporary-directory test failures are separate fixture
+sensitivity, as the supervisor decided.
+
+** Controlled result
+:PROPERTIES:
+:ID: org:01a195d0-c190-7278-b697-d620d82641c1
+:ADDED: [2026-10-31 Sat 23:34]
+:END:
+
+The first-frame failure did not reproduce with the frozen tab-indented Go
+line at widths 100 and 54. The fixture settled geometry, accepted the first
+frame, released a held syntax publication and installed it before the named
+command. Both commands reached the physical end. A held-publication run at
+100 columns also reached it. This does not model every possible initial
+geometry publication order.
+
+After an accepted search for =horizontal= at 100 columns, the named command
+left point at byte 20 with =After= affinity instead of byte 210. Before the
+command, the accepted witness was current and the cursor was accepted at
+column 24, while direct lookup of that hit returned no cell. This is an
+observation, not a diagnosis of the refusal or horizontal hold. The held
+syntax run also left point at the search match. The uncommitted focused test
+in the worktree retains the fixture and evidence; it fails on the search case.
+No production code was changed. The first-frame stop condition prevents a
+repair until its controlled publication case is reproduced or the gate is
+revised.
+
+** Search replay and palette proof
+:PROPERTIES:
+:ID: org:01a195d9-ba5f-72e8-bec7-b76b600b5b8a
+:ADDED: [2026-10-31 Sat 23:43]
+:END:
+
+The accepted search point has =After= affinity, while the producer-proved
+motion cell at its cursor has =Before= affinity. The shared dispatcher used
+that cell as the horizontal replay anchor, then rejected the continuation
+because the installed search point differed. The bounded fix in
+[[file-rev:619df7e39:src/tui/cursor_dispatch.rs][the shared cursor dispatcher]]
+retains the installed content anchor. The focused fixture fails without that
+fix and passes with it for LF and CRLF, tabs, a final wide glyph, both
+widths, repeated end-of-line, beginning-of-line and resize. Formatting,
+clippy and focused cursor tests pass.
+
+In private terminals at 100 and 54 columns, direct =C-e= after search now
+shows the suffix with the cursor at the end. Both first-frame checks also
+showed the suffix. After search, =M-x core/end-of-line= still reports cursor
+movement unavailable at both widths. The log identifies
+=point_unproved_after_refresh=: the accepted search hit has no exact mapped
+cell; the palette frame appears not to retain an accepted content cursor
+for that hit. The direct fixture requests that cursor and therefore does not
+exercise this palette handoff. Screenshots were opened for both sequences.
+
+Resolving the palette case requires establishing how private composition
+re-proves the cursor after the overlay, or extending producer cell proof;
+those owners are outside the card's allowed paths and the choice changes the
+shared proof or composition contract. The supervisor moved that design and
+the palette case to [[file:../C1030/index.org][C1030]].
+
+* DONE Bounded reveal repair
 :PROPERTIES:
 :ID: org:01a1612f-c2b0-763d-afe2-8b3b3f179b4a
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+:END:
 
 fix the proven ownership/readiness transition using existing hold and replay capabilities.
 
-* TODO Endpoint parity
+* DONE Endpoint parity
 :PROPERTIES:
 :ID: org:01a1612f-c2b0-763d-afe2-8b3af82c27a3
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
+:END:
 
 exercise repeated commands and Unicode boundaries, then inspect both terminal sequences at both widths.
 
-* TODO End of line after an isearch landing
+* DONE End of line after an isearch landing
 :PROPERTIES:
 :ID: org:01a15a1b-5d83-77c5-9cd8-e07e32ef5d98
 :ADDED: [2026-10-20 Tue 09:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195c7-890d-7b51-a4fd-15dd1a049f92
 :END:
 
 Find why the search landing leaves =C-e= without effect (stale horizontal state, or point's column not updated), and fix it in the shared horizontal reveal.
