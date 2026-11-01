@@ -36,6 +36,27 @@ WIDTHS = (100, 54)
 HEIGHT = 30
 
 
+def settle_activity(read, poll, quiet: float, timeout: float) -> str | None:
+    """Bound silence after the last activity; the reader uses an absolute deadline."""
+    now = time.monotonic()
+    deadline = now + timeout
+    quiet_until = now + quiet
+    while True:
+        read_until = min(deadline, quiet_until)
+        activity = read(read_until)
+        now = time.monotonic()
+        if poll() is not None:
+            return "viewer exited"
+        if activity:
+            quiet_until = now + quiet
+        elif now >= quiet_until:
+            return None
+        elif now < read_until:
+            return "terminal reader closed"
+        if now >= deadline:
+            return "quiet interval exceeded deadline"
+
+
 class Viewer:
     """One viewer session whose screen advances only at completed frames."""
 
@@ -160,31 +181,12 @@ class Viewer:
     def settle(self, quiet: float = 0.3, timeout: float = 8.0) -> None:
         """Read completed frames until none arrives for QUIET seconds, so input
         the viewer draws over several paced frames (a wheel burst) has landed."""
-        now = time.monotonic()
-        deadline = now + timeout
-        quiet_until = now + quiet
-        while True:
-            read_until = min(deadline, quiet_until)
-            frame = self._read_frame(read_until)
-            now = time.monotonic()
-            status = self.process.poll()
-            if status is not None:
-                reason = "viewer exited"
-                break
-            if frame:
-                quiet_until = now + quiet
-            elif now >= quiet_until:
-                return
-            elif now < read_until:
-                reason = "terminal reader closed"
-                break
-            if now >= deadline:
-                reason = "quiet interval exceeded deadline"
-                break
-        raise AssertionError(
-            f"width {self.width}: frames did not settle ({reason}); "
-            f"process={status} frames={self.frames}\n{self.text()}"
-        )
+        reason = settle_activity(self._read_frame, self.process.poll, quiet, timeout)
+        if reason:
+            raise AssertionError(
+                f"width {self.width}: frames did not settle ({reason}); "
+                f"process={self.process.poll()} frames={self.frames}\n{self.text()}"
+            )
 
     def wait_text(self, text: str, timeout: float = 8.0) -> None:
         self.wait_for(lambda screen: text in screen, repr(text), timeout)

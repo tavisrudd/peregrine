@@ -159,9 +159,13 @@ it clicks a label; a label found mid-burst moves before the click lands.
 The shared observer requires a complete quiet interval after the last frame,
 within one overall deadline, and rejects viewer exit or early reader closure.
 The directory observer uses that same helper with its own quiet interval.
-The interaction-statistics observer retains its fixed observation window. Raw
-frame capture retains its separate contract; picker acknowledgements and other
-readers are covered by the follow-up adapter work. It needs Python with =pyte=:
+The tmux popup checker uses the same bounded quiet policy with raw-byte
+activity: every received fragment resets its quiet interval, while EOF, read
+errors and client exit fail. The interaction-statistics observer retains its
+fixed observation window. Cursor sampling also retains its fixed window;
+picker no-output assertions, process-exit waits and restoration drains retain
+their protocol boundaries. Raw frame capture and the zoxide quiet wrapper are
+follow-up migrations in C805. It needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/pere

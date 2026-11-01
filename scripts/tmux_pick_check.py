@@ -19,6 +19,8 @@ from html import escape
 
 import pyte
 
+from core_event_check import settle_activity
+
 
 class Screen(pyte.Screen):
     def report_device_status(self, mode, **kwargs):
@@ -88,13 +90,21 @@ class Client:
 
     def read(self, wait=.05):
         if select.select([self.master], [], [], wait)[0]:
-            self.stream.feed(os.read(self.master, 1 << 20))
+            data = os.read(self.master, 1 << 20)
+            if not data:
+                raise EOFError("tmux client EOF")
+            self.stream.feed(data)
             return True
         return False
 
-    def drain(self):
-        while self.read(.1):
-            pass
+    def drain(self, timeout=8.0):
+        reason = settle_activity(
+            lambda deadline: self.read(max(0, deadline - time.monotonic())),
+            self.client.poll, .1, timeout,
+        )
+        if reason:
+            raise AssertionError(f"width {self.width}: tmux client did not settle "
+                                 f"({reason}); process={self.client.poll()}\n{self.text()}")
 
     def send(self, data):
         os.write(self.master, data)
