@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C111
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: 863M RSS after stress-testing x f on /home, then narrowing into an Org file; the listing looks retained
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,16 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 04:12]--[2026-11-01 Sun 04:12] => 0:00
+CLOCK: [2026-11-01 Sun 04:21]--[2026-11-01 Sun 04:22] => 0:01
+CLOCK: [2026-11-01 Sun 04:23]--[2026-11-01 Sun 04:30] => 0:07
+CLOCK: [2026-11-01 Sun 04:30]--[2026-11-01 Sun 04:32] => 0:02
+CLOCK: [2026-11-01 Sun 04:32]--[2026-11-01 Sun 04:53] => 0:21
+CLOCK: [2026-11-01 Sun 04:53]--[2026-11-01 Sun 05:32] => 0:39
+CLOCK: [2026-11-01 Sun 05:33]--[2026-11-01 Sun 05:34] => 0:01
+CLOCK: [2026-11-01 Sun 05:36]--[2026-11-01 Sun 05:59] => 0:23
+CLOCK: [2026-11-01 Sun 05:59]--[2026-11-01 Sun 06:07] => 0:08
+CLOCK: [2026-11-01 Sun 06:07]--[2026-11-01 Sun 06:18] => 0:11
+CLOCK: [2026-11-01 Sun 06:19]--[2026-11-01 Sun 06:22] => 0:03
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-09 Fri 07:26]
@@ -30,6 +40,70 @@ CLOCK: [2026-11-01 Sun 04:12]--[2026-11-01 Sun 04:12] => 0:00
 - Clock-out [2026-11-01 Sun 04:12]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 04:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 04:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 04:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 04:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 04:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 04:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 04:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 04:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 04:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 05:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 05:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 05:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 05:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 05:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 05:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 06:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 06:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 06:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-in [2026-11-01 Sun 06:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Clock-out [2026-11-01 Sun 06:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+- Card state STARTED → WAITING [2026-11-01 Sun 06:23]
+  Note: Tavis: trade 70% less picker memory (79 vs 259 MiB at 400k) for 1.5-2.5x slower queries (291 vs 147 ms worst)?
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C111 — Large file listing memory
 #+date: 2026-09-29
@@ -642,21 +716,21 @@ path tree or matcher, and full UI/controller migration. A temporary flat arena
 is not a prerequisite to the already approved prefix-sharing direction.
 
 Done when:
-- [ ] A reviewed contract names one shared packed-path owner, checked node/
+- [X] A reviewed contract names one shared packed-path owner, checked node/
   byte/depth admission and raw reconstruction. It covers seeded/discovered
   identities, outside-root includes, controller paths and cancellation without
   inventing new input limits or silently dropping choices.
-- [ ] Candidate storage shares directory prefixes and avoids full path/label
+- [X] Candidate storage shares directory prefixes and avoids full path/label
   allocations per listed file. Scan and merge use that representation through
   the existing publication owner; no cloned per-file seen set remains.
-- [ ] Differential tests retain labels, raw invalid-byte identities, stable
+- [X] Differential tests retain labels, raw invalid-byte identities, stable
   rank ties, seed deduplication, explicit selection, roots/hidden toggles,
   include files, partial scans and controller parity. Reuse existing fixtures.
-- [ ] Matching stays identical to the current Orderless oracle for literals,
+- [X] Matching stays identical to the current Orderless oracle for literals,
   grouped/negative terms, regex, initialism, Unicode and separator-spanning
   queries. Any directory-prefix reuse has a tested proof condition; other
   cases use one reusable reconstructed-path scratch, not a copied matcher.
-- [ ] Two-size allocation/retained-byte tests bound worker construction and
+- [X] Two-size allocation/retained-byte tests bound worker construction and
   merge without per-file path clones; warm query/draw guards stay at their
   ceilings. Existing weak-owner/ticket tests retain cancellation, acceptance,
   queued/superseded scan, parking/replacement and worker retirement semantics.
@@ -678,10 +752,15 @@ existing oracle, indexes cannot be bounded before allocation, or retirement
 would gain another allocator hook. Resolve the owner question before coding;
 record the smallest additional shared scope instead of making a second store.
 
-* TODO Storage and admission contract
+* DONE Storage and admission contract
 :PROPERTIES:
 :ID: org:01a179a9-c22b-7270-8e75-800af6d70cee
 :ADDED: [2026-10-26 Mon 12:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
 :END:
 
 Extend current path/rank/retirement fixtures for the accepted representation.
@@ -692,6 +771,39 @@ Stop and report =question= if that would import discovery or controller
 policy, or cannot preserve ranking and entries outside the root; the
 alternative, a smaller shared parent/name store used by Facts and the file
 picker, then becomes its own bounded extraction card first.
+
+** Storage contract
+:PROPERTIES:
+:ID: org:01a19710-d73d-76a1-bada-474c1d9c4534
+:ADDED: [2026-11-01 Sun 04:23]
+:END:
+[[file-rev:3af744462:src/directory.rs][Directory Facts]] owns packed raw
+parent/name nodes and label reconstruction. A listing adapter adds explicit
+candidate identities and insertion order; directory discovery and controller
+policy stay with their existing owners. Listing order, rank order and selected
+identity are distinct: seeds retain their positions and a discovered duplicate
+adds no candidate. Equal ranks retain the existing candidate ordinal.
+
+An identity must reconstruct the exact raw =PathBuf= supplied by discovery,
+including invalid bytes, outside-root includes and controller paths. A root
+is a reconstruction base, not an admission boundary. Provider and special
+buffer labels still come from the existing picker label owner; ordinary paths
+must match its full-path sanitation and home-display behavior. Tests compare
+labels and raw identities, not just rendered equivalence.
+
+Before packing, check every node index, arena offset and depth against the
+packed record's representable range and check arithmetic before allocation.
+Those bounds must not become new listing limits: partition or otherwise use
+the same packed owner when needed, and report a question if that cannot retain
+all entries. Do not apply directory scan's discovery limits to the project
+list. Cancellation cannot publish a partial mutation as a complete result;
+the existing scan result and retirement ticket own unfinished work.
+
+The existing publication fixture now covers duplicate outside-root and virtual
+provider identities alongside seed deduplication and rank order. The focused
+regression, full workspace tests with the default temporary directory, format
+and workspace clippy pass on branch commit =e560d831e=. The shared storage contract guides implementation; the whole branch receives
+review at the card gate.
 
 ** Plan
 :PROPERTIES:
@@ -721,13 +833,123 @@ Run the card's single allocator-aware memory and query campaign after a
 measurement GO, inspect both terminal widths, and run the required checks.
 Document the shared owner and results within the allowed paths.
 
-* TODO Packed publication and queries
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19710-2097-7409-8851-52a9dfdf323d
+:ADDED: [2026-11-01 Sun 04:22]
+:END:
+Approve against the refined contract and supervisor's storage-owner decision.
+
+[[file-rev:3af744462:src/directory.rs][Facts]] remains the one packed parent/name and raw reconstruction owner;
+[[file-rev:3af744462:src/directory/scan.rs][its construction seams]] supply packing and checked admission, without
+importing directory discovery limits, ignore rules or controller policy into
+the project picker. The planned contract must retain outside-root includes,
+provider identities and cancellation without silently narrowing the listing.
+If Facts cannot express those, the recorded stop rule applies before runtime
+changes; a second path store is not the fallback.
+
+[[file-rev:3af744462:src/tui/file_picker.rs][FilePicker]] keeps publication, seeds, stable rank ties, selection and
+bounded root history. Its existing scan/result and
+[[file-rev:3af744462:src/tui/file_picker/release.rs][retirement ticket]] retain queued and superseded ownership. Replacing flat
+paths and cloned merge identities must preserve those fixtures. The plan
+correctly retains [[file-rev:3af744462:src/search_pattern.rs][Orderless]] as the matching oracle: only a small generic,
+tested prefix proof belongs there; reusable reconstructed-label scratch
+handles every unproved case. The directory query/controller and generated
+entry tree are not alternative matching or publication implementations.
+
+Use the refined allowed paths, which exclude =src/tui.rs= and release-policy
+or allocator changes; the historical broader scope is not authorization.
+Existing raw-name, include/controller, ranking, query, warm allocation and
+retirement fixtures supply the differential checks. The single authorized
+allocator-aware RSS/query campaign retains the nested fixture, rotating
+control/candidate/null, live/peak and settled-close observations, exact query
+outcomes, the sixteen-MiB equivalent-assets tolerance and a separately reported
+cold Org-to-source transition. No separate typing benchmark is planned; wall
+measurements still require GO. No code or build was needed for this review.
+
+* DONE Packed publication and queries
 :PROPERTIES:
 :ID: org:01a19683-8ad8-74af-93fa-4ea97f8a8116
 :ADDED: [2026-11-01 Sun 01:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 05:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19706-6a7e-7091-9e2b-45c25aa36497
+:END:
 
 Replace listing/merge storage through that owner, preserve exact matching and selection, and add scaling guards.
+
+Provider entries may allocate once per scan through =Client::list= and
+=ResourceProtocol::decode=; packed labels keep warm queries allocation-free.
+
+The packed owner reconstructs raw identities from checked node and byte
+indexes; a new shard handles index exhaustion, and deep paths collapse their
+remaining components into one node. The worker preserves seed and rank order
+and publishes indexes through the existing ticket. Prepared labels and the
+shared Orderless proof keep warm queries allocation-free. Two-size construction,
+merge and warm-query guards and the existing lifecycle fixtures pass.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19718-533e-720d-9cf1-1e1a59738b5d
+:ADDED: [2026-11-01 Sun 04:31]
+:END:
+The provider listing boundary prevents the stated allocation contract within
+the allowed paths.
+[[file-rev:3af744462:src/frontend/transport.rs][Client::list]] constructs a =PathBuf= per returned entry before the picker can pack it.
+[[file-rev:3af744462:src/frontend/protocol.rs][ResourceProtocol::decode]]
+returns an allocated =String=, and HTTPS decoding also builds per-component
+allocations. The picker needs that shared decoder for exact provider labels.
+Packing after =Client::list= retains the scan's per-entry path allocations;
+calling the decoder on every query adds per-entry allocations to warm queries.
+Copying either protocol implementation into the picker would duplicate policy.
+
+May this card extend the shared provider listing and URI formatting interfaces
+in those two files, with their existing tests, so validated entries can feed
+the packed owner and labels can be written into reusable storage? Provider
+scope validation, deduplication, order and cancellation would remain there.
+Otherwise the smallest route is a separate bounded provider-interface card
+before this implementation.
+
+** Cost model
+:PROPERTIES:
+:ID: org:01a1975c-a6a6-74ae-acc8-7af26c6f9300
+:ADDED: [2026-11-01 Sun 05:46]
+:END:
+A local listing replaces each retained full path and label allocation with a
+packed parent/name record and index. The scan keeps raw output in arenas and
+merges seeds without a per-file cloned set; directory names are shared. The
+expected gain is fewer allocator objects and lower live and post-close RSS.
+
+Queries reconstruct labels from prepared name ranges into reused scratch. A
+proven matching directory prefix avoids full matching for its descendants;
+other queries still traverse and match every candidate. Parent traversal and
+sorting may offset the memory gain in query or publication time. The campaign
+must distinguish live and peak memory from settled allocator release.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1972c-0c50-74d0-a2c9-c646ce4c849b
+:ADDED: [2026-11-01 Sun 04:53]
+:END:
+[[file-rev:3af744462:src/paths.rs][Path formatting]] and its tests gain reusable output.
+[[file-rev:3af74446:crates/pere-text/src/lib.rs][Labels]] gain reusable output.
+
+Local rerooting exposes a shared formatting boundary outside the allowed paths.
+The picker must keep previously discovered entries while changing roots, and
+matching must use the same relative or home-abbreviated label without an
+allocation per entry on a warm query.
+[[file-rev:3af744462:src/paths.rs][display_home_path]] and =home_relative_path_in= own that formatting but return new strings; the
+packed facts currently write labels only relative to their construction root.
+Reimplementing the home-prefix and sanitation rules in the picker would copy
+existing behavior, and retaining full labels would repeat directory prefixes.
+
+May this card extend the shared path-label formatter in =src/paths.rs= and its
+existing tests with a reusable-output capability, factoring the existing
+formatting through it? If that also requires an allocation-free sanitation
+primitive, the shared =crates/pere-text/src/lib.rs= and its tests need the same
+small extension. Otherwise a separate bounded extraction card is needed first.
 
 * TODO Memory and interaction acceptance
 :PROPERTIES:
@@ -736,6 +958,93 @@ Replace listing/merge storage through that owner, preserve exact matching and se
 :END:
 
 Run the single authorized campaign, inspect terminal parity and record allocator-aware results and limitations.
+
+At 100 and 54 columns, terminal text and opened screenshots show the filtered
+Rust and Org results with their previews and highlights. Cancellation restores
+the origin, accepting the existing Org file retains it, and narrowing leaves
+the selected section visible at both widths. Before the query optimization,
+the full workspace tests passed on the rebased branch with the default
+temporary directory; format and clippy also passed. Final checks remain after
+the focused campaign.
+
+The first campaign used the 400,000-entry nested fixture, six rotating rounds
+of control/candidate/control-null observations, and a separate cold-source
+observation for control and candidate. All ran on measurement core 18.
+
+The 400,000-entry campaign completed with the same query counts, selection,
+cancellation and narrowing in every run. At width 100, median settled open
+RSS was 71 MiB for the candidate versus 255 MiB for control and 251 MiB for
+the control null. Median process peak was 102 versus 265 and 265 MiB. All
+six candidate runs returned within 16 MiB of the equivalent-assets baseline;
+settled post-close RSS ranged from 29.6 to 30.2 MiB against a 29.3 to 29.4 MiB
+baseline. Control and null returned in one and two of six runs respectively.
+
+The separate cold-source candidate returned within the same tolerance: its
+23.0 MiB Org baseline became 28.9 to 29.7 MiB after close; the cold control
+started at 23.1 MiB and closed at 46.5 to 151.1 MiB. RSS and high-water marks
+are process observations, including allocator and retained source assets.
+
+The memory improvement comes with a substantial query regression. Median
+completion for =f= rose from 15 ms control and 13 ms null to 154 ms;
+=f d000= rose from 58 ms in both controls to 782 ms; =notes.org= rose from
+147–148 ms to 1,460 ms. Empty-query completion remained about 6 ms, and
+full-list publication was about 3.8 seconds in both arms. These are local PTY
+completion observations, including scheduling; they are not physical display
+or SSH latency.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1976f-a831-73c0-9ad2-6c6bc48ba717
+:ADDED: [2026-11-01 Sun 06:07]
+:END:
+The one authorized campaign demonstrates a large query regression that exceeds
+the card's interaction gate, despite the memory and count results passing.
+May this task continue with a shared-owner query optimization and a second
+focused control/candidate/null campaign to verify it? The branch is not ready
+for review with the observed interactive delays.
+
+Supervisor authorized one optimization approach and a focused campaign. The
+core-18 instruction profile of the =notes.org= query attributes 24% of sampled
+instructions to path component iteration, 21% to prefix stripping, 12% to
+label writing, and 11% to raw-path reconstruction. It captured about 22.9
+billion instructions across the typed query, with no lost samples.
+
+Extend Directory Facts' listing storage with a contiguous prepared-label arena
+for the publication root. The worker uses the existing shared formatting and
+sanitation owners once; queries borrow labels directly from that arena. Raw
+identities still share directory nodes. Contiguous display labels repeat their
+directory text, trading those bytes for avoiding reconstruction on each query.
+When a root changes, the retained snapshot uses its existing reconstruction
+path until the replacement scan publishes labels for the new root. Provider
+labels remain prepared once. Check exact label and query parity, allocation
+scaling and the RSS gate; stop if the comparison does not approach 1.2 times
+control.
+
+The focused comparison uses three rotating control/candidate/null rounds on
+the same 400,000-entry fixture and observes =f=, =f d000= and =notes.org=
+completion and equivalent-assets RSS. It requires a measurement GO.
+
+The focused comparison did not reach the target, so the optimization budget
+is spent. Query counts, cancellation, acceptance and narrowing matched in all
+nine observations. Median query completion at width 100 was:
+
+| Query       | Control | Candidate | Control null | Candidate / control |
+|-------------+---------+-----------+--------------+---------------------|
+| =f=         |   15 ms |     23 ms |        15 ms |                1.5x |
+| =f d000=    |   58 ms |    144 ms |        58 ms |                2.5x |
+| =notes.org= |  147 ms |    291 ms |       148 ms |                2.0x |
+
+The candidate's median settled open RSS was 79 MiB, versus 259 MiB for
+control and 251 MiB for the null; median process peak was 114 versus 265
+and 264 MiB. All three candidate runs closed within 16 MiB of the equivalent
+29.3–29.5 MiB baseline, settling at 29.6–30.4 MiB. Full-list publication
+was about 3.9 seconds in both arms. The observations include local PTY and
+scheduling cost, not display or SSH latency.
+
+The candidate uses borrowed labels from Directory Facts' contiguous arena.
+This cuts the original query regression but leaves a material delay above the
+approved 1.2x target; no further approach or comparison was attempted. The
+memory and latency trade remains for Tavis to decide.
 
 * COMMENT grooming
 :PROPERTIES:

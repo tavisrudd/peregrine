@@ -429,15 +429,14 @@ script starts with the refresh hold already pending and tests cancellation and
 later input ordering; it does not gate a real collector snapshot.
 
 Formatting, focused tests and clippy pass for the commits. The complete
-workspace passed with default temporary-directory settings on =73c4a8a3=,
-before the two inlining changes; it has not run on the current tip. Opened
+workspace passed on =8c923562= with the default temporary directory. Opened
 private-terminal screenshots on that earlier tip show the queued twelve-step
 movement landing on line 13 after startup and resize at both widths. Exact
 key/click telemetry parity against the control remains to be checked.
 
 The next worker should attribute the per-key instruction difference at the
 shared admission and readiness boundaries before another implementation
-attempt. The fast guard and final-tip workspace gate remain open.
+attempt. The fast guard remains open.
 
 ** Instruction attribution
 :PROPERTIES:
@@ -471,8 +470,8 @@ cannot account for all instructions and cannot establish the small guard delta.
 The large opposing shifts exceed the total difference of 345 samples, so they
 cannot attribute the approximately 100-instruction-per-key guard increase to a
 single shared admission site. No further fix was attempted. The current tip
-still fails the equivalence gate; the final-tip full workspace and exact
-key/click telemetry parity remain open.
+still fails the equivalence gate; exact key/click telemetry parity remains
+open.
 
 ** Trace event counts
 :PROPERTIES:

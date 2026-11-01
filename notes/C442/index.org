@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C442
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C430 validation: src/render.rs plain_keeps_the_markers_of_every_span_in_the_repository_files resets comment state on child headings and falsely checks hidden grooming prose
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a114b7-e45b-77a0-907c-c9a75aec8529
 :ID: org:01a11a42-cacf-7563-ac56-69500d71aaf8
 :ADDED: [2026-10-07 Wed 23:45]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-01 Sun 06:21]
+  Note: No defect: shared plain_corpus_lines already keeps inherited COMMENT state
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C442 — Keep inherited COMMENT state in repository Org marker checks
 #+date: 2026-10-07
@@ -58,3 +64,54 @@ re-enters marker checks before the COMMENT subtree ends; the same reset appears
 in the span-marker loop. This is an observer/test defect, not renderer behavior,
 in [[file-rev:d122f0f2:src/render.rs][src/render.rs:9531-38,9613-20]]. Recommend small-fix for inherited COMMENT
 tracking and a nested-subtree fixture.
+
+* Disposition
+:PROPERTIES:
+:ID: org:01a1977c-e8bd-74c2-8642-7f2f14fd4f14
+:ADDED: [2026-11-01 Sun 06:21]
+:END:
+Cancelled (supervisor, 2026-11-01): no defect remains. Both repository marker
+checks already call the shared =plain_corpus_lines= iterator in
+=src/render/tests.rs=, which keeps inherited COMMENT visibility for deeper
+headings and ends it at a peer or shallower heading; ancestor/peer, verbatim
+and nested-depth regressions already cover it, and the old per-loop reset
+copies are gone (codex-3 refinement, verified by the supervisor).
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1977c-c46c-7662-857f-b68202862e25
+:ADDED: [2026-11-01 Sun 06:21]
+:END:
+
+** Codex-ready refinement 2026-11-01
+:PROPERTIES:
+:ID: org:01a1977c-c46c-7662-857f-b681d96b37e1
+:ADDED: [2026-11-01 Sun 06:21]
+:END:
+Context:
+The repository Org link/anchor and plain span-marker checks are test observers,
+not renderer behaviour. On main =1696aa3f3= their old per-loop COMMENT reset
+has already been replaced: both checks call
+[[file-rev:1696aa3f3:src/render/tests.rs::1088][plain_corpus_lines]], which consumes canonical org_scan heading facts and
+retains hidden_level while descendant heading levels are deeper. A peer or
+shallower heading ends the hidden subtree, then receives normal checks.
+Source-block and drawer exclusions remain in the callers.
+
+The same file already contains a direct ancestor/peer visibility regression,
+a visible/hidden verbatim regression and generated nested-depth coverage.
+Both repository marker consumers use the shared iterator; concept search
+found neither old commented reset copy. No production fix or new iterator is
+needed. C1013's admission, C111's storage and C102's startup observers have no
+file overlap with this test-only owner. Origin: the earlier repository-marker
+false failure recorded on this card, now superseded by the shared scanner-based
+visibility implementation.
+
+Recommended split:
+Disposition: recommend cancel as stale, retaining the existing shared iterator
+and its regressions. Do not dispatch a worker to implement inherited COMMENT
+tracking again. This batch made no build or test run; the disposition follows
+current code and existing assertions, not a new execution claim.
+
+Open questions for Tavis:
+None. A newly reproduced visibility mismatch would be a separate, concrete
+case against the current scanner/iterator, not the old reset defect.

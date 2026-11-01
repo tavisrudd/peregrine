@@ -22,6 +22,22 @@
 
 =C-x 3= reflows the new window on the UI thread, about 15 ms on a 235 KB Org file in a release build, over the 8 ms frame budget. The new window should show retained rows until a background reflow lands, per the window plan's red-team gate that a split never parses or highlights on the UI thread.
 
+Global split windows: on main =1696aa3f3=, splitting still attaches the peer
+synchronously through [[file-rev:1696aa3f3:src/tui/navigation/windows.rs][Navigation's window attachment]]. The document factory calls reflow;
+the source factory rebuilds visibility and projects rows before returning.
+That leaves first-width preparation on the input thread. The old fifteen-ms
+observation is historical, not a current latency measurement. The target is
+a prepared, usable peer without bulk UI-thread layout or a loading state.
+
+Reuse the existing WindowPreparation/PreparedBuffer and guarded return/adoption
+path, the buffer's capture/restore interface, WorkerJob/WorkerPermit and the
+provider-owned document/source geometry. Selected and parked attachment
+factories currently repeat the same provider construction; extend one shared
+preparation owner rather than adding another split-only renderer. Keep C803's
+outline/label identity and C1034's source coverage owner intact. C1012's screen
+reset owner remains authoritative. Origin: the split red-team gate and the
+recorded large-document synchronous reflow observation on this card.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a11262-953d-7794-a5da-3e07809e6104
@@ -30,23 +46,92 @@
 
 Allowed paths and gate are set when the card is refined.
 
-* TODO Move the split window's first reflow off the UI thread
+Allowed paths: =src/tui/navigation/windows.rs=, the existing WindowPreparation/PreparedBuffer
+seams in =src/tui/navigation.rs= and =src/tui/navigation/kill.rs= only where
+shared preparation/admission needs extending; =src/tui/buffer.rs= at the
+existing window restore capability; =src/tui/document_view/shared.rs= and
+its existing reflow/adoption owner; =src/tui/source_view.rs= only attached
+view capture/preparation; =src/tui/frame_state.rs= for split admission and
+existing tests/loop scripts. Update navigation, background, source and drawing
+context where ownership changes. C1013 overlaps frame-state and loop fixtures:
+coordinate or start after it lands. C111's store/picker and C102's timing
+observer are not implementation paths.
+
+Out of scope: A new renderer, projection implementation, queue or navigation controller;
+loading/blank peers; buffer fold ownership changes; history redesign; moving
+all frame layout or runtime startup into this card; C111/C1013/C1040 work.
+
+Done when:
+- [ ] A held existing preparation producer proves split input returns before
+  document reflow/source projection completes, using the shared worker path
+  with cancellation and bounded permit checks. No per-provider split copy.
+- [ ] The agreed presentation policy keeps a complete usable frame until
+  matching geometry is ready. No old-width rows gain new-width cursor/hit
+  proofs. Window/runtime, interpretation, dimensions, folds and theme changes
+  reject stale work; close, resize, another split and failure publish no stale
+  peer or focus change.
+- [ ] Shared buffer/fold/mark identity, independent point/zoom, history and
+  selected/parked window attachment remain correct for Org, Markdown and source.
+  Extend existing attachment, return and successful-frame fixtures rather
+  than creating a second harness. Regressions fail on synchronous preparation.
+- [ ] Pending polling is armed only while work exists; warmed paint/admission
+  adds no allocation. Inspect C-x 2/C-x 3, other-window, close and resize at
+  100/54 columns with opened screenshots and retained complete content.
+- [ ] One measurement: the existing fast instruction guard with its null on
+  motion/key-repeat, recording that it does not measure cold split latency.
+  Held-producer/thread assertions prove the mechanism. Run normal final gates
+  and document the actual preparation and publication owner.
+
+Stop and record if: Preparation needs a new input/quit policy, another provider owner, unguarded
+shared-state mutation or UI-thread bulk fallback; complete retained content
+cannot be proved at the new geometry; or sharing requires a broad transaction
+rewrite. Resolve the presentation question before coding.
+
+* TODO Publication contract
 :PROPERTIES:
 :ID: org:01a11262-953d-7794-a5da-3e064b644af4
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Refine before dispatch.
+Extend existing attachment and worker fixtures for held preparation, stale
+rejection and cancellation.
 
-Reproduction (2026-10-26). A private tmux check confirmed =C-x 3= still
-creates and displays the split at 100 columns and keeps the selected tree
-layout at 54. The synchronous work remains in the split path: =split_window=
-attaches the peer and =build_window_view= at
-[[file-rev:cfcbce53:src/tui/navigation/windows.rs][navigation/windows.rs:83-97,513-531]]
-calls =App::attached_view=. That method calls =view.reflow(width, height)= at
-[[file-rev:cfcbce53:src/tui/document_view/shared.rs][document_view/shared.rs:184-220]].
-The source-view attached path also projects rows synchronously at
-[[file-rev:cfcbce53:src/tui/source_view.rs][source_view.rs:2924-2947]]. I did
-not run a latency measurement under the research stop rule. Recommend
-small-fix; move initial reflow/projection off the UI thread and retain rows
-until it lands.
+Presentation decision (supervisor, 2026-11-01, from the recorded user rule
+=decision-no-loading-states= in the window plan): while the peer geometry is
+prepared, the frame keeps its previous complete content, and the split is
+committed and shown when its preparation is ready. Retained rows are not
+exposed early at a new width, and no proof is invented for clipped
+old-width rows.
+
+* TODO Shared preparation
+:PROPERTIES:
+:ID: org:01a1977a-6e8e-72c4-b6c0-4a3e0743bad8
+:ADDED: [2026-11-01 Sun 06:19]
+:END:
+
+Extend the existing capture/adoption seam for selected and parked peers, retaining buffer authorities and source coverage.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1977a-6e8e-72c4-b6c0-4a3da1690deb
+:ADDED: [2026-11-01 Sun 06:19]
+:END:
+
+Prove complete frames, allocation bounds and lifecycle parity; inspect both widths, run the one guard and update owning context.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1977a-3db3-77c4-ab5f-4e66591a8942
+:ADDED: [2026-11-01 Sun 06:18]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1977a-6e8e-72c4-b6c0-4a3c3876b1cd
+:ADDED: [2026-11-01 Sun 06:19]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep a bounded shared preparation/publication slice for both providers. Resolve
+the presentation question before implementation; broader window-transaction
+or input-admission changes need a separately vetted slice.

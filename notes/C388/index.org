@@ -22,6 +22,21 @@
 
 C380 keeps pickers, search and prompts in their window by locking focus while they are open: their maps block the window keys and clicks on the other window are ignored. Emacs lets a click in another window end isearch and select that window, and lets the minibuffer stay open while another window is selected. Capture the origin =WindowRef= so focus can move without losing the picker's landing window.
 
+In split frames on main =1696aa3f3=, picker/search maps still mask window
+selection commands and [[file-rev:1696aa3f3:src/tui/frame_state.rs][other_window_input]] consumes other-window presses while a menu is active.
+The existing origin-lock regression makes this deliberate current behaviour,
+not a missing mouse binding. A user cannot consult another window while a
+picker or isearch owns input. The target is movable frame focus with a stable
+interaction origin, subject to the product decisions below.
+
+Extend SessionRuntime's existing window selection and pointer admission,
+Overlay/Preview's interaction lifetime and the window's existing search
+accept/cancel capability. Preview already carries a timing WindowRef; that
+fact alone does not prove a landing/restore owner. Keep one captured origin
+and validate its runtime/resource before preview, acceptance or cancellation;
+do not duplicate navigation in each picker. Origin: C380's intentional focus
+lock and this card's recorded other-window click observation.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a11262-9694-7333-b347-90ff74fef54e
@@ -30,21 +45,105 @@ C380 keeps pickers, search and prompts in their window by locking focus while th
 
 Allowed paths and gate are set when the card is refined.
 
-* TODO Window switching while a picker or isearch is open
+Allowed paths: =src/tui/frame_state.rs=, =src/tui/overlay.rs=, =src/tui/preview.rs=,
+=src/tui/navigation/windows.rs=, the existing window/search capability in
+=src/tui/buffer.rs= and shared search dispatch; =src/tui/keymap.rs= and
+existing pointer/loop call sites in =src/tui.rs= only for routing through those
+owners; existing tests and successful-frame scripts; README and navigation/
+drawing context. C1013 directly overlaps admission/frame-state/loop code:
+coordinate and start after its ownership change. C111 overlaps the file-picker
+host; keep candidate storage, discovery, ranking and retirement untouched.
+C102's startup observer is not an implementation path.
+
+Out of scope: A second selected-window variable, navigation/preview controller, queue or
+quit policy; new raw mouse handlers; changed file discovery/ranking; unrelated
+split/resize policy; treating timing ownership as authorization to land into a
+different resource; source/document-specific search termination copies.
+
+Done when:
+- [ ] Approved policy is explicit for isearch termination, live minibuffer
+  input, picker accept/cancel and deleted/replaced origin windows. README,
+  keymap help and context agree. No implementation starts before that decision.
+- [ ] Existing window selection and pre-mutation command admission handle
+  keyboard and accepted painted other-window clicks once. A stale or blank
+  hit selects nothing. Search ends through its existing accept/cancel owner.
+- [ ] One validated origin witness survives focus changes; preview and worker
+  completion affect only that origin. Cancellation and acceptance preserve the
+  approved focus rule, marks/history and unrelated windows. A stale/deleted
+  origin cannot redirect a result into whichever window is now selected.
+- [ ] Extend the origin-lock, pointer, search, preview and successful-frame
+  fixtures for Org/source, split/nested layouts, pending preview, origin
+  replacement/deletion, key/click parity and resize. Intentional old lock
+  expectations change only as the approved UX requires; regressions reject
+  wrong-window landing and stale restore.
+- [ ] Warm pointer/focus/paint adds no allocation. Inspect picker, isearch,
+  accept/cancel and responsive hidden-window transitions at 100/54 columns
+  with opened screenshots; retain complete content without loading states.
+- [ ] One measurement: existing fast motion/key-repeat guard with its null;
+  report its limited coverage of this interaction. Run final checks and update
+  the actual shared origin/admission owner documentation.
+
+Stop and record if: The product questions are unanswered, an overlay needs a second navigation or
+owned session snapshot, origin guards cannot distinguish selection from
+replacement, or C1013's admission contract would change. Record the smallest
+shared capability instead of adding a per-picker focus workaround.
+
+* TODO Origin and focus contract
 :PROPERTIES:
 :ID: org:01a11262-9694-7333-b347-90fee542db3f
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Refine before dispatch.
+Extend existing origin, preview and search fixtures for approved acceptance
+and cancellation.
 
-Reproduction (2026-10-26). With two Org windows at 100 columns, opened =M-x
-find-project-file= and clicked the other window's body (column 70, row 3)
-using the documented tmux SGR click. The picker stayed open, but the left
-origin remained selected; at 54 columns the prompt still covered input and the
-other window did not become selected. Current keymap coverage explicitly masks
-=C-x o= in FindFile, BufferSearch, MarkSearch and Isearch at
-[[file-rev:cfcbce53:src/tui/frame_state.rs][frame_state.rs:6591-6608]], and
-the prompt test keeps its origin selected through line 6618. Recommend
-small-fix; preserve the picker origin while transferring frame focus on an
-accepted other-window click.
+Isearch decision (supervisor, 2026-11-01, from the Emacs-style UX rule in
+=AGENTS.md=): clicking another window ends isearch by accepting the current
+match, as Emacs does, then selects the proved clicked window through the
+existing commands.
+
+** Question for Tavis
+:PROPERTIES:
+:ID: org:01a1977b-f7d6-7169-9a74-cc34d377ac9e
+:ADDED: [2026-11-01 Sun 06:20]
+:END:
+With a picker open and another window selected, where do later input, accept
+and cancel go? Recommendation (codex-3 and supervisor): input stays on the
+minibuffer; accept lands in and focuses the captured origin window; cancel
+restores that origin's preview without taking focus from the selected window;
+if the origin window was deleted or replaced, cancel the interaction rather
+than silently choosing a new owner. Do not assign this card until answered.
+
+* TODO Shared focus routing
+:PROPERTIES:
+:ID: org:01a1977b-f7d6-7169-9a74-cc33031d3325
+:ADDED: [2026-11-01 Sun 06:20]
+:END:
+
+Keep one origin witness and use existing named window commands and search termination through guarded publication.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1977b-f7d6-7169-9a74-cc32361eb952
+:ADDED: [2026-11-01 Sun 06:20]
+:END:
+
+Cover stale/pending owners, both widths and warm allocations; run the one guard, normal gates and documentation updates.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1977b-bd24-7751-b35a-8c9e18ff4cd7
+:ADDED: [2026-11-01 Sun 06:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1977b-f7d6-7169-9a74-cc3114bae453
+:ADDED: [2026-11-01 Sun 06:20]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Resolve input/focus and accept/cancel policy first. Then implement one shared
+origin-aware overlay/preview route, followed by isearch termination through
+its existing owner. A per-picker migration that cannot use that shared route
+needs a separately vetted slice, not copied restore logic.
