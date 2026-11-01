@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1008
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis report 2026-10-31: in a c output document, holding arrow keys in the done section shows 'todo 6' as the header's last segment; single steps show it correctly
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19397-4255-76a7-9334-c8f072cfe945
 :ADDED: [2026-10-31 Sat 13:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 18:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1008 — Header row names the previous section during arrow-key bursts
 #+date: 2026-10-31
