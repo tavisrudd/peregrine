@@ -180,7 +180,6 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
 #[test]
 fn hosted_input_passes_unsupported_commands_and_completes_once() {
     use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
-    use crate::mode::Generator;
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
     let mut keymap = Keymap::document_defaults();
     keymap.set_modes(
@@ -219,13 +218,13 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     palette.query = "directory-refresh".to_owned();
     palette.refresh();
     assert_eq!(palette.selected_command(), Some(Command::EntryRefresh));
-    let log = super::super::message_log::MessageLog::default();
-    let mut session = crate::mode::SessionData::with_log(&log);
-    session.keymap = &keymap;
-    session.mode = &crate::mode::ORG_MODE;
-    session.hosted_entries = context.hosted_entries;
-    session.hosted_mode = context.hosted_mode;
-    let help = super::super::help::HelpBuffer.generate(&session);
+    let help = super::super::help::help_source_for(
+        &keymap,
+        &crate::mode::ORG_MODE,
+        context.hosted_entries,
+        context.hosted_mode,
+        false,
+    );
     assert!(help
         .text
         .lines()
@@ -235,8 +234,13 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     assert!(!help.text.contains("core/split-window-right"));
     context.pick_invocation = true;
     assert!(!Command::SearchHeadings.available(&context));
-    session.hosted_pick_invocation = true;
-    let picker_help = super::super::help::HelpBuffer.generate(&session);
+    let picker_help = super::super::help::help_source_for(
+        &keymap,
+        &crate::mode::ORG_MODE,
+        context.hosted_entries,
+        context.hosted_mode,
+        true,
+    );
     assert!(!picker_help.text.contains("core/consult-outline"));
     assert!(matches!(
         menu.command(Command::Help, Some(null_key())),

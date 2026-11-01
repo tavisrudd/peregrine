@@ -2705,7 +2705,9 @@ presented-witness ownership.
 A hosted menu is suspended in one frame-owned return slot while =M-x= or
 =*help*= is open. Cancellation or help return restores its query and selection
 after the existing owner and origin checks; a chosen command revalidates before
-running on that host. A palette opened within help does not consume help's
-return slot. Hosted pointer bindings remain in help while commands requiring
-pointer payloads are excluded from =M-x=. This is one return boundary, not an
+running on that host. Generated help asks the suspended interaction for its
+context through the session capability. A palette opened within help does not
+consume help's return slot. Hosted pointer bindings remain in help while commands
+requiring pointer payloads are excluded from =M-x=. This is one return boundary,
+not an
 overlay stack.

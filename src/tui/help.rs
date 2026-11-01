@@ -37,13 +37,10 @@ impl Generator for HelpBuffer {
     }
 
     fn generate(&self, session: &SessionData) -> Projection<'static> {
-        help_source_for(
-            session.keymap,
-            session.mode,
-            session.hosted_entries,
-            session.hosted_mode,
-            session.hosted_pick_invocation,
-        )
+        match session.hosted_help {
+            Some(host) => host.help(session.keymap, session.mode, session.hosted_pick_invocation),
+            None => help_source_for(session.keymap, session.mode, None, None, false),
+        }
     }
 }
 
@@ -524,7 +521,7 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
     help_source_for(keymap, mode, None, None, false)
 }
 
-fn help_source_for(
+pub(super) fn help_source_for(
     keymap: &Keymap,
     mode: &'static MajorMode,
     hosted: Option<super::entry_view::EntryCapabilities>,

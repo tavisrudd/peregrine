@@ -994,12 +994,6 @@ impl SessionRuntime {
         &mut Overlay,
         &mut FrameDisplay,
     ) {
-        let hosted_overlay = self
-            .frame
-            .input
-            .suspended_menu
-            .as_ref()
-            .map_or(&self.frame.input.overlay, |menu| &menu.overlay);
         let data = crate::mode::SessionData {
             navigation: Some(&self.navigation_defaults),
             interaction_statistics: self
@@ -1011,10 +1005,12 @@ impl SessionRuntime {
                 .map(|snapshot| (snapshot.version, &snapshot.projection)),
             log: &self.messages,
             keymap: &self.frame.input.keymap,
-            hosted_entries: hosted_overlay.entry_capabilities(),
-            hosted_mode: hosted_overlay
-                .key_mode()
-                .filter(|_| hosted_overlay.entry_capabilities().is_some()),
+            hosted_help: self
+                .frame
+                .input
+                .suspended_menu
+                .as_ref()
+                .map(|menu| &menu.overlay as &dyn crate::mode::HostedHelp),
             hosted_pick_invocation: self.navigation.primary.pick_invocation.is_some(),
             mode: self.navigation.major_mode(),
         };

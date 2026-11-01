@@ -112,6 +112,23 @@ macro_rules! take_overlay {
     };
 }
 
+impl crate::mode::HostedHelp for Overlay {
+    fn help(
+        &self,
+        keymap: &super::keymap::Keymap,
+        mode: &'static crate::mode::MajorMode,
+        picking: bool,
+    ) -> crate::document::Projection<'static> {
+        super::help::help_source_for(
+            keymap,
+            mode,
+            self.entry_capabilities(),
+            self.key_mode(),
+            picking,
+        )
+    }
+}
+
 impl Overlay {
     pub(super) fn background_work_mut(&mut self) -> Option<&mut dyn BackgroundWork> {
         match self {
