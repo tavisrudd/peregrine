@@ -944,6 +944,14 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
 #[test]
 fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
     use super::super::entry_view::{EntryPolicy, EntrySource, EntryWindow, OwnedSnapshot};
+    use crate::event_trace::{self as trace, Context, Record, ResourceRole};
+    use crate::tui::tests::support::{assert_trace_command, assert_trace_resources};
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::entry_preview_pointer_restores_the_owner_and_preserves_consumption",
+        |_| {},
+    ) { return; }
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let mut records = Vec::new();
     for width in [100, 54] {
         let fixture = Fixture::new(&format!("entry-preview-pointer-{width}"));
         let mut session = session(&fixture, width);
@@ -973,9 +981,38 @@ fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
         assert_eq!(session.navigation.app.entries.as_ref().unwrap().root(), fixture.root);
         mouse.row = (preview.y + 1) as u16;
         mouse.column = (preview.x + 1) as u16;
-        assert!(crate::tui::entry_preview_pointer(&mut session, command, mouse, None).unwrap());
+        let pointer_id = trace::new_event_id();
+        {
+            let _context = trace::context_guard(Context::root(pointer_id));
+            assert!(crate::tui::entry_preview_pointer(&mut session, command, mouse, None).unwrap());
+        }
         assert_eq!(session.frame.input.last_admitted_command, Some(command));
         assert_eq!(session.navigation.app.entries.as_ref().unwrap().root(), fixture.root);
+
+        // Exercise the actual paste adapter while the entry owns the root.
+        session.frame.input.keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::EntrySearch],
+            &[],
+        );
+        let paste_id = trace::new_event_id();
+        {
+            let _context = trace::context_guard(Context::root(paste_id));
+            crate::tui::dispatch_shared_paste(&mut session, "a");
+        }
+        let expected = fixture.root.clone();
+        show(&mut session, &fixture, "b.org");
+        assert_ne!(session.navigation.telemetry_path(), expected);
+        append_trace(&mut reader, &mut records);
+        for (id, expected_command) in [
+            (pointer_id, ViewCommand::PreviewHover),
+            (paste_id, ViewCommand::InputSelfInsert),
+        ] {
+            assert_trace_command(&records, id, expected_command);
+            assert_eq!(records.iter().filter(|record| matches!(record,
+                Record::Command { context, .. } if context.event_id == id)).count(), 1);
+            assert_trace_resources(&records, id, ResourceRole::OwnerAtDispatch, &expected, 1);
+        }
     }
 }
 

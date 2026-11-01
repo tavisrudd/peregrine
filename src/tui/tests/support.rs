@@ -434,3 +434,61 @@ pub(super) fn generated_session<'a>(
     data.navigation = Some(defaults);
     data
 }
+
+/// Assert the stable admission evidence without collapsing pointer-owner records.
+pub(in crate::tui) fn assert_trace_command(
+    records: &[crate::event_trace::Record],
+    id: crate::event_trace::EventId,
+    command: ViewCommand,
+) {
+    use crate::event_trace::Record;
+    let identity = command.identity();
+    let commands = records
+        .iter()
+        .filter(|record| {
+            matches!(record,
+                Record::Command { context, namespace, mode, name }
+                    if context.event_id == id && *namespace == identity.namespace.segments()
+                        && *mode == identity.mode.map(|mode| mode.stem()) && *name == identity.short
+            )
+        })
+        .count();
+    assert_eq!(commands, 1, "one matching command for {id:?}");
+}
+
+pub(in crate::tui) fn assert_trace_resources(
+    records: &[crate::event_trace::Record],
+    id: crate::event_trace::EventId,
+    role: crate::event_trace::ResourceRole,
+    expected: &Path,
+    count: usize,
+) {
+    use crate::event_trace::Record;
+    let owners: Vec<_> = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::Resource {
+                id: event,
+                role: actual,
+                original_len,
+                bytes,
+                truncated,
+            } if *event == id && *actual == role => Some((*original_len, *bytes, *truncated)),
+            _ => None,
+        })
+        .collect();
+    let bytes = expected.as_os_str().as_encoded_bytes();
+    assert_eq!(
+        owners.len(),
+        count,
+        "resource records for {id:?} in {role:?}"
+    );
+    for (length, actual, truncated) in owners {
+        assert_eq!(length, bytes.len() as u64);
+        assert_eq!(truncated, bytes.len() > 64);
+        assert_eq!(
+            &actual[..bytes.len().min(64)],
+            &bytes[bytes.len().saturating_sub(64)..]
+        );
+    }
+}

@@ -30,17 +30,17 @@ fn stats_refresh_repeats_recenter_and_any_other_command_restarts_refresh() {
     let mut session = session(&fixture, 100);
     let refresh = ViewCommand::RefreshInteractionStats;
     let input = &mut session.frame.input;
-    assert!(!input.admit_command(refresh));
+    assert!(!input.admit_command(refresh, None, None));
     for _ in 0..3 {
-        assert!(input.admit_command(refresh));
+        assert!(input.admit_command(refresh, None, None));
     }
-    input.admit_command(ViewCommand::ForwardChar);
-    assert!(!input.admit_command(refresh));
-    input.admit_command(ViewCommand::MouseFollowLink);
-    assert!(!input.admit_command(refresh));
+    input.admit_command(ViewCommand::ForwardChar, None, None);
+    assert!(!input.admit_command(refresh, None, None));
+    input.admit_command(ViewCommand::MouseFollowLink, None, None);
+    assert!(!input.admit_command(refresh, None, None));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(input.admit_command(refresh));
+            assert!(input.admit_command(refresh, None, None));
         }
     });
     assert_eq!(allocations, 0);
@@ -141,11 +141,78 @@ fn pending_input_keeps_cap_resize_and_quit_policy() {
 }
 
 #[test]
+fn command_admission_records_the_borrowed_owner_once() {
+    use crate::event_trace::{self as trace, Context, EventId, Record, ResourceRole};
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::command_admission_records_the_borrowed_owner_once",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("command-owner");
+    let mut session = session(&fixture, 100);
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let path = Path::new("/detached/entry-root");
+    {
+        let _guard = trace::context_guard(Context::root(EventId(41)));
+        session
+            .frame
+            .input
+            .admit_command(ViewCommand::PreviewHover, Some(path), None);
+    }
+    let owner = session.navigation.telemetry_path().to_path_buf();
+    {
+        let _guard = trace::context_guard(Context::root(EventId(42)));
+        session.admit_owned_command(ViewCommand::OtherWindow);
+    }
+    show(&mut session, &fixture, "b.org");
+    trace::flush();
+    let mut records = Vec::new();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    for (id, expected, resources) in [(41, path, 1), (42, owner.as_path(), 2)] {
+        assert_eq!(
+            records
+                .iter()
+                .filter(|record| matches!(record,
+            Record::Command { context, .. } if context.event_id == EventId(id)))
+                .count(),
+            1
+        );
+        let owners: Vec<_> = records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Resource {
+                    id: event,
+                    role: ResourceRole::OwnerAtDispatch,
+                    original_len,
+                    bytes,
+                    truncated: false,
+                } if *event == EventId(id) => Some(&bytes[..*original_len as usize]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(owners.len(), resources);
+        assert!(owners
+            .iter()
+            .all(|actual| *actual == expected.as_os_str().as_encoded_bytes()));
+    }
+    assert!(records.iter().any(|record| matches!(
+        record,
+        Record::OwnerMode {
+            id: EventId(42),
+            ..
+        }
+    )));
+}
+
+#[test]
 fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     let fixture = Fixture::new("stats-refresh-typeahead");
     let mut session = session(&fixture, 100);
     let input = &mut session.frame.input;
-    assert!(!input.admit_command(ViewCommand::RefreshInteractionStats));
+    assert!(!input.admit_command(ViewCommand::RefreshInteractionStats, None, None));
     input.snapshot_refresh_pending = true;
     input.typeahead.reserve(MAX_TYPEAHEAD);
     let event = InputEvent::observed(
@@ -165,7 +232,7 @@ fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     let mut retained = input.deferred_event.take().unwrap();
     assert_eq!(retained.stamp.as_ref().unwrap().id, id);
     assert!(retained.take_cursor_publication().is_some());
-    assert!(input.admit_command(ViewCommand::RefreshInteractionStats));
+    assert!(input.admit_command(ViewCommand::RefreshInteractionStats, None, None));
 
     input.snapshot_refresh_pending = true;
     input.interaction_timing.snapshot_ready = true;
@@ -2210,7 +2277,7 @@ fn echo(session: &SessionRuntime) -> String {
         .map_or_else(String::new, |echo| echo.to_string())
 }
 
-fn show(session: &mut SessionRuntime, fixture: &Fixture, file: &str) {
+pub(in crate::tui) fn show(session: &mut SessionRuntime, fixture: &Fixture, file: &str) {
     let width = session.frame.display.requested.width;
     let key = (fixture.path(file), None);
     let next = navigation::Buffer::Document(Box::new(fixture.document(file, width)));

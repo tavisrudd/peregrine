@@ -4088,8 +4088,10 @@ fn entry_preview_pointer(
     }
     entries.dirty |= entry_view::ENTRY_PREVIEW;
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-    runtime.frame.input.admit_command(command);
-    interaction_context::command(command, entries.root());
+    runtime
+        .frame
+        .input
+        .admit_command(command, Some(entries.root()), None);
     if command == ViewCommand::PreviewOpenPoint
         && runtime.navigation.primary.pick_invocation.is_some()
     {
@@ -5008,8 +5010,7 @@ fn update_optional_work(runtime: &mut frame_state::SessionRuntime, admitted: u32
 fn dispatch_shared_paste(runtime: &mut frame_state::SessionRuntime, text: &str) {
     match runtime.frame.input.keymap.feed_paste() {
         keymap::Resolution::Command(command) => {
-            runtime.frame.input.admit_command(command);
-            interaction_context::command(command, runtime.navigation.telemetry_path());
+            runtime.admit_command(command);
             let action = runtime
                 .navigation
                 .app
@@ -6831,11 +6832,7 @@ fn run_core_loop(
                     }
                     if override_quits(&mut runtime.frame.input.keymap, &input) {
                         interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-                        runtime.frame.input.admit_command(ViewCommand::Quit);
-                        interaction_context::command(
-                            ViewCommand::Quit,
-                            runtime.navigation.telemetry_path(),
-                        );
+                        runtime.admit_command(ViewCommand::Quit);
                         break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
                     }
                     if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
@@ -7020,11 +7017,7 @@ fn run_core_loop(
                             _ => None,
                         };
                         if let Some(command) = bury {
-                            runtime.frame.input.admit_command(command);
-                            interaction_context::command(
-                                command,
-                                runtime.navigation.telemetry_path(),
-                            );
+                            runtime.admit_command(command);
                             break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
                         }
                         break 'turn Ok(runtime.hold_input(input, frame_state::HoldReason::Waiting));
@@ -7227,10 +7220,8 @@ fn run_core_loop(
                                         &mut runtime.frame.input.last_admitted_command,
                                         &mut runtime.frame.input.interaction_timing,
                                         command,
-                                    );
-                                    interaction_context::command(
-                                        command,
-                                        runtime.navigation.telemetry_path(),
+                                        Some(runtime.navigation.telemetry_path()),
+                                        None,
                                     );
                                     if let Some(mark) = try_io!('turn, preview.pointer(
                                         &mut runtime.navigation,
@@ -7544,10 +7535,8 @@ fn run_core_loop(
                                         &mut runtime.frame.input.last_admitted_command,
                                         &mut runtime.frame.input.interaction_timing,
                                         command,
-                                    );
-                                    interaction_context::command(
-                                        command,
-                                        runtime.navigation.telemetry_path(),
+                                        Some(runtime.navigation.telemetry_path()),
+                                        None,
                                     );
                                     Some(command)
                                 }
@@ -7766,11 +7755,7 @@ fn run_core_loop(
                             {
                                 if runtime.frame.display.prefix_menu.command(command) {
                                     interaction_context::resolution(Some(evidence));
-                                    runtime.frame.input.admit_command(command);
-                                    interaction_context::command(
-                                        command,
-                                        runtime.navigation.telemetry_path(),
-                                    );
+                                    runtime.admit_command(command);
                                     break 'turn Ok(Redraw);
                                 }
                             }
@@ -7817,15 +7802,8 @@ fn run_core_loop(
                             && runtime.frame.input.interaction_timing.snapshot_ready;
                         let already_admitted =
                             overlay_insertion_admitted && command == ViewCommand::InputSelfInsert;
-                        let repeated = !snapshot_reply
-                            && !already_admitted
-                            && runtime.frame.input.admit_command(command);
-                        if !snapshot_reply && !already_admitted {
-                            interaction_context::command(
-                                command,
-                                runtime.navigation.telemetry_path(),
-                            );
-                        }
+                        let repeated =
+                            !snapshot_reply && !already_admitted && runtime.admit_command(command);
                         if command == ViewCommand::RefreshInteractionStats {
                             if repeated {
                                 runtime.navigation.recenter_current();
@@ -9021,14 +8999,7 @@ fn run_core_loop(
                                 runtime.navigation.telemetry_path(),
                             );
                             pointer_context::target(Path::new(&link.target));
-                            runtime
-                                .frame
-                                .input
-                                .admit_command(ViewCommand::OpenLinkOtherWindow);
-                            interaction_context::command(
-                                ViewCommand::OpenLinkOtherWindow,
-                                runtime.navigation.telemetry_path(),
-                            );
+                            runtime.admit_command(ViewCommand::OpenLinkOtherWindow);
                             let origin = runtime
                                 .navigation
                                 .source_view
@@ -9077,14 +9048,7 @@ fn run_core_loop(
                         runtime.navigation.telemetry_path(),
                     );
                     pointer_context::target(Path::new(&link));
-                    runtime
-                        .frame
-                        .input
-                        .admit_command(ViewCommand::MouseFollowLink);
-                    interaction_context::command(
-                        ViewCommand::MouseFollowLink,
-                        runtime.navigation.telemetry_path(),
-                    );
+                    runtime.admit_command(ViewCommand::MouseFollowLink);
                     if let Some(job) = activate_source_link(
                         &mut runtime.navigation,
                         &mut runtime.messages,
@@ -9378,14 +9342,7 @@ fn run_core_loop(
                                     runtime.navigation.major_mode(),
                                     runtime.navigation.telemetry_path(),
                                 );
-                                runtime
-                                    .frame
-                                    .input
-                                    .admit_command(ViewCommand::InspectAction);
-                                interaction_context::command(
-                                    ViewCommand::InspectAction,
-                                    runtime.navigation.telemetry_path(),
-                                );
+                                runtime.admit_command(ViewCommand::InspectAction);
                                 if let Some(point) = pointer_point.clone() {
                                     cursor_dispatch::install_stop(
                                         &mut runtime.navigation.app,
@@ -9421,11 +9378,7 @@ fn run_core_loop(
                                 .mouse_command(keymap::PointerArea::PreviewHost, mouse)
                                 == Some(ViewCommand::ClosePreview)
                         {
-                            runtime.frame.input.admit_command(ViewCommand::ClosePreview);
-                            interaction_context::command(
-                                ViewCommand::ClosePreview,
-                                runtime.navigation.telemetry_path(),
-                            );
+                            runtime.admit_command(ViewCommand::ClosePreview);
                             runtime.frame.display.redraw |=
                                 runtime.navigation.app.close_explicit_preview();
                         }
@@ -9463,14 +9416,7 @@ fn run_core_loop(
                             );
                             pointer_context::target(Path::new(&link.target));
                             if command == Some(ViewCommand::OrgAnchorBacklinks) {
-                                runtime
-                                    .frame
-                                    .input
-                                    .admit_command(ViewCommand::OrgAnchorBacklinks);
-                                interaction_context::command(
-                                    ViewCommand::OrgAnchorBacklinks,
-                                    runtime.navigation.telemetry_path(),
-                                );
+                                runtime.admit_command(ViewCommand::OrgAnchorBacklinks);
                                 start_anchor_backlinks(runtime, link);
                                 break 'turn Ok(Redraw);
                             }
@@ -9482,14 +9428,7 @@ fn run_core_loop(
                             ) {
                                 break 'turn Ok(Continue);
                             }
-                            runtime
-                                .frame
-                                .input
-                                .admit_command(command.expect("admitted link command"));
-                            interaction_context::command(
-                                command.expect("admitted link command"),
-                                runtime.navigation.telemetry_path(),
-                            );
+                            runtime.admit_command(command.expect("admitted link command"));
                             let activation = LinkActivation {
                                 link: link.target,
                                 prepared_offset: link.prepared_offset,

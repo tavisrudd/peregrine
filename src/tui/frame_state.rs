@@ -353,11 +353,18 @@ impl FrameInput {
     }
 
     /// Command identity, rather than raw keys or timers, owns repeat sequences.
-    pub(super) fn admit_command(&mut self, command: ViewCommand) -> bool {
+    pub(super) fn admit_command(
+        &mut self,
+        command: ViewCommand,
+        path: Option<&Path>,
+        pointer_mode: Option<&'static crate::mode::MajorMode>,
+    ) -> bool {
         Self::admit_command_to(
             &mut self.last_admitted_command,
             &mut self.interaction_timing,
             command,
+            path,
+            pointer_mode,
         )
     }
 
@@ -366,12 +373,18 @@ impl FrameInput {
         previous: &mut Option<ViewCommand>,
         timing: &mut interaction_timing::Tracker,
         command: ViewCommand,
+        path: Option<&Path>,
+        pointer_mode: Option<&'static crate::mode::MajorMode>,
     ) -> bool {
         if super::interaction_context::is_statistics_command(command.identity()) {
             timing.exclude_statistics_command();
         }
         let repeated = *previous == Some(command);
         *previous = Some(command);
+        if let (Some(mode), Some(path)) = (pointer_mode, path) {
+            super::pointer_context::owner(mode, path);
+        }
+        super::interaction_context::command_at(command, path);
         repeated
     }
 
@@ -1054,14 +1067,18 @@ impl SessionRuntime {
 
     /// Admit and retain the pre-mutation owner in one boundary. Pointer adapters
     /// use this before changing focus or accepting an outline destination.
+    pub(super) fn admit_command(&mut self, command: ViewCommand) -> bool {
+        self.frame
+            .input
+            .admit_command(command, Some(self.navigation.telemetry_path()), None)
+    }
+
     pub(super) fn admit_owned_command(&mut self, command: ViewCommand) -> bool {
-        let repeated = self.frame.input.admit_command(command);
-        super::pointer_context::owner(
-            self.navigation.major_mode(),
-            self.navigation.telemetry_path(),
-        );
-        super::interaction_context::command(command, self.navigation.telemetry_path());
-        repeated
+        self.frame.input.admit_command(
+            command,
+            Some(self.navigation.telemetry_path()),
+            Some(self.navigation.major_mode()),
+        )
     }
 
     /// Hold the complete frame while any visible buffer prepares styled rows.
@@ -1650,7 +1667,6 @@ impl SessionRuntime {
             None,
         );
         if command == ViewCommand::PreviewHover {
-            self.frame.input.admit_command(command);
             let path = if selected {
                 Some(self.navigation.telemetry_path())
             } else {
@@ -1659,10 +1675,7 @@ impl SessionRuntime {
                     .resource_snapshot(owner.buffer)
                     .map(|key| key.0.as_path())
             };
-            if let Some(path) = path {
-                super::pointer_context::owner(mode, path);
-            }
-            super::interaction_context::command_at(command, path);
+            self.frame.input.admit_command(command, path, Some(mode));
             return Ok(true);
         }
         if command == ViewCommand::PreviewOpenPoint {
@@ -1701,11 +1714,7 @@ impl SessionRuntime {
                         serial,
                     )?
                 {
-                    self.frame.input.admit_command(ViewCommand::InspectAction);
-                    super::interaction_context::command(
-                        ViewCommand::InspectAction,
-                        self.navigation.telemetry_path(),
-                    );
+                    self.admit_command(ViewCommand::InspectAction);
                     self.frame.display.redraw = true;
                     return Ok(true);
                 }
@@ -2892,4 +2901,4 @@ impl FrameRuntime {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(in crate::tui) use tests::{session, Fixture};
+pub(in crate::tui) use tests::{session, show, Fixture};

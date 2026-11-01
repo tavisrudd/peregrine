@@ -384,6 +384,201 @@ fn document_loop_replays_events_and_worker_wake() {
 }
 
 #[test]
+fn scripted_key_and_click_keep_the_dispatch_owner() {
+    use super::support::{assert_trace_command, assert_trace_resources};
+    use crate::event_trace::{self as trace, PointerRegion, Record, ResourceRole};
+    use crate::tui::frame_state::{session, Fixture};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::scripted_key_and_click_keep_the_dispatch_owner",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("scripted-trace-owner");
+    let path = fixture.path("a.org");
+    let mut raw = std::fs::read_to_string(&path).unwrap();
+    let insert = raw.find("* Alpha 0").unwrap();
+    raw.insert_str(insert, "[[file:b.org][Follow target]]\n");
+    std::fs::write(&path, &raw).unwrap();
+    let click_byte = raw.find("Alpha 1").unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let runtime = session(&fixture, 100);
+    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [
+            Step::Frame("Alpha"),
+            Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+            Step::Frame("Alpha 1"),
+            Step::Click(Duration::ZERO, "Alpha 1", None),
+            Step::Frame("Alpha 1"),
+            Step::Click(Duration::ZERO, "Follow target", None),
+            Step::Frame("Beta"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        ],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    trace::flush();
+    let mut records = Vec::new();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    let key_id = records
+        .iter()
+        .find_map(|record| match record {
+            Record::InputKey { id, key } if key.code == KeyCode::Down => Some(*id),
+            _ => None,
+        })
+        .expect("the dispatched down key");
+    assert_trace_command(&records, key_id, tui::ViewCommand::LineDown);
+    assert_trace_resources(&records, key_id, ResourceRole::OwnerAtDispatch, &path, 1);
+    assert!(records.iter().any(|record| matches!(record,
+        Record::OwnerMode { id, mode } if *id == key_id && *mode == crate::mode::ORG_MODE.name)));
+    let clicks: Vec<_> = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::InputMouse { id, mouse }
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(clicks.len(), 2);
+    let click_id = clicks[0];
+    assert_trace_resources(&records, click_id, ResourceRole::OwnerAtDispatch, &path, 1);
+    assert!(records.iter().any(|record| matches!(record,
+        Record::OwnerMode { id, mode } if *id == click_id && *mode == crate::mode::ORG_MODE.name)));
+    assert!(records.iter().any(|record| matches!(record,
+        Record::PointerTarget { id, region: PointerRegion::Contents, point_byte: None, .. } if *id == click_id)));
+    assert!(records.iter().any(|record| matches!(record,
+        Record::PointerTarget { id, region: PointerRegion::Contents, point_byte: Some(byte), .. } if *id == click_id && *byte == click_byte as u64)));
+    let link_id = clicks[1];
+    assert_trace_command(&records, link_id, tui::ViewCommand::MouseFollowLink);
+    assert_trace_resources(&records, link_id, ResourceRole::OwnerAtDispatch, &path, 3);
+    assert_trace_resources(
+        &records,
+        link_id,
+        ResourceRole::PointerTarget,
+        std::path::Path::new("file:b.org"),
+        1,
+    );
+    assert!(records.iter().any(|record| matches!(record,
+        Record::PointerTarget { id, region: PointerRegion::Link, .. } if *id == link_id)));
+    drop(reader);
+}
+
+#[test]
+fn split_palette_admits_the_owner_before_switching_windows() {
+    use super::support::{assert_trace_command, assert_trace_resources};
+    use crate::event_trace::{self as trace, Record, ResourceRole};
+    use crate::tui::frame_state::{session, show, Fixture, WindowChange};
+    use std::{cell::RefCell, rc::Rc, time::Duration};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::split_palette_admits_the_owner_before_switching_windows",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("split-palette-owner");
+    let mut runtime = session(&fixture, 170);
+    assert_eq!(
+        runtime.run_window_command(tui::ViewCommand::SplitWindowRight),
+        WindowChange::Refit
+    );
+    show(&mut runtime, &fixture, "b.org");
+    let before = runtime.navigation.telemetry_path().to_path_buf();
+    assert_eq!(before, fixture.path("b.org"));
+    let raw = std::fs::read_to_string(&before).unwrap();
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &before);
+    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let mut steps = vec![
+        Step::Frame("Beta"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ];
+    steps.extend(
+        "other-window"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("other-window"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("Alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: before.clone(),
+        root_path: before.parent().unwrap().to_path_buf(),
+        recent_files: vec![before.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert_eq!(
+        initialized.runtime.navigation.telemetry_path(),
+        fixture.path("a.org")
+    );
+    let mut records = Vec::new();
+    trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    let id = records
+        .iter()
+        .find_map(|record| match record {
+            Record::Command {
+                context,
+                name: "other-window",
+                ..
+            } => Some(context.event_id),
+            _ => None,
+        })
+        .expect("palette dispatched other-window");
+    assert_trace_command(&records, id, tui::ViewCommand::OtherWindow);
+    assert_trace_command(&records, id, tui::ViewCommand::MenuAccept);
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| matches!(record,
+        Record::Command { context, .. } if context.event_id == id))
+            .count(),
+        2
+    );
+    assert!(records.iter().any(|record| matches!(record,
+        Record::OwnerMode { id: event, mode } if *event == id && *mode == crate::mode::ORG_MODE.name)));
+    // Menu acceptance records the pointer owner separately from the command owner.
+    assert_trace_resources(&records, id, ResourceRole::OwnerAtDispatch, &before, 3);
+}
+
+#[test]
 fn loop_refreshes_screen_and_expires_notice() {
     let state =
         crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
