@@ -84,7 +84,6 @@ lowest risk to highest.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
-- [[file:../C1000/index.org][C1000]] — Directory checkers time out where the tree column clips their awaited text.
 - [[file:../C1002/index.org][C1002]] — Source scroll harness cold page at 54 columns reports two line ranges.
 - [[file:../C1023/index.org][C1023]] — Interaction statistics and core event checker cases fail on main.
 - [[file:../C804/index.org][C804]] — Checker raw readers and picker waits use the shared settle helper.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1000
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C714 terminal checks 2026-10-31: directory_mode_check.py and directory_content_check.py fail identically on control and candidate
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a1932f-72d1-7709-9a68-7588d1149a0c
 :ADDED: [2026-10-31 Sat 11:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 17:33]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1000 — Directory checkers time out where the tree column clips their awaited text
 #+date: 2026-10-31
