@@ -1461,6 +1461,7 @@ pub(super) struct EntryWindow {
     modeline: super::modeline::ModelineCache,
     selection_work: Box<EntrySelection>,
     root_path: crate::paths::DirectoryPathLabel,
+    root_segments: super::segment_targets::PathTargets,
     selection_label: String,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
@@ -1662,6 +1663,7 @@ impl EntryWindow {
             theme: super::faces::generation(),
             pointer_generation: 0,
             pointer_presentation: Default::default(),
+            root_segments: Default::default(),
             publication: publication::Evidence::new(crate::event_trace::current()),
             opening_pending: false,
             unprepared: false,
@@ -2354,6 +2356,84 @@ impl EntryWindow {
             }
         }
     }
+    fn root_row_text(
+        path: &crate::paths::DirectoryPathLabel,
+        icon: crate::mode::Icon,
+        segments: &super::segment_targets::PathTargets,
+    ) -> String {
+        let mut row = format!(
+            "{}{}{} \x1b[22m",
+            super::faces::OUTLINE_PATH,
+            icon.face,
+            icon.glyph
+        );
+        let text = &path.text;
+        let hovered = segments.hover.and_then(|i| segments.targets.get(i));
+        let append = |part: &str, offset: usize, row: &mut String| {
+            if let Some(target) = hovered {
+                super::segment_targets::append_bold_segment(row, part, offset, target);
+            } else {
+                row.push_str(part);
+            }
+        };
+        let start = super::visible_width(icon.glyph) + 1;
+        if let Some(span) = &path.project {
+            append(&text[..span.start], start, &mut row);
+            row.push_str(super::faces::DIRECTORY_PROJECT_ROOT.ansi);
+            row.push_str("\x1b[22m");
+            append(
+                &text[span.clone()],
+                start + super::visible_width(&text[..span.start]),
+                &mut row,
+            );
+            row.push_str("\x1b[0m");
+            row.push_str(icon.face.ansi);
+            row.push_str("\x1b[22m");
+            append(
+                &text[span.end..],
+                start + super::visible_width(&text[..span.end]),
+                &mut row,
+            );
+        } else {
+            append(text, start, &mut row);
+        }
+        if !text.ends_with('/') {
+            row.push('/');
+        }
+        row.push_str("\x1b[0m");
+        row
+    }
+
+    pub(super) fn root_segment_hover(&mut self, column: Option<usize>) -> bool {
+        if !self.root_segments.hover_at(column) {
+            return false;
+        }
+        let icon = crate::mode::listing_icon(self.snapshot.root(), true);
+        if let Some(row) = self.projection.rows.first_mut() {
+            row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
+        }
+        true
+    }
+
+    pub(super) fn root_segment(&self, column: usize) -> Option<&Path> {
+        self.root_segments
+            .target(column)
+            .filter(|target| target.is_directory)
+            .map(|target| target.directory.as_path())
+    }
+
+    pub(super) fn root_row_at(&self, row: usize, viewport: TreeViewport) -> bool {
+        self.presentation == EntryPresentation::Navigation
+            && !self.snapshot.narrows_directories()
+            && self.tree.row_at(row, viewport, self.projection.rows.len()) == Some(0)
+            && self
+                .projection
+                .rows
+                .first()
+                .and_then(|row| row.target.as_ref())
+                .is_some_and(|(path, directory)| *directory && path == self.snapshot.root())
+    }
+
     fn install_projection(&mut self, mut prepared: Prepared) {
         if self.collection.is_some() || self.pending_selection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
@@ -2372,6 +2452,8 @@ impl EntryWindow {
         let accepted_generation = prepared.generation;
         let context = self.publication.context();
         let reason = self.publication.reason();
+        self.root_segments.targets.clear();
+        self.root_segments.hover = None;
         if self.presentation == EntryPresentation::Navigation
             && !self.snapshot.narrows_directories()
         {
@@ -2390,27 +2472,17 @@ impl EntryWindow {
                     *start += shift;
                     *end += shift;
                 }
-                let text = &self.root_path.text;
-                let label = if let Some(span) = &self.root_path.project {
-                    format!(
-                        "{}{}{}\x1b[0m{}{}",
-                        &text[..span.start],
-                        super::faces::DIRECTORY_PROJECT_ROOT,
-                        &text[span.clone()],
-                        icon.face,
-                        &text[span.end..]
-                    )
-                } else {
-                    text.clone()
-                };
-                row.text = format!(
-                    "{}{}{} {}{}\x1b[0m",
-                    super::faces::OUTLINE_PATH,
-                    icon.face,
-                    icon.glyph,
-                    label,
-                    if text.ends_with('/') { "" } else { "/" }
+                // C1001 owns segment layout and hover painting for both chrome surfaces.
+                let start = super::visible_width(icon.glyph) + 1;
+                super::segment_targets::path_layout(
+                    &self.root_path.text,
+                    &self.root_path.text,
+                    self.snapshot.root(),
+                    start,
+                    true,
+                    &mut self.root_segments.targets,
                 );
+                row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
             }
         }
         self.notice_is_error = false;
@@ -3658,7 +3730,11 @@ impl EntryWindow {
                 focused: true,
                 active: layout.active,
                 selection: if self.presentation == EntryPresentation::Navigation && has_selection {
-                    TreeSelection::Marker
+                    if self.root_segments.targets.is_empty() {
+                        TreeSelection::Marker
+                    } else {
+                        TreeSelection::MarkerPlainRoot
+                    }
                 } else {
                     TreeSelection::None
                 },

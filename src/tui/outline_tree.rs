@@ -582,6 +582,7 @@ impl std::ops::Deref for TreeRows {
 pub(super) enum TreeSelection {
     CurrentLine,
     Marker,
+    MarkerPlainRoot,
     None,
 }
 
@@ -709,7 +710,7 @@ impl OutlineTree {
             if selected {
                 match selection {
                     TreeSelection::CurrentLine => line.draw(canvas, y, width),
-                    TreeSelection::Marker => {
+                    TreeSelection::Marker | TreeSelection::MarkerPlainRoot => {
                         canvas.text_mapped(y, 0, "›", width.min(1));
                     }
                     TreeSelection::None => {}
@@ -719,7 +720,10 @@ impl OutlineTree {
             }
             let face = if !focused {
                 Some(&faces::OUTLINE_INACTIVE)
-            } else if selected && !matches!(selection, TreeSelection::None) {
+            } else if selected
+                && !matches!(selection, TreeSelection::None)
+                && !(row == 0 && matches!(selection, TreeSelection::MarkerPlainRoot))
+            {
                 Some(&faces::OUTLINE_SELECTED_ACTIVE)
             } else {
                 None

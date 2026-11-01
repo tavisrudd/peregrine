@@ -458,3 +458,181 @@ fn dispatch_rejects_unpresented_filters_and_newer_source_frames() {
         .pointer_presentation()
         .current(current, Some(6)));
 }
+
+#[test]
+fn root_segments_use_painted_witness_and_named_pointer_commands() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    for width in [100, 54] {
+        let (_fixture, mut nav) = directory(width);
+        let layout = nav.app.frame_layout();
+        let mut canvas = Canvas::new(width, 30);
+        nav.app.draw_in(&mut canvas, layout).unwrap();
+        let rect = nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .allocations(layout)
+            .entries;
+        let root = nav.app.entries.as_ref().unwrap().root().to_owned();
+        let ancestor = root.parent().unwrap();
+        let entries = nav.app.entries.as_ref().unwrap();
+        let ancestor_col = (0..rect.width)
+            .find(|&col| entries.root_segment(col) == Some(ancestor))
+            .expect("visible ancestor");
+        let final_col = (0..rect.width)
+            .find(|&col| entries.root_segment(col) == Some(root.as_path()))
+            .expect("visible root");
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        assert_eq!(
+            canvas.row(rect.y)[rect.x + ancestor_col].attrs & pere_render::Face::BOLD,
+            0
+        );
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(7));
+        assert_eq!(
+            dispatch_with_root(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(6),
+                click(rect.x + ancestor_col, rect.y)
+            )
+            .1,
+            None
+        );
+        let motion = MouseEvent {
+            kind: crossterm::event::MouseEventKind::Moved,
+            ..click(rect.x + ancestor_col, rect.y)
+        };
+        assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), motion).0);
+        let mut hovered = Canvas::new(width, 30);
+        nav.app.draw_in(&mut hovered, layout).unwrap();
+        let row = hovered.row(rect.y);
+        assert_ne!(
+            row[rect.x + ancestor_col].attrs & pere_render::Face::BOLD,
+            0
+        );
+        assert_eq!(
+            row[rect.x + final_col].attrs,
+            canvas.row(rect.y)[rect.x + final_col].attrs
+        );
+        assert_eq!(
+            pere_text::strip_ansi(&hovered.row_text(rect.y)),
+            pere_text::strip_ansi(&canvas.row_text(rect.y))
+        );
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(8));
+        assert_eq!(
+            dispatch_with_root(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(8),
+                click(rect.x + final_col, rect.y)
+            )
+            .1,
+            None
+        );
+        assert_eq!(
+            dispatch_with_root(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(8),
+                click(rect.x + ancestor_col, rect.y)
+            )
+            .1
+            .as_deref(),
+            Some(ancestor)
+        );
+        assert!(
+            dispatch_with_root(
+                &mut nav,
+                &mut map,
+                layout,
+                Some(8),
+                MouseEvent {
+                    row: (rect.y + 1) as u16,
+                    ..motion
+                }
+            )
+            .0
+        );
+        let mut cleared = Canvas::new(width, 30);
+        nav.app.draw_in(&mut cleared, layout).unwrap();
+        assert_eq!(
+            cleared.row(rect.y)[rect.x + ancestor_col].attrs,
+            canvas.row(rect.y)[rect.x + ancestor_col].attrs
+        );
+    }
+}
+
+#[test]
+fn truncated_root_row_only_routes_visible_proved_segments() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    let (_fixture, mut nav) = directory(22);
+    let layout = nav.app.frame_layout();
+    let mut canvas = Canvas::new(22, 30);
+    nav.app.draw_in(&mut canvas, layout).unwrap();
+    let entries = nav.app.entries.as_ref().unwrap();
+    let rect = entries.allocations(layout).entries;
+    let root = entries.root().to_owned();
+    let ancestor = root.parent().unwrap();
+    let col = (0..rect.width)
+        .find(|&col| entries.root_segment(col) == Some(ancestor))
+        .expect("visible ancestor");
+    let partial_root = (0..rect.width)
+        .find(|&col| entries.root_segment(col) == Some(root.as_path()))
+        .expect("visible root prefix");
+    assert!(!canvas
+        .row_text(rect.y)
+        .contains(root.file_name().unwrap().to_str().unwrap()));
+    let mut map = Keymap::document_defaults();
+    map.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[Mode::Minibuffer, Mode::EntrySearch],
+        &[],
+    );
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(9));
+    assert_eq!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(9),
+            click(rect.x + col, rect.y)
+        )
+        .1
+        .as_deref(),
+        Some(ancestor)
+    );
+    assert_eq!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(9),
+            click(rect.x + partial_root, rect.y)
+        )
+        .1,
+        None
+    );
+    assert_eq!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(9),
+            click(rect.x + rect.width, rect.y)
+        )
+        .1,
+        None
+    );
+}

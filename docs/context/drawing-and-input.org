@@ -2658,3 +2658,8 @@ The shared terminal mode owner keeps crossterm raw-mode entry and exit. Native
 input discard uses rustix on the controlling terminal, and the presenter
 queries a separately owned terminal's physical size through rustix, rejecting
 zero dimensions. Standard output and WASIX retain their terminal size fallback.
+
+The directory tree root row uses C1001's shared path segment targets and bold
+painting. Hover highlights a displayed segment; clicking an ancestor starts the
+existing reroot transaction, while clicking the current root leaves it unchanged.
+The presented entry row witness authorizes the pointer target.

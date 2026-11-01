@@ -86,6 +86,7 @@ pub(super) enum PointerArea {
     ModeLine,
     /// A selectable row in a generated directory tree.
     DirectoryRow,
+    DirectoryRoot,
     /// The filename cells in a window's modeline.
     ModelineFilename,
     PreviewContent,
@@ -238,6 +239,8 @@ pub(crate) enum Command {
     EntryNextMatch,
     EntryPreviousMatch,
     EntrySelectRow,
+    EntryRootClick,
+    EntryRootHover,
     EntryParent,
     EntryToggleRoot,
     EntryRefresh,
@@ -980,6 +983,8 @@ impl Keymap {
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntryPreviousMatch),
+            ("<directory-root> <down-mouse-1>", Command::EntryRootClick),
+            ("<directory-root> <mouse-motion>", Command::EntryRootHover),
             ("<directory-row> <down-mouse-1>", Command::EntrySelectRow),
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
             ("<directory-row> <wheel-down>", Command::MenuNext),
@@ -1749,6 +1754,8 @@ impl Command {
             Self::EntryNextMatch => "Select the next query match, skipping connecting directory rows.",
             Self::EntryPreviousMatch => "Select the previous query match, skipping connecting directory rows.",
             Self::EntrySelectRow => "Select the clicked directory row and preview it without opening it.",
+            Self::EntryRootClick => "Browse the clicked root path directory; the current root stays unchanged.",
+            Self::EntryRootHover => "Highlight the directory root path segment under the pointer.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryToggleRoot => "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened.",
             Self::EntryRefresh => "Refresh shared directory facts while preserving window search state.",
@@ -1833,6 +1840,8 @@ impl Command {
         Self::EntryNextMatch,
         Self::EntryPreviousMatch,
         Self::EntrySelectRow,
+        Self::EntryRootClick,
+        Self::EntryRootHover,
         Self::EntryParent,
         Self::EntryToggleRoot,
         Self::EntryRefresh,
@@ -2180,6 +2189,8 @@ impl Command {
             Self::EntryNextMatch => Id::global("directory-next-match"),
             Self::EntryPreviousMatch => Id::global("directory-previous-match"),
             Self::EntrySelectRow => Id::global("directory-select-row"),
+            Self::EntryRootClick => Id::in_mode(Mode::EntrySearch, "root-click"),
+            Self::EntryRootHover => Id::in_mode(Mode::EntrySearch, "root-hover"),
             Self::EntryParent => Id::global("directory-parent"),
             Self::EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
             Self::EntryRefresh => Id::global("directory-refresh"),
@@ -2442,6 +2453,8 @@ impl Command {
                 | Self::EntryNextMatch
                 | Self::EntryPreviousMatch
                 | Self::EntrySelectRow
+                | Self::EntryRootClick
+                | Self::EntryRootHover
                 | Self::EntryParent
                 | Self::EntryToggleRoot
                 | Self::EntryRefresh
@@ -2505,7 +2518,9 @@ impl Command {
             | Self::PickerReviewSelection => {
                 context.window_input && context.entries_live && context.picker_active
             }
-            Self::EntrySearch
+            Self::EntryRootClick
+            | Self::EntryRootHover
+            | Self::EntrySearch
             | Self::EntryNextMatch
             | Self::EntryPreviousMatch
             | Self::EntryParent
@@ -2746,6 +2761,10 @@ impl KeyChord {
                 out.push_str("<picker-preview>");
                 return out;
             }
+            ChordKey::Area(PointerArea::DirectoryRoot) => {
+                out.push_str("<directory-root>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DirectoryRow) => {
                 out.push_str("<directory-row>");
                 return out;
@@ -2919,6 +2938,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "picker-preview" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::PreviewContent),
+            modifiers,
+        });
+    }
+    if lower == "directory-root" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DirectoryRoot),
             modifiers,
         });
     }

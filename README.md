@@ -1271,6 +1271,8 @@ as well as paths below it, including in `pere pick`. Nested paths such as
 Up/Down, `C-p`/`C-n` and mouse clicks also reach nonmatching ancestor rows.
 The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
+Hover a root path segment to highlight it; click an ancestor segment to browse
+that directory. Clicking the current root segment leaves the view unchanged.
 
 For an opt-in startup experiment, launch with `PERE_DIRECTORY_PREFETCH=1 pere FILE`.
 After the first painted frame, it prepares one directory listing in the background.

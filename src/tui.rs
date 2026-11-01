@@ -4048,6 +4048,33 @@ fn settle_pending_xref(runtime: &mut frame_state::SessionRuntime) {
     settle_xref_search(runtime, picker);
 }
 
+fn start_entry_directory(
+    runtime: &mut frame_state::SessionRuntime,
+    root: std::path::PathBuf,
+    enter: bool,
+) -> Option<entry_view::Opening> {
+    runtime.cancel_entry_acceptance();
+    let root_policy = runtime
+        .navigation
+        .app
+        .entries
+        .as_ref()
+        .and_then(|entries| entries.root_policy().cloned());
+    let mode = runtime.navigation.major_mode();
+    let open = if enter {
+        entry_view::Opening::enter_directory
+    } else {
+        entry_view::Opening::reroot
+    };
+    open(
+        &mut runtime.navigation,
+        mode,
+        root,
+        root_policy,
+        runtime.frame.display.requested,
+    )
+}
+
 /// Keep the entry owner's existing take/restore operation out of the loop's
 /// persistent frame. True consumes the mouse command, including a pending pick.
 #[inline(never)]
@@ -7207,6 +7234,15 @@ fn run_core_loop(
                         continue;
                     }
                     runtime.pointer_at(mouse);
+                    if mouse.kind == MouseEventKind::Moved
+                        && entry_pointer::clear_root_hover_outside(
+                            &mut runtime.navigation,
+                            runtime.frame.display.presented,
+                            mouse,
+                        )
+                    {
+                        runtime.frame.display.redraw = true;
+                    }
                     if runtime.divider_input(mouse) {
                         continue;
                     }
@@ -7323,7 +7359,7 @@ fn run_core_loop(
                         && runtime.navigation.app.entries.is_some()
                     {
                         runtime.activate_key_modes();
-                        let changed = entry_pointer::dispatch(
+                        let (changed, root) = entry_pointer::dispatch_with_root(
                             &mut runtime.navigation,
                             &mut runtime.frame.input.keymap,
                             runtime.frame.display.presented,
@@ -7333,6 +7369,10 @@ fn run_core_loop(
                         runtime.frame.display.redraw |= changed;
                         if changed {
                             runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                        }
+                        if let Some(root) = root {
+                            pending_entries = start_entry_directory(runtime, root, false);
+                            runtime.frame.display.redraw = true;
                         }
                         continue;
                     }
@@ -8033,26 +8073,8 @@ fn run_core_loop(
                             }
                             entry_view::Action::Root(root)
                             | entry_view::Action::EnterDirectory(root) => {
-                                runtime.cancel_entry_acceptance();
-                                let root_policy = runtime
-                                    .navigation
-                                    .app
-                                    .entries
-                                    .as_ref()
-                                    .and_then(|entries| entries.root_policy().cloned());
-                                let mode = runtime.navigation.major_mode();
-                                let open = if enter_directory {
-                                    entry_view::Opening::enter_directory
-                                } else {
-                                    entry_view::Opening::reroot
-                                };
-                                pending_entries = open(
-                                    &mut runtime.navigation,
-                                    mode,
-                                    root,
-                                    root_policy,
-                                    runtime.frame.display.requested,
-                                );
+                                pending_entries =
+                                    start_entry_directory(runtime, root, enter_directory);
                                 runtime.frame.display.redraw = true;
                                 continue;
                             }

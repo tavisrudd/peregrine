@@ -111,8 +111,45 @@ pub(super) fn commit(nav: &mut Navigation, serial: Option<u64>) {
     }
 }
 
+fn root_column(
+    entries: &super::entry_view::EntryWindow,
+    rect: Rect,
+    mouse: MouseEvent,
+) -> Option<usize> {
+    let column = (mouse.column as usize).checked_sub(rect.x)?;
+    if column >= rect.width {
+        return None;
+    }
+    let viewport = TreeViewport {
+        body_start: rect.y,
+        height: rect.height,
+        width: rect.width,
+    };
+    (entries.root_row_at(mouse.row as usize, viewport) && entries.root_segment(column).is_some())
+        .then_some(column)
+}
+
+/// A pointer leaving this window must clear its retained root hover too.
+pub(super) fn clear_root_hover_outside(
+    nav: &mut Navigation,
+    layout: FrameLayout,
+    mouse: MouseEvent,
+) -> bool {
+    let Some(current) = witness(nav, layout) else {
+        return false;
+    };
+    let Some(entries) = nav.app.entries.as_mut() else {
+        return false;
+    };
+    if root_column(entries, current.allocation, mouse).is_some() {
+        return false;
+    }
+    entries.root_segment_hover(None)
+}
+
 /// Resolve the row press through its mode map before applying shared tree movement.
 /// Other pointer input over an entry buffer has no document-carrier fallback.
+#[cfg(test)]
 pub(super) fn dispatch(
     nav: &mut Navigation,
     keymap: &mut Keymap,
@@ -120,16 +157,28 @@ pub(super) fn dispatch(
     serial: Option<u64>,
     mouse: MouseEvent,
 ) -> bool {
+    dispatch_with_root(nav, keymap, layout, serial, mouse).0
+}
+
+pub(super) fn dispatch_with_root(
+    nav: &mut Navigation,
+    keymap: &mut Keymap,
+    layout: FrameLayout,
+    serial: Option<u64>,
+    mouse: MouseEvent,
+) -> (bool, Option<std::path::PathBuf>) {
     let Some(current) = witness(nav, layout) else {
-        return false;
+        return (false, None);
     };
     let mode = nav.major_mode();
     let entries = nav.app.entries.as_mut().expect("entry witness owner");
-    dispatch_entries(entries, layout, current, serial, mouse, || {
+    let mut root = None;
+    let changed = dispatch_entries(entries, layout, current, serial, mouse, &mut root, |area| {
         keymap
-            .mouse_command(PointerArea::DirectoryRow, mouse)
+            .mouse_command(area, mouse)
             .map(|command| (command, mode))
-    })
+    });
+    (changed, root)
 }
 
 /// Resolve commands for a parked entry window without changing frame focus.
@@ -143,7 +192,7 @@ pub(super) fn dispatch_window(
     mouse: MouseEvent,
 ) -> bool {
     let current = entry_witness(entries, runtime, layout);
-    dispatch_entries(entries, layout, current, serial, mouse, || {
+    dispatch_entries(entries, layout, current, serial, mouse, &mut None, |area| {
         keymap
             .mouse_command_for(
                 mode,
@@ -151,7 +200,7 @@ pub(super) fn dispatch_window(
                     super::keymap::Mode::Minibuffer,
                     super::keymap::Mode::EntrySearch,
                 ],
-                PointerArea::DirectoryRow,
+                area,
                 mouse,
             )
             .map(|command| (command, mode))
@@ -164,7 +213,8 @@ fn dispatch_entries(
     current: Witness,
     serial: Option<u64>,
     mouse: MouseEvent,
-    resolve: impl FnOnce() -> Option<(Command, &'static crate::mode::MajorMode)>,
+    root: &mut Option<std::path::PathBuf>,
+    resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static crate::mode::MajorMode)>,
 ) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return false;
@@ -181,11 +231,39 @@ fn dispatch_entries(
                 .is_some_and(|(column, row)| body.contains(column, row))
         })
     {
-        return false;
+        return entries.root_segment_hover(None);
     }
-    let Some((command, mode)) = resolve() else {
-        return false;
+    let local_column = column - rect.x;
+    let area = if root_column(entries, rect, mouse).is_some() {
+        PointerArea::DirectoryRoot
+    } else {
+        PointerArea::DirectoryRow
     };
+    let cleared = if area != PointerArea::DirectoryRoot {
+        entries.root_segment_hover(None)
+    } else {
+        false
+    };
+    let Some((command, mode)) = resolve(area) else {
+        return cleared;
+    };
+    if matches!(command, Command::EntryRootClick | Command::EntryRootHover) {
+        if !entries.pointer_rows_ready() || !entries.pointer_presentation().current(current, serial)
+        {
+            return cleared;
+        }
+        super::interaction_context::command(command, entries.root());
+        if command == Command::EntryRootHover {
+            return entries.root_segment_hover(Some(local_column)) || cleared;
+        }
+        if let Some(path) = entries
+            .root_segment(local_column)
+            .filter(|path| *path != entries.root())
+        {
+            *root = Some(path.to_owned());
+        }
+        return true;
+    }
     if matches!(command, Command::MenuNext | Command::MenuPrevious) {
         if entries
             .pointer_presentation()
