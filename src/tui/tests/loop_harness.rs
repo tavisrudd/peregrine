@@ -374,6 +374,19 @@ fn source_loop_opens_fixture_and_quits() {
         .any(|frame| frame.rows.iter().any(|row| row.contains("sample_function"))));
 }
 
+fn install_shutdown_probe(runtime: &mut tui::frame_state::SessionRuntime, dir: &std::path::Path) {
+    runtime
+        .messages
+        .enable_disk_log(tui::disk_log::tests::log_with_pending_record(
+            dir.to_owned(),
+        ));
+}
+
+fn assert_shutdown(report: tui::disk_log::ShutdownReport, final_quit: bool) {
+    assert_eq!(report.unknown, u64::from(final_quit));
+    assert_eq!(report.failure, None);
+}
+
 #[test]
 fn quit_from_document() {
     quit_document_case(false, false, "tui::tests::loop_harness::quit_from_document");
@@ -434,15 +447,15 @@ fn quit_document_case(picker: bool, last_window: bool, name: &str) {
         let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
         let _session = key_input::ScriptSession::start(script).unwrap();
         let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-        let (result, _) = tui::run_core(
+        let (result, report) = tui::run_core_with_setup(
             &source,
             &path,
-            None,
-            false,
-            tui::bootstrap::Startup::default(),
             &mut transport,
-            false,
+            tui::bootstrap::Startup::default(),
+            true,
+            |runtime| install_shutdown_probe(runtime, fixture.path()),
         );
+        assert_shutdown(report, true);
         assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
         assert_eq!(checkpoints.borrow().len(), if picker { 2 } else { 1 });
     }
@@ -507,16 +520,15 @@ fn standalone_picker_case(accept: bool, name: &str) {
         );
         let _session = key_input::ScriptSession::start(script).unwrap();
         let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-        let (result, report) = tui::run_core(
+        let (result, report) = tui::run_core_with_setup(
             &source,
             &root.join(crate::mode::LAUNCHER_NAME),
-            None,
-            false,
-            tui::bootstrap::scripted_pick_startup(launch, options),
             &mut transport,
+            tui::bootstrap::scripted_pick_startup(launch, options),
             false,
+            |runtime| install_shutdown_probe(runtime, fixture.path()),
         );
-        assert_eq!(report, Default::default());
+        assert_shutdown(report, false);
         match (accept, result.unwrap()) {
             (false, crate::pick::Outcome::Cancelled) => {}
             (true, crate::pick::Outcome::Accepted(result)) => {
@@ -578,10 +590,10 @@ fn survey_quit_case(failure: bool, name: &str) {
         &source,
         &path,
         &mut transport,
+        tui::bootstrap::Startup::default(),
+        true,
         |runtime: &mut SessionRuntime| {
-            runtime
-                .messages
-                .enable_disk_log(tui::disk_log::DiskLog::start(log_dir.clone()));
+            install_shutdown_probe(runtime, &log_dir);
             runtime
                 .messages
                 .push_error("survey exit fixture".to_owned());
@@ -607,7 +619,7 @@ fn survey_quit_case(failure: bool, name: &str) {
             crate::tui::key_input::ScriptSession::start(script).unwrap()
         },
     );
-    assert_eq!(report, Default::default());
+    assert_shutdown(report, true);
     assert!(std::fs::read_to_string(log_dir.join("peregrine.jsonl"))
         .unwrap()
         .contains("survey exit fixture"));
@@ -679,14 +691,13 @@ fn input_error_case(kind: u8, name: &str) {
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(output);
-    let (result, report) = tui::run_core(
+    let (result, report) = tui::run_core_with_setup(
         &source,
         &path,
-        None,
-        false,
-        tui::bootstrap::Startup::default(),
         &mut transport,
+        tui::bootstrap::Startup::default(),
         true,
+        |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
     if kind == 3 {
         assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
@@ -709,7 +720,7 @@ fn input_error_case(kind: u8, name: &str) {
             _ => assert_eq!(error.to_string(), "injected input failure"),
         }
     }
-    assert_eq!(report, Default::default());
+    assert_shutdown(report, true);
     assert_eq!(checkpoints.borrow().len(), 1);
 }
 
@@ -737,33 +748,42 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-    let (result, _) = tui::run_core_with_setup(&source, &path, &mut transport, |runtime| {
-        let release = block_first(&mut runtime.navigation, false);
-        expire_pending_quit(&mut runtime.navigation);
-        let (connection, peer) = crate::frontend::test_connection(None);
-        let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
-        service.shutdown_deadline = Some(Instant::now());
-        runtime.frontend = Some(service);
-        let script = Script::new(
-            Rc::clone(&output),
-            Rc::clone(&checkpoints),
-            [
-                Step::Frame("timed out"),
-                Step::Release(release),
-                Step::Input(
-                    Duration::from_millis(1),
-                    key(KeyCode::Char('-'), KeyModifiers::ALT),
-                ),
-                Step::AwaitExit,
-            ],
-        );
-        (
-            key_input::ScriptSession::start(script).unwrap(),
-            connection,
-            peer,
-        )
-    });
+    let (result, report) = tui::run_core_with_setup(
+        &source,
+        &path,
+        &mut transport,
+        tui::bootstrap::Startup::default(),
+        true,
+        |runtime| {
+            install_shutdown_probe(runtime, fixture.path());
+            let release = block_first(&mut runtime.navigation, false);
+            expire_pending_quit(&mut runtime.navigation);
+            let (connection, peer) = crate::frontend::test_connection(None);
+            let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
+            service.shutdown_deadline = Some(Instant::now());
+            runtime.frontend = Some(service);
+            let script = Script::new(
+                Rc::clone(&output),
+                Rc::clone(&checkpoints),
+                [
+                    Step::Frame("timed out"),
+                    Step::Release(release),
+                    Step::Input(
+                        Duration::from_millis(1),
+                        key(KeyCode::Char('-'), KeyModifiers::ALT),
+                    ),
+                    Step::AwaitExit,
+                ],
+            );
+            (
+                key_input::ScriptSession::start(script).unwrap(),
+                connection,
+                peer,
+            )
+        },
+    );
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_shutdown(report, true);
     assert_eq!(checkpoints.borrow().len(), 1);
     assert!(std::fs::read_to_string(path).unwrap().contains("[X] one"));
 }
@@ -801,18 +821,17 @@ fn initial_source_open_failure_reaches_runner() {
     let script = Script::new(Rc::clone(&output), checkpoints, [Step::AwaitExit]);
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(output);
-    let (result, report) = tui::run_core(
+    let (result, report) = tui::run_core_with_setup(
         &source,
         &path,
-        None,
-        false,
-        tui::bootstrap::scripted_source_startup(job),
         &mut transport,
+        tui::bootstrap::scripted_source_startup(job),
         true,
+        |runtime| install_shutdown_probe(runtime, fixture.path()),
     );
     let error = result.unwrap_err();
     assert!(!key_input::is_input_ended(&error));
     assert_eq!(error.kind(), io::ErrorKind::Other);
     assert!(error.to_string().contains("No such file"));
-    assert_eq!(report, Default::default());
+    assert_shutdown(report, true);
 }

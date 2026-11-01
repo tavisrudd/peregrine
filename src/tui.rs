@@ -4495,15 +4495,16 @@ fn run_core_with_setup<T>(
     source: &OutlineDocument,
     path: &Path,
     output: &mut UiOutput,
+    startup: Startup<'_>,
+    final_quit: bool,
     setup: impl FnOnce(&mut frame_state::SessionRuntime) -> T,
 ) -> (io::Result<crate::pick::Outcome>, disk_log::ShutdownReport) {
-    let mut initialized =
-        match bootstrap::initialize(source, path, None, false, Startup::default(), output) {
-            Ok(initialized) => initialized,
-            Err(error) => return (Err(error), disk_log::ShutdownReport::default()),
-        };
+    let mut initialized = match bootstrap::initialize(source, path, None, false, startup, output) {
+        Ok(initialized) => initialized,
+        Err(error) => return (Err(error), disk_log::ShutdownReport::default()),
+    };
     let _setup = setup(&mut initialized.runtime);
-    run_initialized_core(source, None, output, &mut initialized, true)
+    run_initialized_core(source, None, output, &mut initialized, final_quit)
 }
 
 fn run_initialized_core(

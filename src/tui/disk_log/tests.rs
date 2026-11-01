@@ -5,6 +5,14 @@ use crate::test_fixtures::FixtureDir;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
+/// A real writer with one deliberately unacknowledged record, so the
+/// shutdown report proves the runner invoked the bounded shutdown boundary.
+pub(in crate::tui) fn log_with_pending_record(dir: PathBuf) -> DiskLog {
+    let disk = DiskLog::start(dir);
+    disk.pending.fetch_add(1, Ordering::Relaxed);
+    disk
+}
+
 #[test]
 fn rejected_interaction_uses_captured_context_even_when_disk_context_is_stale() {
     use super::super::interaction_diagnostics::{Reason, Report};
