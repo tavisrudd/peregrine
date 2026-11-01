@@ -361,7 +361,7 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
             "picker_initial_selected_type": ("recent-source" if route == "find-project-file" else None),
             "picker_initial_preview_reused": (route == "find-project-file"),
             "picker_fresh_selection": (2 if route == "find-project-file" else None),
-            "normal_exit_code": returncode,
+            "normal_exit_code": viewer.process.returncode,
             "perf": counters,
         }
     finally:
@@ -577,6 +577,30 @@ class ReadinessTests(unittest.TestCase):
                     run_route(root / "pere", manifest, "find-project-file", 100, HEIGHT,
                               root / "sample", 18, True, False, 1, root / "faces")
             viewer.send.assert_called_once_with(PICKER_START_KEYS)
+            viewer.close.assert_called_once()
+
+    def test_successful_counter_finalization_returns_normal_exit(self):
+        from unittest.mock import Mock, patch
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "pere"
+            binary.write_bytes(b"viewer")
+            viewer = Mock(started_ns=0, observed_frames=[])
+            viewer.process.returncode = 0
+            viewer.observed_at.return_value = 1
+            viewer.rows.return_value = []
+            viewer.finish_counter.side_effect = lambda stop, collect, timeout: (stop(), collect())[1]
+            manifest = {"root": str(root), "source": str(root / "source.org"),
+                        "invocation_dir": str(root), "source_marker": "source",
+                        "accepted_files": 1, "preview_marker": "preview"}
+            with patch(__name__ + ".TimedViewer", return_value=viewer), \
+                 patch(__name__ + ".wait_ready", return_value=(2, None)), \
+                 patch(__name__ + ".picker_observation", return_value=(1, 1, set(), "")), \
+                 patch(__name__ + ".process_memory_kb", return_value=None):
+                result = run_route(binary, manifest, "find-project-file", 100, HEIGHT,
+                                   root / "sample", 18, True, False, 1, root / "faces")
+            self.assertEqual(result["normal_exit_code"], 0)
+            viewer.finish_counter.assert_called_once()
             viewer.close.assert_called_once()
 
     def test_milestones_use_first_matching_completed_frame(self):
