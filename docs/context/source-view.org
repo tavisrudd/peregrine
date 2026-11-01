@@ -1087,10 +1087,10 @@ Truncated folded rows reserve the fold suffix, a separate endpoint cell and
 both overflow gutters before slicing; drawing and horizontal reveal share that
 text width. When fewer than five body cells fit, decorations clip safely. In
 truncation mode, =C-a= and =C-e= reveal the physical line boundary in one
-viewport change, then land from its presented source proof. Folded end-of-line
-proof can be missing, as tracked in [[file:../../notes/C1036/index.org][the endpoint regression]]. Wrapped source
-rows keep their displayed-row boundaries. Search and exact mark restoration
-reveal their source boundary. Warm unchanged wrapped and truncated draws reuse
+viewport change, then land from its presented source proof. The folded suffix
+leaves the proved endpoint cell untouched. Wrapped source rows keep their
+displayed-row boundaries. Search and exact mark restoration reveal their source
+boundary. Warm unchanged wrapped and truncated draws reuse
 storage, including slice caches.
 Truncated slices live in a window-local ring indexed by visible row modulo
 twice the body height, so a vertical scroll of less than a window reuses every

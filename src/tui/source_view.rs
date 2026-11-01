@@ -7682,7 +7682,9 @@ impl SourceView {
                 }
                 if folded {
                     let end = if truncated {
-                        canvas.text(screen_row, end, " ", 1)
+                        // The cleared cell after the source is its proved
+                        // endpoint. Painting even a blank would erase it.
+                        end.saturating_add(1).min(width)
                     } else {
                         end
                     };

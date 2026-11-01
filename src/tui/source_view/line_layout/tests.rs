@@ -115,13 +115,17 @@ fn folded_rows_clip_safely_at_narrow_body_widths() {
 }
 
 #[test]
-fn folded_slice_proves_start_without_proving_markers() {
+fn folded_slice_proves_endpoints_without_proving_markers() {
     use crate::tui::{
         buffer_store::{BufferStore, Provisional},
+        cursor_motion::{move_cursor_in_window, CursorCommand, CursorState, Outcome},
+        motion::VisualPoint,
         presenter::ScreenPresenter,
     };
+    let mut missing = Vec::new();
     for width in [100, 54] {
-        let text = format!("fn {}() {{\n    1;\n}}\n", "name_".repeat(40));
+        let text = format!("fn {}(\t界: i32) {{\n    1;\n}}\n", "name_".repeat(40));
+        let end = text.find('\n').unwrap();
         let mut view = source_text(width, text);
         view.wait_for_frame_fixture();
         view.configure_line_wrap(Defaults { style: Style::Off });
@@ -143,8 +147,8 @@ fn folded_slice_proves_start_without_proving_markers() {
         store.activate(runtime).unwrap();
         let mut canvas = Canvas::new(width, 30);
         let mut presenter = ScreenPresenter::default();
-        {
-            view.put_character_point(0);
+        for point in [0, end] {
+            view.put_character_point(point);
             canvas.begin_frame(width, 30);
             canvas.positions.buffer = Some(runtime.buffer);
             view.draw(&mut canvas).unwrap();
@@ -155,7 +159,9 @@ fn folded_slice_proves_start_without_proving_markers() {
             let target = canvas
                 .positions
                 .cell_for_hit(&witness, view.character_hit().unwrap());
-            assert!(target.is_some(), "{width} source start is proved");
+            if target.is_none() {
+                missing.push((width, point));
+            }
             let row = witness.body.y;
             let rendered = canvas.row_text(row);
             let marker = rendered.chars().position(|ch| ch == '…').unwrap();
@@ -167,7 +173,70 @@ fn folded_slice_proves_start_without_proving_markers() {
                 .is_none());
             assert!(canvas.positions.hit(&witness, row, width - 1).is_none());
         }
+        view.put_character_point(0);
+        for (command, expected) in [
+            (CursorCommand::RowEnd, end),
+            (CursorCommand::RowEnd, end),
+            (CursorCommand::RowStart, 0),
+            (CursorCommand::RowEnd, end),
+        ] {
+            let mut continuation = None;
+            let mut initial = None;
+            let mut landed = false;
+            for _ in 0..3 {
+                canvas.begin_frame(width, 30);
+                canvas.positions.buffer = Some(runtime.buffer);
+                view.draw(&mut canvas).unwrap();
+                presenter
+                    .present(&mut std::io::sink(), &mut canvas)
+                    .unwrap();
+                let witness = view.position_witness(runtime.buffer, view.frame_layout());
+                let state = *initial.get_or_insert_with(|| CursorState {
+                    target: canvas
+                        .positions
+                        .cell_for_hit(&witness, view.character_hit().unwrap())
+                        .unwrap(),
+                    goal_column: None,
+                });
+                match move_cursor_in_window(
+                    &canvas.positions.keyboard(),
+                    &witness,
+                    &state,
+                    command,
+                    continuation.as_ref(),
+                    &mut view,
+                ) {
+                    Outcome::NeedColumns(next) => continuation = Some(next),
+                    Outcome::Moved { stop, goal } => {
+                        assert_eq!(stop.target.hit.byte, expected, "{width} {command:?}");
+                        view.put_cell_point(VisualPoint {
+                            witness: stop.witness,
+                            target: stop.target,
+                            goal_column: goal,
+                        });
+                        view.horizontal_reveal_finished();
+                        landed = true;
+                        break;
+                    }
+                    Outcome::AtBoundary => {
+                        assert_eq!(view.character_hit().unwrap().byte, expected);
+                        view.horizontal_reveal_finished();
+                        landed = true;
+                        break;
+                    }
+                    Outcome::NeedRows(_) => panic!("{width} {command:?} needs another row"),
+                    Outcome::Unavailable(reason) => {
+                        panic!("{width} {command:?}: {reason:?}")
+                    }
+                }
+            }
+            assert!(landed, "{width} {command:?} did not settle");
+        }
     }
+    assert!(
+        missing.is_empty(),
+        "unproved source boundaries: {missing:?}"
+    );
 }
 
 #[test]
