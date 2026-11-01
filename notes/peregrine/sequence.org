@@ -57,6 +57,7 @@ disk and lands first.
 :END:
 
 - [[file:../C1030/index.org][C1030]] — Cursor commands run from M-x refuse to move after the palette closes.
+- [[file:../C1036/index.org][C1036]] — C-e on a folded truncated source row has no proved end-of-line cell.
 
 
 The added defects prioritize unbounded captured output and lost retained source
@@ -108,7 +109,6 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1012/index.org][C1012]] — Session data, echo notice and screen change owners.
 - [[file:../C1013/index.org][C1013]] — One terminal input admission path.
 - [[file:../C1014/index.org][C1014]] — Selected view accessor for the event loop.
 - [[file:../C1015/index.org][C1015]] — Command executor table outside the event loop.
