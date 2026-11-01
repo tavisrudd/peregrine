@@ -185,7 +185,7 @@ fn every_header_and_layout_input_invalidates_without_allocating() {
     let before = outline.lookups.get();
     header.note_pace(Some(now + HEADER_HOLD));
     header.refresh(&outline, now);
-    assert_eq!(outline.lookups.get(), before + 1);
+    assert_eq!(outline.lookups.get(), before);
     header.refresh(&outline, now + HEADER_HOLD);
-    assert_eq!(outline.lookups.get(), before + 2);
+    assert_eq!(outline.lookups.get(), before);
 }

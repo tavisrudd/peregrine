@@ -96,7 +96,7 @@ fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
 }
 
 #[test]
-fn document_header_follows_the_top_row_only_while_scrolling_fast() {
+fn document_header_follows_point_while_scrolling_fast() {
     use crate::tui::header_line::WithHeader;
     for (path, heading) in [("anchor.org", "* "), ("anchor.md", "# ")] {
         let mut source = format!("{heading}Alpha\n");
@@ -133,15 +133,9 @@ fn document_header_follows_the_top_row_only_while_scrolling_fast() {
         assert_eq!(labels(&app), ["Beta"], "at rest follows point");
         app.header.note_pace(Some(at(100)));
         app.with_header(|header, app| header.refresh(app, at(10)));
-        assert_eq!(
-            labels(&app),
-            ["Alpha"],
-            "fast scrolling follows the top row"
-        );
-        assert_eq!(app.header.due(), Some(at(100)));
-        assert!(app.header.expire(at(100)));
-        app.with_header(|header, app| header.refresh(app, at(100)));
-        assert_eq!(labels(&app), ["Beta"], "stopping returns to point");
+        assert_eq!(labels(&app), ["Beta"], "fast scrolling follows point");
+        assert_eq!(app.header.due(), None);
+        assert!(!app.header.expire(at(100)));
     }
 }
 

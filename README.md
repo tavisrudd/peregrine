@@ -2721,12 +2721,12 @@ live language-server information.
 
 In source buffers, the header shows the current enclosing symbol and its parents,
 even when their declarations are visible. Org and Markdown show heading ancestors
-whose own lines are off screen. The header follows point. While you scroll fast
-(a wheel run, held arrows or repeated paging) it follows the window's top row
-instead, as Emacs's `org-sticky-header` does, and returns to point as soon as the
-scrolling stops. During a fast scroll, a header that would shrink keeps its names
-for up to 250 ms, so it does not flicker empty. When space permits, the modeline
-shows the full file path with `~` for the home directory. The directory is dimmer
+whose own lines are off screen. The header follows point, including during
+fast scrolling. A shrinking breadcrumb may keep its names for up to 250 ms
+while point remains inside those sections. When point leaves a section, its
+name drops immediately.
+
+When space permits, the modeline shows the full file path with `~` for the home directory. The directory is dimmer
 than the filename. Hovering a directory segment makes it bold; click a segment
 to open directory search there, or click the filename to open its directory.
 Narrow windows use the shorter file label. When it fits, a revision-pinned file

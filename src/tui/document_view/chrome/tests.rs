@@ -242,3 +242,76 @@ fn card_link_rows_stay_out_of_the_sticky_header() {
         assert!(!header.contains("C779"), "{header}");
     }
 }
+
+fn burst_frames_name_only_sections_containing_point(wheel: bool) {
+    use crate::tui::keymap::{Command, Keymap, Resolution};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+    use std::time::Duration;
+
+    let source = format!(
+        "* Parent\n** Alpha\n{}** Beta\n{}",
+        "Alpha body\n\n".repeat(60),
+        "Beta body\n\n".repeat(60)
+    );
+    for width in [100, 54] {
+        {
+            let mut app = App::new(&source, Path::new("burst.org"), width, 20);
+            let beta = app
+                .view
+                .plain_rows()
+                .position(|row| row.contains("Beta"))
+                .unwrap();
+            app.cursor = beta - 4;
+            app.top = beta - 14;
+            let now = Instant::now();
+            app.with_header(|header, app| header.refresh(app, now));
+            app.header.note_pace(Some(now + Duration::from_secs(10)));
+            let mut keymap = Keymap::document_defaults();
+            keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            let mut saw_beta = false;
+            for _ in 0..24 {
+                if wheel {
+                    app.mouse(MouseEvent {
+                        kind: MouseEventKind::ScrollDown,
+                        column: 2,
+                        row: 5,
+                        modifiers: KeyModifiers::NONE,
+                    });
+                } else {
+                    let key = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+                    let Resolution::Command(command) = keymap.feed(key) else {
+                        panic!("Down must resolve through the keymap");
+                    };
+                    assert_eq!(command, Command::LineDown);
+                    app.named_input_command(command);
+                }
+                let mut canvas = Canvas::new(width, 20);
+                app.draw(&mut canvas).unwrap();
+                let text = canvas.row_text(0);
+                let forbidden = if app.cursor >= beta {
+                    saw_beta = true;
+                    "Alpha"
+                } else {
+                    "Beta"
+                };
+                assert!(
+                    !text.contains(forbidden),
+                    "point {}, top {}, header {text:?}",
+                    app.cursor,
+                    app.top
+                );
+            }
+            assert!(saw_beta, "burst did not reach Beta");
+        }
+    }
+}
+
+#[test]
+fn key_burst_frames_name_only_sections_containing_point() {
+    burst_frames_name_only_sections_containing_point(false);
+}
+
+#[test]
+fn wheel_burst_frames_name_only_sections_containing_point() {
+    burst_frames_name_only_sections_containing_point(true);
+}

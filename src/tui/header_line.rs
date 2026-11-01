@@ -9,18 +9,8 @@
 //! fast-scroll hold, the header row's layout and drawing, and the hit test
 //! of its segments.
 //!
-//! The hold (user decision 2026-09-29): while the window scrolls fast (the
-//! window's input pace), a breadcrumb that only shrinks (point reaches top
-//! level, or an entry's own row scrolls into view, even when point has left
-//! that entry) keeps its segments for [`HEADER_HOLD`], so the header does
-//! not flicker empty while a fast scroll crosses text outside the outline.
-//! When the window is not scrolling fast, the header shows the current state
-//! at once.
-//!
-//! The anchor (user decision 2026-09-29): while the window scrolls fast
-//! (a wheel run, held arrows, repeated paging) the header follows the
-//! window's top row; once the fast scrolling ends it follows point again,
-//! and it always follows point for motion that does not scroll fast.
+//! The anchor is point at every input pace. A fast-scroll hold may retain a
+//! shrinking breadcrumb only while point remains inside every held entry.
 
 use super::canvas::{Canvas, Rect};
 use super::faces;
@@ -44,10 +34,6 @@ pub(super) type Segment = (usize, usize, String);
 pub(super) enum HeaderAnchor {
     /// Point, or the tree's selection while the tree is shown.
     Point,
-    /// The window's top row, while the window scrolls fast: the header
-    /// follows the text on screen, as Emacs's `org-sticky-header` follows
-    /// the window start, and returns to point when the scrolling stops.
-    WindowStart,
 }
 
 /// Whether visible declarations still belong in the enclosing breadcrumb.
@@ -76,7 +62,6 @@ pub(super) struct HeaderInputs {
 #[derive(Clone, Copy)]
 struct HeaderReuse {
     inputs: HeaderInputs,
-    anchor: HeaderAnchor,
     terminal: Option<usize>,
     start: usize,
     end: usize,
@@ -88,12 +73,6 @@ pub(super) trait HeaderOutline {
     /// No lookup, walk or layout resolution. Uncached adapters may return None.
     fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<HeaderInputs> {
         None
-    }
-
-    /// Exact anchor offset needed only after reuse fails. Window-start
-    /// adapters may translate a projected row here rather than on every pass.
-    fn header_anchor_offset(&self, anchor: HeaderAnchor) -> Option<usize> {
-        self.header_inputs(anchor).map(|inputs| inputs.offset)
     }
 
     /// The interval containing the anchor in which this terminal node remains
@@ -299,6 +278,7 @@ impl HeaderCache {
 struct Breadcrumb {
     slots: Vec<Segment>,
     links: Vec<Option<HeaderLinks>>,
+    entries: Vec<usize>,
     len: usize,
 }
 
@@ -313,6 +293,7 @@ impl Breadcrumb {
         if self.len == self.slots.len() {
             self.slots.push((0, 0, String::new()));
             self.links.push(None);
+            self.entries.push(0);
         }
         let segment = &mut self.slots[self.len];
         self.len += 1;
@@ -329,6 +310,7 @@ impl Breadcrumb {
             (segment.0, segment.1) = (*target, *depth);
             segment.2.push_str(label);
             self.links[index] = other.links[index].clone();
+            self.entries[index] = other.entries[index];
         }
     }
 }
@@ -352,6 +334,7 @@ pub(super) struct HeaderLine {
     next: Breadcrumb,
     /// The enclosing entries, innermost first; kept to reuse its storage.
     chain: Vec<usize>,
+    held_label: String,
     ready: bool,
     reuse: Option<HeaderReuse>,
     /// When a held breadcrumb must show the current state.
@@ -361,9 +344,6 @@ pub(super) struct HeaderLine {
     hold_expired: bool,
     /// Until when the window scrolls fast, from its input pace.
     fast_until: Option<Instant>,
-    /// The last refresh followed the window's top row, so the end of the
-    /// fast scrolling is a deadline: the next refresh follows point.
-    at_window_start: bool,
     hover: Option<usize>,
     link_hover: Option<usize>,
     /// The laid-out row and its segments' columns, for `laid_out`'s width,
@@ -393,28 +373,17 @@ impl HeaderLine {
         })
     }
 
-    /// The position the header follows now.
-    fn anchor(&self, now: Instant) -> HeaderAnchor {
-        if self.fast_until.is_some_and(|until| now < until) {
-            HeaderAnchor::WindowStart
-        } else {
-            HeaderAnchor::Point
-        }
-    }
-
     /// Takes the window's pace: until when it scrolls fast, if it does.
     pub(super) fn note_pace(&mut self, fast_until: Option<Instant>) {
         self.fast_until = fast_until;
     }
 
-    /// When the header must be refreshed although nothing else changed: the
-    /// end of a hold, or of the fast scrolling that allows it or that
-    /// anchors the header to the window's top row.
+    /// When a held breadcrumb must be refreshed.
     pub(super) fn due(&self) -> Option<Instant> {
         match (self.hold_until, self.fast_until) {
             (Some(hold), Some(fast)) => Some(hold.min(fast)),
             (Some(hold), None) => Some(hold),
-            (None, fast) => fast.filter(|_| self.at_window_start),
+            (None, _) => None,
         }
     }
 
@@ -429,23 +398,20 @@ impl HeaderLine {
         }
         self.reuse = None;
         self.hold_expired = self.hold_until.take().is_some();
-        self.at_window_start = false;
         true
     }
 
     /// Updates the segments from the buffer's outline. Returns whether the
     /// header changed.
     pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
-        let anchor = self.anchor(now);
+        let anchor = HeaderAnchor::Point;
         let inputs = outline.header_inputs(anchor);
         if !self.hold_expired && self.due().is_none_or(|due| now < due) {
             if let (Some(inputs), Some(reuse)) = (inputs, self.reuse) {
                 debug_assert_eq!(self.chain.first().copied(), reuse.terminal);
-                // Reject point/range and anchor changes before comparing the
-                // cheap context facts, then the full responsive request.
-                if anchor == reuse.anchor
-                    && (anchor == HeaderAnchor::WindowStart
-                        || (inputs.offset >= reuse.start && inputs.offset < reuse.end))
+                // Reject point/range changes before comparing context facts.
+                if inputs.offset >= reuse.start
+                    && inputs.offset < reuse.end
                     && super::window::LayoutKey::from(inputs)
                         == super::window::LayoutKey::from(reuse.inputs)
                 {
@@ -455,20 +421,16 @@ impl HeaderLine {
         }
         self.reuse = None;
         self.chain.clear();
-        self.at_window_start = anchor == HeaderAnchor::WindowStart;
         let mut entry = outline.header_entry(anchor);
         if let Some(inputs) = inputs {
             let range = match entry {
-                Some(terminal) => outline
-                    .header_anchor_offset(anchor)
-                    .and_then(|offset| outline.header_node_range(terminal, offset)),
+                Some(terminal) => outline.header_node_range(terminal, inputs.offset),
                 // Without an outline node, exact same-line reuse remains safe.
                 None => Some((inputs.offset, inputs.offset.saturating_add(1))),
             };
             if let Some((start, end)) = range {
                 self.reuse = Some(HeaderReuse {
                     inputs,
-                    anchor,
                     terminal: entry,
                     start,
                     end,
@@ -491,6 +453,8 @@ impl HeaderLine {
                 .as_ref()
                 .is_none_or(|faces| faces.next[..self.next.len] == faces.shown[..self.shown.len])
         {
+            self.shown.entries[..self.shown.len]
+                .copy_from_slice(&self.next.entries[..self.next.len]);
             self.hold_until = None;
             self.hold_expired = false;
             return false;
@@ -503,9 +467,26 @@ impl HeaderLine {
                 .as_ref()
                 .is_none_or(|faces| faces.shown[..self.next.len] == faces.next[..self.next.len]);
         let fast = self.fast_until.is_some_and(|until| now < until);
+        // A retained entry must still be in point's current ancestry and still
+        // name the same target and label, even after outline replacement.
+        let mut ancestors = self.chain.iter().rev();
+        let held_entries_match = shrinking
+            && fast
+            && (0..self.shown.len).all(|index| {
+                let entry = self.shown.entries[index];
+                if !ancestors.any(|&current| current == entry) {
+                    return false;
+                }
+                self.held_label.clear();
+                let (target, depth) = outline.entry_segment(entry, &mut self.held_label);
+                let shown = &self.shown[index];
+                (target, depth, self.held_label.as_str()) == (shown.0, shown.1, shown.2.as_str())
+                    && outline.entry_links(entry) == self.shown.links[index]
+            });
         if self.ready
             && shrinking
             && fast
+            && held_entries_match
             && !self.hold_expired
             && outline.header_may_hold()
             && self.cache.as_ref().is_none_or(|faces| {
@@ -544,6 +525,7 @@ impl HeaderLine {
             let segment = self.next.push();
             (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
             let index = self.next.len - 1;
+            self.next.entries[index] = entry;
             self.next.links[index] = outline.entry_links(entry);
             let key = outline
                 .entry_face_key(entry)

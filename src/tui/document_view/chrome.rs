@@ -51,17 +51,6 @@ impl App {
         }
     }
 
-    /// The outline entry enclosing the window's top row.
-    pub(in crate::tui) fn window_start_outline_index(&self) -> Option<usize> {
-        let heading = self.view.headings.get(
-            self.view
-                .headings
-                .partition_point(|heading| heading.row <= self.top)
-                .checked_sub(1)?,
-        )?;
-        self.outline_index_at(heading.offset)
-    }
-
     /// The outline entry that starts at `offset`.
     pub(in crate::tui) fn outline_index_at(&self, offset: usize) -> Option<usize> {
         self.outline
@@ -184,16 +173,12 @@ impl WithHeader for App {
 /// A document's outline for its header: the heading the cursor (or the
 /// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
-    fn header_inputs(&self, anchor: HeaderAnchor) -> Option<header_line::HeaderInputs> {
+    fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<header_line::HeaderInputs> {
         // Stand-ins lack the document projection's exact source coordinates.
         if self.viewport_preview.is_some() {
             return None;
         }
-        let row = match anchor {
-            HeaderAnchor::WindowStart if !self.tree_only() => self.top,
-            _ => self.cursor,
-        };
-        let line = self.view.source_lines.get(row).copied().flatten()?;
+        let line = self.view.source_lines.get(self.cursor).copied().flatten()?;
         let mut inputs = self.layout_inputs(
             self.layout_request(
                 crate::tui::ScreenSize {
@@ -220,13 +205,8 @@ impl HeaderOutline for App {
         (start <= offset && offset < end).then_some((start, end))
     }
 
-    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
-        match anchor {
-            HeaderAnchor::WindowStart if !self.tree_only() && self.viewport_preview.is_none() => {
-                self.window_start_outline_index()
-            }
-            _ => self.contents_outline_index(),
-        }
+    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+        self.contents_outline_index()
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {

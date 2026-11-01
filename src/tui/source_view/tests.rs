@@ -4338,7 +4338,6 @@ fn resize_keeps_the_syntax_cache_and_leaving_the_tree_requests_syntax() {
 
 #[test]
 fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
-    use super::super::header_line::HEADER_HOLD;
     let path = std::env::temp_dir()
         .join(format!("pere-header-hold-{}", std::process::id()))
         .with_extension("rs");
@@ -4387,19 +4386,16 @@ fn source_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
     assert!(header(&mut view, at(50)));
     view.header.note_pace(Some(at(10_000)));
     view.go_to(83);
-    // The window start and point agree here.
+    // A symbol point has left drops immediately, even at fast pace.
     view.top = view.visible.row_of(83).unwrap();
-    assert!(!header(&mut view, at(60)));
-    assert!(view.header.segments()[0].2.contains("beta"));
-    assert_eq!(view.header.due(), Some(at(60) + HEADER_HOLD));
-    assert!(!header(&mut view, at(59) + HEADER_HOLD));
-    assert!(header(&mut view, at(60) + HEADER_HOLD));
+    assert!(header(&mut view, at(60)));
     assert!(view.header.segments().is_empty());
+    assert_eq!(view.header.due(), None);
     std::fs::remove_file(path).unwrap();
 }
 
 #[test]
-fn source_header_follows_the_top_row_only_while_scrolling_fast() {
+fn source_header_follows_point_while_scrolling_fast() {
     let path = std::env::temp_dir()
         .join(format!("pere-header-anchor-{}", std::process::id()))
         .with_extension("rs");
@@ -4431,9 +4427,9 @@ fn source_header_follows_the_top_row_only_while_scrolling_fast() {
     view.header.note_pace(None);
     assert!(view.header_segments(now)[0].2.contains("beta"));
     view.header.note_pace(Some(at(100)));
-    assert!(view.header_segments(at(10))[0].2.contains("alpha"));
-    assert_eq!(view.header.due(), Some(at(100)));
-    assert!(view.header.expire(at(100)));
+    assert!(view.header_segments(at(10))[0].2.contains("beta"));
+    assert_eq!(view.header.due(), None);
+    assert!(!view.header.expire(at(100)));
     assert!(view.header_segments(at(100))[0].2.contains("beta"));
     std::fs::remove_file(path).unwrap();
 }

@@ -779,6 +779,12 @@ Zoom is per window, including when two windows display the same buffer.
   list is generated from the keymap's named commands and bindings,
   as Emacs's =describe-bindings= does, so it cannot drift from them. Status:
   done in card C132.
+- <<decision-header-point>> User decision, 2026-10-31: the header always
+  follows point, including during fast key and wheel bursts. A fast-scroll
+  hold may retain a segment only while point remains inside its entry; a
+  segment for an entry point has left drops immediately. Pending breadcrumb
+  text may leave a shorter correct path, never a section point has left.
+  This supersedes the window-start anchor and narrows decision-header-hold.
 - <<decision-header-hold>> The header is one minor mode over the major
   mode, and it holds a shrinking breadcrumb only while scrolling fast
   (decided 2026-09-29). Every window runs the same header line
@@ -800,6 +806,7 @@ Zoom is per window, including when two windows display the same buffer.
   (a =due= deadline of the header, with no hold) it returns to point. Motion
   that does not scroll fast always follows point (user request 2026-09-29, card
   C85). Status: hold done in card C117; the window-start anchor in card C85.
+  Narrowed by [[decision-header-point][the point-anchor decision]] (2026-10-31).
 - <<decision-confirm-window>> Every yes-or-no question is one
   confirmation window, not an echo-area prompt (user request 2026-09-29,
   card C47). The window is small, drawn over the view, and shows the

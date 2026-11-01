@@ -2094,14 +2094,6 @@ impl HeaderOutline for SourceView {
         Some(inputs)
     }
 
-    fn header_anchor_offset(&self, anchor: HeaderAnchor) -> Option<usize> {
-        let line = match anchor {
-            HeaderAnchor::WindowStart if !self.tree_only() => self.visible.line_at(self.top)?,
-            _ => self.point,
-        };
-        self.buffer.line_starts.get(line.checked_sub(1)?).copied()
-    }
-
     fn header_node_range(&self, entry: usize, offset: usize) -> Option<(usize, usize)> {
         let node = self.buffer.outline.get(entry)?;
         let start_of = |line: usize| {
@@ -2136,14 +2128,8 @@ impl HeaderOutline for SourceView {
         HeaderVisibility::Always
     }
 
-    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
-        let line = match anchor {
-            HeaderAnchor::WindowStart if !self.tree_only() => {
-                self.visible.line_at(self.top).unwrap_or(self.point)
-            }
-            _ => self.point,
-        };
-        self.symbol_index_at(line)
+    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+        self.symbol_index_at(self.point)
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {

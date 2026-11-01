@@ -23,11 +23,8 @@ impl Outline {
 }
 
 impl HeaderOutline for Outline {
-    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
-        let line = match anchor {
-            HeaderAnchor::Point => self.point,
-            HeaderAnchor::WindowStart => self.top,
-        };
+    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+        let line = self.point;
         let index = self
             .entries
             .partition_point(|entry| entry.0 <= line)
@@ -111,17 +108,14 @@ fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
         colour: [u8; 3],
     }
     impl HeaderOutline for StyledOutline {
-        fn header_visibility(&self) -> HeaderVisibility {
-            HeaderVisibility::Always
-        }
         fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
-            self.visible.then_some(0)
+            Some(0)
         }
         fn outline_parent(&self, _: usize) -> Option<usize> {
             None
         }
         fn entry_on_screen(&self, _: usize) -> bool {
-            false
+            !self.visible
         }
         fn entry_segment(&self, _: usize, label: &mut String) -> (usize, usize) {
             label.push_str("pré 界 ms tail");
@@ -305,7 +299,7 @@ fn embedded_header_links_keep_individual_faces_and_hover_without_allocations() {
 }
 
 #[test]
-fn embedded_links_keep_held_identity_and_reject_new_snapshots() {
+fn embedded_links_drop_when_point_leaves_and_reject_new_snapshots() {
     let mut outline = linked_outline();
     let mut header = HeaderLine::default();
     let now = Instant::now();
@@ -322,10 +316,7 @@ fn embedded_links_keep_held_identity_and_reject_new_snapshots() {
     outline.entry = None;
     header.refresh(&outline, now);
     header.lay_out(100);
-    assert_eq!(
-        header.link_hit(column, &revision).unwrap().target,
-        "file:a.org"
-    );
+    assert!(header.link_hit(column, &revision).is_none());
     outline.entry = Some(1);
     assert!(header.refresh(&outline, now));
     header.lay_out(100);
@@ -594,9 +585,8 @@ fn fast_scrolling_holds_a_shrinking_breadcrumb_for_the_hold() {
     let mut header = HeaderLine::default();
     header.refresh(&outline, start);
     header.note_pace(Some(at(start, 1000)));
-    // Point leaves alpha for top level while scrolling fast: held.
-    outline.point = 45;
-    outline.top = 40;
+    // Inner's heading becomes visible while point stays inside it.
+    outline.top = 15;
     let held = at(start, 10);
     assert!(!header.refresh(&outline, held));
     assert_eq!(labels(&header), ["alpha", "inner"]);
@@ -604,12 +594,29 @@ fn fast_scrolling_holds_a_shrinking_breadcrumb_for_the_hold() {
     let last = held + HEADER_HOLD - Duration::from_millis(1);
     assert!(!header.refresh(&outline, last));
     assert!(header.refresh(&outline, held + HEADER_HOLD));
+    assert_eq!(labels(&header), ["alpha"]);
+    assert_eq!(header.due(), None);
+}
+
+#[test]
+fn held_entries_drop_when_point_leaves_them_without_allocating() {
+    let start = Instant::now();
+    let mut outline = Outline::new();
+    let mut header = HeaderLine::default();
+    header.refresh(&outline, start);
+    header.note_pace(Some(at(start, 1000)));
+    outline.top = 15;
+    assert!(!header.refresh(&outline, at(start, 10)));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..20 {
+            assert!(!header.refresh(&outline, at(start, 20)));
+        }
+    });
+    assert_eq!(allocations, 0);
+    outline.point = 45;
+    assert!(header.refresh(&outline, at(start, 30)));
     assert!(header.segments().is_empty());
-    assert_eq!(
-        header.due(),
-        Some(at(start, 1000)),
-        "the top row anchor ends with the fast scrolling"
-    );
+    assert_eq!(header.due(), None);
 }
 
 #[test]
@@ -660,7 +667,7 @@ fn a_due_hold_expires_without_a_refresh_and_is_not_held_again() {
     // instead of holding again.
     assert!(header.refresh(&outline, due + HEADER_HOLD));
     assert_eq!(labels(&header), ["alpha"]);
-    assert_eq!(header.due(), Some(at(start, 10_000)));
+    assert_eq!(header.due(), None);
 }
 
 #[test]
@@ -677,46 +684,29 @@ fn the_tree_is_never_held() {
 }
 
 #[test]
-fn fast_scrolling_follows_the_top_row_and_stopping_returns_to_point() {
+fn fast_scrolling_follows_point_and_leaves_no_pace_deadline() {
     let start = Instant::now();
     let mut outline = Outline::new();
     outline.holds = false;
     let mut header = HeaderLine::default();
-    // At rest the header follows point (line 25: alpha > inner), though
-    // the top row (line 65) is in beta.
     outline.top = 65;
     header.refresh(&outline, start);
-    assert_eq!(header.due(), None);
-    // Fast scrolling down: the top row's section, not point's. A line
-    // 45 point is above any heading, which would be empty.
+    assert_eq!(labels(&header), ["alpha", "inner"]);
     outline.point = 45;
     header.note_pace(Some(at(start, 150)));
     outline.top = 62;
     assert!(header.refresh(&outline, at(start, 50)));
-    assert_eq!(labels(&header), ["beta"]);
-    // Fast scrolling up leaves point on the bottom row; the header
-    // still shows the top row's section.
+    assert!(header.segments().is_empty());
     outline.point = 70;
     outline.top = 22;
     assert!(header.refresh(&outline, at(start, 60)));
-    assert_eq!(labels(&header), ["alpha", "inner"]);
-    // The end of the fast scrolling is a deadline, with no hold.
-    assert_eq!(header.due(), Some(at(start, 150)));
-    assert!(!header.expire(at(start, 149)));
-    assert!(header.expire(at(start, 150)));
-    assert_eq!(header.due(), None, "no further wakeup");
-    // The next refresh follows point: beta (line 70).
-    assert!(header.refresh(&outline, at(start, 150)));
     assert_eq!(labels(&header), ["beta"]);
-    // Without scrolling fast, the top row never matters.
-    header.note_pace(None);
-    outline.top = 22;
-    assert!(!header.refresh(&outline, at(start, 160)));
     assert_eq!(header.due(), None);
+    assert!(!header.expire(at(start, 150)));
 }
 
 #[test]
-fn a_warm_header_follows_the_top_row_without_allocating() {
+fn a_warm_header_follows_point_without_allocating() {
     use crate::alloc_count::count_allocations;
     let start = Instant::now();
     let mut outline = Outline::new();

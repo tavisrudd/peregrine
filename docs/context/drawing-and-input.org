@@ -553,12 +553,12 @@ Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,
 hit-test and fast-scroll hold implementation. Warm changing source breadcrumbs
-reuse their existing arenas without allocation. The header's anchor is
-=HeaderAnchor::Point= at rest and =HeaderAnchor::WindowStart= while the window's
-input pace says it scrolls fast (=note_pace=); each =HeaderOutline= answers the
-anchor with the entry enclosing point or the window's top row, and the end of the
-fast scrolling is a =due= deadline so the header returns to point on the next
-wake. Tree-only views and viewport previews always answer with point.
+reuse their existing arenas without allocation. The header always follows point;
+fast scrolling may hold a shrinking breadcrumb only while point remains inside
+every held entry. It immediately drops segments whose entries point has left.
+Section lookup uses admitted outline facts synchronously with cached intervals;
+a pending outline can produce a shorter correct path without a worker wait.
+Tree-only views and viewport previews answer with their selected position.
 
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
@@ -2146,7 +2146,7 @@ the background pass's attachment. No authority is cached across passes.
   coalesced, the page and wheel ramps (and the wheel's tail) grow while
   their run of one kind and direction lasts, and the header holds a
   shrinking breadcrumb for 250 ms only while scroll motions come within
-  100 ms of each other.
+  100 ms of each other and point remains inside every held entry.
 - Animation deadlines enter the ordinary guarded background-result collection.
   Opens, buffer returns, previews and highlighting can finish during a landing
   pulse. An already-paced deadline frame skips result-collection sleeps and
@@ -2532,9 +2532,9 @@ The shared =HeaderOutline= interface supplies cheap source offsets and typed
 projection, outline, fold/narrowing, theme and geometry inputs. The header
 retains its deepest node and a child-free source interval. Point motion inside
 that interval reuses the breadcrumb before entry lookup, visibility checks or
-label work. A changed viewport, generation, anchor policy or due hold performs
-the ordinary computation. Window-start translation runs only after reuse fails;
-unchanged top anchoring does not search the source projection again.
+label work. A changed viewport, generation or due hold performs the ordinary
+computation. A held segment is retained only when its entry remains in point's
+current outline chain with the same target and label.
 
 Plain breadcrumb labels remain the fitting and hit-test coordinates. The shared
 =HeaderOutline= capability also supplies ordered inline-face spans, keyed by
