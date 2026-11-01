@@ -115,7 +115,6 @@ lowest risk to highest.
 - [[file:../C957/index.org][C957]] — Haskell tree-sitter colours.
 - [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
 - [[file:../C807/index.org][C807]] — Startup outline fallback reuses the one source parse when a duplicate parse is shown.
-- [[file:../C647/index.org][C647]] — Source --print colours with tree-sitter like the viewer.
 - [[file:../C648/index.org][C648]] — Type-at-point highlighter uses the buffer's tree-sitter colours.
 - [[file:../C623/index.org][C623]] — Startup record matches the usable-frame definition.
 - [[file:../C172/index.org][C172]] — Cache isearch matchers by query.
