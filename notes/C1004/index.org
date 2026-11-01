@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C1004
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: x d root path segments hover bold and click to reroot, shared with C1001
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
 :ID: org:01a1934a-9792-71c4-8404-7c5471ea638a
 :ADDED: [2026-10-31 Sat 11:48]
-:CLOCK_SESSION_ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
 :END:
 :CLOCK:
 CLOCK: [2026-10-31 Sat 16:34]--[2026-10-31 Sat 16:35] => 0:01
@@ -19,7 +18,9 @@ CLOCK: [2026-10-31 Sat 17:45]--[2026-10-31 Sat 17:57] => 0:12
 CLOCK: [2026-10-31 Sat 18:08]--[2026-10-31 Sat 18:09] => 0:01
 CLOCK: [2026-10-31 Sat 18:09]--[2026-10-31 Sat 18:10] => 0:01
 CLOCK: [2026-10-31 Sat 18:11]--[2026-10-31 Sat 18:11] => 0:00
-CLOCK: [2026-10-31 Sat 18:12]
+CLOCK: [2026-10-31 Sat 18:12]--[2026-10-31 Sat 18:44] => 0:32
+CLOCK: [2026-10-31 Sat 18:44]--[2026-10-31 Sat 18:56] => 0:12
+CLOCK: [2026-10-31 Sat 19:15]--[2026-10-31 Sat 19:29] => 0:14
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 11:49]
@@ -73,6 +74,25 @@ CLOCK: [2026-10-31 Sat 18:12]
 - Clock-in [2026-10-31 Sat 18:12]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 19:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 19:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 19:36]
+  Note: ce330185 d1fc2d01 1644ba4a 98624e71 c95838ed; x d root and modeline path segments, shared bold fix
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1004 — x d root path segments as click and hover targets
 #+date: 2026-10-31
@@ -238,7 +258,7 @@ tests and the full workspace test passed on the rebased branch tip.
 :END:
 Verdict: =cee06bbd9= land; =a3f8cfbb8= fix first. Two findings.
 
-1. P2: [[file-rev:a3f8cfbb8:src/tui/entry_pointer.rs][dispatch_entries]], lines 237--248,
+1. P2: [[file-rev:d1fc2d01:src/tui/entry_pointer.rs][dispatch_entries]], lines 237--248,
    classifies every event over a root segment as DirectoryRoot. That area
    has click and hover bindings only, so ScrollDown/ScrollUp lose the
    existing directory-row wheel commands. With the root selected, scroll
@@ -248,9 +268,9 @@ Verdict: =cee06bbd9= land; =a3f8cfbb8= fix first. Two findings.
    to the existing movement commands. A routing-only correction makes the
    probe pass. Keep a regression through the real keymap.
 
-2. P2: [[file-rev:a3f8cfbb8:src/tui/entry_pointer.rs][root_column]], lines 119--129,
+2. P2: [[file-rev:d1fc2d01:src/tui/entry_pointer.rs][root_column]], lines 119--129,
    bounds targets by the allocation width rather than painted cells.
-   [[file-rev:a3f8cfbb8:src/tui/entry_view.rs][Root target preparation]], lines 2477--2484,
+   [[file-rev:d1fc2d01:src/tui/entry_view.rs][Root target preparation]], lines 2477--2484,
    supplies the complete label without its clipping result. In a 54-column
    row, pad an ASCII prefix so the wide character in =prefix/界/leaf= starts
    at cell 54. The painter cannot fit it and leaves that cell blank, but
@@ -309,3 +329,81 @@ an approved shared painted-geometry seam within the allowed paths.
 The supervisor approved exposing the painted row end as a small generic
 return value from the shared tree painter. The entry view uses that extent;
 the painter remains the only owner of clipping and the row is painted once.
+
+The modeline scope addition exposed a shared formatter issue in terminal
+checks. The icon enables bold without clearing it before the directory label,
+so the unhovered path is already bold. Hover inserts style changes but does
+not give the segment a distinct bold face. The existing unit assertion checked
+only that the hovered cell was bold, not that it changed from the baseline.
+
+May I fix the shared formatter in =src/tui/modeline.rs= and strengthen its
+shared regression to compare hovered and unhovered cells? The card names the
+modeline itself as out of scope. A picker-only paint workaround would duplicate
+the shared formatter. The two review fixes and picker modeline changes are
+committed on the rebased branch; focused checks, clippy and the full workspace
+suite pass. Click and wheel terminal checks pass at both widths. The fast
+instruction guard was stopped because its candidate would change.
+
+The supervisor approved a separate shared modeline hover fix in
+=src/tui/modeline.rs= and its tests. The regression compares hovered and
+unhovered cells, and the final candidate gets a fresh fast guard.
+
+The final branch fixes root wheel routing and clips root targets to painted
+cells. The directory modeline uses its selected path and reroots through the
+existing action; its basename is a no-op. The shared formatter clears icon
+bold before the path. The hover regression failed before that formatter fix
+and now checks unhovered and hovered cells.
+
+The rebased tip =036b140b= passes formatting, clippy, focused tests and the
+full workspace suite. The pinned fast instruction guard and interleaved null
+pass; its motion workloads do not measure directory pointer latency. Private
+terminal checks at 100 and 54 columns covered modeline hover and ancestor
+clicks, and wheel movement over the root. Basename click was checked at 100
+columns; the phone-width selected file was shortened to its basename. Both
+final hover screenshots were opened.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194f0-e560-7225-a17f-e9d4b68f2ee5
+:ADDED: [2026-10-31 Sat 19:29]
+:END:
+Verdict: =fc90e0d64= land; =50a68225f= land; =036b140b1= land. Both
+original findings are resolved, and the added scope has no new finding.
+
+Root wheel events resolve the existing directory-row movement commands.
+Root click and hover admission is bounded by the actual painted extent,
+including blank cells left by a clipped wide character. That extent is
+retained in the presented witness. The shared tree painter returns only a
+small generic row/extent value; it neither repeats clipping nor paints twice.
+
+The selected entry supplies its absolute path and existing modeline cache
+through the shared interface. Directory targets use the same named modeline
+command and return the existing reroot action; the basename is handled as
+a no-op. Shared path layout, hover identity and bold painting remain the
+owners. README and help describe the picker-specific action, and the drawing
+context describes the path and cache ownership.
+
+Restoring the root-routing and clipping checks from =a3f8cfbb8= makes both
+new regressions fail: the wheel event is ignored, and a blank clipped cell
+returns the invisible ancestor instead of no target. Restoring the old
+formatter expression, also present on main at =6e04c7c06=, makes the shared
+hover regression fail because the unhovered directory cell is already bold.
+The fixed formatter clears icon bold before the path; its regression checks
+the unhovered baseline as well as the hovered cell.
+
+After restoration, entry-pointer and modeline suites pass, including the
+new directory-modeline keymap/action coverage at both widths. Warm directory,
+root and tree paint allocation checks and retained project/invocation root
+endpoint coverage pass. Formatting and diff checks pass, and the detached
+worktree is clean. The worker's exact-tip full workspace and clippy results
+were not repeated. The retained final fast guard names this tip and its
+control, includes the interleaved null and reports pass. It measures motion,
+not pointer latency; no measurement was repeated.
+
+Private-terminal checks at 100 and 54 columns passed root wheel Down/Up and
+modeline basename no-op. At 100 columns, modeline segment hover and ancestor
+click reroot the current picker. The long fixture uses the intended basename
+fallback at 54 columns; root-row hover and ancestor click work there. Both
+screenshots were opened and showed aligned rows, preview and modeline.
+Temporary source changes are restored. The private server, viewers and
+review scratch are removed. No separate pre-existing defect was established.
