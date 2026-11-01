@@ -553,9 +553,7 @@ def check_outline_dispatch(binary: Path, width: int, root: Path) -> None:
             if width >= 80:
                 view.send(b"\x07")  # Leave the visible companion inactive.
                 drain(view)
-            y = next(y for y, row in enumerate(view.rows()) if "Branch_5" in row)
-            x = view.rows()[y].index("Branch_5") + 2
-            view.send(f"\x1b[<0;{x + 1};{y + 1}M\x1b[<0;{x + 1};{y + 1}m".encode())
+            view.click("Branch_5", max_column=28 if width >= 80 else width)
             drain(view)
             view.execute("messages")
             drain(view)
