@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1012
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 3, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :DEPENDS_ON: C1010
 :GROUPS: C1009
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 01:57]--[2026-11-01 Sun 01:58] => 0:01
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
@@ -19,6 +22,15 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- Card state TODO → STARTED [2026-11-01 Sun 01:57]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-out [2026-11-01 Sun 01:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
 :END:
 #+title: C1012 — Session data, echo notice and screen change owners
 #+date: 2026-10-31
@@ -217,6 +229,52 @@ widening. Preserve C1031's separate ownership and the existing redraw protocol.
 :END:
 
 Extend the existing borrowed session-data owner and replace the loop's argument bundles. Keep the remaining echo and screen-reset tasks in their existing order and apply the phase/effect contract above.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19654-9d4b-7169-85f8-83c09867ad41
+:ADDED: [2026-11-01 Sun 01:58]
+:END:
+Concept search found one borrowed =session_data= constructor and repeated
+argument bundles in the loop; generated-buffer consumers already take
+=SessionData=. Extend [[file-rev:cfbd022a6:src/tui/frame_state.rs][SessionRuntime]] as the single owner of that
+constructor, exposing borrowed facets where mutable navigation needs a split
+borrow. Do not clone snapshots or introduce a second constructor.
+
+The search found =FrameEcho::expire_pulse= and =expire_notice=, inline mtime
+and position phase checks, =PositionNotice::phase/expired=, and
+=clear_position_notice= retaining label storage. Extend
+[[file-rev:cfbd022a6:src/tui/frame_echo.rs][FrameEcho]] with one phase-scoped transition using those existing rules;
+use [[file-rev:cfbd022a6:src/tui/frame_state.rs][FrameInput::animation]] for each original cause once, immediately at
+its old boundary. Keep pulse before wheel handling, both fades after file-info
+polling, and notice expiry after log polling. Preserve each observation and
+expiry clock sample, including the wheel early exit. Route notice assignment
+and clearing through the same echo owner.
+
+The search found the loop's presenter invalidation, focus handling, position
+proof reset and two cadence writes, plus position resets in frame state.
+Extend =FrameDisplay= to own the existing screen-change policies and cadence
+reset; retain physical resize, refresh, focus and layout-only distinctions and
+their existing redraw decisions. Do not change presenter internals.
+
+Commit in task order: borrowed session data; echo transitions and notices;
+screen resets and drawing context. Each commit records its net line change.
+Reuse the existing generated-buffer, echo, pacing, frame-state allocation and
+successful-frame tests, and the [[file-rev:cfbd022a6:src/tui/tests/loop_harness.rs][scripted loop runner]] and its Source and
+Decoder. Extend the runner for resize, focus, C-l and deterministic notice
+expiry, simultaneous transitions and the wheel early exit; any clock control
+stays test-only at the existing tick owner. Test warmed transitions, borrowed
+data and reset paths for allocation, retaining real-motion guards without
+claiming complete idle-turn coverage. Run existing scripts before and after.
+
+For each commit run formatting, guarded focused tests and clippy; run the full
+workspace at the finished tip using the default TMPDIR. Run the Done when fast
+instruction guard =scripts/bench_fast.py= on core 17, using its motion and
+key-repeat cohorts and interleaved A/A null. Check the named interactions in
+private terminals at 100 and 54 columns, inspect screenshots, update the drawing
+context, and record loop and total production line deltas. Stop at the card's
+stated boundaries if split borrowing, timing or reset policy requires scope
+or behaviour changes.
 
 * TODO Echo notices and tick
 :PROPERTIES:
