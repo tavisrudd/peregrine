@@ -2234,6 +2234,8 @@ fn present_cursor_frame(session: &mut SessionRuntime, width: usize) {
         );
     }
     if let Some(view) = session.navigation.source_view.as_mut() {
+        let cursor = window::WindowPaint::projected_cursor(view, layout, Some(runtime.buffer));
+        session.frame.display.canvas.request_cursor(cursor);
         view.draw_in(&mut session.frame.display.canvas, layout, Instant::now())
             .unwrap();
     } else {
@@ -2526,6 +2528,135 @@ fn cursor_state(
         cursor_hit(session),
         cursor_goal(session),
     )
+}
+
+#[test]
+fn truncated_named_eol_after_first_frame_and_search() {
+    let fixture = Fixture::new("truncated-named-eol");
+    let path = fixture.path("horizontal.go");
+    for newline in ["\n", "\r\n"] {
+        let text = format!(
+            "\tprintln(\"horizontal_{}\") // END界{newline}",
+            "x".repeat(180)
+        );
+        fs::write(&path, &text).unwrap();
+        let expected = text.len() - newline.len();
+        for search in [false, true] {
+            for width in [100, 54] {
+                let mut runtime = rust_session_from_path(&fixture, width, path.clone());
+                runtime
+                    .frame
+                    .input
+                    .keymap
+                    .set_modes(&crate::mode::GO_MODE, &[], &[]);
+                super::super::line_wrap::dispatch(
+                    &mut runtime.navigation,
+                    ViewCommand::ToggleLineWrap,
+                );
+                let gate = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .unwrap()
+                    .gate_syntax_publication_for_test();
+                present_cursor_frame(&mut runtime, width);
+                if search {
+                    let view = runtime.navigation.source_view.as_mut().unwrap();
+                    view.handle(Event::Key(KeyEvent::new(
+                        KeyCode::Char('s'),
+                        KeyModifiers::CONTROL,
+                    )));
+                    for ch in "horizontal".chars() {
+                        view.handle(Event::Key(KeyEvent::new(
+                            KeyCode::Char(ch),
+                            KeyModifiers::NONE,
+                        )));
+                        view.wait_for_search_work();
+                    }
+                    view.handle(Event::Key(KeyEvent::new(
+                        KeyCode::Enter,
+                        KeyModifiers::NONE,
+                    )));
+                    view.wait_for_search_work();
+                    present_cursor_frame(&mut runtime, width);
+                }
+                drop(gate);
+                runtime
+                    .navigation
+                    .source_view
+                    .as_mut()
+                    .unwrap()
+                    .wait_for_frame_fixture();
+                let hit = cursor_hit(&runtime).unwrap();
+                run_cursor_fixture(
+                    &mut runtime,
+                    ViewCommand::EndOfLine,
+                    Some(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)),
+                );
+                let pending = runtime.frame.input.pending_cursor.as_ref().unwrap();
+                let diagnostic = pending.diagnostic();
+                assert_eq!(diagnostic["anchor"]["byte"], hit.byte);
+                assert_eq!(
+                    diagnostic["anchor"]["affinity"],
+                    format!("{:?}", hit.affinity)
+                );
+                for _ in 0..16 {
+                    present_cursor_frame(&mut runtime, width);
+                    let Some(command) = runtime
+                        .frame
+                        .input
+                        .pending_cursor
+                        .as_ref()
+                        .map(|p| p.command)
+                    else {
+                        break;
+                    };
+                    run_cursor_fixture(&mut runtime, command, None);
+                }
+                assert!(runtime.frame.input.pending_cursor.is_none());
+                let end = cursor_hit(&runtime).unwrap();
+                assert_eq!(
+                    end.byte, expected,
+                    "named EOL at width {width}, search={search}"
+                );
+                dispatch_and_drain(
+                    &mut runtime,
+                    ViewCommand::EndOfLine,
+                    KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+                );
+                assert_eq!(cursor_hit(&runtime), Some(end), "repeated EOL is idle");
+                dispatch_and_drain(
+                    &mut runtime,
+                    ViewCommand::BeginningOfLine,
+                    KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+                );
+                assert_eq!(
+                    cursor_hit(&runtime).unwrap().byte,
+                    0,
+                    "BOL restores the prefix"
+                );
+                let resized = if width == 100 { 54 } else { 100 };
+                runtime.frame.display.requested.width = resized;
+                runtime.frame.display.surface.width = resized;
+                runtime.lay_out_windows(ScreenSize {
+                    width: resized,
+                    height: 30,
+                });
+                refit(&mut runtime);
+                present_cursor_frame(&mut runtime, resized);
+                dispatch_and_drain(
+                    &mut runtime,
+                    ViewCommand::EndOfLine,
+                    KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+                );
+                assert_eq!(
+                    cursor_hit(&runtime).unwrap(),
+                    end,
+                    "resized EOL retains byte and affinity"
+                );
+            }
+        }
+    }
 }
 
 #[test]

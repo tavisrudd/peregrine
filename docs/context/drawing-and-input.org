@@ -2622,8 +2622,10 @@ window-local horizontal position, and asynchronous large-line style adoption.
 The generic cursor engine can request a horizontal reveal through =CursorWindow=.
 It retains an exact continuation, rebases displayed-cell coordinates and resumes
 against producer-proved keyboard cells from private composition. Owner, snapshot, folds and scope must
-remain valid. A completed or canceled reveal releases its temporary viewport
-hold. A row-edge reveal jumps directly to the cached physical boundary, then
+remain valid. Replay retains the installed content anchor, including its
+source affinity, even when the proved starting cell uses a different affinity.
+A completed or canceled reveal releases its temporary viewport hold. A
+row-edge reveal jumps directly to the cached physical boundary, then
 resumes the same global displayed row against the new presented cells. The
 default capability does nothing, preserving wrapped and document row semantics.
 Horizontal panning does not guess source bytes or duplicate mode movement.

@@ -580,7 +580,8 @@ fn run_projection(
                 }
             }
             Outcome::NeedColumns(continuation) => {
-                let anchor = content_anchor(runtime, &witness, state.target.hit);
+                // Replay belongs to the installed point, whose affinity may
+                // differ from the proved cell used to start motion.
                 runtime.frame.input.pending_cursor = Some(Pending {
                     command,
                     key,
