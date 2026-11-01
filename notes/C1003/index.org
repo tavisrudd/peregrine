@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1003
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: x d modeline shows a folder icon for a collapsed single-file directory match
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1934a-9750-7634-8590-1f4a0f9ed3d8
 :ADDED: [2026-10-31 Sat 11:48]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 20:51]--[2026-10-31 Sat 20:52] => 0:01
+CLOCK: [2026-10-31 Sat 20:52]--[2026-10-31 Sat 20:52] => 0:00
+CLOCK: [2026-10-31 Sat 20:52]--[2026-10-31 Sat 21:01] => 0:09
+CLOCK: [2026-10-31 Sat 21:29]--[2026-10-31 Sat 21:54] => 0:25
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 20:51]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 20:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-out [2026-10-31 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-in [2026-10-31 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-out [2026-10-31 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-in [2026-10-31 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-out [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-in [2026-10-31 Sat 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-out [2026-10-31 Sat 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Card state STARTED → DONE [2026-10-31 Sat 21:55]
+  Note: 654bff43 cbafc9df fa29b07c; x d modeline icon follows the selection
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -73,19 +107,85 @@ Out of scope: the row icons, the modeline layout and path label (C1001), new
 icons (the file type icon card).
 
 Done when:
-- [ ] In =x d=, a selected collapsed single-file chain, an ordinary file row
+- [X] In =x d=, a selected collapsed single-file chain, an ordinary file row
   and a directory row each show their own icon in the modeline. Tests on
   the modeline glyph for each.
-- [ ] The document and source views' modelines are unchanged.
-- [ ] Private-tmux check at 100 and 54 columns with an opened screenshot.
+- [X] The document and source views' modelines are unchanged.
+- [X] Private-tmux check at 100 and 54 columns with an opened screenshot.
 
 Stop and record if: the modeline formatter cannot take a per-selection icon
 without a second modeline path.
 
-* TODO Modeline icon follows the x d selection
+* DONE Modeline icon follows the x d selection
 :PROPERTIES:
 :ID: org:01a1934a-9750-7634-8590-1f4764b2f8a7
 :ADDED: [2026-10-31 Sat 11:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:54] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+:END:
 
 Ordered work; the gate is in Scope and gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1953c-4cee-7298-85d1-94349ae91685
+:ADDED: [2026-10-31 Sat 20:51]
+:END:
+
+The directory row producer uses =listing_icon= in the mode table, and
+=selected_target= carries the final path and directory flag, including for a
+collapsed chain. The shared modeline formatter currently takes its icon from
+=MajorMode::icon=; =ModelineCache= retains the formatted result, and filename
+hit testing uses the same formatter. The file picker also uses mode icons for
+its own rows. Extend the existing shared modeline formatter and cache with an
+explicit icon input, retaining the major-mode icon by default. The entry view
+will supply =listing_icon= for its selected target or root, without another
+lookup table. Keep icon-dependent hit geometry and cache invalidation aligned.
+
+Extend existing entry and modeline fixtures to cover collapsed and ordinary
+files, directories, root fallback and unchanged document/source defaults.
+Run the required checks and pinned fast guard, then inspect the picker in a
+private terminal at both widths. If attached-picker integration requires a
+change to the reserved chrome file, stop and report the conflict.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1953c-d950-732e-90e7-5f6aa572e063
+:ADDED: [2026-10-31 Sat 20:52]
+:END:
+
+The entry view paints the picker modeline, but shared divider hit testing
+reconstructs its filename width through =ModelineData= on the attached App.
+Passing the selected icon to that shared formatter requires the App adapter in
+[[file-rev:2be5af75:src/tui/document_view/chrome.rs][document chrome]] to forward the entry selection's icon. That file is reserved
+for C1008 and the assignment says to avoid it. May this card make that small
+adapter change, or should C1008 coordinate the integration?
+
+Tavis permits the minimal App =ModelineData= adapter change to forward the
+selection icon; the C1008 header edits remain reserved.
+
+C1003 is paused for the C1025 review round. The committed fix passes its
+focused selection and cache checks and clippy; the compacted-row regression
+is WIP and still needs validation. Terminal inspection showed file and folder
+icons following selection at 100 and 54 columns.
+
+** Results
+:PROPERTIES:
+:ID: org:01a19563-eb8e-7600-a975-37625ecc75b8
+:ADDED: [2026-10-31 Sat 21:35]
+:END:
+
+The directory modeline uses the selected entry's existing listing icon; its
+shared formatter and hit geometry receive the same explicit icon. The cache
+invalidates when that icon changes. Ordinary file, compacted file and
+directory selection regressions pass, as do the shared modeline tests and
+full workspace suite on =11ad0cbde=. Private terminal checks at 100 and 54
+columns showed matching Rust icons on compacted rows and the modeline; both
+screenshots were inspected. The core 20 instruction guard passed on
+=74dc8b0d7= against =87409d6b4=; the subsequent rebase changed only card
+bookkeeping. An initial post-rebase workspace run encountered an OS resource
+error in an unrelated hangup test; that test passed alone and the full retry
+passed.
