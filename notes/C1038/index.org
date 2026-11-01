@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1038
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   codex-4 while closing C1037, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,10 @@ CLOCK: [2026-11-01 Sun 05:01]--[2026-11-01 Sun 05:02] => 0:01
 - Clock-out [2026-11-01 Sun 05:02]
   Agent: gpt-6-luna-medium
   Session-ID: 01a19733-2aff-7263-95b9-227112e36bbb
+- Card state STARTED → DONE [2026-11-01 Sun 05:02]
+  Note: Landed 3c82b5a8d on supervisor diff check (script-only)
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1038 — bench_ab retention test fixture builds the pre-rename binary name
 #+date: 2026-11-01
@@ -60,8 +64,8 @@ Allowed paths: =scripts/bench_ab.py= (its test fixture), =scripts/retain-bin.sh=
 only if the binary name should come from one shared definition.
 
 Done when:
-- [ ] The named test passes, and fails again if the fixture name is changed.
-- [ ] The other =bench_ab.py= self-tests still pass.
+- [X] The named test passes, and fails again if the fixture name is changed.
+- [X] The other =bench_ab.py= self-tests still pass.
 
 * DONE Fixture binary name
 :PROPERTIES:
