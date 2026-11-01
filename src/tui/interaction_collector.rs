@@ -37,6 +37,15 @@ struct Request {
     notification: crate::wake::NotificationContext,
     #[cfg(test)]
     observer: Option<Arc<super::interaction_statistics::SnapshotObserver>>,
+    #[cfg(test)]
+    reply_gate: Option<ReplyGate>,
+}
+
+#[cfg(test)]
+struct ReplyGate {
+    reached: mpsc::Sender<()>,
+    release: Receiver<()>,
+    published: mpsc::Sender<()>,
 }
 
 struct Service {
@@ -65,6 +74,8 @@ impl Replies {
 pub(super) struct Collector {
     service: Option<Service>,
     pending: bool,
+    #[cfg(test)]
+    reply_gate: Option<ReplyGate>,
 }
 
 impl Collector {
@@ -129,6 +140,8 @@ impl Collector {
                     memory_sampling,
                 }),
                 pending: false,
+                #[cfg(test)]
+                reply_gate: None,
             },
             warning,
         )
@@ -162,6 +175,8 @@ impl Collector {
             notification: crate::wake::NotificationContext::capture(),
             #[cfg(test)]
             observer: None,
+            #[cfg(test)]
+            reply_gate: self.reply_gate.take(),
         };
         self.pending = service.request.try_send(request).is_ok();
         if self.pending {
@@ -227,6 +242,8 @@ impl DumpSender {
                 notification: self.notification,
                 #[cfg(test)]
                 observer: None,
+                #[cfg(test)]
+                reply_gate: None,
             })
             .map_err(|_| "Interaction statistics request is already pending".to_owned())?;
         event_trace::notify_collector();
@@ -1315,6 +1332,13 @@ fn collect(
                         continue;
                     }
                 };
+                #[cfg(test)]
+                if let Some(gate) = &request.reply_gate {
+                    gate.reached.send(()).expect("reply gate receiver");
+                    gate.release
+                        .recv_timeout(Duration::from_secs(5))
+                        .expect("reply gate release");
+                }
                 if !replies.publish(reply) {
                     return Ok(());
                 }
@@ -1323,6 +1347,10 @@ fn collect(
                     observer.replies.fetch_add(1, Ordering::SeqCst);
                 }
                 crate::wake::result_ready_for(crate::wake::COLLECTOR_RESULTS);
+                #[cfg(test)]
+                if let Some(gate) = request.reply_gate {
+                    let _ = gate.published.send(());
+                }
             }
             Err(TryRecvError::Disconnected) => return Ok(()),
             Err(TryRecvError::Empty) => match reader.try_recv() {

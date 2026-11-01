@@ -42,13 +42,21 @@ fn a_collector_started_before_input_publishes_to_the_requesting_session() {
     assert!(warning.is_none());
     let wake = crate::wake::UiWake::new().unwrap();
     for width in [100, 54] {
+        let (reached, waiting) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let (published, ready) = mpsc::channel();
+        collector.reply_gate = Some(ReplyGate {
+            reached,
+            release: released,
+            published,
+        });
         assert!(collector.capture(width));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while wake.notifier.worker_bits() & crate::wake::COLLECTOR_RESULTS == 0
-            && Instant::now() < deadline
-        {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        // Hold this reply while clearing any notification from the prior one.
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(collector.poll().is_none());
+        wake.notifier.take_worker_bits();
+        release.send(()).unwrap();
+        ready.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_ne!(
             wake.notifier.take_worker_bits() & crate::wake::COLLECTOR_RESULTS,
             0,
@@ -74,6 +82,7 @@ fn collect_reports(
             context: None,
             notification: crate::wake::NotificationContext::capture(),
             observer: None,
+            reply_gate: None,
         })
         .unwrap();
     }
@@ -2477,6 +2486,7 @@ fn cancelled_full_snapshot_stops_after_first_timeline_column() {
             context: None,
             notification: crate::wake::NotificationContext::capture(),
             observer: Some(Arc::clone(&observer)),
+            reply_gate: None,
         })
         .unwrap();
     drop(request);
