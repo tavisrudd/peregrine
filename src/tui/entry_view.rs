@@ -3419,38 +3419,36 @@ impl EntryWindow {
         action
     }
 
+    fn command_operation(&self, command: Command) -> Option<EntryOperation> {
+        self.command_capabilities().operation(command)
+    }
+
+    pub(super) fn command_capabilities(&self) -> EntryCapabilities {
+        EntryCapabilities {
+            narrows_directories: self.snapshot.narrows_directories(),
+        }
+    }
+
     fn apply_command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
         if command != Command::MenuAccept {
             self.direct_accept = None;
         }
-        match command {
-            Command::EntrySelectRow | Command::EntrySelectOrAcceptRow => return Action::Handled,
-            Command::EntryNextMatch | Command::IsearchForward => {
+        let Some(operation) = self.command_operation(command) else {
+            return Action::Pass;
+        };
+        match operation {
+            EntryOperation::SelectRow => return Action::Handled,
+            EntryOperation::NextMatch => {
                 self.step_match(true);
             }
-            Command::EntryPreviousMatch | Command::IsearchReverse => {
+            EntryOperation::PreviousMatch => {
                 self.step_match(false);
             }
-            Command::EntrySearch | Command::SearchHeadings => {
+            EntryOperation::Search => {
                 self.previewing = true;
                 self.select_preview();
             }
-            Command::InputSelfInsert
-            | Command::InputStart
-            | Command::InputEnd
-            | Command::InputBackwardChar
-            | Command::InputForwardChar
-            | Command::InputBackwardWord
-            | Command::InputForwardWord
-            | Command::InputDeleteWord
-            | Command::InputCapitalizeWord
-            | Command::InputLowercaseWord
-            | Command::InputUppercaseWord
-            | Command::InputKillLine
-            | Command::InputKillAll
-            | Command::InputKillBackwardWord
-            | Command::InputDeleteBackward
-            | Command::InputDeleteForward => {
+            EntryOperation::Edit => {
                 let had_query = !self.query.is_empty();
                 if command == Command::InputSelfInsert && key.is_none() {
                     return Action::Pass;
@@ -3477,44 +3475,44 @@ impl EntryWindow {
                     self.schedule();
                 }
             }
-            Command::MenuNext | Command::LineDown => {
+            EntryOperation::Next => {
                 self.step(1, false);
             }
-            Command::MenuPrevious | Command::LineUp => {
+            EntryOperation::Previous => {
                 self.step(-1, false);
             }
-            Command::MenuNextWrap => {
+            EntryOperation::NextWrap => {
                 self.step(1, true);
             }
-            Command::MenuPreviousWrap => {
+            EntryOperation::PreviousWrap => {
                 self.step(-1, true);
             }
-            Command::SelectionStart | Command::Start => {
+            EntryOperation::Start => {
                 self.select_endpoint(false);
             }
-            Command::SelectionEnd | Command::End => {
+            EntryOperation::End => {
                 self.select_endpoint(true);
             }
-            Command::HalfPageDown | Command::PageDown => {
+            EntryOperation::PageDown => {
                 self.page(1, self.size.1);
             }
-            Command::HalfPageUp => {
+            EntryOperation::PageUp => {
                 self.page(-1, self.size.1);
             }
-            Command::BuryBuffer | Command::KillBuffer => {
+            EntryOperation::Close => {
                 self.clear_selection_intents();
                 self.cancel_accept();
                 return Action::Pass;
             }
-            Command::EntryParent if self.snapshot.narrows_directories() => {
+            EntryOperation::Parent if self.snapshot.narrows_directories() => {
                 self.restore_directory_scope();
             }
-            Command::ZoxideProjects if self.snapshot.narrows_directories() => {
+            EntryOperation::Projects => {
                 self.search_options.projects_only = !self.search_options.projects_only;
                 self.cancel_accept();
                 self.schedule();
             }
-            Command::EntryParent => {
+            EntryOperation::Parent => {
                 return self.root().parent().map_or(Action::Handled, |path| {
                     self.launch_retry().map_or_else(
                         || Action::Root(path.to_owned()),
@@ -3527,7 +3525,7 @@ impl EntryWindow {
                     )
                 });
             }
-            Command::EntryToggleRoot => {
+            EntryOperation::ToggleRoot => {
                 return if self.root_policy().is_some() {
                     Action::ToggleRoot
                 } else if self.unprepared {
@@ -3538,7 +3536,7 @@ impl EntryWindow {
                     Action::Handled
                 };
             }
-            Command::EntryRefresh => {
+            EntryOperation::Refresh => {
                 if self.unprepared {
                     if let Some(launch) = self.launch_retry() {
                         return Action::RetryLauncher(launch, self.refresh_policy);
@@ -3546,7 +3544,7 @@ impl EntryWindow {
                 }
                 self.refresh(self.refresh_policy);
             }
-            Command::EntryHidden => {
+            EntryOperation::Hidden => {
                 let mut policy = self.refresh_policy;
                 policy.hidden = !policy.hidden;
                 if self.unprepared {
@@ -3557,7 +3555,7 @@ impl EntryWindow {
                 }
                 self.refresh(policy);
             }
-            Command::EntryIgnore => {
+            EntryOperation::Ignore => {
                 let mut policy = self.refresh_policy;
                 policy.no_ignore = !policy.no_ignore;
                 if self.unprepared {
@@ -3568,7 +3566,7 @@ impl EntryWindow {
                 }
                 self.refresh(policy);
             }
-            Command::EntryContentScope => {
+            EntryOperation::ContentScope => {
                 self.search_options.scope = match self.search_options.scope {
                     crate::search_pattern::syntax::MatchScope::Line => {
                         crate::search_pattern::syntax::MatchScope::File
@@ -3580,12 +3578,12 @@ impl EntryWindow {
                 self.cancel_accept();
                 self.schedule();
             }
-            Command::EntryContentView => {
+            EntryOperation::ContentView => {
                 self.search_options.occurrences = !self.search_options.occurrences;
                 self.cancel_accept();
                 self.schedule();
             }
-            Command::MenuAccept => {
+            EntryOperation::Accept => {
                 // The same first-click identity gates immediate and replayed
                 // acceptance. Pending rows defer this check until they install.
                 if !self.pending_rows() {
@@ -3631,7 +3629,6 @@ impl EntryWindow {
                     }
                 }
             }
-            _ => return Action::Pass,
         }
         Action::Handled
     }
@@ -4243,6 +4240,104 @@ impl SearchSelection for EntryWindow {
         }
     }
 }
+/// Immutable command facts for an entry window, safe to retain during discovery.
+#[derive(Clone, Copy)]
+pub(crate) struct EntryCapabilities {
+    narrows_directories: bool,
+}
+
+impl EntryCapabilities {
+    fn operation(self, command: Command) -> Option<EntryOperation> {
+        Some(match command {
+            Command::EntrySelectRow | Command::EntrySelectOrAcceptRow => EntryOperation::SelectRow,
+            Command::EntryNextMatch | Command::IsearchForward => EntryOperation::NextMatch,
+            Command::EntryPreviousMatch | Command::IsearchReverse => EntryOperation::PreviousMatch,
+            Command::EntrySearch | Command::SearchHeadings => EntryOperation::Search,
+            Command::InputSelfInsert
+            | Command::InputStart
+            | Command::InputEnd
+            | Command::InputBackwardChar
+            | Command::InputForwardChar
+            | Command::InputBackwardWord
+            | Command::InputForwardWord
+            | Command::InputDeleteWord
+            | Command::InputCapitalizeWord
+            | Command::InputLowercaseWord
+            | Command::InputUppercaseWord
+            | Command::InputKillLine
+            | Command::InputKillAll
+            | Command::InputKillBackwardWord
+            | Command::InputDeleteBackward
+            | Command::InputDeleteForward => EntryOperation::Edit,
+            Command::MenuNext | Command::LineDown => EntryOperation::Next,
+            Command::MenuPrevious | Command::LineUp => EntryOperation::Previous,
+            Command::MenuNextWrap => EntryOperation::NextWrap,
+            Command::MenuPreviousWrap => EntryOperation::PreviousWrap,
+            Command::SelectionStart | Command::Start => EntryOperation::Start,
+            Command::SelectionEnd | Command::End => EntryOperation::End,
+            Command::HalfPageDown | Command::PageDown => EntryOperation::PageDown,
+            Command::HalfPageUp => EntryOperation::PageUp,
+            Command::BuryBuffer | Command::KillBuffer => EntryOperation::Close,
+            Command::EntryParent => EntryOperation::Parent,
+            Command::ZoxideProjects if self.narrows_directories => EntryOperation::Projects,
+            Command::EntryToggleRoot => EntryOperation::ToggleRoot,
+            Command::EntryRefresh => EntryOperation::Refresh,
+            Command::EntryHidden => EntryOperation::Hidden,
+            Command::EntryIgnore => EntryOperation::Ignore,
+            Command::EntryContentScope => EntryOperation::ContentScope,
+            Command::EntryContentView => EntryOperation::ContentView,
+            Command::MenuAccept => EntryOperation::Accept,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn cancels_hosted(command: Command) -> bool {
+        matches!(
+            command,
+            Command::MenuCancel | Command::BuryBuffer | Command::KillBuffer | Command::Quit
+        )
+    }
+
+    pub(super) fn supports_hosted(self, command: Command) -> bool {
+        if Self::cancels_hosted(command) {
+            return true;
+        }
+        match self.operation(command) {
+            Some(EntryOperation::Close | EntryOperation::ToggleRoot) | None => false,
+            Some(EntryOperation::Parent) => self.narrows_directories,
+            Some(EntryOperation::Edit) if command == Command::InputSelfInsert => false,
+            Some(_) => true,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum EntryOperation {
+    SelectRow,
+    NextMatch,
+    PreviousMatch,
+    Search,
+    Edit,
+    Next,
+    Previous,
+    NextWrap,
+    PreviousWrap,
+    Start,
+    End,
+    PageDown,
+    PageUp,
+    Close,
+    Parent,
+    Projects,
+    ToggleRoot,
+    Refresh,
+    Hidden,
+    Ignore,
+    ContentScope,
+    ContentView,
+    Accept,
+}
+
 pub(super) enum Action {
     Pass,
     Handled,

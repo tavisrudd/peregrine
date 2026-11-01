@@ -1120,6 +1120,10 @@ pub(crate) struct SessionData<'a> {
     pub(crate) interaction_statistics: Option<(u64, &'a crate::document::Projection<'static>)>,
     /// The session's key bindings, which `*help*` lists.
     pub(crate) keymap: &'a crate::tui::keymap::Keymap,
+    /// Hosted entry facts and keymap when help temporarily replaces a menu.
+    pub(crate) hosted_entries: Option<crate::tui::entry_view::EntryCapabilities>,
+    pub(crate) hosted_mode: Option<crate::tui::keymap::Mode>,
+    pub(crate) hosted_pick_invocation: bool,
     /// The major mode of the buffer on screen when the data is gathered:
     /// the buffer a generated buffer is made from, such as the one `*help*`
     /// was opened from, whose mode's keys it lists.
@@ -1137,6 +1141,9 @@ impl<'a> SessionData<'a> {
             log,
             interaction_statistics: None,
             keymap: KEYMAP.get_or_init(crate::tui::keymap::Keymap::document_defaults),
+            hosted_entries: None,
+            hosted_mode: None,
+            hosted_pick_invocation: false,
             mode: &FUNDAMENTAL_MODE,
         }
     }

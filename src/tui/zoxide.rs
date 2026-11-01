@@ -417,6 +417,9 @@ impl BackgroundWork for Menu {
     }
 }
 impl EntryHost for Menu {
+    fn capabilities(&self) -> entry_view::EntryCapabilities {
+        self.entries.command_capabilities()
+    }
     fn admission_applicable(&self, nav: &Navigation) -> bool {
         self.applicable(nav)
             && self.origin_witness.as_ref().is_some_and(|witness| {
@@ -429,13 +432,13 @@ impl EntryHost for Menu {
         Menu::entries_mut(self)
     }
     fn command(&mut self, command: Command, key: KeyEvent) -> entry_view::Action {
-        if matches!(
-            command,
-            Command::MenuCancel | Command::BuryBuffer | Command::KillBuffer | Command::Quit
-        ) {
+        if entry_view::EntryCapabilities::cancels_hosted(command) {
             self.revoke_validation();
             self.ready = Some(Action::Cancel);
             return entry_view::Action::Handled;
+        }
+        if command != Command::InputSelfInsert && !self.capabilities().supports_hosted(command) {
+            return entry_view::Action::Pass;
         }
         let action = self.entries.command(command, key);
         if matches!(action, entry_view::Action::Pass) {

@@ -4251,7 +4251,13 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .as_ref()
             .and_then(buffer_store::ProviderIdentity::runtime),
     });
-    context.zoxide_active = matches!(runtime.frame.input.overlay, Overlay::Zoxide(_));
+    context.hosted_entries = runtime.frame.input.overlay.entry_capabilities();
+    context.hosted_mode = runtime
+        .frame
+        .input
+        .overlay
+        .key_mode()
+        .filter(|_| context.hosted_entries.is_some());
     context.window_input = runtime.frame.input.overlay.is_none()
         && nav
             .input_mode()
@@ -7722,6 +7728,12 @@ fn run_core_loop(
                         }
                     }
                     if let KeyResolution::Command(command) = resolution {
+                        if runtime.frame.input.overlay.entry_capabilities().is_some()
+                            && command != ViewCommand::InputSelfInsert
+                            && !command.available(&command_context(runtime))
+                        {
+                            break 'turn Ok(Redraw);
+                        }
                         // The asynchronous snapshot reply continues the original
                         // command; it is not a new admitted interaction.
                         let snapshot_reply = command == ViewCommand::InteractionStats

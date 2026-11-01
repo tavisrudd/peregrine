@@ -459,6 +459,26 @@ fn directory_forward_delete_accepts_raw_ctrl_d_from_the_shared_command() {
 }
 
 #[test]
+fn hosted_command_facts_follow_the_entry_owner_without_mutating_it() {
+    let mut entries = window();
+    entries.query = "retained query".to_owned();
+    let facts = entries.command_capabilities();
+    assert!(facts.supports_hosted(Command::EntryRefresh));
+    assert!(!facts.supports_hosted(Command::EntryParent));
+    assert!(!facts.supports_hosted(Command::InputSelfInsert));
+    assert!(!facts.supports_hosted(Command::EntryToggleRoot));
+    assert!(!facts.supports_hosted(Command::Help));
+    assert_eq!(entries.query, "retained query");
+
+    let narrowed = EntryCapabilities {
+        narrows_directories: true,
+    };
+    assert!(narrowed.supports_hosted(Command::EntryParent));
+    assert!(narrowed.supports_hosted(Command::ZoxideProjects));
+    assert!(!facts.supports_hosted(Command::ZoxideProjects));
+}
+
+#[test]
 fn named_entry_commands_use_command_identity_without_a_physical_key() {
     let mut named = window();
     let mut keyed = window();

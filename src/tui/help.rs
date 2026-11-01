@@ -37,7 +37,13 @@ impl Generator for HelpBuffer {
     }
 
     fn generate(&self, session: &SessionData) -> Projection<'static> {
-        help_source(session.keymap, session.mode)
+        help_source_for(
+            session.keymap,
+            session.mode,
+            session.hosted_entries,
+            session.hosted_mode,
+            session.hosted_pick_invocation,
+        )
     }
 }
 
@@ -457,6 +463,15 @@ impl CommandBindings {
             bindings: effective_bindings(keymap, mode),
         }
     }
+    pub(super) fn for_hosted(
+        keymap: &Keymap,
+        mode: &'static MajorMode,
+        hosted: Option<Mode>,
+    ) -> Self {
+        Self {
+            bindings: effective_bindings_for(keymap, mode, hosted),
+        }
+    }
     pub(super) fn keys_of(&self, command: Command) -> String {
         self.bindings
             .iter()
@@ -476,7 +491,17 @@ fn effective_bindings(
     keymap: &Keymap,
     mode: &'static MajorMode,
 ) -> Vec<(String, Command, Option<Name>)> {
+    effective_bindings_for(keymap, mode, None)
+}
+
+fn effective_bindings_for(
+    keymap: &Keymap,
+    mode: &'static MajorMode,
+    hosted: Option<Mode>,
+) -> Vec<(String, Command, Option<Name>)> {
     let scopes = std::iter::once((Scope::Override, None))
+        .chain(hosted.into_iter().map(|minor| (Scope::Minor(minor), None)))
+        .chain(hosted.map(|_| (Scope::Minor(Mode::Minibuffer), None)))
         .chain(
             mode.lineage_names()
                 .map(|name| (Scope::Major(name), Some(name))),
@@ -494,11 +519,29 @@ fn effective_bindings(
 }
 
 /// The Org text of `*help*` for a buffer in `mode`.
+#[cfg(test)]
 pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projection<'static> {
-    let bindings = effective_bindings(keymap, mode);
+    help_source_for(keymap, mode, None, None, false)
+}
+
+fn help_source_for(
+    keymap: &Keymap,
+    mode: &'static MajorMode,
+    hosted: Option<super::entry_view::EntryCapabilities>,
+    hosted_mode: Option<Mode>,
+    pick_invocation: bool,
+) -> Projection<'static> {
+    let mut bindings = effective_bindings_for(keymap, mode, hosted_mode);
+    let mut context = super::keymap::CommandContext::for_mode(mode);
+    context.hosted_entries = hosted;
+    context.pick_invocation = pick_invocation;
+    if hosted.is_some() {
+        bindings.retain(|(_, command, _)| command.available_binding(&context));
+    }
     // The mode every mode derives from: its keys are every buffer's.
     let root = mode.lineage_names().last().unwrap_or(mode.name);
-    let mut nodes = vec![about(keymap, mode), mode_section(mode, root, &bindings)];
+    let mut nodes = vec![mode_section(mode, root, &bindings)];
+    let mut section_names = Vec::new();
 
     // Every buffer's keys and the minor modes' keys, by command.
     let mut rows = Vec::new();
@@ -509,6 +552,9 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
     }
     let in_buffer: Vec<Command> = rows.iter().map(|row| row.command).collect();
     for minor in keymap.minor_modes() {
+        if hosted_mode.is_some_and(|active| minor != active && minor != Mode::Minibuffer) {
+            continue;
+        }
         if let Some(command) = keymap.typing_command(minor) {
             Row::add_fallback(&mut rows, command, minor);
         }
@@ -540,6 +586,9 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
             );
         }
     }
+    if hosted.is_some() {
+        rows.retain(|row| row.command.available_binding(&context));
+    }
     let mut areas: Vec<(&Area, Vec<Row>)> = AREAS.iter().map(|area| (area, Vec::new())).collect();
     for row in rows {
         let slot = AREAS
@@ -557,6 +606,7 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
             continue;
         }
         rows.sort_by_key(|row| area_order(row.command));
+        section_names.push(area.title);
         let mut node = OrgNode::new(None, area.title);
         node.body.push(OrgBlock::Paragraph(vec![area.intro.into()]));
         node.body.push(table(rows.into_iter().map(|row| {
@@ -576,18 +626,26 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
         OTHER_INPUT.iter().map(|&line| line.into()).collect(),
     ));
     nodes.push(other);
+    nodes.insert(
+        0,
+        about(keymap, mode, hosted.map(|_| section_names.as_slice())),
+    );
     write_document("#+title: Help\n", nodes, 16 * 1024, Spacing::Blank)
 }
 
 /// The first heading: what the buffer is and how to move around it.
-fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
+fn about(keymap: &Keymap, mode: &'static MajorMode, hosted_sections: Option<&[&str]>) -> OrgNode {
     let help_mode = crate::mode::mode_for(Path::new(crate::mode::HELP_PATH));
     let key = |command| keys_of(keymap, help_mode, command);
     let mut node = OrgNode::new(None, "About this buffer");
-    let what = format!(
-        "Every key peregrine binds, read from its key bindings when this buffer was made: first the keys of the {} buffer help was opened from, then the keys every buffer has, by area.",
-        mode.label
-    );
+    let what = if hosted_sections.is_some() {
+        "Keys and commands available in the open menu, grouped by area.".to_owned()
+    } else {
+        format!(
+            "Every key peregrine binds, read from its key bindings when this buffer was made: first the keys of the {} buffer help was opened from, then the keys every buffer has, by area.",
+            mode.label
+        )
+    };
     let how = format!(
         "This buffer is Org text: {} moves to the next sibling heading, {} cycles the folds of one, {} shows the heading tree, {} searches the headings and {} searches the text. {} goes back to the buffer you came from.",
         key(Command::NextSibling),
@@ -605,7 +663,11 @@ fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
         OrgText::default(),
     ]));
     let mut sections = vec![section_link(&mode_title(mode))];
-    sections.extend(AREAS.iter().map(|area| section_link(area.title)));
+    if let Some(hosted_sections) = hosted_sections {
+        sections.extend(hosted_sections.iter().map(|title| section_link(title)));
+    } else {
+        sections.extend(AREAS.iter().map(|area| section_link(area.title)));
+    }
     sections.push(section_link("Mouse input"));
     node.body.push(OrgBlock::List(sections));
     if let Some(readme) = readme_link() {

@@ -50,6 +50,7 @@ pub(super) enum Completion {
 }
 
 pub(super) trait EntryHost {
+    fn capabilities(&self) -> super::entry_view::EntryCapabilities;
     fn admission_applicable(&self, navigation: &Navigation) -> bool;
     fn entries_mut(&mut self) -> &mut super::entry_view::EntryWindow;
     fn command(
@@ -114,6 +115,12 @@ impl Overlay {
     pub(super) fn background_work_mut(&mut self) -> Option<&mut dyn BackgroundWork> {
         match self {
             Self::Zoxide(menu) => Some(menu.as_mut()),
+            _ => None,
+        }
+    }
+    pub(super) fn entry_capabilities(&self) -> Option<super::entry_view::EntryCapabilities> {
+        match self {
+            Self::Zoxide(menu) => Some(menu.capabilities()),
             _ => None,
         }
     }

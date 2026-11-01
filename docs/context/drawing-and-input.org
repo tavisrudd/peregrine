@@ -2454,6 +2454,7 @@ Ordinary echo messages retain their existing placement and face.
 Overlay work and entry input dispatch through separate capabilities at the
 existing polling and event boundaries. A work-only capability leaves input
 unconsumed; pointer and paste admission retain their original witnesses.
+Hosted command eligibility comes from the same entry facts used by dispatch.
 
 The zoxide overlay uses the shared entry controller's canvas and responsive
 preview allocation. Its named minor map layers shared minibuffer editing and

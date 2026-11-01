@@ -179,7 +179,65 @@ fn menu_applicability_borrows_registered_and_fallback_identity() {
 
 #[test]
 fn hosted_input_passes_unsupported_commands_and_completes_once() {
+    use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
+    use crate::mode::Generator;
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
+    let mut keymap = Keymap::document_defaults();
+    keymap.set_modes(
+        &crate::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Zoxide],
+        &[],
+    );
+    let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
+    context.window_input = false;
+    context.hosted_entries = Some(menu.capabilities());
+    context.hosted_mode = Some(Mode::Zoxide);
+    assert!(Command::EntryParent.available(&context));
+    assert!(Command::EntryRefresh.available(&context));
+    assert!(Command::ZoxideProjects.available(&context));
+    context.pick_invocation = true;
+    assert!(Command::ZoxideProjects.available(&context));
+    context.pick_invocation = false;
+    assert!(!Command::SplitWindowRight.available(&context));
+    for command in [Command::EntrySelectRow, Command::EntrySelectOrAcceptRow] {
+        assert!(menu.capabilities().supports_hosted(command));
+        assert!(!command.available(&context));
+    }
+    assert_eq!(
+        keymap.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
+        Resolution::Command(Command::EntryParent)
+    );
+    let mut palette = super::super::command_palette::CommandPalette::for_context(&keymap, &context);
+    for query in ["zoxide-select-row", "directory-search-select-or-accept-row"] {
+        palette.query = query.to_owned();
+        palette.refresh();
+        assert!(palette.selected_command().is_none(), "{query}");
+    }
+    palette.query = "directory-parent".to_owned();
+    palette.refresh();
+    assert_eq!(palette.selected_command(), Some(Command::EntryParent));
+    palette.query = "directory-refresh".to_owned();
+    palette.refresh();
+    assert_eq!(palette.selected_command(), Some(Command::EntryRefresh));
+    let log = super::super::message_log::MessageLog::default();
+    let mut session = crate::mode::SessionData::with_log(&log);
+    session.keymap = &keymap;
+    session.mode = &crate::mode::ORG_MODE;
+    session.hosted_entries = context.hosted_entries;
+    session.hosted_mode = context.hosted_mode;
+    let help = super::super::help::HelpBuffer.generate(&session);
+    assert!(help
+        .text
+        .lines()
+        .any(|line| line.contains("core/directory-parent") && line.contains("C-l")));
+    assert!(help.text.contains("core/directory-refresh"));
+    assert!(help.text.contains("core/zoxide-select-row"));
+    assert!(!help.text.contains("core/split-window-right"));
+    context.pick_invocation = true;
+    assert!(!Command::SearchHeadings.available(&context));
+    session.hosted_pick_invocation = true;
+    let picker_help = super::super::help::HelpBuffer.generate(&session);
+    assert!(!picker_help.text.contains("core/consult-outline"));
     assert!(matches!(
         menu.command(Command::Help, null_key()),
         entry_view::Action::Pass

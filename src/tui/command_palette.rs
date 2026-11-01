@@ -36,7 +36,7 @@ struct Entry {
 /// Every command `M-x` offers: the fixed ones, then each major mode that is
 /// a command, which sets the buffer's mode.
 fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
-    let bindings = CommandBindings::new(keymap, context.mode);
+    let bindings = CommandBindings::for_hosted(keymap, context.mode, context.hosted_mode);
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     Namespace::CORE
         .commands()

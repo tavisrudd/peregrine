@@ -2363,9 +2363,10 @@ pub(super) struct CommandContext {
     pub mode: &'static MajorMode,
     pub owner: Option<CommandOwner>,
     pub entries_live: bool,
+    pub hosted_entries: Option<super::entry_view::EntryCapabilities>,
+    pub hosted_mode: Option<Mode>,
     pub picker_active: bool,
     pub pick_invocation: bool,
-    pub zoxide_active: bool,
     pub tree_focused: bool,
     pub tree_visible: bool,
     pub narrowed: bool,
@@ -2392,9 +2393,10 @@ impl CommandContext {
             mode,
             owner: None,
             entries_live: false,
+            hosted_entries: None,
+            hosted_mode: None,
             picker_active: false,
             pick_invocation: false,
-            zoxide_active: false,
             tree_focused: false,
             tree_visible: false,
             narrowed: false,
@@ -2494,11 +2496,23 @@ impl Command {
         )
     }
 
+    /// Help may describe supported pointer bindings without offering them in M-x.
+    pub(super) fn available_binding(self, context: &CommandContext) -> bool {
+        self.available(context)
+            || (!context.pick_invocation || self.standalone_pick_allowed())
+                && context
+                    .hosted_entries
+                    .is_some_and(|entries| entries.supports_hosted(self))
+    }
+
     /// Whether this named operation is supported by its invocation owner.
     /// Exhaustive command metadata keeps new commands from inheriting a blanket
     /// global permission. This asks pure facts, independently of key bindings.
     pub(super) fn available(self, context: &CommandContext) -> bool {
-        if context.pick_invocation && !self.standalone_pick_allowed() {
+        if context.pick_invocation
+            && !self.standalone_pick_allowed()
+            && !(self == Self::Help && context.hosted_entries.is_some())
+        {
             return false;
         }
         let mode = context.mode;
@@ -2508,6 +2522,34 @@ impl Command {
         let document = ordinary && mode.document().is_some();
         let outline = ordinary && (mode.document().is_some() || mode.symbols().is_some());
         match self {
+            Self::MouseFollowLink
+            | Self::MouseDragVerticalLine
+            | Self::MouseDragModeLine
+            | Self::WhichKeyPreviousPage
+            | Self::WhichKeyNextPage
+            | Self::WhichKeyHelp
+            | Self::EntrySelectRow
+            | Self::EntrySelectOrAcceptRow
+            | Self::InputSelfInsert
+            | Self::PreviewScrollUp
+            | Self::PreviewScrollDown
+            | Self::PreviewOpenPoint
+            | Self::PreviewHover
+            | Self::FindFileParentDirectory
+            | Self::FindFileChildDirectory(_)
+            | Self::FindFileAnchorDirectory
+            | Self::FindFileToggleRoot
+            | Self::FindFileToggleHidden
+            | Self::FindFilePreviousRoot
+            | Self::FindFileNextRoot
+            | Self::ConfirmYes
+            | Self::ConfirmNo => false,
+            _ if context.hosted_entries.is_some() => {
+                matches!(self, Self::Execute | Self::Help | Self::ZoxideJump)
+                    || context
+                        .hosted_entries
+                        .is_some_and(|entries| entries.supports_hosted(self))
+            }
             Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
             Self::SetMajorMode(target) => {
                 context.window_input && (target.entries().is_some() || !mode.is_special())
@@ -2536,7 +2578,7 @@ impl Command {
             }
             Self::Execute => context.window_input || search,
             Self::ZoxideJump => context.window_input,
-            Self::ZoxideProjects => context.zoxide_active,
+            Self::ZoxideProjects => false,
             Self::PickerMode => context.window_input && context.entries_live,
             Self::PickerAccept | Self::PickerCancel => context.pick_invocation,
             Self::PickerToggleSelection
@@ -2679,30 +2721,6 @@ impl Command {
             | Self::InputKillBackwardWord
             | Self::InputDeleteBackward
             | Self::InputDeleteForward => search,
-            // These require a pointer event, a key payload or a live overlay.
-            // M-x cannot restore an overlay it replaces, nor invent that input.
-            Self::MouseFollowLink
-            | Self::MouseDragVerticalLine
-            | Self::MouseDragModeLine
-            | Self::WhichKeyPreviousPage
-            | Self::WhichKeyNextPage
-            | Self::WhichKeyHelp
-            | Self::EntrySelectRow
-            | Self::EntrySelectOrAcceptRow
-            | Self::InputSelfInsert
-            | Self::PreviewScrollUp
-            | Self::PreviewScrollDown
-            | Self::PreviewOpenPoint
-            | Self::PreviewHover
-            | Self::FindFileParentDirectory
-            | Self::FindFileChildDirectory(_)
-            | Self::FindFileAnchorDirectory
-            | Self::FindFileToggleRoot
-            | Self::FindFileToggleHidden
-            | Self::FindFilePreviousRoot
-            | Self::FindFileNextRoot
-            | Self::ConfirmYes
-            | Self::ConfirmNo => false,
         }
     }
 }

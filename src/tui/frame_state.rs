@@ -998,6 +998,14 @@ impl SessionRuntime {
                 .map(|snapshot| (snapshot.version, &snapshot.projection)),
             log: &self.messages,
             keymap: &self.frame.input.keymap,
+            hosted_entries: self.frame.input.overlay.entry_capabilities(),
+            hosted_mode: self
+                .frame
+                .input
+                .overlay
+                .key_mode()
+                .filter(|_| self.frame.input.overlay.entry_capabilities().is_some()),
+            hosted_pick_invocation: self.navigation.primary.pick_invocation.is_some(),
             mode: self.navigation.major_mode(),
         };
         (

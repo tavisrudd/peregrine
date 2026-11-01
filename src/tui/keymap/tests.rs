@@ -1279,13 +1279,8 @@ fn every_minor_mode_has_a_kebab_case_mode_name() {
 
 #[test]
 fn zoxide_projects_command_is_scoped_to_its_menu() {
-    let mut context = CommandContext::for_mode(&ORG_MODE);
+    let context = CommandContext::for_mode(&ORG_MODE);
     assert!(!Command::ZoxideProjects.available(&context));
-    context.zoxide_active = true;
-    context.window_input = false;
-    assert!(Command::ZoxideProjects.available(&context));
-    context.pick_invocation = true;
-    assert!(Command::ZoxideProjects.available(&context));
     let mut map = Keymap::document_defaults();
     map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide], &[]);
     assert_eq!(

@@ -2496,6 +2496,9 @@ The overlay owns separate background-work and entry-input capabilities.
 Polling, input and typed completion use those capabilities; a work-only owner
 does not take input. The host still delegates selection and preview to the
 entry controller, and its origin check borrows the existing resource key.
+The entry controller also supplies immutable command facts to key dispatch,
+command availability, palette entries and generated help, so discovery uses
+the same supported operations as the active host.
 
 The shared entry controller owns window-local directory scope, query/focus
 checkpoints and consecutive-Enter authority. A provider capability enables
