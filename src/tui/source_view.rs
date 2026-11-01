@@ -3676,15 +3676,10 @@ impl SourceView {
 
     /// The line indices the viewport shows.
     fn viewport_lines(&self) -> Option<std::ops::Range<usize>> {
-        self.viewport_lines_shifted(0)
+        self.viewport_lines_at(self.frame_layout().content_top(self.top))
     }
 
-    fn viewport_lines_shifted(&self, delta: isize) -> Option<std::ops::Range<usize>> {
-        let first = self
-            .frame_layout()
-            .content_top(self.top)
-            .saturating_add_signed(delta)
-            .min(self.visible.len.saturating_sub(1));
+    fn viewport_lines_at(&self, first: usize) -> Option<std::ops::Range<usize>> {
         let end = (first + self.viewport())
             .min(self.visible.len)
             .max(first + 1);
@@ -8104,7 +8099,12 @@ impl PointMotion for SourceView {
             return;
         };
         let shift = delta.signum() * self.viewport() as isize;
-        let Some(lines) = self.viewport_lines_shifted(shift) else {
+        let first = self
+            .frame_layout()
+            .content_top(self.top)
+            .saturating_add_signed(shift)
+            .min(self.visible.len.saturating_sub(1));
+        let Some(lines) = self.viewport_lines_at(first) else {
             return;
         };
         if window.start > lines.start || lines.end > window.end {

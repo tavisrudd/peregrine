@@ -9203,6 +9203,37 @@ pub(super) fn hold_reflow(
     release
 }
 
+fn projection_fixture(source: &str) -> SourceView {
+    let link = FileLink {
+        path: "projection-fixture.txt".into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::FUNDAMENTAL_MODE,
+        80,
+        30,
+        None,
+        resource,
+    )
+    .unwrap();
+    view.wait_until("initial projection", |view| view.projection_job.is_none());
+    view
+}
+
+fn over_cap_source() -> String {
+    format!(
+        "{}{}\n{}",
+        "short\n".repeat(1499),
+        "x".repeat(PARTIAL_PROJECTION_BYTES + 1),
+        "short\n".repeat(1500)
+    )
+}
+
 #[test]
 fn page_motion_is_independent_of_projection_adoption_step() {
     let source = (0..4000)
@@ -9211,24 +9242,7 @@ fn page_motion_is_independent_of_projection_adoption_step() {
     let mut differences = Vec::new();
     for width in [100, 54] {
         let run = |release_step: usize, burst: bool| {
-            let link = FileLink {
-                path: "paging.txt".into(),
-                revision: None,
-                line: None,
-                search: None,
-                column: None,
-            };
-            let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
-            let mut view = SourceView::from_resource(
-                &link,
-                &crate::mode::FUNDAMENTAL_MODE,
-                80,
-                30,
-                None,
-                resource,
-            )
-            .unwrap();
-            view.wait_until("initial projection", |view| view.projection_job.is_none());
+            let mut view = projection_fixture(&source);
             view.go_to(2000);
             view.resize(width, 30);
             assert!(view.projection_window.is_some());
@@ -9311,30 +9325,7 @@ fn page_motion_is_independent_of_projection_adoption_step() {
 
 #[test]
 fn page_motion_estimates_an_unprepared_over_cap_line() {
-    let source = format!(
-        "{}{}\n{}",
-        "short\n".repeat(1499),
-        "x".repeat(PARTIAL_PROJECTION_BYTES + 1),
-        "short\n".repeat(1500)
-    );
-    let link = FileLink {
-        path: "over-cap.txt".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        80,
-        30,
-        None,
-        resource,
-    )
-    .unwrap();
-    view.wait_until("initial projection", |view| view.projection_job.is_none());
+    let mut view = projection_fixture(&over_cap_source());
     view.go_to(1000);
     view.resize(54, 30);
     let source = Arc::clone(&view.buffer.source);
@@ -9695,30 +9686,7 @@ fn failed_reflow_without_a_partial_window_stays_unready_without_retrying() {
 
 #[test]
 fn partial_projection_does_not_include_a_line_past_its_byte_budget() {
-    let source = format!(
-        "{}{}\n{}",
-        "short\n".repeat(1499),
-        "x".repeat(PARTIAL_PROJECTION_BYTES + 1),
-        "short\n".repeat(1500)
-    );
-    let link = FileLink {
-        path: "budget-edge.txt".into(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::FUNDAMENTAL_MODE,
-        80,
-        30,
-        None,
-        resource,
-    )
-    .unwrap();
-    view.wait_until("initial projection", |view| view.projection_job.is_none());
+    let mut view = projection_fixture(&over_cap_source());
     view.go_to(1400);
     view.resize(54, 30);
     let window = view
