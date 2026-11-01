@@ -436,27 +436,16 @@ partial semantics or run another latency campaign to evade the boundary.
 Add conservative query refinement with differential subset properties and fixed widening counterexamples.
 
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a198d9-aa89-732d-bc1d-652b911e0079
-:ADDED: [2026-11-01 Sun 13:42]
+:ID: org:01a198f5-7e22-76f0-824a-173e62d28cd5
+:ADDED: [2026-11-01 Sun 14:13]
 :END:
-Question: how much retained query memory is worth exact Backspace reuse and
-lower typing cost? A stack of result/highlight sets multiplies per-snapshot
-memory; a full relative-path arena repeats shared ancestors and can greatly
-exceed the packed Facts footprint on deep trees. Options are one completed
-base with no extra path arena, or a byte-bounded history plus optional bounded
-text storage. Recommend the first as the foundation, followed by at most four
-history entries within a proposed 2 MiB total per live entry controller if
-measured benefit justifies it; skip oversized entries and use the full-query
-fallback. Do not implement an unbounded arena. Confirm limits and the
-Backspace fallback trade-off before integration; report byte estimates on
-shallow/wide and deep/long-path fixtures. More live windows multiply this cost.
-Settled by the 2026-10-19 user decision above (one listing per search): keep
-the broader content domain by retaining one bounded content listing per
-search session through the existing content owner; no narrower results.
-(Supervisor, 2026-11-01.)
-Do not assign this card's affected slice until answered.
+Tavis agreed on 2026-11-01 (window plan =decision-entry-query-history=):
+keep one completed base result first, no extra path arena; structure it so a
+compile-time constant extends the retained history to 2 or 4 entries within
+about 2 MiB per live entry controller, used only where measurement shows a
+benefit.
 
 * TODO Completed-result ownership
 :PROPERTIES:

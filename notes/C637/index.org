@@ -213,22 +213,16 @@ working syntect capability until the complete bounded slice is verified.
 Add capability and generated capture/row regressions in the existing fixtures, including shared-parse and policy assertions.
 
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a198d9-aaad-77a2-9468-2f09e5fb526b
-:ADDED: [2026-11-01 Sun 13:42]
+:ID: org:01a198f5-7e3a-7234-896e-6a79bd2773c3
+:ADDED: [2026-11-01 Sun 14:13]
 :END:
-Question: should new tree-sitter languages inherit the current up-to-4-MiB
-whole-parse policy, or use window-only colouring to reduce peak memory at the
-cost of less complete cross-window context? Existing code estimates roughly
-35 bytes of tree per source byte, about 140 MiB transiently at that ceiling,
-before runs and other buffers; concurrent interpretations multiply it. This
-is the existing Rust policy, not a new measured Python estimate. Recommend
-reusing that ceiling with one transient shared tree and no retained tree,
-and discussing observed Python peak/RSS before raising any limit. Window-only
-is the lower-memory alternative if that existing peak is unacceptable for
-more enabled modes; do not silently pay it through a second outline parse.
-Do not assign this card's affected slice until answered.
+Tavis agreed on 2026-11-01 (window plan =decision-ts-whole-parse-memory=):
+reuse the existing 4 MiB whole-parse ceiling with one transient shared tree
+and no retained tree; the whole parse runs on the syntax worker after
+window-parse rows colour the first frame. Measure Python's real peak memory
+before raising any limit.
 
 * TODO Shared descriptor
 :PROPERTIES:

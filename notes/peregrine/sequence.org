@@ -110,6 +110,7 @@ lowest risk to highest.
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
+- [[file:../C1050/index.org][C1050]] — Unified embedded-language injections for tree-sitter colouring.
 - [[file:../C1048/index.org][C1048]] — Generic tree-sitter query features required by locked grammar queries.
 - [[file:../C1049/index.org][C1049]] — One existing-tree declaration collection shared by the tags outline and xref.
 - [[file:../C957/index.org][C957]] — Haskell tree-sitter colours.

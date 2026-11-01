@@ -192,24 +192,14 @@ runtime Query painting to pass the gate.
 Read C637 and extend existing capability, capture, decoded-row and shared-parse fixtures with failing Go cases.
 
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a198d9-aabb-71d3-a385-94db901c845c
-:ADDED: [2026-11-01 Sun 13:42]
+:ID: org:01a198f5-7e49-7111-9601-32d0dc47694f
+:ADDED: [2026-11-01 Sun 14:13]
 :END:
-Question: before JS/TS/TSX dispatch, are embedded-language injections required
-for migration, or may base-language query colouring ship with a documented
-injection limitation? Recommend base-language slices first with explicit
-limitations and separately designed shared injection work; this does not
-authorize losing already supported embedded colouring silently. Choose before
-those slices, not during Go. TSX needs its own grammar and generated-row oracle;
-the TypeScript survey row is not TSX verification. Query composition order
-and precedence must be fixed by those later contracts.
-
-The whole-parse memory trade-off is shared with C637 and should be decided
-once there, then inherited. Do not create a separate Go memory policy or
-repeat the historical 35-times-source estimate as a new measured result.
-Do not assign this card's affected slice until answered.
+Tavis agreed on 2026-11-01 (window plan =decision-ts-injections-later=):
+base-language slices first with documented injection limitations; injections
+get one unified design in [[file:../C1050/index.org][C1050]].
 
 * TODO Generated Go data
 :PROPERTIES:

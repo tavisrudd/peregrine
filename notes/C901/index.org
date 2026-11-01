@@ -123,21 +123,15 @@ movement silently to make a generated row traversable.
 Resolve the question below and add the failing real search-to-second-link destination regression in existing fixtures.
 
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a198d9-aa9e-7582-b6b0-dac354dd0878
-:ADDED: [2026-11-01 Sun 13:42]
+:ID: org:01a198f5-7e58-7122-86ee-7265c20027f9
+:ADDED: [2026-11-01 Sun 14:13]
 :END:
-Question: should all generated text gain ordinary cell/word cursor motion,
-or should this card select an owned link from the current rendered search
-occurrence while leaving source point intact? Recommend the latter bounded
-slice first: search C3, accept search, then Enter selects C3 through one
-projection-bound rendered-link selection. Clear or re-prove that selection
-when search/movement/projection changes. Full source-less cursor movement
-would change the point model and needs its own design; this card must not
-smuggle it in as a link lookup fix. Confirm search cancellation restores the
-prior link selection rather than keeping the cancelled candidate.
-Do not assign this card's affected slice until answered.
+Tavis agreed on 2026-11-01 (window plan =decision-rendered-link-selection=):
+the bounded slice: after a search lands on a link, Enter selects that rendered
+link through one projection-bound selection; source point is unchanged; full
+source-less cursor motion is out of scope.
 
 * TODO Rendered link selection
 :PROPERTIES:

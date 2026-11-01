@@ -321,37 +321,14 @@ Record the one canonical identity allocation per admitted local resource and
 existing raw visit addresses, with no unbounded alias map. Update README and
 resource, navigation and drawing context docs after the final policy lands.
 
-*** Questions for Tavis
+*** Decisions
 :PROPERTIES:
-:ID: org:01a198ec-44b0-72d0-ac76-87ff1187a9ef
-:ADDED: [2026-11-01 Sun 14:03]
+:ID: org:01a198f5-7e66-77ac-ad20-a499c5e9dd3d
+:ADDED: [2026-11-01 Sun 14:13]
 :END:
-Question: canonical logical address or device/inode object identity? Recommend
-canonical address for the first implementation: it fixes symlink aliases,
-keeps atomic-save replacement in the same logical file buffer, avoids inode
-reuse as permanent authority and needs no rename watcher. It deliberately does
-not unify hard links or follow rename. Choose device/inode only if those are
-required, with a separate reviewed live-object/generation and missing-file
-contract; a bare inode tuple is insufficient.
+Tavis agreed with all three recommendations on 2026-11-01 (window plan
+=decision-resource-alias-identity=): canonical logical path as the identity;
+compatible same-mode spellings share one buffer, folds and marks with
+window-local point; relative links resolve from the visited spelling, and an
+alias with another extension reuses the open compatible buffer.
 
-Question: should aliases share one buffer and fold/mark state, or only compare
-as the same resource for origin validation? Recommend one BufferId and shared
-existing fold/mark owners for compatible same-mode interpretations, with
-window-local navigation/point unchanged. That gives one buffer-list entry and
-avoids confusing independent folds for the same file. Distinct explicit major
-modes or indirect buffers keep their existing state boundaries. A smaller
-origin-only alias fix would leave duplicate buffers and would not complete
-the card's broader identity goal. Do not merge already-live buffers or their
-conflicting folds by an arbitrary winner; decide migration/first-open policy
-before implementation, or start reuse at fresh admission and surface conflicts.
-
-Question: does following a relative link from a symlinked spelling use that
-alias's directory, or the canonical resource directory? These can resolve to
-different files even though the host bytes are identical. Recommend preserving
-the current visit's authored/explicit origin and relative navigation policy,
-with raw visit context distinct from identity. If preparation embeds that base
-in generated content, treat it as an interpretation compatibility fact rather
-than reusing the wrong prepared document. Choosing canonical bases instead is
-a user-visible change and must be explicit. Likewise decide whether an alias
-with another extension should reuse the already-open major mode; recommend
-reuse of the active compatible buffer and explicit mode commands for changes.
