@@ -22,12 +22,48 @@
 
 The run loop takes or matches the zoxide overlay variant separately for
 polling, holds, pointers and commands, and the command context disables window
-input under the overlay, so =core/entry-parent= is hidden although the modal
-=C-l= binding exists. The C723 branch's final split (small work and input
+input under the overlay, so =core/directory-parent= is hidden although the
+modal =C-l= binding exists. The C723 branch's final split (small work and input
 capabilities, a hosted-entry command fact) fits =AGENTS.md=. Evidence:
 [[id:org:01a169a5-15e6-771a-8d3b-b651fc888227][overlay capabilities]] in the C723
-branch inventory. =Menu::applicable= also clones the resource key on every
-poll.
+branch inventory.
+
+The global terminal loop handles the zoxide directory menu separately at
+several polling, preview, pointer and completion boundaries. Its hosted
+entry controller supports directory commands, but the command context
+suppresses ordinary window input while a menu is open and describes the
+underlying window rather than the hosted entries. As a result, a bound
+hosted command can be absent from command discovery. The target is shared
+overlay capabilities and an explicit hosted-entry fact, with one route for
+polling, input and completion and unchanged behaviour for other overlays.
+
+[[file-rev:e9ff1447d:src/tui/overlay.rs][Overlay]] owns the single active frame
+menu; [[file-rev:e9ff1447d:src/tui/zoxide.rs][the zoxide host]] already delegates
+selection, query and directory preview to EntryWindow. Extend those owners
+with small work and input capabilities and explicit handled/pass-through
+results. Reuse existing completion and directory-opening paths in the
+[[file-rev:e9ff1447d:src/tui.rs][loop's entry-host adapters]] rather than adding
+another selection, preview or command implementation. A work capability
+alone must not consume input. Keep pointer witnesses, paste handling and
+origin validation at their existing boundaries. Zoxide's AuxiliaryPreview
+is not the file/mark/xref Preview wrapper; do not copy or force a second
+preview abstraction to make dispatch uniform.
+
+Two inherited statements are stale. =Menu::applicable= already compares
+its owner and calls borrowed =nav.shows(&origin)=; it does not clone the
+resource key. Preserve its zero-allocation check rather than planning a
+clone-removal fix. The =EntryParent= enum names =core/directory-parent=,
+not =core/entry-parent=. Its existing C-l behaviour is the command whose
+hosted availability needs to agree across routes.
+
+Availability alone cannot meet an actual hosted M-x/help invocation gate:
+the loop rejects M-x while any overlay is active, the current menu handler
+can consume unsupported commands, and Overlay stores only one menu. The
+palette already captures/rechecks an owner and uses Command::available;
+the generated help uses session mode/keymap facts. Reuse those mechanisms,
+but choose the invocation and return boundary before changing ownership.
+Origin: the overlay-capability finding in the
+[[file:../C723/index.org][zoxide branch inventory card]].
 
 * Scope and gate
 :PROPERTIES:
@@ -47,11 +83,89 @@ Done when:
 - [ ] Origin check allocates zero; other overlays unchanged in behaviour
   and quick gate.
 
-* TODO Shared entry-host overlay dispatch and hosted command availability
+Allowed paths: =src/tui.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=,
+=src/tui/keymap.rs=, =src/tui/preview.rs= and their tests;
+=docs/context/navigation-and-pickers.org= and
+=docs/context/drawing-and-input.org=. These are the current refactor paths.
+If the hosted invocation option is approved, the supervisor must separately
+permit the minimum needed seams in =src/tui/frame_state.rs=,
+=src/tui/command_palette.rs=, =src/tui/help.rs=, the generated-help session
+interface in =src/mode.rs= if needed, and =README.md= for the chosen user
+behaviour. This proposal does not silently grant those conditional paths.
+
+Out of scope: New entry selection/admission or preview implementations, unrestricted
+window commands under a menu, a zoxide-only command dispatcher or return
+stack, unrelated overlay behaviour changes, and the already-fixed clone
+claim. A general overlay stack requires a separate decision and scope.
+
+Done when:
+- [ ] One capability owner handles overlay work, input and completion at
+  both existing poll/presentation boundaries; the loop has no zoxide-variant
+  dispatch copies. Work-only overlays preserve normal input fall-through.
+- [ ] A hosted-entry fact enables only commands the host can handle. Key
+  dispatch, Command::available, palette entries and help bindings agree on
+  core/directory-parent and the other bound hosted commands. Unsupported
+  commands pass through explicitly rather than disappearing as Keep.
+- [ ] The approved discovery policy is tested at its real invocation and
+  return boundary, including cancellation, query/selection retention and
+  stale-owner rejection where applicable. An availability-only assertion
+  is insufficient evidence of actual hosted M-x/help operation.
+- [ ] The existing borrowed origin check retains zero warm allocations.
+  Existing overlay fixtures cover background work, pointer geometry,
+  cancellation, completion, paste and unrelated overlay parity. New tests
+  fail when shared dispatch, availability or the chosen return boundary
+  breaks; no second decoder/capture fixture is added.
+- [ ] The loop and finished production code shrink. Run focused checks,
+  the normal fast instruction guard and final full branch gate; inspect
+  100/54-column private-tmux screenshots covering hosted input and the
+  chosen discovery policy. Update the named context docs and, if approved
+  in scope, README to describe the actual invocation/return behaviour.
+
+Stop and record if: Hosted M-x/help ownership remains undecided, preserving command return needs
+an unapproved file or general menu stack, or a capability would duplicate
+selection/preview logic. Record the smallest missing owner/interface before
+coding that part. Never enable all window commands to expose one hosted
+command or claim discoverability from a static predicate test alone.
+
+* TODO Overlay capability contract
 :PROPERTIES:
 :ID: org:01a169a7-7957-740d-9b16-c31c39aa1878
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
 
-Introduce the overlay work and input capabilities and the hosted-entry
-command context; port design, not the branch's code.
+Extend existing overlay fixtures for work- only fall-through, explicit handled results, completion and origin/pointer witnesses; keep unrelated overlays' expectations.
+
+* TODO Shared dispatch and hosted facts
+:PROPERTIES:
+:ID: org:01a1961c-2060-7517-ae6c-d453c906d435
+:ADDED: [2026-11-01 Sun 00:56]
+:END:
+
+Route existing poll/input/completion boundaries through the small capabilities and derive command availability from the hosted entry owner, preserving its existing selection and preview paths.
+
+* TODO Discovery invocation and return
+:PROPERTIES:
+:ID: org:01a1961c-2060-7517-ae6c-d452c8f154e0
+:ADDED: [2026-11-01 Sun 00:56]
+:END:
+
+After the supervisor resolves the question and allowed paths, test and implement that policy through the existing palette/help owners; verify cancellation, context and terminal parity, then update documentation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1961b-9e6d-752e-a44f-adba26379698
+:ADDED: [2026-11-01 Sun 00:55]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1961c-2060-7517-ae6c-d45193896d41
+:ADDED: [2026-11-01 Sun 00:56]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the shared work/input/completion refactor bounded. Resolve the question
+below before assigning the hosted discovery/return step. If that decision
+requires a general overlay stack, split that design into its own card;
+do not build one incidentally. During merge, explicitly remove the stale
+clone claim and replace the old EntryParent command name in the inherited
+context; simply appending this correction would leave contradictory prose.

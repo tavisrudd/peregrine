@@ -48,6 +48,60 @@ the frame presenter, and the C719 fixture that reproduces the case (see
 
 Origin: C719 investigation, 2026-10-31.
 
+In a source window, after accepting a contents search, running
+core/end-of-line from M-x can leave point unchanged and report cursor movement
+unavailable, although the direct C-e path works with C719's fix. This was
+observed at both 100 and 54 columns. Named cursor commands must behave like
+their bindings after the palette closes, while moving only from cells whose
+source correspondence the producer proves. The target is a shared proof
+handoff, not a second cursor implementation or an inferred source-byte jump.
+
+[[file:../C719/index.org][C719]] records byte 20 with After affinity, while
+the motion cell at its cursor has Before affinity. Exact cell_for_hit lookup
+therefore misses. The shared cursor dispatcher's current_cell already tries
+a retained visual stop, the accepted cursor/point witness and exact cell
+lookup in that order. C719's
+[[file-rev:a141a8c3b:src/tui/cursor_dispatch.rs][horizontal replay fix]] retains
+the installed content anchor rather than replacing it with the cell's
+canonical affinity. Its
+[[file-rev:a141a8c3b:src/tui/frame_state/tests.rs][direct fixture]] explicitly
+requests a cursor before painting; it does not exercise the palette handoff. Preserve that fix and
+start implementation on a base containing C719 rather than copying it.
+
+The recommended owner is
+[[file-rev:e9ff1447d:src/tui/frame_present.rs][frame_present::prepare]], the
+existing private composition and keyboard-replay transaction. It already
+composes, calls resume_composed and permits bounded retries before publishing
+the final command result. Re-prove the restored content point through this
+owner's existing WindowPaint/Canvas collaboration before replay; accept a
+retained proof only when its full owner and geometry witness still applies.
+The palette should return a command, not reconstruct cursor authority.
+
+Evidence narrows the missing handoff but does not prove its exact repair.
+[[file-rev:e9ff1447d:src/tui/window.rs][window::draw_windows]] requests the
+projected content cursor only for an active, input-active window. Palette
+composition sets input_active false; SourceView also declines projected_cursor
+while external picker rows are installed. Canvas resets its request/point
+at each frame, and the presenter records the final canvas cursor and point
+only after successful output. The
+[[file-rev:e9ff1447d:src/tui/command_palette.rs][palette close path]] clears its
+viewport and returns Run; the
+[[file-rev:e9ff1447d:src/tui.rs][loop]] rechecks the owner and sends that command
+to the same dispatcher as a key. Closing already reaches private recomposition
+if the accepted start is unavailable. The regression must show why that
+existing retry still lacks a producer-proved start: a missing request,
+identity, retained-row capture or another transition, not merely assume that
+one extra redraw fixes it.
+
+Existing implementations: App and SourceView supply projected_cursor facts
+behind one WindowPaint interface; Canvas captures correspondence, cell_map
+owns keyboard lookup, and cursor_dispatch is the sole production movement
+route. motion::move_presented_cell is test-only. C719's present_cursor_frame
+and the cursor unit fixtures manually request cursors and can mask this bug.
+Reuse the real Source/Decoder loop harness, TestOutput and frame-presentation
+fixtures. Coordinate C702's overlapping Canvas/presenter changes first.
+Origin: C719's recorded palette refusal, split here by the supervisor.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a195da-3a7b-7459-bc67-c894945f6ffd
@@ -67,11 +121,122 @@ Done when:
 - [ ] No cursor shown or moved on an unproven cell; fast guard passes.
 - [ ] Private-tmux checks at 100 and 54 columns with opened screenshots.
 
-* TODO Cursor commands run from M-x refuse to move after the palette closes
+Allowed paths: After the owner decision: =src/tui/frame_present.rs= and =src/tui/window.rs=
+for shared composition/reproof; =src/tui/canvas.rs=, =src/tui/cell_map.rs= and
+=src/tui/presenter.rs= only for the existing request/capture/accept transaction
+if that contract needs it; =src/tui/cursor_dispatch.rs= only its shared
+accepted/composed start lookup or replay integration, preserving C719.
+=src/tui.rs= and =src/tui/command_palette.rs= only the existing result handoff
+or narrow test observation, without palette-specific proof recovery.
+Existing tests under those modules, =src/tui/frame_state/tests.rs=,
+=src/tui/tests/loop_harness.rs=, =src/tui/tests/frame_present.rs=,
+=src/tui/tests/cursor_publication.rs=, =src/tui/tests/point_origins.rs= and the
+shared =src/tui/tests/support.rs= fixture; =docs/context/drawing-and-input.org=.
+Widening producer boundary semantics is conditional on a separate decision,
+not permission implied by listing cell_map for transactional plumbing.
+
+Out of scope: Source-only movement or raw-byte fallback; ignoring affinity or fabricating
+an unpresented stop; copying C719's repair; palette-owned point caches,
+publication permits or cursor engines; C890 hosted overlays; changes to
+command names, keys, search landing semantics, wrapping or horizontal extents;
+a new decoder, clock or output harness; unrelated C702 presenter cleanup.
+
+Done when:
+- [ ] A reviewed plan names the failing proof transition, the single shared
+  owner and whether it re-proves or retains authority. Implement on C719's
+  landed base; the controlled palette failure is still demonstrated there.
+- [ ] Through actual M-x input and Enter in the existing run_core harness,
+  accept a search for horizontal on C719's frozen tab-indented long Go line,
+  open the palette, type core/end-of-line and accept it. At 100 and 54 columns
+  it reaches the same suffix/cursor as C-e without a refusal. The regression
+  fails on main and the C719-only baseline; it must not call the dispatcher
+  directly or inject an accepted cursor to manufacture the missing proof.
+- [ ] Compare a few other real palette commands with their bindings:
+  forward/backward cell, beginning-of-line and vertical or word motion.
+  Assert bytes/affinity/visual stops in shared-owner tests and the displayed
+  cursor in loop tests. Cover LF/CRLF, tabs, wide text and a document window.
+- [ ] Observe the first post-close command frame, including a retained-body
+  case and geometry change. The point is re-proved from current producer
+  correspondence before replay; no intermediate incorrect viewport or cursor
+  is published. The palette keeps its own prompt cursor while open.
+- [ ] Owner/snapshot/fold/scope/layout invalidation, cancellation, resize,
+  replacement and failed output reject stale proofs. Drafts grant no pointer
+  authority. Publication permits remain single-use; command order is unchanged.
+- [ ] Cover palette cancellation followed by motion and one other overlay
+  using the shared path, without assuming all overlays leave content intact.
+- [ ] Preserve warm composition/cursor allocation ceilings and add a focused
+  count_allocations assertion for new warm handoff work. Run the documented
+  fast instruction guard with its A/A null and final branch checks; no
+  source scan, allocation or extra system call is added to every motion.
+- [ ] In a private terminal at both 100 and 54 columns, inspect opened
+  screenshots after search, palette acceptance and final movement; compare
+  direct bindings, cancel/reopen and resize. Update the drawing context with
+  the accepted proof contract. Existing full-workspace, clippy and formatting
+  gates apply after the final rebase.
+
+Stop and record if: The real-path fixture does not reproduce C719's palette failure; capture the
+current/accepted/staged witness, installed hit, requested cursor, exact lookup
+and refusal before trying another mechanism. Stop if reproof needs to loosen
+producer correspondence, ignore affinity, authorize pointer hits from drafts,
+retain evidence across an invalid witness or add a palette-only workaround.
+Also stop for unresolved owner choice, out-of-scope provider changes or a
+conflict with C702/C719 requiring a different shared contract. Do not publish
+an intermediate frame merely to obtain a cursor proof or add an unbounded
+repaint/retry loop.
+
+* TODO Proof handoff plan
 :PROPERTIES:
 :ID: org:01a195da-3a7b-7459-bc67-c893d0c7a5a3
 :ADDED: [2026-10-31 Sat 23:44]
 :END:
 
-Plan how the accepted cursor is proven across the palette overlay, get the
-plan reviewed, then implement in the shared owner. Gate in Scope and gate.
+Specify the exact producer, witness and publication boundary in the plan.
+Re-read C719 and coordinate overlapping C702 changes before implementation.
+
+Owner decision (supervisor, 2026-11-01): the missing content-point proof
+belongs to the shared composition and replay transaction in
+=frame_present::prepare=, using the window paint's projected point and the
+canvas producer proof, retaining only applicable accepted evidence. That
+owner already retries missing starts privately and controls final
+publication. Not chosen: extending the producer cell map so a search hit
+resolves to a motion cell (it changes general boundary semantics), and
+making palette close re-prove commands itself (it would duplicate cursor
+replay or add an intermediate publication). Condition: the plan first
+identifies, through the real =M-x= path, the precise request or capture that
+is missing, since the existing retry is meant to re-prove the point already.
+If that shows the owner is wrong, stop and report =question=.
+
+* TODO Real palette regression
+:PROPERTIES:
+:ID: org:01a19621-5e98-7395-b610-3414853d5d94
+:ADDED: [2026-11-01 Sun 01:02]
+:END:
+
+Extend the existing loop and presentation fixtures with C719's frozen source, search acceptance and actual M-x commands at both widths. Establish failure without manual cursor proof.
+
+* TODO Shared reproof and parity
+:PROPERTIES:
+:ID: org:01a19621-5e98-7395-b610-3413c2d6f5fb
+:ADDED: [2026-11-01 Sun 01:02]
+:END:
+
+Repair the reviewed composition handoff, preserve C719's anchor and publication rules, cover stale/failed/cancelled cases and other motions, then complete allocation, guard, terminal and documentation checks.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1961f-f89b-72f3-b979-96dde1f27c12
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19621-5e98-7395-b610-3412bf9a7a5b
+:ADDED: [2026-11-01 Sun 01:02]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: First get the owner/proof contract below reviewed; then add the real-path
+failure before changing runtime code, repair the one shared owner and finish
+parity checks. C719's direct anchor fix must land before implementation.
+C890's separate hosted-menu M-x/help return decision is not a dependency:
+this card concerns the ordinary palette returning to its content window.
+No new overlay stack or hosted menu support belongs here.

@@ -27,6 +27,42 @@ notice can overwrite it. Evidence:
 branch inventory. The zoxide menu has no refresh key; reproduce through the
 shared command or a test adapter.
 
+In the zoxide directory menu, a failed entry-source refresh currently clears
+the installed choices and selection. Its error also occupies the editable
+query/count notice slot, so a later query update can erase the explanation.
+A bounded tree failure must leave the last complete installed choices usable
+for this host, while hosts that do not opt in keep their existing policy.
+The target is opt-in retention in the shared entry controller with a typed,
+independent source-refresh error that clears on an applicable successful
+refresh.
+
+[[file-rev:e9ff1447d:src/tui/entry_view.rs][EntryWindow and its shared buffer]]
+already own refresh jobs, installed facts, query projections, selection,
+metadata and preview. Their revision and refresh-generation witnesses own
+publication. Extend these owners rather than storing a fallback snapshot in
+an overlay. Keep query notices, source-refresh failure and existing discovery
+or collection failures distinct; use one shared feedback-composition path.
+Reuse C893's source-feedback interface if it has landed rather than adding
+a competing notice owner.
+
+The opt-in consumer is the
+[[file-rev:e9ff1447d:src/tui/zoxide.rs][zoxide host]]. Wire its EntryWindow
+construction or existing EntrySource capability here; default hosts still
+clear on failure. Retention applies only after a complete source snapshot
+has been installed. The zoxide menu's empty initial seed is not a successful
+load, and this card adds no first-build flat list or loading state. Preserve
+the live query and cursor if the user edits while refresh is pending; do not
+restore an obsolete query string from refresh start.
+
+Implementation must start after C889 lands and include its bounds/failure
+path, because the work shares the zoxide owner. C889 has now landed as
+=e9ff1447d=; verify that ancestry before starting. The retained snapshot's
+query and metadata jobs must remain usable or be rescheduled through their
+existing owners; retaining only painted rows while clearing their facts is
+insufficient. Origin: the failed-refresh finding in the
+[[file:../C723/index.org][zoxide branch inventory card]] and C889's explicit
+scope decision assigning retention here.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a169a7-79c2-71fe-a75d-1c785f0475e4
@@ -42,11 +78,85 @@ Done when:
 - [ ] Source errors are typed and distinct from query notices; a later
   successful refresh clears them.
 
-* TODO Failed entry refresh keeps installed choices
+Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/= and their tests;
+=src/tui/zoxide.rs= and its tests only for the opt-in wiring and integration
+coverage; =docs/context/navigation-and-pickers.org=. Start only after C889
+is landed. Its tree builder is not changed by this card.
+
+Out of scope: Global retention for all hosts; first-load incremental/flat-list publication;
+new loading UI; tree or database admission policy, bounds and ranking;
+a second snapshot, selection, metadata or preview owner; zoxide dispatch
+refactoring; C893's choice-limit policy.
+
+Done when:
+- [ ] The shared controller exposes one opt-in failure policy, enabled by
+  zoxide. Existing non-opt-in failure tests keep their current expectations,
+  including clearing retained selection metadata.
+- [ ] After an installed load, an applicable failed refresh keeps the last
+  complete choices, raw selected identity and usable projection/query facts,
+  selection metadata and preview. Live query edits are not rolled back.
+  Selection and query updates continue through the existing controller.
+- [ ] Source-refresh errors are typed and independent of query/count notices.
+  Query edits cannot erase them. An applicable successful refresh clears
+  them; cancelled or stale refresh/query completions cannot install or clear
+  another generation's error or replace its facts.
+- [ ] Tests extend the existing refresh fixture for gated failure after
+  installation, query edits while pending, unchanged-selection metadata,
+  supersession/cancellation, recovery and non-opt-in parity. Initial failure
+  remains a failure without invented retained choices.
+- [ ] Zoxide integration exercises C889's over-limit failure after a prior
+  installed source, through core/entry-refresh or the existing test adapter.
+  It retains usable choices and the source error, then recovers on success.
+- [ ] Warm drawing adds no formatting/allocation or source work. Keep the
+  shared allocation checks and run the normal fast instruction guard,
+  focused checks and final full branch gate. Check failure/query/recovery
+  at 100 and 54 columns and open the private-tmux screenshots. Update the
+  navigation context with the default policy and zoxide opt-in.
+
+Stop and record if: The fix requires a zoxide-only snapshot/notice owner, retaining stale facts
+without their revision witness, a loading/first-load publication change,
+changes to C889's bounds, or a new policy for other hosts. If preserving the
+live query conflicts with refresh ownership, record the exact state transition
+and the smallest additional shared scope before proceeding.
+
+* TODO Refresh failure contract
 :PROPERTIES:
 :ID: org:01a169a7-79c2-71fe-a75d-1c7793741eea
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
 
-Add opt-in failed-refresh retention and typed source-error state to the
-shared entry controller.
+Extend the shared refresh fixture to distinguish initial failure, opt-in installed-state retention, default clearing, query edits and generation-safe recovery.
+
+* TODO Shared retention and typed error
+:PROPERTIES:
+:ID: org:01a1961a-f57c-711f-8a62-c9ca78d6a4e6
+:ADDED: [2026-11-01 Sun 00:55]
+:END:
+
+Implement the opt-in policy and independent refresh-error state in the existing controller, preserving installed facts and routing all subsequent query/metadata work through their owners.
+
+* TODO Zoxide opt-in and parity
+:PROPERTIES:
+:ID: org:01a1961a-f57c-711f-8a62-c9c94e0cb985
+:ADDED: [2026-11-01 Sun 00:55]
+:END:
+
+Wire the host after C889, exercise the real bound-failure path and later success, retain default-host expectations, inspect both terminal widths and update the context document.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1961a-b9f3-723d-9887-73d0b1658683
+:ADDED: [2026-11-01 Sun 00:54]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1961a-f57b-771f-a777-08d67b5bf578
+:ADDED: [2026-11-01 Sun 00:55]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep one controller-policy change with an explicit zoxide wiring step.
+Serialize shared entry-controller/feedback changes with C893 and active
+entry-pointer work. This proposal adds =src/tui/zoxide.rs= only to connect
+the named opt-in consumer; it does not authorize overlay-dispatch cleanup.
+No additional product choice is needed: preserve other hosts' behaviour.

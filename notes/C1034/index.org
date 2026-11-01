@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1034
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C1002 diagnosis by codex-1, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a1961f-dd78-756c-a50d-d018516c93a0
+:ADDED: [2026-11-01 Sun 01:00]
+:CLOCK_SESSION_ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 01:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 01:01]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+:END:
+#+title: C1034 — Page keys during source projection preparation land on timing-dependent lines
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1961f-dd78-756c-a50d-d01745dadb6f
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+
+Source views, large files opened cold. While the source projection (the
+prepared rows the view pages over) is still being built in the background,
+page keys move point through the partial projection; the complete
+projection is adopted at whatever step it happens to arrive. The same key
+sequence then ends on different source lines: in codex-1's trace, the
+complete projection arrived at step 128, 139 or 153, and after 239 page
+keys point was at line 3675, 3670 or 3669. It matters because a user who
+pages through a large file right after opening it gets a position that
+depends on background timing, which suggests key presses lose or change
+movement while the view is preparing, and it makes every cold source
+scroll comparison at 54 columns fail its coverage parity (C1002).
+
+Target: a page key moves the same distance in source lines whether it is
+handled before or after the complete projection is adopted, with no
+loading state and no blocking on the UI thread. First establish what a
+page key does on a partial projection (clamped at the prepared end, a
+different row count per page, or re-anchoring on adoption).
+
+Reuse: the shared paging and point movement primitives in the window
+movement code, the source projection adoption path in
+=src/tui/source_view.rs=, and the source scroll harness
+(=source_scroll_harness=, driven by =scripts/bench_ab.py --scroll-sizes=)
+with codex-1's instrumented fixture from revision =6621c2f8= as the
+reproduction.
+
+Origin: the C1002 diagnosis, 2026-11-01.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1961f-dd78-756c-a50d-d016c606660d
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+
+Allowed paths: =src/tui/source_view.rs= and its tests, the shared paging
+and point movement code it calls, and their tests. Record any other owner
+before touching it.
+
+Done when:
+- [ ] A deterministic regression (projection producer held, then released
+  at chosen steps) shows the defect and fails on main.
+- [ ] Page keys reach the same source line regardless of the adoption step,
+  at 100 and 54 columns, without a loading state or UI-thread wait.
+- [ ] The C1002 cold 54x30 case reports one line range across repeated
+  runs on one binary.
+- [ ] Fast instruction guard by equivalence; format, clippy, focused tests,
+  full workspace on the tip; private-tmux check with opened screenshots.
+
+Stop and record if: the fix needs the partial projection to block input, or
+a product decision about where a page key lands before the file is known.
+
+* TODO Adoption-independent paging
+:PROPERTIES:
+:ID: org:01a1961f-dd78-756c-a50d-d015022331c5
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+
+Reproduce with a held projection producer, record what a page key does on a
+partial projection, then write a plan naming the one owner to fix before
+changing code.

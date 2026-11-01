@@ -2,17 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C1002
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C993 retained comparison 2026-10-31: cold page 54x30 parity failed identically in control, candidate and A/A (3666-5427 vs 3667-5427)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19349-9e43-7496-82d1-40af8b664a26
 :ADDED: [2026-10-31 Sat 11:47]
+:DEPENDS_ON: C1034
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 00:51]--[2026-11-01 Sun 00:52] => 0:01
 CLOCK: [2026-11-01 Sun 00:52]--[2026-11-01 Sun 00:52] => 0:00
+CLOCK: [2026-11-01 Sun 00:52]--[2026-11-01 Sun 01:00] => 0:08
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 00:51]
@@ -30,6 +32,19 @@ CLOCK: [2026-11-01 Sun 00:52]--[2026-11-01 Sun 00:52] => 0:00
 - Clock-out [2026-11-01 Sun 00:52]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 00:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Card state STARTED → WAITING [2026-11-01 Sun 01:01]
+  Note: Cause is viewer paging during projection adoption: C1034
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- DEPENDS_ON (none) → C1034 [2026-11-01 Sun 01:01]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1002 — Source scroll harness cold page at 54 columns reports two line ranges
 #+date: 2026-10-31
@@ -102,3 +117,35 @@ stop for a viewer bug if the latter. For a harness cause, make its coverage
 comparison deterministic without relaxing real differences. Repeat the 54x30
 cold case on one binary and inject a real difference to verify rejection.
 Run the applicable checks and update the measurement context with the result.
+
+** Diagnosis
+:PROPERTIES:
+:ID: org:01a1961f-a38e-7017-8f12-a99def71acfd
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+The difference is in the viewer's point movement, not the parity parser.
+The cold harness sends page keys while the large source projection is still
+being prepared. Its polling adopts the complete projection at a variable
+step, after movement through partial projections. Later page keys therefore
+reach different physical source lines for the same input sequence. The
+reported minimum is the minimum actual =view.point=, not a visible-line
+measurement or a parsing error.
+
+A diagnostic on core 17 used one instrumented binary and the source fixture
+from revision =6621c2f8=. Across six runs, the complete projection landed
+at steps 128, 139 or 153; at step 239 point reached lines 3675, 3670 or
+3669 respectively. The trace's logging changes scheduling, so these values
+do not establish which adoption steps produced the historical one-line
+variation. They demonstrate the same mechanism with a real movement
+variation. No frame times were used. The test does not establish whether
+host load is required for the original one-line difference.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1961f-a38e-7017-8f12-a99c367d546d
+:ADDED: [2026-11-01 Sun 01:00]
+:END:
+The binding stop rule applies: the viewer moves point to different source
+lines when the complete projection arrives at different steps. Please route
+this as a viewer bug card; should this card wait for that fix before its
+parity gate is revisited?

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C889
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,51 @@
 :ID: org:01a169a7-7922-70f9-82ae-fda755b3ff4d
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 23:29]--[2026-10-31 Sat 23:30] => 0:01
+CLOCK: [2026-10-31 Sat 23:30]--[2026-10-31 Sat 23:30] => 0:00
+CLOCK: [2026-10-31 Sat 23:31]--[2026-10-31 Sat 23:43] => 0:12
+CLOCK: [2026-11-01 Sun 00:16]--[2026-11-01 Sun 00:36] => 0:20
+CLOCK: [2026-11-01 Sun 00:38]--[2026-11-01 Sun 00:52] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 23:29]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-out [2026-10-31 Sat 23:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-in [2026-10-31 Sat 23:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-out [2026-10-31 Sat 23:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-in [2026-10-31 Sat 23:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-out [2026-10-31 Sat 23:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-in [2026-11-01 Sun 00:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-out [2026-11-01 Sun 00:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-in [2026-11-01 Sun 00:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 00:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 01:02]
+  Note: Landed e9ff1447d (cherry-pick of 039e37e91); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C889 — Bound generated path-tree expansion
 #+date: 2026-10-23
@@ -42,16 +83,132 @@ Allowed paths: =src/tui/entry_view/path_tree.rs=, =src/tui/zoxide.rs=,
 their tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] Deep, wide and long-path fixtures stop at explicit node, depth and
+- [X] Deep, wide and long-path fixtures stop at explicit node, depth and
   byte bounds before excess allocation, with checked arithmetic.
-- [ ] Raw identity and rank order unchanged; a cancelled build publishes
+- [X] Raw identity and rank order unchanged; a cancelled build publishes
   nothing.
-- [ ] Tree and project-probe counts appear in the stage record.
+- [X] Tree and project-probe counts appear in the stage record.
 
-* TODO Bound generated path-tree expansion
+* DONE Bound generated path-tree expansion
 :PROPERTIES:
 :ID: org:01a169a7-7921-7694-a5b9-597f2705615c
 :ADDED: [2026-10-23 Fri 09:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 00:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+:END:
 
 Add admission bounds to the shared tree builder before path copies.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a195cd-27fe-77c8-b810-4adb36914bc8
+:ADDED: [2026-10-31 Sat 23:30]
+:END:
+The shared =PathTree::from_paths= owns ancestor grouping, raw identity,
+rank order and Git marker probes. The zoxide snapshot wraps it in the
+existing =zoxide-path-tree= stage; database admission separately bounds
+choices and emits stage attributes. The probe-profile harness reproduces
+tree traversal for measurement only. Other Git-root searches serve distinct
+link and file-picker operations. Extend the shared tree builder; do not add
+a second admission or probe implementation.
+
+Walk missing ancestors as borrowed paths first, checking node, depth and
+conservative aggregate storage-byte limits with checked arithmetic before
+copying paths or probing. Account for the current path, index key, label and
+temporary storage, leaving packed storage to C724. Reject an over-limit or
+cancelled build as a whole. Emit accepted node and project-probe counts on
+the existing tree stage, using the existing trace attribute mechanism.
+
+Extend the shared tree fixtures for deep, wide and long paths, limit edges,
+raw aliases, rank order and cancellation; verify stage counts at the zoxide
+owner. Run focused checks, the pinned fast instruction guard and full branch
+gate, and update the navigation context. The added checks are per missing
+ancestor on the worker, with no new redraw work; expected cost scales with
+the admitted node count.
+
+Over-limit builds use the existing failure path and notice. C892 owns
+retaining installed choices after failed refreshes and is required for the
+no-blank behaviour. First-build flat-list publication is outside this card.
+Cancelled superseded work stays silent; only an applicable over-limit failure
+shows a notice.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a195cd-a376-706d-8d05-a56f15314e3b
+:ADDED: [2026-10-31 Sat 23:30]
+:END:
+The existing entry refresh error path clears query results, while the zoxide
+menu starts with an empty snapshot and submits its only load as one worker
+job. A cancelled job cannot publish its flat paths. Keeping the previous
+projection on failure and publishing an initial flat list before tree work
+therefore needs shared entry publication and worker changes outside the
+allowed paths, including the explicitly excluded entry-view owner.
+
+May this card widen to those shared owners, and should cancelled superseded
+work remain silent while only an applicable failed build shows a notice?
+
+** Decision
+:PROPERTIES:
+:ID: org:01a195cd-f839-74ad-b66a-59029b4c2627
+:ADDED: [2026-10-31 Sat 23:31]
+:END:
+C889 keeps its existing allowed paths. The shared failed-refresh retention
+work belongs to [[file:../C892/index.org][C892]]; no first-build flat-list publication is added here.
+
+** Terminal observation
+:PROPERTIES:
+:ID: org:01a19600-4f9a-7766-8a28-ad4dcfebee2a
+:ADDED: [2026-11-01 Sun 00:26]
+:END:
+At desktop and phone widths, the normal zoxide tree and query appeared, and
+an oversized build showed the byte-limit notice. The shared failure path
+cleared that notice on a subsequent resize; C892 owns failed-refresh
+retention. Initial flat-list publication remains outside this card.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a19609-6f55-71d9-aaf3-5c9e399f703b
+:ADDED: [2026-11-01 Sun 00:36]
+:END:
+The shared builder rejects expansions above its node, depth or conservative
+byte charge before ancestor copies and project probes. Boundary fixtures
+cover rejection, raw paths, ranking and cancellation. The stage trace checks
+the accepted node and probe counts. The fast instruction guard reported
+=improved= overall; its motion cases do not measure tree construction.
+Formatting, clippy and full workspace tests pass on =039e37e91=. The first
+full run hit an OS thread-spawn =WouldBlock= in the unrelated key-input
+fixture; the unchanged suite passed on rerun.
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19618-3807-707d-bc96-e6ce7dfeac03
+:ADDED: [2026-11-01 Sun 00:52]
+:END:
+Verdict: land =039e37e91=. No introduced defects found.
+
+The existing shared builder admits borrowed ancestors before owned copies
+and Git probes, with checked node, depth and conservative byte charges.
+Raw identities and rank order are preserved; cancellation returns no tree.
+Accepted node and probe counts attach to the existing worker stage. No
+second production builder, admission rule or project probe was added.
+
+The bounds regression fails with admission disabled and passes restored.
+Builder tests and the zoxide module pass, including cancellation, allocation
+rejection and stage attribution. Formatting passes. Reviewed the worker's
+exact-tip full-suite and clippy record and the clean fast-guard receipt;
+that motion comparison does not measure tree construction. Private-tmux
+checks at 100 and 54 columns covered filtering, directory acceptance,
+over-limit failure and cancellation. Opened all four screenshots: the
+normal tree and preview render correctly and both widths show the limit
+notice. Failed-refresh retention remains the explicitly deferred C892 work.
+
+Pre-existing validation issue: running only
+=tui::zoxide::tests::preparation_allocations_have_a_linear_ceiling= fails
+at 16 choices (427 allocations, ceiling 384), while the zoxide module passes.
+The counted projection is unchanged by this branch; cold shared matcher
+initialization remains inside the counter despite the added theme warm-up.
+Warm the same projection before measuring, preserving the existing ceiling,
+to remove the test-order dependence. This is separate from tree admission.
+

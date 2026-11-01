@@ -27,6 +27,36 @@ reader already stops after one overflow witness. Evidence and cited lines:
 [[id:org:01a169a5-15e6-771a-8d3b-b652919a7cb4][choice overflow policy]] in the
 C723 branch inventory.
 
+The zoxide directory menu rejects an otherwise usable load when it contains
+more than 4,096 eligible destinations. The user instead needs the best-ranked
+4,096 choices and a persistent notice that the searchable choice universe
+is limited. Filtering must not erase that notice or imply that all history
+was searched.
+
+[[file-rev:8ca9cc597:src/tui/zoxide.rs][Snapshot::from_paths]] is the consumer
+that currently rejects overflow before calling the shared path-tree builder.
+[[file-rev:8ca9cc597:src/tui/zoxide/database.rs][The database reader]] already
+returns at most 4,097 distinct eligible paths: one extra destination is the
+overflow witness. Keep the first 4,096 at the consumer, carry the overflow
+fact in the immutable source snapshot, and expose a shared source notice
+through the
+[[file-rev:8ca9cc597:src/tui/entry_view.rs][entry controller's notice interface]].
+Reuse that controller's query/count composition rather than adding a
+zoxide-only painted notice or another row cache.
+
+The two input contracts are deliberately different. Native decoding validates
+the entire admitted, bounded database before ranking and eligibility;
+preserving the best choices must not skip native validation. The process
+fallback checks its whole-output byte bound first, validates each consumed
+raw destination and deduplicates in output order, then stops at the first
+4,097 distinct paths. Invalid consumed records, including the overflow
+witness itself, fail. Records after that witness are unpublished and remain
+unparsed; the existing malformed-tail regression requires this. Duplicates
+do not consume witness slots. Preserve raw identity, native eligibility and
+fallback policy instead of treating overflow as permission to weaken them.
+Origin: Tavis's 2026-10-23 choice-overflow decision, recorded in the
+[[file:../C723/index.org][zoxide branch inventory card]].
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a169ba-cc9c-767a-871d-9e28aad10743
@@ -44,11 +74,84 @@ Done when:
   malformed trailing records are covered.
 - [ ] Checked at 100 and 54 columns.
 
-* TODO Zoxide menu keeps the best 4,096 choices with a notice
+Allowed paths: =src/tui/zoxide.rs=, =src/tui/zoxide/database.rs=, only the shared entry-notice
+interface in =src/tui/entry_view.rs=, their tests, =README.md= and
+=docs/context/navigation-and-pickers.org=.
+
+Out of scope: Raising choice, byte, record, process-output or tree-expansion bounds;
+changing native decoding, ranking, eligibility or raw identity; scanning the
+fallback tail after its overflow witness; failed-refresh retention (C892),
+packed tree storage or a separate notice/candidate cache.
+
+Done when:
+- [ ] Exactly 4,096 distinct eligible choices have no limit notice. At
+  overflow, native and fallback sources publish their first 4,096 choices
+  in the existing rank order and show a non-silent source notice. Context
+  ancestor rows are not additional admitted choices.
+- [ ] Truncation happens once, at the existing consumer before tree
+  expansion. No second admission, ranking, deduplication or probe pass is
+  introduced; cancellation and C889's tree bounds retain their semantics.
+- [ ] The source notice survives query edits, zero matches, count updates
+  and project filtering, without formatting or allocating during warm
+  paint. Match counts still describe the retained choice universe.
+- [ ] Regressions cover exact-limit and overflow inputs, raw aliases,
+  duplicates around the witness, malformed consumed records and ignored
+  malformed fallback tails. Native malformed trailing database records
+  still fail validation even when the eligible prefix already overflows.
+- [ ] Extend the existing database and menu fixtures; prove new policy
+  regressions fail on the rejecting consumer and unchanged validation
+  tests remain meaningful. Preserve the bounded existence/probe work.
+- [ ] Check filtering and the notice at 100 and 54 columns, opening the
+  private-tmux screenshots. Update README and navigation context; run
+  focused checks, the normal fast instruction guard and final full branch
+  gate. Keep warm drawing/allocation coverage through the shared fixture.
+
+Stop and record if: The implementation needs more than one overflow witness, tail scanning after
+that witness, relaxed native validation, a raised admission/output bound,
+a second ranking/probe implementation or silently truncated results. Also
+stop if persistent source feedback requires a per-view notice path or a
+refresh-retention change outside the allowed notice interface. State the
+specific owner or contract that needs separate scope; do not widen it.
+
+* TODO Overflow contract fixtures
 :PROPERTIES:
 :ID: org:01a169ba-cc9c-767a-871d-9e27bde18b20
 :ADDED: [2026-10-23 Fri 10:06]
 :END:
 
-Truncate at the consumer and add a shared source notice; never truncate
-silently.
+Extend the existing native and fallback fixtures for exact limit, one witness, duplicates and the deliberately different malformed-tail validation contracts.
+
+* TODO Bounded choices and shared notice
+:PROPERTIES:
+:ID: org:01a1961a-013d-7446-9215-f579ff97b9a0
+:ADDED: [2026-11-01 Sun 00:54]
+:END:
+
+Truncate once at Snapshot::from_paths, preserve the immutable overflow fact and compose its source notice through the shared entry interface without changing reader bounds.
+
+* TODO Filtering and terminal parity
+:PROPERTIES:
+:ID: org:01a1961a-013d-7446-9215-f578955aae02
+:ADDED: [2026-11-01 Sun 00:54]
+:END:
+
+Verify query/count/project-filter persistence and allocation behaviour, inspect both terminal widths, and update the user and context documentation with the bounded choice policy.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19619-bf74-7589-9c94-909d380f9c9e
+:ADDED: [2026-11-01 Sun 00:53]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1961a-013c-725f-9b0d-30da76d9d065
+:ADDED: [2026-11-01 Sun 00:54]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep this as one bounded policy change, with the small tasks below. Reuse
+C892's shared source-feedback owner if present; otherwise add only the
+minimal optional source-notice interface here, so C892 can extend the same
+owner for typed refresh failures. Do not create competing notice slots.
+Coordinate the shared zoxide/entry-controller files with C889 and C892;
+re-read their landed changes before implementation.

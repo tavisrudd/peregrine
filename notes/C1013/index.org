@@ -71,10 +71,10 @@ Target:
 - =FrameInput::admit_terminal_event(event, trigger) -> Option<InputEvent>=
   replaces the three wake and snapshot blocks; the differences become
   arguments.
-- =FrameInput::hold_or_drop(input, reason) -> Turn= replaces the two typeahead
-  matches (=Turn= is the loop's turn result from
-  [[file:../C1011/index.org][C1011]] when it has landed; otherwise a local
-  enum with the same cases).
+- =FrameInput::hold_or_drop(input, reason)= replaces the two typeahead
+  matches and returns typed hold effects, which the session owner applies
+  (resize, redraw, or the quit entry and =Turn= that
+  [[file:../C1011/index.org][C1011]] landed).
 - =SessionRuntime::observe_readiness(now, diagnostic_pending)= replaces the
   three readiness triples.
 - =admit_command= and =admit_owned_command=
@@ -89,6 +89,44 @@ Origin:
 [[id:org:01a193a6-8b91-751f-afda-870aea843b6f][the input admission step]] of
 the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
 Tavis 2026-10-31.
+
+Global terminal input enters the viewer through several wake/snapshot and
+pending-open typeahead blocks in the
+[[file-rev:8ca9cc597:src/tui.rs][event loop]]. Copies obscure which timing record
+is consumed, which keys are held and which owner handles resize or quit.
+The target is one admission implementation with unchanged event order,
+interaction attribution and pending-open behaviour.
+
+[[file-rev:8ca9cc597:src/tui/frame_state.rs][FrameInput and SessionRuntime]]
+already separate queued input from navigation and quit ownership.
+=FrameInput::input_after_snapshot= owns snapshot holds;
+=admit_command_to= owns repeat/statistics admission;
+=SessionRuntime::admit_owned_command= already records the pre-mutation
+pointer owner and command. Extend these boundaries rather than creating
+another attribution path. SessionRuntime keeps navigation resize and the
+C1011 =request_quit= protocol. C1011 has landed: use its =Turn= and
+=QuitOrigin=; the inherited local-Turn fallback is obsolete.
+
+Admission takes explicit borrowed owner facts where a split-field caller
+cannot borrow the complete session. Capture those facts before focus,
+selection or navigation changes; preserve command, major mode, resource and
+interaction context without copying owned paths. One admission boundary
+records telemetry once for normal, deferred and overlay-owned commands.
+
+Typeahead classification belongs to FrameInput. Its result carries bounded
+hold effects to SessionRuntime, which applies resize/redraw or calls the
+existing quit protocol. A typed hold reason preserves the distinction:
+launcher quit is queued, whereas quit during initial source/resource load
+requests user quit immediately; the other waiting states keep queuing it.
+Queue caps, input stamps and ignored/dropped outcomes remain unchanged.
+FrameInput must not acquire a second navigation or quit implementation.
+
+Reuse =key_input::is_wake= and the existing snapshot helper, passing the
+current wake trigger and timing-record distinction explicitly. Consolidate
+readiness calculation through the existing session owner at each current
+observation point; do not move it across presentation/publication barriers.
+Origin: the approved input-admission step of the
+[[file:../C1009/report--run-core-loop-review.org][event-loop review]].
 
 * Scope and gate
 :PROPERTIES:
@@ -140,13 +178,53 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
+Allowed paths: =src/tui.rs= at the loop call sites; =src/tui/frame_state.rs= and its tests;
+=src/tui/interaction_readiness.rs= and
+=src/tui/interaction_context.rs= only for moved admission code; existing
+input-order tests and scripted-loop harness scripts under =src/tui/tests/=;
+=docs/context/drawing-and-input.org=.
+
+Out of scope: Changing wake recognition, typeahead capacity, hold/quit policy, readiness,
+command attribution, snapshot ordering or redraw protocol; a new decoder,
+clock seam, admission queue or local Turn; implementing C1031.
+
+Done when:
+- [ ] Each wake/snapshot, typeahead and readiness site delegates to its
+  shared owner; the site-specific trigger and timing semantics are explicit.
+- [ ] FrameInput returns hold effects to the session owner. Resize and
+  origin-aware quit use the existing session operations and C1011 Turn.
+- [ ] Admission records pre-mutation owner facts once. Scripted keys,
+  clicks and deferred/split-overlay commands retain main's telemetry.
+- [ ] Existing Source/Decoder loop scripts deterministically cover wakes
+  between keys, snapshot cancellation/holds, typeahead capacity and resize,
+  launcher-quit queuing and initial-load quit. Use gates, not sleeps.
+- [ ] Existing expectations remain unchanged; new assertions fail when the
+  moved trigger, owner, cap, ordering or quit distinction is broken.
+- [ ] No warm allocation is added. Keep component and real-motion allocation
+  checks; measure any new repeat-path work with count_allocations. Do not
+  claim a pre-existing full-idle-turn test; that coverage belongs to C1031.
+- [ ] Run the documented fast motion/key-repeat instruction guard with its
+  interleaved A/A null. There is no idle cohort in the existing fast guard;
+  do not require or invent one for this card.
+- [ ] The loop shrinks and the finished production diff shrinks overall;
+  record both deltas. Formatting, focused tests and clippy pass per commit;
+  full workspace tests pass on the final rebased tip. Private-tmux checks
+  at 100 and 54 columns cover pending-open typeahead and resize, with opened
+  screenshots. The context document describes the resulting owners.
+
+Stop and record if: Preservation needs a new hold/quit policy, an owned-path telemetry copy,
+a second admission mechanism, a production clock branch or another owner's
+scope. Do not resolve a borrow conflict by cloning session state or moving
+navigation/quit into FrameInput. Record the exact boundary that prevents a
+smaller shared implementation.
+
 * TODO Terminal event admission
 :PROPERTIES:
 :ID: org:01a193b7-dcc7-746c-9735-bd4e3125f38f
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Merge the three wake and snapshot blocks into
-=FrameInput::admit_terminal_event=.
+
+Extend FrameInput's existing wake/snapshot boundary with explicit trigger and timing inputs; preserve all three sites and their input stamps, then verify unchanged ordering through the existing harness.
 
 * TODO Typeahead and readiness
 :PROPERTIES:
@@ -162,3 +240,23 @@ Merge the typeahead matches into =hold_or_drop= and the readiness triples into
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
 Move the telemetry calls into =admit_command= and =admit_owned_command=.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19619-1243-72f2-b858-fb7519d6dc11
+:ADDED: [2026-11-01 Sun 00:53]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19619-554f-7601-8247-69e95d784af2
+:ADDED: [2026-11-01 Sun 00:53]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the existing three tasks: terminal admission, typeahead/readiness,
+then telemetry. The ordered task below replaces only the first; retain the
+other two and apply this contract to them. When merging, remove the obsolete
+local-Turn option and replace the inherited idle-cohort gates: appended
+scope text alone must not leave conflicting requirements in the body.
+No new card is needed for the owner/effect contract. C1031 owns the separate
+complete-idle-turn allocation regression.
