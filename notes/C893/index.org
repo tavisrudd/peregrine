@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C893
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User decision 2026-10-23 on the C723 branch inventory (U8)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169ba-cc9c-767a-871d-9e2a52226cfe
 :ADDED: [2026-10-23 Fri 10:06]
+:CLOCK_SESSION_ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 02:27]--[2026-11-01 Sun 02:28] => 0:01
+CLOCK: [2026-11-01 Sun 02:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 02:27]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 02:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-out [2026-11-01 Sun 02:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-in [2026-11-01 Sun 02:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
 :END:
 #+title: C893 — Zoxide menu keeps the best 4,096 choices with a notice
 #+date: 2026-10-23
@@ -120,6 +139,28 @@ specific owner or contract that needs separate scope; do not widen it.
 :END:
 
 Extend the existing native and fallback fixtures for exact limit, one witness, duplicates and the deliberately different malformed-tail validation contracts.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a196a6-da05-74fd-a569-19485753c03b
+:ADDED: [2026-11-01 Sun 02:27]
+:END:
+The database reader owns native decode, ranking, eligibility and bounded
+existence probes; its fallback owns ordered raw validation and deduplication.
+Both stop at one distinct overflow witness. Extend their existing fixtures
+for the exact boundary, aliases, duplicates and their different tail rules.
+
+=Snapshot::from_paths= is the single consumer before the shared bounded
+=PathTree= expansion. Truncate there once and retain overflow on the immutable
+snapshot. Extend the shared entry controller's =SourceFeedback= owner and
+snapshot capability to publish that fact, preserving refresh-error priority;
+reuse its existing notice rendering and query/count composition. The existing
+entry prefetch and worker preparation owners remain unchanged.
+
+Extend the existing menu and shared drawing fixtures for order, filtering,
+feedback persistence and warm allocations. Update the README and navigation
+context, run focused checks and the fast instruction guard, inspect private
+tmux screenshots at both widths, then run the full workspace gate.
 
 * TODO Bounded choices and shared notice
 :PROPERTIES:
