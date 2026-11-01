@@ -1221,6 +1221,22 @@ and colour follow the source-view wrap sigil under card C895).
   menu. This is one bounded, shared suspend-and-return boundary, not a
   general overlay stack. Work: [[file:../notes/C890/index.org][C890]].
 
+- <<decision-picker-origin-focus>> User direction, 2026-11-01: with a picker
+  open and another window selected, input stays on the minibuffer; accept
+  opens the choice in the captured origin window and focuses it; cancel
+  restores that origin's preview without taking focus from the selected
+  window; if the origin window was deleted or replaced, the interaction is
+  cancelled rather than given a new owner. Clicking another window during
+  isearch accepts the current match, as Emacs does. Work:
+  [[file:../notes/C388/index.org][C388]].
+
+- <<decision-controller-frame-barrier>> User direction, 2026-11-01: frame
+  observers get a general read-only controller barrier, ordered with the
+  terminal input listener, that reports when the frame for a given accepted
+  input prefix is complete; an immediate session snapshot or an empty queue
+  does not count as completion. The wire and ingress witness are reviewed
+  before implementation. Work: [[file:../notes/C369/index.org][C369]].
+
 
 ** Compiled startup image
 :PROPERTIES:
