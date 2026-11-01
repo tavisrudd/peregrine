@@ -86,7 +86,6 @@ lowest risk to highest.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
-- [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
 - [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.

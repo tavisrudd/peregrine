@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C892
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169a7-79c2-71fe-a75d-1c7a48a8a2bf
 :ADDED: [2026-10-23 Fri 09:45]
+:CLOCK_SESSION_ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 01:08]--[2026-11-01 Sun 01:08] => 0:00
+CLOCK: [2026-11-01 Sun 01:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 01:07]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-out [2026-11-01 Sun 01:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-in [2026-11-01 Sun 01:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
 :END:
 #+title: C892 — Failed entry refresh keeps installed choices
 #+date: 2026-10-23
@@ -126,6 +145,34 @@ and the smallest additional shared scope before proceeding.
 :END:
 
 Extend the shared refresh fixture to distinguish initial failure, opt-in installed-state retention, default clearing, query edits and generation-safe recovery.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1965e-22cf-76b7-bb42-bf68efa4a172
+:ADDED: [2026-11-01 Sun 01:08]
+:END:
+The shared entry controller in
+[[file-rev:a6d8cfad0:src/tui/entry_view.rs][entry_view.rs]] is the one owner to extend:
+=EntryBuffer= owns the snapshot, revision and refresh generation;
+=EntryWindow= owns query facts, selection, metadata, preview and notice
+composition. Refresh currently cancels query and metadata work, while its
+failure clears rows and writes the same notice as query results. Existing
+shared refresh, metadata and generation fixtures cover the default path.
+The entry launch prefetch and speculative cache own preparation and reuse,
+not refresh failure; the path tree owns bounded admission, and zoxide owns
+only source construction. No C893 source-feedback interface has landed.
+
+Extend the existing refresh fixture first. Add one opt-in policy and a typed
+source-feedback state to the shared controller, with a complete-install
+witness that excludes the zoxide seed. Gate success and failure by the
+existing revision and refresh generation; retain or reschedule query and
+metadata work against the installed revision without restoring the old query.
+Compose feedback through the existing shared notice paths, keeping query,
+discovery and collection feedback distinct and leaving warm paint borrowed.
+Enable the policy at zoxide construction and exercise its existing bound
+failure and recovery. Preserve default-host clearing. Run focused and full
+checks, the fast instruction guard, and inspect failure, editing and recovery
+at both terminal widths; update the navigation context.
 
 * TODO Shared retention and typed error
 :PROPERTIES:
