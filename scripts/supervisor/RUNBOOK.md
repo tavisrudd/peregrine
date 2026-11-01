@@ -504,3 +504,25 @@ commit card notes only when no worker's fast-forward is pending.
 - `quiet-wait.sh` matches peregrine test binaries by name and ignores paused
   (`T`) and zombie (`Z`) processes; a defunct `cargo-clippy` kept it waiting
   forever before.
+- Orphaned clocks (2026-11-01): `c set done` refuses while a clock is open,
+  and `c clock-out` refuses a clock owned by another session. When a worker's
+  Codex session was restarted with a clock open, close it as that session:
+  read its `Session-ID` from the card's clock-in entry and run
+  `C_HARNESS=codex C_SESSION_ID=<id> c clock-out <ID> --note "Orphaned clock
+  of a restarted Codex session; closed by the supervisor"`.
+- Refinement merges (2026-11-01): `merge-refinement.py` takes the newest
+  `** Codex-ready refinement` heading, so a card refined twice merges the new
+  proposal. Merge a proposal as soon as it is vetted: an unmerged one in the
+  main checkout fails the corpus tests that every notes commit runs.
+- Owner choices inside a bug fix or measurement method (which existing owner
+  re-proves a point, which storage owner to extend, a diagnostic gauge or a
+  regression margin) are the supervisor's call, recorded in the card's first
+  task. A choice already settled by a recorded user rule (no loading states,
+  Emacs-style UX) is applied, citing the rule. New user-visible behaviour,
+  a new external protocol surface, and trading a measured cost against a
+  measured gain go to Tavis.
+- Measurement windows from scripts only (startup or picker campaigns) still
+  need HOLD and a quiet host when they time anything; a coverage or parity
+  comparison that ignores timing runs pinned without a hold (C1002, C349).
+- Benchmark harness leaks: kill stale `pere-motion-*` private servers and
+  their viewers when found (C1037 fixed the cause in `bench_motion.py`).
