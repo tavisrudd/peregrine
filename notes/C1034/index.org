@@ -2,17 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C1034
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1002 diagnosis by codex-1, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a1961f-dd78-756c-a50d-d018516c93a0
 :ADDED: [2026-11-01 Sun 01:00]
-:CLOCK_SESSION_ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
 :END:
 :CLOCK:
-CLOCK: [2026-11-01 Sun 01:01]
+CLOCK: [2026-11-01 Sun 01:01]--[2026-11-01 Sun 01:07] => 0:06
+CLOCK: [2026-11-01 Sun 01:07]--[2026-11-01 Sun 01:07] => 0:00
+CLOCK: [2026-11-01 Sun 01:08]--[2026-11-01 Sun 01:15] => 0:07
+CLOCK: [2026-11-01 Sun 01:16]--[2026-11-01 Sun 01:24] => 0:08
+CLOCK: [2026-11-01 Sun 01:25]--[2026-11-01 Sun 01:56] => 0:31
+CLOCK: [2026-11-01 Sun 01:57]--[2026-11-01 Sun 01:06] => 0:00
+CLOCK: [2026-11-01 Sun 01:06]--[2026-11-01 Sun 01:24] => 0:18
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 01:01]
@@ -21,6 +26,49 @@ CLOCK: [2026-11-01 Sun 01:01]
 - Clock-in [2026-11-01 Sun 01:01]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 01:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 01:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 01:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 01:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-out [2026-11-01 Sun 01:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19617-9425-70e0-bc9f-2f3143b8861a
+- Clock-in [2026-11-01 Sun 01:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 01:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 01:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Clock-out [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19653-fa95-7393-9a48-b9a93f05638f
+- Card state STARTED → DONE [2026-11-01 Sun 01:24]
+  Note: Landed ea87f7ca0 b37f4bea3 375ffe4cb; fix-round cleanup on supervisor diff check (reviewer-prescribed); bursts and over-cap in C1035
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1034 — Page keys during source projection preparation land on timing-dependent lines
 #+date: 2026-11-01
@@ -70,24 +118,295 @@ and point movement code it calls, and their tests. Record any other owner
 before touching it.
 
 Done when:
-- [ ] A deterministic regression (projection producer held, then released
+- [X] A deterministic regression (projection producer held, then released
   at chosen steps) shows the defect and fails on main.
-- [ ] Page keys reach the same source line regardless of the adoption step,
+- [X] Page keys reach the same source line regardless of the adoption step,
   at 100 and 54 columns, without a loading state or UI-thread wait.
-- [ ] The C1002 cold 54x30 case reports one line range across repeated
+  Met for single page keys on lines within the long-line cap; coalesced
+  bursts and over-cap lines are the recorded limit owned by
+  [[file:../C1035/index.org][C1035]].
+- [X] The C1002 cold 54x30 case reports one line range across repeated
   runs on one binary.
-- [ ] Fast instruction guard by equivalence; format, clippy, focused tests,
+- [X] Fast instruction guard by equivalence; format, clippy, focused tests,
   full workspace on the tip; private-tmux check with opened screenshots.
+  Equivalence passed for every case; the directional verdict on desktop
+  source Left/Right (ratio 1.000569) is inside the A/A null's largest
+  deviation (0.000579) and is accepted with that limit.
 
 Stop and record if: the fix needs the partial projection to block input, or
 a product decision about where a page key lands before the file is known.
 
-* TODO Adoption-independent paging
+* DONE Adoption-independent paging
 :PROPERTIES:
 :ID: org:01a1961f-dd78-756c-a50d-d015022331c5
 :ADDED: [2026-11-01 Sun 01:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Reproduce with a held projection producer, record what a page key does on a
 partial projection, then write a plan naming the one owner to fix before
 changing code.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a19625-ca1c-74f9-8019-8ec08294ecc5
+:ADDED: [2026-11-01 Sun 01:07]
+:END:
+A deterministic regression holds the complete projection producer and
+releases it before the first key or after 160 keys. The same 240 page keys
+end on different source lines at both widths. At 100 columns the first
+difference occurs when point is on line 2116 and the partial window ends
+at line 2118: the next key reaches line 2126 with the partial projection
+and line 2122 with complete geometry. At 54 columns the corresponding key
+reaches lines 2121 and 2119. The key is not clamped at the prepared end:
+it counts each unprepared physical line as one displayed row, even when it
+wraps. Re-windowing happens after that movement. Adoption retains the source
+point in these observations while remapping the viewport; the mismatch has
+already occurred during movement. The regression fails on the assigned
+branch and uses a controlled producer rather than worker scheduling.
+
+** Paging limit
+:PROPERTIES:
+:ID: org:01a19636-9ac4-724a-ae30-61bfb897d73b
+:ADDED: [2026-11-01 Sun 01:25]
+:END:
+A coalesced burst longer than one page can cross unprepared geometry; its
+landing can vary with projection arrival. This remains for C1035.
+
+** Over-cap limit
+:PROPERTIES:
+:ID: org:01a19627-013c-773c-abd7-a5133ead3485
+:ADDED: [2026-11-01 Sun 01:08]
+:END:
+Until the complete projection arrives, an unprepared physical line above the
+long-line cap keeps its current one-row estimate. Paging does not wait or queue.
+The over-cap regression must retain this behaviour until its separate fix.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19625-ca1c-74f9-8019-8ebf38286415
+:ADDED: [2026-11-01 Sun 01:07]
+:END:
+The shared =WindowRows= paging operation moves displayed rows; the source
+=PointMotion= adapter supplies the current row map. The existing
+=cover_viewport_projection= and =project_viewport_window= path owns partial
+geometry and its bounded preparation; =LiteralProjection= owns row counts.
+Syntax prefetch is a separate owner and does not prepare this geometry. No
+second paging or projection implementation was found.
+
+Extend the existing source projection coverage owner so the shared movement
+primitive sees exact geometry across the rows a page can traverse. Preserve
+the bounded preparation policy and test both directions, widths, adoption
+steps and long lines. Examine byte-budget and producer boundaries before
+choosing the mechanism; if exact coverage would block input or needs a new
+landing policy, stop for the required product decision. Then run the cold
+parity gate, the fast instruction guard and the required functional checks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19626-7616-748f-b30b-b3dafc4bc17e
+:ADDED: [2026-11-01 Sun 01:07]
+:END:
+The page-sized synchronous preparation limit cannot cover every page with the
+existing projection producer. A page up can enter an unprepared physical
+line larger than the long-line cap; finding the preceding displayed rows
+requires its wrapped end. The shared literal projector currently measures the
+whole line, and the existing partial-window producer excludes lines that
+exceed its byte budget. The existing long-line regression demonstrates that
+such geometry is left to the complete worker. If that worker is held, exact
+movement cannot use the current producer within the approved key-path cap.
+
+How should a page key behave in this case? Exact movement after background
+preparation would require an ordered pending movement and a decision about
+subsequent input; immediate movement needs a bounded producer with a way to
+find the wrapped end without scanning the whole line. The latter may need a
+new prepared index and changes outside this card's allowed paths. The
+held-producer regression remains uncommitted on the worker branch and fails
+on the assigned revision as expected; no production fix has been made.
+
+** Bounded preparation obstacle
+:PROPERTIES:
+:ID: org:01a1962d-6f8b-7334-ab15-fa7a6b4ae39f
+:ADDED: [2026-11-01 Sun 01:15]
+:END:
+The over-cap fallback regression passes on the assigned revision. A separate
+boundary check exposed a further limitation: the partial window's byte-end
+search includes a line whose start is within the budget even when its end is
+far beyond it, and the literal projector then scans that whole line. The
+window must exclude such a line to enforce the approved long-line cap.
+
+Even with that exclusion, extending the existing window on a page key calls
+=prepare_window=, which constructs a count for every physical source line;
+adoption rebuilds =VisibleLines.projected= and =first_rows= across the whole
+file. Restricting only the text slice to the page would still put whole-file
+allocation and row reconstruction on the key path. The current dense row
+map has no bounded incremental update, and introducing an index or a second
+movement/geometry path is outside the approved limits.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1962d-6f8a-746a-87df-47504d6b568c
+:ADDED: [2026-11-01 Sun 01:15]
+:END:
+Should this card stop for a separate bounded incremental row-map design, or
+is there an existing bounded update mechanism I should use? The current
+coverage owner cannot install the extra exact page geometry with work bounded
+to that page. The two reproductions remain uncommitted; the ordinary
+held-producer regression fails and the over-cap fallback regression passes.
+
+** Context owner
+:PROPERTIES:
+:ID: org:01a1962f-6559-72b5-abac-3a1b89a4245a
+:ADDED: [2026-11-01 Sun 01:17]
+:END:
+The source-view context document owns the current projection preparation
+contract; update it with the byte-boundary and paging behaviour.
+
+** Bounded attempt
+:PROPERTIES:
+:ID: org:01a19636-1402-7414-9857-39271de00224
+:ADDED: [2026-11-01 Sun 01:24]
+:END:
+The byte-end fix is committed as =8cb27f550= and its partial-projection
+regressions pass. It excludes a margin line whose end exceeds the byte
+boundary, so the UI producer cannot scan that line through the margin.
+
+Moving the existing re-window before paging makes the held-producer ordinary
+240-key case agree at both 100 and 54 columns. Releasing at step 160 produced eight re-windows at 100 columns and three at
+54, compared with seven and three before the change. The covered pre-motion
+check allocated nothing in the regression.
+
+A coalesced page burst still produces timing-dependent movement through
+ordinary, under-cap lines. In the same held-producer fixture at 100 columns,
+a 400-row coalesced page motion at step 10 ends on line 1680 when the full
+projection is installed before input and line 1830 when it is released at
+step 160. The current attempt prepares one page ahead; the shared burst
+moves the entire coalesced amount at once and can cross that coverage. This
+meets the supervisor's stop rule, so the paging attempt and its tests remain
+uncommitted. No cold parity, terminal or performance gate is claimed.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a19641-3484-7047-af3a-8b0cb7bfcbbc
+:ADDED: [2026-11-01 Sun 01:36]
+:END:
+At desktop and phone widths, a private terminal opened the large Rust
+fixture and accepted page keys immediately after its first screen. Both
+screens showed source text, syntax colours and the expected header; the
+phone view also showed aligned wrapped-line markers. Both screenshots were
+opened and inspected.
+
+** Cold scroll parity
+:PROPERTIES:
+:ID: org:01a19648-cc8c-70f3-91f0-ec9425c1fee5
+:ADDED: [2026-11-01 Sun 01:45]
+:END:
+One comparison of the same release test binary against itself at 54 by 30
+used the historical source fixture from =6621c2f8=. All three arms in three
+rounds reported the same cold page range, =3670-5415=; no run failed. The
+harness drives individual inputs and does not cover event-loop coalescing.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1964f-e413-72a9-b844-0b87b37cdace
+:ADDED: [2026-11-01 Sun 01:53]
+:END:
+The fast instruction guard compared =e9ff1447d= and =8ab668ff4= on core 17.
+Corrected equivalence passed for all six cases, but the
+quick gate's directional test reported a regression and took precedence:
+the geometric candidate/control ratio was 1.000999, with the largest A/A
+deviation 0.000475. The overall quick-gate verdict is regress. This case
+uses Up/Down rather than the changed page command; the comparison does not
+identify the cause. No latency claim is made.
+
+** Review tip
+:PROPERTIES:
+:ID: org:01a19653-53ae-70b8-b53d-6f54b37df6f4
+:ADDED: [2026-11-01 Sun 01:56]
+:END:
+The scoped fixes are =8cb27f550= and =627272bc0= on the rebased branch.
+Format, clippy and the full workspace tests pass on that tip. The fast
+comparison predates the rebase and used the same two fix trees before the
+unrelated main changes; its directional regression remains as recorded above.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1965b-f6dd-77c9-82a6-ae5ff6516549
+:ADDED: [2026-11-01 Sun 01:06]
+:END:
+Verdicts: =8cb27f550= land; =627272bc0= fix first for duplicated test
+setup. No production correctness defect found within the accepted C1035
+limits. The recorded directional guard regression still needs supervisor
+disposition; this review does not turn its verdict into pass.
+
+1. P2: Share the new projection fixture. In
+   [[file-rev:627272bc0:src/tui/source_view/tests.rs][source_view/tests.rs, lines 9313-9340 and 9697-9723]], the over-cap source, FileLink, ResourceData, Fundamental SourceView and
+   initial-projection wait are copied between the paging-limit and byte-end
+   tests. The adoption test repeats the same view construction. Extract one
+   in-memory projection fixture and one over-cap source constructor, retaining
+   all three tests' distinct point, coverage, budget and limit assertions.
+   Reuse hold_reflow; do not add another producer or capture harness.
+
+Production ownership is shared: project_viewport_window and page preparation
+both call project_window with an explicit physical-line range. WindowRows
+still owns movement; the generic PointMotion hook has a no-op default and
+no source-view branch. prepare_page runs only for Page, HalfPages and page
+bursts, not line motions or Up/Down bursts.
+
+The guard receipt matches the clean recorded arms and null: the phone source
+Up/Down case is about +0.10%, versus 0.0475% maximum null deviation, and the
+overall verdict is regress despite equivalence passing. Paging preflight is
+not executing there. One avoidable common-path addition is viewport_lines
+calling viewport_lines_shifted(0), which now clamps the first row; keeping
+that shift/clamp only in the paging caller is a small cleanup candidate.
+Inspection does not establish that this explains the measured difference.
+The allocation assertion passes at zero for the already-covered preflight
+at both widths. It does not count re-window preparation: that existing owner
+still allocates whole-file row/count maps, now before paging. C1035 records
+the bounded-update design limit.
+
+The byte-end partition excludes a line crossing the upper boundary, includes
+one ending exactly there, and admits the final line when EOF fits. Existing
+line-start facts omit a synthetic trailing empty line; CRLF byte extents
+remain conservative. Saturating signed shifts and partition subtraction
+avoid underflow. No new arithmetic failure was found.
+
+Disabling page preparation and restoring the old byte-end partition makes
+the regressions fail: final source lines differ at both widths and the
+oversized margin line is included. The negative paging probe omitted only
+the implementation-specific re-window count assertion so failure reached
+the actual point comparison. All temporary changes were restored. The
+supplied paging, over-cap and byte-boundary tests and formatting then pass,
+including the zero-allocation assertion. The worker records final clippy and
+full-suite success; no measurements were repeated.
+
+Private-tmux checks opened the frozen large Rust source and delivered page
+down/up immediately after its first screen at 100 and 54 columns. Both opened
+screenshots show source text, syntax and the position line; phone wrapping
+and continuation markers remain aligned. These terminal checks exercise
+early input, not a controlled adoption schedule; the held producer regression
+supplies that evidence. Coalesced bursts and over-cap estimates remain the
+explicitly accepted parked C1035 limits.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a1966c-b737-7277-ba57-9dc864792c88
+:ADDED: [2026-11-01 Sun 01:24]
+:END:
+The projection tests now share an in-memory view fixture and the over-cap
+source, retaining their separate assertions and the held reflow producer. The
+ordinary viewport path no longer applies the paging shift or clamp. The
+rebased tip is =375ffe4cb=; formatting, clippy, focused tests and the full
+workspace gate pass.
+
+The fast instruction guard compared =1f4796420= and =375ffe4cb= on core 17.
+The phone source Up/Down geometric ratio was 1.000057, within the largest
+A/A deviation of 0.001343, and that case passed. The overall verdict was
+regress: desktop source Left/Right had ratio 1.000569 and a directional
+regression verdict, with maximum A/A deviation 0.000579. Equivalence passed
+for every case. This comparison does not identify the cause and makes no
+latency claim; the supervisor will dispose of the guard result.

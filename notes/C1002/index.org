@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1002
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C993 retained comparison 2026-10-31: cold page 54x30 parity failed identically in control, candidate and A/A (3666-5427 vs 3667-5427)
 :CREATED_BY: opus-5.5-medium
@@ -43,6 +43,10 @@ CLOCK: [2026-11-01 Sun 00:52]--[2026-11-01 Sun 01:00] => 0:08
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 - DEPENDS_ON (none) → C1034 [2026-11-01 Sun 01:01]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state WAITING → DONE [2026-11-01 Sun 01:27]
+  Note: Cause was viewer paging, fixed by C1034; cold 54x30 parity stable
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
@@ -89,10 +93,15 @@ parity repeatedly on one binary; an injected real coverage difference still
 fails. Stop and record if the variation comes from the viewer rather than
 the harness (then it is a viewer bug card).
 
-* TODO Source scroll harness cold page at 54 columns reports two line ranges
+* DONE Source scroll harness cold page at 54 columns reports two line ranges
 :PROPERTIES:
 :ID: org:01a19349-9e43-7496-82d1-40ac68ba5a66
 :ADDED: [2026-10-31 Sat 11:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Find why the cold 54x30 page reports two first lines across rounds, then make
@@ -139,6 +148,20 @@ do not establish which adoption steps produced the historical one-line
 variation. They demonstrate the same mechanism with a real movement
 variation. No frame times were used. The test does not establish whether
 host load is required for the original one-line difference.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1966f-4698-7748-ab2f-0b8c75a607db
+:ADDED: [2026-11-01 Sun 01:27]
+:END:
+The variation came from the viewer, not the harness: page keys moved
+through a partial source projection and landed on lines that depended on
+when the complete projection arrived. [[file:../C1034/index.org][C1034]] fixed
+single page keys, and the cold 54x30 case then reported one line range,
+=3670-5415=, in every arm and round on one binary. The harness's coverage
+parity check is unchanged and still fails on a real coverage difference (it
+caught this one). Coalesced page bursts are not driven by this harness and
+remain with [[file:../C1035/index.org][C1035]].
 
 ** Question for supervisor
 :PROPERTIES:
