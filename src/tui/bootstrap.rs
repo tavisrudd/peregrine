@@ -1037,6 +1037,7 @@ pub(super) fn initialize<'a>(
             selection: input_frame,
             input: frame_state::FrameInput {
                 overlay,
+                suspended_menu: None,
                 xref_pending: None,
                 keymap,
                 last_admitted_command: None,

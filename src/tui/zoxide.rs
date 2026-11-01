@@ -366,6 +366,9 @@ impl BackgroundWork for Menu {
     fn entry_host(&mut self) -> Option<&mut dyn EntryHost> {
         Some(self)
     }
+    fn capture_origin(&mut self, nav: &Navigation) {
+        Menu::capture_origin(self, nav);
+    }
     fn applicable(&self, nav: &Navigation) -> bool {
         self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
     }
@@ -431,16 +434,21 @@ impl EntryHost for Menu {
     fn entries_mut(&mut self) -> &mut EntryWindow {
         Menu::entries_mut(self)
     }
-    fn command(&mut self, command: Command, key: KeyEvent) -> entry_view::Action {
+    fn command(&mut self, command: Command, key: Option<KeyEvent>) -> entry_view::Action {
         if entry_view::EntryCapabilities::cancels_hosted(command) {
             self.revoke_validation();
             self.ready = Some(Action::Cancel);
             return entry_view::Action::Handled;
         }
-        if command != Command::InputSelfInsert && !self.capabilities().supports_hosted(command) {
+        if !(command == Command::InputSelfInsert && key.is_some())
+            && !self.capabilities().supports_hosted(command)
+        {
             return entry_view::Action::Pass;
         }
-        let action = self.entries.command(command, key);
+        let action = match key {
+            Some(key) => self.entries.command(command, key),
+            None => self.entries.named_command(command),
+        };
         if matches!(action, entry_view::Action::Pass) {
             return entry_view::Action::Pass;
         }

@@ -2423,6 +2423,10 @@ previous preview until the next one is ready.
 | `M-p`                    | Toggle Git project roots only (`zoxide-toggle-projects`)            |
 | `ESC`, `C-g`             | Cancel                                                              |
 
+While the menu is open, `M-x` and `*help*` suspend it. Cancelling `M-x` or
+returning from help restores its query and selection. Hosted commands such as
+`directory-refresh` can also be run through `M-x`.
+
 Only shared stems with descendants in the current tree need a second Enter.
 Physical children shown in a leaf's preview do not make it a shared stem. Query
 edits or navigation reset the second-Enter sequence; there is no timeout.

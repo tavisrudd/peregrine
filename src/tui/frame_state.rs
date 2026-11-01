@@ -177,7 +177,14 @@ pub(super) const OPTIONAL_WORK_NAMES: &[(u32, &str)] = &[
     (DISK_FAILURE_DIRTY, "disk log failures"),
     (DISK_CONTEXT_DIRTY, "disk log context"),
 ];
+pub(super) struct SuspendedMenu {
+    pub overlay: Overlay,
+    pub owner: super::keymap::CommandOwner,
+    pub help: bool,
+}
+
 pub(super) struct FrameInput {
+    pub suspended_menu: Option<SuspendedMenu>,
     pub overlay: Overlay,
     /// An `M-.` search still running before its picker shows; a unique
     /// result is followed without the picker drawing.
@@ -987,6 +994,12 @@ impl SessionRuntime {
         &mut Overlay,
         &mut FrameDisplay,
     ) {
+        let hosted_overlay = self
+            .frame
+            .input
+            .suspended_menu
+            .as_ref()
+            .map_or(&self.frame.input.overlay, |menu| &menu.overlay);
         let data = crate::mode::SessionData {
             navigation: Some(&self.navigation_defaults),
             interaction_statistics: self
@@ -998,13 +1011,10 @@ impl SessionRuntime {
                 .map(|snapshot| (snapshot.version, &snapshot.projection)),
             log: &self.messages,
             keymap: &self.frame.input.keymap,
-            hosted_entries: self.frame.input.overlay.entry_capabilities(),
-            hosted_mode: self
-                .frame
-                .input
-                .overlay
+            hosted_entries: hosted_overlay.entry_capabilities(),
+            hosted_mode: hosted_overlay
                 .key_mode()
-                .filter(|_| self.frame.input.overlay.entry_capabilities().is_some()),
+                .filter(|_| hosted_overlay.entry_capabilities().is_some()),
             hosted_pick_invocation: self.navigation.primary.pick_invocation.is_some(),
             mode: self.navigation.major_mode(),
         };

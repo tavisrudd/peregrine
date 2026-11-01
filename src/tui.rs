@@ -4413,6 +4413,62 @@ fn early_overlay_consumes(resolution: Option<KeyResolution>, input: Option<&Even
     }
 }
 
+/// Suspend one hosted menu while a discovery surface owns the frame.
+fn suspend_hosted_menu(runtime: &mut frame_state::SessionRuntime, help: bool) -> bool {
+    if runtime.frame.input.suspended_menu.is_some()
+        || runtime.frame.input.overlay.entry_capabilities().is_none()
+    {
+        return false;
+    }
+    let owner = command_context(runtime)
+        .owner
+        .expect("selected window owner");
+    let overlay = std::mem::take(&mut runtime.frame.input.overlay);
+    runtime.frame.input.suspended_menu = Some(frame_state::SuspendedMenu {
+        overlay,
+        owner,
+        help,
+    });
+    true
+}
+
+/// Restore only the menu whose original window and resource still exist.
+fn restore_hosted_menu(runtime: &mut frame_state::SessionRuntime) -> bool {
+    let Some(mut suspended) = runtime.frame.input.suspended_menu.take() else {
+        return false;
+    };
+    let current = command_context(runtime).owner;
+    let same_owner = current.is_some_and(|owner| {
+        owner.window == suspended.owner.window
+            && suspended
+                .owner
+                .runtime
+                .is_none_or(|id| owner.runtime == Some(id))
+    });
+    if !runtime.frame.input.overlay.is_none()
+        || !same_owner
+        || !suspended
+            .overlay
+            .background_work_mut()
+            .is_some_and(|work| work.applicable(&runtime.navigation))
+    {
+        runtime
+            .navigation
+            .echo("Menu is no longer available here".to_owned());
+        runtime.frame.display.redraw = true;
+        return false;
+    }
+    runtime.frame.input.overlay = suspended.overlay;
+    if suspended.help {
+        if let Some(work) = runtime.frame.input.overlay.background_work_mut() {
+            work.capture_origin(&runtime.navigation);
+        }
+    }
+    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+    runtime.frame.display.redraw = true;
+    true
+}
+
 /// Apply a completed overlay action; return whether it cancelled picking.
 fn finish_overlay_work(
     runtime: &mut frame_state::SessionRuntime,
@@ -5100,6 +5156,18 @@ fn run_core_loop(
     }
     loop {
         let turn: io::Result<Turn> = 'turn: {
+            if runtime
+                .frame
+                .input
+                .suspended_menu
+                .as_ref()
+                .is_some_and(|menu| menu.help)
+                && runtime.navigation.current_path != Path::new(crate::mode::HELP_PATH)
+                && !runtime.navigation.staging()
+                && pending_visit.is_none()
+            {
+                restore_hosted_menu(runtime);
+            }
             let work_pass = crate::event_trace::WorkPass::begin();
             let worker_bits = key_input::begin_collection();
             if runtime.navigation.window().tree_label_result_ready() {
@@ -7622,9 +7690,15 @@ fn run_core_loop(
                                 break 'turn Ok(Redraw);
                             }
                             PaletteAction::Cancel => {
+                                if palette.suspended_host {
+                                    restore_hosted_menu(runtime);
+                                }
                                 break 'turn Ok(Redraw);
                             }
                             PaletteAction::Run(command) => {
+                                if palette.suspended_host && !restore_hosted_menu(runtime) {
+                                    break 'turn Ok(Redraw);
+                                }
                                 if !palette.accepts(command, &command_context(runtime)) {
                                     runtime
                                         .navigation
@@ -7713,7 +7787,10 @@ fn run_core_loop(
                     };
                     if runtime.navigation.primary.pick_invocation.is_some() {
                         if let KeyResolution::Command(command) = resolution {
-                            if !command.standalone_pick_allowed() {
+                            if !command.standalone_pick_allowed()
+                                && !(command == ViewCommand::Help
+                                    && runtime.frame.input.overlay.entry_capabilities().is_some())
+                            {
                                 runtime
                                     .navigation
                                     .echo("This command is unavailable during picking".to_owned());
@@ -7770,7 +7847,7 @@ fn run_core_loop(
                             .entry_host_mut()
                             .is_some_and(|host| {
                                 !matches!(
-                                    host.command(command, original_key.expect("host key")),
+                                    host.command(command, original_key),
                                     entry_view::Action::Pass
                                 )
                             }),
@@ -8110,16 +8187,17 @@ fn run_core_loop(
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(ViewCommand::Execute) => {
+                            let context = command_context(runtime);
+                            let suspended_host = suspend_hosted_menu(runtime, false);
                             if !runtime.frame.input.overlay.is_none() {
                                 runtime
                                     .navigation
                                     .echo("Close the current prompt before M-x".to_owned());
                                 break 'turn Ok(Redraw);
                             }
-                            let palette = CommandPalette::for_context(
-                                &runtime.frame.input.keymap,
-                                &command_context(runtime),
-                            );
+                            let mut palette =
+                                CommandPalette::for_context(&runtime.frame.input.keymap, &context);
+                            palette.suspended_host = suspended_host;
                             palette.adjust_viewport(
                                 &mut runtime.navigation.app,
                                 &mut runtime.navigation.source_view,
@@ -8542,6 +8620,9 @@ fn run_core_loop(
                                 break 'turn Ok(Continue);
                             }
                             runtime.frame.input.snapshot_refresh_pending = false;
+                            if command == ViewCommand::Help {
+                                suspend_hosted_menu(runtime, true);
+                            }
                             let (session, navigation, _, display) = runtime.session_data();
                             navigation.open_generated(
                                 Path::new(generated_path(command)),

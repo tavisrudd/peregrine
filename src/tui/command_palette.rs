@@ -102,6 +102,7 @@ pub(super) struct CommandPalette {
     /// Row text reused by every drawn candidate.
     label: String,
     owner: Option<super::keymap::CommandOwner>,
+    pub(super) suspended_host: bool,
     pub(super) query: String,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
@@ -136,6 +137,7 @@ impl CommandPalette {
             name_width: 0,
             label: String::new(),
             owner: context.owner,
+            suspended_host: false,
             query: String::new(),
             input_cursor: 0,
             selected: 0,

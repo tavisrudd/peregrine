@@ -633,6 +633,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         interaction_dump: Default::default(),
         selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
         input: FrameInput {
+            suspended_menu: None,
             overlay: Overlay::None,
             xref_pending: None,
             keymap,
@@ -1927,6 +1928,37 @@ fn other_link_peer_reuse_requires_exact_prepared_origin() {
         .buffer
         .prepared_document()
         .shares_prepared(&origin_document));
+}
+
+#[test]
+fn hosted_menu_returns_after_help() {
+    let fixture = Fixture::new("hosted-help-return");
+    let mut runtime = session(&fixture, 100);
+    open_zoxide_menu(&mut runtime, String::new(), false);
+    assert!(suspend_hosted_menu(&mut runtime, true));
+    let (data, navigation, _, display) = runtime.session_data();
+    navigation.open_generated(
+        Path::new(crate::mode::HELP_PATH),
+        &data,
+        display.requested.width,
+        display.requested.height,
+    );
+    let visit = runtime.navigation.bury_buffer(100, 30).unwrap();
+    runtime.navigation.finish_visit_for_test(visit, 100, 30);
+    let suspended = runtime.frame.input.suspended_menu.as_mut().unwrap();
+    let applicable = suspended
+        .overlay
+        .background_work_mut()
+        .unwrap()
+        .applicable(&runtime.navigation);
+    assert!(applicable);
+    assert!(restore_hosted_menu(&mut runtime));
+    assert!(runtime.frame.input.overlay.entry_capabilities().is_some());
+    assert!(suspend_hosted_menu(&mut runtime, false));
+    show(&mut runtime, &fixture, "b.org");
+    assert!(!restore_hosted_menu(&mut runtime));
+    assert!(runtime.frame.input.overlay.is_none());
+    assert!(runtime.frame.input.suspended_menu.is_none());
 }
 
 #[test]

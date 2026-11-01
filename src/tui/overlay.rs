@@ -34,6 +34,7 @@ pub(super) trait BackgroundWork {
         None
     }
     fn applicable(&self, navigation: &Navigation) -> bool;
+    fn capture_origin(&mut self, navigation: &Navigation);
     fn pending_work(&self) -> bool;
     fn wait_interval(&self) -> Option<Duration>;
     fn fit(&mut self, screen: ScreenSize, interval: Duration);
@@ -56,7 +57,7 @@ pub(super) trait EntryHost {
     fn command(
         &mut self,
         command: ViewCommand,
-        key: crossterm::event::KeyEvent,
+        key: Option<crossterm::event::KeyEvent>,
     ) -> super::entry_view::Action;
     fn paste(&mut self, text: &str);
     fn revoke_validation(&mut self);

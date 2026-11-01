@@ -26,6 +26,7 @@ fn background_work_alone_does_not_take_input() {
         fn applicable(&self, _: &Navigation) -> bool {
             true
         }
+        fn capture_origin(&mut self, _: &Navigation) {}
         fn pending_work(&self) -> bool {
             true
         }

@@ -239,17 +239,17 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     let picker_help = super::super::help::HelpBuffer.generate(&session);
     assert!(!picker_help.text.contains("core/consult-outline"));
     assert!(matches!(
-        menu.command(Command::Help, null_key()),
+        menu.command(Command::Help, Some(null_key())),
         entry_view::Action::Pass
     ));
     assert!(menu.take_completion().is_none());
     assert!(matches!(
-        menu.command(Command::EntryParent, null_key()),
+        menu.command(Command::EntryParent, Some(null_key())),
         entry_view::Action::Handled
     ));
     assert!(menu.take_completion().is_none());
     assert!(matches!(
-        menu.command(Command::MenuCancel, null_key()),
+        menu.command(Command::MenuCancel, Some(null_key())),
         entry_view::Action::Handled
     ));
     assert!(matches!(
@@ -399,30 +399,30 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
     menu.paste("b/");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-    menu.command(Command::SelectionStart, null_key());
+    menu.command(Command::SelectionStart, Some(null_key()));
     assert_eq!(
         menu.entries.selected_target().unwrap().0,
         root.join("src/b")
     );
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "");
     assert!(menu.take_action().is_none());
     // Editing and then Enter narrows again; it must not choose the old root.
     menu.paste("one");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-    menu.command(Command::SelectionStart, null_key());
-    menu.command(Command::MenuNext, null_key());
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::SelectionStart, Some(null_key()));
+    menu.command(Command::MenuNext, Some(null_key()));
+    menu.command(Command::MenuAccept, Some(null_key()));
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(
         menu.entries.selected_target().unwrap().0,
         root.join("src/b/one")
     );
     assert!(menu.validation.is_none());
-    menu.command(Command::EntryParent, null_key());
+    menu.command(Command::EntryParent, Some(null_key()));
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "one");
-    menu.command(Command::EntryParent, null_key());
+    menu.command(Command::EntryParent, Some(null_key()));
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "b/");
     assert_eq!(
@@ -430,8 +430,8 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
         root.join("src/b")
     );
     // The second Enter can arrive before the first projection settles.
-    menu.command(Command::MenuAccept, null_key());
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
+    menu.command(Command::MenuAccept, Some(null_key()));
     wait_for(&mut menu, |menu| {
         matches!(menu.ready, Some(Action::Accept { .. }))
     });
@@ -469,17 +469,17 @@ fn leaf_projects_accept_once_even_with_preview_children() {
             menu.entries.fit(layout);
             wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
             if projects_only {
-                menu.command(Command::ZoxideProjects, null_key());
+                menu.command(Command::ZoxideProjects, Some(null_key()));
                 wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
             } else {
                 assert_eq!(menu.entries.selected_target().unwrap().0, root.join("src"));
-                menu.command(Command::MenuNext, null_key());
+                menu.command(Command::MenuNext, Some(null_key()));
             }
             assert_eq!(
                 menu.entries.selected_target().unwrap().0,
                 root.join("src/ergodis-private")
             );
-            menu.command(Command::MenuAccept, null_key());
+            menu.command(Command::MenuAccept, Some(null_key()));
             wait_for(&mut menu, |menu| {
                 matches!(menu.ready, Some(Action::Accept { .. }))
             });
@@ -508,13 +508,13 @@ fn deferred_enter_accepts_a_new_leaf_after_narrowing_a_shared_stem() {
     });
     menu.entries.fit(layout);
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     assert!(
         menu.validation.is_none(),
         "shared stem narrows on first Enter"
     );
     menu.paste("two");
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     wait_for(&mut menu, |menu| {
         matches!(menu.ready, Some(Action::Accept { .. }))
     });
@@ -679,7 +679,7 @@ fn tree_publishes_before_its_asynchronous_preview_and_keeps_the_layout() {
         // Moving the selection keeps the complete previous preview until
         // its replacement is ready, without a frame hold or an interaction.
         GATED.open.store(false, std::sync::atomic::Ordering::SeqCst);
-        asynchronous.command(Command::MenuNext, null_key());
+        asynchronous.command(Command::MenuNext, Some(null_key()));
         wait_for(&mut asynchronous, |menu| menu.entries.acceptance_ready());
         assert_eq!(
             asynchronous.entries.selected_target().unwrap().0,
@@ -793,13 +793,13 @@ fn asynchronous_poll_interval_is_short_only_within_the_preview_grace() {
     drop(discovery);
     assert_eq!(menu.entries.asynchronous_poll_interval(started), SHORT);
     // Validation keeps the ordinary work interval.
-    menu.command(Command::MenuNext, null_key());
+    menu.command(Command::MenuNext, Some(null_key()));
     wait_for(menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(
         menu.entries.selected_target().unwrap().0,
         fixture.path().join("one")
     );
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     assert!(menu.validation.is_some());
     assert_eq!(menu.wait_interval(), Some(entry_view::ENTRY_WORK_POLL));
     wait_for(menu, |menu| {
@@ -833,12 +833,12 @@ fn asynchronous_enter_validates_and_accepts_while_the_first_preview_loads() {
     let (fixture, menu) = (&gated.files, &mut gated.menu);
     wait_for(menu, |menu| menu.entries.acceptance_ready());
     // A failed validation keeps the menu while the preview still loads.
-    menu.command(Command::MenuNext, null_key());
+    menu.command(Command::MenuNext, Some(null_key()));
     wait_for(menu, |menu| menu.entries.acceptance_ready());
     let one = fixture.path().join("one");
     assert_eq!(menu.entries.selected_target().unwrap().0, one);
     std::fs::rename(&one, fixture.path().join("moved")).unwrap();
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     assert!(menu.interaction_pending(), "validation is foreground work");
     wait_for(menu, |menu| menu.validation_error.is_some());
     assert!(menu.take_action().is_none());
@@ -849,7 +849,7 @@ fn asynchronous_enter_validates_and_accepts_while_the_first_preview_loads() {
     assert!(!menu.interaction_pending());
     // Enter before the query's rows exist is deferred, then accepted.
     menu.paste("two");
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     wait_for(menu, |menu| {
         matches!(menu.ready, Some(Action::Accept { .. }))
     });
@@ -884,7 +884,7 @@ fn asynchronous_projects_toggle_settles_without_the_preview() {
     );
     let (fixture, menu) = (&gated.files, &mut gated.menu);
     wait_for(menu, |menu| menu.entries.acceptance_ready());
-    menu.command(Command::ZoxideProjects, null_key());
+    menu.command(Command::ZoxideProjects, Some(null_key()));
     wait_for(menu, |menu| menu.entries.acceptance_ready());
     assert!(menu.entries.projects_only());
     assert_eq!(
@@ -895,7 +895,7 @@ fn asynchronous_projects_toggle_settles_without_the_preview() {
     assert!(!menu.interaction_pending());
     assert!(!menu.interaction_task_pending());
     assert!(!menu.entries.holding_preview_frame());
-    menu.command(Command::ZoxideProjects, null_key());
+    menu.command(Command::ZoxideProjects, Some(null_key()));
     wait_for(menu, |menu| menu.entries.acceptance_ready());
     assert!(!menu.entries.projects_only());
     GATED.open.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -965,7 +965,7 @@ fn late_selected_preview_publication_keeps_its_cause_and_exact_target() {
     let step = Context::root(new_event_id());
     {
         let _context = context_guard(step);
-        menu.command(Command::MenuNext, null_key());
+        menu.command(Command::MenuNext, Some(null_key()));
     }
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert!(menu.wait_interval().is_some());
@@ -1058,7 +1058,7 @@ fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {
     });
     assert!(menu.entries.allocations(layout).preview.width > 0);
     assert!(matches!(
-        menu.command(Command::MenuAccept, null_key()),
+        menu.command(Command::MenuAccept, Some(null_key())),
         entry_view::Action::Handled
     ));
     wait_for(&mut menu, |menu| {
@@ -1093,7 +1093,7 @@ fn failed_destination_validation_keeps_choices_and_can_be_cancelled() {
     wait_for(&mut menu, |menu| {
         menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
     });
-    menu.command(Command::MenuAccept, null_key());
+    menu.command(Command::MenuAccept, Some(null_key()));
     wait_for(&mut menu, |menu| menu.validation_error.is_some());
     assert!(menu.take_action().is_none());
     assert_eq!(
@@ -1101,7 +1101,7 @@ fn failed_destination_validation_keeps_choices_and_can_be_cancelled() {
         path.as_os_str()
     );
     assert!(matches!(
-        menu.command(Command::MenuCancel, null_key()),
+        menu.command(Command::MenuCancel, Some(null_key())),
         entry_view::Action::Handled
     ));
 }
@@ -1211,7 +1211,7 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         let notice = menu.entries.minibuffer_notice().unwrap().text;
         assert!(notice.contains("0 matches") && notice.contains("4,096 choices"));
-        menu.command(Command::ZoxideProjects, null_key());
+        menu.command(Command::ZoxideProjects, Some(null_key()));
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert!(menu
             .entries
@@ -1219,10 +1219,10 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
             .unwrap()
             .text
             .contains("4,096 choices"));
-        menu.command(Command::ZoxideProjects, null_key());
+        menu.command(Command::ZoxideProjects, Some(null_key()));
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert!(!menu.entries.projects_only());
-        menu.command(Command::InputKillAll, null_key());
+        menu.command(Command::InputKillAll, Some(null_key()));
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         menu.paste("one");
         wait_for(&mut menu, |menu| {
