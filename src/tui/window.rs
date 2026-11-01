@@ -2007,6 +2007,11 @@ fn focus_companion_inner(view: &mut dyn CompanionView, tree: bool, cancel: bool)
                 record_companion_jump(view, origin);
             }
         }
+        // A narrow tree hid the contents and any retained preview changed
+        // its height. Reveal the accepted point in the restored allocation.
+        if !cancel && !view.window_rows().shows_point() {
+            view.keep_point_visible();
+        }
     }
 }
 

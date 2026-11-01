@@ -7,6 +7,32 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use std::path::Path;
 
 #[test]
+fn accepted_companion_selection_is_visible_after_layout_restores_preview() {
+    use crate::tui::window::{self, LinkPreviewSpace};
+    for width in [54, 100] {
+        for (path, heading) in [("selection.org", "*"), ("selection.md", "#")] {
+            let source = format!(
+                "{heading} Origin\n{}{heading} Target\nbody\n",
+                "body\n\n".repeat(80)
+            );
+            let mut app = App::new(&source, Path::new(path), width, 30);
+            app.link_preview_space = LinkPreviewSpace::RightOrAbove;
+            app.enter_tree();
+            app.tree_cache.as_mut().unwrap().cursor = 1;
+            window::synchronize_companion(&mut app);
+            assert_eq!(app.heading_at_cursor().unwrap().title, "Target");
+            assert!(window::companion_command(&mut app, ViewCommand::AcceptTree));
+            assert!(!app.tree_only());
+            assert!(
+                app.window_rows().shows_point(),
+                "accepted point is offscreen: {path} at {width}"
+            );
+            assert_eq!(app.heading_at_cursor().unwrap().title, "Target");
+        }
+    }
+}
+
+#[test]
 fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
     use crate::tui::{navigation::Navigation, run_visibility_command, window, ScreenSize};
     for width in [100, 54] {

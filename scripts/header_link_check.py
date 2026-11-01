@@ -121,6 +121,58 @@ def check_tree_pointer(binary: Path, root: Path, width: int, suffix: str, *, fol
             viewer.wait_text("TREE_DESTINATION")
 
 
+def check_tree_accept_retained_preview(binary: Path, root: Path, width: int, *, preview: bool) -> None:
+    host = root / "accept-retained.org"
+    paragraphs = []
+    for number in range(1, 81):
+        link = " [[file:accept-target.org][TARGETLINK]]" if number == 10 else ""
+        paragraphs.append(f"BODY_{number:03d}{link}\n\n")
+    host.write_text("* Origin\n" + "".join(paragraphs) + "* PLAINROW\nfinal body\n")
+    (root / "accept-target.org").write_text("* Destination\nPREVIEW_BODY\n")
+    with Viewer(binary, [], width, root, arguments=[str(host), "--jump", "line:20"]) as viewer:
+        viewer.wait_text("TARGETLINK")
+        if preview:
+            viewer.execute("org-link-preview-mode")
+            viewer.wait_text("PREVIEW_BODY")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        viewer.wait_text("PLAINROW")
+        viewer.click("PLAINROW", max_column=28 if width == 100 else None)
+        viewer.send(b"\r")
+        def accepted_without_blank(_screen: str) -> bool:
+            rows = viewer.rows()
+            assert ("Outline" in rows[0] or any("BODY_" in row for row in rows[1:-2])), (
+                f"tree acceptance presented a blank body\n{viewer.text()}")
+            return ("PLAINROW" in rows[viewer.screen.cursor.y]
+                    and (width != 54 or "Outline" not in rows[0]))
+        viewer.wait_for(accepted_without_blank, "accepted tree heading is visible under point")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        viewer.click("Origin", max_column=28 if width == 100 else None)
+        viewer.send(b"\x07")
+        viewer.wait_for(lambda _: "PLAINROW" in viewer.rows()[viewer.screen.cursor.y]
+                        and (width != 54 or "Outline" not in viewer.rows()[0]),
+                        "cancelling tree selection restores the accepted point")
+    print(f"width {width}: tree acceptance with preview={preview} passed", flush=True)
+
+
+def check_tree_accept_source(binary: Path, root: Path, width: int) -> None:
+    host = root / "accept-source.rs"
+    body = "".join(f"    let body_{number:03d} = {number};\n" for number in range(1, 81))
+    host.write_text("fn origin() {\n" + body + "}\nfn PLAINROW() {\n    let final_body = 1;\n}\n")
+    with Viewer(binary, [], width, root, arguments=[str(host), "--jump", "line:20"]) as viewer:
+        viewer.wait_text("body_019")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        viewer.wait_text("PLAINROW")
+        viewer.click("PLAINROW", max_column=28 if width == 100 else None)
+        viewer.send(b"\r")
+        viewer.wait_for(lambda _: "PLAINROW" in viewer.rows()[viewer.screen.cursor.y]
+                        and (width != 54 or "Outline" not in viewer.rows()[0]),
+                        "accepted source symbol is visible under point")
+    print(f"width {width}: source tree acceptance passed", flush=True)
+
+
 def check_tree_hover_preview(binary: Path, root: Path, width: int, suffix: str) -> None:
     host = root / f"hover-tree.{suffix}"
     heading = "* Prefix [[file:tree-target.org][TREELINK]]" if suffix == "org" else "# Prefix [TREELINK](tree-target.org)"
@@ -237,6 +289,9 @@ def main() -> None:
                 check_tree_pointer(args.binary.resolve(), root, width, suffix, follow=args.tree_follow)
             if args.tree_hover:
                 check_tree_clipped_link(args.binary.resolve(), root, width)
+            for preview in (False, True):
+                check_tree_accept_retained_preview(args.binary.resolve(), root, width, preview=preview)
+            check_tree_accept_source(args.binary.resolve(), root, width)
             check(args.binary.resolve(), root, width)
             if args.provider_root:
                 provider_scratch = Path(temp) / f"provider-{width}"

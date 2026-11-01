@@ -1221,7 +1221,9 @@ Tree-only views and viewport previews answer with their selected position.
   to contents with the companion still open; =q= and =-= hide it from tree focus,
   while =T= hides it from either pane. From contents, hiding leaves point and
   viewport untouched; tree focus accepts the selected preview through the
-  existing stage barrier. Named companion commands dispatch through the shared
+  existing stage barrier. After focus returns, shared acceptance reveals the
+  selected point if the restored contents allocation no longer contains it;
+  cancellation still restores the original viewport. Named companion commands dispatch through the shared
   interface from keys and M-x, including =core/tree-hide=. Tree heading rows and
   search labels inherit the contents layout's keyword-marker setting;
   the shared renderer applies it, and the heading-display cache key invalidates
