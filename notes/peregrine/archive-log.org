@@ -838,6 +838,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 16:22] [[file:../C1001/index.org][C1001]] — 6c2efe38 ff93f0e8; modeline full path with interactive segments
 - [2026-10-31 Sat 16:31] [[file:../C801/index.org][C801]] — CANCELLED: No measured speedup; work kept on archive/C801-palette-front-cache
 - [2026-10-31 Sat 16:49] [[file:../C994/index.org][C994]] — 607d4795 4f7a92df c7322414; one borrowed-descriptor poll wrapper
+- [2026-10-31 Sat 17:11] [[file:../C714/index.org][C714]] — b1fec5ac 632621c3 fd780d49 1f231f26 bbd1a989; sibling prefix reuse, content hits and selection by one descent
 * meta
 :PROPERTIES:
 :LANE:     peregrine

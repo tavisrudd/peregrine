@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C714
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Memory locality review 2026-10-20
 :CREATED_BY: sonnet-5.5-medium
@@ -18,6 +18,11 @@ CLOCK: [2026-10-31 Sat 10:24]--[2026-10-31 Sat 10:30] => 0:06
 CLOCK: [2026-10-31 Sat 10:30]--[2026-10-31 Sat 11:13] => 0:43
 CLOCK: [2026-10-31 Sat 11:19]--[2026-10-31 Sat 11:45] => 0:26
 CLOCK: [2026-10-31 Sat 12:02]--[2026-10-31 Sat 12:14] => 0:12
+CLOCK: [2026-10-31 Sat 14:48]--[2026-10-31 Sat 14:48] => 0:00
+CLOCK: [2026-10-31 Sat 14:48]--[2026-10-31 Sat 15:48] => 1:00
+CLOCK: [2026-10-31 Sat 16:19]--[2026-10-31 Sat 16:42] => 0:23
+CLOCK: [2026-10-31 Sat 16:42]--[2026-10-31 Sat 17:02] => 0:20
+CLOCK: [2026-10-31 Sat 17:02]--[2026-10-31 Sat 17:11] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -71,6 +76,40 @@ CLOCK: [2026-10-31 Sat 12:02]--[2026-10-31 Sat 12:14] => 0:12
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 - Card state TODO → STARTED [2026-10-31 Sat 14:47]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 14:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
+- Clock-out [2026-10-31 Sat 14:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
+- Clock-in [2026-10-31 Sat 14:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
+- Clock-out [2026-10-31 Sat 15:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
+- Clock-in [2026-10-31 Sat 16:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 16:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 17:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 17:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 17:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 17:11]
+  Note: b1fec5ac 632621c3 fd780d49 1f231f26 bbd1a989; sibling prefix reuse, content hits and selection by one descent
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -408,19 +447,101 @@ allowed. The candidate passed the same regression at both sibling counts and
 depths. The production query behavior is unchanged.
 Formatting, clippy and the full workspace suite passed on =c0a4fa23f=.
 
-* TODO Content hits without per-entry paths
+* DONE Content hits without per-entry paths
 :PROPERTIES:
 :ID: org:01a15a1a-426c-7787-a2d6-0f55e98010ef
 :ADDED: [2026-10-20 Tue 09:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
 :END:
 
 Invert the join for content queries: ripgrep hits are far fewer than entries, so resolve each hit's path to an entry once by descending from the root (comparing packed names across each directory's contiguous children range; see
 [[file:../C717/index.org][C717]] for the same descent) and store =content_ranges[entry]=, dropping the per-entry map probe. Minimal version: reuse one buffer with =write_path= and look up by =&Path=, which removes the allocation but not the hashing. Preserve the rule at line 252 that a content hit with no tree identity marks the result partial.
 
-* TODO Select by descending from the root
+
+** Plan
+:PROPERTIES:
+:ID: org:01a193ef-8ca5-74d6-a589-3a99b0fa41fd
+:ADDED: [2026-10-31 Sat 14:48]
+:END:
+The existing [[file-rev:95e7482e1:src/directory/summary.rs][selected_entry]] scans retained nodes and compares their
+packed names against reversed path components. The existing
+[[file-rev:95e7482e1:src/directory/query.rs][prepare_query_view]] groups hits by owned path and =match_entries=
+rebuilds every eligible entry path to remove its group. The canonical
+[[file-rev:95e7482e1:src/directory.rs][Facts]] owns the packed names and contiguous child ranges; its
+=path= and =write_path= construct identities in the opposite direction.
+A concept search found no existing root-to-child identity descent. Extend
+=Facts= with the single shared descent, preserving raw component bytes,
+root-prefix and =CurDir= semantics, and cancellation while scanning children.
+
+First add a failing regression for hit-to-entry resolution, including repeated
+hits, nested and raw names, missing or ineligible identities and partial
+results. Resolve hits through that helper, group and order them by entry and
+byte, and populate the existing content ranges before matching. Preserve the
+existing eligibility and partial semantics. Check allocations at two fixture
+sizes with few hits to prove non-hit entries add none. Run the fast instruction
+guard and content-query and selection terminal checks at both widths, plus
+required focused checks, then commit the first task and request review.
+
+After supervisor direction, add a failing-first selection regression proving
+that lookup visits only the descended child ranges, including root, absent,
+non-retained and unusual path components. Replace the existing scan with the
+same helper and check allocation scaling. Repeat the fast guard, terminal
+checks and required checks for the second commit. Retain the prescribed
+control and complete the card's parity and full-workspace gates on the
+reviewed branch tip. Commit messages include net line changes.
+
+
+** Content result
+:PROPERTIES:
+:ID: org:01a19425-546e-7475-a565-94905726395d
+:ADDED: [2026-10-31 Sat 15:47]
+:END:
+[[file-rev:fd780d49:src/directory/query.rs][Content preparation]] resolves each hit to a raw tree identity and orders
+the existing ranges by entry and byte. Missing or ineligible identities mark
+the result partial. The matching pass allocates nothing for non-hits at both
+fixture sizes. The failing-first whole-query test observed 200 extra
+allocations when non-hit entries doubled; its final counted scope excludes
+subprocess bookkeeping. Nested Unicode, raw packed names, repeated hits and
+missing identities are covered.
+
+On core 20, retained release test executables from =95e7482e1= and =3db38e21=
+ran the content query =# OV_PREVIEW_000001= with a deep selection at 5,000
+and 10,000 files. Six interleaved rounds included an A/A null. Query instruction
+ratios were 0.7589 and 0.7692; both null ratios were 1.0000. Projection ratios
+were 0.9838 and 0.9702. The query phase includes ripgrep and verification, so
+it does not isolate the join. The retained print comparison had output parity;
+both fast instruction guards passed. These retained revisions have the same
+source as the final branch apart from unrelated changes incorporated by rebase.
+
+At 100 and 54 columns, private-terminal checks showed two content hits and
+the selected hit's preview, excluded a non-hit, and updated the preview on
+selection changes. Screenshots at both widths were opened. The content checker
+passed at 100 on both arms; at 54 both timed out on the clipped scope text.
+The directory-mode observer timed out on initial root focus at 100 on both
+arms. The same checker limitations are recorded above and tracked on
+[[file:../C1000/index.org][C1000]]; manual checks cover the assigned interactions.
+
+#+begin_src sh
+# Retain the control and candidate test executables with --tests first.
+choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
+  --control CONTROL_TESTS --files 5000 10000 --widths 100 \
+  --query '# OV_PREVIEW_000001' --selected deep --rounds 6 --cpu 20 \
+  --output RESULT.json
+#+end_src
+
+* DONE Select by descending from the root
 :PROPERTIES:
 :ID: org:01a190f5-2198-7131-b021-33c78cf30dff
 :ADDED: [2026-10-31 Sat 00:55]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 15:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a193ef-1ff9-7543-aa91-853cbe0d29da
 :END:
 
 Moved from [[file:../C717/index.org][C717]], which landed only its early-stop
@@ -430,6 +551,102 @@ packed names, then check =retained= on the final node. Names within a
 directory are unique. Keep the =CurDir= handling and the
 =strip_prefix(&facts.root)= rule. Content-hit resolution in this card uses the
 same descent: one helper serves both.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19457-61df-74be-8745-95d9fda1282d
+:ADDED: [2026-10-31 Sat 16:41]
+:END:
+Verdict: =bd149a7ad= fix first; =4b232cd8f= fix first. One shared
+correctness finding covers the two remaining tasks.
+
+1. P2: [[file-rev:1f231f26:src/directory.rs][Facts::find_path]], lines 432--434,
+   commits to the first matching raw name. The scanner explicitly preserves
+   repeated names from changing directory enumerations in
+   [[file-rev:1f231f26:src/directory/scan.rs][sort_children]], lines 678--683;
+   the task's uniqueness assumption does not hold for those snapshots.
+   Concrete input: root children are a Directory and then a File, both named
+   =same.rs=; the current file contains =needle=. For =# needle=,
+   [[file-rev:fd780d49:src/directory/query.rs][content resolution]], lines 416--423,
+   resolves the Directory, drops the valid hit and marks the result partial.
+   With only the File retained,
+   [[file-rev:1f231f26:src/directory/summary.rs][selected_entry]], lines 1146--1148,
+   returns None instead of the retained File. Both probes fail on this tip
+   and pass with the assigned base's query and selection implementations.
+   Keep one shared descent, but continue matching identities until an
+   eligible complete path is found; include the caller's leaf eligibility.
+   Repeated directory identities also require trying remaining matching
+   branches when the first branch cannot resolve the suffix. Add coverage
+   for repeated raw names, not only repeated hits or equal basenames under
+   different parents. No second path index is needed.
+
+Apart from finding 1, both callers use the same allocation-free descent over
+packed names. Root-prefix rejection, root identity, CurDir, invalid UTF-8,
+control bytes and cancellation inside a child-range scan passed additional
+review probes. Missing identities still mark content results partial. The
+existing nested, Unicode, sanitation and empty/whitespace eligibility tests
+pass. The focused directory suite passed with 102 tests and four ignored.
+
+Both allocation regressions fail against the base implementations: the
+content matching pass allocates 200 and 400 times at the two fixture sizes,
+versus zero on the candidate; selection allocates once versus zero. For the
+base content implementation only, the fixture supplies its obsolete grouped
+argument outside the counted scope; the production algorithm is unchanged.
+The base selection test module was wired to the candidate's new test file.
+All temporary review mutations were restored; formatting and diff checks
+pass. The worker's exact-tip full suite and clippy passed; they were not
+repeated.
+
+The named retained comparison matches the recorded six rotating rounds,
+core 20, 5,000/10,000 files, content query, deep selection and A/A null.
+Retained executable hashes match the receipt, and measured directory source
+matches the assigned base and final tip. Query instruction ratios are
+0.7589 and 0.7692, with nulls effectively 1.0; all arms and rounds agree on
+facts, query results and projection summaries. The query phase includes
+ripgrep and verification. Both fast guards passed, and all retained print
+cases have output parity. No measurements were repeated.
+
+Private-terminal checks at 100 and 54 columns covered content queries,
+non-hit exclusion, sibling previews, narrowing, clearing and selecting equal
+basenames under different parents. All six screenshots were opened and
+showed the expected selected content. C1000 checker limitations are not
+findings. The private server, viewers and review scratch were cleaned up.
+No separate pre-existing defect was established.
+
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19471-dcef-7521-9c26-44dc96853587
+:ADDED: [2026-10-31 Sat 17:10]
+:END:
+Verdict: =26287bfa9= land. Finding 1 is resolved; no remaining findings
+in this narrow scope.
+
+[[file-rev:bbd1a989:src/directory.rs][The shared descent]] applies caller eligibility at the leaf and tries
+all adjacent equal-name branches. Selecting the minimum eligible node index
+preserves the old scan's snapshot order even when discovery order differs
+between branches. Content resolution skips stale directory observations;
+selection skips unretained identities. A missing suffix in the first branch
+no longer hides a later valid identity. Raw-byte comparison, root handling
+and cancellation between children remain shared. Components and recursion
+use stack storage; no second index or heap-backed work list was added.
+
+With production descent, query and selection code restored to =4b232cd8f=,
+both reported regressions and the additional directory-branch regression
+fail. Only an existing raw-name test call was adapted to the old private
+signature. After restoring the candidate, the directory suite passes,
+including duplicate identities, snapshot-order choice, raw names, partial
+results and the two-size allocation and bounded-visit gates. Formatting and
+diff checks pass; all temporary source mutations are restored.
+
+The worker's full workspace and clippy gates passed on this exact tip.
+The passing fast guard's retained hashes and matching directory source were
+verified; neither those gates nor measurements were repeated.
+Private-terminal checks at 100 and 54 columns passed content filtering,
+second-hit preview selection, clearing and return. Both screenshots were
+opened. Repeated snapshot identities are established by the deterministic
+regressions, rather than an attempted filesystem race. The private server,
+viewers and re-review scratch were cleaned up.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -448,3 +665,42 @@ same descent: one helper serves both.
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+
+** Selection result
+:PROPERTIES:
+:ID: org:01a19425-546e-7475-a565-948f55d8a88a
+:ADDED: [2026-10-31 Sat 15:47]
+:END:
+[[file-rev:1f231f26:src/directory/summary.rs][Selection lookup]] calls the same descent and checks retained eligibility on
+the resolved node. The failing-first regression inspected 204 entries in the
+old scan. With the shared descent it inspects three at both unrelated-branch
+sizes and allocates nothing. Root, missing and outside paths and non-retained
+entries are covered. Selection and preview changes passed the terminal checks
+described under the content task at both widths. Formatting and clippy passed
+on the same source, and the full workspace suite passed on =4b232cd8f=; the
+final rebase incorporated card bookkeeping only.
+
+** Duplicate identity review fix
+:PROPERTIES:
+:ID: org:01a19469-c12e-732c-88ea-78837df44e36
+:ADDED: [2026-10-31 Sat 17:02]
+:END:
+The shared descent now considers every matching raw-name branch and applies
+the caller's leaf eligibility before choosing the earliest eligible node in
+snapshot order. Content hits and retained selection therefore survive a
+directory/file identity collision; a matching later directory branch can
+resolve a suffix that the first branch lacks.
+
+The three new regressions failed on =4b232cd8f= and passed with the fix.
+They cover the two reported failures and duplicate directory branches,
+including node-order selection. The existing allocation and bounded-visit
+regression also passed. Formatting, clippy and the full workspace suite
+passed on =26287bfa9=. The core 20 fast instruction guard passed for the
+same directory change before the unrelated rebase onto C994.
+
+At 100 and 54 columns, the terminal showed both content hits and the correct
+preview after selection changed; clearing restored the non-hit entry. Both
+screenshots were opened. Duplicate snapshot entries are covered by the
+deterministic tests because an ordinary filesystem cannot retain both kinds
+under one name.
