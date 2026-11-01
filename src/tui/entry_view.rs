@@ -2284,6 +2284,15 @@ impl EntryWindow {
     pub(super) fn modeline_path(&self) -> &str {
         Self::label(&self.selection_label, &self.selection_work.chrome.root)
     }
+    pub(super) fn modeline_icon(&self) -> crate::mode::Icon {
+        let (path, directory) = self
+            .selected_target()
+            .map_or((self.root(), true), |(path, directory)| {
+                (path.as_path(), *directory)
+            });
+        crate::mode::listing_icon(path, directory)
+    }
+
     pub(super) fn modeline_resource_path(&self) -> Option<&Path> {
         self.selected_target()
             .map(|(path, _)| path.as_path())
@@ -3926,11 +3935,13 @@ impl EntryWindow {
             .and_then(|row| self.projection.rows[*row].target.as_ref())
             .map(|(path, _)| path.as_path())
             .unwrap_or_else(|| self.snapshot.root());
+        let icon = self.modeline_icon();
         let status = self.modeline.text_with_options(
             Self::label(&self.selection_label, &self.selection_work.chrome.root),
             self.buffer.mode,
             rect.width,
             super::modeline::ModelineOptions {
+                icon: Some(icon),
                 details: Self::details(&self.collection_status, &self.metadata_details),
                 show_major_mode_name: false,
                 resource_path: Some(resource_path),

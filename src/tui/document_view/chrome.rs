@@ -439,6 +439,12 @@ impl App {
 }
 
 impl ModelineData for App {
+    fn modeline_icon(&self) -> crate::mode::Icon {
+        self.entries.as_ref().map_or_else(
+            || self.buffer.major_mode().icon(),
+            |entries| entries.modeline_icon(),
+        )
+    }
     fn modeline_resource_path(&self) -> Option<&Path> {
         if let Some(entries) = &self.entries {
             return entries.modeline_resource_path();

@@ -2027,6 +2027,45 @@ impl Drop for FileFixture {
 }
 
 #[test]
+fn directory_modeline_follows_selected_row_icon() {
+    let fixture = FileFixture::new("modeline-icons");
+    std::fs::write(fixture.0.join("ordinary.rs"), "fn main() {}\n").unwrap();
+    std::fs::create_dir_all(fixture.0.join("chain/nested")).unwrap();
+    std::fs::write(fixture.0.join("chain/nested/final.rs"), "fn main() {}\n").unwrap();
+    std::fs::create_dir_all(fixture.0.join("directory")).unwrap();
+    let mut entries = fixture.entries();
+    entries.previewing = false;
+    for width in [54, 100] {
+        let layout =
+            FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+        entries.fit(layout);
+        entries.schedule();
+        settle(&mut entries);
+        for (name, directory) in [
+            ("ordinary.rs", false),
+            ("chain/nested/final.rs", false),
+            ("directory", true),
+        ] {
+            let target = fixture.0.join(name);
+            let index = entries
+                .selectable
+                .iter()
+                .position(|row| {
+                    entries.projection.rows[*row].target.as_ref()
+                        == Some(&(target.clone(), directory))
+                })
+                .unwrap_or_else(|| panic!("missing {name}"));
+            entries.select_index(index);
+            let mut canvas = Canvas::new(width, 30);
+            entries.draw_inner(&mut canvas, layout).unwrap();
+            let modeline = canvas.row_text(layout.rects.modeline.y);
+            let glyph = crate::mode::listing_icon(&target, directory).glyph;
+            assert!(modeline.starts_with(glyph), "{name}: {modeline}");
+        }
+    }
+}
+
+#[test]
 fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let fixture = FileFixture::new("launcher-seed");
     let source = &crate::directory::DirectorySource;

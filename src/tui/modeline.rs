@@ -130,8 +130,11 @@ pub(super) trait ModelineData {
     fn modeline_cache(&mut self) -> Option<&mut ModelineCache> {
         None
     }
-    /// The buffer's major mode, whose icon the modeline shows.
+    /// The buffer's major mode.
     fn modeline_mode(&self) -> &'static MajorMode;
+    fn modeline_icon(&self) -> crate::mode::Icon {
+        self.modeline_mode().icon()
+    }
     fn modeline_stale(&self) -> bool {
         false
     }
@@ -149,6 +152,7 @@ const STALE: &str = " (stale)";
 /// Immutable presentation choices for the shared modeline formatter.
 #[derive(Clone, Copy)]
 pub(super) struct ModelineOptions<'a> {
+    pub(super) icon: Option<crate::mode::Icon>,
     pub(super) stale: bool,
     pub(super) minor: &'a str,
     pub(super) details: &'a str,
@@ -160,6 +164,7 @@ pub(super) struct ModelineOptions<'a> {
 impl Default for ModelineOptions<'_> {
     fn default() -> Self {
         Self {
+            icon: None,
             stale: false,
             minor: "",
             details: "",
@@ -179,7 +184,7 @@ fn modeline_parts_with_status(
 ) -> (String, usize) {
     modeline_parts_for(
         path,
-        mode,
+        (mode, mode.icon()),
         columns,
         stale,
         (None, None),
@@ -190,7 +195,7 @@ fn modeline_parts_with_status(
 
 fn modeline_parts_for(
     path: &str,
-    mode: &'static MajorMode,
+    (mode, icon): (&'static MajorMode, crate::mode::Icon),
     columns: usize,
     stale: bool,
     resource: (Option<&Path>, Option<&str>),
@@ -201,7 +206,7 @@ fn modeline_parts_for(
         glyph,
         face: icon_face,
         ..
-    } = mode.icon();
+    } = icon;
     let request = IconLabelRequest {
         allocated_columns: columns,
         glyph_cells: visible_width(glyph),
@@ -306,6 +311,7 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
         buffer.modeline_mode(),
         columns,
         ModelineOptions {
+            icon: Some(buffer.modeline_icon()),
             stale: buffer.modeline_stale(),
             resource_path: buffer.modeline_resource_path(),
             ..ModelineOptions::default()
@@ -378,7 +384,7 @@ fn write_modeline(
     let detail_space = if details.is_empty() { "" } else { " " };
     let (path, padding) = modeline_parts_for(
         path,
-        mode,
+        (mode, options.icon.unwrap_or_else(|| mode.icon())),
         columns,
         options.stale,
         (options.resource_path, revision),
@@ -447,6 +453,7 @@ pub(super) struct ModelineCache {
     /// The minor-mode lighters `text` was written with.
     minor: String,
     details: String,
+    icon: Option<(&'static str, super::faces::FaceId)>,
     key: Option<(&'static MajorMode, usize, u64, bool, bool)>,
     text: String,
     resource_path: Option<std::path::PathBuf>,
@@ -515,6 +522,7 @@ impl ModelineCache {
         options: ModelineOptions<'_>,
     ) -> &str {
         let generation = faces::generation();
+        let icon = options.icon.unwrap_or_else(|| mode.icon());
         let same_resource = match (&self.resource, options.resource) {
             (Some(old), Some(new)) => std::sync::Arc::ptr_eq(old, new),
             (None, None) => self.resource_path.as_deref() == options.resource_path,
@@ -529,6 +537,7 @@ impl ModelineCache {
                     && old_stale == options.stale
                     && show_mode == options.show_major_mode_name
             })
+            && self.icon == Some((icon.glyph, icon.face))
             && self.path == path
             && self.minor == options.minor
             && self.details == options.details
@@ -537,6 +546,7 @@ impl ModelineCache {
         if !current {
             // A changed layout invalidates the old segment identity.
             if self.path != path
+                || self.icon != Some((icon.glyph, icon.face))
                 || !same_resource
                 || self.key.is_some_and(|(_, width, _, _, _)| width != columns)
             {
@@ -580,6 +590,7 @@ impl ModelineCache {
             self.minor.push_str(options.minor);
             self.details.clear();
             self.details.push_str(options.details);
+            self.icon = Some((icon.glyph, icon.face));
             self.key = Some((
                 mode,
                 columns,
@@ -606,7 +617,7 @@ pub(super) fn modeline_filename_hit(
         < visible_width(
             &modeline_parts_for(
                 buffer.modeline_path(),
-                buffer.modeline_mode(),
+                (buffer.modeline_mode(), buffer.modeline_icon()),
                 modeline_detail_allocation(columns, buffer.modeline_details()).1,
                 buffer.modeline_stale(),
                 (buffer.modeline_resource_path(), buffer.modeline_revision()),

@@ -526,3 +526,23 @@ fn full_path_budget_includes_revision_and_truncated_revision_has_no_target() {
         assert!(cache.target(visible_width(&plain[..ellipsis])).is_none());
     }
 }
+
+#[test]
+fn cache_refreshes_when_only_the_explicit_icon_changes() {
+    let mut cache = ModelineCache::default();
+    let mode = &crate::mode::DIRECTORY_MODE;
+    let file = crate::mode::listing_icon(Path::new("selected.rs"), false);
+    let directory = crate::mode::listing_icon(Path::new("selected.rs"), true);
+    for icon in [file, directory, file] {
+        let text = cache.text_with_options(
+            "selected.rs",
+            mode,
+            54,
+            ModelineOptions {
+                icon: Some(icon),
+                ..ModelineOptions::default()
+            },
+        );
+        assert!(pere_text::strip_ansi(text).starts_with(icon.glyph));
+    }
+}
