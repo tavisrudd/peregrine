@@ -227,10 +227,7 @@ struct DocumentLabelSnapshot {
 }
 
 #[cfg(test)]
-pub(super) struct LabelGate {
-    pub started: std::sync::mpsc::Sender<()>,
-    pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
-}
+use super::outline_tree::tests::LabelGate;
 
 impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
     type Key = DocumentLabelKey;
@@ -313,22 +310,13 @@ impl TreeEntries for DocumentTreeLabels<'_> {
     fn source_anchor(&self, entry: usize) -> Option<usize> {
         self.tree.source_anchor(entry)
     }
-    fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        match self.label(entry) {
-            (label, None) => label.into(),
-            (label, Some(mark)) => format!("{label}{mark}").into(),
-        }
-    }
-    fn search_matches(&self, entry: usize, matcher: &Orderless, scratch: &mut String) -> bool {
-        match self.label(entry) {
-            (label, None) => matcher.matches(label),
-            (label, Some(mark)) => {
-                scratch.clear();
-                scratch.push_str(label);
-                scratch.push_str(mark);
-                matcher.matches(scratch.as_str())
-            }
-        }
+    fn label_parts(&self, entry: usize) -> Option<outline_tree::TreeLabelParts<'_>> {
+        let (text, decoration) = self.label(entry);
+        Some(outline_tree::TreeLabelParts {
+            text,
+            insertion: text.len(),
+            decoration: decoration.unwrap_or(""),
+        })
     }
 }
 
@@ -378,8 +366,7 @@ impl HeadingLabels<'_> {
         #[cfg(test)]
         if let Some(gate) = &self.gate {
             if !self.gated.replace(true) {
-                let _ = gate.started.send(());
-                let _ = gate.release.lock().unwrap().recv();
+                gate.hold();
             }
         }
         let count = items.clone().count();

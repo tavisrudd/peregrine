@@ -301,6 +301,12 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
                 let search = new.tree_search().unwrap();
                 assert_eq!((search.input_cursor, search.direction), (6, -1));
                 assert_eq!((search.origin_cursor, search.origin_top), (9, 4));
+                assert_eq!(search.matches.len(), 1);
+                let node = new
+                    .tree_projection
+                    .node(search.matches[search.selected])
+                    .unwrap();
+                assert_eq!(new.outline[node].name, "symbol_12");
             }
             new.handle(Event::Key(KeyEvent::new(
                 KeyCode::Char('g'),

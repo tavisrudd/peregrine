@@ -5540,6 +5540,7 @@ fn open_ready(
 fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
     view.handle(Event::Key(KeyEvent::new(code, modifiers)));
     view.wait_for_search_work();
+    view.wait_tree_labels();
 }
 
 /// Rust with a short function (`short`, two lines) and a long one
@@ -8698,6 +8699,265 @@ fn tree_isearch_matches_its_rows_without_contents_or_hidden_qualified_names() {
 }
 
 #[test]
+fn source_tree_labels_match_cached_and_undrawn_rows_across_folds() {
+    for width in [100, 54] {
+        let source = format!(
+            "// preamble\nmod outer {{\nfn 界() {{}}\n{}\n}}\n",
+            (0..60)
+                .map(|i| format!("fn item_{i}() {{ let body_only = {i}; }}\n"))
+                .collect::<String>()
+        );
+        let (mut view, path) = open_ready("tree-label-parity", "rs", &source, None);
+        view.resize(width, 30);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        if !view.tree_only() {
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        }
+        let mut frame = Canvas::new(width, 30);
+        view.draw(&mut frame).unwrap();
+        key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        key(&mut view, KeyCode::Char('i'), KeyModifiers::NONE);
+        let builds = view.tree_labels.builds;
+        for folded in [false, true] {
+            if folded {
+                let parent = view
+                    .outline
+                    .iter()
+                    .position(|symbol| symbol.name == "outer")
+                    .unwrap();
+                view.folded.insert(parent);
+                view.tree_projection_dirty = true;
+                view.refresh_companion_projection();
+                view.wait_tree_labels();
+                assert_eq!(view.tree_labels.builds, builds, "fold rebuilt node labels");
+            }
+            let entries = SourceTreeEntries {
+                projection: &view.tree_projection,
+                symbols: view.buffer.outline.as_ref(),
+                lines: &view.tree_lines,
+                labels: &view.tree_labels,
+                ready: true,
+                folded: &view.folded,
+            };
+            for entry in 0..entries.entry_count() {
+                let node = entries.projection.node(entry).unwrap();
+                let symbol = &entries.symbols[node];
+                let mut oracle = String::new();
+                if symbol.preamble {
+                    super::super::outline_tree::write_preamble(&symbol.label, &mut oracle);
+                } else {
+                    write_source_tree_row(&mut oracle, symbol, view.folded.contains(&node), true);
+                }
+                let oracle = pere_text::strip_ansi(&oracle);
+                assert_eq!(entries.search_text(entry), oracle);
+                let mut scratch = String::new();
+                for query in [
+                    "1",
+                    "界",
+                    "  fn",
+                    "▸",
+                    "preamble",
+                    "body_only",
+                    "outer::item",
+                ] {
+                    let matcher = Orderless::new(query);
+                    assert_eq!(
+                        entries.search_matches(entry, &matcher, &mut scratch),
+                        matcher.matches(oracle.as_str()),
+                        "{query:?} at {entry}"
+                    );
+                }
+            }
+        }
+        let parent = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "outer")
+            .unwrap();
+        view.narrow_to_symbol(parent);
+        view.refresh_tree_search();
+        view.wait_tree_labels();
+        assert_eq!(view.tree_labels.builds, builds, "narrowing rebuilt labels");
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn later_source_tree_search_edits_do_not_allocate_per_symbol() {
+    for width in [100, 54] {
+        let mut counts = Vec::new();
+        for symbols in [1000, 2000] {
+            let source = (0..symbols)
+                .map(|i| format!("fn item_{i}() {{}}\n"))
+                .collect::<String>();
+            let (mut view, path) = open_ready("tree-label-alloc", "rs", &source, None);
+            view.wait_for_outline();
+            view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            if !view.tree_only() {
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            }
+            key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+            key(&mut view, KeyCode::Char('i'), KeyModifiers::NONE);
+            let builds = view.tree_labels.builds;
+            assert_eq!(builds, view.outline.len(), "one label per outline node");
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            });
+            assert!(!view.tree_search().unwrap().matches.is_empty());
+            assert_eq!(view.tree_labels.builds, builds, "later edit rebuilt labels");
+            counts.push(allocations);
+            std::fs::remove_file(path).unwrap();
+        }
+        assert!(
+            counts[1] <= counts[0] + 4 && counts[1] < 64,
+            "later edit allocations at {width} columns: {counts:?}"
+        );
+    }
+}
+
+#[test]
+fn source_tree_labels_reject_equal_size_outline_replacement() {
+    let (mut view, path) = open_ready(
+        "tree-label-replacement",
+        "rs",
+        "fn needle() {}\nfn other() {}\n",
+        None,
+    );
+    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    if !view.tree_only() {
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    }
+    key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    for ch in "needle".chars() {
+        key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+    }
+    assert_eq!(view.tree_search().unwrap().matches.len(), 1);
+    let old_builds = view.tree_labels.builds;
+    let mut replacement = (*view.buffer.outline).clone();
+    let symbol = replacement
+        .iter_mut()
+        .find(|item| item.name == "needle")
+        .unwrap();
+    symbol.label = "fn fresh".into();
+    view.buffer.outline = Arc::new(replacement);
+    view.refresh_tree_search();
+    view.wait_tree_labels();
+    assert!(view.tree_search().unwrap().matches.is_empty());
+    assert!(view.tree_labels.builds > old_builds);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_tree_search_keeps_rows_and_input_while_labels_are_held() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let (mut view, path) = open_ready(
+        "tree-label-held",
+        "rs",
+        "fn alpha() {}\nfn target() {}\n",
+        None,
+    );
+    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    if !view.tree_only() {
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    }
+    let mut frame = Canvas::new(100, 30);
+    view.draw(&mut frame).unwrap();
+    let previous = view.tree_lines.lines.clone();
+    let previous_screen: Vec<_> = (0..view.tree_rows())
+        .map(|row| frame.row_text(row))
+        .collect();
+    key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let (gate, started_rx, release_tx) = super::super::outline_tree::tests::held_labels();
+    view.tree_label_gate = Some(gate);
+    let (returned_tx, returned_rx) = mpsc::channel();
+    let dispatch = std::thread::spawn(move || {
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::NONE,
+        )));
+        let _ = returned_tx.send(view);
+    });
+    started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let returned = returned_rx.recv_timeout(Duration::from_secs(5));
+    if returned.is_err() {
+        let _ = release_tx.send(());
+    }
+    let mut view = returned.expect("input waited for source labels");
+    dispatch.join().unwrap();
+    view.handle(Event::Key(KeyEvent::new(
+        KeyCode::Char('a'),
+        KeyModifiers::NONE,
+    )));
+    assert_eq!(view.tree_search().unwrap().query, "ta");
+    assert!(!view.tree.search_ready());
+    assert_eq!(view.tree_lines.lines, previous);
+    frame.begin_frame(100, 30);
+    view.draw(&mut frame).unwrap();
+    let pending_screen: Vec<_> = (0..view.tree_rows())
+        .map(|row| frame.row_text(row))
+        .collect();
+    assert_eq!(pending_screen, previous_screen[..pending_screen.len()]);
+    assert!(started_rx.try_recv().is_err(), "edits share one producer");
+    view.handle(Event::Key(KeyEvent::new(
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    )));
+    assert!(view.tree_search().is_none());
+    assert!(!view.tree_label_work.pending());
+    release_tx.send(()).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_tree_rejects_held_labels_for_a_replaced_outline() {
+    use std::time::Duration;
+
+    let (mut view, path) = open_ready(
+        "tree-label-held-replacement",
+        "rs",
+        "fn needle() {}\nfn other() {}\n",
+        None,
+    );
+    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    if !view.tree_only() {
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+    }
+    key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let (gate, started, release) = super::super::outline_tree::tests::held_labels();
+    view.tree_label_gate = Some(gate);
+    view.handle(Event::Key(KeyEvent::new(
+        KeyCode::Char('n'),
+        KeyModifiers::NONE,
+    )));
+    started.recv_timeout(Duration::from_secs(5)).unwrap();
+    for ch in "eedle".chars() {
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char(ch),
+            KeyModifiers::NONE,
+        )));
+    }
+    let mut replacement = (*view.buffer.outline).clone();
+    let symbol = replacement
+        .iter_mut()
+        .find(|item| item.name == "needle")
+        .unwrap();
+    symbol.label = "fn fresh".into();
+    view.buffer.outline = Arc::new(replacement);
+    view.tree_label_gate = None;
+    view.refresh_tree_search();
+    release.send(()).unwrap();
+    view.wait_tree_labels();
+    assert!(view.tree_search().unwrap().matches.is_empty());
+    view.tree_search_mut().unwrap().query = "fresh".into();
+    view.refresh_tree_search();
+    assert_eq!(view.tree_search().unwrap().matches.len(), 1);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
     let path = std::env::temp_dir()
         .join(format!("pere-source-tree-search-{}", std::process::id()))
@@ -8727,6 +8987,7 @@ fn source_tree_search_stays_in_tree_and_cancel_restores_selection() {
         view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         view.wait_for_search_work();
     }
+    view.wait_tree_labels();
     assert_eq!(view.outline[view.tree.cursor].line, 3);
     view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
     view.wait_for_search_work();
@@ -10243,6 +10504,7 @@ fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
     view.start_tree_search(false);
     view.tree_search_mut().unwrap().query = "item".into();
     view.refresh_tree_search();
+    view.wait_tree_labels();
     let selected = view.tree_search().unwrap().selected;
     view.handle_in(
         Event::Mouse(MouseEvent {

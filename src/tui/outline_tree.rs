@@ -16,6 +16,22 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A prepared label and the optional decoration inserted at a byte boundary.
+pub(super) struct TreeLabelParts<'a> {
+    pub text: &'a str,
+    pub insertion: usize,
+    pub decoration: &'a str,
+}
+
+impl TreeLabelParts<'_> {
+    fn compose(&self, text: &mut String) {
+        text.clear();
+        text.push_str(&self.text[..self.insertion]);
+        text.push_str(self.decoration);
+        text.push_str(&self.text[self.insertion..]);
+    }
+}
+
 pub(super) trait TreeEntries: OutlineLevels {
     /// Whether the current search has complete matching facts.
     fn search_ready(&self) -> bool {
@@ -40,13 +56,30 @@ pub(super) trait TreeEntries: OutlineLevels {
         crate::render::visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
+        if let Some(parts) = self.label_parts(entry) {
+            if parts.decoration.is_empty() {
+                return parts.text.into();
+            }
+            let mut text = String::with_capacity(parts.text.len() + parts.decoration.len());
+            parts.compose(&mut text);
+            return text.into();
+        }
         pere_text::strip_ansi(self.styled_row(entry)).into()
     }
-    /// Whether `matcher` matches the entry's search text. A provider that
-    /// composes that text may build it in `scratch`, which the caller reuses
-    /// across entries, instead of allocating it for each.
-    fn search_matches(&self, entry: usize, matcher: &Orderless, _scratch: &mut String) -> bool {
-        matcher.matches(&*self.search_text(entry))
+    /// Prepared text and decoration facts, when the provider retains labels.
+    fn label_parts(&self, _entry: usize) -> Option<TreeLabelParts<'_>> {
+        None
+    }
+    /// Match prepared parts using the caller's reusable scratch.
+    fn search_matches(&self, entry: usize, matcher: &Orderless, scratch: &mut String) -> bool {
+        let Some(parts) = self.label_parts(entry) else {
+            return matcher.matches(&*self.search_text(entry));
+        };
+        if parts.decoration.is_empty() {
+            return matcher.matches(parts.text);
+        }
+        parts.compose(scratch);
+        matcher.matches(scratch.as_str())
     }
 }
 
@@ -1016,4 +1049,4 @@ impl TreeSearch {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -1842,6 +1842,51 @@ struct PreparedOutline {
     at_line: Arc<Vec<usize>>,
 }
 
+#[derive(Clone)]
+struct SourceLabelKey(std::sync::Weak<Vec<Symbol>>);
+
+impl PartialEq for SourceLabelKey {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Weak::ptr_eq(&self.0, &other.0)
+    }
+}
+
+struct SourceLabelSnapshot {
+    key: SourceLabelKey,
+    symbols: Arc<Vec<Symbol>>,
+    #[cfg(test)]
+    gate: Option<Arc<super::outline_tree::tests::LabelGate>>,
+}
+
+impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
+    type Key = SourceLabelKey;
+    type Labels = super::entry_view::Retired<Vec<String>>;
+
+    fn key(&self) -> Self::Key {
+        self.key.clone()
+    }
+
+    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String> {
+        #[cfg(test)]
+        if let Some(gate) = self.gate {
+            gate.hold();
+        }
+        let mut labels = Vec::with_capacity(self.symbols.len());
+        for symbol in self.symbols.iter() {
+            permit.check()?;
+            let mut text = String::new();
+            if symbol.preamble {
+                text.push_str(&symbol.label);
+            } else {
+                write_source_tree_row(&mut text, symbol, false, false);
+            }
+            labels.push(text);
+        }
+        permit.check()?;
+        Ok(super::entry_view::Retired::new(labels))
+    }
+}
+
 fn prepare_outline(
     mut symbols: Vec<Symbol>,
     total: usize,
@@ -2048,6 +2093,11 @@ pub(super) struct SourceView {
     /// The tree companion's width as the window's divider drag left it.
     tree_share: Option<super::window::TreeShare>,
     tree_lines: TreeRows,
+    tree_labels: TreeRows,
+    tree_label_identity: Option<SourceLabelKey>,
+    tree_label_work: super::outline_tree::TreeLabelWork<SourceLabelSnapshot>,
+    #[cfg(test)]
+    tree_label_gate: Option<Arc<super::outline_tree::tests::LabelGate>>,
     tree_projection: super::outline_tree::TreeProjection,
     tree_levels: Vec<usize>,
     tree_projection_dirty: bool,
@@ -2242,7 +2292,7 @@ impl SourceView {
             self.tree.shown = true;
         }
         if !tree {
-            self.tree.search = None;
+            self.set_tree_search(None);
         }
     }
     fn tree_search(&self) -> Option<&SourceTreeSearch> {
@@ -2253,9 +2303,13 @@ impl SourceView {
     }
     fn set_tree_search(&mut self, search: Option<SourceTreeSearch>) {
         debug_assert!(self.tree_visible || search.is_none());
+        if search.is_none() {
+            self.tree_label_work.cancel();
+        }
         self.tree.search = search;
     }
     fn take_tree_search(&mut self) -> Option<SourceTreeSearch> {
+        self.tree_label_work.cancel();
         self.tree.search.take()
     }
 
@@ -2998,6 +3052,11 @@ impl SourceView {
             tree: Companion::new(0),
             tree_share: None,
             tree_lines: TreeRows::default(),
+            tree_labels: TreeRows::default(),
+            tree_label_identity: None,
+            tree_label_work: super::outline_tree::TreeLabelWork::default(),
+            #[cfg(test)]
+            tree_label_gate: None,
             tree_projection: super::outline_tree::TreeProjection::default(),
             tree_levels: Vec::new(),
             tree_projection_dirty: true,
@@ -4315,6 +4374,7 @@ impl SourceView {
     }
 
     fn start_tree_search(&mut self, reverse: bool) {
+        self.tree.query_ready();
         self.set_tree_search(Some(SourceTreeSearch {
             query: String::new(),
             input_cursor: 0,
@@ -4328,8 +4388,73 @@ impl SourceView {
     }
 
     fn refresh_tree_search(&mut self) {
-        self.refresh_tree_search_matches(true, None)
-            .expect("interactive tree search cannot be cancelled");
+        if self.tree_search().is_none() {
+            self.tree_label_work.cancel();
+            return;
+        }
+        self.tree.query_changed();
+        let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
+        if self.tree_label_identity.as_ref() == Some(&key)
+            && self
+                .tree_labels
+                .complete_for((0, 0, 0, None), self.buffer.outline.len())
+        {
+            self.refresh_tree_search_matches(true, None)
+                .expect("interactive tree search cannot be cancelled");
+        } else if !self.tree_label_work.request(SourceLabelSnapshot {
+            key,
+            symbols: self.buffer.outline.clone(),
+            #[cfg(test)]
+            gate: self.tree_label_gate.clone(),
+        }) {
+            self.tree.query_failed();
+        }
+    }
+
+    fn poll_tree_labels(&mut self) -> bool {
+        use super::outline_tree::TreeLabelResult;
+        if !self.tree_label_work.pending() {
+            return false;
+        }
+        let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
+        match self.tree_label_work.poll(&key) {
+            TreeLabelResult::Pending => false,
+            TreeLabelResult::Ready(labels) => {
+                self.install_tree_labels(key, labels);
+                if self.tree_search().is_some() {
+                    self.refresh_tree_search_matches(true, None)
+                        .expect("interactive tree search cannot be cancelled");
+                }
+                true
+            }
+            TreeLabelResult::Stale => {
+                self.refresh_tree_search();
+                true
+            }
+            TreeLabelResult::Failed(error) => {
+                self.tree.query_failed();
+                self.echo_message = Some(format!("Tree search: {error}").into());
+                true
+            }
+        }
+    }
+
+    fn install_tree_labels(
+        &mut self,
+        key: SourceLabelKey,
+        labels: super::entry_view::Retired<Vec<String>>,
+    ) {
+        self.tree_labels
+            .install_complete((0, 0, 0, None), labels.into_inner());
+        self.tree_label_identity = Some(key);
+    }
+
+    #[cfg(test)]
+    fn wait_tree_labels(&mut self) {
+        if self.tree_label_work.pending() {
+            self.tree_label_work.wait_ready();
+            self.poll_tree_labels();
+        }
     }
 
     fn refresh_tree_search_matches(
@@ -4337,11 +4462,33 @@ impl SourceView {
         preview: bool,
         permit: Option<&super::async_open::WorkerPermit>,
     ) -> Result<(), String> {
+        if self.tree_search().is_none() {
+            return Ok(());
+        }
+        if let Some(permit) = permit {
+            let key = SourceLabelKey(Arc::downgrade(&self.buffer.outline));
+            if self.tree_label_identity.as_ref() != Some(&key)
+                || !self
+                    .tree_labels
+                    .complete_for((0, 0, 0, None), self.buffer.outline.len())
+            {
+                let snapshot = SourceLabelSnapshot {
+                    key: key.clone(),
+                    symbols: self.buffer.outline.clone(),
+                    #[cfg(test)]
+                    gate: self.tree_label_gate.clone(),
+                };
+                let labels = super::outline_tree::TreeLabelSnapshot::prepare(snapshot, permit)?;
+                self.tree_label_work.cancel();
+                self.install_tree_labels(key, labels);
+            }
+        }
         let Some(search) = self.tree_search() else {
             return Ok(());
         };
         let origin = search.origin_cursor;
         let range = 0..self.tree_levels.len();
+        let ready = self.tree.search_ready();
         let Some(search) = &mut self.tree.search else {
             return Ok(());
         };
@@ -4349,6 +4496,8 @@ impl SourceView {
             symbols: self.buffer.outline.as_ref(),
             projection: &self.tree_projection,
             lines: &self.tree_lines,
+            labels: &self.tree_labels,
+            ready,
             folded: &self.folded,
         };
         if let Some(permit) = permit {
@@ -4356,8 +4505,10 @@ impl SourceView {
         } else {
             search.refresh(&entries, range, origin, true);
         }
+        let selected = search.matches.get(search.selected).copied();
+        self.tree.query_ready();
         if preview {
-            if let Some(&index) = search.matches.get(search.selected) {
+            if let Some(index) = selected {
                 self.select_tree_match(index);
             }
         }
@@ -4365,6 +4516,9 @@ impl SourceView {
     }
 
     fn step_tree_search(&mut self, amount: isize, wrap: bool) {
+        if !self.tree.search_ready() {
+            return;
+        }
         if let Some(search) = self.tree_search_mut() {
             if search.step(amount, wrap) {
                 let index = search.matches[search.selected];
@@ -4374,6 +4528,9 @@ impl SourceView {
     }
 
     fn tree_search_endpoint(&mut self, last: bool) {
+        if !self.tree.search_ready() {
+            return;
+        }
         let index = {
             let Some(search) = self.tree_search_mut() else {
                 return;
@@ -5509,7 +5666,8 @@ impl SourceView {
                     self.tree.top = search.origin_top;
                 }
             }
-            A::Accept => self.set_tree_search(None),
+            A::Accept if self.tree.search_ready() => self.set_tree_search(None),
+            A::Accept => {}
             A::Direction(direction) => {
                 if let Some(search) = self.tree_search_mut() {
                     search.direction = direction as isize;
@@ -5598,6 +5756,9 @@ impl SourceView {
             {
                 self.tree.recenter.reset();
                 let direction = if command == C::HalfPageUp { -1 } else { 1 };
+                if !self.tree.search_ready() {
+                    return true;
+                }
                 let rows = self.tree_rows();
                 let index = {
                     let search = self.tree_search_mut().unwrap();
@@ -7261,6 +7422,8 @@ impl SourceView {
                     symbols: self.buffer.outline.as_ref(),
                     projection: &self.tree_projection,
                     lines: &self.tree_lines,
+                    labels: &self.tree_labels,
+                    ready: self.tree.search_ready(),
                     folded: &self.folded,
                 },
                 &mut canvas.region(layout.rects.body),
@@ -8405,7 +8568,15 @@ impl super::point_information::PointInformation for SourceView {
     }
 }
 
-impl buffer::TreeLabelReadiness for SourceView {}
+impl buffer::TreeLabelReadiness for SourceView {
+    fn tree_label_result_ready(&self) -> bool {
+        self.tree_label_work.result_ready()
+    }
+
+    fn poll_tree_labels(&mut self) -> bool {
+        SourceView::poll_tree_labels(self)
+    }
+}
 
 impl buffer::InteractionReadiness for SourceView {
     fn interaction_task_pending(&self) -> bool {
@@ -8822,6 +8993,8 @@ impl super::window::CompanionView for SourceView {
                 projection: &self.tree_projection,
                 symbols: self.buffer.outline.as_ref(),
                 lines: &self.tree_lines,
+                labels: &self.tree_labels,
+                ready: self.tree.search_ready(),
                 folded: &self.folded,
             }
             .label_end(entry)
@@ -9042,6 +9215,8 @@ struct SourceTreeEntries<'a> {
     projection: &'a super::outline_tree::TreeProjection,
     symbols: &'a Vec<Symbol>,
     lines: &'a [String],
+    labels: &'a [String],
+    ready: bool,
     folded: &'a HashSet<usize>,
 }
 impl super::outline_tree::OutlineFoldEntries for Vec<crate::source_outline::Symbol> {
@@ -9077,22 +9252,19 @@ impl TreeEntries for SourceTreeEntries<'_> {
             .is_some_and(|node| self.folded.contains(&node));
         &self.lines[entry * 2 + usize::from(folded)]
     }
-    fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        let node = self.projection.node(entry).unwrap();
-        if self.symbols[node].preamble {
-            return self.symbols[node].label.as_str().into();
-        }
-        let folded = self.folded.contains(&node);
-        if let Some(row) = self
-            .lines
-            .get(entry * 2 + usize::from(folded))
-            .filter(|row| !row.is_empty())
-        {
-            return pere_text::strip_ansi(row).into();
-        }
-        let mut row = String::new();
-        write_source_tree_row(&mut row, &self.symbols[node], folded, false);
-        row.into()
+    fn search_ready(&self) -> bool {
+        self.ready
+    }
+    fn label_parts(&self, entry: usize) -> Option<super::outline_tree::TreeLabelParts<'_>> {
+        let node = self.projection.node(entry)?;
+        let symbol = &self.symbols[node];
+        let text = self.labels.get(node)?.as_str();
+        let folded = !symbol.preamble && self.folded.contains(&node);
+        Some(super::outline_tree::TreeLabelParts {
+            text,
+            insertion: text.len() - symbol.label.len(),
+            decoration: if folded { "▸ " } else { "" },
+        })
     }
 }
 

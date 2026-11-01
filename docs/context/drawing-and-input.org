@@ -1600,10 +1600,12 @@ Tree-only views and viewport previews answer with their selected position.
   normal match selection on adoption; an already-complete query retains its
   selection. Later keystrokes, fold changes (which carry
   the labels into the rebuilt tree) and repeated searches render nothing.
-  =DocumentTreeLabels= appends the entry's fold marker at match time in a
-  scratch buffer that =TreeSearch::refresh_checked= reuses across entries
-  (=TreeEntries::search_matches=), so a warm keystroke's allocations do
-  not grow with the heading count. Offscreen styled-row slots stay
+  Document and source providers supply plain label parts and fold-marker
+  positions to =TreeEntries::search_matches=. Its shared composition uses a
+  scratch buffer that =TreeSearch::refresh_checked= reuses across entries,
+  so warm keystroke allocations do not grow with the outline count. Source
+  labels use the immutable symbols owner as their identity and survive fold
+  projection changes; they do not depend on width or theme. Offscreen styled-row slots stay
   empty. A compatible background reflow carries a populated plain label cache
   with the styled rows, retaining its original key. If the old cache is empty,
   worker-prepared labels remain in the new view; incompatible inputs rebuild it.

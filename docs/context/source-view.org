@@ -783,8 +783,12 @@ separate allocation cost. Source-worker lifecycle regressions live in
   with both fold-marker forms cached at once. A fold preserving the visible
   node projection reuses those forms; changed projections invalidate the
   cache and prepare only visible rows. Hidden companions defer projection
-  work until summoned, including during fast picker previews. The cache key includes the outline generation, tree
-  width and theme generation. Source views implement =WindowPaint= and
+  work until summoned, including during fast picker previews. The styled row
+  key includes outline generation, tree width and theme generation. Source
+  search labels use a separate node-indexed =TreeRows=, prepared on the
+  shared cancellable label worker and keyed by the immutable symbols owner.
+  Fold projections reuse these plain labels; an outline replacement does not.
+  Their text is independent of width and theme. Source views implement =WindowPaint= and
   =CompanionView=, so frame composition and tree focus transitions are shared
   with documents. Initial =t= focuses the tree when only one pane fits; when the pair fits,
   it opens without taking focus. A later =t= from contents focuses

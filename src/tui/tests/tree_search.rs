@@ -10,15 +10,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
 fn hold_tree_labels(app: &mut App) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
-    use std::sync::{mpsc, Arc, Mutex};
-    let (started_tx, started_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    app.tree_cache.as_mut().unwrap().label_gate =
-        Some(Arc::new(crate::tui::document_outline::LabelGate {
-            started: started_tx,
-            release: Mutex::new(release_rx),
-        }));
-    (started_rx, release_tx)
+    let (gate, started, release) = crate::tui::outline_tree::tests::held_labels();
+    app.tree_cache.as_mut().unwrap().label_gate = Some(gate);
+    (started, release)
 }
 
 #[test]

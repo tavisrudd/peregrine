@@ -3,6 +3,35 @@ use super::*;
 use crate::target_selection::containing_entry;
 use std::path::Path;
 
+pub(in crate::tui) struct LabelGate {
+    started: std::sync::mpsc::Sender<()>,
+    release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl LabelGate {
+    pub(in crate::tui) fn hold(&self) {
+        let _ = self.started.send(());
+        let _ = self.release.lock().unwrap().recv();
+    }
+}
+
+pub(in crate::tui) fn held_labels() -> (
+    std::sync::Arc<LabelGate>,
+    std::sync::mpsc::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (started, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release) = std::sync::mpsc::channel();
+    (
+        std::sync::Arc::new(LabelGate {
+            started,
+            release: std::sync::Mutex::new(release),
+        }),
+        started_rx,
+        release_tx,
+    )
+}
+
 #[test]
 fn containing_entry_selects_the_innermost_extent_or_none() {
     // outer 1..=8 { inner 2..=4, deeper 3..=3 } gap 9, last 10..=10.
