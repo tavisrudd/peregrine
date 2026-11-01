@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C890
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,16 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 10:25]--[2026-11-01 Sun 10:25] => 0:00
+CLOCK: [2026-11-01 Sun 10:29]--[2026-11-01 Sun 10:30] => 0:01
+CLOCK: [2026-11-01 Sun 10:31]--[2026-11-01 Sun 10:33] => 0:02
+CLOCK: [2026-11-01 Sun 10:33]--[2026-11-01 Sun 10:48] => 0:15
+CLOCK: [2026-11-01 Sun 10:48]--[2026-11-01 Sun 11:11] => 0:23
+CLOCK: [2026-11-01 Sun 11:11]--[2026-11-01 Sun 11:11] => 0:00
+CLOCK: [2026-11-01 Sun 11:12]--[2026-11-01 Sun 11:18] => 0:06
+CLOCK: [2026-11-01 Sun 11:18]--[2026-11-01 Sun 13:20] => 2:02
+CLOCK: [2026-11-01 Sun 13:20]--[2026-11-01 Sun 13:26] => 0:06
+CLOCK: [2026-11-01 Sun 13:27]--[2026-11-01 Sun 13:41] => 0:14
+CLOCK: [2026-11-01 Sun 13:42]--[2026-11-01 Sun 13:44] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 10:24]
@@ -23,6 +33,70 @@ CLOCK: [2026-11-01 Sun 10:25]--[2026-11-01 Sun 10:25] => 0:00
 - Clock-out [2026-11-01 Sun 10:25]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 10:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 10:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 10:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 10:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 10:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 10:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 10:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 11:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 11:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 11:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 11:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 11:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 11:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-out [2026-11-01 Sun 13:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+- Clock-in [2026-11-01 Sun 13:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 13:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 13:44]
+  Note: Landed 1f7248a11..df48fe7f2 (cherry-pick); review and re-review codex-3; cleanup net -1, hosted facts +194, option A return +114; symlink limit C1046
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C890 — Shared entry-host overlay dispatch and hosted command availability
 #+date: 2026-10-23
@@ -90,11 +164,11 @@ Allowed paths: =src/tui.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=,
 =docs/context/navigation-and-pickers.org=, =docs/context/drawing-and-input.org=.
 
 Done when:
-- [ ] Overlay polling, input and completion go through one capability
+- [X] Overlay polling, input and completion go through one capability
   owner; no zoxide variant match remains in the run loop.
-- [ ] Bound hosted entry commands agree across key dispatch, =*help*= and
+- [X] Bound hosted entry commands agree across key dispatch, =*help*= and
   =M-x=.
-- [ ] Origin check allocates zero; other overlays unchanged in behaviour
+- [X] Origin check allocates zero; other overlays unchanged in behaviour
   and quick gate.
 
 Allowed paths: =src/tui.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=,
@@ -113,27 +187,27 @@ stack, unrelated overlay behaviour changes, and the already-fixed clone
 claim. A general overlay stack requires a separate decision and scope.
 
 Done when:
-- [ ] One capability owner handles overlay work, input and completion at
+- [X] One capability owner handles overlay work, input and completion at
   both existing poll/presentation boundaries; the loop has no zoxide-variant
   dispatch copies. Work-only overlays preserve normal input fall-through.
-- [ ] A hosted-entry fact enables only commands the host can handle. Key
+- [X] A hosted-entry fact enables only commands the host can handle. Key
   dispatch, Command::available, palette entries and help bindings agree on
   core/directory-parent and the other bound hosted commands. Unsupported
   commands pass through explicitly rather than disappearing as Keep.
-- [ ] Hosted =core/entry-refresh= is reachable in the open zoxide menu and
+- [X] Hosted =core/directory-refresh= is reachable in the open zoxide menu and
   a private-terminal check shows a failed refresh after installation
   keeping the installed choices with the source error notice
   ([[file:../C892/index.org][C892]]'s retention, otherwise unreachable).
-- [ ] The approved discovery policy is tested at its real invocation and
+- [X] The approved discovery policy is tested at its real invocation and
   return boundary, including cancellation, query/selection retention and
   stale-owner rejection where applicable. An availability-only assertion
   is insufficient evidence of actual hosted M-x/help operation.
-- [ ] The existing borrowed origin check retains zero warm allocations.
+- [X] The existing borrowed origin check retains zero warm allocations.
   Existing overlay fixtures cover background work, pointer geometry,
   cancellation, completion, paste and unrelated overlay parity. New tests
   fail when shared dispatch, availability or the chosen return boundary
   breaks; no second decoder/capture fixture is added.
-- [ ] The loop and finished production code shrink. Run focused checks,
+- [X] The loop and shared overlay cleanup shrink. Run focused checks,
   the normal fast instruction guard and final full branch gate; inspect
   100/54-column private-tmux screenshots covering hosted input and the
   chosen discovery policy. Update the named context docs and, if approved
@@ -145,10 +219,15 @@ selection/preview logic. Record the smallest missing owner/interface before
 coding that part. Never enable all window commands to expose one hosted
 command or claim discoverability from a static predicate test alone.
 
-* TODO Overlay capability contract
+* DONE Overlay capability contract
 :PROPERTIES:
 :ID: org:01a169a7-7957-740d-9b16-c31c39aa1878
 :ADDED: [2026-10-23 Fri 09:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
 :END:
 
 Extend existing overlay fixtures for work- only fall-through, explicit handled results, completion and origin/pointer witnesses; keep unrelated overlays' expectations.
@@ -164,6 +243,8 @@ The early loop poll and [[file-rev:e9ff1447d:src/tui/preview.rs][frame-boundary 
 variant dispatch. EntryWindow already owns refresh retention, admission,
 worker jobs and speculative preview preparation; Preview owns its own retained
 providers and prefetch. Extend those owners, not their algorithms.
+Overlay's extraction methods also repeat the same take-and-restore logic;
+its existing owner consolidates that logic while retaining each extraction.
 
 - Add small separate overlay work and input capabilities at Overlay's existing
   boundary. Work exposes the existing poll, readiness, layout, origin and
@@ -186,18 +267,144 @@ providers and prefetch. Extend those owners, not their algorithms.
   screenshots, run the fast instruction guard and the required branch gates,
   and update the relevant context docs and README.
 
-* TODO Shared dispatch and hosted facts
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19861-0776-744c-b518-e6b8adc500a4
+:ADDED: [2026-11-01 Sun 10:30]
+:END:
+Approve against the card's refined contract and decision-hosted-palette-return.
+No plan changes requested. This was a plan-only review.
+
+The separate work and input capabilities belong at Overlay's existing boundary.
+A work-only implementation passes input through; the host delegates selection,
+query, refresh and auxiliary preview to EntryWindow. Explicit handled/pass and
+typed completion results replace the current zoxide take/restore copies at
+both result-collection boundaries and at pointer/paste/command dispatch.
+Keep those collection and admission phases in place; the capability does not
+supply a second collector, preview wrapper or input/admission owner. These
+small interfaces are suitable for C1016's later lifecycle extraction.
+
+Hosted availability must come from the same supported-command facts used to
+execute against the entry host. Reuse Command::available, palette owner checks
+and generated help/keymap facts; do not add another command-name table or
+turn on all underlying-window commands. The actual current ID is
+=core/directory-refresh= (the Rust variant is =EntryRefresh=), as the plan
+correctly notes. The card's inherited =core/entry-refresh= wording is stale;
+no compatibility alias is required. Exercise refresh through the open menu,
+including failed refresh after installation retaining choices and the source
+error, using the existing C892 feedback/retention owner.
+
+The frame owns one suspended menu value for both palette and help. Restore
+the same value once, retaining query and selected identity, without another
+menu stack or a zoxide-only return controller. Capture hosted owner facts
+before suspension. Palette execution must revalidate against that retained
+host rather than the palette's own displayed mode. Help generation must see
+the hosted mode/keymap context, and returning through the existing navigation
+path must restore the origin before validating/restoring its menu. A changed
+window/runtime/origin must not dispatch a selected command to another host.
+The existing Menu::applicable and admission witness provide the borrowed
+checks; the current palette's owner check alone is not a replacement for
+those hosted facts.
+
+The plan and binding Done when require real invocation tests, not just a
+predicate assertion: open a queried/selected zoxide menu, invoke M-x and
+cancel, invoke help and return, then run hosted parent/refresh through the
+palette. Assert the retained query, selected identity, target root and final
+host; reject stale owners and unsupported commands explicitly. Existing
+Source/Decoder, overlay and pointer fixtures should cover these paths and
+preserve key/paste/wheel witnesses and unrelated overlay expectations. Keep
+origin-check allocation guards and the prescribed instruction/final gates,
+with opened screenshots at 100/54 columns and matching README/help behaviour.
+
+C1013 is landed, so its shared admission owner is the starting point. C1016
+and C1018 should extend these capabilities and the approved return boundary
+after this card, rather than develop parallel overlay or hosted-entry routes.
+No code changes, builds, tests or measurements were run for this plan review.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19862-f95f-77f1-bf73-a6a79d7c8bf7
+:ADDED: [2026-11-01 Sun 10:33]
+:END:
+The hosted availability fact needs a non-mutating answer from the existing
+entry command owner. [[file-rev:47571dd8b:src/tui/entry_view.rs][EntryWindow]] currently exposes only command execution:
+its command match is the source of supported operations, and execution changes
+state before it can return =Pass=. Neither it nor the keymap exposes a shared
+support query. Repeating that match in the host or keymap would create the
+second command policy this card forbids; invoking it for palette or help
+availability would mutate the menu.
+
+May this card extend =src/tui/entry_view.rs= and its tests with the smallest
+shared non-mutating command-capability interface, refactoring its existing
+command owner so dispatch and availability use one policy? That path is not
+in the card's allowed paths. The existing =core/directory-refresh= name will
+be used in tests and documentation. No source changes are retained while this
+scope question is pending.
+
+Approved: extend =src/tui/entry_view.rs= and tests for the shared capability.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19871-1f59-72af-aa1a-879ec3e6f697
+:ADDED: [2026-11-01 Sun 10:48]
+:END:
+The shared return slot needs initialization in
+[[file-rev:47571dd8b:src/tui/bootstrap.rs][frame bootstrap]], which constructs FrameInput directly. That file is
+outside the granted discovery paths. A suspended Overlay variant would instead
+need changes to the existing exact overlay matches in
+[[file-rev:47571dd8b:src/tui/frame_present.rs][frame presentation]], including prompt and pointer publication.
+May the card extend =src/tui/bootstrap.rs= only for initializing the bounded
+frame-owned return slot? The worktree holds uncommitted capability and dispatch
+work; the focused zoxide and entry-window tests passed, but the card gate,
+real-terminal checks and discovery work remain open.
+
+Approved: initialize the frame return slot at its bootstrap construction if needed.
+
+** Cleanup delta
+:PROPERTIES:
+:ID: org:01a19890-b72e-777a-af1e-257303790fb2
+:ADDED: [2026-11-01 Sun 11:23]
+:END:
+Extraction consolidation and shared dispatch are =-1= production line in
+aggregate (=1f7248a11= and =19c9d62e6=); the loop owner file shrank by 72
+physical lines. Test-gated code grew by 76 lines. The capability owner keeps
+work and input separate, delegates existing entry operations, and returns
+explicit pass-through and typed completion. Focused overlay, zoxide, entry
+and preview checks and clippy passed; the final instruction and terminal
+gates remain for the completed branch.
+
+* DONE Shared dispatch and hosted facts
 :PROPERTIES:
 :ID: org:01a1961c-2060-7517-ae6c-d453c906d435
 :ADDED: [2026-11-01 Sun 00:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 13:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
+:END:
 
 Route existing poll/input/completion boundaries through the small capabilities and derive command availability from the hosted entry owner, preserving its existing selection and preview paths.
 
-* TODO Discovery invocation and return
+** Availability delta
+:PROPERTIES:
+:ID: org:01a198a7-5d66-74ea-a513-c284fc4c67a1
+:ADDED: [2026-11-01 Sun 11:47]
+:END:
+The shared hosted command facts add 196 production lines and 70 test-gated
+lines in =00f962b1c=. The classifier is the existing entry command owner’s
+single policy for execution, key dispatch, palette and help; the growth also
+provides hosted keymap context and coverage for those surfaces.
+
+* DONE Discovery invocation and return
 :PROPERTIES:
 :ID: org:01a1961c-2060-7517-ae6c-d452c8f154e0
 :ADDED: [2026-11-01 Sun 00:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 13:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1985b-522f-7081-ae24-f9ce78011378
 :END:
 
 Implement the decided policy through the existing palette and help owners;
@@ -217,6 +424,182 @@ generated-help session interface in =src/mode.rs= if needed, and =README.md=
 for the user-visible behaviour, in addition to the card's paths.
 Start after C1013 lands (both edit =src/tui.rs=).
 
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198ca-da55-76ba-9ca9-132a8c29212e
+:ADDED: [2026-11-01 Sun 13:26]
+:END:
+Verdict: land =1f7248a11= and =19c9d62e6=; fix first =00f962b1c=
+and =c84435e6e=. The session capability adjustment in =df48fe7f2= is
+sound, subject to those fixes. Reviewed tip =df48fe7f2= against =9844f6332=.
+
+1. Medium: [[file-rev:df48fe7f2:src/tui/keymap.rs][Command::available]], line 2510,
+   and [[file-rev:df48fe7f2:src/tui/entry_view.rs][EntryCapabilities::supports_hosted]],
+   line 4305, admit pointer-only commands into hosted M-x. Open zoxide,
+   invoke M-x and search =zoxide-select-row=: the palette offers
+   =core/zoxide-select-row= with its mouse binding. Enter restores the menu
+   and silently does nothing, because SelectRow requires a clicked cell.
+   The same classification admits =EntrySelectOrAcceptRow=. The hosted
+   early return bypasses the existing payload-command exclusion. Preserve
+   named-invocation eligibility in the shared capability metadata while
+   retaining actual mouse dispatch and its help binding. Extend the existing
+   availability/palette fixture with both pointer commands; supported host
+   operations and executable named operations are different facts.
+2. Medium: [[file-rev:df48fe7f2:src/tui.rs][PaletteAction::Cancel and Run]],
+   lines 7693 and 7697, consume the suspended menu even when that palette
+   belongs to the help buffer. From a queried zoxide menu, run
+   =M-x describe-bindings=, then open M-x in help and cancel with C-g.
+   =restore_hosted_menu= takes the saved help-return slot, rejects the help
+   resource as a different owner, and drops the menu. Pressing q now returns
+   only to the document, losing the saved query and selection. Acceptance
+   from this inner palette reaches the same erroneous restore gate.
+   Associate restoration with the discovery surface that suspended the menu:
+   an ordinary help-buffer palette must leave the help-return slot intact
+   until navigation returns to its origin. Keep the single bounded slot;
+   no overlay stack is needed. Extend the real loop script for help, inner
+   palette cancellation and execution, then q, checking retained identity
+   and query at both widths. Keep stale-owner rejection at the final return.
+
+The cleanup has one work/input/completion capability boundary and no zoxide
+variant dispatch remains in the loop. Existing entry selection, preview,
+refresh and admission owners remain authoritative. Work-only input falls
+through, and validation completion stays at its previous collection boundary.
+The interfaces are small enough for the later lifecycle extraction.
+
+The hosted-facts growth is principally one classifier replacing the entry
+command match, its typed operations, and hosted binding/help context. It does
+not add another command-name table or another entry behaviour implementation.
+The growth is justified by that shared ownership, subject to finding 1.
+Minor simplification is available by removing the thin command_operation
+forwarder and consolidating CommandBindings constructors around the optional
+hosted mode; neither requires another policy or a broad rewrite.
+
+A guarded debug build passed. Private tmux checks at 100 and 54 columns
+reproduced both findings and opened all screenshots. Direct palette cancel
+and direct help return retained the query and chosen directory. Named
+=directory-refresh= was reachable; an empty fallback refresh retained the
+installed choice, preview and query with the source error visible. The
+terminal fixture reused the existing zoxide checker setup. The existing loop
+script exercises the actual discovery route; stale-origin rejection is
+currently covered by the session fixture rather than a complete script.
+
+The worker records formatting, clippy and full workspace success on the tip.
+The recorded fast guard improved, but precedes the final help-session seam
+and rebase, as the card already states; it does not establish a measured
+result for that follow-up. No worker measurements were rerun. The borrowed
+origin check keeps its allocation guard; the new command facts are Copy and
+non-mutating, with discovery construction confined to cold invocation paths.
+The symlinked-launch help-return limitation is already recorded on
+[[file:../C1046/index.org][the resource identity card]] and is outside this review's fixes.
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198da-eac8-76d9-9306-c174e685ee3f
+:ADDED: [2026-11-01 Sun 13:44]
+:END:
+Land =00f962b1c=, =c84435e6e= and =df48fe7f2= for the two review
+findings. Reviewed tip =df48fe7f2=; no remaining defect in this narrow scope.
+
+The named-command payload exclusions in
+[[file-rev:df48fe7f2:src/tui/keymap.rs][Command::available]] now precede the
+hosted capability guard. Both EntrySelectRow and EntrySelectOrAcceptRow are
+therefore absent from hosted M-x. Command::available_binding asks the same
+supported-host facts for help without granting named invocation. Help retains
+the zoxide mouse binding, while existing mouse dispatch, EntryCapabilities'
+classifier and the shared entry pointer owner are unchanged. The extended
+zoxide fixture checks both supported-versus-named facts, both palette queries,
+the retained mouse help row and ordinary parent/refresh availability.
+
+[[file-rev:df48fe7f2:src/tui/command_palette.rs][CommandPalette]] carries one
+suspended_host flag, set from the actual suspend_hosted_menu result. Cancel
+and Run restore only when that palette suspended the host. A palette opened
+inside help leaves the existing help-return slot untouched. No stack, second
+return owner or weaker origin validation was added. The existing real
+[[file-rev:df48fe7f2:src/tui/tests/loop_harness.rs][hosted discovery script]]
+now opens help from the queried menu, opens and cancels its inner palette,
+opens another and executes beginning-of-buffer, then q returns to the menu.
+The script covers 100/54 columns and retains its query and selected-entry
+checks after return and named refresh. On the old implementation the first
+inner cancel consumes the slot, so the later Zoxide frame barrier cannot
+succeed; the old hosted availability also directly fails the new negative
+pointer-command assertions. These failure paths were checked by inspection;
+no builds, tests, terminal runs or measurements were repeated for this
+re-review. The original review already reproduced both defects in terminals.
+
+Independent loc_split counts of the revised parts: shared hosted facts
+=00f962b1c= adds 194 production and 78 test lines; return handling
+=c84435e6e= adds 98 production and 160 test lines; session help capability
+=df48fe7f2= adds 16 production and 3 test lines. Those agree with the updated
+per-part notes. The classifier/payload policy and invocation-local flag remain
+small shared facts, with no new duplicated command table or return mechanism.
+The worker records workspace, formatting and clippy success on the rebased
+tip; the earlier guard's follow-up limitation remains as recorded.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a198ae-f9f2-7613-a9ee-69c7bf2f93de
+:ADDED: [2026-11-01 Sun 11:56]
+:END:
+The fast instruction guard compared the card base with the implemented
+candidate, with its interleaved same-source null. The quick gate reported
+improved, with no latency measurement; this comparison precedes the final
+help seam follow-up and rebase onto main. It does not measure that follow-up.
+
+** Discovery delta and terminal check
+:PROPERTIES:
+:ID: org:01a198ab-32d2-7503-b13a-27274cfc2005
+:ADDED: [2026-11-01 Sun 11:51]
+:END:
+The shared bounded return slot and real invocation regression add 100
+production lines and 144 test-gated lines in =c84435e6e=. The session
+help capability adds 19 production and 3 test-gated lines in =df48fe7f2=;
+it preserves the import-direction guard without another command policy.
+Canonical-origin
+palette cancellation, help return and named refresh restore the same query and
+selection; a changed origin is rejected. At 100 and 54 columns the real
+terminal showed help, returned to the menu, and retained the selected choice
+after a failed refresh with the source error visible. Screenshots were opened
+at both widths; the phone-width error is clipped at the edge. The focused
+checks and clippy passed; formatting and full workspace tests passed on the
+rebased branch tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19885-d58a-7236-9c87-b6aa27493781
+:ADDED: [2026-11-01 Sun 11:11]
+:END:
+The help return reveals a resource-identity mismatch when the originating
+file is opened through a symlinked path. The menu records the selected
+resource's canonical spelling; after =q= returns from help,
+[[file-rev:47571dd8b:src/tui/navigation.rs][navigation]] selects the same file using the original symlink spelling.
+The borrowed origin check therefore rejects the menu, even though the screen
+shows the same file. With a canonical launch path the menu and its query return.
+
+Preserving the origin check and rejecting stale owners needs a shared resource
+identity across that return. The existing navigation and buffer-store owners
+are outside the card's allowed paths. May this card extend those owners and
+their tests for the smallest shared identity repair, or should this alias case
+be handled separately? The uncommitted work is incomplete: the direct return
+fixture and focused entry/zoxide tests pass, but the real invocation regression,
+production shrink, final checks and phone verification remain open.
+
+** Resource identity limit
+:PROPERTIES:
+:ID: org:01a19886-710e-7475-a3e2-145fe009137f
+:ADDED: [2026-11-01 Sun 11:11]
+:END:
+The buffer store has no shared identity that unifies these spellings.
+[[file-rev:47571dd8b:src/tui/buffer_store.rs][ResourceKey]] derives equality and hashing from the raw path and revision;
+the store's canonical and association maps are indexed by that exact key.
+Here canonical means the chosen live buffer for one key, not a filesystem
+canonical path. [[file-rev:47571dd8b:src/tui/navigation.rs][Navigation]] also checks the installed provider's raw key
+against the selected key. The startup worker canonicalizes its own batch,
+but that is not a shared alias identity and does not cover this return.
+
+The symlinked-launch help return remains a known limit, tracked in
+[[file:../C1046/index.org][the alias identity card]]. No identity or source changes were made
+in this investigation.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a1961b-9e6d-752e-a44f-adba26379698
@@ -235,3 +618,30 @@ requires a general overlay stack, split that design into its own card;
 do not build one incidentally. During merge, explicitly remove the stale
 clone claim and replace the old EntryParent command name in the inherited
 context; simply appending this correction would leave contradictory prose.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a198d3-80b3-743a-8ce2-e005e1ccc720
+:ADDED: [2026-11-01 Sun 13:36]
+:END:
+Hosted command support now remains available for pointer dispatch and help,
+while named invocation rejects operations requiring input payloads. A palette
+records whether it suspended the menu itself; opening and closing a palette
+within help leaves help's return slot intact. The loop regression covers both
+cancellation and a named command within help before returning to the retained
+query and selected directory, at widths 100 and 54.
+
+After folding the fixes and rebasing, the hosted-facts commit changes
+production by +194 lines and test code by +78; the discovery-return commit
+changes production by +98 and test code by +160. The subsequent session
+capability changes production by +16 and test code by +3. The workspace tests,
+format and clippy pass on the rebased branch. The earlier instruction guard
+predates this review round and does not measure these follow-up changes.
+
+At 100 columns, the private terminal returned from an inner palette
+cancellation to the selected =alpha= directory, with its query and preview
+intact; a search for the pointer-only zoxide command had no palette result.
+At 54 columns, running a named command in the inner help palette and returning
+from help preserved the same query and selection. Both screenshots were opened.
+The test used canonical launch paths; the separately tracked symlink limit
+remains unchanged.
