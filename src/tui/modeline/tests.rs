@@ -284,6 +284,38 @@ fn resource_path_layout_hover_and_warm_paint() {
     assert_eq!(row[start - 1].attrs & pere_render::Face::BOLD, 0);
     assert_eq!(row[start + 3].attrs & pere_render::Face::BOLD, 0);
     assert_ne!(row[start].fg, row[start + 4].fg);
+    // Directory icons start bold: their face must not leak into path cells.
+    let mut directory_cache = ModelineCache::default();
+    let baseline = directory_cache
+        .text_with_options("src/file.org", &crate::mode::DIRECTORY_MODE, 54, options)
+        .to_owned();
+    let directory_start = directory_cache
+        .segments
+        .targets
+        .iter()
+        .find(|target| target.is_directory)
+        .unwrap()
+        .start;
+    let mut baseline_canvas = crate::tui::canvas::Canvas::new(54, 1);
+    baseline_canvas.text(0, 0, &baseline, 54);
+    assert_eq!(
+        baseline_canvas.row(0)[directory_start].attrs & pere_render::Face::BOLD,
+        0
+    );
+    assert!(directory_cache.hover_at(Some(directory_start)));
+    let highlight = directory_cache.text_with_options(
+        "src/file.org",
+        &crate::mode::DIRECTORY_MODE,
+        54,
+        options,
+    );
+    let mut highlight_canvas = crate::tui::canvas::Canvas::new(54, 1);
+    highlight_canvas.text(0, 0, highlight, 54);
+    assert_ne!(
+        highlight_canvas.row(0)[directory_start].attrs & pere_render::Face::BOLD,
+        0
+    );
+
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         cache.text_with_options("file.org", &crate::mode::ORG_MODE, 100, options);
     });

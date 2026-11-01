@@ -284,7 +284,7 @@ fn modeline_parts_for(
         styled_label
     };
     let label = if show_glyph {
-        format!("{}{glyph} {styled_label}", icon_face.ansi)
+        format!("{}{glyph} \x1b[22m{styled_label}", icon_face.ansi)
     } else {
         styled_label
     };
