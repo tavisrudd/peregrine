@@ -9,12 +9,18 @@
 :SESSION_ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
 :ID: org:01a17fa9-7d0b-726f-98cb-ee3319653ea9
 :ADDED: [2026-10-27 Tue 16:19]
-:DEPENDS_ON: C806 C954
+:DEPENDS_ON: C806 C954 C1048 C1049
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C806 C954 [2026-10-27 Tue 16:20]
   Agent: opus-5.5-medium
   Session-ID: cfa308e1-f029-4de4-bc49-ddc96bca1458
+- DEPENDS_ON C806 C954 → C806 C954 C1048 [2026-11-01 Sun 13:45]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- DEPENDS_ON C806 C954 C1048 → C806 C954 C1048 C1049 [2026-11-01 Sun 13:45]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C957 — Haskell tree-sitter colours
 #+date: 2026-10-27
@@ -50,6 +56,36 @@ colours, so they are fixed once, for all of them, in
 [[file:../C806/index.org][C806]]'s generic work or a foundation card. This
 card then adds Haskell's query and colour data on top.
 
+Haskell source windows, including .hs and .hs-boot, still use syntect colours
+although their outline/xref declarations already come from the locked Haskell
+tree-sitter grammar. The target is the shipped highlight query compiled into
+the existing generated matcher, with outline and colours consuming one parse
+where both are requested. No Haskell-specific painter or second parse is
+acceptable. C954 is done; generated colour prerequisites remain absent.
+
+At main =df48fe7f2=, HASKELL_MODE uses SyntaxHighlight("Haskell") and
+TagsOutline with the local HASKELL_TAGS query. The grammar dependency is
+already pinned at 0.24.1 and exports HIGHLIGHTS_QUERY. generator's GENERATED
+and generated-row oracles still register Rust only; the grammar survey does
+not yet include Haskell. The current card understates the generator gaps:
+the shipped query uses top-level sibling sequences, adjacency anchors,
+supertype-qualified kinds such as decl/function, and capture-to-capture eq
+predicates. Feature::supported rejects Anchor and all later features;
+PatternParser marks slash-qualified kinds Supertype, and kind_id cannot
+simply look up the qualified spelling as a concrete node kind. This needs
+reviewed generic query semantics, not two Haskell special cases.
+
+A separate shared-parse gap remains: TagsOutline only implements symbols,
+which invokes tags::all_definitions and parses again. It does not implement
+Symbols::tree_symbols. parse_whole checks the grammar then asks parse_tree;
+for TagsOutline that returns None and falls back to the independent outline
+parse. Grammar-based Python/Go can already consume the supplied tree, so
+landing their colour descriptors alone will not fix this tags path. Existing
+owners to extend are the generator IR/runtime, Symbols/TagsOutline,
+xref::tags' bounded declaration collector, parse_whole/ColourRuns and the
+managed SourceService. Origin: the deferred colour part of Haskell mode and
+its shared generator/parse prerequisites.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a17fa9-7d0b-726f-98cb-ee3190767c76
@@ -67,11 +103,119 @@ viewport and whole-run parity, preview, retheme and cancellation, terminal
 checks at 100 and 54 columns, and one source-scroll comparison with its
 A/A null.
 
-* TODO Haskell tree-sitter colours
+Allowed paths: For the Haskell activation slice after foundations: =src/mode.rs= for data
+using C637's shared Highlight adapter; =src/ts_highlight.rs=, generator.rs
+for Haskell registration/freshness data, generated haskell.rs and the existing
+generation script if needed. Existing source_outline/tags and source_view
+highlight/oracle/integration fixture files for parity and parse-count tests;
+README and source-view/drawing-input context docs. Foundation production
+changes in =src/source_outline/tags.rs=, =src/xref/tags.rs= and generic matcher
+runtime require the separately reviewed foundation contract, not an implicit
+scope expansion of this activation slice.
+
+Out of scope: No new dependency/runtime, deleted or rewritten shipped patterns to fit the
+subset, runtime Query colour painting, second parser/service, Haskell-only
+matcher, source-dispatch branch, HLS semantics or embedded-language injections.
+Keep C954's signature/equation/instance policy and exact declaration ranges.
+C1014's selected-view loop accessor, C890's hosted overlays, C933's link
+hover/follow/preview and C54's renderer list reflow do not overlap this
+activation; do not edit their owners. Rebase mode data after C637/C806 and
+preserve the shared icon/rule table and managed C793 syntax lifetime.
+
+Done when:
+- [ ] Reviewed foundations are landed. Inventory every feature of the exact
+  locked HIGHLIGHTS_QUERY and demonstrate generic support before generation;
+  do not assume the four visible gaps are the complete inventory. Every
+  grammar/capture/kind/field registration remains reproducible and fresh.
+- [ ] Existing-tree tags collection and ordinary xref collection use one
+  declaration collector with the same query, cancellation, source ceiling,
+  match limit and range validation. TagsOutline supplies tree_symbols through
+  it, and parse-count fixtures prove one tree serves outline and colours.
+  Preserve the current 2-MiB tags-source bound independently of the 4-MiB
+  colour bound; sharing a tree must not silently widen declaration coverage.
+- [ ] The generated Haskell module agrees with QueryCursor for captures,
+  pattern precedence and decoded rows using the existing oracle. Include
+  equal and unequal signature/equation names, adjacent/nonadjacent siblings,
+  intervening anonymous nodes, supertype-qualified kind contexts, operators,
+  constructors, imports, records, layout, Unicode, comments, quasiquotes and
+  malformed/deep-window syntax. The shipped query remains intact.
+- [ ] Normal .hs/.hs-boot mode loading enables the shared descriptor and the
+  capability regression fails on main. Retain C954's outline hierarchy,
+  labels, name bytes, xref results and limits. Whole/window/deep rows use
+  shared face mapping; retheme reuses runs. Cancellation, preview adoption,
+  shared split demand and stale runtime/epoch rejection keep existing owners.
+- [ ] Reuse generator, tags, source service and row-oracle fixtures; no new
+  capture harness or copied test interpreter. Warm row/restyle allocation
+  bounds remain intact. Count shared parses and retained trees/runs, and
+  record transient peak memory rather than assuming equal source size means
+  equal grammar memory. No UI-thread parse or loading frame is introduced.
+- [ ] One retained affected-source scroll comparison with an A/A null covers
+  Haskell plus unchanged enabled languages. Declare intentional style changes
+  while preserving text, geometry and positional parity. Obtain GO for wall
+  timing or RSS campaigns. Open bat/viewer screenshots at 100/54 for ordinary,
+  deep, preview and theme cases; record differences for Tavis acceptance.
+  Finish normal checks and enabled-language/context documentation.
+
+Stop and record if: A prerequisite is unavailable, any query feature lacks an oracle, generation
+requires query loss or private matching, shared tags collection changes its
+native limits/semantics, or memory requires retaining another tree or raising
+a bound. Keep syntect working until the complete slice passes. Do not use
+Go completion as proof that the tags/query foundations exist.
+
+* TODO Prerequisite audit
 :PROPERTIES:
 :ID: org:01a17fa9-7d0b-726f-98cb-ee305c0570ba
 :ADDED: [2026-10-27 Tue 16:19]
 :END:
 
-Register the shipped highlight query and face data for Haskell on the
-shared generator, after its prerequisites land.
+Check the landed descriptor, generic generator features and shared tags-tree consumer, recording missing foundation cards before attempting Haskell activation.
+
+
+** Limits decision
+:PROPERTIES:
+:ID: org:01a198dc-b0cf-75ed-b648-17a099a42634
+:ADDED: [2026-11-01 Sun 13:46]
+:END:
+Supervisor, 2026-11-01: keep both existing limits explicitly, the 2 MiB
+declaration ceiling and the 4 MiB colour ceiling, sharing one tree when both
+consumers are eligible and colouring by window above the colour bound. Raising
+either limit is the memory question on C637, for Tavis. Foundations split out
+as [[file:../C1048/index.org][C1048]] (query features) and
+[[file:../C1049/index.org][C1049]] (shared declaration collection).
+
+* TODO Haskell oracle and descriptor
+:PROPERTIES:
+:ID: org:01a198dc-9dfd-73f9-a5fd-7067294cda95
+:ADDED: [2026-11-01 Sun 13:45]
+:END:
+
+Extend existing fixtures, register the intact shipped query and generated matcher, and supply mode data only.
+
+* TODO Shared pipeline acceptance
+:PROPERTIES:
+:ID: org:01a198dc-9dfd-73f9-a5fd-706697072a12
+:ADDED: [2026-11-01 Sun 13:45]
+:END:
+
+Prove parse/outline parity and lifetime/style bounds; run the single comparison and terminal/docs acceptance.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a198dc-4a30-72e2-b77a-844d2267ebfe
+:ADDED: [2026-11-01 Sun 13:45]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a198dc-9dfd-73f9-a5fd-7065d2ddeb0e
+:ADDED: [2026-11-01 Sun 13:45]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep Haskell activation after separately reviewed foundations: generic query
+features required by the actual locked query, and existing-tree declaration
+collection shared by TagsOutline and xref. The supervisor should file those
+foundation slices and express the real dependencies; C806's Go slice does not
+satisfy them. Do not broaden C806's Go allowed paths or make this card an
+unbounded all-language generator rewrite. C637's generic descriptor must
+also be landed and reused. C640 and C639 remain missing-query/injection work.
