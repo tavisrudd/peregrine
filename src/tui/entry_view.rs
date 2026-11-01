@@ -162,6 +162,18 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         self.prepare_query(query, options, permit)
     }
+    /// Prepare against a completed candidate set when the provider can prove
+    /// the new query only narrows it. Other providers use the ordinary path.
+    fn prepare_scoped_from(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        scope: Option<&Path>,
+        _bases: &[Option<(&str, &dyn EntryQuery)>],
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        self.prepare_scoped_query(query, options, scope, permit)
+    }
     fn discovery_complete(&self) -> bool {
         true
     }
@@ -414,6 +426,19 @@ pub(crate) trait EntryQuery: Send + Sync {
     fn cache_retained_bytes(&self) -> Option<usize> {
         None
     }
+    /// Query-history accounting may be stricter than speculative preparation.
+    fn narrowing_retained_bytes(&self) -> Option<usize> {
+        self.cache_retained_bytes()
+    }
+    /// Source identities in the completed result, if the provider supports
+    /// candidate narrowing for this query.
+    fn candidate_indices(&self) -> Option<&[u32]> {
+        None
+    }
+    #[cfg(test)]
+    fn candidate_visits(&self) -> Option<usize> {
+        None
+    }
     fn containing_file(&self, _candidate: &Candidate) -> Option<Arc<Candidate>> {
         None
     }
@@ -560,12 +585,34 @@ impl EntrySnapshot for crate::directory::Facts {
         options: EntrySearchOptions,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        let parsed = crate::search_pattern::syntax::DirectoryQuery::parse(query);
-        let facts = crate::directory::Facts::prepare_query_view(
+        self.prepare_scoped_from(query, options, None, &[], permit)
+    }
+    fn prepare_scoped_from(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        _scope: Option<&Path>,
+        bases: &[Option<(&str, &dyn EntryQuery)>],
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        use crate::search_pattern::syntax::{ContentQuery, DirectoryQuery, QueryOptions};
+        let parsed = DirectoryQuery::parse(query);
+        let candidates = bases.iter().flatten().find_map(|(old, base)| {
+            let previous = DirectoryQuery::parse(old);
+            (parsed.content == previous.content
+                && !matches!(parsed.content, ContentQuery::Active(_))
+                && parsed
+                    .files
+                    .refines(&previous.files, QueryOptions::PATH, QueryOptions::PATH))
+            .then(|| base.candidate_indices())
+            .flatten()
+        });
+        let facts = crate::directory::Facts::prepare_query_from(
             &self,
             &parsed,
             options.scope,
             options.occurrences,
+            candidates,
             permit,
         )?;
         let search = match parsed.content {
@@ -602,6 +649,17 @@ impl EntryQuery for DirectoryQueryProjection {
         self.facts
             .cache_retained_bytes()
             .map(|bytes| bytes.saturating_add(std::mem::size_of::<Self>()))
+    }
+    fn narrowing_retained_bytes(&self) -> Option<usize> {
+        self.facts.candidate_indices()?;
+        self.cache_retained_bytes()
+    }
+    fn candidate_indices(&self) -> Option<&[u32]> {
+        self.facts.candidate_indices()
+    }
+    #[cfg(test)]
+    fn candidate_visits(&self) -> Option<usize> {
+        Some(self.facts.match_visits())
     }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         (!matches!(candidate.target, crate::selection::Target::Directory(_)))
@@ -1325,15 +1383,35 @@ struct QueryKey {
     options: EntrySearchOptions,
     policy: EntryPolicy,
 }
+impl QueryKey {
+    fn same_domain(
+        &self,
+        revision: u64,
+        policy: EntryPolicy,
+        options: EntrySearchOptions,
+        scope: Option<&std::ffi::OsStr>,
+    ) -> bool {
+        self.revision == revision
+            && self.policy == policy
+            && self.options == options
+            && self.directory_scope.as_deref() == scope
+    }
+}
 #[derive(Clone)]
 struct OwnedQuery(Arc<Retired<Arc<dyn EntryQuery>>>);
 impl OwnedQuery {
+    fn query(&self) -> &dyn EntryQuery {
+        self.0 .0.as_ref().expect("live entry query").as_ref()
+    }
     fn cache_retained_bytes(&self) -> Option<usize> {
         self.0
              .0
             .as_ref()
             .expect("live entry query")
             .cache_retained_bytes()
+    }
+    fn narrowing_retained_bytes(&self) -> Option<usize> {
+        self.query().narrowing_retained_bytes()
     }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         self.0
@@ -1383,7 +1461,7 @@ const QUERY_HISTORY_ENTRIES: usize = 1;
 const QUERY_HISTORY_BYTES: usize = 2 * 1024 * 1024;
 
 struct CompletedQuery {
-    key: QueryKey,
+    key: Arc<QueryKey>,
     snapshot: std::sync::Weak<Retired<SnapshotOwner>>,
     facts: OwnedQuery,
     bytes: usize,
@@ -1402,9 +1480,31 @@ impl QueryHistory {
 
     fn exact(&self, key: &QueryKey, snapshot: &OwnedSnapshot) -> Option<OwnedQuery> {
         self.entries.iter().rev().find_map(|entry| {
-            (entry.key == *key && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0)))
+            (entry.key.as_ref() == key && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0)))
                 .then(|| entry.facts.clone())
         })
+    }
+
+    fn bases(
+        &self,
+        key: &QueryKey,
+        snapshot: &OwnedSnapshot,
+    ) -> [Option<(Arc<QueryKey>, OwnedQuery)>; QUERY_HISTORY_ENTRIES] {
+        let mut bases = std::array::from_fn(|_| None);
+        let mut next = 0;
+        for entry in self.entries.iter().rev() {
+            if entry.key.same_domain(
+                key.revision,
+                key.policy,
+                key.options,
+                key.directory_scope.as_deref(),
+            ) && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0))
+            {
+                bases[next] = Some((entry.key.clone(), entry.facts.clone()));
+                next += 1;
+            }
+        }
+        bases
     }
 
     fn admit(&mut self, key: QueryKey, snapshot: &OwnedSnapshot, facts: OwnedQuery, bytes: usize) {
@@ -1418,7 +1518,11 @@ impl QueryHistory {
             self.clear();
             return;
         }
-        if let Some(index) = self.entries.iter().position(|entry| entry.key == key) {
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|entry| entry.key.as_ref() == &key)
+        {
             self.bytes -= self.entries.remove(index).bytes;
         }
         while !self.entries.is_empty()
@@ -1428,7 +1532,7 @@ impl QueryHistory {
             self.bytes -= self.entries.remove(0).bytes;
         }
         self.entries.push(CompletedQuery {
-            key,
+            key: Arc::new(key),
             snapshot: Arc::downgrade(&snapshot.0),
             facts,
             bytes,
@@ -2175,11 +2279,12 @@ impl EntryWindow {
         self.job = None;
         self.dirty &= !ENTRY_PROJECTION;
         let domain_changed = self.query_key.as_ref().is_none_or(|key| {
-            key.revision != self.revision
-                || key.options != self.search_options
-                || key.policy != self.refresh_policy
-                || key.directory_scope.as_deref()
-                    != self.directory_scope.as_ref().map(|path| path.as_os_str())
+            !key.same_domain(
+                self.revision,
+                self.refresh_policy,
+                self.search_options,
+                self.directory_scope.as_ref().map(|path| path.as_os_str()),
+            )
         });
         let changed = domain_changed
             || self
@@ -2220,7 +2325,6 @@ impl EntryWindow {
                 policy: self.refresh_policy,
             };
             let snapshot = self.snapshot.clone();
-            let generation = self.query_generation;
             let review = self.review_origin.as_ref().and(self.collection.clone());
             self.query_key = Some(key.clone());
             if !retry_unfiltered {
@@ -2239,11 +2343,19 @@ impl EntryWindow {
                     self.query_facts = Some(facts);
                     drop(retired_query);
                 } else {
-                    self.spawn_query(key, snapshot, generation, review, query, retired_query);
+                    let bases = self.query_history.borrow().bases(&key, &snapshot);
+                    self.spawn_query(key, snapshot, review, query, retired_query, bases);
                     return;
                 }
             } else {
-                self.spawn_query(key, snapshot, generation, review, query, retired_query);
+                self.spawn_query(
+                    key,
+                    snapshot,
+                    review,
+                    query,
+                    retired_query,
+                    std::array::from_fn(|_| None),
+                );
                 return;
             }
         }
@@ -2264,11 +2376,12 @@ impl EntryWindow {
         &mut self,
         key: QueryKey,
         snapshot: OwnedSnapshot,
-        generation: u64,
         review: Option<SelectionSnapshot>,
         query: String,
         retired_query: Option<OwnedQuery>,
+        bases: [Option<(Arc<QueryKey>, OwnedQuery)>; QUERY_HISTORY_ENTRIES],
     ) {
+        let generation = self.query_generation;
         let request = self.projection_request();
         self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
             // Reuse this replacement worker for superseded facts rather
@@ -2279,10 +2392,15 @@ impl EntryWindow {
             let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
                 Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
             } else {
-                match Arc::clone(&snapshot).prepare_scoped_query(
+                let bases = bases.each_ref().map(|base| {
+                    base.as_ref()
+                        .map(|(key, facts)| (key.query.as_str(), facts.query()))
+                });
+                match Arc::clone(&snapshot).prepare_scoped_from(
                     &query,
                     key.options,
                     key.directory_scope.as_deref().map(Path::new),
+                    &bases,
                     permit,
                 )? {
                     Some(facts) => facts,
@@ -2293,7 +2411,7 @@ impl EntryWindow {
             let projection_generation = request.generation;
             let projection = request.prepare(&facts, permit).map(Retired::new);
             let retained_bytes = if cacheable && projection.is_ok() {
-                facts.cache_retained_bytes()
+                facts.narrowing_retained_bytes()
             } else {
                 None
             };

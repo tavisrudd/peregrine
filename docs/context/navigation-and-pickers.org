@@ -1902,7 +1902,10 @@ indices retire together in one worker job, keeping bulk storage release off the
 UI thread. Superseded query facts move into the replacement query worker for
 disposal, avoiding another retirement thread during input handling. The entry
 controller keeps at most one completed, byte-bounded query as a base while a
-replacement runs; a return to that exact query reuses its facts. Snapshot identity,
+replacement runs; a return to that exact query reuses its facts. A filename
+query that the shared parsed implication proof establishes as a refinement
+tests only the base's matching source identities. Content-separator changes,
+content searches and unproved edits use the full query path. Snapshot identity,
 revision, policy, scope and options guard reuse, and refresh or source-feedback
 changes invalidate it. A geometry projection releases the retained base before
 its cached plan can change size; attaching a peer does so before sharing the
@@ -1919,7 +1922,7 @@ content predicates still determine eligibility and retain their prepared match
 locations. Each content hit resolves its raw path through the snapshot's
 contiguous child ranges; hits without an eligible tree identity mark the result
 partial. Non-hit entries do not reconstruct paths. Selection resolves its path
-through the same descent with retained-node eligibility. Repeated raw names
+through the same descent over retained children with match eligibility. Repeated raw names
 are tried across matching branches; the earliest eligible node in snapshot
 order wins, including when an earlier observation has a different kind.
 Direct children reconstruct their raw activation path with one
@@ -1934,14 +1937,14 @@ same label writer serves standalone labels and highlight distribution. Within a
 query, consecutive processed siblings reuse the parent text and ancestry prefix;
 parent identity guards reuse even when content filtering skips entries, and the
 directory matching slash is excluded from the prefix. No whole-path cache is
-retained. Distribution counts each label's characters once
-per query and collects =(node, start, end)= spans, skipping the ancestor spans
-the previous match already collected. A counting sort then groups them by node
-into compressed rows, one flat span array with per-node offsets, each node's
-spans sorted and unique, so a matching directory keeps each span once however
-many descendants share it. A query allocates the same few arrays whatever the
-number of matches, and the summary and flat rows join node slices without
-sorting. Directory query facts retain
+retained. Distribution counts each visited label once and collects
+=(node, start, end)= spans, skipping ancestor
+spans the previous match already collected. Sorted, deduplicated spans and
+offsets cover only nodes with highlights. Matched identities use a sorted sparse
+array; the empty file query represents all entries without that array. A summary
+plan indexes the matches and their unique ancestors, and the existing layout
+operates on that smaller topology. Empty-query discovery uses the same layout
+with its dense topology. Directory query facts retain
 eligibility, path highlights and bounded location/extract facts, never another
 parser or preview provider. The existing summary traversal consumes those facts
 and retains its ancestor, selection and omission policies.

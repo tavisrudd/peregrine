@@ -5050,6 +5050,7 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
 
 struct CountingSnapshot {
     calls: Arc<std::sync::atomic::AtomicUsize>,
+    base_calls: Arc<std::sync::atomic::AtomicUsize>,
     projections: Arc<std::sync::atomic::AtomicUsize>,
     cancelled: Arc<std::sync::atomic::AtomicUsize>,
     release: Arc<std::sync::atomic::AtomicBool>,
@@ -5091,6 +5092,20 @@ impl EntrySnapshot for CountingSnapshot {
             cache_bytes: self.cache_bytes,
         })))
     }
+    fn prepare_scoped_from(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        _scope: Option<&Path>,
+        bases: &[Option<(&str, &dyn EntryQuery)>],
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        if bases.iter().any(Option::is_some) {
+            self.base_calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.prepare_query(query, options, permit)
+    }
 }
 struct CountingQuery {
     root: PathBuf,
@@ -5124,6 +5139,7 @@ fn counting_window() -> (EntryWindow, Arc<CountingSnapshot>) {
 fn counting_window_with_cache(cache_bytes: Option<usize>) -> (EntryWindow, Arc<CountingSnapshot>) {
     let snapshot = Arc::new(CountingSnapshot {
         calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        base_calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         projections: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         cancelled: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         release: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -5726,6 +5742,88 @@ fn cancelled_intermediate_query_keeps_the_last_completed_base() {
         window.selected_target().unwrap().0,
         snapshot.root.join("alpha")
     );
+}
+
+#[test]
+fn completed_base_reaches_the_next_query_worker() {
+    use std::sync::atomic::Ordering;
+    let (mut window, snapshot) = counting_window_with_cache(Some(128));
+    snapshot.release.store(true, Ordering::Relaxed);
+    settle(&mut window);
+    assert_eq!(snapshot.base_calls.load(Ordering::Relaxed), 0);
+    window.query = "beta".to_owned();
+    window.schedule();
+    settle(&mut window);
+    assert_eq!(snapshot.base_calls.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        window.selected_target().unwrap().0,
+        snapshot.root.join("beta")
+    );
+}
+
+#[test]
+fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
+    let fixture = FileFixture::new("query-refinement-parity");
+    for name in ["alpha", "alpine", "other"] {
+        for index in 0..20 {
+            std::fs::write(fixture.0.join(format!("{name}-{index:02}.org")), "text\n").unwrap();
+        }
+    }
+    let mut window = fixture.entries();
+    window.presentation = EntryPresentation::Preview;
+    window.size = (54, 12);
+    let permit = WorkerPermit::for_test();
+    for query in [
+        "al", "alph", "al", "al | cho", "!alpha", "!alph", "al#", "al", "zzz",
+    ] {
+        let selected = window.selected_identity().map(|identity| identity.path);
+        let old_candidates = window
+            .query_history
+            .borrow()
+            .entries
+            .last()
+            .and_then(|entry| entry.facts.query().candidate_indices().map(<[u32]>::len));
+        window.query = query.to_owned();
+        window.schedule();
+        settle(&mut window);
+        let fresh = Arc::clone(&window.snapshot)
+            .prepare_query(query, window.search_options, &permit)
+            .unwrap()
+            .unwrap()
+            .project(window.size.1, window.size.0, selected.as_deref(), &permit)
+            .unwrap();
+        let rows = |rows: &[EntryRow]| {
+            rows.iter()
+                .map(|row| {
+                    (
+                        row.target.clone(),
+                        row.matched,
+                        row.level,
+                        pere_text::strip_ansi(&row.text),
+                        row.highlights.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rows(&window.projection.rows),
+            rows(&fresh.rows),
+            "{query:?}"
+        );
+        assert_eq!(window.projection.matched, fresh.matched, "{query:?}");
+        assert_eq!(window.projection.selected, fresh.selected, "{query:?}");
+        if query == "alph" {
+            assert_eq!(
+                window
+                    .query_facts
+                    .as_ref()
+                    .unwrap()
+                    .query()
+                    .candidate_visits(),
+                old_candidates
+            );
+        }
+    }
 }
 
 #[test]

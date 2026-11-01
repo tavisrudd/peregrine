@@ -34,6 +34,219 @@ fn painted(prepared: &QueryFacts, facts: &Facts) -> usize {
 }
 
 #[test]
+fn candidate_matching_visits_only_the_completed_survivors() {
+    let facts = flat_facts(2400);
+    let permit = WorkerPermit::for_test();
+    let old = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("entry-00"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    let candidates = old.candidate_indices().unwrap();
+    assert!(candidates.len() < facts.len() / 4);
+    let query = DirectoryQuery::parse("entry-000");
+    let full = facts
+        .prepare_query_from(&query, ContentScope::Line, false, None, &permit)
+        .unwrap();
+    let narrowed = facts
+        .prepare_query_from(&query, ContentScope::Line, false, Some(candidates), &permit)
+        .unwrap();
+    assert_eq!(narrowed.match_visits, candidates.len());
+    assert_eq!(full.match_visits, facts.len() - 1);
+    assert_eq!(narrowed.matches, full.matches);
+    for entry in 0..facts.len() {
+        assert_eq!(narrowed.highlights(entry), full.highlights(entry));
+    }
+}
+
+#[test]
+fn entry_provider_narrows_only_proved_file_queries() {
+    use crate::tui::entry_view::{EntrySearchOptions, EntrySnapshot};
+    let facts = Arc::new(flat_facts(2400));
+    let options = EntrySearchOptions::default();
+    let permit = WorkerPermit::for_test();
+    for (old, new, narrows) in [
+        ("00", "000", true),
+        ("00 #", "000 #", true),
+        ("00", "entry 000", true),
+        ("00", "00 | other", false),
+        ("!00", "!000", false),
+        ("entry.", "entry.*", false),
+        ("00$", "00$x", false),
+        ("00", "000#", false),
+    ] {
+        let base = facts
+            .clone()
+            .prepare_query(old, options, &permit)
+            .unwrap()
+            .unwrap();
+        let expected_visits = if narrows {
+            base.candidate_indices().unwrap().len()
+        } else {
+            facts.len() - 1
+        };
+        let actual = facts
+            .clone()
+            .prepare_scoped_from(new, options, None, &[Some((old, base.as_ref()))], &permit)
+            .unwrap()
+            .unwrap();
+        let full = facts
+            .clone()
+            .prepare_query(new, options, &permit)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            actual.candidate_visits(),
+            Some(expected_visits),
+            "{old:?} -> {new:?}"
+        );
+        assert_eq!(actual.candidate_indices(), full.candidate_indices());
+        for width in [54, 100] {
+            for selected in [None, Some(facts.root.join("entry-0000.rs"))] {
+                let actual = actual
+                    .project(12, width, selected.as_deref(), &permit)
+                    .unwrap();
+                let full = full
+                    .project(12, width, selected.as_deref(), &permit)
+                    .unwrap();
+                assert_eq!(
+                    (
+                        actual.matched,
+                        &actual.selected,
+                        actual.partial,
+                        actual.overflow
+                    ),
+                    (full.matched, &full.selected, full.partial, full.overflow)
+                );
+                let rows = |rows: &[crate::tui::entry_view::EntryRow]| {
+                    rows.iter()
+                        .map(|row| {
+                            (
+                                row.target.clone(),
+                                row.matched,
+                                row.level,
+                                pere_text::strip_ansi(&row.text),
+                                row.highlights.clone(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(rows(&actual.rows), rows(&full.rows), "{old:?} -> {new:?}");
+            }
+        }
+    }
+    let older = facts
+        .clone()
+        .prepare_query("00", options, &permit)
+        .unwrap()
+        .unwrap();
+    let newer = facts
+        .clone()
+        .prepare_query("other", options, &permit)
+        .unwrap()
+        .unwrap();
+    let result = facts
+        .clone()
+        .prepare_scoped_from(
+            "000",
+            options,
+            None,
+            &[
+                Some(("other", newer.as_ref())),
+                Some(("00", older.as_ref())),
+            ],
+            &permit,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        result.candidate_visits(),
+        Some(older.candidate_indices().unwrap().len())
+    );
+}
+
+#[test]
+fn sparse_work_and_allocations_follow_candidates_and_ancestors() {
+    let facts = flat_facts(2400);
+    let permit = WorkerPermit::for_test();
+    let query = DirectoryQuery::parse("entry");
+    let measure = |count: usize| {
+        let candidates: Vec<u32> = (1..=count as u32).collect();
+        let (prepared, matching_allocations) = crate::alloc_count::count_allocations(|| {
+            facts
+                .prepare_query_from(
+                    &query,
+                    ContentScope::Line,
+                    false,
+                    Some(&candidates),
+                    &permit,
+                )
+                .unwrap()
+        });
+        assert_eq!(prepared.match_visits, count);
+        let (plan, layout_allocations) = crate::alloc_count::count_allocations(|| {
+            super::super::summary::plan(&facts, &prepared, 20, None, &permit).unwrap()
+        });
+        assert_eq!(plan.retained_nodes(&facts), count + 1);
+        assert!(plan.parent_visits <= count);
+        (matching_allocations, layout_allocations)
+    };
+    measure(400);
+    let smaller = measure(200);
+    let larger = measure(400);
+    assert_eq!(
+        smaller, larger,
+        "matching and layout must not allocate per candidate"
+    );
+}
+
+#[test]
+fn selected_late_entry_only_visits_surviving_children() {
+    let permit = WorkerPermit::for_test();
+    for (entries, old, new, selected) in [
+        (2400, "=entry-23", "=entry-239", "entry-2399.rs"),
+        (4800, "=entry-47", "=entry-479", "entry-4799.rs"),
+    ] {
+        let facts = flat_facts(entries);
+        let base = facts
+            .prepare_query_view(
+                &DirectoryQuery::parse(old),
+                ContentScope::Line,
+                false,
+                &permit,
+            )
+            .unwrap();
+        let query = facts
+            .prepare_query_from(
+                &DirectoryQuery::parse(new),
+                ContentScope::Line,
+                false,
+                base.candidate_indices(),
+                &permit,
+            )
+            .unwrap();
+        let selected = facts.root.join(selected);
+        super::super::PATH_LOOKUP_VISITS.with(|visits| visits.set(0));
+        let result = query
+            .project_reusing(&facts, 20, 54, Some(&selected), &permit)
+            .unwrap();
+        let visits = super::super::PATH_LOOKUP_VISITS.with(|visits| visits.get());
+        assert_eq!(query.matches.len(), 10);
+        assert_eq!(
+            result.selected.map(|entry| facts.path(entry)),
+            Some(selected)
+        );
+        assert!(
+            visits <= query.matches.len(),
+            "{entries} entries needed {visits} visits"
+        );
+    }
+}
+
+#[test]
 fn empty_file_query_has_constant_cold_allocation_count() {
     let permit = WorkerPermit::for_test();
     for entries in [1, 2400] {
@@ -47,10 +260,7 @@ fn empty_file_query_has_constant_cold_allocation_count() {
             });
             assert!(allocations <= 2,
                 "empty predicates allocate only the two fact arrays, not per-entry labels or spans: {entries} entries allocated {allocations}");
-            assert_eq!(
-                prepared.matches.iter().filter(|matched| **matched).count(),
-                entries
-            );
+            assert_eq!(prepared.matches.iter().count(), entries);
             assert!(prepared.spans.is_empty() && prepared.offsets.is_empty());
         }
     }
@@ -102,7 +312,7 @@ fn nonempty_path_queries_allocate_only_retained_match_output_per_entry() {
                         .prepare_query_view(&query, ContentScope::Line, false, &permit)
                         .unwrap()
                 });
-                let matched = prepared.matches.iter().filter(|matched| **matched).count();
+                let matched = prepared.matches.iter().count();
                 if matches && nested_paint == 0 {
                     assert_eq!(matched, entries);
                 } else if !matches {
@@ -145,10 +355,10 @@ fn worker_scratch_is_bounded_after_a_large_query_and_reused_on_ordinary_trees() 
                 scratch.chain.capacity(),
                 scratch.ranges.capacity(),
                 scratch.label_chars.capacity(),
+                scratch.survivors.capacity(),
                 scratch.triples.capacity(),
                 scratch.previous.capacity(),
                 scratch.current.capacity(),
-                scratch.placed.capacity(),
             ]
         })
     };
@@ -171,7 +381,7 @@ fn worker_scratch_is_bounded_after_a_large_query_and_reused_on_ordinary_trees() 
     assert_eq!(painted(&first, &ordinary), 10_000);
     assert_eq!(before, after);
     assert!(
-        retained()[4] >= 10_000,
+        retained()[5] >= 10_000,
         "the ordinary tree's spans stay in retained capacity"
     );
     let (_, flat) = run(&flat_facts(5_000));
@@ -403,7 +613,7 @@ fn skipped_content_entries_do_not_reuse_another_parents_prefix() {
             .find(|&entry| facts.path(entry) == tree.0.join(path))
             .unwrap();
         assert_eq!(
-            prepared.matches[entry],
+            prepared.matches.contains(entry),
             ["first/a", "first/c", "second/b"].contains(&path)
         );
     }
@@ -424,7 +634,7 @@ fn skipped_content_entries_do_not_reuse_another_parents_prefix() {
     let second = (1..facts.len())
         .find(|&entry| facts.path(entry) == tree.0.join("second/b"))
         .unwrap();
-    assert!(narrowed.matches[second]);
+    assert!(narrowed.matches.contains(second));
     assert_eq!(narrowed.relative_highlights(&facts, second), [(0, 6)]);
 }
 
@@ -481,7 +691,7 @@ fn reused_label_ancestry_preserves_nested_unicode_and_sanitized_highlights() {
                 &permit,
             )
             .unwrap();
-        assert!(prepared.matches[leaf]);
+        assert!(prepared.matches.contains(leaf));
         assert_eq!(prepared.relative_highlights(&facts, leaf), expected);
         assert!(!facts.relative_label(leaf).contains('\n'));
     }
@@ -544,7 +754,7 @@ fn empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges() {
         };
         assert_eq!(records(&plain), records(&spaced));
         if occurrences {
-            assert_eq!(plain.matches.iter().filter(|matched| **matched).count(), 1);
+            assert_eq!(plain.matches.iter().count(), 1);
             assert_eq!(
                 plain.content.len(),
                 1,
@@ -556,10 +766,7 @@ fn empty_and_whitespace_file_queries_preserve_content_eligibility_and_ranges() {
                 .iter()
                 .all(|hit| !hit.extract_highlights.is_empty()));
         } else {
-            assert_eq!(
-                plain.matches.iter().filter(|matched| **matched).count(),
-                facts.len() - 1
-            );
+            assert_eq!(plain.matches.iter().count(), facts.len() - 1);
         }
     }
 }
@@ -591,11 +798,7 @@ fn content_hits_keep_nested_identity_and_byte_order() {
     assert_eq!(prepared.content.len(), 2);
     assert!(prepared.content.iter().all(|hit| hit.path == path));
     assert!(prepared.content[0].byte < prepared.content[1].byte);
-    let entry = prepared
-        .matches
-        .iter()
-        .position(|matched| *matched)
-        .unwrap();
+    let entry = prepared.matches.iter().next().unwrap();
     assert_eq!(facts.path(entry), path);
     assert_eq!(prepared.content_ranges[entry], 0..2);
 }
@@ -614,7 +817,7 @@ fn content_hit_skips_duplicate_directory_identity() {
     assert!(!prepared.partial);
     assert!(prepared.content_ranges[directory].is_empty());
     assert_eq!(prepared.content_ranges[file], 0..1);
-    assert!(prepared.matches[file]);
+    assert!(prepared.matches.contains(file));
 }
 
 #[test]
@@ -655,10 +858,7 @@ fn content_hit_without_snapshot_identity_marks_partial() {
         )
         .unwrap();
     assert!(prepared.partial);
-    assert_eq!(
-        prepared.matches.iter().filter(|matched| **matched).count(),
-        1
-    );
+    assert_eq!(prepared.matches.iter().count(), 1);
     assert_eq!(prepared.content.len(), 1);
 }
 
@@ -675,16 +875,16 @@ fn content_query_non_hits_do_not_allocate_per_entry() {
         let mut prepared = facts
             .prepare_query_view(&query, ContentScope::Line, false, &permit)
             .unwrap();
-        assert_eq!(
-            prepared.matches.iter().filter(|matched| **matched).count(),
-            1
-        );
+        assert_eq!(prepared.matches.iter().count(), 1);
         assert!(!prepared.partial);
         let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
         let mut scratch = Scratch::default();
+        facts
+            .match_entries(&matcher, true, None, &mut prepared, &mut scratch, &permit)
+            .unwrap();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             facts
-                .match_entries(&matcher, true, true, &mut prepared, &mut scratch, &permit)
+                .match_entries(&matcher, true, None, &mut prepared, &mut scratch, &permit)
                 .unwrap();
         });
         allocations

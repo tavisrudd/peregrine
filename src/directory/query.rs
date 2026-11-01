@@ -11,6 +11,7 @@ use crate::{
     worker::WorkerPermit,
 };
 use std::{
+    collections::HashMap,
     ops::Range,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -72,12 +73,13 @@ pub(crate) struct QueryFacts {
     plan: Mutex<Option<CachedPlan>>,
     #[cfg(test)]
     layout_calls: std::sync::atomic::AtomicUsize,
-    pub(super) matches: Vec<bool>,
-    /// Path highlight spans of every node in compressed rows: node `n`'s
-    /// spans, in characters of its label, sorted and without duplicates, are
-    /// `spans[offsets[n]..offsets[n + 1]]`. Both are empty when no node has a
-    /// span.
+    #[cfg(test)]
+    match_visits: usize,
+    pub(super) matches: Matches,
+    pub(super) fact_count: usize,
+    /// Highlighted source nodes and their sorted, deduplicated span ranges.
     spans: Vec<(u32, u32)>,
+    span_nodes: Vec<u32>,
     offsets: Vec<u32>,
     pub(super) root_selectable: bool,
     pub(super) partial: bool,
@@ -87,7 +89,56 @@ pub(crate) struct QueryFacts {
     scope: Option<ContentScope>,
 }
 
+/// Sorted source identities; an unfiltered listing needs no identity array.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Matches {
+    All(usize),
+    Some(Vec<u32>),
+}
+impl Matches {
+    pub(super) fn len(&self) -> usize {
+        match self {
+            Self::All(count) => count.saturating_sub(1),
+            Self::Some(entries) => entries.len(),
+        }
+    }
+    pub(super) fn contains(&self, entry: usize) -> bool {
+        match self {
+            Self::All(count) => entry != 0 && entry < *count,
+            Self::Some(entries) => {
+                u32::try_from(entry).is_ok_and(|entry| entries.binary_search(&entry).is_ok())
+            }
+        }
+    }
+    pub(super) fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        let (all, some) = match self {
+            Self::All(count) => (1..*count, &[][..]),
+            Self::Some(entries) => (0..0, entries.as_slice()),
+        };
+        all.chain(some.iter().map(|&entry| entry as usize))
+    }
+    fn retained_bytes(&self) -> usize {
+        match self {
+            Self::All(_) => 0,
+            Self::Some(entries) => entries.capacity() * std::mem::size_of::<u32>(),
+        }
+    }
+    pub(crate) fn candidates(&self) -> Option<&[u32]> {
+        match self {
+            Self::All(_) => None,
+            Self::Some(entries) => Some(entries),
+        }
+    }
+}
+
 impl QueryFacts {
+    #[cfg(test)]
+    pub(crate) fn match_visits(&self) -> usize {
+        self.match_visits
+    }
+    pub(crate) fn candidate_indices(&self) -> Option<&[u32]> {
+        self.matches.candidates()
+    }
     pub(crate) fn cache_retained_bytes(&self) -> Option<usize> {
         if !self.content.is_empty() {
             return None;
@@ -100,8 +151,9 @@ impl QueryFacts {
         });
         Some(
             plan_bytes
-                .saturating_add(self.matches.capacity())
+                .saturating_add(self.matches.retained_bytes())
                 .saturating_add(self.spans.capacity() * std::mem::size_of::<(u32, u32)>())
+                .saturating_add(self.span_nodes.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(self.offsets.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(
                     self.content_ranges.capacity() * std::mem::size_of::<Range<usize>>(),
@@ -178,10 +230,13 @@ impl QueryFacts {
     }
     /// The path highlight spans of `node`, in characters of its label.
     pub(super) fn highlights(&self, node: usize) -> &[(u32, u32)] {
-        match (self.offsets.get(node), self.offsets.get(node + 1)) {
-            (Some(&start), Some(&end)) => &self.spans[start as usize..end as usize],
-            _ => &[],
-        }
+        let Ok(node) = u32::try_from(node) else {
+            return &[];
+        };
+        let Ok(index) = self.span_nodes.binary_search(&node) else {
+            return &[];
+        };
+        &self.spans[self.offsets[index] as usize..self.offsets[index + 1] as usize]
     }
     pub(crate) fn content(&self, entry: usize) -> Option<&ContentMatch> {
         let range = self.content_ranges.get(entry)?;
@@ -191,7 +246,7 @@ impl QueryFacts {
         self.content_ranges
             .iter()
             .enumerate()
-            .filter(|(entry, range)| self.matches[*entry] && !range.is_empty())
+            .filter(|(entry, range)| self.matches.contains(*entry) && !range.is_empty())
             .map(|(entry, range)| (entry, &self.content[range.clone()]))
     }
     pub(crate) fn pending_content(&self) -> bool {
@@ -211,15 +266,15 @@ struct Scratch {
     chain: Vec<usize>,
     prefix: Option<LabelPrefix>,
     ranges: Vec<(usize, usize)>,
-    /// Character count of each node's label, `u32::MAX` until counted.
-    label_chars: Vec<u32>,
+    /// Character counts only for ancestry nodes visited by this query.
+    label_chars: HashMap<u32, u32>,
+    /// Sorted matching source identities, accumulated without per-entry allocation.
+    survivors: Vec<u32>,
     /// `(node, start, end)` spans in match order.
     triples: Vec<(u32, u32, u32)>,
     /// The ancestor spans of the previous and current matching entry.
     previous: Vec<(u32, u32, u32)>,
     current: Vec<(u32, u32, u32)>,
-    /// Spans grouped by node, before deduplication.
-    placed: Vec<(u32, u32)>,
 }
 
 /// The parent portion of the last constructed relative label, excluding the
@@ -263,8 +318,7 @@ impl Scratch {
 /// 10,000-entry tree collects about one span per entry plus a few per
 /// directory, and counts 10,000 labels, so it stays within this and repeats
 /// without allocating. Larger trees shrink back after each query. The bound
-/// keeps at most about 0.8 MB per pool thread: 12 bytes per triple, 8 per
-/// placed span, 4 per label count, and smaller per-entry buffers.
+/// covers survivor identities, span triples and reusable path buffers.
 const SCRATCH_RETAINED: usize = 1 << 15;
 
 impl Scratch {
@@ -283,11 +337,14 @@ impl Scratch {
         }
         bound(&mut self.chain);
         bound(&mut self.ranges);
-        bound(&mut self.label_chars);
+        if self.label_chars.capacity() > SCRATCH_RETAINED {
+            self.label_chars.clear();
+            self.label_chars.shrink_to(SCRATCH_RETAINED / 2);
+        }
+        bound(&mut self.survivors);
         bound(&mut self.triples);
         bound(&mut self.previous);
         bound(&mut self.current);
-        bound(&mut self.placed);
     }
 }
 
@@ -301,55 +358,29 @@ fn narrow(value: usize) -> u32 {
     u32::try_from(value).expect("directory node indices and offsets fit in u32")
 }
 
-/// Group `triples` by node into compressed rows: each node's spans sorted and
-/// unique, `spans[offsets[n]..offsets[n + 1]]`. Counting sort through `placed`;
-/// only the two returned arrays are allocated, both empty without spans.
-fn compress_rows(
-    nodes: usize,
-    triples: &[(u32, u32, u32)],
-    placed: &mut Vec<(u32, u32)>,
-) -> (Vec<(u32, u32)>, Vec<u32>) {
+/// Sort and deduplicate only nodes that have path highlights.
+fn compress_rows(triples: &mut Vec<(u32, u32, u32)>) -> (Vec<(u32, u32)>, Vec<u32>, Vec<u32>) {
     if triples.is_empty() {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     }
-    let mut offsets = vec![0u32; nodes + 1];
-    for &(node, _, _) in triples {
-        offsets[node as usize + 1] += 1;
-    }
-    for node in 1..=nodes {
-        offsets[node] += offsets[node - 1];
-    }
-    placed.clear();
-    placed.resize(triples.len(), (0, 0));
-    // While placing, offsets[n] is node n's next free slot; afterwards it is
-    // the end of node n's row.
-    for &(node, start, end) in triples {
-        let slot = &mut offsets[node as usize];
-        placed[*slot as usize] = (start, end);
-        *slot += 1;
-    }
-    let mut begin = 0;
-    let mut write = 0;
-    for offset in offsets.iter_mut().take(nodes) {
-        let end = *offset as usize;
-        let row = write;
-        *offset = narrow(row);
-        if end == begin {
-            // Most nodes carry no span: a narrow query visits each once.
-            continue;
+    triples.sort_unstable();
+    triples.dedup();
+    let mut spans = Vec::with_capacity(triples.len());
+    let node_count = 1 + triples
+        .windows(2)
+        .filter(|pair| pair[0].0 != pair[1].0)
+        .count();
+    let mut nodes = Vec::with_capacity(node_count);
+    let mut offsets = Vec::with_capacity(node_count + 1);
+    for &(node, start, end) in triples.iter() {
+        if nodes.last() != Some(&node) {
+            nodes.push(node);
+            offsets.push(narrow(spans.len()));
         }
-        placed[begin..end].sort_unstable();
-        for read in begin..end {
-            // Compact in place: writing never passes reading.
-            if write == row || placed[write - 1] != placed[read] {
-                placed[write] = placed[read];
-                write += 1;
-            }
-        }
-        begin = end;
+        spans.push((start, end));
     }
-    offsets[nodes] = narrow(write);
-    (placed[..write].to_vec(), offsets)
+    offsets.push(narrow(spans.len()));
+    (spans, nodes, offsets)
 }
 
 impl Facts {
@@ -367,6 +398,17 @@ impl Facts {
         query: &DirectoryQuery,
         scope: ContentScope,
         occurrences: bool,
+        permit: &WorkerPermit,
+    ) -> Result<QueryFacts, String> {
+        self.prepare_query_from(query, scope, occurrences, None, permit)
+    }
+
+    pub(crate) fn prepare_query_from(
+        &self,
+        query: &DirectoryQuery,
+        scope: ContentScope,
+        occurrences: bool,
+        candidates: Option<&[u32]>,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
         permit.check()?;
@@ -399,10 +441,18 @@ impl Facts {
             plan: Mutex::new(None),
             #[cfg(test)]
             layout_calls: std::sync::atomic::AtomicUsize::new(0),
-            matches: vec![false; self.len()],
+            #[cfg(test)]
+            match_visits: 0,
+            matches: Matches::Some(Vec::new()),
+            fact_count: self.len(),
             spans: Vec::new(),
+            span_nodes: Vec::new(),
             offsets: Vec::new(),
-            content_ranges: vec![0..0; self.len()],
+            content_ranges: if content.is_some() {
+                vec![0..0; self.len()]
+            } else {
+                Vec::new()
+            },
             content: Vec::new(),
             root_selectable: matches!(query.content, ContentQuery::Absent)
                 && query.files.groups.is_empty(),
@@ -441,14 +491,17 @@ impl Facts {
             let result = self.match_entries(
                 &matcher,
                 query.files.groups.is_empty(),
-                matches!(query.content, ContentQuery::Active(_)),
+                candidates,
                 &mut prepared,
                 &mut scratch,
                 permit,
             );
             if result.is_ok() {
-                (prepared.spans, prepared.offsets) =
-                    compress_rows(self.len(), &scratch.triples, &mut scratch.placed);
+                if !matches!(prepared.matches, Matches::All(_)) {
+                    prepared.matches = Matches::Some(scratch.survivors.clone());
+                }
+                (prepared.spans, prepared.span_nodes, prepared.offsets) =
+                    compress_rows(&mut scratch.triples);
             }
             scratch.trim();
             cell.replace(scratch);
@@ -463,33 +516,51 @@ impl Facts {
         &self,
         matcher: &Orderless,
         all_paths: bool,
-        has_content: bool,
+        candidates: Option<&[u32]>,
         prepared: &mut QueryFacts,
         scratch: &mut Scratch,
         permit: &WorkerPermit,
     ) -> Result<(), String> {
+        let has_content = prepared.scope.is_some();
         let Scratch {
             text,
             chain,
             prefix,
             ranges,
             label_chars,
+            survivors,
             triples,
             previous,
             current,
-            placed: _,
         } = scratch;
         *prefix = None;
         triples.clear();
         previous.clear();
+        survivors.clear();
         label_chars.clear();
-        if !all_paths {
-            // Character counts of labels, computed once per node: an
-            // ancestor is visited once for every matching entry below it.
-            label_chars.resize(self.len(), u32::MAX);
+        if all_paths && !has_content && candidates.is_none() {
+            prepared.matches = Matches::All(self.len());
+            return Ok(());
         }
-        for entry in 1..self.len() {
+        let all = if candidates.is_none() {
+            1..self.len()
+        } else {
+            0..0
+        };
+        for entry in all.chain(
+            candidates
+                .unwrap_or(&[])
+                .iter()
+                .map(|&value| value as usize),
+        ) {
             permit.check()?;
+            #[cfg(test)]
+            {
+                prepared.match_visits += 1;
+            }
+            if entry == 0 || entry >= self.len() {
+                return Err("Directory candidates belong to another snapshot".to_owned());
+            }
             if has_content && prepared.content_ranges[entry].is_empty() {
                 continue;
             }
@@ -497,7 +568,7 @@ impl Facts {
             // content eligibility above, without constructing every path label
             // and ancestry chain merely to match an empty pattern.
             if all_paths {
-                prepared.matches[entry] = true;
+                survivors.push(narrow(entry));
                 continue;
             }
             Scratch::write_query_label(self, entry, text, chain, prefix);
@@ -509,15 +580,15 @@ impl Facts {
             if !matcher.matches(text.as_str()) {
                 continue;
             }
-            prepared.matches[entry] = true;
+            survivors.push(narrow(entry));
             matcher.ranges_into(text, 0, ranges);
             current.clear();
             let mut offset = 0;
             for &node in chain.iter() {
-                if label_chars[node] == u32::MAX {
-                    label_chars[node] = narrow(self.label(node).chars().count());
-                }
-                let end = offset + label_chars[node] as usize;
+                let chars = *label_chars
+                    .entry(narrow(node))
+                    .or_insert_with(|| narrow(self.label(node).chars().count()));
+                let end = offset + chars as usize;
                 for &(start, stop) in ranges.iter() {
                     if start < end && stop > offset {
                         let triple = (

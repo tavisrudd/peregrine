@@ -59,6 +59,51 @@ pub(super) fn project(
     format(facts, query, budget, columns, &plan, permit)
 }
 
+/// A projection-local index over the retained source identities. The dense
+/// discovery path needs no mapping; sparse queries visit only their closure.
+struct Tree<'a> {
+    facts: &'a Facts,
+    indices: Option<&'a [u32]>,
+}
+impl Tree<'_> {
+    fn len(&self) -> usize {
+        self.indices.map_or(self.facts.len(), <[u32]>::len)
+    }
+    fn source(&self, entry: usize) -> usize {
+        self.indices.map_or(entry, |ids| ids[entry] as usize)
+    }
+    fn local(&self, source: usize) -> Option<usize> {
+        match self.indices {
+            None => (source < self.facts.len()).then_some(source),
+            Some(ids) => u32::try_from(source)
+                .ok()
+                .and_then(|id| ids.binary_search(&id).ok()),
+        }
+    }
+    fn parent(&self, entry: usize) -> Option<usize> {
+        self.facts.nodes[self.source(entry)]
+            .parent()
+            .and_then(|parent| self.local(parent))
+    }
+    fn children(&self, entry: usize) -> std::ops::Range<usize> {
+        let children = self.facts.nodes[self.source(entry)].children();
+        match self.indices {
+            None => children,
+            Some(ids) => {
+                let start = ids.partition_point(|&id| (id as usize) < children.start);
+                let end = ids.partition_point(|&id| (id as usize) < children.end);
+                start..end
+            }
+        }
+    }
+    fn is_dir(&self, entry: usize) -> bool {
+        self.facts.is_dir(self.source(entry))
+    }
+    fn label(&self, entry: usize) -> &str {
+        self.facts.label(self.source(entry))
+    }
+}
+
 /// Width-independent decisions, tied to the facts and query that created them.
 pub(super) struct Plan {
     #[cfg(test)]
@@ -71,11 +116,19 @@ pub(super) struct Plan {
     sibling_after: Vec<bool>,
     matched: usize,
     selected: Option<usize>,
+    indices: Option<Vec<u32>>,
 }
 
 impl Plan {
+    #[cfg(test)]
+    pub(super) fn retained_nodes(&self, facts: &Facts) -> usize {
+        self.indices.as_ref().map_or(facts.len(), Vec::len)
+    }
     pub(super) fn retained_bytes(&self) -> usize {
-        self.visible.capacity()
+        self.indices
+            .as_ref()
+            .map_or(0, |ids| ids.capacity() * std::mem::size_of::<u32>())
+            + self.visible.capacity()
             + self.sibling_after.capacity()
             + (self.omitted.capacity() + self.shown.capacity()) * std::mem::size_of::<usize>()
             + self.joined.capacity() * std::mem::size_of::<Join>()
@@ -89,46 +142,102 @@ pub(super) fn plan(
     selected: Option<&Path>,
     permit: &WorkerPermit,
 ) -> Result<Plan, String> {
+    plan_with_topology(facts, query, budget, selected, false, permit)
+}
+
+/// The dense topology is retained as a differential oracle for sparse plans.
+fn plan_with_topology(
+    facts: &Facts,
+    query: &QueryFacts,
+    budget: usize,
+    selected: Option<&Path>,
+    dense: bool,
+    permit: &WorkerPermit,
+) -> Result<Plan, String> {
     permit.check()?;
     // Choosing visible rows and writing their text are the projection's two
     // costs; each stage covers one whole pass, never one row.
     let layout_stage = crate::event_trace::stage("directory summary layout");
     let count = facts.len();
-    if query.matches.len() != count {
+    if query.fact_count != count {
         return Err("Directory query belongs to another discovery snapshot".to_owned());
     }
-    let matches = &query.matches;
-    let mut retained = vec![false; count];
-    retained[0] = true;
-    let mut matched = 0;
     #[cfg(test)]
     let mut parent_visits = 0;
-    for (entry, matching) in matches.iter().enumerate().skip(1) {
-        permit.check()?;
-        if !matching {
-            continue;
+    // Sparse source identities include only matches and their unique ancestors.
+    // Empty unfiltered queries retain the existing dense discovery topology.
+    let sparse = if query.matches.len() == count.saturating_sub(1) {
+        None
+    } else {
+        let mut retained = std::collections::HashSet::with_capacity(
+            query
+                .matches
+                .len()
+                .saturating_mul(2)
+                .saturating_add(128)
+                .min(count),
+        );
+        retained.insert(0u32);
+        for entry in query.matches.iter() {
+            permit.check()?;
+            let mut node = entry;
+            while retained.insert(u32::try_from(node).expect("bounded node index")) {
+                #[cfg(test)]
+                {
+                    parent_visits += 1;
+                }
+                let Some(parent) = facts.nodes[node].parent() else {
+                    break;
+                };
+                node = parent;
+            }
         }
-        matched += 1;
-        let mut node = entry;
-        while let Some(parent) = facts.nodes[node].parent() {
-            #[cfg(test)]
-            {
-                parent_visits += 1;
+        let mut indices: Vec<_> = retained.into_iter().collect();
+        indices.sort_unstable();
+        Some(indices)
+    };
+    let retained = if dense {
+        sparse.as_ref().map(|indices| {
+            let mut retained = vec![false; count];
+            for &entry in indices {
+                retained[entry as usize] = true;
             }
-            if retained[node] {
-                break;
-            }
-            retained[node] = true;
-            node = parent;
+            retained
+        })
+    } else {
+        None
+    };
+    let indices = if dense { None } else { sparse };
+    let tree = Tree {
+        facts,
+        indices: indices.as_deref(),
+    };
+    let count = tree.len();
+    let retained = retained.unwrap_or_else(|| vec![true; count]);
+    let mut matches = vec![false; count];
+    let mut survivors = query.matches.iter().peekable();
+    for (entry, is_match) in matches.iter_mut().enumerate() {
+        if survivors
+            .peek()
+            .is_some_and(|&source| source == tree.source(entry))
+        {
+            *is_match = true;
+            survivors.next();
         }
     }
-    let mut selection_eligible = matches.to_vec();
-    selection_eligible[0] = query.root_selectable;
     let selected = selected
-        .map(|path| selected_entry(facts, path, &selection_eligible, permit))
+        .map(|path| {
+            selected_entry(
+                &tree,
+                path,
+                |entry| (entry == 0 && query.root_selectable) || query.matches.contains(entry),
+                permit,
+            )
+        })
         .transpose()?
         .flatten()
-        .or_else(|| (1..count).find(|entry| matches[*entry]));
+        .or_else(|| query.matches.iter().next())
+        .and_then(|entry| tree.local(entry));
     #[cfg(test)]
     query.count_layout();
     let Layout {
@@ -138,28 +247,27 @@ pub(super) fn plan(
         used,
         joined,
         ..
-    } = layout(facts, &retained, matches, selected, budget, permit)?;
+    } = layout_in(&tree, &retained, &matches, selected, budget, permit)?;
     let mut sibling_after = vec![false; count];
-    // The last row of a spread directory continues as the directory's own
-    // row would have: (that row's entry, the spread directory).
     let mut spread_last = Vec::new();
-    for (parent, node) in facts.nodes.iter().enumerate() {
+    for parent in 0..count {
         permit.check()?;
         let mut last = None;
-        for child in node.children().filter(|child| visible[*child]) {
+        for child in tree.children(parent).filter(|child| visible[*child]) {
             if let Some(previous) = last.replace(child) {
                 sibling_after[previous] = true;
             }
         }
         if let Some(last) = last {
-            sibling_after[last] = omission_rows(facts, parent, shown[parent], omitted[parent]) != 0;
+            sibling_after[last] =
+                omission_rows(facts, tree.source(parent), shown[parent], omitted[parent]) != 0;
             if joined[parent] == Join::Spread {
                 spread_last.push((last, parent));
             }
         }
     }
     for (last, mut head) in spread_last {
-        while let Some(parent) = facts.nodes[head].parent() {
+        while let Some(parent) = tree.parent(head) {
             if joined[parent] != Join::Compacted {
                 break;
             }
@@ -167,6 +275,7 @@ pub(super) fn plan(
         }
         sibling_after[last] = sibling_after[head];
     }
+    let matched = query.matches.len();
     drop(layout_stage);
     Ok(Plan {
         #[cfg(test)]
@@ -179,6 +288,7 @@ pub(super) fn plan(
         sibling_after,
         matched,
         selected,
+        indices,
     })
 }
 
@@ -200,9 +310,13 @@ pub(super) fn format(
         sibling_after,
         matched,
         selected,
+        indices,
         ..
     } = plan;
-    let matches = &query.matches;
+    let tree = Tree {
+        facts,
+        indices: indices.as_deref(),
+    };
     let _rows_stage = crate::event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(*used);
     // Each item carries the displayed level of its row: a compacted chain
@@ -216,16 +330,16 @@ pub(super) fn format(
     let mut prefix_text = String::with_capacity(128 * 5 + 4);
     while let Some((entry, after_children, level, head)) = stack.pop() {
         permit.check()?;
-        let node = &facts.nodes[entry];
+        let node = &facts.nodes[tree.source(entry)];
         if after_children {
             // A directory with no shown children carries its omission inline.
             if shown[entry] == 0 {
                 continue;
             }
-            let unexplored = facts.is_dir(entry) && node.state != Children::Complete;
+            let unexplored = tree.is_dir(entry) && node.state != Children::Complete;
             if omitted[entry] != 0 {
                 let (prefix, _, _) = tree_prefix(
-                    facts,
+                    &tree,
                     entry,
                     sibling_after,
                     joined,
@@ -248,7 +362,7 @@ pub(super) fn format(
             }
             if unexplored {
                 let (prefix, _, _) = tree_prefix(
-                    facts,
+                    &tree,
                     entry,
                     sibling_after,
                     joined,
@@ -273,7 +387,7 @@ pub(super) fn format(
             continue;
         }
         let (prefix, prefix_ancestors, prefix_has_branch) = tree_prefix(
-            facts,
+            &tree,
             entry,
             sibling_after,
             joined,
@@ -285,12 +399,12 @@ pub(super) fn format(
         // its identity; the chain's names lead to it like a relative path.
         let mut tail = entry;
         while joined[tail] == Join::Compacted {
-            tail = compacted_child(facts, visible, tail);
+            tail = compacted_child(&tree, visible, tail);
         }
         if joined[tail] == Join::Spread {
             // Each retained entry of a spread directory takes a row of its
             // own in the directory's place, led by the directory's path.
-            for child in facts.nodes[tail].children().rev() {
+            for child in tree.children(tail).rev() {
                 if visible[child] {
                     stack.push((child, false, level, head));
                 }
@@ -298,21 +412,22 @@ pub(super) fn format(
             continue;
         }
         let joined_row = head != tail;
-        let mut label_bytes = facts.label(tail).len();
+        let mut label_bytes = tree.label(tail).len();
         if joined_row {
             label_bytes = 0;
             let mut segment = head;
             loop {
-                label_bytes = label_bytes.saturating_add(1 + facts.label(segment).len());
+                label_bytes = label_bytes.saturating_add(1 + tree.label(segment).len());
                 if segment == tail {
                     break;
                 }
-                segment = next_segment(facts, visible, joined, segment, entry);
+                segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
         use std::os::unix::ffi::OsStrExt;
-        let basename = std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tail].name()]);
-        let icon = crate::mode::listing_icon(Path::new(basename), facts.is_dir(tail));
+        let basename =
+            std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tree.source(tail)].name()]);
+        let icon = crate::mode::listing_icon(Path::new(basename), tree.is_dir(tail));
         // UTF-8 byte lengths bound the prefix, labels and icon. Connector
         // cells are derived only when a joined row fails this quick fit check.
         let label_budget = elision_label_budget(
@@ -332,26 +447,26 @@ pub(super) fn format(
                 if segment == tail {
                     break;
                 }
-                segment = next_segment(facts, visible, joined, segment, entry);
+                segment = next_segment(&tree, visible, joined, segment, entry);
             }
             let ascii_labels = prefix_chain
                 .iter()
-                .all(|&segment| facts.label(segment).is_ascii());
+                .all(|&segment| tree.label(segment).is_ascii());
             let (full_label_cells, basename_cells) = if ascii_labels {
                 (
-                    label_bytes.saturating_sub(usize::from(!facts.is_dir(tail))),
-                    facts.label(tail).len() + usize::from(facts.is_dir(tail)),
+                    label_bytes.saturating_sub(usize::from(!tree.is_dir(tail))),
+                    tree.label(tail).len() + usize::from(tree.is_dir(tail)),
                 )
             } else {
-                let mut full_label_cells = usize::from(facts.is_dir(tail));
+                let mut full_label_cells = usize::from(tree.is_dir(tail));
                 let mut basename_cells = 0;
                 for (index, &segment) in prefix_chain.iter().enumerate() {
-                    let cells = crate::render::visible_width(facts.label(segment));
+                    let cells = crate::render::visible_width(tree.label(segment));
                     full_label_cells = full_label_cells
                         .saturating_add(cells)
                         .saturating_add(usize::from(index > 0));
                     if segment == tail {
-                        basename_cells = cells.saturating_add(usize::from(facts.is_dir(tail)));
+                        basename_cells = cells.saturating_add(usize::from(tree.is_dir(tail)));
                     }
                 }
                 (full_label_cells, basename_cells)
@@ -367,7 +482,7 @@ pub(super) fn format(
                     let mut retained = 0;
                     let mut used = 0usize;
                     for &ancestor in prefix_chain.iter().take(prefix_chain.len() - 1) {
-                        let label = facts.label(ancestor);
+                        let label = tree.label(ancestor);
                         let cells = if ascii_labels {
                             label.len()
                         } else {
@@ -410,11 +525,11 @@ pub(super) fn format(
                     text.push('/');
                     offset += 1;
                 }
-                let label = facts.label(segment);
+                let label = tree.label(segment);
                 text.push_str(label);
                 spans.extend(
                     query
-                        .highlights(segment)
+                        .highlights(tree.source(segment))
                         .iter()
                         .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
                 );
@@ -433,10 +548,10 @@ pub(super) fn format(
                 offset += 1;
             }
             let _ = write!(text, "\x1b[0m{}", icon.face);
-            text.push_str(facts.label(tail));
+            text.push_str(tree.label(tail));
             spans.extend(
                 query
-                    .highlights(tail)
+                    .highlights(tree.source(tail))
                     .iter()
                     .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
             );
@@ -451,11 +566,11 @@ pub(super) fn format(
                 if segment == tail && head != tail {
                     let _ = write!(text, "\x1b[0m{}", icon.face);
                 }
-                let label = facts.label(segment);
+                let label = tree.label(segment);
                 text.push_str(label);
                 spans.extend(
                     query
-                        .highlights(segment)
+                        .highlights(tree.source(segment))
                         .iter()
                         .map(|&(start, end)| (start as usize + offset, end as usize + offset)),
                 );
@@ -464,17 +579,17 @@ pub(super) fn format(
                 }
                 text.push('/');
                 offset += label.chars().count() + 1;
-                segment = next_segment(facts, visible, joined, segment, entry);
+                segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        if facts.is_dir(tail) {
+        if tree.is_dir(tail) {
             text.push('/');
         }
         text.push_str("\x1b[0m");
         // Each segment's spans are sorted and unique within its label, and
         // the segments follow one another: the row's spans need no sort.
         debug_assert!(spans.windows(2).all(|pair| pair[0] < pair[1]));
-        if is_folded(facts, tail, shown[tail], omitted[tail]) {
+        if is_folded(facts, tree.source(tail), shown[tail], omitted[tail]) {
             // After the name, so match highlights keep their offsets.
             let _ = write!(
                 text,
@@ -483,11 +598,11 @@ pub(super) fn format(
             );
         }
         rows.push(Row {
-            entry: Some(tail),
+            entry: Some(tree.source(tail)),
             depth: level,
             kind: if entry == 0 {
                 RowKind::Root
-            } else if matches[tail] {
+            } else if query.matches.contains(tree.source(tail)) {
                 RowKind::Match
             } else {
                 RowKind::Context
@@ -496,7 +611,7 @@ pub(super) fn format(
             highlights: spans,
         });
         stack.push((tail, true, level, tail));
-        for child in facts.nodes[tail].children().rev() {
+        for child in tree.children(tail).rev() {
             if visible[child] {
                 stack.push((child, false, level + 1, child));
             }
@@ -537,7 +652,7 @@ pub(super) fn format(
         overflow: rows.len() > budget,
         rows,
         matched: *matched,
-        selected: *selected,
+        selected: selected.map(|entry| tree.source(entry)),
         partial: query.partial,
     })
 }
@@ -577,7 +692,7 @@ impl Layout {
     /// when they fit `budget` (always without one).
     fn compact_below(
         &mut self,
-        facts: &Facts,
+        tree: &Tree<'_>,
         retained: &[bool],
         matches: &[bool],
         entry: usize,
@@ -587,16 +702,13 @@ impl Layout {
             return;
         }
         let mut link = entry;
-        while compacts(facts, matches, link, self.shown[link] + self.omitted[link]) {
-            let child = facts.nodes[link]
-                .children()
-                .find(|&child| retained[child])
-                .unwrap();
+        while compacts(tree, matches, link, self.shown[link] + self.omitted[link]) {
+            let child = tree.children(link).find(|&child| retained[child]).unwrap();
             self.show(link, child);
             self.joined[link] = Join::Compacted;
             link = child;
         }
-        if self.joined[link] != Join::None || !self.spreads(facts, retained, matches, link) {
+        if self.joined[link] != Join::None || !self.spreads(tree, retained, matches, link) {
             return;
         }
         let extra = self.shown[link] + self.omitted[link] - 1;
@@ -608,10 +720,10 @@ impl Layout {
         }
         self.joined[link] = Join::Spread;
         self.spread += 1;
-        for child in facts.nodes[link].children() {
+        for child in tree.children(link) {
             if retained[child] {
                 self.show(link, child);
-                self.compact_below(facts, retained, matches, child, None);
+                self.compact_below(tree, retained, matches, child, None);
             }
         }
     }
@@ -629,26 +741,22 @@ impl Layout {
     /// each a file or a compacting chain ending at one.
     fn spreads(
         &self,
-        facts: &Facts,
+        tree: &Tree<'_>,
         retained: &[bool],
         matches: &[bool],
         directory: usize,
     ) -> bool {
         let entries = self.shown[directory] + self.omitted[directory];
-        if !(2..=SPREAD_ENTRIES).contains(&entries) || !compacts(facts, matches, directory, 1) {
+        if !(2..=SPREAD_ENTRIES).contains(&entries) || !compacts(tree, matches, directory, 1) {
             return false;
         }
-        facts.nodes[directory]
-            .children()
+        tree.children(directory)
             .filter(|&child| retained[child])
             .all(|mut link| {
-                while compacts(facts, matches, link, self.shown[link] + self.omitted[link]) {
-                    link = facts.nodes[link]
-                        .children()
-                        .find(|&child| retained[child])
-                        .unwrap();
+                while compacts(tree, matches, link, self.shown[link] + self.omitted[link]) {
+                    link = tree.children(link).find(|&child| retained[child]).unwrap();
                 }
-                !facts.is_dir(link)
+                !tree.is_dir(link)
             })
     }
 }
@@ -679,14 +787,35 @@ pub(super) fn layout(
     budget: usize,
     permit: &WorkerPermit,
 ) -> Result<Layout, String> {
-    let count = facts.len();
+    layout_in(
+        &Tree {
+            facts,
+            indices: None,
+        },
+        retained,
+        matches,
+        selected,
+        budget,
+        permit,
+    )
+}
+
+fn layout_in(
+    tree: &Tree<'_>,
+    retained: &[bool],
+    matches: &[bool],
+    selected: Option<usize>,
+    budget: usize,
+    permit: &WorkerPermit,
+) -> Result<Layout, String> {
+    let count = tree.len();
     let mut eligible_children = vec![0; count];
     // Rows of the full tree: the root, each retained entry, and a row for
     // each directory with retained entries whose contents are incomplete.
     let mut full = 1;
     for entry in 1..count {
         if retained[entry] {
-            eligible_children[facts.nodes[entry].parent().unwrap()] += 1;
+            eligible_children[tree.parent(entry).unwrap()] += 1;
             full += 1;
         }
     }
@@ -694,7 +823,8 @@ pub(super) fn layout(
         // Only a result this small can fit, so only it needs the count.
         full += (0..count)
             .filter(|&entry| {
-                eligible_children[entry] != 0 && facts.nodes[entry].state != Children::Complete
+                eligible_children[entry] != 0
+                    && tree.facts.nodes[tree.source(entry)].state != Children::Complete
             })
             .count();
     }
@@ -702,13 +832,13 @@ pub(super) fn layout(
     visible[0] = true;
     // Preserve root-level context and entries, matching broot's default
     // overflow policy. This is separate from descendant summarization.
-    for child in facts.nodes[0].children() {
+    for child in tree.children(0) {
         visible[child] = retained[child];
     }
     if let Some(mut entry) = selected {
         loop {
             visible[entry] = true;
-            let Some(parent) = facts.nodes[entry].parent() else {
+            let Some(parent) = tree.parent(entry) else {
                 break;
             };
             entry = parent;
@@ -716,16 +846,12 @@ pub(super) fn layout(
     }
     let mut omitted = eligible_children;
     let mut shown = vec![0; count];
-    for (node, _) in facts
-        .nodes
-        .iter()
-        .zip(&visible)
-        .skip(1)
-        .filter(|(_, v)| **v)
-    {
-        let parent = node.parent().unwrap();
-        omitted[parent] -= 1;
-        shown[parent] += 1;
+    for (entry, is_visible) in visible.iter().enumerate().skip(1) {
+        if *is_visible {
+            let parent = tree.parent(entry).unwrap();
+            omitted[parent] -= 1;
+            shown[parent] += 1;
+        }
     }
     let mut out = Layout {
         visible,
@@ -737,25 +863,31 @@ pub(super) fn layout(
         spread: 0,
     };
     // Entries shown so far are the root's and the selected path's.
-    for child in facts.nodes[0].children() {
+    for child in tree.children(0) {
         if out.visible[child] {
-            out.compact_below(facts, retained, matches, child, None);
+            out.compact_below(tree, retained, matches, child, None);
         }
     }
     let mut path = selected;
     while let Some(entry) = path {
-        out.compact_below(facts, retained, matches, entry, None);
-        path = facts.nodes[entry].parent();
+        out.compact_below(tree, retained, matches, entry, None);
+        path = tree.parent(entry);
     }
     // A spread directory's entries each count a row, its own row none.
     let spread = out.spread;
     out.used = (0..count)
         .filter(|entry| out.visible[*entry])
         .map(|entry| {
-            let own = facts.nodes[entry]
-                .parent()
+            let own = tree
+                .parent(entry)
                 .is_none_or(|parent| out.joined[parent] != Join::Compacted);
-            usize::from(own) + omission_rows(facts, entry, out.shown[entry], out.omitted[entry])
+            usize::from(own)
+                + omission_rows(
+                    tree.facts,
+                    tree.source(entry),
+                    out.shown[entry],
+                    out.omitted[entry],
+                )
         })
         .sum::<usize>()
         - spread;
@@ -765,11 +897,11 @@ pub(super) fn layout(
     while !parents.is_empty() {
         let mut level: VecDeque<_> = parents
             .iter()
-            .map(|&parent| (parent, facts.nodes[parent].children().start))
+            .map(|&parent| (parent, tree.children(parent).start))
             .collect();
         while let Some((parent, mut cursor)) = level.pop_front() {
             permit.check()?;
-            let end = facts.nodes[parent].children().end;
+            let end = tree.children(parent).end;
             while cursor < end && !retained[cursor] {
                 cursor += 1;
             }
@@ -784,8 +916,8 @@ pub(super) fn layout(
                 // may gain or lose an omission row. A compacted chain below
                 // it shares its row and ends folded, so it costs nothing.
                 let (shown, omitted) = (out.shown[parent], out.omitted[parent]);
-                let before = omission_rows(facts, parent, shown, omitted);
-                let after = omission_rows(facts, parent, shown + 1, omitted - 1);
+                let before = omission_rows(tree.facts, tree.source(parent), shown, omitted);
+                let after = omission_rows(tree.facts, tree.source(parent), shown + 1, omitted - 1);
                 let additional = 1 + after - before;
                 if out.used.saturating_add(additional) > budget {
                     continue;
@@ -794,22 +926,21 @@ pub(super) fn layout(
                 out.omitted[parent] -= 1;
                 out.shown[parent] += 1;
                 out.used += additional;
-                out.compact_below(facts, retained, matches, entry, Some(budget));
+                out.compact_below(tree, retained, matches, entry, Some(budget));
             }
         }
         parents = parents
             .iter()
-            .flat_map(|&parent| facts.nodes[parent].children())
-            .filter(|&child| out.visible[child] && facts.is_dir(child))
+            .flat_map(|&parent| tree.children(parent))
+            .filter(|&child| out.visible[child] && tree.is_dir(child))
             .collect();
     }
     Ok(out)
 }
 
 /// The entry sharing a compacted directory's row: its only shown child.
-fn compacted_child(facts: &Facts, visible: &[bool], directory: usize) -> usize {
-    facts.nodes[directory]
-        .children()
+fn compacted_child(tree: &Tree<'_>, visible: &[bool], directory: usize) -> usize {
+    tree.children(directory)
         .find(|&child| visible[child])
         .unwrap()
 }
@@ -818,7 +949,7 @@ fn compacted_child(facts: &Facts, visible: &[bool], directory: usize) -> usize {
 /// directory's shown child, or for a spread directory the entry itself,
 /// one of its children.
 fn next_segment(
-    facts: &Facts,
+    tree: &Tree<'_>,
     visible: &[bool],
     joined: &[Join],
     segment: usize,
@@ -827,7 +958,7 @@ fn next_segment(
     if joined[segment] == Join::Spread {
         entry
     } else {
-        compacted_child(facts, visible, segment)
+        compacted_child(tree, visible, segment)
     }
 }
 
@@ -986,12 +1117,12 @@ impl PreviewPlan {
 /// [`layout`] compacts: a context directory other than the root, with
 /// complete contents, so that a partly read directory never hides that it
 /// is partial. Directories join rows only when [`Layout::joins`].
-fn compacts(facts: &Facts, matches: &[bool], entry: usize, retained_children: usize) -> bool {
+fn compacts(tree: &Tree<'_>, matches: &[bool], entry: usize, retained_children: usize) -> bool {
     !matches[entry]
         && entry != 0
         && retained_children == 1
-        && facts.is_dir(entry)
-        && facts.nodes[entry].state == Children::Complete
+        && tree.is_dir(entry)
+        && tree.facts.nodes[tree.source(entry)].state == Children::Complete
 }
 
 /// Written after a directory's name when none of its children are shown,
@@ -1094,7 +1225,7 @@ pub(super) fn elision_label_budget(
 /// An entry compacted onto its parent's row takes no column of its own; an
 /// entry of a spread directory takes the column of the row it replaces.
 fn tree_prefix<'a>(
-    facts: &Facts,
+    tree: &Tree<'_>,
     entry: usize,
     sibling_after: &[bool],
     joined: &[Join],
@@ -1106,7 +1237,7 @@ fn tree_prefix<'a>(
     let mut current = entry;
     // Set below a spread directory until the head of its row is passed.
     let mut replaced = false;
-    while let Some(parent) = facts.nodes[current].parent() {
+    while let Some(parent) = tree.parent(current) {
         match joined[parent] {
             Join::Compacted => {}
             Join::Spread => {
@@ -1136,14 +1267,23 @@ fn tree_prefix<'a>(
     (prefix.as_str(), ancestors, branch.is_some())
 }
 
-/// Selection lookup compares packed names without allocating every full path.
+/// Selection lookup compares packed names without reconstructing paths.
 fn selected_entry(
-    facts: &Facts,
+    tree: &Tree<'_>,
     path: &Path,
-    retained: &[bool],
+    eligible: impl Fn(usize) -> bool,
     permit: &WorkerPermit,
 ) -> Result<Option<usize>, String> {
-    facts.find_path(path, |entry| retained[entry], permit)
+    tree.facts.find_path_with(
+        path,
+        |source| {
+            tree.local(source)
+                .map_or(0..0, |entry| tree.children(entry))
+                .map(move |entry| tree.source(entry))
+        },
+        eligible,
+        permit,
+    )
 }
 
 #[cfg(test)]

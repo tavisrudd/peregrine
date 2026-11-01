@@ -196,8 +196,8 @@ enum Children {
 /// `parent` value of the root, which has none.
 const NO_PARENT: u32 = u32::MAX;
 
-/// One accepted entry. Projections stream every node several times per query
-/// keystroke, so the record is packed to 32 bytes: node indexes and arena
+/// One accepted entry. Discovery and projections share this compact record:
+/// node indexes and arena
 /// offsets are `u32` and the depth `u16`. [`scan::check_limits`] proves once
 /// per scan that the limits keep every value in range; the accessors widen.
 #[derive(Clone, Debug)]
@@ -420,11 +420,23 @@ impl Facts {
         eligible: impl Fn(usize) -> bool,
         permit: &WorkerPermit,
     ) -> Result<Option<usize>, String> {
+        self.find_path_with(path, |entry| self.nodes[entry].children(), eligible, permit)
+    }
+
+    /// The same raw-path descent can borrow a filtered child topology.
+    fn find_path_with<I: Iterator<Item = usize>>(
+        &self,
+        path: &Path,
+        children: impl Fn(usize) -> I,
+        eligible: impl Fn(usize) -> bool,
+        permit: &WorkerPermit,
+    ) -> Result<Option<usize>, String> {
         use std::{os::unix::ffi::OsStrExt, path::Component};
-        fn descend(
+        fn descend<I: Iterator<Item = usize>>(
             facts: &Facts,
             entry: usize,
             mut components: std::path::Components<'_>,
+            children: &impl Fn(usize) -> I,
             eligible: &impl Fn(usize) -> bool,
             permit: &WorkerPermit,
         ) -> Result<Option<usize>, String> {
@@ -438,7 +450,7 @@ impl Facts {
             };
             let mut saw_name = false;
             let mut best: Option<usize> = None;
-            for child in facts.nodes[entry].children() {
+            for child in children(entry) {
                 #[cfg(test)]
                 PATH_LOOKUP_VISITS.with(|visits| visits.set(visits.get() + 1));
                 permit.check()?;
@@ -451,7 +463,7 @@ impl Facts {
                 }
                 saw_name = true;
                 if let Some(candidate) =
-                    descend(facts, child, components.clone(), eligible, permit)?
+                    descend(facts, child, components.clone(), children, eligible, permit)?
                 {
                     best = Some(best.map_or(candidate, |current| current.min(candidate)));
                 }
@@ -462,7 +474,7 @@ impl Facts {
         let Ok(relative) = path.strip_prefix(&self.root) else {
             return Ok(None);
         };
-        descend(self, 0, relative.components(), &eligible, permit)
+        descend(self, 0, relative.components(), &children, &eligible, permit)
     }
 
     /// Raw, unambiguous activation identity, reconstructed only when needed.

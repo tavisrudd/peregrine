@@ -1,6 +1,77 @@
 use super::*;
 
 #[test]
+fn sparse_projection_matches_dense_oracle() {
+    let tree = super::super::tests::Tree::new();
+    for path in [
+        "a/needle-one.org",
+        "a/deep/needle-two.rs",
+        "a/deep/other.rs",
+        "b/needle-three.md",
+        "b/other.txt",
+        "root-needle.txt",
+    ] {
+        tree.file(path);
+    }
+    let facts = Facts::scan(
+        &tree.0,
+        super::super::Policy::default(),
+        super::super::Limits::default(),
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    let permit = WorkerPermit::for_test();
+    for text in ["", "needle", "a", "!other", "needle | other", "missing"] {
+        let query = facts
+            .prepare_query(&DirectoryQuery::parse(text), ContentScope::Line, &permit)
+            .unwrap();
+        for budget in [1, 3, 12, 40] {
+            for selected in [None, Some(tree.0.join("a/deep/needle-two.rs"))] {
+                let selected = selected.as_deref();
+                let sparse =
+                    plan_with_topology(&facts, &query, budget, selected, false, &permit).unwrap();
+                let dense =
+                    plan_with_topology(&facts, &query, budget, selected, true, &permit).unwrap();
+                for columns in [54, 100] {
+                    let sparse = format(&facts, &query, budget, columns, &sparse, &permit).unwrap();
+                    let dense = format(&facts, &query, budget, columns, &dense, &permit).unwrap();
+                    assert_eq!(
+                        (
+                            sparse.matched,
+                            sparse.selected,
+                            sparse.partial,
+                            sparse.overflow
+                        ),
+                        (dense.matched, dense.selected, dense.partial, dense.overflow),
+                        "{text:?}"
+                    );
+                    let rows = |summary: &Summary| {
+                        summary
+                            .rows
+                            .iter()
+                            .map(|row| {
+                                (
+                                    row.entry,
+                                    row.depth,
+                                    row.kind,
+                                    pere_text::strip_ansi(&row.text),
+                                    row.highlights.clone(),
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(
+                        rows(&sparse),
+                        rows(&dense),
+                        "{text:?}, budget {budget}, width {columns}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn selection_skips_duplicate_unretained_identity() {
     let (tree, facts, directory, file) = super::super::tests::duplicate_name_fixture();
     let mut retained = vec![false; facts.len()];
@@ -8,9 +79,12 @@ fn selection_skips_duplicate_unretained_identity() {
     assert!(!retained[directory]);
     assert_eq!(
         selected_entry(
-            &facts,
+            &Tree {
+                facts: &facts,
+                indices: None
+            },
             &tree.0.join("same.rs"),
-            &retained,
+            |entry| retained[entry],
             &WorkerPermit::for_test()
         )
         .unwrap(),
@@ -39,7 +113,32 @@ fn selection_tries_duplicate_directory_branches() {
     let target = facts.nodes[second].children().next().unwrap();
     let retained = vec![true; facts.len()];
     assert_eq!(
-        selected_entry(&facts, &tree.0.join("a-dir/target.txt"), &retained, &permit).unwrap(),
+        selected_entry(
+            &Tree {
+                facts: &facts,
+                indices: None
+            },
+            &tree.0.join("a-dir/target.txt"),
+            |entry| retained[entry],
+            &permit
+        )
+        .unwrap(),
+        Some(target)
+    );
+    // A sparse topology omits the first, identically named branch but keeps
+    // the same raw-path descent and the surviving branch's identity.
+    let indices = [0, second as u32, target as u32];
+    assert_eq!(
+        selected_entry(
+            &Tree {
+                facts: &facts,
+                indices: Some(&indices),
+            },
+            &tree.0.join("a-dir/target.txt"),
+            |entry| retained[entry],
+            &permit,
+        )
+        .unwrap(),
         Some(target)
     );
 
@@ -53,7 +152,37 @@ fn selection_tries_duplicate_directory_branches() {
     facts.nodes[earlier].parent = second as u32;
     facts.nodes[target].parent = first as u32;
     assert_eq!(
-        selected_entry(&facts, &tree.0.join("a-dir/target.txt"), &retained, &permit).unwrap(),
+        selected_entry(
+            &Tree {
+                facts: &facts,
+                indices: None
+            },
+            &tree.0.join("a-dir/target.txt"),
+            |entry| retained[entry],
+            &permit
+        )
+        .unwrap(),
+        Some(earlier.min(target))
+    );
+    let mut indices = [
+        0,
+        first as u32,
+        second as u32,
+        earlier as u32,
+        target as u32,
+    ];
+    indices.sort_unstable();
+    assert_eq!(
+        selected_entry(
+            &Tree {
+                facts: &facts,
+                indices: Some(&indices),
+            },
+            &tree.0.join("a-dir/target.txt"),
+            |entry| retained[entry],
+            &permit,
+        )
+        .unwrap(),
         Some(earlier.min(target))
     );
 }
@@ -78,7 +207,16 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
         let mut retained = vec![true; facts.len()];
         super::super::PATH_LOOKUP_VISITS.with(|visits| visits.set(0));
         let (selected, allocations) = crate::alloc_count::count_allocations(|| {
-            selected_entry(&facts, &path, &retained, &permit).unwrap()
+            selected_entry(
+                &Tree {
+                    facts: &facts,
+                    indices: None,
+                },
+                &path,
+                |entry| retained[entry],
+                &permit,
+            )
+            .unwrap()
         });
         let visits = super::super::PATH_LOOKUP_VISITS.with(|visits| visits.get());
         assert!(visits <= 3, "lookup inspected {visits} entries");
@@ -87,19 +225,55 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
         assert_eq!(allocations, 0);
         retained[entry] = false;
         assert_eq!(
-            selected_entry(&facts, &path, &retained, &permit).unwrap(),
+            selected_entry(
+                &Tree {
+                    facts: &facts,
+                    indices: None
+                },
+                &path,
+                |entry| retained[entry],
+                &permit
+            )
+            .unwrap(),
             None
         );
         assert_eq!(
-            selected_entry(&facts, &tree.0, &retained, &permit).unwrap(),
+            selected_entry(
+                &Tree {
+                    facts: &facts,
+                    indices: None
+                },
+                &tree.0,
+                |entry| retained[entry],
+                &permit
+            )
+            .unwrap(),
             Some(0)
         );
         assert_eq!(
-            selected_entry(&facts, &tree.0.join("missing"), &retained, &permit).unwrap(),
+            selected_entry(
+                &Tree {
+                    facts: &facts,
+                    indices: None
+                },
+                &tree.0.join("missing"),
+                |entry| retained[entry],
+                &permit
+            )
+            .unwrap(),
             None
         );
         assert_eq!(
-            selected_entry(&facts, &tree.0.join("../outside"), &retained, &permit).unwrap(),
+            selected_entry(
+                &Tree {
+                    facts: &facts,
+                    indices: None
+                },
+                &tree.0.join("../outside"),
+                |entry| retained[entry],
+                &permit
+            )
+            .unwrap(),
             None
         );
     }

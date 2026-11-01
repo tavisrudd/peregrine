@@ -186,7 +186,7 @@ pub(crate) fn profile_pipeline(
         sample(|| facts.prepare_query_view(&query, ContentScope::default(), false, permit));
     let query = query?;
     let query_counts = QueryCounts {
-        matched_facts: query.matches.iter().filter(|matched| **matched).count(),
+        matched_facts: query.matches.iter().count(),
         partial: query.partial(),
     };
 

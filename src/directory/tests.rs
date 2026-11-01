@@ -2300,9 +2300,7 @@ fn matching_ancestor_already_retained_still_counts_as_match() {
             &permit,
         )
         .unwrap();
-    query.matches.fill(false);
-    query.matches[1] = true;
-    query.matches[last] = true;
+    query.matches = query::Matches::Some(vec![narrow(1), narrow(last)]);
     let selected = tree.0.join("needle-dir/middle/needle-leaf.org");
     for columns in [54, 100] {
         let result = facts
