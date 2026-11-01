@@ -39,6 +39,7 @@ export CARGO_TARGET_DIR="$cache/target"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
 
 rev=HEAD
+binary_name=pere
 tree=0
 tests=0
 profile=release
@@ -265,15 +266,15 @@ fi
 profile_args=(--locked --profile "$profile")
 [[ -n "$fast_arm" ]] && profile_args+=(--config "$fast_config")
 if ((need_binary)); then
-  "${nice_cmd[@]}" build "${profile_args[@]}" --bin pere
+  "${nice_cmd[@]}" build "${profile_args[@]}" --bin "$binary_name"
 fi
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug
-built="$CARGO_TARGET_DIR/$profile_dir/pere"
+built="$CARGO_TARGET_DIR/$profile_dir/$binary_name"
 
 tests_built=""
 if ((need_tests)); then
-  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin pere \
+  tests_built="$("${nice_cmd[@]}" test "${profile_args[@]}" --bin "$binary_name" \
     --no-run --message-format=json |
     python3 -c 'import json, sys
 for line in sys.stdin:

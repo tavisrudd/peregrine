@@ -1361,17 +1361,20 @@ class RetainTargetTests(unittest.TestCase):
             root = Path(directory)
             scripts = root / "scripts"
             scripts.mkdir()
-            shutil.copyfile(REPO / "scripts/retain-bin.sh", scripts / "retain-bin.sh")
+            retain_script = REPO / "scripts/retain-bin.sh"
+            shutil.copyfile(retain_script, scripts / "retain-bin.sh")
+            binary_name = re.search(r"^binary_name=([A-Za-z0-9_-]+)$",
+                                    retain_script.read_text(), re.MULTILINE).group(1)
             guard = scripts / "guarded-cargo"
             guard.write_text("""#!/usr/bin/env python3
 import json, os, pathlib, sys
 if sys.argv[1] == 'metadata':
     print(json.dumps({'packages': [{'name': 'peregrine'}]}))
 elif sys.argv[1] == 'build':
-    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'pere'
+    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / BINARY_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(os.environ.get('RUSTFLAGS', '<unset>'))
-""")
+""".replace("BINARY_NAME", repr(binary_name)))
             guard.chmod(0o755)
             env = {**os.environ, "PERE_PERF_CACHE": str(root / "cache"),
                    "PERE_BUILD_LOCK": str(root / "build.lock"), "RUSTFLAGS": "foreign flags"}
