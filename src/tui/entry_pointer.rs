@@ -231,9 +231,8 @@ pub(super) fn dispatch_double(
     }
     let mode = nav.major_mode();
     let entries = nav.app.entries.as_mut()?;
-    if !entries.pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now()) {
-        return None;
-    }
+    let target = entries
+        .pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now())?;
     super::interaction_context::command(Command::EntrySelectOrAcceptRow, entries.root());
     super::pointer_context::capture(
         layout,
@@ -243,10 +242,8 @@ pub(super) fn dispatch_double(
         None,
     );
     super::pointer_context::owner(mode, entries.root());
-    if let Some((path, _)) = entries.selected_target() {
-        super::pointer_context::target(path);
-    }
-    let root = match entries.named_command(Command::MenuAccept) {
+    super::pointer_context::target(&target);
+    let root = match entries.accept_pointer_target(target) {
         super::entry_view::Action::EnterDirectory(path) => Some((path, true)),
         _ => None,
     };

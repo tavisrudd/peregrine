@@ -600,11 +600,14 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
     }
 }
 
-fn first_row_click(name: &str) -> (Fixture, Navigation, Keymap, FrameLayout, MouseEvent) {
+fn first_row_click(
+    width: usize,
+    name: &str,
+) -> (Fixture, Navigation, Keymap, FrameLayout, MouseEvent) {
     use crate::tui::{canvas::Canvas, keymap::Mode};
-    let (fixture, mut nav) = directory(54);
+    let (fixture, mut nav) = directory(width);
     let layout = nav.app.frame_layout();
-    let mut canvas = Canvas::new(54, 30);
+    let mut canvas = Canvas::new(width, 30);
     nav.app.draw_in(&mut canvas, layout).unwrap();
     let rect = nav
         .app
@@ -640,7 +643,7 @@ fn first_row_click(name: &str) -> (Fixture, Navigation, Keymap, FrameLayout, Mou
 
 #[test]
 fn double_click_never_accepts_a_replacement_row() {
-    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("alpha.org");
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click(54, "alpha.org");
     let entries = nav.app.entries.as_mut().unwrap();
     entries.command_text(Command::InputSelfInsert, "beta");
     let deadline = Instant::now() + std::time::Duration::from_millis(350);
@@ -658,7 +661,7 @@ fn double_click_never_accepts_a_replacement_row() {
         .unwrap();
     stage(&mut nav, layout);
     commit(&mut nav, Some(8));
-    assert!(dispatch_double(&mut nav, &mut map, layout, Some(8), mouse).is_none());
+    assert!(dispatch_double(&mut nav, &mut map, layout, Some(8), mouse).is_some());
     let entries = nav.app.entries.as_mut().unwrap();
     assert!(!entries.take_pending_accept());
     assert!(entries.take_accept(54, 30).is_none());
@@ -666,7 +669,7 @@ fn double_click_never_accepts_a_replacement_row() {
 
 #[test]
 fn double_click_follows_the_first_target_after_rows_move() {
-    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("beta.org");
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click(54, "beta.org");
     let entries = nav.app.entries.as_mut().unwrap();
     entries.command_text(Command::InputSelfInsert, "beta");
     let deadline = Instant::now() + std::time::Duration::from_millis(350);
@@ -696,9 +699,48 @@ fn double_click_follows_the_first_target_after_rows_move() {
 }
 
 #[test]
+fn pending_query_double_click_never_opens_replacement_file() {
+    let mut opened = Vec::new();
+    for width in [100, 54] {
+        let (_fixture, mut nav, mut map, layout, mouse) = first_row_click(width, "alpha.org");
+        let entries = nav.app.entries.as_mut().unwrap();
+        entries.command_text(Command::InputSelfInsert, "beta");
+        assert!(
+            entries.waiting(),
+            "query must still be pending at the second click"
+        );
+        let (handled, root) = dispatch_with_root(&mut nav, &mut map, layout, Some(7), mouse);
+        assert!(handled);
+        assert!(root.is_none());
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        let entries = nav.app.entries.as_mut().unwrap();
+        loop {
+            entries.fit(layout);
+            entries.poll();
+            if entries.take_pending_accept() {
+                entries.named_command(Command::MenuAccept);
+            }
+            if let Some((key, _)) = entries.take_accept(width, 30) {
+                opened.push((width, key.0));
+            }
+            if !entries.waiting() {
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(entries.selected_target().unwrap().0.ends_with("beta.org"));
+        if let Some((key, _)) = entries.take_accept(width, 30) {
+            opened.push((width, key.0));
+        }
+    }
+    assert!(opened.is_empty(), "replacement files opened: {opened:?}");
+}
+
+#[test]
 fn rejected_double_click_does_not_change_selection() {
     use crate::tui::keymap::{Mode, Scope};
-    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("alpha.org");
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click(54, "alpha.org");
     map.bind_kbd_in(
         Scope::Minor(Mode::EntrySearch),
         "<directory-row> <down-mouse-1>",

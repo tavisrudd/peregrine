@@ -1434,6 +1434,7 @@ pub(super) struct EntryWindow {
     startup_location: Option<StartupLocation>,
     tree: OutlineTree,
     click_target: Option<PathBuf>,
+    pending_click_target: Option<PathBuf>,
     job: Option<WorkerJob<Retired<Prepared>>>,
     query_job: Option<WorkerJob<Queried>>,
     query_key: Option<QueryKey>,
@@ -1635,6 +1636,7 @@ impl EntryWindow {
             startup_location: None,
             tree: OutlineTree::new(0),
             click_target: None,
+            pending_click_target: None,
             job: None,
             query_job: None,
             query_key: None,
@@ -1955,6 +1957,7 @@ impl EntryWindow {
                 continue;
             }
             let pending_accept = self.pending_accept;
+            let pending_click_target = self.pending_click_target.take();
             let _cause = self.publication.enter_for(held.context);
             match held.intent {
                 super::search_ui::SelectionIntent::Match(forward) => {
@@ -1969,6 +1972,9 @@ impl EntryWindow {
             }
             // Selection issued before RET must not cancel that later RET.
             self.pending_accept |= pending_accept;
+            if pending_accept {
+                self.pending_click_target = pending_click_target;
+            }
         }
     }
 
@@ -2568,14 +2574,6 @@ impl EntryWindow {
         self.selected = prepared.selected;
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
-        if self
-            .click_target
-            .as_deref()
-            .is_some_and(|path| self.selectable_path_index(path, false).is_none())
-        {
-            self.click_target = None;
-            self.tree.last_click = None;
-        }
         self.publication.accept_rows(accepted_generation);
         if let Some(layout) = self.fitted_layout {
             if self.adopt_geometry(layout) {
@@ -3474,6 +3472,22 @@ impl EntryWindow {
                 self.schedule();
             }
             Command::MenuAccept => {
+                // The same first-click identity gates immediate and replayed
+                // acceptance. Pending rows defer this check until they install.
+                if !self.pending_rows() {
+                    if let Some(target) = self.pending_click_target.take() {
+                        let Some(index) = self.selectable_path_index(&target, false) else {
+                            self.pending_accept = false;
+                            return Action::Handled;
+                        };
+                        if index != self.selected {
+                            self.select_index(index);
+                            if self.pending_rows() {
+                                self.pending_click_target = Some(target);
+                            }
+                        }
+                    }
+                }
                 if self.job.is_some()
                     || self.query_job.is_some()
                     || self.refresh.is_some()
@@ -3530,6 +3544,7 @@ impl EntryWindow {
     pub(super) fn cancel_accept(&mut self) {
         self.accepting = false;
         self.pending_accept = false;
+        self.pending_click_target = None;
     }
     pub(super) fn take_pending_accept(&mut self) -> bool {
         if self.job.is_some()
@@ -3867,20 +3882,17 @@ impl EntryWindow {
         &mut self,
         cell: (usize, usize),
         now: std::time::Instant,
-    ) -> bool {
+    ) -> Option<PathBuf> {
         let target = self.click_target.take();
-        let Some(_row) = self.tree.double_click(cell, now, true) else {
-            return false;
-        };
-        let Some(index) = target
-            .as_deref()
-            .and_then(|path| self.selectable_path_index(path, false))
-        else {
-            self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
-            return false;
-        };
-        self.select_index(index);
-        true
+        self.tree.double_click(cell, now, true)?;
+        self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
+        // The detector's row may belong to an older projection. Only the
+        // retained path may authorize acceptance in the current one.
+        target
+    }
+    pub(super) fn accept_pointer_target(&mut self, target: PathBuf) -> Action {
+        self.pending_click_target = Some(target);
+        self.named_command(Command::MenuAccept)
     }
     pub(super) fn draw(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         if self.presentation == EntryPresentation::Navigation {

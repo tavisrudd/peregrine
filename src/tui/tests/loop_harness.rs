@@ -22,6 +22,8 @@ pub(in crate::tui) enum Step {
     Frame(&'static str),
     Input(Duration, Event),
     Click(Duration, &'static str),
+    ClickInRow(Duration, &'static str, u16),
+    RepeatClick(Duration),
     Timeout,
     // Ignore nonblocking probes; consume only the eventual idle wait.
     IdleTimeout,
@@ -40,6 +42,7 @@ pub(in crate::tui) struct Script {
     last_frame: usize,
     checkpoints: Rc<RefCell<Vec<usize>>>,
     worker: Option<crate::worker::WorkerJob<()>>,
+    last_click: Option<(u16, u16)>,
 }
 
 impl Script {
@@ -51,7 +54,11 @@ impl Script {
         let steps: VecDeque<_> = steps.into_iter().collect();
         let mut last = Duration::ZERO;
         for step in &steps {
-            if let Step::Input(offset, _) | Step::Click(offset, _) = step {
+            if let Step::Input(offset, _)
+            | Step::Click(offset, _)
+            | Step::ClickInRow(offset, _, _)
+            | Step::RepeatClick(offset) = step
+            {
                 assert!(*offset >= last, "script timestamps must be ordered");
                 last = *offset;
             }
@@ -64,6 +71,7 @@ impl Script {
             last_frame: 0,
             checkpoints,
             worker: None,
+            last_click: None,
         }
     }
     fn wait(&self, timeout: Duration) -> io::Result<PollResult> {
@@ -104,7 +112,12 @@ impl Source for Script {
                     };
                     release.send(()).map_err(io::Error::other)?;
                 }
-                Some(Step::Input(..) | Step::Click(..)) => return Ok(PollResult::Ready),
+                Some(
+                    Step::Input(..)
+                    | Step::Click(..)
+                    | Step::ClickInRow(..)
+                    | Step::RepeatClick(..),
+                ) => return Ok(PollResult::Ready),
                 Some(Step::IdleTimeout) if timeout.is_zero() => return Ok(PollResult::Timeout),
                 Some(Step::IdleTimeout | Step::Timeout) => {
                     self.steps.pop_front();
@@ -169,12 +182,51 @@ impl Source for Script {
                     .find_map(|(row, line)| line.find(text).map(|byte| (row, byte)))
                     .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?;
                 let column = tui::visible_width(&frame.rows[row][..byte]);
+                self.last_click = Some((column as u16, row as u16));
                 (
                     offset,
                     Event::Mouse(MouseEvent {
                         kind: MouseEventKind::Down(MouseButton::Left),
                         column: column as u16,
                         row: row as u16,
+                        modifiers: KeyModifiers::NONE,
+                    }),
+                )
+            }
+            Some(Step::ClickInRow(offset, text, column)) => {
+                let output = self.output.borrow();
+                let frame = output
+                    .frames
+                    .last()
+                    .ok_or_else(|| io::Error::other("click needs a completed frame"))?;
+                let row = frame
+                    .rows
+                    .iter()
+                    .position(|line| line.contains(text))
+                    .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?
+                    as u16;
+                self.last_click = Some((column, row));
+                (
+                    offset,
+                    Event::Mouse(MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column,
+                        row,
+                        modifiers: KeyModifiers::NONE,
+                    }),
+                )
+            }
+            Some(Step::RepeatClick(offset)) => {
+                self.last_frame = self.output.borrow().frames.len();
+                let (column, row) = self
+                    .last_click
+                    .ok_or_else(|| io::Error::other("repeat needs a click"))?;
+                (
+                    offset,
+                    Event::Mouse(MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column,
+                        row,
                         modifiers: KeyModifiers::NONE,
                     }),
                 )
@@ -880,4 +932,88 @@ fn initial_source_open_failure_reaches_runner() {
     assert_eq!(error.kind(), io::ErrorKind::Other);
     assert!(error.to_string().contains("No such file"));
     assert_shutdown(report, true);
+}
+
+#[test]
+fn directory_loop_consumes_replaced_target_before_preview_click() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::directory_loop_consumes_replaced_target_before_preview_click",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("origin.org", b"* Origin\n"),
+        ("alpha.org", b"* Alpha payload\n"),
+        ("beta.org", b"* Beta payload\nBody line.\n"),
+    ]);
+    let path = fixture.path().join("origin.org");
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Origin\n", &path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    output.borrow_mut().size = (54, 30);
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("Origin"),
+            Step::Input(
+                Duration::from_millis(1),
+                key(KeyCode::Char('x'), KeyModifiers::NONE),
+            ),
+            Step::Input(
+                Duration::from_millis(1),
+                key(KeyCode::Char('d'), KeyModifiers::NONE),
+            ),
+            Step::Frame("alpha.org"),
+            Step::ClickInRow(Duration::from_millis(2), "alpha.org", 3),
+            Step::Frame("Alpha payload"),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('b'), KeyModifiers::NONE),
+            ),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('e'), KeyModifiers::NONE),
+            ),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('t'), KeyModifiers::NONE),
+            ),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('a'), KeyModifiers::NONE),
+            ),
+            Step::Frame("Search: beta"),
+            Step::RepeatClick(Duration::from_millis(4)),
+            Step::Frame("Search: beta"),
+            Step::Input(
+                Duration::from_millis(5),
+                key(KeyCode::Char('-'), KeyModifiers::ALT),
+            ),
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::Startup::default(),
+        &mut transport,
+        false,
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let output = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    let last = &output.frames[*checkpoints.last().unwrap()];
+    assert!(last.rows.iter().any(|row| row.contains("Search: beta")));
+    assert!(last.rows.iter().any(|row| row.contains("beta.org")));
 }

@@ -2161,10 +2161,11 @@ primitive and ordinary selection effects, without admitting synthetic source
 positions. A second click on the same screen cell within the shared tree
 interval invokes the existing Enter acceptance action for the first row, even
 when the preview has moved the tree between clicks. The first click requires
-the presented-row witness; the second retains the first target path across
-row replacement and drops it if the entry disappears. The early second-click
-route checks the current key binding before changing selection or preview. Other preview,
-chrome and omission clicks do not select tree entries. Deep indentation can exceed the tree width and clip entry labels; width-aware ancestor
+the presented-row witness; the second carries the first target path through
+row replacement and deferred acceptance. A missing target consumes the gesture
+without opening another entry or falling through to the preview. The early
+second-click route checks its key binding before changing selection or preview.
+Other preview, chrome and omission clicks do not select tree entries. Deep indentation can exceed the tree width and clip entry labels; width-aware ancestor
 presentation belongs to production integration.
 
 * Provider filesystem navigation
