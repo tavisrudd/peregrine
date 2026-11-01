@@ -16,7 +16,9 @@ CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
 CLOCK: [2026-11-01 Sun 14:22]--[2026-11-01 Sun 14:22] => 0:00
 CLOCK: [2026-11-01 Sun 14:29]--[2026-11-01 Sun 14:33] => 0:04
 CLOCK: [2026-11-01 Sun 14:33]--[2026-11-01 Sun 14:49] => 0:16
-CLOCK: [2026-11-01 Sun 14:49]
+CLOCK: [2026-11-01 Sun 14:49]--[2026-11-01 Sun 15:24] => 0:35
+CLOCK: [2026-11-01 Sun 15:25]--[2026-11-01 Sun 15:34] => 0:09
+CLOCK: [2026-11-01 Sun 15:35]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -58,6 +60,18 @@ CLOCK: [2026-11-01 Sun 14:49]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 - Clock-in [2026-11-01 Sun 14:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 15:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 15:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 15:35]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
@@ -418,7 +432,7 @@ Done when:
   alternatives, regex metacharacters/flags, case changes, anchors, escapes,
   annotations, separator changes and edits at every cursor position. Return
   false conservatively whenever implication is unproved.
-- [ ] One bounded completed-result owner extends QueryKey/OwnedQuery; cancelled
+- [X] One bounded completed-result owner extends QueryKey/OwnedQuery; cancelled
   intermediate jobs never replace its base. Key it by immutable facts identity,
   query semantics, root/scope, policy and options. Discovery replacement,
   refresh, source-feedback retention and changed options invalidate correctly.
@@ -627,13 +641,102 @@ compile-time constant extends the retained history to 2 or 4 entries within
 about 2 MiB per live entry controller, used only where measurement shows a
 benefit.
 
-* TODO Completed-result ownership
+* DONE Completed-result ownership
 :PROPERTIES:
 :ID: org:01a198d9-aa89-732d-bc1d-652a03a3a89c
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 15:24] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+:END:
 
 After the memory decision, extend the existing query owner with bounded history, cancellation and invalidation tests.
+
+The entry controller retains one completed query within a 2 MiB budget,
+including its query facts, cached plan and identity. Cancelled replacements
+leave that base intact; an exact return reuses it. Snapshot, revision,
+policy, scope and options guard reuse. Refresh, source feedback, geometry
+changes and attaching a peer release the base when its size or validity
+can change. Unsupported and oversized results fall back to a full query.
+
+The retained count is a compile-time constant; no extra path store is added.
+The next task still needs to use the base for survivor narrowing. Real
+terminal checks at desktop and phone widths showed matching results and
+previews through editing, Backspace and a content query. The instruction
+guard passed with an A/A null; it does not measure query typing.
+
+A separate selection-indicator allocation test can count first-use theme
+initialization when run alone. The sequential entry suite and full
+workspace suite pass after the theme is initialized.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19940-4641-703c-a849-230add548cc4
+:ADDED: [2026-11-01 Sun 15:34]
+:END:
+Land =69b0007c8=: no defects found in completed-result ownership.
+
+[[file-rev:69b0007c8:src/tui/entry_view.rs::1378][QueryHistory]]
+extends the existing EntryWindow/QueryKey/OwnedQuery owners. Its compile-time
+entry count is one, with no runtime history setting; the bounded vector can
+support the decided later two/four-entry change. It shares immutable query
+facts rather than copying their arrays, paths or rows. There is no additional
+path arena, matcher, layout cache, preview cache or admission mechanism.
+
+The 2 MiB limit accounts for owned query-vector capacities, the existing cached
+Plan and its vectors/selected path, provider object size, query/scope capacity
+and conservative vector/Arc bookkeeping. Shared discovery input is the same
+snapshot already owned by the controller, not another retained path store.
+Only providers returning a size estimate participate; content/occurrence,
+collection/review and unsupported/oversized cases use normal preparation.
+The size estimate is taken on the worker after successful projection.
+Geometry work clears history before it can replace a cached plan with a
+larger one; attaching a peer clears it before sharing the active query.
+Eviction keeps the existing Retired/retirement batch for bulk disposal.
+
+Exact reuse requires the full query key and the same weak snapshot identity.
+Revision, raw directory scope, source policy and all search options are in
+that key. Snapshot replacement, refresh generation and source-feedback changes
+invalidate retention. New results still pass the outer revision and query-
+generation check before admission; a cancelled/replaced request cannot seed
+the cache through a stale result. A cancelled intermediate edit retains the
+last completed base. Exact return still runs the existing projection worker
+with current selection and geometry, rather than installing old painted rows
+or a stale selection. This slice does not yet narrow survivors.
+
+Tests extend the existing counted snapshot/query fixture. They check actual
+preparation counts and Arc identity across a held intermediate query, not
+merely presence of a cache entry. Direct identity cases reject a same-size
+replacement and changed revision/scope/policy/options, and cover entry/byte
+eviction plus oversized rejection. Controller transitions cover refresh,
+peer refresh, attachment, source feedback and revision delivery. Existing
+pending-query, geometry reuse, idle and allocation assertions remain. Disabling
+retention breaks the held-query count/identity assertions; allowing mismatched
+keys breaks the negative cases. No functional assertion was weakened.
+
+A guarded debug build passed. Private tmux at 100 and 54 columns exercised
+filename queries al/alp, Backspace to al, clearing and a #needle content query.
+The expected two filename/content matches, highlights and selected preview
+were visible; all four screenshots were opened. This checks perceived parity,
+not a measured cache-hit rate or typing latency. No loading state was added.
+The documented distinction between exact reuse now and survivor/content work
+later is accurate.
+
+The worker records the full workspace suite and fast instruction guard with
+A/A null; the guarded source is identical across the later notes-only rebase.
+The motion guard does not exercise query typing, as the card correctly states.
+No full-suite or measurement campaign was repeated by the reviewer. Existing
+shared retirement and cached-plan accounting were inspected along with this
+diff; no new per-row or warm-paint allocation path was introduced.
+
+This verdict covers this task only. The larger card still needs survivor
+projection, retained content enumeration and the final parity/cost gates under
+the current history decision; its older path-arena proposal is not implemented
+or authorized by this slice. No source edits or commits were made. Private
+viewers/server and disposable review artifacts were removed before handoff.
 
 * TODO Survivor projection
 :PROPERTIES:
