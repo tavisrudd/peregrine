@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1031
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1011 gate: no idle-turn count_allocations test exists; review by codex-3 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a195f7-a753-728c-b234-4cf089698591
 :ADDED: [2026-11-01 Sun 00:16]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 00:37]--[2026-11-01 Sun 00:37] => 0:00
+CLOCK: [2026-11-01 Sun 00:37]--[2026-11-01 Sun 00:50] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 00:36]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 00:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1960a-1471-7680-ac1b-e9a7830a5667
+- Clock-out [2026-11-01 Sun 00:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1960a-1471-7680-ac1b-e9a7830a5667
+- Clock-in [2026-11-01 Sun 00:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1960a-1471-7680-ac1b-e9a7830a5667
+- Clock-out [2026-11-01 Sun 00:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1960a-1471-7680-ac1b-e9a7830a5667
+- Card state STARTED → DONE [2026-11-01 Sun 00:50]
+  Note: Landed 7226b9c92 on supervisor diff check (test-only)
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
@@ -58,19 +78,50 @@ Out of scope: removing allocations found on the idle path (record them and
 file a card), key-repeat paths beyond what the harness already scripts.
 
 Done when:
-- [ ] A test counts allocations over repeated idle turns after warm-up and
+- [X] A test counts allocations over repeated idle turns after warm-up and
   asserts zero, or a recorded ceiling with the allocating site named.
-- [ ] The test fails when an allocation is added to the idle turn.
-- [ ] Format, clippy and focused tests pass; full workspace on the tip.
+- [X] The test fails when an allocation is added to the idle turn.
+- [X] Format, clippy and focused tests pass; full workspace on the tip.
 
 Stop and record if: the harness cannot produce an idle turn without a
 production change.
 
-* TODO Idle-turn allocation test
+* DONE Idle-turn allocation test
 :PROPERTIES:
 :ID: org:01a195f7-a753-728c-b234-4ced76028893
 :ADDED: [2026-11-01 Sun 00:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 00:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1960a-1471-7680-ac1b-e9a7830a5667
+:END:
 
 Add the idle-turn allocation regression through the scripted loop harness,
 prove it fails with an injected allocation, and record the result here.
+
+The settled scripted loop completes eight timeout turns without drawing or
+allocating; the counted interval also includes the quit turn. A temporary
+allocation at the start of each loop turn made the regression fail with nine
+allocations. The injection was removed. Commit =7226b9c92= passes format,
+clippy, focused tests and the full workspace tests.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1960a-cbc4-71e5-8f99-4c1867c89797
+:ADDED: [2026-11-01 Sun 00:37]
+:END:
+The shared owner is the scripted loop harness in
+[[file-rev:3454b8f5:src/tui/tests/loop_harness.rs][loop_harness.rs]]; its timeout step already supplies an idle poll.
+[[file-rev:3454b8f5:src/tui/tests/input_order.rs][Input-order tests]] count idle arbitration and waiting only, while
+[[file-rev:3454b8f5:src/tui/tests/navigation_fit.rs][loop motion tests]] count complete key-driven loop runs. Neither counts a
+complete idle turn. The existing =count_allocations= owns thread-local
+counting, and =run_core_loop= owns the turn and its dispatcher.
+
+Extend the harness to warm the loop, count repeated complete timeout turns,
+and assert both zero allocations and that no frame was redrawn. Use existing
+runner seams where possible; if isolating complete turns needs a production
+change, stop and record the question. Temporarily inject an allocation in
+the counted idle path to prove the assertion fails, then remove it. Run the
+focused and required workspace checks and record the result. If a real idle
+allocation appears, record its site and stop without fixing it.
