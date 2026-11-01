@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1029
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis 2026-10-31, from tavis-nix session)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 770d320a-b9c5-4e36-a363-08a1c7fbd881
+:ID: org:01a195be-6f4a-755c-9201-a6e982ddf357
+:ADDED: [2026-10-31 Sat 23:14]
+:END:
+#+title: C1029 — Cross-compile peregrine for aarch64 from x86_64 without emulation
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a195be-6f4a-755c-9201-a6e848ca3267
+:ADDED: [2026-10-31 Sat 23:14]
+:END:
+
+Tavis (2026-10-31): build peregrine for aarch64 machines from an x86_64
+machine without binfmt/QEMU emulation, which makes the Rust build slow.
+
+Facts from a first attempt (an emulated aarch64 build with an override):
+- =flake.nix= sets =RUSTFLAGS = "-C target-cpu=native"= ("One user on one
+  host"). A binary built natively on one ARM board (ARMv8.2-A) dies with
+  SIGILL ("Illegal instruction") on an ARMv8.0-A Cortex-A53 board. Under
+  emulation, "native" is the emulator's CPU, also too new.
+- buildRustPackage moves RUSTFLAGS into =env=, so an override must set
+  =env.RUSTFLAGS= (=overrideAttrs (old: { env = old.env // { ... }; })=);
+  a top-level RUSTFLAGS clashes.
+- =target= in the checkout is a symlink out of the tree; a =path:= flake
+  ref copies it and cargo fails in the sandbox ("failed to create
+  directory /build/source/target: Not a directory"). Use the git flake
+  (=git+file:= or =self=), which copies tracked files only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a195be-6f4a-755c-9201-a6e76c507bec
+:ADDED: [2026-10-31 Sat 23:14]
+:END:
+
+Allowed paths: =flake.nix=, a new package file if the package moves out
+of the flake (e.g. =nix/package.nix=), =notes/C1029/=.
+Acceptance: from x86_64-linux, one =nix build= produces an aarch64-linux
+=pere= without emulation; =file= reports an aarch64 ELF; it runs on a
+Cortex-A53 (ARMv8.0-A) machine and on a newer ARM one; the native
+packages for every system still build as before.
+
+* TODO Expose a cross-compiled aarch64-linux package built on x86_64-linux
+:PROPERTIES:
+:ID: org:01a195be-6f4a-755c-9201-a6e6d28058c1
+:ADDED: [2026-10-31 Sat 23:14]
+:END:
+
+Plan:
+- Move the inline buildRustPackage into a callPackage-style function so it
+  can be called with a cross package set:
+  =import nixpkgs { localSystem = "x86_64-linux"; crossSystem = "aarch64-linux"; }=,
+  exposed as e.g. =packages.x86_64-linux.peregrine-aarch64-linux=.
+- CPU target: "native" means the build machine under cross, which is
+  wrong for aarch64. Cross package: no target-cpu (generic ARMv8.0-A,
+  runs on any aarch64), or a parameter for a specific core. Decide
+  whether native packages keep target-cpu=native.
+- Runtime tools on the wrapper's PATH (ripgrep, git, delta, xdg-utils,
+  python3, tmux): take them from the native aarch64 package set
+  (=nixpkgs.legacyPackages.aarch64-linux=), which the binary cache has,
+  not from the cross set, which would cross-build all of them from source.
+  Only the pere binary is cross-compiled; wrapping is a file step.
+- Expect the first build to compile a cross rustc (x86_64 host with the
+  aarch64 std), likely not in the binary cache: a one-time cost.
+- C dependencies through the cc crate use the cross C compiler; check
+  the build links.
+Stop when the acceptance checks pass.
