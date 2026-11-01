@@ -49,6 +49,25 @@ that boundary as the first displayed opening row plus one. The remaining work
 must use the complete wrapped heading through one shared policy, preserving
 the existing stable-row behavior.
 
+The shared contents header for Org, Markdown and source windows already keeps
+its row after the initial headerless boundary on main =d1800e9bf=. Its text
+may become empty after a short source node, but the row stays; restoring the
+old visibility toggle would reintroduce content jitter. The remaining defect
+is the boundary fact: document and source HeaderOutline adapters both return
+the first displayed opening row plus one, so a wrapped opening heading can
+still occupy rows that the header now covers.
+
+Tavis's 2026-10-26 decision on this card treats every continuation of the
+opening heading as that same heading and measures narrowing against its own
+first heading. Reuse [[file-rev:d1800e9bf:src/tui/header_line.rs][HeaderOutline]] for provider facts and
+[[file-rev:d1800e9bf:src/tui/window.rs::759][FrameLayout::with_initial_header]] for the one visibility/overlay policy. Obtain the opening row extent from
+accepted document/source projection correspondence, not a text-width estimate,
+next-symbol range or a new per-frame scan. HeadingRow currently gives a start,
+not an end: first establish which existing source-row/projection facts prove
+all continuations. C1008's point anchor, held-entry bounds and interval cache
+remain separate and unchanged. Origin: the short-node/wrapped-heading report
+and the recorded stable-row decision, not a new header visibility preference.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15ab4-9d88-7061-8eb0-4072807cb9af
@@ -87,14 +106,89 @@ source-position ownership beyond these paths; a custom mode policy is needed;
 or the failing wrapped-heading baseline already passes. Budget is two
 approaches or two hours; report remaining facts instead of widening scope.
 
-* TODO Wrapped heading boundary
+Allowed paths: =src/tui/header_line.rs=, =src/tui/window.rs=,
+=src/tui/document_view/chrome.rs= and =src/tui/document_view/projection.rs=
+for header facts; =src/tui/source_view.rs= only header/accepted-projection facts
+and layout callers; existing header/window/source fixtures and observers;
+README, drawing/source context and the window plan for this already-recorded
+decision. C485 repairs narrowing target selection: pin a proved fixture/target
+and do not misclassify its old observer error as this runtime defect. C538's
+wake observer and C1040 startup tracing are untouched; preserve startup's
+headerless display without waiting for an outline. Parked C1013/C111 are
+outside these paths.
+
+Out of scope: New visibility settings, point/window-start anchor changes, a second header
+policy/cache or width-based wrap detector, scrolling/pacing changes, source
+parsing, fold semantics, runtime narrowing changes and arbitrary multi-line
+function-body/signature coverage presented as an opening-line wrap.
+
+Done when:
+- [ ] A regression fails on main for an opening heading occupying multiple
+  displayed rows. Every continuation remains in the initial headerless region;
+  the boundary is the accepted end of that logical opening heading/line.
+  Provider adapters supply facts and one shared policy consumes them.
+- [ ] Existing sticky geometry remains after a short node ends, across empty/
+  full breadcrumbs and later headings. No hide/show jitter or point-based
+  visibility toggle is introduced. C1008 lookup/hold/cache behaviour is retained.
+- [ ] Extend existing Org/Markdown/source fixtures for narrow/wide wrapping,
+  a narrowed first node, preamble, no headings, later headings, resize,
+  pending/changed projection, scrolling back to the top and trailing comments.
+  Geometry/identity changes invalidate the extent; stale rows cannot justify
+  a header boundary or cursor proof. Do not wait for an outline at startup.
+- [ ] A current producer fact proves the extent without rendering again,
+  matching label text, scanning the whole outline each frame or adding warm
+  allocation. The existing complete-frame/current-line/cursor assertions remain
+  meaningful; a label continuation cannot be hidden under the header.
+- [ ] Inspect complete frames and opened screenshots at 100/54 columns in all
+  three modes, including narrowing and resize; retain body source position as
+  breadcrumbs change. One existing fast instruction guard with its null checks
+  motion, with warmed header/layout allocation coverage. Run normal gates and
+  update README/context plus the window-plan decision/narrowed-by note.
+
+Stop and record if: Current wrapped-boundary regressions already pass, complete extent needs a
+renderer/source-position ownership change outside scope, a custom mode policy
+appears necessary, or preserving startup proof requires a new loading hold.
+Retain the existing two-approach/two-hour budget and name the missing producer
+fact rather than guessing its row height or widening the feature.
+
+* TODO Opening-row proof
 :PROPERTIES:
 :ID: org:01a15ab4-9d88-7061-8eb0-40713a2f6900
 :ADDED: [2026-10-20 Tue 12:05]
 :END:
 
-Implement the decided stable header-row policy using complete wrapped-heading
-bounds. First preserve the existing empty-row behavior in a regression, then
-fix the wrapped-heading boundary through the shared header interface. Record
-Tavis's decision under User decisions in the window plan during implementation;
-this bookkeeping batch edits only this card.
+Extend current sticky/initial-header fixtures and locate the accepted projection fact for full wrapped extent, including narrowing.
+
+* TODO Shared boundary
+:PROPERTIES:
+:ID: org:01a19791-d5a2-720c-9738-7c014171f341
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+Supply provider facts to the existing layout policy without changing header text ownership, point lookup or sticky row behaviour.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a19791-d5a2-720c-9738-7c009770b443
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+Verify both widths/modes, stale/resize cases and warm allocation; run the one guard, normal gates and decision/context documentation updates.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19791-b73b-7615-a142-302d680cadc0
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19791-d5a2-720c-9738-7bff5be5a82b
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: One complete-opening-row fact and shared-policy repair, preserving the current
+sticky empty row. If the producer cannot expose that fact within the existing
+projection adapters, stop for a bounded prerequisite instead of extending
+renderer/source-position ownership incidentally.

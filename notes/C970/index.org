@@ -46,23 +46,114 @@ third copy.
 
 Origin: C761 Entry acceptance comparison, 2026-10-28.
 
+Measurement observers still launch an optional command prefix in Viewer's
+private process group on main =d1800e9bf=.
+[[file-rev:d1800e9bf:scripts/core_event_check.py::241][Viewer.close]] signals the entire group, waits for its leader and kills surviving members.
+With inherited perf stat as leader, that sequence can destroy the counter
+before it flushes; a valid workload then has no usable counts. The teardown
+order remains current, although this research did not rerun the perf failure.
+The target is ordered counter completion and complete private-child cleanup.
+
+Existing copies to reconcile are that generic observer teardown,
+[[file-rev:d1800e9bf:scripts/bench_motion.py::651][Counter.finish]] for acknowledged UI-thread disable/collection, and the directory startup
+profiler's normal viewer quit followed by waiting for perf. Share the process
+finalization protocol without conflating the UI-thread no-inherit counter with
+whole-viewer inherited coverage or replacing their established parsers. Launch,
+PTY/frame reading and counter scopes remain in their current owners. Origin:
+C761's inherited-counter comparison stopping at an empty first counter file.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a184e1-6f23-7687-abc9-c5fca7df78e0
 :ADDED: [2026-10-28 Wed 16:38]
 :END:
 
-Define allowed paths and acceptance evidence before implementation.
+Allowed paths: =scripts/core_event_check.py= and its focused tests; existing Counter lifecycle
+in =scripts/bench_motion.py= and normal-exit caller in
+=scripts/directory_startup_profile.py= only to use the shared finalization seam;
+a small shared script helper if needed to avoid a dependency cycle; measurement/
+UI-testing context. C485 and C538 consume the shared Viewer: coordinate and keep
+ordinary/terminal-loss/signal cleanup unchanged. C1040 startup tracing also uses
+these observer boundaries; preserve its capture and process ownership.
+Parked C1013/C111 runtime owners are read-only.
 
-* TODO Inherited whole-viewer perf counter loses its counts at observer teardown
+Out of scope: A second Viewer/PTY recorder or perf wrapper, system-wide counters, silently
+switching inherited coverage to one UI thread, runtime shutdown/quit policy,
+invented latency improvements, and longer sleeps/timeouts to conceal missing
+counter completion.
+
+Done when:
+- [ ] Explicit owned finalization effects distinguish ordinary teardown from
+  counter-controlled runs. End the measured region at the caller's declared
+  boundary, stop the viewer through its existing normal route or a validated
+  owned-child handle, let the counter acknowledge/exit and flush, then reap
+  private survivors. Never signal the counter's group before collecting valid
+  evidence or infer the child from an arbitrary PID/name guess.
+- [ ] One shared ordered finalization implementation serves affected owners;
+  counter configuration/parsers preserve their differing thread/inheritance,
+  start/end and enabled-fraction contracts. Ordinary Viewer and unrelated
+  prefixes retain existing cleanup. Finalization is idempotent after partial
+  setup, child exit or failed collection.
+- [ ] Deterministic child/counter fixtures use readiness/flush barriers and
+  bounded watchdogs, not sleeps. The old teardown fails a regression where
+  counts are published only after measured-child completion. Assert final
+  collection precedes forced group cleanup and no child survives.
+- [ ] Missing/empty/not-counted/multiplexed counters, nonzero exit, timeout,
+  early leader exit, surviving helper and explicit terminal failure remain
+  invalid samples. Failure still reaps every process the observer owns; it
+  never falls back to aggregate timing or broadens the measurement scope.
+- [ ] One pinned instruction-only same-binary acceptance through the existing
+  inherited-counter caller at 100/54 columns yields complete enabled counts
+  and normal process exit. Record whole-viewer startup/shutdown inclusion and
+  the exact stop boundary. Do not claim a speedup or compare against the old
+  missing-count result. Wall/cycle/latency work needs separate GO.
+- [ ] Existing observer/counter tests and runtime-facing functional checks
+  retain their assertions; no product UI change is intended. Document the
+  shared lifecycle and run normal final script/repository gates.
+
+Stop and record if: The measured child cannot be identified/closed without a new launch protocol,
+perf cannot flush under its supported control path, sharing changes counter
+scope or shutdown semantics, or permissions prevent valid counts. Preserve
+invalid evidence and the smallest missing ownership/control fact rather than
+adding another teardown or weakening completeness.
+
+* TODO Lifecycle regression
 :PROPERTIES:
 :ID: org:01a184e1-6f23-7687-abc9-c5fbca864f6f
 :ADDED: [2026-10-28 Wed 16:38]
 :END:
 
-Refine this headline into a short, concrete outcome or unit of work before
-dispatch. Put dependencies in Context and detailed steps and the stopping
-condition in this task body.
+Extend existing Viewer/counter fixtures with gated child completion, counter flush and failure cleanup; pin current scopes.
 
-Keep task notes under the relevant TODO heading. Add reports and pinned
-=file-rev:= links here as work proceeds.
+* TODO Shared finalization
+:PROPERTIES:
+:ID: org:01a1978d-ec3f-723e-b166-c646ef0b3af6
+:ADDED: [2026-11-01 Sun 06:40]
+:END:
+
+Extend the existing owners with explicit completion effects and remove duplicated ordering while retaining parsers/configuration.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1978d-ec3f-723e-b166-c645d23ab82d
+:ADDED: [2026-11-01 Sun 06:40]
+:END:
+
+Run the one instruction-only inherited-counter check, preserve observer consumers and record the actual lifecycle and limits.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1978d-dfa0-7324-9b83-7dcc6675aee2
+:ADDED: [2026-11-01 Sun 06:40]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1978d-ec3f-723e-b166-c64494726fb6
+:ADDED: [2026-11-01 Sun 06:40]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: One tooling lifecycle fix with deterministic subprocess regressions, then one
+bounded inherited-counter acceptance check. Do not rerun the parent card's
+performance study or change counter scope to obtain a number.

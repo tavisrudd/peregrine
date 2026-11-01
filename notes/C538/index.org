@@ -2,18 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C538
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C534 validation reproduced stale startup query and narrow mode-label predicates on clean 0291a161; earlier C517 and C492 recorded related observer drift.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1338c-510c-759e-a45b-4b9c3577090a
 :ADDED: [2026-10-12 Mon 21:36]
-:CLOCK_SESSION_ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 06:26]--[2026-11-01 Sun 06:27] => 0:01
-CLOCK: [2026-11-01 Sun 06:27]
+CLOCK: [2026-11-01 Sun 06:27]--[2026-11-01 Sun 06:31] => 0:04
+CLOCK: [2026-11-01 Sun 06:31]--[2026-11-01 Sun 06:43] => 0:12
+CLOCK: [2026-11-01 Sun 06:44]--[2026-11-01 Sun 06:44] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 06:26]
@@ -28,6 +29,25 @@ CLOCK: [2026-11-01 Sun 06:27]
 - Clock-in [2026-11-01 Sun 06:27]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-out [2026-11-01 Sun 06:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-in [2026-11-01 Sun 06:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-out [2026-11-01 Sun 06:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-in [2026-11-01 Sun 06:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-out [2026-11-01 Sun 06:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Card state STARTED → DONE [2026-11-01 Sun 06:44]
+  Note: Landed 1720840d7 on supervisor diff check (scripts only); watchdog flake filed as C1041
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C538 — Repair startup terminal observers
 #+date: 2026-10-12
@@ -108,22 +128,22 @@ keys to unstick M-s/M-t, weakening cleanup or converting missing mode evidence
 into a pass.
 
 Done when:
-- [ ] The phone predicate proves the whole-file mode and flat occurrences
-  despite optional-label clipping: combine the actually painted mode hint,
-  exact shared query evidence and both numbered fixture hits. Wide frames
-  still prove their full visible mode facts. Do not accept arbitrary partial
+- [X] The phone predicate proves the whole-file mode and flat occurrences
+  despite optional-label clipping: combine exact shared query and cursor
+  evidence with both numbered hits for terms on separate lines. Wide frames
+  also prove their full visible mode facts. Do not accept arbitrary partial
   strings or only a count that could belong to another view.
-- [ ] If clipping hides a required distinction completely, strengthen the
+- [X] If clipping hides a required distinction completely, strengthen the
   existing fixture's semantic evidence rather than guessing mode from text.
   Missing/wrong query, wrong mode, one missing occurrence, stale rows and
   incorrect cursor evidence fail focused completed-frame tests.
-- [ ] The original overlap sequence and no-later-input wait remain intact.
+- [X] The original overlap sequence and no-later-input wait remain intact.
   Lost M-s or M-t, not just a label change, must fail. Terminal loss, SIGTERM,
   exit, terminal restoration and bounded cleanup assertions remain unchanged.
-- [ ] Shared prompt tests retain Unicode, editing-cursor, status suffix and
+- [X] Shared prompt tests retain Unicode, editing-cursor, status suffix and
   clipping coverage; the existing startup and empty-query chrome checks keep
   their already-correct expectations. Runtime defects are reported separately.
-- [ ] One functional acceptance comparison: run the existing wake attempts
+- [X] One functional acceptance comparison: run the existing wake attempts
   against retained control/candidate at 100/54 columns, plus the existing
   startup/chrome scenarios; inspect opened screenshots and complete-frame
   evidence. No latency or throughput campaign is required for this observer
@@ -134,10 +154,15 @@ indistinguishable in the fixture, or repair requires changing shared capture
 semantics. Record the missing observable fact and smallest follow-up; do not
 weaken the predicate or import C1013's implementation into the observer.
 
-* TODO Remaining contract
+* DONE Remaining contract
 :PROPERTIES:
 :ID: org:01a1338c-510c-759e-a45b-4b999339f299
 :ADDED: [2026-10-12 Mon 21:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
 :END:
 
 Record fixed versus stale predicates and extend the existing fixture/frames to prove both mode switches under clipping.
@@ -169,21 +194,122 @@ existing wake, startup and chrome observers against retained control and
 candidate at both widths, inspect screenshots, and record limits. Stop and
 report any runtime admission or cursor defect rather than masking it.
 
-* TODO Shared observation
+** Decisions
+:PROPERTIES:
+:ID: org:01a19785-d75b-767d-bc39-c951ef0f4b4c
+:ADDED: [2026-11-01 Sun 06:31]
+:END:
+
+- Two query terms on separate lines prove whole-file scope through both hits.
+- Require the scope hint at 100 columns; phone clipping need not show it.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19785-8441-76cb-bb02-e5f4acc89870
+:ADDED: [2026-11-01 Sun 06:31]
+:END:
+
+On retained main =079244bebd32=, the phone frame ends with
+=2 matches · limited=, so it paints no scope hint. The existing
+=alpha.rs # needle= query and its two matching lines produce the same two
+numbered rows in line and whole-file scope. Separating the fixture from the
+observer's private files did not expose a mode hint. Accepting this frame
+would not prove M-s was dispatched.
+
+May the fixture query change to use two terms on different lines, so its two
+numbered hits prove whole-file scope while preserving the single input burst
+and all shutdown checks? The current instruction keeps input checks unchanged,
+so this needs clarification before changing the query. The exact clipped
+mode-hint gate also needs a decision if the limited-scan notice still hides it.
+
+** Observation
+:PROPERTIES:
+:ID: org:01a19787-8a06-70da-a674-271bae1e21fe
+:ADDED: [2026-11-01 Sun 06:33]
+:END:
+
+On retained main =079244bebd32=, the paired terms and numbered results
+prove both switches at 100 and 54 columns. A separate withheld-key probe
+rejected each missing switch at each width. The shared prompt reader checks
+both exact text and cursor, and desktop also checks both full mode labels.
+The startup and empty-query chrome observers retain their existing contracts.
+
+* DONE Shared observation
 :PROPERTIES:
 :ID: org:01a19780-c45f-7241-8ae2-2e5323a4ce1c
 :ADDED: [2026-11-01 Sun 06:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+:END:
 
 Repair only the wake predicate and reuse prompt state; add negative mode/result/query/cursor tests without another decoder.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a19780-c45f-7241-8ae2-2e520e662072
 :ADDED: [2026-11-01 Sun 06:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 06:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+:END:
 
 Preserve shutdown/no-later-input coverage, compare both widths and surrounding startup/chrome checks and update observer documentation.
+
+** Acceptance evidence
+:PROPERTIES:
+:ID: org:01a19788-c032-7665-bd79-ad0ead62b79f
+:ADDED: [2026-11-01 Sun 06:34]
+:END:
+
+The retained control and candidate use the same runtime revision because this
+change is confined to observers and documentation. After the rebase, main
+=6c805a700= differs from =079244bebd32= only in notes, docs and frame-check
+scripts, so the observed runtime is unchanged. Both passed four wake
+attempts at each width, terminal loss and SIGTERM restoration. The startup
+and chrome scenarios passed at both widths on that runtime. Completed-frame
+negative tests reject missing or stale rows, wrong queries, cursor positions
+and desktop mode labels. Existing prompt tests retain Unicode and clipping
+coverage. The real-terminal withheld-key probe rejected either missing mode
+switch at each width.
+
+Opened desktop and phone screenshots showed the query cursor, two numbered
+rows and previews aligned; desktop showed both full mode labels and phone
+clipped the notice. These checks establish local terminal behavior, not SSH or
+physical display latency. C1013 was unlanded for this observation.
+
+An initial =scripts/guarded-cargo test --workspace= run failed
+=tui::tests::loop_harness::document_loop_replays_events_and_worker_wake=
+with this panic output:
+
+#+begin_example
+thread 'tui::tests::loop_harness::document_loop_replays_events_and_worker_wake' (3847748) panicked at src/test_fixtures.rs:307:5:
+isolated tui::tests::loop_harness::document_loop_replays_events_and_worker_wake: exit status: 101
+
+running 1 test
+test tui::tests::loop_harness::document_loop_replays_events_and_worker_wake ... FAILED
+
+failures:
+
+failures:
+    tui::tests::loop_harness::document_loop_replays_events_and_worker_wake
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4038 filtered out; finished in 10.02s
+
+
+thread 'tui::tests::loop_harness::document_loop_replays_events_and_worker_wake' (3847761) panicked at src/tui/tests/loop_harness.rs:324:29:
+called `Result::unwrap()` on an `Err` value: Custom { kind: Other, error: "script watchdog expired at Some(Worker)" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+#+end_example
+
+The test passed alone on rerun with
+=scripts/guarded-cargo test --workspace document_loop_replays_events_and_worker_wake=.
+The full workspace gate subsequently passed on rebased tip =1720840d7=.
+Formatting and clippy also passed.
 
 * COMMENT grooming
 :PROPERTIES:

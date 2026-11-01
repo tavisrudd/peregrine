@@ -55,6 +55,7 @@ CLOCK: [2026-10-27 Tue 20:56]--[2026-10-27 Tue 21:07] => 0:11
 :ID: org:01a160fc-d0a2-724f-ae7f-62e6405e2591
 :ADDED: [2026-10-21 Wed 17:22]
 :END:
+
 Global, source highlighting in ordinary source views and picker previews.
 Each source interpretation (one source snapshot and its mode runtime) starts
 one dedicated syntax thread through a raw thread builder. Attached windows
@@ -84,6 +85,23 @@ its handle belongs to =SourceService=, rather than a new session controller.
 Origin: the persistent syntax-actor follow-up to C775, promoted by Tavis on
 2026-10-21; Tavis's 2026-10-28 decision selects the per-interpretation fallback
 from the completed design below.
+
+Source views and picker previews still start one raw dedicated syntax thread
+per interpretation on main =d1800e9bf=. Attached windows share SourceService,
+while independent interpretations keep their own parser/checkpoint actor.
+[[file-rev:d1800e9bf:src/tui/source_view.rs::980][spawn_highlight_worker_recording]] still uses thread::Builder and drops its join handle; SourceService does not
+retain a managed service handle. The approved lifecycle adaptation is current.
+It does not imply pooled parsers, fewer syntax threads or a startup speedup.
+
+Tavis selected the per-interpretation fallback on 2026-10-28: start and retain
+the same actor through WorkerJob::spawn_service. The extensive earlier design,
+shared-owner count and cooperative-turn alternatives belong to C968 and are
+historical here. Reuse SourceService as the one lifetime/demand/publication
+owner, highlight_worker_publishing as the actor, Colourer as work chooser,
+SourcePublicationEnd as terminal readiness and the existing recorded row
+publisher. Existing listener/transport/collector service users provide lifecycle
+examples, not loops to copy. Origin: the raw syntax-actor follow-up to C775
+and the recorded per-interpretation implementation decision on this card.
 
 * Scope and gate
 :PROPERTIES:
@@ -841,180 +859,75 @@ core 17 remains the assigned counter core. Any latency run still needs the
 supervisor's quiet-host go-ahead. No new measurement workload or benchmark
 acceptance claim is introduced by this design.
 
-* TODO Per-interpretation service threads
+Allowed paths: =src/tui/source_view.rs= and =src/tui/source_view/service.rs=, their existing
+external test modules, source-view/background context. No worker API or other
+service-owner edit. C1040 startup trace attribution is in flight: coordinate
+captured startup/request context and pin acceptance revisions without editing
+its bootstrap/trace owners. C485/C538 observers have no direct overlap.
+Parked C1013/C111 and this batch's allocator comparison are separate work.
+
+Out of scope: C968's shared actors, resumable parsing, turn quotas/fairness, thread-count
+reduction, new assets/caches, worker/pool API or policy, unsafe Send/Sync,
+startup/navigation factories, preview admission and source demand changes.
+
+Done when:
+- [ ] SourceService retains exactly one dedicated managed service handle per
+  live interpretation and launches the existing actor once. Attached windows
+  share it; independent interpretations remain independent. The actor closure
+  holds only a weak service reference, preventing an ownership cycle.
+- [ ] Extend the current actor/service fixture so WorkerPermit::current proves
+  the production actor uses the managed path; this regression fails on main.
+  Test helpers exercise the same launcher where applicable, not a second raw
+  syntax implementation. Parser/checkpoint creation and destruction stay on
+  their actor thread; no initialized parser is moved to a finite pool worker.
+- [ ] Keep channel-disconnect exit and current terminal publication on normal
+  completion, panic and start failure, including an unrun closure. Final
+  release must wake a parked receive without polling or a UI join. Other live
+  windows and finite outline jobs retain their existing ownership semantics.
+- [ ] Existing gates cover attached-window cancellation, queued/publication
+  races, park/resume, retheme, preview replacement/acceptance, exact/approximate
+  rows and checkpoint reuse. Preserve source bytes, styling and per-request
+  notification/interaction context, including startup before tracing exists.
+  No failure leaves readiness permanently pending or revives a stale service.
+- [ ] Keep warm bookkeeping/real-motion allocation expectations. At 100/54
+  columns inspect independent sources, attached peers, bury/restore, close,
+  pending-theme/resize and rapid preview/cancel/accept using opened screenshots
+  and the existing fixtures. No loading state or blank intermediate frame.
+- [ ] One comparison only: the card's existing fast instruction guard on core
+  17 with its default interleaved null. It protects UI work, not syntax-worker
+  CPU or Web Worker startup. An inconclusive/regressing guard is a stop, not
+  permission for added arms/rounds. Run normal final gates, update the two
+  owning contexts and record actual net production deltas.
+
+Stop and record if: Safe lifetime handling needs a cycle, another actor path, unsafe parser motion,
+a worker API change, new recurring polls or another owner's scope; failure
+cannot preserve terminal publication through existing facilities; or the small
+adaptation grows materially beyond its estimate. Keep the existing two-approach/
+two-hour stop and do not pull C968 into this implementation.
+
+* TODO Current lifetime proof
 :PROPERTIES:
 :ID: org:01a18372-0dc1-76a1-9ae2-756260ba43ff
 :ADDED: [2026-10-28 Wed 09:57]
 :END:
-User decision (Tavis, 2026-10-28): retain one dedicated syntax actor per
-interpretation, started and owned through =WorkerJob::spawn_service=.
-Implement the fallback in slices 3 and 4 only, estimated at 30 to 70 net
-production lines. The cooperative multi-session owner is parked in
-[[file:../C968/index.org][C968]]. This task replaces the design's
-shared-thread reuse and cooperative-turn gates with the lifecycle gates below.
 
-** Allowed paths
+Verify service users/drop order and extend the existing managed-permit and terminal-lifecycle fixtures before implementation.
+
+* TODO Managed actor
 :PROPERTIES:
-:ID: org:01a18376-9db7-74a2-a7ce-e15c89d4e8fd
-:ADDED: [2026-10-28 Wed 10:02]
+:ID: org:01a1978f-9f13-74ba-adcd-6317fcbb1b09
+:ADDED: [2026-11-01 Sun 06:42]
 :END:
-- =src/tui/source_view.rs= and =src/tui/source_view/service.rs=, including
-  their external test modules under =src/tui/source_view/=.
-- =docs/context/source-view.org= and =docs/context/background-work.org= for
-  the interpretation's managed syntax lifetime and current module notes.
-- This card, =notes/C793/index.org=, for implementation results and gates.
 
-These are the slice 3 actor adaptation and slice 4 launch removal paths.
-The fallback needs no session-wide controller or factory plumbing through
-startup, navigation, reload or preview owners: they already use the same
-source service. Exercise those routes without copying launch logic into them.
+Retain the service handle, adapt the one launcher and preserve disconnect, notification, publication and failed-start semantics.
 
-** Out of scope
+* TODO Acceptance
 :PROPERTIES:
-:ID: org:01a18376-9db7-74a2-a7ce-e15b0c11ebd5
-:ADDED: [2026-10-28 Wed 10:02]
+:ID: org:01a1978f-9f13-74ba-adcd-63168badc6ab
+:ADDED: [2026-11-01 Sun 06:42]
 :END:
-Slices 1 and 2; changes to =ChunkHighlighter=, =TreeHighlighter= or
-=ts_colour=; resumable parser APIs; shared owner tables/rings; fairness or
-result-credit scheduling; parser migration; unsafe Send/Sync; pool policy;
-new asset preparation/cache owners; cache eviction or source demand policy.
-No changes to =src/worker.rs=, =src/worker/pool.rs=, other service users,
-startup/controller plumbing, dependencies, commands or runtime settings.
-No browser startup-speed claim or thread-count reduction. No latency runs,
-new harnesses, extra comparison arms or benchmark rounds.
 
-** Plan
-:PROPERTIES:
-:ID: org:01a18376-9db7-74a2-a7ce-e15a3d27e44e
-:ADDED: [2026-10-28 Wed 10:02]
-:END:
-Duplication search on main revision =9f916270= found these production
-service users. Consult their handle ownership rather than copying their loops:
-
-- [[file-rev:9f916270:src/tui/input_listener.rs][input listener]],
-  [[file-rev:9f916270:src/frontend/transport.rs][frontend socket pump]] and
-  [[file-rev:9f916270:src/tui/interaction_collector.rs][trace collector]]
-  retain =WorkerJob::spawn_service= handles for persistent producers.
-- [[file-rev:9f916270:src/tmux_pick.rs][tmux popup and picker]] use
-  =spawn_service= for owner-controlled waits; the
-  [[file-rev:9f916270:src/tui/entry_view.rs][entry retirement owner]]
-  also retains service jobs. The
-  [[file-rev:9f916270:src/tui/external/editor.rs][editor handoff]] uses
-  the related =spawn_service_waking= for completion notification.
-
-Extend the one shared owner, =SourceService=. Retain its syntax
-=WorkerJob<()>= handle there and adapt =spawn_highlight_worker_recording=
-to start the existing =highlight_worker_publishing= loop through
-=spawn_service=. Keep =Colourer::next= as the work chooser,
-=SourcePublicationEnd= as the syntax terminal guard and
-=publish_highlight_result_recorded= as the row publication boundary.
-=OutlineWork=/=ColourFallback= already own the finite whole-parse route;
-asset prefetch already uses finite jobs. Neither needs a second implementation.
-
-The service closure must not hold a strong reference back to its owning
-=SourceService=. Keep the request channel's existing disconnect/park exit
-path, so final-owner release wakes a blocked receive without a timed poll.
-Dropping the managed handle cancels; it cannot interrupt an arbitrary
-blocking receive or parser call by itself. Preserve source transport and
-per-request notification/trace scopes, including source services started
-before terminal ownership. Handle managed start failure, which is published
-as a job error rather than returned by =spawn_service= as an I/O error.
-Preserve sender-close-before-terminal-generation ordering on return, failure
-and unwind, including when the worker closure never starts.
-
-** Done when
-:PROPERTIES:
-:ID: org:01a18376-9db7-74a2-a7ce-e1596392a598
-:ADDED: [2026-10-28 Wed 10:02]
-:END:
-- [ ] Each interpretation retains one managed service handle. Attached windows
-  reuse it; separate interpretations keep independent actors. All initialized
-  parser/checkpoint state stays on its creating thread across park/resume.
-  The replaced production raw-spawn path is removed, with no second loop.
-- [ ] Extend =worker_setup= and the existing =WorkerInput::FixturePublication=
-  fence to observe the actual syntax thread: =WorkerPermit::current()= is
-  present and its deadline is =None=. This assertion must fail on main's
-  raw syntax thread, which has no current permit. Record that failure before
-  fixing it; do not substitute the parked shared-thread consolidation test.
-- [ ] Reuse attached-window and parsed-line fixtures to prove that suspending
-  or dropping one member preserves a peer's demand, results and parser;
-  park/resume and preview acceptance reuse accepted checkpoints. Independent
-  interpretations progress while another actor is deterministically gated.
-  Assert content without ANSI codes and retain style/typed-row parity.
-- [ ] Deterministic lifecycle regressions cover final release while parked,
-  parser/token release on the syntax thread, and no UI join. Reuse the source
-  publication fences, unwind/disconnect tests and worker start-failure hook:
-  failed launch or actor panic closes results, commits terminal readiness
-  and reaches the existing plain fallback without another key. A surviving
-  peer interpretation continues. No scheduling sleeps or latency thresholds.
-- [ ] Existing stale-window/theme admission, Visible preview demand and
-  whole-parse outline/colour tests pass for both syntect and tree-sitter.
-  No new per-frame scan, receiver probe or periodic cancellation poll is added.
-  If a row/frame loop changes, extend its existing allocation regression.
-- [ ] In a private tmux server at 100 and 54 columns, check startup and reload,
-  two independent source buffers, two attached windows at different points,
-  independent scroll/fold, bury/restore, peer close and a theme change. Repeat
-  with syntect and tree-sitter. Step, scroll, cancel, reopen and accept source
-  previews; resize during pending syntax. Verify complete styled frames,
-  independent point/viewport, surviving results, no stale recolouring, lost
-  keys, loading text or blank flash. Capture screen text and open screenshots
-  of windows and preview acceptance at each width. Use isolated state/config,
-  logging opener stubs and the existing UI recipe; clean up the private server.
-- [ ] Run exactly one pinned instruction-count comparison: the existing fast
-  guard below, control =BASE= (committed pre-change main) against committed
-  =HEAD=, on core 17, with its built-in interleaved A/A null and defaults.
-  Record the revisions, verdict, null and limits under this task. No added
-  rounds or wall/cycle/latency experiment; an inconclusive run is a stop.
-- [ ] Format, affected tests and warning-free workspace clippy pass; the full
-  workspace tests pass once on the final rebased tip. Update both allowed
-  context docs and stale name references, run =c --root ~/src/peregrine check=,
-  and record actual net production line change in each commit message.
-
-#+begin_src sh
-# The only comparison; immutable fast arms use the existing quick gate.
-choom -n 1000 -- python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label C793
-#+end_src
-
-The instruction guard protects UI work; it does not measure syntax-worker
-CPU, native/Web Worker startup latency or thread-count savings. Functional
-fences and terminal checks establish the managed lifecycle change.
-
-** Stop and record if
-:PROPERTIES:
-:ID: org:01a18376-9db6-7524-ae14-d6c931513308
-:ADDED: [2026-10-28 Wed 10:02]
-:END:
-- Safe handle ownership needs a cycle, parser movement, unsafe code, a second
-  actor/admission path or a merge outside the allowed paths.
-- Final release cannot wake the current parked receive through channel
-  disconnect, or start failure/panic cannot preserve terminal publication
-  without redesigning the worker API or adding recurring UI polling.
-- A parser API, cooperative turn, pool policy or session-controller change
-  appears necessary. Return that boundary to the supervisor; do not pull
-  C968 into this card or place a persistent actor on a finite pool job.
-- The small adaptation grows materially beyond the 30 to 70 line estimate.
-  Record the concrete extra owner/plumbing need before widening the change.
-- The selected comparison regresses or is inconclusive, required UI behavior
-  fails, or the two-approach/two-hour budget expires. Record the finite result;
-  do not add experiments or fix unrelated defects to get a passing result.
-
-** Ordered steps
-:PROPERTIES:
-:ID: org:01a18376-9db6-7524-ae14-d6c83f4da589
-:ADDED: [2026-10-28 Wed 10:02]
-:END:
-1. Recheck existing service users and =SourceService= lifetime/drop order.
-   Extend its current fixture for the managed-permit assertion and confirm
-   it fails on main. Review this plan before source changes.
-2. Retain the service handle in =SourceService=, replace the raw launch and
-   preserve the existing actor, request/disconnect path, publication guard
-   and notification scopes. Adapt failed-start handling without a new owner.
-3. Extend existing deterministic lifecycle and attached-window fixtures;
-   verify checkpoint reuse, independent actors, failure fallback and final
-   parked teardown. Remove obsolete raw launch code and update context docs.
-4. Run the targeted checks and terminal acceptance at both widths. Commit
-   the bounded change with its actual net line delta, run the single pinned
-   guard and full final-tip workspace gate, then record results for review.
+Prove peer/checkpoint/preview lifecycle, inspect both widths, run the single guard and final checks and update actual ownership docs.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -1080,3 +993,15 @@ against main =d6c1d92a=; no builds or measurements.
    no source change is authorized here. Deterministic shared-thread reuse,
    stale publication, cancellation and failure gates precede terminal
    acceptance at both widths. The unchecked ownership decision stays open.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1978f-9f13-74ba-adcd-63156eed25bb
+:ADDED: [2026-11-01 Sun 06:42]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the existing bounded service-handle adaptation and its already detailed
+implementation gates. Do not reopen the cooperative design or session-wide
+controller plumbing. Review the plan before source edits; material growth
+beyond the recorded thirty-to-seventy-line estimate needs scope review.

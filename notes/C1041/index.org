@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1041
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run on C538, codex-1, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a19791-9c01-7783-9004-2f4efe673c69
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 06:44]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:END:
+#+title: C1041 — Document loop harness test times out waiting for a worker wake
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19791-9c01-7783-9004-2f4de6f8e8f1
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+Test suite only: =tui::tests::loop_harness::document_loop_replays_events_and_worker_wake=
+in =src/tui/tests/loop_harness.rs=, the scripted event-loop harness test that
+replays keys and a worker wake. In one full workspace run on 2026-11-01 it
+panicked with =script watchdog expired at Some(Worker)=: the script's
+=Step::Worker= waited for a worker wake that did not arrive before the
+harness watchdog. It passed alone on rerun, and the next full run passed. The
+same test was extended by C1031 (idle-turn allocation passes) earlier that
+day. It matters because a flaky test in the full workspace gate costs every
+worker a rerun and hides real failures.
+
+Target: the test is deterministic under full-workspace load: the worker wake
+it waits for is gated on the worker's own completion rather than a deadline
+that load can exceed, or the watchdog budget is justified by the wake's
+bound. Keep every assertion.
+
+Reuse: the existing scripted =Source= and =Step::Worker= gate in the harness;
+the flaky-test rule (reproduce in about 30 full parallel runs; if it does not
+reproduce, park with what to record next time).
+
+Origin: codex-1's full workspace run for C538, 2026-11-01; the full panic is
+recorded under C538's Acceptance task.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19791-9c01-7783-9004-2f4c885df243
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+Allowed paths: =src/tui/tests/loop_harness.rs= and the harness's test-only
+seams.
+
+Done when:
+- [ ] The failure is reproduced (about 30 full parallel runs) and its cause
+  recorded, or it is not reproduced and the card is parked with what to
+  record next time.
+- [ ] If reproduced: the wait is gated on the worker's completion and the
+  test passes 30 full runs; no assertion removed.
+
+* TODO Deterministic worker wake
+:PROPERTIES:
+:ID: org:01a19791-9c01-7783-9004-2f4b69665fee
+:ADDED: [2026-11-01 Sun 06:44]
+:END:
+
+Reproduce under full-workspace load, find what delays the worker wake, and gate
+the wait on the worker's completion.
