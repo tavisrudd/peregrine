@@ -115,7 +115,6 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1010/index.org][C1010]] — Scripted loop harness.
 - [[file:../C1011/index.org][C1011]] — Turn value and one quit entry for the event loop.
 - [[file:../C1012/index.org][C1012]] — Session data, echo notice and screen change owners.
 - [[file:../C1013/index.org][C1013]] — One terminal input admission path.

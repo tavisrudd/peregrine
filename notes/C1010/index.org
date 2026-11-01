@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1010
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 1, approved by Tavis 2026-10-31
 :CREATED_BY: sonnet-5.5-medium
@@ -15,6 +15,9 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- Card state TODO → STARTED [2026-10-31 Sat 17:45]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1010 — Scripted loop harness
 #+date: 2026-10-31
