@@ -100,7 +100,7 @@ lowest risk to highest.
 - [[file:../C1016/index.org][C1016]] — Overlay owner trait.
 - [[file:../C1017/index.org][C1017]] — Owner readiness collection with one deadline.
 - [[file:../C1044/index.org][C1044]] — Mark labels job wakes the loop instead of a 16 ms retry.
-- [[file:../C1045/index.org][C1045]] — One preview marker name for fixture generators and startup checks.
+- [[file:../C1046/index.org][C1046]] — Symlinked and canonical spellings of one file share a resource identity.
 - [[file:../C1018/index.org][C1018]] — Directory mode and pick invocation own their input.
 - [[file:../C1019/index.org][C1019]] — Survey and controller frontend observers.
 - [[file:../C1020/index.org][C1020]] — Body mouse input as one path.

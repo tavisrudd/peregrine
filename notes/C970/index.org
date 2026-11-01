@@ -2,19 +2,24 @@
 :PROPERTIES:
 :CARD_ID:  C970
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C761 Entry acceptance comparison 2026-10-28: perf as process-group leader is SIGTERMed by Viewer.close in scripts/core_event_check.py, leaving an empty CSV
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ae075190-c8d5-4080-8a29-7c58f8dc9ae8
 :ID: org:01a184e1-6f23-7687-abc9-c5fe2e345b94
 :ADDED: [2026-10-28 Wed 16:38]
-:CLOCK_SESSION_ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 10:59]--[2026-11-01 Sun 10:59] => 0:00
 CLOCK: [2026-11-01 Sun 10:59]--[2026-11-01 Sun 11:00] => 0:01
-CLOCK: [2026-11-01 Sun 11:01]
+CLOCK: [2026-11-01 Sun 11:01]--[2026-11-01 Sun 11:07] => 0:06
+CLOCK: [2026-11-01 Sun 11:07]--[2026-11-01 Sun 11:07] => 0:00
+CLOCK: [2026-11-01 Sun 11:07]--[2026-11-01 Sun 11:08] => 0:01
+CLOCK: [2026-11-01 Sun 11:08]--[2026-11-01 Sun 11:08] => 0:00
+CLOCK: [2026-11-01 Sun 11:09]--[2026-11-01 Sun 11:09] => 0:00
+CLOCK: [2026-11-01 Sun 11:12]--[2026-11-01 Sun 11:21] => 0:09
+CLOCK: [2026-11-01 Sun 11:21]--[2026-11-01 Sun 11:23] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 10:58]
@@ -35,6 +40,49 @@ CLOCK: [2026-11-01 Sun 11:01]
 - Clock-in [2026-11-01 Sun 11:01]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-out [2026-11-01 Sun 11:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+- Clock-in [2026-11-01 Sun 11:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 11:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 11:24]
+  Note: Landed a2fb003e1 c1ab4e5cb 9e4a16e7e 5225bcfb4 (cherry-pick); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C970 — Inherited whole-viewer perf counter loses its counts at observer teardown
 #+date: 2026-10-28
@@ -109,31 +157,31 @@ invented latency improvements, and longer sleeps/timeouts to conceal missing
 counter completion.
 
 Done when:
-- [ ] Explicit owned finalization effects distinguish ordinary teardown from
+- [X] Explicit owned finalization effects distinguish ordinary teardown from
   counter-controlled runs. End the measured region at the caller's declared
   boundary, stop the viewer through its existing normal route or a validated
   owned-child handle, let the counter acknowledge/exit and flush, then reap
   private survivors. Never signal the counter's group before collecting valid
   evidence or infer the child from an arbitrary PID/name guess.
-- [ ] One shared ordered finalization implementation serves affected owners;
+- [X] One shared ordered finalization implementation serves affected owners;
   counter configuration/parsers preserve their differing thread/inheritance,
   start/end and enabled-fraction contracts. Ordinary Viewer and unrelated
   prefixes retain existing cleanup. Finalization is idempotent after partial
   setup, child exit or failed collection.
-- [ ] Deterministic child/counter fixtures use readiness/flush barriers and
+- [X] Deterministic child/counter fixtures use readiness/flush barriers and
   bounded watchdogs, not sleeps. The old teardown fails a regression where
   counts are published only after measured-child completion. Assert final
   collection precedes forced group cleanup and no child survives.
-- [ ] Missing/empty/not-counted/multiplexed counters, nonzero exit, timeout,
+- [X] Missing/empty/not-counted/multiplexed counters, nonzero exit, timeout,
   early leader exit, surviving helper and explicit terminal failure remain
   invalid samples. Failure still reaps every process the observer owns; it
   never falls back to aggregate timing or broadens the measurement scope.
-- [ ] One pinned instruction-only same-binary acceptance through the existing
+- [X] One pinned instruction-only same-binary acceptance through the existing
   inherited-counter caller at 100/54 columns yields complete enabled counts
   and normal process exit. Record whole-viewer startup/shutdown inclusion and
   the exact stop boundary. Do not claim a speedup or compare against the old
   missing-count result. Wall/cycle/latency work needs separate GO.
-- [ ] Existing observer/counter tests and runtime-facing functional checks
+- [X] Existing observer/counter tests and runtime-facing functional checks
   retain their assertions; no product UI change is intended. Document the
   shared lifecycle and run normal final script/repository gates.
 
@@ -143,10 +191,15 @@ scope or shutdown semantics, or permissions prevent valid counts. Preserve
 invalid evidence and the smallest missing ownership/control fact rather than
 adding another teardown or weakening completeness.
 
-* TODO Lifecycle regression
+* DONE Lifecycle regression
 :PROPERTIES:
 :ID: org:01a184e1-6f23-7687-abc9-c5fbca864f6f
 :ADDED: [2026-10-28 Wed 16:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
 :END:
 
 Extend existing Viewer/counter fixtures with gated child completion, counter flush and failure cleanup; pin current scopes.
@@ -193,21 +246,234 @@ existing assertions to remain. May I correct the two fixture strings in that
 script so its existing tests can pass? The lifecycle changes are in progress
 and uncommitted in the worker tree.
 
-* TODO Shared finalization
+
+** Acceptance readiness blocker
+:PROPERTIES:
+:ID: org:01a19882-09f4-77b2-befb-5e6cac0bf153
+:ADDED: [2026-11-01 Sun 11:07]
+:END:
+The approved fixture corrections are committed as =a2fb003e1=. The
+ordered-cleanup implementation and regression tests are committed. The
+original group-first teardown failed the new counter-flush regression; the
+focused observer, motion-counter and directory-profile tests now pass.
+
+The single instruction-only acceptance stopped before the stop boundary at
+width 100. The existing directory-startup caller waited for its exclusion
+query to finish with no limited-scan notice, but the screen retained
+=1447 matches · limited scan=. Cleanup stopped the still-running processes;
+the counter file is empty and is not a valid sample. The width 54 run did
+not start. No counter finalization or permission conclusion can be drawn from
+this attempt. The invalid attempt is recorded here.
+
+Which existing inherited-counter workload should replace this stale readiness
+gate, and may I rerun the instruction-only acceptance at both widths?
+
+
+** Acceptance workload question
+:PROPERTIES:
+:ID: org:01a19882-58ae-7346-9bb0-8e2d94fadc4d
+:ADDED: [2026-11-01 Sun 11:07]
+:END:
+The directory-startup readiness gate waits for the limited-scan notice to clear;
+the screen retains =1447 matches · limited scan= after the query completes.
+
+The requested motion workload attaches =perf stat --no-inherit --tid= to the
+UI thread and excludes startup and shutdown; the fast guard uses that same
+source motion counter. Its default widths are 170 and 54. This cannot verify
+the card's inherited process-tree counter or observer group teardown. Which
+existing inherited-counter caller should supply the replacement workload?
+
+
+** Find-file acceptance blocker
+:PROPERTIES:
+:ID: org:01a19883-66e3-735d-af99-d77850ca2bbc
+:ADDED: [2026-11-01 Sun 11:08]
+:END:
+The existing =x f= route does not use the exclusion query. At width 100 its
+find-file readiness wait timed out: after =x f= the screen showed the
+directory tree and =Search: Limited scan=, not the expected find-file prompt.
+The stop boundary was not reached and its empty counter is invalid. Width 54
+was not started. The other directory routes share the limited-scan readiness
+gate. The condition for changing that gate was that every inherited-counter
+case uses the exclusion query; =x f= does not. How should acceptance proceed?
+
+
+** Find-file prompt stop
+:PROPERTIES:
+:ID: org:01a19883-a028-76ff-a118-d9fad888b2c0
+:ADDED: [2026-11-01 Sun 11:08]
+:END:
+The =x f= run already reached the requested stop condition: no find-file prompt
+appeared during its 45-second readiness wait. Its final screen showed a directory
+tree rooted at the fixture, the selected =f= directory in the modeline, and
+=Search: Limited scan= at the prompt. The observer received five complete frames
+and the viewer was still running when the wait expired. The screen is summarized above; its empty counter was an invalid sample. No readiness
+gate change can prove the missing find-file prompt. What route should I take?
+
+The lifecycle work is retained in a worker commit; the focused Python tests
+pass. The supervisor confirmed that the limited-scan gate needs no change.
+
+** x f reproduction
+:PROPERTIES:
+:ID: org:01a19886-d577-755f-97e4-6bd673ea7858
+:ADDED: [2026-11-01 Sun 11:12]
+:END:
+The find-file prompt expectation is stale; this is not an input-admission
+regression. Both =443d8d3b7= and current main =1397cd9f2= open directory mode
+for the exact bytes =xf=. The directory's query is empty. The modeline's =f=
+is the fixture root directory's basename, not the second key being inserted.
+
+I used the existing 1,000-file nested-tree fixture from
+[[file-rev:1397cd9f2:scripts/directory_tree_fixture.py][directory_tree_fixture.py]],
+launching its =source.org= from its root, matching the x-f route in
+[[file-rev:1397cd9f2:scripts/directory_startup_profile.py::def run_route][directory_startup_profile.py]].
+Each run used a private tmux, 100 columns, 30 rows and fresh config/state.
+The main arm was a freshly built debug viewer; the old arm was the existing
+retained native release at the exact baseline revision. This is functional
+reproduction, not a latency comparison.
+
+| Key boundary                                      | 443d8d3b7    | 1397cd9f2    |
+|---------------------------------------------------+--------------+--------------|
+| Startup, before source marker was visible          | Search query | Search query |
+| Immediately after DISPLAYED_SOURCE_MARKER appeared | Search query | Search query |
+| After that source frame was unchanged for 250 ms   | Search query | Search query |
+
+For each case one literal tmux send supplied both bytes, =xf=, without an
+inter-key delay. The first-frame case is the script's actual send boundary;
+the script does not send before the source body appears. In all six cases
+the directory Search prompt appeared rather than Find file. Opened old/main
+settled-case screenshots show the same populated fixture tree, selected root
+=f=, and empty =Search:=. No 45-second wait or lost-prefix timing condition
+is needed to obtain that screen. The limited-scan/count gate is separate
+from which command the keys invoked and was not changed or timed here.
+
+[[file-rev:1397cd9f2:src/mode.rs::COMMAND_BINDINGS][The mode binding table]]
+binds both =x f= and =x d= to =OPEN_DIRECTORY= on both revisions. The
+existing keymap regression also asserts that mapping in Org, Markdown, Rust
+and Fundamental. The binding was deliberately introduced by =b680e8c24=
+(C553, 2026-10-13, Use directory mode for default file navigation), well
+before C1012/C1013. That is the relevant behaviour change, not a first bad
+commit in the suspected refactor series. No bisect of those refactors is
+warranted. Both named C1012 endpoint commits are already ancestors of the
+requested =443d8d3b7= baseline.
+
+The separate flat picker still has the explicit =M-x find-project-file=
+route, as README documents. Merely renaming the expected prompt on the
+existing x-f case would not validate its old flat-picker selection/preview
+assertions; the workload's intended UI must be selected explicitly. No
+readiness assertion, script, source or card state was changed by this probe.
+Private viewers/server and reviewer scratch were removed. The card's clock
+is owned by the coding worker; this probe did not take or end that clock.
+
+* DONE Shared finalization
 :PROPERTIES:
 :ID: org:01a1978d-ec3f-723e-b166-c646ef0b3af6
 :ADDED: [2026-11-01 Sun 06:40]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+:END:
 
 Extend the existing owners with explicit completion effects and remove duplicated ordering while retaining parsers/configuration.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1978d-ec3f-723e-b166-c645d23ab82d
 :ADDED: [2026-11-01 Sun 06:40]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1987a-7ba8-7cb1-95bf-c60ebf3424eb
+:END:
 
 Run the one instruction-only inherited-counter check, preserve observer consumers and record the actual lifecycle and limits.
+
+
+** Delivered lifecycle
+:PROPERTIES:
+:ID: org:01a1988e-b803-7077-b42a-ffbdd8a4962f
+:ADDED: [2026-11-01 Sun 11:20]
+:END:
+The shared finalizer orders the stop effect, counter exit, collection and
+private cleanup, and caches its result for repeated calls. Normal observer
+teardown is unchanged. The motion counter retains its acknowledged disable
+and UI-thread-only scope. The process-group regression observes a real child
+and counter flush; failure cases also cover invalid exits and cleanup.
+
+Commits =a2fb003e1=, =c1ab4e5cb=, =9e4a16e7e= and =5225bcfb4= carry the
+fixture repair, lifecycle, picker route and exit-status fix. Focused script
+tests, formatting, clippy and the full workspace suite pass on the rebased tip.
+
+** Inherited counter acceptance
+:PROPERTIES:
+:ID: org:01a1988a-e8f3-72f6-b7b1-39769d02c1e3
+:ADDED: [2026-11-01 Sun 11:16]
+:END:
+The =find-project-file= profiler route completed at 100 and 54 columns on core
+18. Its inherited =instructions:u= counter returned 233,417,674 and
+226,798,638 instructions, respectively, each 100% enabled with normal exit.
+The same debug binary and the 1,000-file fixture served both runs. Counts
+include wrapper startup, viewer threads and shutdown; no speedup is inferred.
+The stop boundary follows the fresh preview, dismissal of the picker and the
+restored source frame: the caller sends =q=, waits for the perf leader and
+parses its output before private-group cleanup.
+
+The first corrected-route run reached that boundary and flushed its counter,
+but exposed a missing return-code reference in the result assembly; that
+invalid script result was fixed and the successful pair above was rerun.
+The previous exclusion-query and old =x f= attempts did not reach the boundary.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19891-15f9-779f-8e5e-44f308414751
+:ADDED: [2026-11-01 Sun 11:23]
+:END:
+Verdicts: =a2fb003e1=, =c1ab4e5cb=, =9e4a16e7e= and =5225bcfb4= land.
+No findings.
+
+process_finalization.finalize is one ordered, idempotent boundary for both
+counter owners: stop, wait, collect, cleanup. Success and failure are cached;
+partial failure still executes cleanup. Viewer.finish_counter sends normal
+input only while the owned leader is live, requires normal exit, parses the
+counter before group teardown and rejects surviving group members. Ordinary
+Viewer.close keeps its prior cleanup and becomes safe to repeat after partial
+setup. No child identity is guessed from a process name or arbitrary PID.
+
+Counter.finish retains acknowledged disable, SIGINT, its accepted perf exit
+codes and existing parser. The configured counter remains instructions:u on
+one UI thread with --no-inherit. The directory caller remains an inherited
+whole-command counter covering wrappers, startup, viewer tasks and shutdown;
+it collects after normal quit and before private cleanup. The final result
+uses the finalized process return code rather than the removed local.
+
+The real child/counter fixture uses a readiness handshake and publishes counts
+only after the child receives quit and exits. It asserts collection before
+any group signal and no remaining group. In this review, replacing finalization
+with group-first cleanup fails that regression at the collection-order
+assertion; the negative probe also kills/reaps its private process group.
+Timeout, broken terminal, invalid collection, early/nonzero exit, survivor,
+repeat finalization and partial setup have explicit tests. Parser guards still
+reject missing/not-counted/multiplexed evidence.
+
+The two marker corrections are isolated in =a2fb003e1= and preserve the
+functional assertions. The renamed find-project-file route now sends the
+existing PICKER_START_KEYS helper, which invokes M-x find-project-file; its
+self-test rejects the stale xf bytes. It retains reused-source versus fresh
+preview checks and the restored-source stop boundary. No directory limited-scan
+readiness predicate was weakened to obtain acceptance.
+
+Validation: 23 observer/profile tests and the two existing counter scope/parser
+tests pass here; diff whitespace checks pass. The recorded 100/54-column
+instruction-only acceptance returns 233,417,674 / 226,798,638 instructions,
+100% enabled and normal exit on the same debug binary. Those are completion
+checks with startup/shutdown included, not a speed comparison. I inspected
+the caller and recorded evidence rather than repeat the campaign. The worker
+records final full-workspace/clippy/formatting passes. No source changes,
+builds, new measurements or extra terminal workload were needed; the detached
+worktree is clean.
 
 * COMMENT grooming
 :PROPERTIES:
