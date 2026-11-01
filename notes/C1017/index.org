@@ -102,6 +102,22 @@ Tavis 2026-10-31. The earlier TUI root audit (C530) warned that consolidating
 polls can change when an owner becomes eligible; the literal order and the
 ordering test answer that.
 
+Global result collection is still an ordered chain of owner-specific polls,
+completion effects and waits on main f6f59ee02. It mixes deadline selection
+with open/visit installation and repeats terminal probes. This makes owner
+eligibility and input interruption hard to audit. The target remains one
+literal ordered owner pass and one armed wait, with the same eligibility,
+completion effects, deadline causes and early exits as today's loop.
+
+Reuse FrameRuntime::readiness_deadline, input_orchestration::wait_for_input
+and poll_before_scroll_tail, the existing key_input monitored wait, owner
+poll methods, and Navigation's finish_open/link-destination/visit operations.
+FrameDisplay/presenter own damage timing; FrameEcho and PositionNotice own
+notice transitions after C1012; C1013 owns observe_readiness and input
+admission. C1011's Turn/error/quit boundary remains authoritative. C1016
+will supply the overlay owner; do not create another overlay collector.
+Origin: the approved owner-readiness step of the C1009 event-loop review.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a193b7-de29-713b-9186-642b96704737
@@ -157,13 +173,90 @@ exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state. Also stop if keeping today's
 order needs a scheduler or a dynamic list.
 
-* TODO ReadyOwner and ordered pass
+Allowed paths: src/tui.rs collection/wait chain and directly moved completion helpers;
+frame_state.rs, navigation.rs, async_open.rs, overlay.rs and
+input_orchestration.rs for the existing wait/effect boundary; the named
+owner modules entry_view.rs, link_preview.rs, xref.rs, source_view.rs,
+preparation.rs, point_information.rs, hover_title.rs, frame_echo.rs,
+interaction_diagnostics.rs and external/editor.rs only for thin readiness
+capabilities; existing external owner and Source/Decoder loop tests;
+docs/context/background-work.org and drawing-and-input.org. No collector
+implementation or source parser/projection change is granted.
+
+Out of scope: A scheduler, registry scan or per-turn owner Vec; changed result eligibility,
+priority or worker behaviour; new polling intervals, clock seam or input
+queue; presentation transaction, echo phase/animation admission, syntax-service
+lifetime, or survey/frontend policy (C1019).
+
+Done when:
+- [ ] One ReadyOwner capability extends existing owners; collect returns
+  typed progress/stop/effect facts and next_due retains deadline reason and
+  EventClass, not only Instant. SessionRuntime uses a literal call sequence
+  with no dynamic registration or allocation. No parallel poll owner remains.
+- [ ] A ledger records each current owner, eligibility guard, early-exit
+  frontier, input probe, publication and wait. Keep input/deferred-work
+  priority, selected-before-peer collection and the animation-deadline bypass.
+  Pending work must not make later owners newly eligible or starve them on
+  the deadline path. Keep zero-duration input checks at their semantic barriers.
+- [ ] One existing monitored wait chooses the earliest applicable deadline
+  or terminal/worker wake; per-owner blocking waits disappear. Preserve wheel
+  tail minima, companion readiness-before-animation, damage/notice classes,
+  diagnostic and controller boundaries. Do not promote a retry timeout to an
+  animation/interaction cause or sample a second policy clock.
+- [ ] Open/visit settlement moves into Navigation's existing completion owner
+  with borrowed effects and io::Result/Turn. Preserve frontend acknowledgments,
+  survey callbacks, warnings, history, window refits, stale-result rejection
+  and quit cleanup in their current order; do not clone session state.
+- [ ] Extend existing owner and gated Source/Decoder fixtures with a collect
+  sequence oracle for open, visit, picker, syntax and peer completions. Assert
+  the stop frontier as well as order, input arriving between owners, deadline
+  bypass, stale/cancelled completions and final frames. Swapping two owners,
+  bypassing a guard, losing a wake or changing a deadline class must fail.
+- [ ] Keep component/real-motion allocation checks and count_allocations over
+  the new fixed pass/deadline merge and any repeat-path work. C1031 owns full
+  idle-turn allocation coverage. The loop and total physical production diff
+  shrink; report both deltas and test-gated lines separately.
+- [ ] Run the existing fast motion/key-repeat instruction guard with A/A null,
+  not an idle cohort. Complete formatting/focused/clippy checks per commit
+  and final full workspace on the rebased tip. Inspect opened 100/54-column
+  private-tmux screenshots for open/link/return, picker scan and parked frame;
+  preserve the existing frame_check result. Update both context owners.
+
+Stop and record if: One wait cannot preserve the eligibility frontier or a necessary completion
+has no wake/deadline contract; a scheduler or new worker policy is required;
+borrowed effects need a second state owner; or scope reaches C729/C793/C1042
+internals. Stop at the choice below rather than silently changing completion
+latency. Keep the two-approach/two-hour bound for a coherent slice.
+
+* TODO Collection ledger
 :PROPERTIES:
 :ID: org:01a193b7-de29-713b-9186-642acf9b9e9a
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Define =ReadyOwner= and =Effects=, implement them for the owners, and add
-=ready_owners()= in today's order with the ordering regression.
+
+Record current gates, frontiers, timer classes and producer wakes after C1016; extend the existing deterministic order fixture.
+
+Decision (supervisor, 2026-11-01): keep the Mark labels job's explicit
+owner-local 16 ms retry deadline in this card (behaviour-preserving), and
+record that this remaining wait is polling, not producer-armed. Its conversion
+to the waking constructor, with an audit of other polling owners, is
+[[file:../C1044/index.org][C1044]]. Do not invent an indefinite wait.
+
+* TODO Owner effects
+:PROPERTIES:
+:ID: org:01a19846-b0ee-739f-9edd-42446aeae2b7
+:ADDED: [2026-11-01 Sun 10:02]
+:END:
+
+Move open/visit settlement and delegate collection through the existing owners, retaining every early-exit and publication barrier.
+
+* TODO Wait consolidation
+:PROPERTIES:
+:ID: org:01a19846-b0ee-739f-9edd-4243f91d4dcb
+:ADDED: [2026-11-01 Sun 10:02]
+:END:
+
+Implement the decided wake/deadline contract through the existing monitored wait, then complete parity, allocation and final gates.
 
 * TODO Settle open and visit
 :PROPERTIES:
@@ -180,3 +273,29 @@ Move the open and visit completion chains into =settle_open= and
 :END:
 Replace the deadline chain and per-owner waits with one sleep until the
 minimum =next_due= or input.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19846-52f0-767c-8616-83cb2a0c3ef8
+:ADDED: [2026-11-01 Sun 10:01]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19846-b0ee-739f-9edd-4242f80a348b
+:ADDED: [2026-11-01 Sun 10:02]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the three existing slices: ordered collection/effects, completion
+installation, and wait consolidation. C1009 deps require C1016, hence land
+C890 then C1016 before this card. Main's existing pending-owner frontier is
+important: an unresolved initial source, visit or preview can end the turn
+before later owners are eligible. A fixed call order alone does not preserve
+that rule. An animation deadline disables certain owner waits and allows
+later collection; preserve that separate deadline_frame behaviour.
+C729 changes header deadlines/opening projection, so rebase after it and use
+its owner facts without editing header/projection internals. C793's syntax
+actor and publication lifetime remain untouched. C1042 owns collector tests;
+coordinate test-file overlap, do not rework collector protocol here. C1019
+continues to own survey/frontend extraction. Replace inherited idle wording.

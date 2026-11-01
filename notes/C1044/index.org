@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1044
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1017 refinement question, codex-3, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a19846-747a-7571-b83c-c3f97a55543a
+:ADDED: [2026-11-01 Sun 10:01]
+:DEPENDS_ON: C1017
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1017 [2026-11-01 Sun 10:02]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:END:
+#+title: C1044 — Mark labels job wakes the loop instead of a 16 ms retry
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19846-747a-7571-b83c-c3f8f9943596
+:ADDED: [2026-11-01 Sun 10:01]
+:END:
+
+The mark picker (=src/tui/mark_picker.rs=) prepares its Mark labels on a
+background job started with =WorkerJob::spawn=, which does not wake the event
+loop when it finishes; the loop instead retries every 16 ms while the job is
+pending. That is a poll: idle turns wake for nothing, and a finished job waits
+up to 16 ms to show. It matters because work should be armed by its producer
+(the user rule recorded with C899: no per-turn polls, zero idle cost), and
+because C1017's single owner-readiness deadline has to keep this retry as an
+exception until it is converted.
+
+Target: the Mark labels job uses the existing waking constructor
+(=WorkerJob::spawn_waking=), its completion wakes the loop, and the 16 ms
+retry is removed; first audit the other owners that C1017 collects for the
+same non-waking pattern and list them here.
+
+Reuse: =WorkerJob::spawn_waking= and its existing tests; C1017's collection
+ledger once landed.
+
+Origin: codex-3's C1017 refinement question, 2026-11-01; C1017 keeps the retry
+(behaviour-preserving) and this card converts it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19846-747a-7571-b83c-c3f7bf0012bc
+:ADDED: [2026-11-01 Sun 10:01]
+:END:
+
+Allowed paths: =src/tui/mark_picker.rs= and its tests; the retry site in the
+event loop or C1017's owner ledger for removing the exception.
+
+Done when:
+- [ ] Audit lists every collected owner that relies on polling.
+- [ ] Mark labels completion wakes the loop; the 16 ms retry is gone.
+- [ ] A test proves no idle wake while the job is pending and prompt delivery
+  when it completes.
+
+* TODO Waking Mark labels
+:PROPERTIES:
+:ID: org:01a19846-747a-7571-b83c-c3f61fac9fbb
+:ADDED: [2026-11-01 Sun 10:01]
+:END:
+
+Audit polling owners, then convert Mark labels to the waking constructor.

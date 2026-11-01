@@ -44,15 +44,11 @@ Today the directory window's state lives in =Navigation.app.entries= (an
 and the standalone pick policy in =Navigation.primary.pick_invocation=
 ([[file-rev:0a917781:src/tui/pick_invocation.rs][pick_invocation.rs]]). The
 loop reads or mutates them directly at many sites: it sets entry dirty flags
-such as =ENTRY_GEOMETRY= on resize ([[file-rev:0a917781:src/tui.rs][line
-6959]]) and on choice-list input ([[file-rev:0a917781:src/tui.rs][line
-9250]]); it holds input while the launcher or a selection opens
+such as =ENTRY_GEOMETRY= on resize ([[file-rev:0a917781:src/tui.rs][line 6959]]) and on choice-list input ([[file-rev:0a917781:src/tui.rs][line 9250]]); it holds input while the launcher or a selection opens
 ([[file-rev:0a917781:src/tui.rs][line 7050]]); it runs a block of directory
 commands with root change, enter-directory, retry-launcher and toggle-root
-actions and a launcher-specific quit ([[file-rev:0a917781:src/tui.rs][lines
-7884 to 8044]]); it gates commands during a standalone pick, rejecting those
-not allowed and turning cancel into bury ([[file-rev:0a917781:src/tui.rs][line
-7816]]), and asks =invocation.handles_enter(entries)= on accept
+actions and a launcher-specific quit ([[file-rev:0a917781:src/tui.rs][lines 7884 to 8044]]); it gates commands during a standalone pick, rejecting those
+not allowed and turning cancel into bury ([[file-rev:0a917781:src/tui.rs][line 7816]]), and asks =invocation.handles_enter(entries)= on accept
 ([[file-rev:0a917781:src/tui.rs][line 7918]]); and it routes directory pointer
 input specially ([[file-rev:0a917781:src/tui.rs][line 7310]]).
 
@@ -85,6 +81,25 @@ Origin:
 the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
 Tavis 2026-10-31. Completing directory mode as a buffer is a separate card,
 [[file:../C405/index.org][C405]].
+
+Directory windows (x d and the startup launcher) and standalone pere pick
+still have loop-owned command bodies and policy checks on main f6f59ee02.
+The loop sets entry dirty bits, inspects launcher/selection readiness,
+implements reroot/retry/toggle effects, gates standalone commands and cancels
+pending acceptance. This duplicates knowledge of the directory controller and
+pick policy and makes shared hosted entry commands harder to extend. The
+target is directory-owned command/eligibility facts and pick-owned acceptance
+policy, with the same input order, selection, query and returned result.
+
+EntryWindow::command/named_command and its Action enum already implement
+directory behaviour; Opening and the existing start_entry_directory/retry/
+toggle routes own loading and root changes. entry_pointer and the shared tree
+click detector own pointer targets; PickInvocation owns acceptance authority,
+validation, cancellation and output. Extend these boundaries through C1014's
+selected-view capability and C1015's executor. C1013 now owns typeahead and
+hold classification: directory facts feed its typed holds, while SessionRuntime
+retains resize and C1011's origin-aware quit/Turn. C1012's echo/screen owners
+remain authoritative. Origin: the approved directory/pick step in C1009.
 
 * Scope and gate
 :PROPERTIES:
@@ -134,13 +149,89 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
-* TODO Directory commands in directory mode
+Allowed paths: src/tui.rs directory/pick adapters and directly moved App capability methods;
+src/tui/entry_view.rs, entry_pointer.rs, pick_invocation.rs, navigation.rs
+and buffer.rs; document_view.rs for the selected-view capability implementation;
+src/tui/commands.rs and commands/ only for delegating/removing directory
+bodies after C1015; frame_state.rs only to apply directory facts through the
+existing C1013 hold/resize/quit boundary; existing external directory/pick and
+Source/Decoder loop fixtures; docs/context/navigation-and-pickers.org and
+drawing-and-input.org. No new Overlay or zoxide implementation is granted.
+
+Out of scope: C405's buffer-storage integration; changed bindings, command availability,
+root policy, query/selection, output encoding or launcher behaviour; a second
+pointer/selection/acceptance path; C890 return policy changes; new loading
+state, hold queue, quit owner or key decoder; directory discovery/ranking,
+refresh retention and notice policies remain with their existing owners.
+
+Done when:
+- [ ] Directory commands delegate through a default-method capability on the
+  selected view to the existing EntryWindow command owner. Non-directory
+  views answer unsupported. Root, enter, retry and toggle effects use the
+  existing Opening/reroot path and cancellation authority, with the same
+  complete-frame retention and no second window/host command body.
+- [ ] Entry dirty flags, geometry invalidation and directory readiness facts
+  are supplied by the controller. Remove direct app.entries/pick_invocation
+  policy from the converted loop sites. Do not move C1013's queue or quit
+  implementation into EntryWindow: typed hold reasons/effects still pass
+  through FrameInput and SessionRuntime at their current phase.
+- [ ] PickInvocation::gate preserves standalone_pick_allowed, unavailable
+  notice and PickerCancel-to-bury behaviour with explicit handled/rejected
+  facts; it does not swallow unsupported commands silently. on_input retains
+  today's key-release/null, paste and pointer distinctions before cancelling
+  a pending acceptance. Keep handles_enter policy within the pick owner.
+- [ ] Existing pick request/poll authority still validates WindowRef, runtime,
+  entry generation and selection session before publishing an accepted
+  outcome. Enter on a directory/root, explicit acceptance, single/multiple
+  selection and types exclusions retain their current distinctions. Exit
+  uses existing Turn and cleanup, not a new encoder or early return path.
+- [ ] Extend existing entry/pick fixtures and gated Source/Decoder scripts for
+  reroot, enter, M-. toggle, hidden/root history, launcher retry/quit, pending
+  selection cancellation, resize and held input. Cover real key and M-x
+  routes, hosted return through C890, standalone accept/cancel, stale owner
+  and C1026 retained first-click identity. Mutations must reject wrong pick
+  gating, wrong returned path, lost selection authority or changed hold order.
+- [ ] Retain all existing assertions for root-segment and preview clicks,
+  wheel, slow/double clicks, failed refresh and source feedback. Inspect and
+  open private-tmux screenshots at 100/54 columns for x d, launcher and pere
+  pick, including pending work and cancellation; no blank/loading frame.
+- [ ] Both the loop and total physical production diff shrink; report both
+  deltas and explicitly test-gated lines separately. Preserve warm component
+  and real-motion allocation guards and add count_allocations only for new
+  repeat-path work. C1031 owns complete idle-turn allocation coverage.
+- [ ] Run the existing fast motion/key-repeat instruction guard with A/A null;
+  do not invent an idle cohort. Formatting, focused tests and clippy pass per
+  commit, full workspace on the final rebased tip; update both owning docs.
+
+Stop and record if: Preserving behaviour needs a new root/acceptance policy, a second host or
+pointer controller, cloned session state, a new hold queue or quit entry,
+changed C890 return semantics or scope outside the named adapters. Stop if
+removing a representation read requires C405 storage redesign. Keep the
+two-approach/two-hour bound and record the smallest missing capability.
+
+* TODO Routing ledger
 :PROPERTIES:
 :ID: org:01a193b7-de74-7475-8593-a8f733547483
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Move the directory command block, dirty flags and holds into =entry_view=
-behind =named_input_command= and =DirectoryInput=.
+
+Inventory post-C890/C1014/C1015 directory and pick sites, current entry effects, hold facts and acceptance authority; extend fixtures.
+
+* TODO Directory capability
+:PROPERTIES:
+:ID: org:01a19847-8a94-7190-9520-22b116e79690
+:ADDED: [2026-11-01 Sun 10:03]
+:END:
+
+Delegate commands, dirty/geometry and eligibility facts to EntryWindow and apply effects through existing session owners.
+
+* TODO Pick policy boundary
+:PROPERTIES:
+:ID: org:01a19847-8a94-7190-9520-22b07fc1dfaa
+:ADDED: [2026-11-01 Sun 10:03]
+:END:
+
+Move gating and input cancellation into PickInvocation, retain shared acceptance/Turn cleanup, then finish parity and final gates.
 
 * TODO Pick invocation gate
 :PROPERTIES:
@@ -149,3 +240,25 @@ behind =named_input_command= and =DirectoryInput=.
 :END:
 Add =PickInvocation::gate= and =on_input= and return the pick outcome through
 =Turn::Exit=.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19847-79a9-7727-ba34-93653ba8a993
+:ADDED: [2026-11-01 Sun 10:03]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19847-8a94-7190-9520-22af1826042a
+:ADDED: [2026-11-01 Sun 10:03]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the two existing slices, with a current routing/ownership ledger first.
+C1009 deps require C1014 and C1015. Land C890 before this card and preferably
+C1016 before changing the same loop/overlay adapters: one hosted entry
+capability and the approved M-x/help suspend/return seam must survive, not
+be implemented independently for directory windows and zoxide. C729's source
+opening geometry, C793's syntax services and C1042's collector tests have no
+required implementation overlap; their interfaces remain unchanged. Replace
+the inherited idle-cohort and full-idle-allocation gates when merging.

@@ -105,6 +105,23 @@ the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
 Tavis 2026-10-31. If the diff is too large for one review, land it as one
 commit per group under this card.
 
+Global named-command execution remains in run_core_loop on main f6f59ee02.
+Resolution and admission are shared, but command bodies and preconditions
+still occupy a large match plus special cases. That couples the terminal
+loop to window, buffer, navigation, diagnostics and editor owners. The
+approved target is one borrowed executor entry, keeping command behaviour
+and fall-through identical while moving bodies out of the loop.
+
+Reuse SessionRuntime's landed request_quit/QuitOrigin/Turn, session_data,
+echo/screen owners and C1013 admission. Existing cursor_dispatch, visibility,
+line-wrap, fill-column, heading-display and survey dispatchers remain the
+behaviour owners; the new table routes to them, not copies them. Command::all
+already supplies enumeration for coverage; do not maintain another registry.
+C1014 supplies selected-view capabilities. Editor handoff must extend the
+existing file_location/StorePoint and editor Controller boundary, preserving
+physical origin, byte/column mapping and rejection of synthetic/stdin rows.
+Origin: the approved executor step in the C1009 event-loop review.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a193b7-dd7f-702b-ae53-f43d63a61244
@@ -160,13 +177,80 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
-* TODO Executor and Invocation
+Allowed paths: src/tui.rs at command execution, module declaration and directly moved
+helpers; new src/tui/commands.rs and commands/ external test modules;
+src/tui/keymap.rs classifiers only; frame_state.rs for existing Turn/borrow
+integration; buffer.rs/navigation.rs at C1014's editor-location capability;
+source_view.rs and document_view.rs for that implementation only; existing
+scripted-loop/command fixtures; docs/context/drawing-and-input.org,
+navigation-and-pickers.org and file-info-and-external.org.
+
+Out of scope: C424's mode registry changes, C569's pointer-dispatch merge, C1018 directory
+policy, new bindings/commands, C890 return policy changes, or rewriting the
+existing command dispatchers, editor handoff, quit or session-data owners.
+
+Done when:
+- [ ] The loop retains resolution/admission and one execution call. A borrowed
+  Executor and typed Invocation carry only existing runtime/loop facts,
+  including origin, physical key, cancelled step/mode toggle, repeated or
+  already-admitted status where needed, pending work and output effects.
+  No owned session/path clone or per-turn construction allocation is added.
+- [ ] Preserve the existing distinction between ending a turn and falling
+  through to physical page/wheel or picker handling. Turn has no fall-through
+  variant: use the existing Turn inside a minimal result such as
+  io::Result<Option<Turn>>, plus only the necessary borrowed output facts.
+  None means fall-through, not Continue. Preserve error propagation, window
+  waits, redraw, snapshot-reply guards and early-exit bookkeeping.
+- [ ] One exhaustive command route delegates to existing group owners; no
+  copied classifier, second metadata table or duplicate dispatch body remains.
+  Editor location retains physical origin/revision and current rejection
+  rules through the selected-view capability. Cold handoff allocations stay
+  in handoff, not ordinary key execution.
+- [ ] Extend existing Source/Decoder scripts and command fixtures for key and
+  real M-x invocation of each group, with final state and owner attribution.
+  Cover split/resize and pending-stage window commands, buffer kill/bury and
+  quit cleanup, editor logging stub, mode-only fall-through, physical paging,
+  snapshot continuation and hosted command return. Mutation probes must reject
+  wrong fall-through, skipped effects or duplicated admission. Keep assertions.
+- [ ] Open private-tmux screenshots at 100/54 columns for split, buffer kill,
+  editor handoff and matching M-x commands, including a hosted menu if moved.
+- [ ] Both run_core_loop and total physical production lines shrink; report
+  both deltas and test-gated lines separately. Preserve component/real-motion
+  allocation guards and count_allocations for new repeat-path work. C1031
+  owns full idle-turn allocation coverage, not this card.
+- [ ] Run the existing fast motion/key-repeat instruction guard with A/A null,
+  not an invented idle cohort. Formatting, focused tests and clippy pass per
+  commit; full workspace passes on the final rebased tip. Update owner docs.
+
+Stop and record if: An existing fall-through/effect cannot fit a small borrowed boundary, a move
+needs a second Turn/quit/admission or dispatcher, requires a new product
+policy, or reaches an unapproved owner. Stop after two approaches/about two
+hours without a coherent slice; record the minimum missing seam rather than
+expand the executor into another runtime container.
+
+* TODO Exit and effect ledger
 :PROPERTIES:
 :ID: org:01a193b7-dd7f-702b-ae53-f43c5ddf7bd7
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Create =src/tui/commands/= with =execute=, =Executor= and =Invocation=, and
-the table test.
+
+Inventory current command groups, owner calls, errors, fall-through and loop-local effects after C1014/C890; extend fixtures.
+
+* TODO Borrowed execution boundary
+:PROPERTIES:
+:ID: org:01a19843-8642-7174-9d68-2315f92d3163
+:ADDED: [2026-11-01 Sun 09:58]
+:END:
+
+Add one executor entry and selected-view editor-location seam, then route coherent groups to existing owners.
+
+* TODO Loop consolidation
+:PROPERTIES:
+:ID: org:01a19843-8642-7174-9d68-2314ab5e9a1a
+:ADDED: [2026-11-01 Sun 09:58]
+:END:
+
+Remove the old bodies/special-case copies, prove state/attribution parity and shrink/allocation gates, and complete checks.
 
 * TODO Move command groups
 :PROPERTIES:
@@ -175,3 +259,25 @@ the table test.
 :END:
 Move the arms group by group, with a harness script per group; turn editor
 handoff into =SelectedView::editor_location=.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19843-7d68-7275-a866-1500cee1fb56
+:ADDED: [2026-11-01 Sun 09:58]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19843-8642-7174-9d68-231341ff3a53
+:ADDED: [2026-11-01 Sun 09:58]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep one card, with one reviewable commit per coherent command group if
+needed. C1009 deps require C1014 first; C1011/C1012/C1013 are now landed.
+C890 should land before executor extraction touches hosted-menu commands;
+retain its one suspend/return dispatcher, which C1016 will later adapt.
+C1018 subsequently removes the directory block. C729 and C793 overlap only
+source_view.rs capability hunks: serialize those edits and leave header
+geometry/syntax lifetime unchanged. C1042 collector tests and protocols stay
+outside scope. Replace inherited idle validation with the wording below.

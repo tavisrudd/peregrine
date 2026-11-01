@@ -12,6 +12,9 @@
 :DEPENDS_ON: C1010
 :GROUPS: C1009
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 09:56]--[2026-11-01 Sun 09:57] => 0:01
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
@@ -19,6 +22,12 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- Clock-in [2026-11-01 Sun 09:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 09:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C1014 — Selected view accessor for the event loop
 #+date: 2026-10-31
@@ -101,6 +110,25 @@ Origin:
 =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
 Tavis 2026-10-31.
 
+Global selected-window dispatch is still duplicated on main f6f59ee02 after
+Turn/quit, echo/screen and input-admission extraction. The loop chooses App
+or SourceView for diagnostics, search, named commands, link deadlines,
+companion geometry and scroll eligibility. Repeating that choice makes
+shared commands depend on provider representation and invites drift. The
+approved target remains a borrowed selected-view capability boundary, with
+unchanged point proof, source bytes and command behaviour.
+
+Extend Navigation's existing provider selection and buffer.rs's PreviewView
+bundle, reusing WindowInput, PointMotion, CompanionView, PresentedLinks,
+StorePoint and InteractionReadiness. The live copies include window_motion,
+the root companion_view selector, Navigation::input_mode and paired wheel
+body predicates. Buffer::view/view_mut and Buffer::companion_view also select
+providers for retained windows: reuse their capability shape, not a parallel
+selection registry. C1012's FrameEcho and session/screen owners now contain
+some cited echo/mtime sites; do not recreate those policies in this trait.
+C1013's admission and its pre-mutation owner facts remain intact. Origin:
+the approved selected-view step of the C1009 event-loop review.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a193b7-dd31-7330-b20e-60b791cc7724
@@ -155,13 +183,69 @@ exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state. Also stop if a site needs view
 identity rather than a capability question.
 
-* TODO SelectedView trait and accessor
+Allowed paths: src/tui.rs at selected-view adapters, existing App method definitions and
+loop call sites; src/tui/navigation.rs, buffer.rs and input_orchestration.rs;
+src/tui/source_view.rs and document_view.rs for capability implementations
+only; their existing external tests and src/tui/tests/loop_harness.rs;
+docs/context/navigation-and-pickers.org and drawing-and-input.org.
+
+Out of scope: C383/C405's equal-window storage migration; C1018's directory command bodies;
+new commands or changed command availability; source projection/header or
+syntax-service changes; re-extracting echo, screen resets, quit or admission.
+
+Done when:
+- [ ] One Navigation selected-view accessor chooses the existing provider;
+  immutable access, if needed, shares that same choice. The listed live
+  paired sites use existing capabilities or small default-method extensions.
+  Retire the root companion_view/window_motion selectors or leave one-line
+  delegations. No renamed kind flag substitutes for a capability.
+- [ ] Scroll eligibility has one shared policy over provider facts and painted
+  geometry; no-outline presentation has one owner with a provider message.
+  Provider implementations answer facts rather than copy command bodies.
+- [ ] Existing document/source fixtures and Source/Decoder loop scripts cover
+  motion, search, C-l, wheel, tree availability and store-link behaviour,
+  including missing outline, active prompt and staged geometry. Keep existing
+  assertions and prove regressions reject incorrect capability/owner facts.
+- [ ] Preserve accepted point correspondence, affinity, preferred column,
+  fold state and retained complete frames. Inspect private-tmux behaviour and
+  open screenshots at 100/54 columns in Org and Rust, including split focus.
+- [ ] The loop and total physical production diff shrink; report both deltas
+  and count explicitly test-gated lines separately. Keep warm component and
+  real-motion allocation guards; test any new repeat-path work with
+  count_allocations. C1031 owns complete idle-turn allocation coverage.
+- [ ] Run the existing fast motion/key-repeat instruction guard with its
+  interleaved A/A null; there is no idle cohort to add. Formatting, focused
+  tests and clippy pass per commit, full workspace on the final rebased tip.
+  Update the owning context documents.
+
+Stop and record if: A site needs provider identity rather than a capability, a borrowed accessor
+needs owned-state/path cloning, the proposed bundle would copy an existing
+behaviour, or scope reaches projection proofs/another owner's policy. Keep
+the two-approach/two-hour stop; record the smallest missing capability.
+
+* TODO Capability inventory
 :PROPERTIES:
 :ID: org:01a193b7-dd30-7219-ac78-983cf668c44b
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Define =SelectedView= over the existing traits and methods, implement it for
-both views, and add =Navigation::selected_view()=.
+
+Map current paired sites and existing traits after C1012/C1013; extend the existing provider fixtures for their observable facts.
+
+* TODO Selected-view boundary
+:PROPERTIES:
+:ID: org:01a19842-37cc-7307-a1cd-10b80490b7a3
+:ADDED: [2026-11-01 Sun 09:57]
+:END:
+
+Add the borrowed trait/accessor and adapt provider implementations without changing storage or moving command bodies.
+
+* TODO Caller consolidation
+:PROPERTIES:
+:ID: org:01a19842-37cc-7307-a1cd-10b7eecc2792
+:ADDED: [2026-11-01 Sun 09:57]
+:END:
+
+Replace paired sites and selectors, merge shared scroll/no-outline policy, then complete parity, allocation and final gates.
 
 * TODO Replace document-or-source sites
 :PROPERTIES:
@@ -170,3 +254,26 @@ both views, and add =Navigation::selected_view()=.
 :END:
 Convert the loop's sites, retire =window_motion= and =companion_view=, and
 merge the scroll-body closures and the no-outline message.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19842-2d50-73fb-ac21-5a66710aecdf
+:ADDED: [2026-11-01 Sun 09:57]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19842-37cc-7307-a1cd-10b65eb02f39
+:ADDED: [2026-11-01 Sun 09:57]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep one card with the two existing implementation slices. C1009 members
+and deps confirm C1010 is landed and C1015/C1018 depend on this bridge.
+C729 overlaps source_view.rs and opening geometry: land it first or isolate
+trait implementation hunks; do not change its header/producer proofs. C793
+also touches source_view.rs but only syntax lifetime; serialize shared-file
+edits. C1042 collector tests are outside this slice. C890 may land first;
+preserve its overlay dispatch boundary rather than coupling it to this work.
+Replace the inherited validation wording when merging, rather than leaving
+an additional contradictory idle-cohort gate in the card.

@@ -9,8 +9,11 @@
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :ID: org:01a193b7-ddd8-723c-a833-38f5c6941e69
 :ADDED: [2026-10-31 Sat 13:47]
-:DEPENDS_ON: C1010 C1011
+:DEPENDS_ON: C890 C1010 C1011
 :GROUPS: C1009
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 09:58]--[2026-11-01 Sun 09:59] => 0:01
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -22,6 +25,15 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- Clock-in [2026-11-01 Sun 09:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 09:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- DEPENDS_ON C1010 C1011 → C890 C1010 C1011 [2026-11-01 Sun 09:59]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1016 — Overlay owner trait
 #+date: 2026-10-31
@@ -97,6 +109,22 @@ Origin:
 =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
 Tavis 2026-10-31.
 
+Global frame overlays still expose variant-specific ticks, polls, take/restore
+input handlers and recent-files guards in run_core_loop on main f6f59ee02.
+These copies make every new overlay require loop knowledge of picker internals
+and action types. The target remains shared overlay lifecycle/input capabilities
+with unchanged consumption phases, result eligibility and return behaviour.
+
+Overlay already owns the one active value, key_mode, due, draw and preview_mut.
+Each picker owns handle_command, polling and acceptance; reuse those rather
+than implementing another completion controller. FileInfo and Confirmation
+consume at the early routing boundary; other overlays retain their later
+phases. C1011 supplies Turn/quit, C1012 echo/screen owners, and C1013 shared
+admission with pre-mutation facts. None should be reimplemented in an overlay.
+C890 is now approved to suspend the zoxide menu for M-x/help and restore its
+query/selection through one bounded shared return boundary. Origin: the
+approved overlay-owner step of the C1009 event-loop review.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a193b7-ddd8-723c-a833-38f381dd2066
@@ -148,13 +176,81 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
-* TODO OverlayOwner trait
+Allowed paths: src/tui.rs at overlay lifecycle/input/return adapters and module declarations;
+src/tui/overlay.rs; file_info.rs, file_picker.rs, zoxide.rs, mark_picker.rs,
+command_palette.rs, xref.rs, choice_list.rs, confirm.rs and text_prompt.rs
+only for delegating capability implementations; existing external overlay
+and scripted-loop tests; docs/context/navigation-and-pickers.org and
+drawing-and-input.org. C890's shared return boundary is reused as landed;
+request separate scope before changing its frame-state/help policy.
+
+Out of scope: Shared completion-list or keymap-stack redesign (C546/C810), changed keys,
+preview/list behaviour, a general overlay stack, new entry selection/preview
+paths, result-order/deadline consolidation (C1017), or reworking drawing,
+source projection, syntax services, quit, echo or admission.
+
+Done when:
+- [ ] Existing small overlay traits form one lifecycle/input boundary with
+  defaults and explicit handled/pass-through results. Overlay alone chooses
+  the variant; providers delegate to their existing controllers. The loop's
+  converted tick/poll/input/recent-files sites have no variant dispatch or
+  take/restore copy. Construction and generic availability use owner methods.
+- [ ] Preserve before-route versus later input consumption and each existing
+  collection/presentation barrier. Work-only capability does not consume
+  input. Unsupported commands pass explicitly. Keep key/paste/pointer stamps,
+  origin revalidation, pre-mutation admission and returned-event replay order.
+- [ ] Effects retain existing Turn/error/fall-through distinctions and use
+  existing open/visit/root/preview/quit owners. C890's suspended menu returns
+  once on palette cancel, help return or hosted execution, with query and
+  selection intact and stale-owner rejection. AuxiliaryPreview is not copied
+  or forced into the file/mark/xref Preview wrapper.
+- [ ] Recent-files policy preserves the actual existing variant set, including
+  xref/text-prompt exceptions; do not replace it with is_menu. Typed timer
+  outcomes preserve confirmation timeout and file-info refresh order.
+- [ ] Extend existing overlay and Source/Decoder fixtures for each applicable
+  open, gated result, accept/cancel, resize and before/after-route case.
+  Include work-only pass-through, pending paste/pointer witnesses and real
+  hosted M-x/help return. Mutations must reject reordered consumption,
+  swallowed commands, lost return state or duplicate command admission.
+- [ ] Inspect and open private-tmux screenshots at 100/54 columns covering
+  file/buffer picker, marks, M-x, xref, zoxide, confirmation and file info,
+  including hosted discovery. Preserve complete rows and no loading state.
+- [ ] The loop and whole physical production diff shrink; report both and
+  count test-gated lines separately. Retain warm component/real-motion
+  allocation checks; new repeat-path work gets count_allocations. C1031
+  owns complete idle-turn allocation coverage.
+- [ ] Run the existing fast motion/key-repeat instruction guard with A/A null;
+  no idle cohort exists. Formatting, focused tests and clippy pass per commit,
+  full workspace on the final rebased tip; update both owning context docs.
+
+Stop and record if: The trait needs an unapproved return policy, a second entry or preview
+implementation, another admission queue/clock, moved result eligibility,
+a general menu stack or unrelated owner edits. Stop if the borrowed effect
+boundary needs cloned session state. Keep the two-approach/two-hour bound.
+
+* TODO Post-C890 phase ledger
 :PROPERTIES:
 :ID: org:01a193b7-ddd8-723c-a833-38f2828d624f
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Define the trait and =OverlayAction=, implement it for each overlay type, and
-dispatch it from =Overlay=.
+
+Inventory existing capabilities, consume phases, recent-files exceptions and timer/poll effects; extend shared fixtures.
+
+* TODO Overlay capability delegation
+:PROPERTIES:
+:ID: org:01a19844-a8a5-777d-b607-cc717a11e235
+:ADDED: [2026-11-01 Sun 09:59]
+:END:
+
+Adapt types and typed effects using the existing owners and bounded return boundary, without new control policies.
+
+* TODO Loop consolidation
+:PROPERTIES:
+:ID: org:01a19844-a8a5-777d-b607-cc70f7aa26d4
+:ADDED: [2026-11-01 Sun 09:59]
+:END:
+
+Replace per-variant adapters at the same barriers, then prove routing/return parity and finish shrink, allocation and UI gates.
 
 * TODO Replace per-variant sites
 :PROPERTIES:
@@ -163,3 +259,25 @@ dispatch it from =Overlay=.
 :END:
 Convert the loop's ticks, polls, input and guard to single calls, with harness
 scripts per overlay.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19844-9d15-732c-b4af-c680b99f0309
+:ADDED: [2026-11-01 Sun 09:59]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19844-a8a5-777d-b607-cc6f8e26404f
+:ADDED: [2026-11-01 Sun 09:59]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Land C890 first, then re-inventory this card on that tip. Extend its small
+work/input/hosted-entry capabilities and return boundary; do not introduce a
+competing OverlayOwner protocol. This card precedes C1017 and should precede
+C1018's overlapping directory-host adapters; serialize their loop/overlay
+edits. C729 header/projection work and C793 syntax service internals are
+separate; preserve their readiness interfaces. C1042 collector tests are not
+part of overlay collection. Keep the two existing slices and replace the
+inherited idle-cohort/full-idle-allocation validation when merging.
