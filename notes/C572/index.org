@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C572
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Unresolved C563 user report: preview still sluggish; bat is also slow. Finish the verified transport/frame-rate changes without claiming the SSH symptom is fixed.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a13c87-ddf0-72ec-aa0f-ae4707e8ae99
 :ADDED: [2026-10-14 Wed 15:28]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-01 Sun 06:28]
+  Note: Needs Tavis's affected SSH client route and a client-side capture (client, version, synchronized-update support)
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C572 — Trace SSH movement latency and cursor visibility
 #+date: 2026-10-14
@@ -27,6 +33,25 @@ establish the cause of this remote symptom. Keep the unresolved observation
 separate from the broader publication and nonblocking-output work on
 [[file:../C569/index.org][C569]].
 
+The unresolved report concerns movement and cursor visibility in a remote
+terminal over SSH; slow bat output was also observed on that connection. On
+main =1696aa3f3=, [[file-rev:1696aa3f3:src/tui/presenter.rs::1292][the presenter]] still encodes cursor hide, frame damage, point restoration and
+synchronized-update termination together before one write_all/flush. This
+proves application transaction ownership, not packet atomicity or what the
+remote client displays. The existing report has no controlled same-connection
+capture identifying the slow phase; the symptom therefore remains current as
+an investigation, not a reproduced runtime defect or a small-fix instruction.
+
+The target is one bounded, comparable capture separating input delivery,
+application admission/work, server output, SSH delivery and client presentation.
+Reuse the cursor_marker_sync_check raw-prefix and completed-frame observer,
+TimingViewer's receipt boundary, existing interaction traces and presenter
+transport facts. The marker observer simulates exposed byte prefixes; it is
+not the affected client or a measurement of client repaint. Keep expected
+coalescing and registered position/echo fades separate from extra movement
+publications. Origin: the user's SSH movement/cursor report after C563 and the
+same-connection bat observation, not evidence that batching caused it.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a13c87-ddf0-72ec-aa0f-ae456a91148e
@@ -43,33 +68,95 @@ work, server output, SSH delivery and client-visible cursor state. Compare with
 bat and retained controls on the same connection. Do not infer visible latency
 from local PTY arrival or claim a cause without a discriminating measurement.
 
-* TODO Trace SSH movement latency and cursor visibility
+Allowed paths: Existing =scripts/cursor_marker_sync_check.py= and its case support,
+=scripts/interaction_latency_check.py= only for a missing generic observation
+fact, focused observer tests, and measurement/UI-testing/drawing context.
+Presenter, output transport, input admission and pacing are read-only sources.
+C1013 changes admission and attribution: pin a landed baseline and coordinate
+shared observers rather than instrumenting its unlanded loop. C111's listing
+campaign must not overlap the quiet slot or become a second workload. C102's
+startup observers and shared TimingViewer overlap conceptually; keep startup
+boundaries and its now-recorded attribution limits unchanged.
+
+Out of scope: Runtime fixes, a new output controller/decoder/clock or terminal recorder,
+network tuning, load generation, assuming DEC2026 support, latency claims from
+local PTY arrival, equating syscall/write boundaries with packets, or discarding
+slow/first/cancelled/coalesced inputs to manufacture a faster distribution.
+
+Done when:
+- [ ] Pin the affected client/version, SSH path, tmux presence/version and
+  nesting, TERM and synchronized-update/cursor capabilities, connection state,
+  fixture bytes, retained executable and explicit frame-rate policy. Confirm
+  the fixture and input recipe reproduce the reported mode before attribution.
+- [ ] One authorized quiet-host campaign, after state=measure and GO: compare
+  current and retained control with an interleaved null, or the same binary
+  for an unchanged baseline. Use the same connection, one pinned fixture,
+  desktop/phone geometry and a bounded auto-versus-explicit-cap comparison.
+  Keep isolated moves and held bursts separate; record every input outcome.
+  Bat is an output-delivery comparison with a stated recipe, not an equivalent
+  interactive key-to-cursor workload.
+- [ ] Existing event roots correlate accepted input, queue/task/render work
+  and completed server writes. Client receipt and actual display/hidden-cursor
+  intervals are separately captured where available. Name every boundary and
+  clock; do not subtract unsynchronized client/server timestamps. If physical
+  display cannot be observed, report that phase as unmeasured.
+- [ ] Completed frames and exposed-prefix checks retain cursor/marker and
+  point consistency; actual client evidence establishes whether it honours
+  synchronized updates and exposes hidden or partial delivery. Open the
+  desktop/phone captures and retain the same-path bat/control observations.
+- [ ] Conclusions distinguish measured application cost, network/transport
+  delay, client presentation and unknown gaps. No repro is a finite result:
+  record exact missing evidence and next capture rather than picking a cause.
+  A confirmed defect names its existing owner and smallest follow-up scope.
+  No second campaign or speculative runtime patch is required to close this
+  investigation slice.
+
+Stop and record if: The affected route or client capture is unavailable, quiet-host GO is absent,
+input/fixture/capability parity cannot be established, clocks cannot support a
+claimed interval, or the existing observer needs a new transport/recorder.
+Budget is one approved campaign and its bounded analysis, at most two distinct
+approaches or about two hours; preserve unresolved phases and the next capture
+rather than expanding the matrix or changing runtime code.
+
+* TODO Capture contract
 :PROPERTIES:
 :ID: org:01a13c87-ddef-743a-a365-e2d87234bfac
 :ADDED: [2026-10-14 Wed 15:28]
 :END:
 
-Record terminal/tmux support for synchronized updates and whether partial
-updates are exposed. Native cursor hide and restoration share one encoded
-transaction, but an unsupported client can display the hidden interval during
-fragmented delivery. Measure that interval rather than assuming batching makes
-SSH delivery atomic. Keep coalescing and footer fades distinct from extra motion
-publications. The existing cursor/marker observer supplies server-side consistency
-evidence; it does not prove what the remote client displays.
+Identify the affected route and capabilities, choose one fixture/control and explicit boundaries, and request the measurement slot.
 
-** Reproduction
+* TODO Controlled evidence
 :PROPERTIES:
-:ID: org:01a179e5-b5c1-7587-bbaf-a01a77f080c5
-:ADDED: [2026-10-26 Mon 13:16]
+:ID: org:01a19782-cd08-71f2-ba81-78de484548d9
+:ADDED: [2026-11-01 Sun 06:28]
 :END:
 
-Measurement card: the required same-SSH comparison with terminal capability
-capture and bat/retained controls is a wall-time observation, so it was not run
-under this batch's stop rule. The cited cursor publication path remains at main:
-cursor hide, frame damage and cursor restoration are encoded into one
-synchronized update and submitted in one write/flush. Recommend small-fix
-placement for the unresolved remote visibility/latency investigation because
-the path under question remains present; this is not evidence that local batching
-causes the reported remote delay.
+Reuse the existing observers for the one connection/ frame-rate campaign and client capture; retain all outcomes and limitations.
 
-Evidence: [[file-rev:02b57f37:src/tui/presenter.rs][cursor publication transaction]] (lines 1570-1591).
+* TODO Disposition
+:PROPERTIES:
+:ID: org:01a19782-cd08-71f2-ba81-78dd1dfda208
+:ADDED: [2026-11-01 Sun 06:28]
+:END:
+
+Separate measured phases from unknown gaps and record either a minimal follow-up or the exact evidence needed next time.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19782-b132-75de-935b-44929a639927
+:ADDED: [2026-11-01 Sun 06:28]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19782-cd08-71f2-ba81-78dc12a456d7
+:ADDED: [2026-11-01 Sun 06:28]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep this card research/measurement-only. A discriminating capture may justify
+a separately scoped runtime fix, but it does not authorize transport, pacing,
+admission or publication architecture changes here. Client capture or clock
+correlation missing from existing tools is a named prerequisite, not another
+recorder built incidentally.
