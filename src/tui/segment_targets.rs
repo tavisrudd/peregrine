@@ -10,6 +10,17 @@ pub(super) fn hit<T: Copy>(
         .find_map(|(start, end, target)| (start..end).contains(&column).then_some(target))
 }
 
+/// Admit a target only inside the extent reported by the painter.
+pub(super) fn hit_painted<T: Copy>(
+    column: usize,
+    painted_end: usize,
+    targets: impl IntoIterator<Item = (usize, usize, T)>,
+) -> Option<T> {
+    (column < painted_end)
+        .then(|| hit(column, targets))
+        .flatten()
+}
+
 /// Change target only when its identity changes.
 pub(super) fn update<T: PartialEq>(current: &mut T, next: T) -> bool {
     if *current == next {

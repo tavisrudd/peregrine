@@ -1527,6 +1527,38 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
 }
 
 #[test]
+fn preview_targets_follow_painted_cells_and_scroll_clears_hover() {
+    let mut entries = window();
+    entries.presentation = EntryPresentation::Preview;
+    let layout = FrameLayout::single(
+        ScreenSize {
+            width: 54,
+            height: 5,
+        },
+        PanelRequest::default(),
+        1,
+    );
+    entries.fit(layout);
+    settle(&mut entries);
+    entries.projection.rows[1].text = format!("{}界", "a".repeat(53));
+    let rect = entries.allocations(layout).entries;
+    let mut canvas = Canvas::new(54, 5);
+    entries.draw_inner(&mut canvas, layout).unwrap();
+    assert!(entries
+        .preview_row_target(rect.y + 1, rect.x + 52, layout)
+        .is_some());
+    assert!(entries
+        .preview_row_target(rect.y + 1, rect.x + 53, layout)
+        .is_none());
+    assert!(entries.preview_row_hover(rect.y + 1, rect.x + 1, layout));
+    assert!(entries.preview_hover_row.is_some());
+    let top = entries.tree.top;
+    entries.scroll_preview(1);
+    assert!(entries.tree.top > top);
+    assert!(entries.preview_hover_row.is_none());
+}
+
+#[test]
 fn prepared_tree_draw_has_zero_warm_allocations() {
     let mut window = window();
     window.query = "alpha".to_owned();

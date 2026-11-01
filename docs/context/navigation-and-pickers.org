@@ -2082,8 +2082,10 @@ installs the request's picker presentation before resolving geometry and
 preparing its first projection. Candidate readiness still validates the final
 allocation and prepares again if it changes. Directory preview scans stay within 5,000 nodes, 8 MiB of logical facts and depth three;
 directories at the depth boundary fold with the same =…= marker. A preview
-row supplies its entry target through the shared painted-cell pointer interface;
-the host selects it through its projection and clears an excluding query.
+row supplies its entry target through the shared painted-cell pointer interface,
+bounded by the tree painter’s clipped extent. Scrolling or replacing its rows
+clears the retained hover. The host selects the entry through its projection
+and clears an excluding query.
 
 A directory preview reads only what its rows show (=Facts::scan_preview= in
 =src/directory/scan.rs=, planned by =PreviewPlan= in

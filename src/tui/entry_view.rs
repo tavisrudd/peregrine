@@ -1429,6 +1429,8 @@ pub(super) struct EntryWindow {
     preferred_target: Option<EntryIdentity>,
     pending_preview_target: Option<PathBuf>,
     preview_hover_row: Option<usize>,
+    preview_painted_ends: Vec<usize>,
+    preview_painted_width: usize,
     startup_location: Option<StartupLocation>,
     tree: OutlineTree,
     job: Option<WorkerJob<Retired<Prepared>>>,
@@ -1627,6 +1629,8 @@ impl EntryWindow {
             preferred_target: None,
             pending_preview_target: None,
             preview_hover_row: None,
+            preview_painted_ends: Vec::new(),
+            preview_painted_width: 0,
             startup_location: None,
             tree: OutlineTree::new(0),
             job: None,
@@ -2498,6 +2502,10 @@ impl EntryWindow {
         let accepted_generation = prepared.generation;
         let context = self.publication.context();
         let reason = self.publication.reason();
+        self.clear_preview_row_hover();
+        self.preview_painted_ends.clear();
+        self.preview_painted_ends
+            .resize(prepared.projection.rows.len(), 0);
         self.root_segments.targets.clear();
         self.root_segments.hover = None;
         if self.presentation == EntryPresentation::Navigation
@@ -3060,6 +3068,7 @@ impl EntryWindow {
         .window_rows()
     }
     pub(super) fn scroll_preview(&mut self, amount: isize) {
+        self.clear_preview_row_hover();
         self.dirty |= ENTRY_PREVIEW;
         TreeWindow {
             tree: &mut self.tree,
@@ -3069,6 +3078,7 @@ impl EntryWindow {
         .scroll(amount);
     }
     pub(super) fn restore_preview_rows(&mut self, saved: super::motion::WindowRows) {
+        self.clear_preview_row_hover();
         self.dirty |= ENTRY_PREVIEW;
         let mut view = TreeWindow {
             tree: &mut self.tree,
@@ -3590,8 +3600,8 @@ impl EntryWindow {
         )?;
         let entry = self.projection.rows.get(index)?;
         entry.target.as_ref()?;
-        let end = super::visible_width(&entry.text).min(rect.width);
-        super::segment_targets::hit(local_column, [(0, end, index)])
+        let end = *self.preview_painted_ends.get(index)?;
+        super::segment_targets::hit_painted(local_column, end, [(0, rect.width, index)])
     }
 
     pub(super) fn preview_row_target(
@@ -3850,7 +3860,11 @@ impl EntryWindow {
         let mut rows = canvas.region(pair.entries);
         let has_selection = self.selected_target().is_some();
         let root_repainted = self.tree.top == 0 && rows.paints(0);
-        let first_painted = self.tree.draw_with_selection(
+        if self.preview_painted_width != pair.entries.width {
+            self.preview_painted_ends.fill(0);
+            self.preview_painted_width = pair.entries.width;
+        }
+        let first_painted = self.tree.draw_recording(
             &self.projection,
             &mut rows,
             TreeViewport {
@@ -3871,6 +3885,13 @@ impl EntryWindow {
                 } else {
                     TreeSelection::None
                 },
+            },
+            |row, end| {
+                if end > 0 {
+                    if let Some(painted) = self.preview_painted_ends.get_mut(row) {
+                        *painted = end;
+                    }
+                }
             },
         );
         if let Some((row, entry)) = self.preview_hover_row.and_then(|index| {

@@ -66,3 +66,14 @@ fn laid_out_segments_prove_their_destinations() {
     assert_eq!(targets.last().unwrap().directory, path.parent().unwrap());
     assert!(targets.last().unwrap().is_directory);
 }
+
+#[test]
+fn painted_extent_excludes_a_clipped_wide_cell() {
+    let mut canvas = crate::tui::Canvas::new(54, 1);
+    let text = format!("{}界", "a".repeat(53));
+    let end = canvas.text_mapped(0, 0, &text, 54);
+    assert_eq!(end, 53);
+    assert_eq!(canvas.row_text(0).chars().last(), Some(' '));
+    assert_eq!(hit_painted(52, end, [(0, 54, 7)]), Some(7));
+    assert_eq!(hit_painted(53, end, [(0, 54, 7)]), None);
+}

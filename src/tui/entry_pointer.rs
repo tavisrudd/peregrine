@@ -120,7 +120,7 @@ fn root_column(
     mouse: MouseEvent,
 ) -> Option<usize> {
     let column = (mouse.column as usize).checked_sub(rect.x)?;
-    if column >= rect.width || column >= painted_end {
+    if column >= rect.width {
         return None;
     }
     let viewport = TreeViewport {
@@ -128,8 +128,16 @@ fn root_column(
         height: rect.height,
         width: rect.width,
     };
-    (entries.root_row_at(mouse.row as usize, viewport) && entries.root_segment(column).is_some())
-        .then_some(column)
+    entries
+        .root_row_at(mouse.row as usize, viewport)
+        .then_some(())?;
+    super::segment_targets::hit_painted(
+        column,
+        painted_end,
+        entries
+            .root_segment(column)
+            .map(|_| (0, rect.width, column)),
+    )
 }
 
 /// A pointer leaving this window must clear its retained root hover too.

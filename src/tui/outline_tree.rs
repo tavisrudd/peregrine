@@ -677,6 +677,19 @@ impl OutlineTree {
         search: Option<&TreeSearch>,
         drawing: TreeDrawing,
     ) -> Option<(usize, usize)> {
+        self.draw_recording(entries, canvas, viewport, search, drawing, |_, _| {})
+    }
+
+    /// Report each row's painted extent from the same clipped text operation.
+    pub fn draw_recording<E: TreeEntries>(
+        &self,
+        entries: &E,
+        canvas: &mut impl RowCanvas,
+        viewport: TreeViewport,
+        search: Option<&TreeSearch>,
+        drawing: TreeDrawing,
+        mut record: impl FnMut(usize, usize),
+    ) -> Option<(usize, usize)> {
         let TreeDrawing {
             focused,
             active,
@@ -700,6 +713,7 @@ impl OutlineTree {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
             let painted = canvas.text_mapped(y, 0, text, width);
+            record(row, painted);
             if first_painted.is_none() {
                 first_painted = Some((row, painted));
             }
