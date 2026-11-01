@@ -153,7 +153,22 @@ Route existing poll/input/completion boundaries through the small capabilities a
 :ADDED: [2026-11-01 Sun 00:56]
 :END:
 
-After the supervisor resolves the question and allowed paths, test and implement that policy through the existing palette/help owners; verify cancellation, context and terminal parity, then update documentation.
+Implement the decided policy through the existing palette and help owners;
+verify cancellation, context and terminal parity, then update documentation.
+
+Decision (Tavis, 2026-11-01, option A; window plan
+[[file-rev:1217bab2:docs/window-and-position-plan-2026-09-28.org::decision-hosted-palette-return][decision-hosted-palette-return]]):
+=M-x= and =*help*= work while the zoxide menu is open. The menu is suspended
+while the palette or help runs; cancelling the palette or returning from help
+restores it with its query and selected entry; a hosted command picked from
+=M-x= revalidates and acts on that menu. One bounded, shared
+suspend-and-return boundary, not a general overlay stack.
+
+Allowed paths for this task (granted by that decision): the minimum seams in
+=src/tui/frame_state.rs=, =src/tui/command_palette.rs=, =src/tui/help.rs=, the
+generated-help session interface in =src/mode.rs= if needed, and =README.md=
+for the user-visible behaviour, in addition to the card's paths.
+Start after C1013 lands (both edit =src/tui.rs=).
 
 * COMMENT grooming
 :PROPERTIES:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C111
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User report 2026-09-29: 863M RSS after stress-testing x f on /home, then narrowing into an Org file; the listing looks retained
 :CREATED_BY: opus-5.5-medium
@@ -104,7 +104,12 @@ CLOCK: [2026-11-01 Sun 06:19]--[2026-11-01 Sun 06:22] => 0:03
   Note: Tavis: trade 70% less picker memory (79 vs 259 MiB at 400k) for 1.5-2.5x slower queries (291 vs 147 ms worst)?
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state WAITING → TODO [2026-11-01 Sun 08:06]
+  Note: Parked by Tavis: no latency cost for memory; branch kept
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
+#+filetags: :parked:
 #+title: C111 — Large file listing memory
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
@@ -1045,6 +1050,18 @@ The candidate uses borrowed labels from Directory Facts' contiguous arena.
 This cuts the original query regression but leaves a material delay above the
 approved 1.2x target; no further approach or comparison was attempted. The
 memory and latency trade remains for Tavis to decide.
+
+* Decision
+:PROPERTIES:
+:ID: org:01a197dc-5813-7226-8d07-4932ff31022f
+:ADDED: [2026-11-01 Sun 08:06]
+:END:
+Parked (Tavis, 2026-11-01): the packed-storage branch
+(=codex/codex-2/C111= at =a8d1a4c79=) is not landed, because it made queries
+1.5 to 2.5 times slower at 400,000 entries. Short-term picker memory must be
+reclaimed after use, never leaked. Memory reductions that cost no latency are
+welcome; a trade between latency and memory, or large memory use, is a
+trade-off to discuss with Tavis, not a fixed rule.
 
 * COMMENT grooming
 :PROPERTIES:

@@ -526,3 +526,20 @@ commit card notes only when no worker's fast-forward is pending.
   comparison that ignores timing runs pinned without a hold (C1002, C349).
 - Benchmark harness leaks: kill stale `pere-motion-*` private servers and
   their viewers when found (C1037 fixed the cause in `bench_motion.py`).
+- Memory versus latency (Tavis, 2026-11-01, C111): not a hard rule. Short-term
+  memory must be reclaimed after use, never leaked; memory reductions that
+  cost no latency are always welcome. Where a change trades latency against
+  memory, or where memory use is large, bring Tavis the trade-off with both
+  measurements and a recommendation. C111 (70% less picker memory, 1.5-2.5x
+  slower queries at 400,000 entries) was parked with its branch kept.
+- Quiet-host waits: use `quiet-wait.sh` alone. Workers may pause their own
+  long jobs with SIGSTOP when HOLD arrives (state `T`); a `pgrep -f` loop on
+  a job name still sees them and waits forever (an hour lost on 2026-11-01).
+  Check `ps -o stat` before treating a matched process as running.
+- Browser checks need `playwright-core` at the README path
+  (`~/.cache/peregrine/browser-automation`); the supervisor installs it with
+  the README's pinned `npm install` command when missing (workers may not).
+- Refactor guard exception (Tavis, 2026-11-01, C1013): a refactor that
+  shrinks production code, with behaviour and trace counts identical, was
+  accepted at +0.05% to +0.12% motion instructions when profiling found no
+  single site. Bring the next such case to Tavis with the same evidence.

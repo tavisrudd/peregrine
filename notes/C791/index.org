@@ -12,6 +12,15 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 06:37]--[2026-11-01 Sun 06:38] => 0:01
+CLOCK: [2026-11-01 Sun 06:39]--[2026-11-01 Sun 06:40] => 0:01
+CLOCK: [2026-11-01 Sun 06:41]--[2026-11-01 Sun 06:41] => 0:00
+CLOCK: [2026-11-01 Sun 06:41]--[2026-11-01 Sun 06:47] => 0:06
+CLOCK: [2026-11-01 Sun 06:48]--[2026-11-01 Sun 07:47] => 0:59
+CLOCK: [2026-11-01 Sun 07:48]--[2026-11-01 Sun 07:57] => 0:09
+CLOCK: [2026-11-01 Sun 07:58]--[2026-11-01 Sun 07:59] => 0:01
+CLOCK: [2026-11-01 Sun 07:59]--[2026-11-01 Sun 08:00] => 0:01
+CLOCK: [2026-11-01 Sun 08:58]--[2026-11-01 Sun 08:58] => 0:00
+CLOCK: [2026-11-01 Sun 08:59]--[2026-11-01 Sun 08:59] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 06:37]
@@ -21,6 +30,60 @@ CLOCK: [2026-11-01 Sun 06:37]--[2026-11-01 Sun 06:38] => 0:01
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 - Clock-out [2026-11-01 Sun 06:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 06:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 06:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 06:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 06:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 06:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 06:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 06:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 07:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 07:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 07:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 07:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 07:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 07:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 08:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 08:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 08:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 08:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 08:59]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 :END:
@@ -117,10 +180,15 @@ requires unapproved persistent hot-path instrumentation; or default switching
 would affect native builds. Record the missing capability rather than extending
 this into allocator/worker/cache redesign.
 
-* TODO Experiment contract
+* DONE Experiment contract
 :PROPERTIES:
 :ID: org:01a160cf-4b8d-749e-92ce-c1d531a62649
 :ADDED: [2026-10-21 Wed 16:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 07:56] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 :END:
 
 Verify the current pooled baseline and pin both allocator arms before building.
@@ -160,6 +228,90 @@ and distinguish live bytes, capacity and timing. Inspect both screenshots; retai
 System if reuse or timing equivalence is inconclusive. Stop on any card gate or
 scope boundary that cannot be met.
 
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1978e-3e35-7396-b165-b2a03923f92c
+:ADDED: [2026-11-01 Sun 06:40]
+:END:
+The pooled baseline is =c47442bd517130ac159f829de4601fccc1f62fe1=.
+[[file-rev:d1800e9bf:src/worker/pool.rs][The pool]] skips WASIX collection; the source interpretation still owns its
+own syntax thread. Both arms can retain this same baseline. The pinned SDK is
+0.19.1, WASIX Rust is 1.97, Binaryen is 130, and Chromium is 154.0.8037.92.
+The existing observer measures guest capacity and interaction samples. The
+test allocator counts Rust calls on one thread; it cannot report live bytes.
+The viewer also links Oniguruma and tree-sitter, whose C allocations need not
+pass through Rust's global allocator.
+
+Does the approved gauge's full-viewer evidence mean Rust =GlobalAlloc= live
+bytes with the C-allocation exclusion stated explicitly, or must it include
+C allocations too? A Rust-only gauge cannot establish the latter. The allowed
+paths do not establish an existing common owner for C and Rust allocation
+accounting, and wrapping both allocator internals risks double-counting.
+No build or measurement has started; System remains selected.
+
+The Rust live-byte gauge excludes C allocations, including parser allocations.
+C allocation entry points are identical across arms; mimalloc override is off.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1978e-f66a-71ea-800c-be914accede3
+:ADDED: [2026-11-01 Sun 06:41]
+:END:
+The Rust-only scope is clear. The existing per-interaction memory sampling and
+export owner is [[file-rev:d1800e9bf:src/tui/interaction_collector.rs][the interaction collector]], which is outside the allowed
+paths. The test-only allocator has no viewer-facing sampling or export route.
+May the diagnostic build extend that existing collector and its statistics
+export to expose the gauge, or is there an approved route within the present
+paths? A second sampling or reporting path would duplicate that owner.
+
+The diagnostic scope includes the existing interaction collector and its tests.
+
+The labelled diagnostic build counts Rust allocation bytes atomically and
+retains collector samples; timing builds compile out this instrumentation.
+Both arms retain the WASIX no-collection policy and the same pooled revision.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19794-9fbb-70e9-aeb1-fab97fee8e0c
+:ADDED: [2026-11-01 Sun 06:47]
+:END:
+The diagnostic wrapper makes [[file-rev:d1800e9bf:src/alloc_count.rs][the allocator counter]] production code in the
+labelled WASIX build. [[file-rev:d1800e9bf:src/test_fixtures.rs][The source-scan fixture]] currently lists that entire
+file as test-only, so the mode and import guards would skip the diagnostic code.
+May this card remove that entry and adjust any affected fixture test? This path
+is outside the stated scope; leaving it unchanged would misclassify the file.
+The worktree has uncommitted implementation in progress. No campaign has run.
+
+The source-scan fixture and its tests are in scope to classify the gauge.
+
+The normal build should add no allocator or collector work. The diagnostic
+wrapper adds an atomic update per successful allocation, resize or free; the
+collector records one bounded sample per completed event.
+
+The comparison support is committed as =7d9f237b2=. The two timing arms use
+System and mimalloc respectively; the null repeats System. The labelled
+diagnostic modules use the same two allocators and the same byte counter.
+Only the diagnostic modules update the counter or retain its samples.
+
+The prepared fixture snapshot has SHA-256
+=e2bf293862ec8539f271ed6dec10901fcdd9d37ed39cb62f0974edd9fd1a5d4f=.
+The observer uses 1100 by 720 and 430 by 720 browser viewports.
+The rebase changed no application, dependency, toolchain or browser-build
+source. All four retained modules were built from that same source tree; the
+isolated manifest records the embedded build revision as =unknown=.
+
+The retained System timing module has SHA-256
+=f6bc276b00be065684f3472e6ca0be7693497fecfd00eb5b0c95169e36a0f4f7=;
+the mimalloc timing module has SHA-256
+=65ec333a258edc4ef19e08e1e3e77fc27224f9e7e5b4793791e166cf68b8eb82=.
+The System diagnostic module has SHA-256
+=44b0a468d58991131ef5f3a782d92cb7b0bd511db1251510ee130ae63ff8fa54=;
+the mimalloc diagnostic module has SHA-256
+=de78976cbea111cd50ca6242aa67ae5487c38a61d53ece7f3d5004c5a66b33b6=.
+
+The native fast instruction guard passed at core 18 on the rebased commit.
+Formatting, clippy, workspace tests and observer negative cases passed.
+
 * TODO Controlled comparison
 :PROPERTIES:
 :ID: org:01a19789-1411-71d7-9d38-ac3d096cc96d
@@ -167,6 +319,54 @@ scope boundary that cannot be met.
 :END:
 
 Extend existing observers only as needed, retain modules and obtain GO for the one complete fresh-guest campaign.
+
+Timing uses only uninstrumented modules; live-byte evidence uses separately
+labelled diagnostic modules. The observer and browser use core 18. The approved
+30-minute window begins with at most ten minutes of paired System A/A guests at
+both viewports, then sizes the main run to the remaining twenty minutes. If a
+1% effect is not detectable in that budget, stop after the pilot and retain
+System. The earlier 72-guest proposal is superseded.
+
+The pilot has three rotating control/null pairs per viewport, with ten cycles
+in each fresh guest, and stops at 590 seconds. It sizes the main run from the
+largest observed guest duration with a 15% margin and reserves one diagnostic
+control/candidate/null triple at each viewport. At least three timing triples
+per viewport are required. The main run stops after at most twenty minutes,
+and the whole campaign leaves one minute for cleanup. Its four latency cases
+use 90% paired-log power and conservative first-step Holm alpha =0.05 / 4=.
+A missing, zero-variance or incomplete pilot has no estimable MDE.
+
+The first pilot attempt stopped before any guest because the configured
+Playwright module was absent. After the supervisor installed it, one untimed
+guest reached viewer readiness and accepted the directory preview query.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a197d5-e3aa-7720-8f03-b7b9b5192cab
+:ADDED: [2026-11-01 Sun 07:58]
+:END:
+A 30-minute slot cannot be powered from the available browser evidence. The
+only measured A/A is the native instruction guard, not browser latency. The
+historical browser medians on [[file:../C735/index.org][the memory investigation]] are unpaired,
+from a pre-pool workload, and do not provide a usable paired A/A variance.
+The browser MDE is therefore unknown; substituting the native counter variance
+would give an unsupported claim.
+
+Three timing triples at each viewport plus one diagnostic triple at each
+viewport require 24 fresh guests. The existing 100 ms quiet interval alone sets
+a 16.8-minute lower bound; startup and report time are additional. Under the
+paired normal model, 90% power with a conservative =0.05 / 4= alpha across
+both interaction categories and viewports requires paired log SD below 0.179%
+for a 1% detectable increase at three rounds. The native instruction guard's
+largest A/A log SD was 0.106%; if that inapplicable value were assumed for
+browser timing, the calculated MDE would be 0.59%. There is no evidence that
+browser timing meets this variance threshold.
+
+May the single capped campaign use those three timing triples as its own A/A
+pilot, with one diagnostic triple per viewport and a 29-minute hard stop?
+It would calculate the observed conditional MDE and retain System whenever
+power, completeness or the declared equivalence gate is not established.
+No extra campaign or wall-time run would follow.
 
 * TODO Disposition
 :PROPERTIES:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1013
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 4, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,7 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :DEPENDS_ON: C1010
 :GROUPS: C1009
+:CLOCK_SESSION_ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 04:41]--[2026-11-01 Sun 04:41] => 0:00
@@ -22,6 +23,9 @@ CLOCK: [2026-11-01 Sun 05:36]--[2026-11-01 Sun 05:57] => 0:21
 CLOCK: [2026-11-01 Sun 05:57]--[2026-11-01 Sun 05:59] => 0:02
 CLOCK: [2026-11-01 Sun 06:07]--[2026-11-01 Sun 06:08] => 0:01
 CLOCK: [2026-11-01 Sun 06:08]--[2026-11-01 Sun 06:10] => 0:02
+CLOCK: [2026-11-01 Sun 08:06]--[2026-11-01 Sun 08:09] => 0:03
+CLOCK: [2026-11-01 Sun 08:10]--[2026-11-01 Sun 08:15] => 0:05
+CLOCK: [2026-11-01 Sun 08:58]
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -91,6 +95,28 @@ CLOCK: [2026-11-01 Sun 06:08]--[2026-11-01 Sun 06:10] => 0:02
   Note: Tavis: accept +0.05-0.12% motion instructions (no single site; trace counts identical) for a refactor shrinking production 65 lines?
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state WAITING → TODO [2026-11-01 Sun 08:06]
+  Note: Tavis accepted the guard cost
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state TODO → STARTED [2026-11-01 Sun 08:06]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 08:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 08:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 08:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 08:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 08:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 #+title: C1013 — One terminal input admission path
 #+date: 2026-10-31
@@ -510,6 +536,15 @@ whether recording is active. The observed command and resource counts show no
 duplicate emission for this cohort. No emission-removal fix was justified;
 the fast equivalence gate remains open.
 
+** Guard decision
+:PROPERTIES:
+:ID: org:01a197dc-6d39-75e6-ae19-529d2ad1efe9
+:ADDED: [2026-11-01 Sun 08:06]
+:END:
+Tavis accepted the fast guard result on 2026-11-01: motion cohorts 0.05% to
+0.12% above control, no single attributable site, trace and tracker counts
+identical per key, for a refactor that shrinks production by 65 lines.
+
 * TODO Typeahead and readiness
 :PROPERTIES:
 :ID: org:01a193be-162f-72c0-bace-755b38ffce19
@@ -545,6 +580,73 @@ Allowed: admission and adjacent telemetry in =entry_preview_pointer= and =dispat
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
 Move the telemetry calls into =admit_command= and =admit_owned_command=.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a197df-ca22-7744-90f4-86226ea25522
+:ADDED: [2026-11-01 Sun 08:09]
+:END:
+Verdicts against =443d8d3b=: =8a9463557= land;
+=ee9eef3af= fix first (finding 2); =8c923562e= fix first (finding 1).
+The findings concern validation and fixture duplication; no production
+behaviour defect was found by inspection.
+
+1. P2, caller attribution is not covered by the required parity regression.
+   [[file-rev:8c923562e:src/tui/frame_state/tests.rs::fn command_admission_records_the_borrowed_owner_once][The added owner test]]
+   calls =FrameInput::admit_command= with a literal detached root and calls
+   =SessionRuntime::admit_owned_command= directly. It never exercises the
+   moved =entry_preview_pointer= or =dispatch_shared_paste= call sites,
+   normal key/click dispatch, or a split overlay's pre-mutation owner.
+   In particular, replacing the detached preview root with the navigation
+   path in the real adapter would not be detected by that literal-root
+   assertion. The motion evidence covers ordinary left/right keys only;
+   the card explicitly leaves exact key/click telemetry parity open.
+   Extend the existing scripted-loop/trace fixture to exercise those real
+   routes and compare stable command, mode, dispatch resource and pointer
+   evidence with the control. Require the detached-root and duplicate or
+   post-mutation attribution mutations to fail. Preserve the historical
+   pointer-resource records rather than deduplicating their distinct roles.
+
+2. P2, duplicated source-startup fixture construction at
+   [[file-rev:8c923562e:src/tui/tests/loop_harness.rs::fn source_startup_holds_bounded_typeahead_across_wake_and_resize][the bounded typeahead script]]
+   and
+   [[file-rev:8c923562e:src/tui/tests/loop_harness.rs::fn initial_source_quit_does_not_wait_for_the_open][the initial-load quit script]].
+   Both repeat the fixture path, empty placeholder document, FileLink and
+   source-opening setup already present in =source_loop_opens_fixture_and_quits=.
+   =gated_source_startup= shares only the job gate, leaving that setup copied.
+   Factor the existing source fixture with configurable contents/path and an
+   optional publication gate; use it in these cases without removing their
+   distinct movement, capacity, resize, quit and failure assertions.
+
+The production ownership move follows the refined contract. Ingress wake
+eligibility is tested before wake consumption; the post-snapshot pass keeps
+its opposite evaluation order after inline resize normalization. Their
+forget-event versus forget-current distinction is retained. Survey start,
+snapshot cancellation, input stamps and admission stay in order. The later
+wake pass does not repeat snapshot handling.
+
+FrameInput returns bounded hold effects; SessionRuntime retains resize,
+redraw and C1011's origin-aware quit/Turn. Launcher quit queues, initial-load
+quit cancels immediately, and other pending states retain their old policy.
+Readiness remains at all three presentation barriers. Borrowed resource and
+optional pointer-mode facts enter the shared admission implementation, with
+snapshot-reply and already-admitted overlay guards unchanged. The two
+supervisor-approved adapters preserve their original owner paths.
+
+Physical production counts confirm =src/tui.rs= -196 and =frame_state.rs=
++131: net -65. No new test-gated production-file block changes that result.
+The scripts use the existing Source/Decoder, TestOutput and bounded gates;
+source publication, launcher withholding and snapshot hold cancellation are
+explicit. The snapshot fixture seeds the existing pending state rather than
+claiming a real collector completion barrier. Component allocation checks
+remain; this does not claim C1031's full idle-turn coverage.
+
+This review was reading-only during HOLD: no build, test, measurement or
+mutation probe ran. The worker records full-workspace, focused and clippy
+passes on =8c923562e=. I opened its wide and phone screenshots: both show
+complete styled source and the cursor on line 13 after queued movement and
+resize. The accepted fast guard is not reopened; inspection found no new
+per-key work beyond the moved operations. The worktree remains clean.
 
 * COMMENT grooming
 :PROPERTIES:

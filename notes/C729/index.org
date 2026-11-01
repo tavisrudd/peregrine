@@ -10,6 +10,12 @@
 :ID: org:01a15ab4-9d88-7061-8eb0-4074c54a659e
 :ADDED: [2026-10-20 Tue 12:05]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 07:18]--[2026-11-01 Sun 07:18] => 0:00
+CLOCK: [2026-11-01 Sun 07:18]--[2026-11-01 Sun 07:34] => 0:16
+CLOCK: [2026-11-01 Sun 07:34]--[2026-11-01 Sun 07:43] => 0:09
+CLOCK: [2026-11-01 Sun 07:48]--[2026-11-01 Sun 08:01] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-20 Tue 12:05]
   Note: User decision: hide empty header after a node ends? wrapped heading rows?
@@ -22,6 +28,30 @@
 - Card state TODO → STARTED [2026-11-01 Sun 07:11]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 07:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 07:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 07:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 07:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 07:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 07:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 07:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 08:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 #+title: C729 — Header row after a short node and on wrapped headings
 #+date: 2026-10-20
@@ -162,6 +192,71 @@ fact rather than guessing its row height or widening the feature.
 
 Extend current sticky/initial-header fixtures and locate the accepted projection fact for full wrapped extent, including narrowing.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a197b0-f8d5-77d0-8b60-36fe6c76046f
+:ADDED: [2026-11-01 Sun 07:18]
+:END:
+The existing =HeaderOutline::initial_headerless_end= adapters return the
+opening row plus one; =FrameLayout::with_initial_header= owns the shared
+visibility and overlay policy. Document =RenderOutput= carries source-line
+correspondence alongside =HeadingRow= starts. Source projection adoption
+carries line row counts and a partial-window authority; existing preparation,
+admission and prefetch own that work. Extend these existing producer facts and
+=HeaderOutline= contract, keeping the layout policy as the single owner and
+leaving the point/hold/interval cache unchanged.
+
+First extend the existing header fixtures with a failing wrapped opening row,
+including a narrowed node, and establish whether accepted correspondence
+proves its exclusive end with current geometry. Reject stale or partial facts;
+stop if proof needs an owner outside the allowed paths. Supply the proved extent
+without a per-frame outline scan, another render, width estimate or warm
+allocation. Preserve the startup headerless path and sticky empty row.
+
+Extend existing frame and source fixtures for the stated transitions; reuse
+C485's proved Markdown narrowing target in the frame checker. Inspect complete
+frames and screenshots at both widths in all modes, then run the bounded fast
+instruction guard on core 17, allocation coverage, documentation and normal
+checks including the full workspace with default TMPDIR.
+
+Scope extended: source projection prepares the bounded opening-line extent
+alongside each partial window; over-cap lines retain the previous proved header
+state.
+
+** Projection scope
+:PROPERTIES:
+:ID: org:01a197bf-3a52-7262-8ff5-516b9224628e
+:ADDED: [2026-11-01 Sun 07:34]
+:END:
+The wrapped-heading fixtures fail on the assigned base for both documents and
+source: the header covers the first continuation.
+
+[[file-rev:8c7d594f3750:src/tui/source_view.rs][Source projection adoption]] records a partial window whose lines outside it
+have estimated counts; the opening line may be outside that window. The
+[[file-rev:8c7d594f3750:src/tui/source_view/projection.rs][source projection producer]] then carries no current extent for that line.
+Treating it as unknown hides an already visible sticky header while scrolling
+between partial windows; treating its estimate as exact gives stale geometry
+cursor authority. Preparing and retaining the missing opening-line extent in
+that producer appears to require the source projection path outside this card's
+allowed paths. A different shared layout contract based on a proved position
+relative to the opening line also needs its point-movement implications settled.
+
+The supervisor authorized preparing the bounded opening-line extent in the
+existing source projection owner and retaining the previous proved header
+visibility for an over-cap opening.
+
+** Result
+:PROPERTIES:
+:ID: org:01a197d3-ea50-738e-a6f6-7eed361a72cb
+:ADDED: [2026-11-01 Sun 07:56]
+:END:
+The header boundary uses all rows of the opening source line. Documents read
+accepted row correspondence; source partial projections prepare the opening
+line's count with their ordinary bounded projector. An over-cap opening keeps
+its last proved header visibility without granting a boundary to cursor motion.
+The shared frame layout remains the visibility owner, and the existing point
+anchor and breadcrumb hold remain in place.
+
 * TODO Shared boundary
 :PROPERTIES:
 :ID: org:01a19791-d5a2-720c-9738-7c014171f341
@@ -195,3 +290,17 @@ Recommended split: One complete-opening-row fact and shared-policy repair, prese
 sticky empty row. If the producer cannot expose that fact within the existing
 projection adapters, stop for a bounded prerequisite instead of extending
 renderer/source-position ownership incidentally.
+
+** Terminal evidence
+:PROPERTIES:
+:ID: org:01a197d3-ea50-738e-a6f6-7eecdcdb831b
+:ADDED: [2026-11-01 Sun 07:56]
+:END:
+Private-terminal screens and opened screenshots at 100 and 54 columns showed
+all wrapped opening rows before the header in Org, Markdown and Rust, including
+a narrowed view and resize. After the short Rust node, its empty header row
+remained above trailing comments at both widths. The completed-frame checker
+passed Org scrolling and the provider-proved Markdown narrowing target at both
+widths. Its source scroll check retained current-line assertions but cannot
+compare wrapped rows to its truncated reference; source geometry is covered by
+the focused projection and header regressions and the terminal inspection.
