@@ -522,7 +522,7 @@ impl ModelineCache {
         options: ModelineOptions<'_>,
     ) -> &str {
         let generation = faces::generation();
-        let icon = options.icon.unwrap_or_else(|| mode.icon());
+        let icon = options.icon.map(|icon| (icon.glyph, icon.face));
         let same_resource = match (&self.resource, options.resource) {
             (Some(old), Some(new)) => std::sync::Arc::ptr_eq(old, new),
             (None, None) => self.resource_path.as_deref() == options.resource_path,
@@ -537,7 +537,7 @@ impl ModelineCache {
                     && old_stale == options.stale
                     && show_mode == options.show_major_mode_name
             })
-            && self.icon == Some((icon.glyph, icon.face))
+            && self.icon == icon
             && self.path == path
             && self.minor == options.minor
             && self.details == options.details
@@ -546,7 +546,7 @@ impl ModelineCache {
         if !current {
             // A changed layout invalidates the old segment identity.
             if self.path != path
-                || self.icon != Some((icon.glyph, icon.face))
+                || self.icon != icon
                 || !same_resource
                 || self.key.is_some_and(|(_, width, _, _, _)| width != columns)
             {
@@ -590,7 +590,7 @@ impl ModelineCache {
             self.minor.push_str(options.minor);
             self.details.clear();
             self.details.push_str(options.details);
-            self.icon = Some((icon.glyph, icon.face));
+            self.icon = icon;
             self.key = Some((
                 mode,
                 columns,
