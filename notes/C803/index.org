@@ -2,13 +2,14 @@
 :PROPERTIES:
 :CARD_ID:  C803
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C721 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16126-ad14-7104-a8d4-ffd9495b3133
 :ADDED: [2026-10-21 Wed 18:08]
+:CLOCK_SESSION_ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 :LOGBOOK:
 - Clock-in [2026-10-21 Wed 18:26]
@@ -17,9 +18,30 @@
 - Clock-out [2026-10-21 Wed 18:27]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-11-01 Sun 02:10]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 02:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-out [2026-11-01 Sun 02:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
+- Clock-in [2026-11-01 Sun 02:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 02:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 02:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19696-ed69-7343-8155-c58a02451fac
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:26]--[2026-10-21 Wed 18:27] => 0:01
+CLOCK: [2026-11-01 Sun 02:10]--[2026-11-01 Sun 02:11] => 0:01
+CLOCK: [2026-11-01 Sun 02:11]--[2026-11-01 Sun 02:12] => 0:01
+CLOCK: [2026-11-01 Sun 02:12]
 :END:
 #+title: C803 — Tree search labels for source outlines
 #+date: 2026-10-21
@@ -200,6 +222,70 @@ into document adoption, source painting or a second search engine.
 :END:
 
 Extend existing source and shared tree fixtures with row-text parity, two-size later-edit allocation/build counts, held label preparation and equal-sized immutable-outline replacement regressions.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19697-6edd-7390-8ec9-7ba7691c7564
+:ADDED: [2026-11-01 Sun 02:11]
+:END:
+The existing owners are [[file-rev:0856d90c:src/tui/outline_tree.rs][TreeEntries, TreeSearch, TreeRows and TreeLabelWork]]:
+they own matching scratch, label storage and cancellable worker preparation.
+[[file-rev:0856d90c:src/tui/document_outline.rs][DocumentTreeLabels]] currently composes suffixes itself and supplies the
+existing request, readiness and publication pattern. [[file-rev:0856d90c:src/tui/source_view.rs][SourceTreeEntries]]
+strips retained styled rows or formats undrawn rows; its syntax prefetch and
+style admission serve painting, not label preparation. Extend the shared tree
+owners, rather than either provider's matcher or the painting caches.
+
+- Extend the existing fixtures first: compare the source row oracle at both
+  widths, measure later edits at both sizes, and hold preparation while testing
+  input, cancellation and equal-sized outline replacement.
+- Give TreeEntries one shared label-parts composition and matching path, with
+  provider-supplied insertion facts. Keep its existing default for other
+  providers and move document suffix composition to that path.
+- Prepare source node labels through TreeLabelWork and its worker permit,
+  retaining the immutable symbols owner as the identity witness. Map projected
+  rows to nodes; reuse across folds and reject replaced owners and stale query
+  results. Source plain labels are independent of width and theme.
+- Verify the allocation bound, existing row parity, cancellation and retained
+  complete rows, then exercise both terminal widths and inspect screenshots.
+  Run the fast instruction guard with its null and the required branch checks;
+  update the two cache ownership context documents.
+
+
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19698-9e03-7293-ba24-2ab653463f9e
+:ADDED: [2026-11-01 Sun 02:12]
+:END:
+Approve. No changes required.
+
+The plan extends C701's existing TreeEntries/TreeRows owners and C802's
+TreeLabelWork rather than introducing source-only matching or preparation.
+Moving document composition into the shared label-parts path leaves providers
+responsible only for label and insertion facts: the source fold mark follows
+its line-number/indentation prefix, while the document mark is a suffix.
+Other tree providers retain their default behaviour, and document adoption
+compatibility remains outside this change.
+
+Retaining the immutable symbols owner supplies a stable identity witness;
+rejecting replaced owners explicitly covers same-count replacements. Projected
+rows map through node identity, so folds and narrowing can reuse plain labels.
+The stated width/theme independence agrees with the source row formatter.
+Existing label readiness/publication is the handoff to extend; worker permits
+must retain the card's between-symbol cancellation and stale-result guards.
+The held-producer case covers immediate query input and previous complete
+rows without adding a loading state.
+
+The planned tests extend existing source row/search and document label
+fixtures. Acceptance retains the existing row-text oracle at 100/54 columns,
+zero later-edit conversions and C701's two-size bound: fewer than 64
+allocations, with at most four additional allocations at 2,000 symbols.
+Keep those assertions separate from matcher/result capacity and preserve the
+document parity/adoption regressions while extracting composition. The
+existing held-label fixture should also be extended rather than copied.
+The planned fast instruction guard is an ordinary-motion guard, not evidence
+of search latency. This was a reading-only plan review; no builds were run.
 
 * TODO Shared composition
 :PROPERTIES:

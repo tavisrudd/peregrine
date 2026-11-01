@@ -82,7 +82,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 - [[file:../C893/index.org][C893]] — Zoxide menu keeps the best 4,096 choices with a notice.

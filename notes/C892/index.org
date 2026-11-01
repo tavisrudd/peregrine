@@ -2,18 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C892
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C723 branch inventory (codex-3, vetted by supervisor 2026-10-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169a7-79c2-71fe-a75d-1c7a48a8a2bf
 :ADDED: [2026-10-23 Fri 09:45]
-:CLOCK_SESSION_ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 01:08]--[2026-11-01 Sun 01:08] => 0:00
-CLOCK: [2026-11-01 Sun 01:08]
+CLOCK: [2026-11-01 Sun 01:08]--[2026-11-01 Sun 01:38] => 0:30
+CLOCK: [2026-11-01 Sun 01:38]--[2026-11-01 Sun 01:53] => 0:15
+CLOCK: [2026-11-01 Sun 01:59]--[2026-11-01 Sun 02:10] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 01:07]
@@ -28,6 +29,25 @@ CLOCK: [2026-11-01 Sun 01:08]
 - Clock-in [2026-11-01 Sun 01:08]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-out [2026-11-01 Sun 01:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-in [2026-11-01 Sun 01:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-out [2026-11-01 Sun 01:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+- Clock-in [2026-11-01 Sun 01:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 02:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 02:15]
+  Note: Landed 0856d90cc (cherry-pick); review codex-3 land; live once C890 hosts entry-refresh
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C892 — Failed entry refresh keeps installed choices
 #+date: 2026-10-23
@@ -92,9 +112,9 @@ Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/=, their
 tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] A failed refresh keeps installed query, selection and choices for
+- [X] A failed refresh keeps installed query, selection and choices for
   hosts that opt in; other hosts keep their behaviour.
-- [ ] Source errors are typed and distinct from query notices; a later
+- [X] Source errors are typed and distinct from query notices; a later
   successful refresh clears them.
 
 Allowed paths: =src/tui/entry_view.rs=, =src/tui/entry_view/= and their tests;
@@ -108,25 +128,25 @@ a second snapshot, selection, metadata or preview owner; zoxide dispatch
 refactoring; C893's choice-limit policy.
 
 Done when:
-- [ ] The shared controller exposes one opt-in failure policy, enabled by
+- [X] The shared controller exposes one opt-in failure policy, enabled by
   zoxide. Existing non-opt-in failure tests keep their current expectations,
   including clearing retained selection metadata.
-- [ ] After an installed load, an applicable failed refresh keeps the last
+- [X] After an installed load, an applicable failed refresh keeps the last
   complete choices, raw selected identity and usable projection/query facts,
   selection metadata and preview. Live query edits are not rolled back.
   Selection and query updates continue through the existing controller.
-- [ ] Source-refresh errors are typed and independent of query/count notices.
+- [X] Source-refresh errors are typed and independent of query/count notices.
   Query edits cannot erase them. An applicable successful refresh clears
   them; cancelled or stale refresh/query completions cannot install or clear
   another generation's error or replace its facts.
-- [ ] Tests extend the existing refresh fixture for gated failure after
+- [X] Tests extend the existing refresh fixture for gated failure after
   installation, query edits while pending, unchanged-selection metadata,
   supersession/cancellation, recovery and non-opt-in parity. Initial failure
   remains a failure without invented retained choices.
-- [ ] Zoxide integration exercises C889's over-limit failure after a prior
+- [X] Zoxide integration exercises C889's over-limit failure after a prior
   installed source, through core/entry-refresh or the existing test adapter.
   It retains usable choices and the source error, then recovers on success.
-- [ ] Warm drawing adds no formatting/allocation or source work. Keep the
+- [X] Warm drawing adds no formatting/allocation or source work. Keep the
   shared allocation checks and run the normal fast instruction guard,
   focused checks and final full branch gate. Check failure/query/recovery
   at 100 and 54 columns and open the private-tmux screenshots. Update the
@@ -138,10 +158,15 @@ changes to C889's bounds, or a new policy for other hosts. If preserving the
 live query conflicts with refresh ownership, record the exact state transition
 and the smallest additional shared scope before proceeding.
 
-* TODO Refresh failure contract
+* DONE Refresh failure contract
 :PROPERTIES:
 :ID: org:01a169a7-79c2-71fe-a75d-1c7793741eea
 :ADDED: [2026-10-23 Fri 09:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
 :END:
 
 Extend the shared refresh fixture to distinguish initial failure, opt-in installed-state retention, default clearing, query edits and generation-safe recovery.
@@ -174,21 +199,75 @@ failure and recovery. Preserve default-host clearing. Run focused and full
 checks, the fast instruction guard, and inspect failure, editing and recovery
 at both terminal widths; update the navigation context.
 
-* TODO Shared retention and typed error
+* DONE Shared retention and typed error
 :PROPERTIES:
 :ID: org:01a1961a-f57c-711f-8a62-c9ca78d6a4e6
 :ADDED: [2026-11-01 Sun 00:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+:END:
 
 Implement the opt-in policy and independent refresh-error state in the existing controller, preserving installed facts and routing all subsequent query/metadata work through their owners.
 
-* TODO Zoxide opt-in and parity
+* DONE Zoxide opt-in and parity
 :PROPERTIES:
 :ID: org:01a1961a-f57c-711f-8a62-c9c94e0cb985
 :ADDED: [2026-11-01 Sun 00:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1965d-95e0-7c91-b012-ed95ee5e78aa
+:END:
 
 Wire the host after C889, exercise the real bound-failure path and later success, retain default-host expectations, inspect both terminal widths and update the context document.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19696-8138-7473-bd02-59bf2bd3ac55
+:ADDED: [2026-11-01 Sun 02:10]
+:END:
+Verdict: land =0856d90cc=. No findings.
+
+The change extends the existing shared entry controller. It retains its
+installed snapshot, query facts, projection, raw selection and preview in
+place; there is no fallback snapshot or second selection path. The shared
+source-feedback value has one authority and borrowed window delivery through
+an Arc, rather than copied error strings or a second query-notice owner.
+Both successful and failed refresh results pass the revision and refresh
+generation guard before changing facts or feedback. Query publication cannot
+clear the source error. Only zoxide enables retention, and its empty seed is
+explicitly excluded from installed-state retention. Default clearing remains
+covered by the unchanged controller expectations.
+
+Growth is justified: the branch's net +303 lines comprise +86 production,
++211 tests and +6 documentation. Production adds the failure policy,
+complete-install witness and shared feedback delivery/composition; it does
+not add another retained-state implementation or a row loop. The tests extend
+the existing window, file and asynchronous menu fixtures. Warm failure-state
+drawing and minibuffer feedback remain allocation-free.
+
+Validation: the refresh-focused tests and the separate initial-seed and
+attached-feedback cases pass. Forcing the controller through its clearing
+path makes the unchanged-selection metadata regression fail with a missing
+selected file; restoring the branch makes it pass. Formatting passes. The
+worker records the full workspace gate on this tip. The retained fast guard
+passes with its interleaved null, and its measured production diff matches
+this tip; it does not establish refresh latency.
+
+A temporary local F5 binding and eligibility adapter exercised the real
+zoxide overlay in private tmux at 100 and 54 columns. After selecting and
+filtering a directory, an over-budget path-tree refresh retained its choice,
+metadata and preview. Editing the query kept the error. Restoring valid
+choices and refreshing cleared the error without rolling back that query;
+cancellation returned to the original document. Opened full-resolution
+failure and recovery screenshots confirm both layouts. The adapter is
+reverted and the reviewer worktree is clean. Hosted refresh availability
+remains the separately assigned C890 boundary, as recorded on this card.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -207,3 +286,26 @@ Serialize shared entry-controller/feedback changes with C893 and active
 entry-pointer work. This proposal adds =src/tui/zoxide.rs= only to connect
 the named opt-in consumer; it does not authorize overlay-dispatch cleanup.
 No additional product choice is needed: preserve other hosts' behaviour.
+
+After installation the open zoxide menu has no automatic refresh trigger:
+database changes and timers do not refresh it. Closing and reopening the menu
+starts a fresh load.
+
+The shared retention and source-feedback change is committed as
+=0856d90cc=. The refresh and zoxide fixtures pass, including the tree depth
+bound and recovery, and the full workspace test run passes on the rebased committed tree. The zoxide terminal checker passes at both
+widths; normal filtered menu screenshots and initial-error screenshots were
+opened at both widths. The fast instruction guard passed against =a6d8cfad0= with its
+interleaved null; it does not measure refresh latency.
+
+** Terminal check
+:PROPERTIES:
+:ID: org:01a19671-d2b5-724d-9a74-dd8191361f87
+:ADDED: [2026-11-01 Sun 01:30]
+:END:
+A temporary local refresh binding exercised the installed zoxide menu at
+100 and 54 columns. A path-tree byte-bound failure kept the selected choice,
+preview and live query, and query edits retained the source error. A later
+success cleared the error and preserved the edited query. Opened screenshots
+showed the retained choice and error at both widths. The temporary binding
+was reverted; the branch diff contains no keymap file.
