@@ -1115,7 +1115,21 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
             .unwrap()
             .text
             .contains("4,096 choices"));
-        let selected = menu.entries.selected_target().cloned();
+        menu.command(Command::ZoxideProjects, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(!menu.entries.projects_only());
+        menu.command(Command::InputKillAll, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        menu.command_text(Command::InputSelfInsert, "one");
+        wait_for(&mut menu, |menu| {
+            menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+        });
+        let selected = menu
+            .entries
+            .selected_target()
+            .cloned()
+            .expect("matching query has a selected target");
+        assert_eq!(selected.0, fixture.path().join("one"));
         REFRESH_SOURCE.0.store(true, Ordering::SeqCst);
         menu.entries.command(Command::EntryRefresh, null_key());
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
@@ -1126,11 +1140,11 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         assert!(notice.contains("Path tree exceeds"));
         assert!(!notice.contains("4,096 choices"));
         assert!(menu.echo().unwrap().contains("Path tree exceeds"));
-        assert_eq!(menu.entries.selected_target(), selected.as_ref());
+        assert_eq!(menu.entries.selected_target(), Some(&selected));
         REFRESH_SOURCE.0.store(false, Ordering::SeqCst);
         menu.entries.command(Command::EntryRefresh, null_key());
         wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
         assert_eq!(menu.error(), None);
-        assert_eq!(menu.entries.selected_target(), selected.as_ref());
+        assert_eq!(menu.entries.selected_target(), Some(&selected));
     }
 }
