@@ -1226,7 +1226,11 @@ fn escapes_in_text_never_reach_the_terminal() {
     let mut decoded = Canvas::new(40, 1);
     decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 40);
     assert!(decoded.row_text(0).contains("body"));
-    assert_eq!(decoded.palette.indexed_of(decoded.row(0)[8].fg), Some(1));
+    for cell in &decoded.row(0)[8..12] {
+        assert_eq!(decoded.palette.indexed_of(cell.fg), Some(1));
+        assert_eq!(cell.bg, canvas::DEFAULT_COLOR);
+        assert_eq!(cell.attrs, 0);
+    }
 }
 
 #[test]
@@ -1292,8 +1296,16 @@ fn trailing_blanks_become_one_erase_and_cluster_rows_are_written_whole() {
     assert!(text.contains("\x1b[1;3H\x1b[0mC"), "{text:?}");
     // The row with a cluster starts at its first column.
     let row = text.split_once("\x1b[2;1H").unwrap().1;
-    assert!(pere_text::strip_ansi(row).starts_with("x❤\u{fe0f}yZ"));
-    assert!(row.contains("\x1b[K"), "{text:?}");
+    let (before_erase, _) = row.split_once("\x1b[K").unwrap();
+    assert!(before_erase.ends_with("\x1b[0m"), "{text:?}");
+    let mut decoded = Canvas::new(40, 1);
+    decoded.text(0, 0, before_erase, 40);
+    assert!(decoded.row_text(0).starts_with("x❤\u{fe0f}yZ"));
+    for cell in &decoded.row(0)[..5] {
+        assert_eq!(cell.fg, canvas::DEFAULT_COLOR);
+        assert_eq!(cell.bg, canvas::DEFAULT_COLOR);
+        assert_eq!(cell.attrs, 0);
+    }
     assert!(!text.contains("  "));
 }
 
