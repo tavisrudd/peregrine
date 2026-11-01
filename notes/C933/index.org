@@ -9,11 +9,19 @@
 :SESSION_ID: 537841f5-8286-464c-bc86-e879d28e6ba8
 :ID: org:01a17af1-c73d-7703-b5fd-5565750d3f69
 :ADDED: [2026-10-26 Mon 18:20]
-:CLOCK_SESSION_ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:21]--[2026-11-01 Sun 13:22] => 0:01
-CLOCK: [2026-11-01 Sun 13:22]
+CLOCK: [2026-11-01 Sun 13:22]--[2026-11-01 Sun 13:23] => 0:01
+CLOCK: [2026-11-01 Sun 13:23]--[2026-11-01 Sun 13:24] => 0:01
+CLOCK: [2026-11-01 Sun 13:24]--[2026-11-01 Sun 13:27] => 0:03
+CLOCK: [2026-11-01 Sun 13:41]--[2026-11-01 Sun 13:43] => 0:02
+CLOCK: [2026-11-01 Sun 13:43]--[2026-11-01 Sun 13:47] => 0:04
+CLOCK: [2026-11-01 Sun 13:47]--[2026-11-01 Sun 13:50] => 0:03
+CLOCK: [2026-11-01 Sun 13:50]--[2026-11-01 Sun 13:59] => 0:09
+CLOCK: [2026-11-01 Sun 13:59]--[2026-11-01 Sun 14:26] => 0:27
+CLOCK: [2026-11-01 Sun 14:26]--[2026-11-01 Sun 15:14] => 0:48
+CLOCK: [2026-11-01 Sun 15:14]--[2026-11-01 Sun 15:25] => 0:11
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 13:21]
@@ -28,6 +36,63 @@ CLOCK: [2026-11-01 Sun 13:22]
 - Clock-in [2026-11-01 Sun 13:22]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 13:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 13:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 14:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 14:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 15:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 15:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C933 — Links in the tree and header row: hover, follow and preview
 #+date: 2026-10-26
@@ -73,6 +138,13 @@ selection machinery. The C158 review identified both defects.
   existing pointer-route checker if needed; =README.md= and the affected
   context docs for current behaviour and measurement evidence.
 
+- =src/render.rs= and its tests to retain heading link spans via one existing
+  index scan per linked outline render; no new parsing or allocation for
+  unlinked outline rows.
+- Shared keymap and tests for the named hover command; document adoption and
+  tests for compatible header and cached tree facts; document paint and its
+  presentation hand-off for the existing painted extent.
+
 ** Out of scope
 :PROPERTIES:
 :ID: org:01a198c6-d028-7357-89e3-2258e4b49181
@@ -89,13 +161,15 @@ new preview engines, event-loop changes under C1014 and unrelated cleanup.
 - [ ] Org and Markdown tree heading links hover, follow and preview using
   painted link cells; nonlinks retain tree selection and clipped, stale,
   padding and unpainted cells cannot activate a target.
-- [ ] Fresh header-link hover selects its actual preview, including transitions
+- [X] Fresh header-link hover selects its actual preview, including transitions
   between links and departure; existing header follow and body preview remain.
 - [ ] Real pointer-route regressions cover both widths 100 and 54, Org and
   Markdown, tree focus and responsive layout, plus adjacent nonlink and clipped
   cells. Exercise real terminal screens and inspect screenshots at both widths.
 - [ ] Relevant automated regressions, workspace checks, docs check and the
   affected-path fast instruction guard pass; record meaningful limitations.
+
+At 54 columns, check tree hover and follow; tree preview is checked at 100 only.
 
 ** Stop rules
 :PROPERTIES:
@@ -120,6 +194,40 @@ tree focus. The hovered-preview capability reads only body-row links, while
 header hover has a separate prepared link fact. This confirms the routing and
 missing data path; real pointer regressions remain required at the gate.
 
+** Partial validation
+:PROPERTIES:
+:ID: org:01a198f0-a71e-732a-9962-b827212c853c
+:ADDED: [2026-11-01 Sun 14:07]
+:END:
+An experimental tree-hover route highlighted and echoed links in Org and
+Markdown at both widths and selected the shared preview at 100. That raw route
+was removed pending the named-command admission; at 54 the tree remains the
+sole pane. Header hover previews both targets on a fresh view at
+both widths, including during reflow. Nonlink selection and existing header
+following continue to work. Pointer checks reject an unpainted wrapped link;
+private-terminal screenshots at both widths show the tree and header states.
+Tree hover and link presses remain deferred to the shared C1014 admission point.
+The partial branch retains tree link facts and painted extents through reflow,
+and fixes fresh header hover preview. The full workspace and the warm linked
+and unlinked tree-paint allocation regression pass on the rebased tip.
+The frame consistency check found no inconsistent frames. The default
+Markdown input cannot prove its narrowing heading, so that case was rerun
+with the committed provider-proved fixture and passed at both widths. At 54,
+wrapped source rows limit the check's source reference coverage.
+The fast instruction guard passed against the prior main revision with its
+interleaved null at both widths; it does not measure hover latency or the
+deferred tree-hover route. The later main changes are card text only.
+The body-preview observer now waits for point on the linked row before its
+layout-only resize assertion; a retained preview alone could appear while the
+preceding cursor burst was still in progress. That check does not establish
+ordering for a resize delivered during an unfinished cursor burst.
+
+The expected warm cost is one search for visible linked rows per tree paint;
+when links are visible, each painted row uses a bounded lookup. Unlinked rows
+create no link-index allocation. A linked outline batch pays one cold styled-output index
+scan. The allocation regression for repeated tree hover returns with its
+named-command admission.
+
 ** Plan
 :PROPERTIES:
 :ID: org:01a198c6-d028-7357-89e3-22554a44d568
@@ -140,3 +248,207 @@ hover and follow; =header_line= owns header link facts; =LineLinks= supplies
 preview facts and =link_preview::Companion= owns preview selection, retention,
 worker admission and prefetch. Extend those owners; do not duplicate their
 preparation, speculative work or thread ownership.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198c7-e807-723e-992e-51a87784ac51
+:ADDED: [2026-11-01 Sun 13:23]
+:END:
+The new real pointer regressions fail on main as expected at 100 columns:
+header hover echoes its target but leaves the preview empty; an Org tree
+link click selects its heading, while a nonlink tree click selects normally.
+The uncommitted regression lives in the worker's
+=scripts/header_link_check.py= file.
+
+The existing outline renderer produces link spans, then =outline_rows=
+discards them and retains only styled strings, offsets and levels. The tree
+painter can prove the painted extent but cannot prove which cells came from a
+link. Matching a title label against the styled tree text would reconstruct
+correspondence and violate the painted-cell requirement. May the allowed paths
+include =src/render.rs= and its tests, plus the renderer context doc, to carry
+the existing renderer's link spans through tree preparation? The shared tree
+owner would still perform hit testing and the existing link owners would route
+hover, follow and preview. No implementation has been written.
+
+Approved: retain existing heading link spans through =src/render.rs= only.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198c8-7a1d-7556-8118-bbfa5b4323ed
+:ADDED: [2026-11-01 Sun 13:23]
+:END:
+The approved renderer scope resolves the missing span producer. A separate
+pointer-routing boundary still blocks tree following: in the =src/tui.rs=
+event loop, =inactive_companion_mouse_in= consumes an unfocused tree press
+before presented-link lookup, and the later document link lookup is gated on
+contents focus. Returning a link from the shared capability alone cannot
+reach activation for either route. The card forbids changes in this loop while
+C1014 is underway. May this card change those two routing gates after C1014
+lands, or should it wait for C1014 to provide a shared admission point?
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198da-7c5b-767b-9b4f-296311f5328c
+:ADDED: [2026-11-01 Sun 13:43]
+:END:
+The outside-loop tree hover also needs a painted-row witness. The shared tree
+painter can report each clipped row extent, but the document paint adapter in
+[[file-rev:9844f633:src/tui/document_view/paint.rs][document painting]] calls its discard-result drawing path. The current WIP
+uses a calculated label width; that is not the required proof of what was
+painted and cannot establish the identity of the last presented frame. It must
+not be committed as a completed hover implementation.
+
+May this card extend that paint adapter and the minimum shared presentation
+witness seam needed to stage and accept the tree's painted cells? Otherwise
+I can isolate the header-preview fix while tree hover waits for the shared
+frame-admission work. The branch contains a WIP commit plus uncommitted work;
+no outside-loop completion is claimed.
+
+Approved: retain the shared painted extent through document paint and presentation; no new recorder or per-row unlinked allocations.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198dd-c7b1-747b-a4e4-ae782d1f0f4c
+:ADDED: [2026-11-01 Sun 13:47]
+:END:
+The outline render does not currently compute cell spans for its links. Its
+=drawn= records retain target ranges only; =index_rows_in= derives row and
+cell spans by scanning the styled output after rendering. My WIP calls that
+existing indexer, but that adds a second scan of the displayed titles and
+therefore does not meet the approved no-second-scan constraint. The WIP is
+not ready or committed as a fix.
+
+May the card extend the shared renderer's output writer and its fused and
+reference render paths to carry link-cell spans as the rows are produced?
+Those paths include =src/render/fused.rs= and may require other files under
+=src/render/=; I will stop if that requires duplicate link behaviour.
+
+Approved: reuse the existing row index once when outline rows are built or rebuilt.
+The bounded title-output scan is cold; cached spans serve allocation-free hover.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198e0-7904-754f-9af8-3cf6886bb578
+:ADDED: [2026-11-01 Sun 13:50]
+:END:
+The real pointer regression now reaches the tree link at 54 columns, but
+the shared responsive policy suppresses all link-preview allocation when
+the tree fills the window. The desktop tree hover preview works. At both
+widths, fresh header hover also exposes a separate scheduling gap: a second
+input starts its preview, so the first hover needs to arm the existing frame
+preparation owner. That hand-off is already within the approved scope.
+
+May this card extend [[file-rev:9844f633:src/tui/window/responsive.rs][the responsive policy]] and its tests to let the
+existing above-content link preview share a narrow focused tree? This keeps
+the same shared allocator and preview engine. Without that change the 54-column
+tree-preview gate cannot pass. The work remains uncommitted.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198e8-a8cc-7658-b0a2-89d8c9cbeb06
+:ADDED: [2026-11-01 Sun 13:59]
+:END:
+The first header hover still loses its preview when enabling the pane triggers
+a document reflow. The real pointer check passes after that reflow settles,
+but fails when hover arrives during it. The existing prepared-stage adoption
+in [[file-rev:9844f633:src/tui/document_view/adoption.rs][document adoption]] carries the header heading hover but discards the
+embedded link hover. It also transfers cached tree row text without the new
+link spans and painted witness. The frame can therefore lose both link
+identities on adoption even with a live pointer.
+
+May the card extend this adoption seam and its tests to transfer or validate
+the existing shared header and tree owners when their prepared revision and
+geometry still match? This avoids a second hover or row cache. The branch
+remains WIP; no completion is claimed.
+
+Approved: carry compatible header and cached tree-link facts through document adoption without rescanning or changing its proofs.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19901-d39a-73fa-af38-db0e6b17b48e
+:ADDED: [2026-11-01 Sun 14:26]
+:END:
+The existing document link hover route handles pointer motion directly; it has
+no named hover command in the shared keymap. The outside-loop tree hover WIP
+uses that same raw motion route, but adding a new interaction there conflicts
+with the named-command rule in AGENTS.md. A shared command and its admission
+would require keymap scope and potentially the event-loop seam under C1014.
+
+Should tree hover wait for C1014's shared admission, with scope extended to
+the shared keymap and its tests if needed? The existing WIP is not ready.
+
+Approved: add one named pointer-motion link-hover command in the shared keymap;
+move body, header and tree hover to C1014 admission with tree-link following.
+The partial commit carries their prepared facts and header preview until then.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19937-821c-73ad-a7d5-1e09f5e92453
+:ADDED: [2026-11-01 Sun 15:25]
+:END:
+Land =30fb7038d= as the requested partial slice: no new defects found.
+This does not complete tree hover or tree-link activation; their named-command
+admission remains deferred until C1014.
+
+Ownership and cost: outline_rows conditionally runs the existing index_rows_in
+once on each linked outline render, then retains the produced row/cell spans
+and targets with styled rows. Unlinked batches skip the index. The warm
+prepare_tree_rows path returns when no rows are missing; adoption transfers
+these facts rather than rendering or indexing them again. Visible linked-row
+paint uses bounded cached row lookups and the existing draw_recording extent,
+not a text scan or another painter. The shared segment_targets remains the
+hit primitive for live header links; no new tree press/hover target is exposed
+in production by this partial slice. Its prepared witness is groundwork for
+that later admission, not evidence that the deferred route already works.
+
+The styled-row adoption guard also guards link transfer: immutable preparation,
+section, drawer policy, width, heading policy, theme and fold snapshot must
+match. Painted extents remain bound to top/width and successful presentation;
+transferred hover additionally requires the same top. Cache-key changes clear
+link/hover facts and revoke paint authority. Header transfer retains its one
+existing HeaderLine, guarded by prepared-document identity; that owner still
+refreshes/fits its labels and embedded spans. No second header mapping or
+preview renderer was introduced.
+
+Fresh header hover supplies an immutable prepared link to the existing
+LineLinks/Companion selector. The mutation arms its frame-preparation boundary;
+pending reflow defers that observation without a placeholder or blank flash.
+Unchanged hover does not re-arm work. Optional pending/owner state is scalar;
+it adds no warm query, outline scan, formatting or allocation. This is not a
+claim that a first changed hover or preview preparation has zero allocations:
+the existing transient echo/target preparation still owns those cold costs.
+
+Tests extend existing renderer, tree, adoption and preview fixtures. They cover
+original target offsets after title cuts, linked and unlinked warm tree paint
+at 100/54, successful-presentation/geometry rejection, same-document header
+hover retention and compatible tree metadata transfer. Removing header fact
+selection prevents the fresh-preview checks from reaching their destinations;
+dropping the adoption transfer loses embedded hover or cached tree facts.
+The observer's stronger point-plus-preview condition before resize removes a
+false retained-preview witness without weakening its assertion. It does not
+prove resize ordering during an unfinished movement burst.
+
+A guarded debug build passed. On private tmux at 100 and 54 columns, both Org
+and Markdown opened the first header preview on its first hover, switched to
+the second target, cleared the hover echo on departure, and painted their
+linked trees. All twelve screenshots were opened. Desktop nonlink tree
+selection/acceptance still landed on the selected heading. The worker records
+full workspace/allocation checks on this tip and a passing fast guard with
+A/A null; no measurement or full-suite rerun was added here. Documentation
+correctly describes header preview and the staged tree witness without
+claiming completed tree interaction.
+
+Pre-existing issue, separate from this slice: at 54 columns a retained preview
+can leave tree acceptance with point offscreen. It also reproduces on base
+=4098b9e55=, with no header hover involved. Use an Org heading followed by
+80 numbered body paragraphs, a file link in paragraph 10, and a final PLAINROW
+heading. Start at physical line 20 on that link, enable org-link-preview-mode
+and wait for its body, press t, click PLAINROW in the tree and press Enter.
+The header names PLAINROW but the body remains around paragraphs 72-77;
+the accepted heading and cursor are outside the displayed body. The candidate
+exposes the same symptom after a retained header-selected preview. The base
+screenshot was also opened. Record this as a separate retained-preview/tree
+landing issue, rather than widening the partial header fix.
+
+No source edits or commits were made. Private viewers/server and disposable
+review artifacts were cleaned up before handoff.
