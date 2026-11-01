@@ -1108,7 +1108,8 @@ class ScrollEvidenceTests(unittest.TestCase):
             self.assertTrue(any(not row["complete"] for row in self.compare(changed, failures).values()))
 
     def test_missing_or_old_strong_fields_are_incomplete(self):
-        for field, value in (("version", 0), ("movement_hash", None), ("frame_hash", None)):
+        for field, value in (("version", 0), ("version", True), ("movement_hash", None),
+                             ("frame_hash", None), ("paint_coverage", [])):
             records = self.records()
             records[0][2][field] = value
             self.assertFalse(self.compare(records)["54x30 arrow cold"]["complete"])
@@ -1128,14 +1129,14 @@ class ScrollEvidenceTests(unittest.TestCase):
         from unittest.mock import patch
         template = [row for index, arm, row in self.records() if index == 0 and arm == "control"]
         stderr = "\n".join(SCROLL_RECORD + json.dumps(row) for row in template)
-        for timeout in (False, True):
+        for failure_at, timeout in ((4, False), (4, True), (1, False)):
             calls = 0
             def run(*_args, **_kwargs):
                 nonlocal calls
                 calls += 1
-                if calls == 4 and timeout:
+                if calls == failure_at and timeout:
                     raise subprocess.TimeoutExpired("scroll", 4)
-                return subprocess.CompletedProcess([], int(calls == 4), "", stderr)
+                return subprocess.CompletedProcess([], int(calls == failure_at), "", stderr)
             with tempfile.TemporaryDirectory() as directory:
                 args = argparse.Namespace(control_tests=Path("control"), candidate_tests=Path("candidate"),
                                           scroll_file=Path("fixture"), scroll_sizes=[(54, 30)],
@@ -1145,7 +1146,7 @@ class ScrollEvidenceTests(unittest.TestCase):
                     results = run_scroll(args, Path(directory))
             row = results["54x30 arrow settled"]
             self.assertFalse(row["complete"])
-            self.assertIn("control/0", row["failures"])
+            self.assertIn("control/-1" if failure_at == 1 else "control/0", row["failures"])
 
 
 def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
@@ -1158,8 +1159,10 @@ def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
     bad_sizes = set()
     for round_index, arm, row in records:
         identity = (row.get("size"), row.get("input"), row.get("preparation"))
-        if identity not in expected or arm not in ARMS or not 0 <= round_index < rounds:
-            bad_sizes.add(row.get("run_size", row.get("size")))
+        if (not all(isinstance(value, str) for value in identity) or identity not in expected
+                or arm not in ARMS or not 0 <= round_index < rounds):
+            run_size = row.get("run_size", row.get("size"))
+            bad_sizes.update([run_size] if isinstance(run_size, str) else (size for size, _, _ in expected))
             continue
         indexed.setdefault((*identity, arm, round_index), []).append(row)
     for size, kind, prep in sorted(expected):
@@ -1167,7 +1170,8 @@ def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
                         for i in range(rounds)] for arm in ARMS}
         rows = [row for samples in by_arm.values() for group in samples for row in group]
         def valid(row):
-            return (row.get("version") == 1 and row.get("recipe") == "sweep"
+            return (type(row.get("version")) is int and row["version"] == 1
+                    and row.get("recipe") == "sweep"
                     and row.get("steps") == {"arrow": 800, "page": 320, "wheel": 480}[kind]
                     and row.get("wrap") == "indented" and row.get("body") == "retained"
                     and row.get("theme") == "default" and isinstance(row.get("full_cache"), bool)
@@ -1187,11 +1191,12 @@ def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
                     and all(len(group) == 1 for samples in by_arm.values() for group in samples)
                     and all(valid(row) for row in rows))
         movement = complete and len({row["movement_hash"] for row in rows}) == 1
-        coverage = {row.get("paint_coverage") for row in rows}
+        coverage = {str(row.get("paint_coverage")) for row in rows}
         paint = (len({row["frame_hash"] for row in rows}) == 1
                  if complete and coverage == {"complete"} else None)
-        metadata = all(len({row.get(key) for row in rows}) == 1
-                       for key in ("fixture", "theme", "recipe", "wrap", "body", "full_eligible", "full_cache"))
+        metadata = complete and all(len({row.get(key) for row in rows}) == 1
+                                    for key in ("fixture", "theme", "recipe", "wrap", "body",
+                                                "full_eligible", "full_cache"))
         parity = complete and movement and metadata and (prep == "cold" or paint is True)
         result = {"runs": {arm: sum(map(len, samples)) for arm, samples in by_arm.items()},
                   "complete": complete, "parity": parity, "movement_parity": movement,
@@ -1234,7 +1239,11 @@ def run_scroll(args, out, environment=None) -> dict:
                 except (subprocess.TimeoutExpired, OSError) as exc:
                     return exc
             for arm in ARMS:
-                scroll_run(arm)  # warm-ups are not measured records
+                warmup = scroll_run(arm)  # warm-ups are not measured records
+                if isinstance(warmup, Exception):
+                    failures[(size, arm, -1)] = f"warm-up: {warmup}"
+                elif warmup.returncode:
+                    failures[(size, arm, -1)] = f"warm-up exit {warmup.returncode}"
             for round_index in range(args.scroll_rounds):
                 for arm in ORDERS[round_index % len(ORDERS)]:
                     if sha256_file(args.scroll_file.resolve()) != fixture:
@@ -1248,7 +1257,10 @@ def run_scroll(args, out, environment=None) -> dict:
                     if sha256_file(args.scroll_file.resolve()) != fixture:
                         failures[(size, arm, round_index)] = "fixture changed"
                     for line in result.stderr.splitlines():
+                        if not line.startswith("PERE_SCROLL_"):
+                            continue
                         if not line.startswith(SCROLL_RECORD):
+                            failures[(size, arm, round_index)] = "unsupported record version"
                             continue
                         try:
                             row = json.loads(line[len(SCROLL_RECORD):])

@@ -1361,7 +1361,7 @@ round; failed processes, timeouts, invalid identities, missing strong fields,
 duplicates and older aggregate-only binaries cannot pass completeness.
 Warm-ups are separate. Unverified cold paint does not imply paint parity, and
 unsupported settled paint does not qualify as strong parity. Coalesced page
-bursts and over-cap lines remain timing-dependent (C1035).
+bursts and over-cap lines remain timing-dependent ([[file:../../notes/C1035/index.org][C1035]]).
 The large Rust case is =src/tui.rs= as it stood before its inline tests moved
 to =src/tui/tests/=, read from Git so the workload keeps its size at any later
 revision; measurements on the live =src/tui.rs= after that move are not
