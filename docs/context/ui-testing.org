@@ -461,8 +461,10 @@ click-to-open after scrolling and resize. The first frame after a resize
 can be one the viewer drew for the previous size while the resize was in
 flight, so a layout check after =Viewer.resize= must prove the new layout
 (the clicked row inside the preview pane), not just that the text is present.
-Directory tree previews exercise
-wheel movement, rejection of synthetic source positions and return reset. Directory
+Preview readiness uses the selected target and distinct fixture content, so it
+does not depend on whether a long modeline has room for the mode label.
+Directory tree previews wait for the wheel burst to settle before clicking a
+painted row, then check rejection of synthetic source positions and return reset. Directory
 cases also check wide closed borders and narrow single separators, with content
 starting at row zero on narrow screens. Click and wheel input on the retained
 border or separator is rejected. A
@@ -729,6 +731,10 @@ Standalone cases verify menu cancellation with retained query/cursor and picks,
 named invocation, repeated and same-root jumps, ordered mixed JSONL targets,
 file-only text and NUL results, and revocation of pending final acceptance.
 Every standalone outcome checks redirected output and terminal restoration.
+The fixture uses the canonical process-cwd spelling through cache symlinks.
+The shared query observer separates scan notices and match counts from the
+query; zoxide tree checks distinguish an ancestor in a compact path from the
+selected node and navigate explicitly to shared stems.
 Open screenshots at both widths using the private-tmux recipe to verify path
 fitting, selection, preview placement and the native minibuffer prompt.
 

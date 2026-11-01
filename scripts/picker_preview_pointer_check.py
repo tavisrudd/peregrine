@@ -166,6 +166,8 @@ def directory_tree(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.wait_for(lambda text: "child-000.org" not in text and "child-008.org" in text
                       and "1 matches" in text and "Search:" in text,
                       "wheel scrolls directory preview tree")
+        # The wheel burst spans frames; a row seen mid-burst moves before a click.
+        view.settle()
         view.click("child-008.org")
         # Entry rows lack source-byte correspondence and cannot open a point.
         deadline = time.monotonic() + 0.2
