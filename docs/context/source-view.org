@@ -693,8 +693,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   ordinary adoption remains gated by publication generation and demand.
   Outline publication and worker disconnect also wake the result collector. Notification
   does not inherit the file-opening input's context across the persistent
-  syntax thread's lifetime. The interpretation-owned raw thread remains existing
-  lifecycle debt; this notification path adds no worker or scheduler.
+  syntax thread's lifetime. SourceService retains one dedicated managed service
+  job per interpretation. Final release cancels its permit and closes the
+  request channel; the parked actor exits without a UI join. Its terminal guard
+  closes publication before advancing readiness, including a failed start.
   Results carry the service epoch; each window separately discards answers from
   before its burial epoch. Parking one window leaves another's demand active;
   parking the final demand advances the service epoch and releases readiness.

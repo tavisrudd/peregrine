@@ -25,8 +25,8 @@ existing worker and publication sequence. Their canonical prepared document
 remains whole while source bases and section maps stay window-local. Adoption
 merges shared-fold deltas before relayout; worker return additionally checks raw
 snapshot applicability before installation. SourceService owns the interpretation's
-unique thread-affine syntax/checkpoints,
-outline WorkerJob and central result ingestion. Attached windows retain independent
+dedicated =WorkerJob::spawn_service= actor with thread-affine syntax and
+checkpoints, outline WorkerJob and central result ingestion. Attached windows retain independent
 demand membership and epochs; suspending or dropping one cannot cancel another's
 requests or steal its results. Immutable Arc chunks and outline readiness are
 shared, while width-dependent projection and rendered caches remain window-local.
@@ -182,8 +182,7 @@ pool job under its own =pere-…= name. A
 running submits one pool job, which takes the waiting requests until none is
 left and returns its thread. Threads that live as long as something the
 session keeps stay dedicated: service jobs (=spawn_service=, including the
-awaited external editor and tmux picker), the LSP connection reader
-(=spawn_dedicated=), each source buffer's syntax thread, the terminal watch
+awaited external editor, tmux picker and each source interpretation's syntax actor), the LSP connection reader (=spawn_dedicated=), the terminal watch
 and the disk log writer. The external opener shares the editor controller's
 running =Handoff= lifecycle, using a finite normal-pool job retained by
 session-owned =OpenerRequests= until notification-driven collection. The UI
@@ -246,7 +245,7 @@ The session transport token is captured before startup jobs, without creating a
 listener or detecting hardware. Starting input binds that token to the session
 notifier. Early channels and persistent producers can therefore publish to the
 live doorbell without a signal or a hop through the listener. Scoped contexts
-also follow jobs, latest requests and raw highlight threads. Exceptional
+also follow jobs, latest requests and syntax service actors. Exceptional
 signal-safe callbacks retain SIGWINCH; identified unchanged-size transport
 resizes are discarded even after their collection has completed.
 

@@ -75,7 +75,9 @@ struct ServiceState {
     complete: Option<HighlightResult>,
     theme: SyntaxColours,
     disconnected: bool,
+    // Drop outline senders before cancelling the actor; no UI join is needed.
     outline: OutlineWork,
+    _actor: Option<WorkerJob<()>>,
 }
 pub(super) struct SourceService {
     requests: mpsc::Sender<WorkerInput>,
@@ -141,16 +143,22 @@ impl SourceService {
                 theme,
                 disconnected: false,
                 outline,
+                _actor: None,
             }),
         });
-        spawn_highlight_worker_recording(
+        let actor = spawn_highlight_worker_recording(
             setup,
             input,
             output,
             token,
-            Some(service.publications.clone()),
+            service.publications.clone(),
             Arc::downgrade(&service),
-        )?;
+        );
+        service
+            .state
+            .lock()
+            .expect("source service is not poisoned")
+            ._actor = Some(actor);
         Ok(service.attach())
     }
     pub(super) fn attach(
@@ -785,6 +793,28 @@ impl SourceDemand {
             .recv()
             .expect("source fixture worker ended before publication gate");
         FixturePublicationGate(release)
+    }
+
+    #[cfg(test)]
+    pub(super) fn hold_fixture_permit(&self) -> (bool, mpsc::Sender<()>, mpsc::Receiver<bool>) {
+        let (entered, entry) = mpsc::channel();
+        let (release, held) = mpsc::channel();
+        let (result, receipt) = mpsc::channel();
+        self.service
+            .requests
+            .send(WorkerInput::FixturePublication(Box::new(move || {
+                let permit = WorkerPermit::current();
+                entered.send(permit.is_some()).unwrap();
+                held.recv().unwrap();
+                result
+                    .send(permit.is_some_and(|permit| permit.cancelled()))
+                    .unwrap();
+            })))
+            .unwrap();
+        let managed = entry
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        (managed, release, receipt)
     }
 
     #[cfg(test)]

@@ -951,9 +951,45 @@ impl Drop for SourcePublicationEnd {
             publications.fetch_add(1, Ordering::Release);
         }
         if self.0.is_some() {
-            crate::wake::result_ready();
+            crate::wake::result_ready_for(crate::wake::SOURCE_RESULTS);
         }
     }
+}
+
+// Drop the sender-bearing publisher before the terminal readiness guard, even
+// when the service closure never starts.
+struct ActorPublication<P> {
+    publish: P,
+    _completion: SourcePublicationEnd,
+}
+
+fn spawn_highlight_actor(
+    setup: WorkerSetup,
+    requests: mpsc::Receiver<WorkerInput>,
+    token: Arc<()>,
+    publications: Option<Arc<AtomicU64>>,
+    publish: impl FnMut(HighlightResult, bool) -> bool + Send + 'static,
+) -> WorkerJob<()> {
+    let context = crate::event_trace::current();
+    let notification =
+        crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
+    let publisher = ActorPublication {
+        publish,
+        _completion: SourcePublicationEnd(publications),
+    };
+    WorkerJob::spawn_service("Highlight source", move |_| {
+        let _token = token;
+        let mut notification = notification.install();
+        let mut publisher = publisher;
+        highlight_worker_publishing(
+            setup,
+            requests,
+            context,
+            &mut notification,
+            &mut publisher.publish,
+        );
+        Ok(())
+    })
 }
 
 /// Start the highlight worker thread. It holds `token` until it exits.
@@ -963,18 +999,10 @@ fn spawn_highlight_worker(
     requests: mpsc::Receiver<WorkerInput>,
     results: crate::worker::UiSender<HighlightResult>,
     token: Arc<()>,
-) -> io::Result<()> {
-    let context = crate::event_trace::current();
-    let notification =
-        crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
-    thread::Builder::new()
-        .name("pere-highlight-source".to_owned())
-        .spawn(move || {
-            let _token = token;
-            let _notification = notification.install();
-            highlight_worker(setup, requests, results, context);
-        })
-        .map(drop)
+) -> WorkerJob<()> {
+    spawn_highlight_actor(setup, requests, token, None, move |result, requested| {
+        publish_highlight_result(&results, result, requested, &mut crate::wake::result_ready)
+    })
 }
 
 fn spawn_highlight_worker_recording(
@@ -982,44 +1010,31 @@ fn spawn_highlight_worker_recording(
     requests: mpsc::Receiver<WorkerInput>,
     results: crate::worker::UiSender<service::SourcePublication>,
     token: Arc<()>,
-    publications: Option<Arc<AtomicU64>>,
+    publications: Arc<AtomicU64>,
     service: std::sync::Weak<service::SourceService>,
-) -> io::Result<()> {
-    let context = crate::event_trace::current();
-    let notification =
-        crate::wake::NotificationContext::capture().for_worker(crate::wake::SOURCE_RESULTS);
-    thread::Builder::new()
-        .name("pere-highlight-source".to_owned())
-        .spawn(move || {
-            let mut notification = notification.install();
-            let _token = token;
-            let _completion = SourcePublicationEnd(publications.clone());
-            let mut wake = crate::wake::result_ready;
-            // The publisher owns the sender, so it closes before the outer
-            // terminal guard commits, on both normal return and unwind.
-            highlight_worker_publishing(
-                setup,
-                requests,
-                context,
-                &mut notification,
-                move |result, requested| {
-                    let Some(service) = service.upgrade() else {
-                        return false;
-                    };
-                    let Some(result) = service.prepare_publication(result) else {
-                        return true;
-                    };
-                    publish_highlight_result_recorded(
-                        &results,
-                        result,
-                        requested,
-                        &mut wake,
-                        publications.as_deref(),
-                    )
-                },
-            );
-        })
-        .map(drop)
+) -> WorkerJob<()> {
+    let committed = publications.clone();
+    spawn_highlight_actor(
+        setup,
+        requests,
+        token,
+        Some(publications),
+        move |result, requested| {
+            let Some(service) = service.upgrade() else {
+                return false;
+            };
+            let Some(result) = service.prepare_publication(result) else {
+                return true;
+            };
+            publish_highlight_result_recorded(
+                &results,
+                result,
+                requested,
+                &mut crate::wake::result_ready,
+                Some(&committed),
+            )
+        },
+    )
 }
 
 /// `context` is the interaction that opened the view; the worker's setup is

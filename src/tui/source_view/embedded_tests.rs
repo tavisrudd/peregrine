@@ -92,6 +92,7 @@ struct Worker {
     requests: Option<mpsc::Sender<WorkerInput>>,
     results: crate::worker::UiReceiver<HighlightResult>,
     token: Weak<()>,
+    _actor: WorkerJob<()>,
 }
 
 impl Worker {
@@ -114,11 +115,12 @@ impl Worker {
         let (output, results) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
         let token = Arc::new(());
         let weak = Arc::downgrade(&token);
-        spawn_highlight_worker(setup, input, output, token).unwrap();
+        let actor = spawn_highlight_worker(setup, input, output, token);
         Self {
             requests: Some(requests),
             results,
             token: weak,
+            _actor: actor,
         }
     }
 

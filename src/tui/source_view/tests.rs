@@ -5337,6 +5337,66 @@ fn source_generation_is_published_before_waking_and_includes_cache_results() {
 }
 
 #[test]
+fn source_actor_runs_with_managed_permit() {
+    let (mut view, path) = open_ready("source-managed-permit", "rs", "fn main() {}\n", None);
+    view.wait_for_frame_fixture();
+    let (managed, release, result) = view.request.hold_fixture_permit();
+    assert!(managed);
+    release.send(()).unwrap();
+    assert!(!result.recv_timeout(Duration::from_secs(10)).unwrap());
+    drop(view);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_actor_cancels_after_last_attached_window() {
+    let (mut view, path) = open_ready("source-managed-owner", "rs", "fn main() {}\n", None);
+    view.wait_for_frame_fixture();
+    let peer = view.attached_view(54, 24);
+    let token = view.highlight_worker_token();
+    let (managed, release, result) = view.request.hold_fixture_permit();
+    assert!(managed);
+    drop(view);
+    assert!(token.upgrade().is_some(), "peer retains the actor");
+    drop(peer);
+    release.send(()).unwrap();
+    assert!(result.recv_timeout(Duration::from_secs(10)).unwrap());
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn parked_source_actor_exits_when_last_window_closes() {
+    let (mut view, path) = open_ready("source-parked-owner", "rs", "fn main() {}\n", None);
+    view.wait_for_frame_fixture();
+    view.suspend_highlighting();
+    view.request.wait_fixture_idle(|| {});
+    let token = view.highlight_worker_token();
+    drop(view);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while token.upgrade().is_some() {
+        assert!(Instant::now() < deadline, "parked actor did not exit");
+        thread::yield_now();
+    }
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_service_failed_start_closes_publication_and_arms_readiness() {
+    let setup = worker_setup("fn main() {}\n", "failed-start.rs");
+    let (outline_send, outline_receive) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);
+    WorkerJob::<()>::fail_next_start_for_test();
+    let (demand, _results) = service::SourceService::start(
+        setup,
+        Arc::new(()),
+        service::OutlineWork::new(outline_receive, Some(outline_send)),
+    )
+    .unwrap();
+    assert_eq!(demand.publication_generation(), 1);
+    demand.poll();
+    assert!(demand.disconnected());
+}
+
+#[test]
 fn source_worker_unwind_keeps_disconnect_collection_armed() {
     let publications = Arc::new(AtomicU64::new(0));
     let (send, receive) = mpsc::channel::<()>();
