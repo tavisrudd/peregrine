@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C702
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc/agent:a5dd98c43e4e42414
 :ID: org:01a157ed-74a3-72a0-acd8-574b55e9e27f
 :ADDED: [2026-10-19 Mon 23:09]
-:CLOCK_SESSION_ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:21]--[2026-10-21 Wed 18:23] => 0:02
@@ -18,7 +17,7 @@ CLOCK: [2026-10-31 Sat 22:47]--[2026-10-31 Sat 23:10] => 0:23
 CLOCK: [2026-10-31 Sat 23:10]--[2026-10-31 Sat 23:18] => 0:08
 CLOCK: [2026-10-31 Sat 23:44]--[2026-11-01 Sun 00:11] => 0:27
 CLOCK: [2026-11-01 Sun 00:11]--[2026-11-01 Sun 00:19] => 0:08
-CLOCK: [2026-11-01 Sun 01:22]
+CLOCK: [2026-11-01 Sun 01:22]--[2026-11-01 Sun 02:48] => 1:26
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -78,6 +77,14 @@ CLOCK: [2026-11-01 Sun 01:22]
 - Card state TODO → STARTED [2026-11-01 Sun 01:53]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-out [2026-11-01 Sun 02:48]
+  Note: Orphaned clock of a restarted Codex session; closed by the supervisor
+  Agent: gpt-6.1-terra-medium
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Card state STARTED → DONE [2026-11-01 Sun 02:48]
+  Note: Landed a1fb053d4 8bccc167c 4fa26281e; review codex-3; test-only fix round on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C702 — Presenter style sequence size
 #+date: 2026-10-19
@@ -123,18 +130,21 @@ persistent terminal-style state across frames, and transport or cursor protocol
 changes.
 
 Done when:
-- [ ] A deterministic regression fails on main for consecutive emitted rows with
+- [X] A deterministic regression fails on main for consecutive emitted rows with
   the same nonplain style, then passes with reduced encoding bytes and
   equivalent decoded cells, colours and attributes.
-- [ ] RGB, indexed/default colours, every supported attribute, styled-to-plain
+  Bytes fall from combined parameters within each row write; style is not
+  carried across rows, by the reset policy approved after cross-row carry
+  broke 54-column terminal-scroll parity.
+- [X] RGB, indexed/default colours, every supported attribute, styled-to-plain
   transitions, skipped damage rows, trailing erase and unknown initial style
   preserve terminal semantics. Test decoded appearance and stripped text rather
   than a particular escape spelling.
-- [ ] The existing warmed presenter repaint allocation regression stays at zero.
-- [ ] One =bench_ab.py= control/candidate comparison, with its A/A null and
+- [X] The existing warmed presenter repaint allocation regression stays at zero.
+- [X] One =bench_ab.py= control/candidate comparison, with its A/A null and
   source-scroll workload, demonstrates fewer emitted bytes with decoded screen
   parity. Report damage-byte accounting separately from total transport bytes.
-- [ ] Real-terminal checks at 100 and 54 columns, including plain terminal and
+- [X] Real-terminal checks at 100 and 54 columns, including plain terminal and
   private tmux, preserve highlighted colours, background erasure, cursor
   restoration and partial repaint. Open the captured screenshots.
 
@@ -142,10 +152,15 @@ Stop and record if: Decoded screen parity changes; byte reduction requires cross
 existing comparison cannot expose emitted-byte counts; or palette work collides
 with C801. Record the missing evidence rather than adding another benchmark.
 
-* TODO Encoding regression
+* DONE Encoding regression
 :PROPERTIES:
 :ID: org:01a157ee-3e15-719c-91fb-f91631b32574
 :ADDED: [2026-10-19 Mon 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 02:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Exercise actual canvas encoding and presenter row flushing with a decoder-based
@@ -273,19 +288,107 @@ its projection readiness at the differing checkpoint was not observed, so a
 cold-phase timing effect like C1034 cannot be ruled out.
 The full workspace suite passed on the rebased tip =8999d39b5=.
 
-* TODO Combined parameters
+After the source paging fix landed, the single decoded cross-revision
+comparison matched cells, styles and cursor at every checkpoint at 100 and
+54 columns with terminal scrolling. The release control was =173a193e6= and
+the candidate was =1444e03f6=; both include the paging fix. The existing
+fixture used its original timed wheel sequence, so the result covers those
+observed checkpoints, not all possible burst timing. Main advanced after
+this comparison; the final branch also includes the later source endpoint fix.
+Formatting, clippy and the full workspace suite pass on =747894a02=.
+
+
+** Review 2026-11-01 (580d78f79, 55009aabb)
+:PROPERTIES:
+:ID: org:01a196b0-abc8-76fd-8dde-f6d819bd2e6d
+:ADDED: [2026-11-01 Sun 02:38]
+:END:
+Verdicts: =55009aabb= fix first; =580d78f79= fix first. One P2 test-coverage
+finding spans the appearance-assertion changes. No production encoding defect
+found.
+
+1. P2: Preserve the complete appearance assertions in
+   [[file-rev:580d78f79:src/tui/presenter/tests.rs::1226][presenter tests]], lines 1226–1229 and 1294–1296.
+   The escaped-text case formerly required all of =body= to be indexed red
+   with reset attributes and background; it now checks only the foreground
+   of its first cell. A reviewer probe added bold to the actual encoded
+   =body= run, and the revised test still passed. It also would not catch
+   incorrect colours on the remaining characters. The cluster-row case now
+   checks stripped text and the presence of EL anywhere afterward, dropping
+   its previous reset-before-erase guarantee and plain-style check. A
+   nondefault erase background can therefore escape that assertion.
+   Smallest fix: check foreground, background and attributes across the whole
+   decoded =body= run; check the cluster's decoded plain appearance and keep
+   the plain reset immediately before its trailing erase. Reuse the existing
+   canvas decoder and terminal-control assertions; do not add another parser
+   or an encoder for the old spelling.
+
+The remaining migrated assertions preserve or strengthen their prior colour
+checks. The shared appearance helpers delegate to Canvas's existing SGR
+parser; there is no per-file decoder or second style encoder. Combined SGR
+starts with reset, skips missing palette entries before adding parameters,
+and preserves default colours and all supported attributes. Presenter style
+knowledge remains local to each row write, with unknown initial state,
+explicit erase/scroll resets and the final reset unchanged.
+
+The compact regression fails with the base canvas encoder at 108 bytes and
+passes with the candidate. Canvas tests, the other presenter cases and the
+warmed presenter repaint allocation guard pass; the deliberate wrong-style
+probe above establishes the test gap. Formatting passes. All probe edits are
+reverted. The worker records the full workspace/clippy gate on the identical
+pre-reword tree.
+
+The recorded fast guard establishes equivalence in all six cases; retain its
+first-case core-contention limitation. Its measured encoding functions match
+this tip. Raw source-scroll receipts confirm 100-column warm arrow bytes
+265553 → 251041 and page bytes 902672 → 845954. The separate phone motion
+cohort's damage-accounted bytes are 1893 → 1765, not total transport bytes.
+The card records matching decoded cells/styles/cursor after C1034 at both
+widths; the older byte-equality parity flags are not decoded parity evidence.
+
+Private-tmux debug checks at 100 and 54 columns exercised coloured source
+rows, wheel scrolling and arrow partial repaint. Opened screenshots preserve
+syntax colours, wrapped rows, chrome and cursor/highlight placement. An extra
+plain-PTY parity observer was terminated by SIGTERM before a result, so it
+adds no validation beyond the worker's recorded comparison. No private viewer
+or server remains. The card clock belonged to another session and was left
+untouched.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a196b6-3a6e-71af-8900-7f194d3a834c
+:ADDED: [2026-11-01 Sun 02:44]
+:END:
+The escaped-text regression checks every decoded body cell's foreground,
+background and attributes. The cluster-row regression checks decoded plain
+appearance and the reset immediately before erase. Deliberately adding bold
+to the body and a nondefault erase background failed their respective
+assertions; the unmodified presenter passes both focused tests.
+Formatting, clippy and the full workspace pass on =4fa26281e=.
+
+* DONE Combined parameters
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520c619b37ff
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 02:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Serialize reset and selected colour/attribute parameters into one SGR while
 preserving missing/default palette behaviour.
 
-* TODO Frame-local style
+* DONE Frame-local style
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520bb63ac288
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 02:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Keep style knowledge within a row write and reset it at terminal-state
@@ -293,10 +396,15 @@ operations. Retain unknown initialization and the final reset.
 Cross-row carry was dropped after it broke 54-column terminal-scroll parity;
 the reset policy passed the terminal observer at both widths.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a1613a-9607-7020-9365-520a008d80b7
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 02:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 
 Run allocation and semantic regressions, the single comparison and terminal
