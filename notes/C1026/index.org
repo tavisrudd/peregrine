@@ -2,13 +2,26 @@
 :PROPERTIES:
 :CARD_ID:  C1026
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: in x d, double click on a tree file opens it, on a directory changes x d's root to it
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19584-ce65-7626-bb36-63cfbf2eb520
 :ADDED: [2026-10-31 Sat 22:11]
+:END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 22:13]--[2026-10-31 Sat 22:13] => 0:00
+CLOCK: [2026-10-31 Sat 22:13]--[2026-10-31 Sat 22:18] => 0:05
+CLOCK: [2026-10-31 Sat 22:19]--[2026-10-31 Sat 22:46] => 0:27
+CLOCK: [2026-10-31 Sat 22:46]--[2026-10-31 Sat 23:11] => 0:25
+CLOCK: [2026-10-31 Sat 23:18]--[2026-10-31 Sat 23:44] => 0:26
+CLOCK: [2026-10-31 Sat 23:44]--[2026-11-01 Sun 00:14] => 0:30
+CLOCK: [2026-11-01 Sun 00:19]--[2026-11-01 Sun 00:39] => 0:20
+CLOCK: [2026-11-01 Sun 00:39]--[2026-11-01 Sun 01:21] => 0:42
+CLOCK: [2026-11-01 Sun 01:22]--[2026-11-01 Sun 01:29] => 0:07
+CLOCK: [2026-11-01 Sun 01:49]--[2026-11-01 Sun 01:53] => 0:04
+CLOCK: [2026-11-01 Sun 01:53]--[2026-11-01 Sun 01:04] => 0:00
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 22:11]
@@ -17,6 +30,76 @@
 - Card state NEXT → STARTED [2026-10-31 Sat 22:13]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-out [2026-10-31 Sat 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-in [2026-10-31 Sat 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-out [2026-10-31 Sat 22:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-in [2026-10-31 Sat 22:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-out [2026-10-31 Sat 22:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+- Clock-in [2026-10-31 Sat 22:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 23:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 23:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-10-31 Sat 23:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-10-31 Sat 23:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 00:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 00:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-11-01 Sun 00:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-11-01 Sun 00:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-out [2026-11-01 Sun 01:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
+- Clock-in [2026-11-01 Sun 01:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 01:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 01:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-out [2026-11-01 Sun 01:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-in [2026-11-01 Sun 01:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Clock-out [2026-11-01 Sun 01:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19633-dbaf-7f52-b2f9-adad44d76a56
+- Card state STARTED → DONE [2026-11-01 Sun 01:04]
+  Note: Landed 9e1ec4a89..9edcab8e0; review codex-3, test-only fix round 3 on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1026 — x d tree double click opens a file or reroots at a directory
 #+date: 2026-10-31
@@ -48,8 +131,8 @@ action as Enter, not a copy of it.
 
 Reuse: the shared tree's double-click detection in
 [[file-rev:ed9471e9:src/tui/outline_tree.rs][the shared tree controller]]
-(=click= reports a second click on the same row within the double-click
-interval; the document tree already uses it), the =x d= entry pointer
+(=click= detects a second click on the same screen cell within the
+double-click interval; the document tree also uses it), the =x d= entry pointer
 routing in =src/tui/entry_pointer.rs= that C1004 and C1025 extended, and the
 picker's existing accept action behind Enter.
 
@@ -62,24 +145,349 @@ Origin: Tavis request, 2026-10-31.
 :END:
 
 Allowed paths: =src/tui/entry_pointer.rs=, =src/tui/entry_view.rs= (only to
-route the gesture to the existing accept action), the keymap and help
-entries, their tests, =README.md=,
-=docs/context/navigation-and-pickers.org=. No second double-click detector.
+route the gesture to the existing accept action), the shared tree detector and
+its callers, pointer dispatch, keymap and help entries, their tests,
+=README.md= and =docs/context/navigation-and-pickers.org=. No second
+double-click detector.
 
 Done when:
-- [ ] Double click on a file row opens it; double click on a directory row
+- [X] Double click on a file row opens it; double click on a directory row
   reroots there and =M-.= still toggles; tests through the keymap.
-- [ ] A single click still only selects; a slow second click (past the
+- [X] A single click still only selects; a slow second click (past the
   interval) selects again without opening.
-- [ ] Clicks on the root path segments and preview entries keep their
+- [X] Clicks on the root path segments and preview entries keep their
   C1004 and C1025 behaviour.
-- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots.
+- [X] Private-tmux checks at 100 and 54 columns with opened screenshots.
 
-* TODO x d tree double click opens a file or reroots at a directory
+* DONE x d tree double click opens a file or reroots at a directory
 :PROPERTIES:
 :ID: org:01a19584-ce65-7626-bb36-63ccd2f3606d
 :ADDED: [2026-10-31 Sat 22:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 22:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19586-9073-7440-aaee-3707132030fc
+:END:
 
 Route the shared tree's double-click report on =x d= rows to the existing
 accept action through a named command. Gate in Scope and gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19587-0b4f-762f-9f86-6a44ca0ed946
+:ADDED: [2026-10-31 Sat 22:13]
+:END:
+The existing =OutlineTree::click= owns the 400 ms same-row detection;
+=EntryWindow::pointer_select= calls it but discards its result. The
+=entry_pointer= dispatcher resolves the row click through the entry keymap;
+=EntryWindow::named_command= and =MenuAccept= own acceptance, including
+deferred file opening and directory navigation. Root segments and preview
+entries already have separate pointer routes.
+
+Return the shared tree's second-click result from row selection, and route it
+through a named entry-mode pointer command to the existing =MenuAccept=
+action and its existing action handling. Preserve the single-click route and
+other pointer areas. Add keymap-driven regressions for timing, file and
+directory acceptance, root toggle, root segments and preview entries; update
+help, README and picker context. Run the required checks, fast instruction
+guard on core 20 and private terminal checks at both widths.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1958b-9b76-7491-96be-a6ccfc342fa3
+:ADDED: [2026-10-31 Sat 22:18]
+:END:
+At 54 columns, the first click on an initially full-height tree selects a
+row and opens the preview above it. The tree moves down before the second
+click arrives, so the same screen coordinate is now in the preview. The
+existing preview route handles that click and the shared tree cannot report
+a double click. At 100 columns, a file double click opened the file and a
+directory double click rerooted as expected.
+
+How should the phone-width gesture retain its target while preserving the
+existing preview click behavior and the shared tree as the sole double-click
+detector? A solution appears to need a shared pointer or layout change beyond
+the card's allowed paths, or a decision to defer preview layout on selection.
+The decision below resolves this question.
+
+** Decision
+:PROPERTIES:
+:ID: org:01a1958c-46c0-734f-a8e9-56a12997c291
+:ADDED: [2026-10-31 Sat 22:19]
+:END:
+A double click is two clicks on the same screen cell within the interval.
+It acts on the first click's target even if the layout moves in between.
+Extend the shared tree detector to retain the first cell and row, and route
+the proven second click before the preview route. Do not defer preview layout
+or add another detector. The shared tree controller is in scope for this
+change; preserve document-tree double-click behavior.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a195a3-a6fa-708b-9799-cc946446d970
+:ADDED: [2026-10-31 Sat 22:44]
+:END:
+The shared tree retains the first screen cell and row for a double click.
+Directory mode routes a proven second click to the existing Enter action
+before preview input, including after the phone layout moves the tree.
+Single and slow clicks retain selection behavior; root and preview pointer
+routes remain covered. At 100 and 54 columns, terminal checks showed file
+opening, directory rerooting and the return to the project root; screenshots
+of the resulting views were inspected. The workspace suite and clippy pass.
+The pinned fast instruction guard passes with an improved quick-gate result;
+it does not measure latency.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a195bb-6188-7331-a903-07c07f1212d6
+:ADDED: [2026-10-31 Sat 23:10]
+:END:
+Verdict for =e92f9a52e=: fix first; two P2 defects.
+
+1. P2: Retain target identity across layout changes, not an unqualified row
+   number. In
+   [[file-rev:e92f9a52e:src/tui/entry_view.rs][entry_view.rs, lines 3853-3859]], the first row is looked up in the current
+   selectable projection without checking that it still names the first
+   target. Click alpha.org, type the query beta, let its rows install, then
+   click the original cell within the interval: the gesture accepts beta.org
+   instead of its first target. The focused probe fails in about 10 ms, well
+   inside the interval. Cancel or revalidate retained clicks on semantic
+   query/content replacement, retaining authority across geometry-only moves.
+   Add a regression that cannot accept another identity after row replacement.
+2. P2: Resolve the named command before mutating selection. In
+   [[file-rev:e92f9a52e:src/tui/entry_pointer.rs][entry_pointer.rs, lines 229-235]], pointer_double_click consumes the click
+   and selects its row before the keymap check. At phone width, bind the row
+   gesture to the existing single-select command, click alpha.org, move to
+   beta.org with Down, then pass the original cell to the early second-click
+   route. It returns None because acceptance is not bound, but selection has
+   already changed back to alpha.org. The focused probe fails on that hidden
+   mutation. Check the binding before calling the mutating detector/selection
+   path; rejected early routing must leave selection and preview unchanged.
+
+The shared OutlineTree remains the only interval detector. The new named
+command has documentation and help/README coverage, and acceptance reuses
+MenuAccept before ordinary preview routing. The document-tree consume
+regression and ordinary file/directory acceptance cases pass. The worker's
+full-suite and clippy result is recorded; the retained quick instruction guard
+compares the requested clean base and tip with an interleaved A/A null on
+core 20 and reports an improved result. This is motion instruction evidence,
+not a click-latency measurement.
+
+Disabling the new early second-click admission reproduces the former
+selection-only behavior and makes the new keymap acceptance regression fail
+at its missing-double-click assertion. The reviewer restored the production
+source and removed both temporary failing probes before final validation.
+
+Private-terminal checks at 100 and 54 columns confirmed single selection,
+file double-click opening, directory double-click rerooting and M-. project
+return. Four screenshots were opened: both file views showed the accepted
+Alpha document, and both directory views showed the child root and its nested
+file, with responsive path fitting. Additional checks retained root-segment
+rerooting/current-root no-op and preview-entry selection at both widths; a
+slow desktop second click retained the picker. The wrong-file sequence in
+finding 1 also reproduced through the real event loop at 100 columns.
+
+The restored tip passes the focused entry-pointer suite, including C1004 root
+and modeline routing and C1025 preview/query behavior, plus the shared moved-
+viewport and document double-click regressions. Formatting and card checks
+pass. The worktree is clean; private viewers and reviewer scratch were removed.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a195d4-2dbd-7205-9216-1398630bf1f4
+:ADDED: [2026-10-31 Sat 23:37]
+:END:
+The first click now retains the selected path and validates it against the
+installed rows. If that path is gone, the pending gesture is dropped; if rows
+move while the path remains, acceptance follows the same path. The shared tree
+still owns click timing. The early second-click route checks its key binding
+before touching the detector or selection, so a rejected gesture leaves the
+selection and its preview request unchanged.
+
+Focused regressions cover replacement by another file, moving a retained target
+to a different row, and rejecting the rebound command after keyboard movement.
+Both new regressions failed before their respective fixes. At 100 and 54
+columns, the query-replacement sequence kept the directory picker open with
+the new result selected; opened screenshots showed the expected preview and
+search field. A normal double click still opened the first target at phone
+width.
+
+A focused run with a long =TMPDIR= exposed existing root-path clipping
+assumptions in three pointer fixtures. The same suite passes with its default
+temporary directory.
+
+The rebased tip passes formatting, clippy and the full workspace suite. The
+pinned fast instruction guard reports an improved quick-gate result against
+the rebased main control; its A/A null was included. This does not measure
+click latency.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a195f5-8ff2-72a4-954c-3b6144ccaab0
+:ADDED: [2026-11-01 Sun 00:14]
+:END:
+Verdict for =5e33a171d=: fix first. Finding 2 is resolved; finding 1 remains
+P2 at cancellation and deferred acceptance.
+
+1. P2: Preserve the first-click authority through both handoffs.
+   At 54 columns, click the alpha.org row, type beta, wait for its prepared
+   rows, then click the original cell within the interval. The file beta.org
+   opens. Clearing click_target and the shared last_click makes dispatch_double
+   return None; the same click then falls through to ordinary preview opening.
+   This reproduces through the real event loop. At 100 columns the settled
+   case stays in the picker because that cell remains in the tree.
+
+   There is also a pending-row case at both widths. Click alpha.org, start a
+   query excluding it, then deliver the second click before replacement rows
+   install. In
+   [[file-rev:5e33a171d:src/tui/entry_view.rs][entry_view.rs, lines 3871-3883]], the old rows still resolve the first path and click_target is consumed.
+   [[file-rev:5e33a171d:src/tui/entry_pointer.rs][entry_pointer.rs, line 249]] then calls MenuAccept, which queues an unqualified pending_accept. When
+   replacement rows install, normal accept replay opens beta.org. A focused
+   probe using the beta name query reproduces it; a held real content-query
+   producer with =# beta= reproduces the wrong open at 100 and 54 columns.
+
+   Consume the matching cancelled second click before preview fall-through,
+   keeping timing in the shared detector. Carry the expected identity through
+   the existing deferred-accept owner and cancel if it is gone at admission.
+   Preserve normal geometry-only phone double clicks. Add regressions on the
+   final routing and acceptance, including the pending producer: the supplied
+   tests settle rows first and inspect the helper result rather than preview
+   fall-through, so neither failure is covered.
+
+Finding 2 is resolved: binding lookup precedes the mutating detector and
+selection. The rebound-command regression preserves current selection and
+the preview-load request. The shared tree remains the only timing detector,
+and the path lookup is shared with existing preview-entry selection.
+
+All three supplied regressions fail with the e92f9a52e production files:
+replacement rows are accepted, a moved retained target is lost, and a rejected
+binding changes selection. The revised focused pointer suite passes these
+component cases and existing root, modeline and preview routing cases. The
+pending-query probe still returns the wrong file on this tip. Its temporary
+code was removed; formatting passes and the reviewer worktree is clean.
+
+Private-terminal checks at 100 and 54 columns retained normal file double-click
+opening. A controlled rg fixture held only the content-query producer for the
+pending case. Four screenshots were opened: the settled desktop case retained
+its picker and Beta preview; the settled phone case and both pending cases
+showed beta.org opened as the main buffer, with no search prompt. Private
+viewers and reviewer scratch were removed after inspection.
+
+The retained core 20 quick guard compares the clean rebased control and this
+exact tip, includes its null and reports improved. No new measurement was run.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1960c-6e01-71b7-b8f7-3c8a86636dc2
+:ADDED: [2026-11-01 Sun 00:39]
+:END:
+The round-two fix is committed on the assigned branch. The shared detector
+retains the first path until the second click is consumed, and the existing
+acceptance owner validates that path after pending rows install. Focused
+regressions and clippy pass. Both pending-query widths opened the wrong file
+on the previous tip and pass with this fix; the phone-width real-loop
+regression also fails before the fix and passes after it. Private terminal
+checks at 100 and 54 columns kept the picker open for settled and held-query
+cases, and geometry-only double clicks still opened the first file. The four
+screenshots showed the expected Beta preview and search field.
+
+Rebasing onto current main conflicts in the input event loop in
+[[file-rev:5e33a171d:src/tui.rs][src/tui.rs]]. The initial assignment explicitly says to avoid that loop for
+C1011. The rebase was aborted without changing the branch. May I resolve the
+pointer-routing conflict in that loop now that C1011 is on main? The required
+full workspace gate and instruction guard must follow the resolved rebase.
+
+** Second review fix
+:PROPERTIES:
+:ID: org:01a19618-06d4-758d-9cf6-fa4777d898be
+:ADDED: [2026-11-01 Sun 00:51]
+:END:
+A timely second click retains the first target through both preview routing
+and pending acceptance. The existing acceptance owner validates that target
+against installed rows; a missing target consumes the gesture without
+opening a replacement. Keyboard acceptance remains unqualified.
+
+A real-loop phone regression covers settled replacement rows, and a pending
+query regression covers both widths through acceptance replay. Both failed
+on the preceding tip and pass with the fix. The original-cell tests in private
+tmux retained the picker at 100 and 54 columns for settled and held content
+queries; the opened screenshots showed the expected Beta preview and query.
+Geometry-only double clicks still opened Alpha at both widths.
+
+The rebase retained C1011's turn and quit structure and reapplied only the
+original pointer-routing changes. The pinned instruction guard passed against
+the rebased production sources; a later test-only fixture cleanup does not
+change that measured binary.
+
+The rebased branch passes formatting, clippy, focused pointer, entry and
+real-loop checks, and the full workspace suite. The quick instruction guard
+passes with its A/A null. The rebase onto later card-only main changes does not
+change the measured production sources.
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1963a-10be-7382-a76c-7cc7ba5ba75e
+:ADDED: [2026-11-01 Sun 01:29]
+:END:
+Verdicts: =2ee87db51= fix first for its settled-route regression;
+=1c67d5f50= land for shared scripted click construction. The production
+identity repair resolves the prior finding; one P2 validation defect remains.
+
+1. P2: The settled phone regression passes with the broken routing restored.
+   In
+   [[file-rev:1c67d5f50:src/tui/tests/loop_harness.rs][loop_harness.rs, lines 965-994]], both barriers require only Search: beta, followed immediately by quit.
+   That prompt can appear before replacement rows settle and while an
+   asynchronous acceptance is pending. The final beta.org assertion also
+   does not establish which file was opened. Restoring entry_view.rs and
+   entry_pointer.rs from =5e33a171d= makes the pending-query regression open
+   beta.org at both widths, but this loop regression still passes twice.
+   Wait for the installed replacement/query facts and drain acceptance/open
+   work before asserting that the picker remains and no replacement file
+   opened. Keep the real-loop route and prove that regression fails on the
+   preceding production code.
+
+The retained path moves through the early pointer route into the existing
+MenuAccept/deferred-accept owner, which validates installed target identity.
+A missing target consumes the second click instead of reaching preview input.
+The pending-query test observes actual accepted files, fails on the preceding
+production files and passes restored. Timing remains solely in OutlineTree.
+The click fixture now shares coordinates and MouseEvent construction; no
+second detector, decoder, capture harness or selection path was added.
+
+The src/tui.rs diff against =81c782953= contains only C1026's original pointer
+hunks, adapted to the labelled turn. C1011's Turn/quit owner is unchanged;
+all turn exits, quit origins and request_quit calls remain intact. The
+restored focused pointer suite and formatting pass.
+
+Private-tmux checks on the restored debug binary covered the original-cell
+second click after settled replacement rows and while an rg content producer
+was held. At both 100 and 54 columns, the picker remained open and the query
+selected Beta only as a preview. All four screenshots were opened and showed
+the correct responsive tree/preview and Search prompt. The worker's final
+full-suite and clippy gate is recorded; no measurement was repeated.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19650-08bd-727e-8d59-a70697d87811
+:ADDED: [2026-11-01 Sun 01:53]
+:END:
+The real-loop script can wait for the Beta preview, which proves the replacement
+rows and preview installed. A trial then waited for an unrelated scripted
+worker wake, an idle turn and a subsequent picker frame. It passed on the
+current branch and timed out waiting for the picker on the restored production
+files, but the scripted worker is not the acceptance or open job. It cannot
+prove those jobs have drained, so the trial was removed.
+
+The scripted input source sees frames and worker wakes, but not the loop's
+pending acceptance and open jobs. May the test-only scope include a loop
+observation hook in =src/tui.rs= so the script can wait for those actual jobs
+to settle before asserting the picker and current buffer? Alternatively, is
+there an existing test-only loop quiescence barrier I should use?
+
+The supervisor identified the existing idle-wait barrier. The regression now
+waits for the Beta preview and replacement row, then three blocking idle turns.
+It checks the picker frame and the current buffer identity after the loop.
+With the earlier routing restored, the current buffer was =beta.org= and the
+identity assertion failed; the restored branch passes the loop suite. Formatting
+and clippy pass, as does the full workspace suite on rebased tip =9edcab8e=.

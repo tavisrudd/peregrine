@@ -860,6 +860,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 01:02] [[file:../C889/index.org][C889]] — Landed e9ff1447d (cherry-pick of 039e37e91); review codex-3 land
 - [2026-11-01 Sun 01:28] [[file:../C719/index.org][C719]] — Landed 619df7e39 on supervisor diff check (one-line dispatcher anchor fix); M-x case is C1030
 - [2026-11-01 Sun 01:49] [[file:../C1033/index.org][C1033]] — Landed ccd93609d on supervisor diff check (test-only)
+- [2026-11-01 Sun 01:04] [[file:../C1026/index.org][C1026]] — Landed 9e1ec4a89..9edcab8e0; review codex-3, test-only fix round 3 on supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine
