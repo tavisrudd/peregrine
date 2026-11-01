@@ -223,6 +223,9 @@ pending-open interrupt cancels immediately. FrameInput filters wake events at
 both ingress and the later dispatch boundary, retaining the appropriate timing
 record; FrameRuntime marks fallback work and the frame timer. The later check
 follows inline resize normalization and does not repeat snapshot admission.
+FrameInput classifies pending-open input and retains bounded typeahead;
+SessionRuntime applies resize and initial-load quit effects. Readiness observations
+stay at their presentation barriers and use the shared session owner.
 Internal snapshot completion does not count as another command. Autonomous
 visual deadlines carry an explicit
 =EventClass::Animation= on their terminal trace record. They use a separate

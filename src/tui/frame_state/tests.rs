@@ -104,6 +104,43 @@ fn terminal_wake_preserves_resize_eligibility_order() {
 }
 
 #[test]
+fn pending_input_keeps_cap_resize_and_quit_policy() {
+    let fixture = Fixture::new("pending-input-policy");
+    let mut session = session(&fixture, 100);
+    let input = &mut session.frame.input;
+    input.typeahead.reserve(MAX_TYPEAHEAD);
+    let key = || Event::Key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
+    let quit = || Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+    assert!(matches!(
+        input.hold_or_drop(quit(), HoldReason::Waiting),
+        HoldEffect::None
+    ));
+    assert!(
+        matches!(input.typeahead.front().unwrap().event, Event::Key(key) if key.code == KeyCode::Char('q'))
+    );
+    for _ in 1..MAX_TYPEAHEAD {
+        input.hold_or_drop(key(), HoldReason::Waiting);
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        assert!(matches!(
+            input.hold_or_drop(key(), HoldReason::Waiting),
+            HoldEffect::None
+        ));
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(input.typeahead.len(), MAX_TYPEAHEAD);
+    assert!(matches!(
+        input.hold_or_drop(Event::Resize(54, 30), HoldReason::Waiting),
+        HoldEffect::Resize(54, 30)
+    ));
+    assert!(matches!(
+        input.hold_or_drop(quit(), HoldReason::InitialLoad),
+        HoldEffect::Quit
+    ));
+    assert_eq!(input.typeahead.len(), MAX_TYPEAHEAD);
+}
+
+#[test]
 fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     let fixture = Fixture::new("stats-refresh-typeahead");
     let mut session = session(&fixture, 100);

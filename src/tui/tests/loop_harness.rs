@@ -548,6 +548,47 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
     );
 }
 
+struct SourceScriptFixture {
+    _fixture: crate::test_fixtures::FixtureDir,
+    path: std::path::PathBuf,
+    source: crate::document::OutlineDocument,
+    job: crate::worker::WorkerJob<tui::SourceView>,
+    release: Option<std::sync::mpsc::Sender<()>>,
+}
+
+fn source_script_fixture(name: &str, contents: &[u8], gated: bool) -> SourceScriptFixture {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[(name, contents)]);
+    let path = fixture.path().join(name);
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    let link = tui::FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let (job, release) = if gated {
+        let (job, release) = gated_source_startup(link);
+        (job, Some(release))
+    } else {
+        (
+            tui::async_open::prepare_initial_source(link, None, None, 100, 30),
+            None,
+        )
+    };
+    SourceScriptFixture {
+        _fixture: fixture,
+        path,
+        source,
+        job,
+        release,
+    }
+}
+
 #[test]
 fn source_loop_opens_fixture_and_quits() {
     let state =
@@ -561,19 +602,17 @@ fn source_loop_opens_fixture_and_quits() {
     ) {
         return;
     }
-    let fixture = crate::test_fixtures::FixtureDir::new(&[(
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        ..
+    } = source_script_fixture(
         "sample.rs",
-        b"fn sample_function() {
-    let number = 42;
-}
-",
-    )]);
-    let path = fixture.path().join("sample.rs");
-    let source = crate::document::OutlineDocument::from_projection(
-        crate::mode::placeholder_mode(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
-    )
-    .unwrap();
+        b"fn sample_function() {\n    let number = 42;\n}\n",
+        false,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let script = Script::new(
@@ -593,14 +632,6 @@ fn source_loop_opens_fixture_and_quits() {
         ],
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
-    let link = tui::FileLink {
-        path: path.clone(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let job = tui::async_open::prepare_initial_source(link, None, None, 100, 30);
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
     let (result, _) = tui::run_core(
         &source,
@@ -639,6 +670,251 @@ fn install_shutdown_probe(runtime: &mut tui::frame_state::SessionRuntime, dir: &
         .enable_disk_log(tui::disk_log::tests::log_with_pending_record(
             dir.to_owned(),
         ));
+}
+
+fn gated_source_startup(
+    link: tui::FileLink,
+) -> (
+    crate::worker::WorkerJob<tui::SourceView>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let job = tui::async_open::prepare_initial_source(link, None, None, 100, 30);
+    let (release, gate) = std::sync::mpsc::channel();
+    let gated = crate::worker::WorkerJob::spawn_waking("gated source", move |permit| loop {
+        match gate.recv_timeout(Duration::from_millis(10)) {
+            Ok(()) => return job.wait_result(),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !permit.cancelled() => {}
+            _ => return Err("source gate cancelled".to_owned()),
+        }
+    });
+    (gated, release)
+}
+
+#[test]
+fn source_startup_holds_bounded_typeahead_across_wake_and_resize() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::source_startup_holds_bounded_typeahead_across_wake_and_resize",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let text: String = (0..400)
+        .map(|n| format!("fn line_{n:03}() {{}}\n"))
+        .collect();
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        release,
+    } = source_script_fixture("sample.rs", text.as_bytes(), true);
+    let release = release.expect("gated source startup");
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut steps = Vec::new();
+    for n in 0..=tui::MAX_TYPEAHEAD {
+        steps.push(Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Down, KeyModifiers::NONE),
+        ));
+        if n == 2 {
+            steps.push(Step::Worker);
+        }
+    }
+    steps.extend([
+        Step::Input(Duration::ZERO, Event::Resize(54, 30)),
+        Step::Release(release),
+        Step::Frame("line_256"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        false,
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(transport.size().unwrap(), (54, 30));
+    let output = output.borrow();
+    let frame = &output.frames[checkpoints.borrow()[0]];
+    let cursor = frame.cursor.expect("landed cursor");
+    assert!(frame.rows[cursor.1].contains("line_256"));
+}
+
+#[test]
+fn initial_source_quit_does_not_wait_for_the_open() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::initial_source_quit_does_not_wait_for_the_open",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        release: _release,
+    } = source_script_fixture("sample.rs", b"fn source() {}\n", true);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [
+            Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Step::AwaitExit,
+        ],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        false,
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert!(output.borrow().frames.is_empty());
+}
+
+#[test]
+fn snapshot_hold_cancellation_keeps_later_input_in_order() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::snapshot_hold_cancellation_keeps_later_input_in_order",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+            Step::Worker,
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            ),
+            Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        ],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    initialized.runtime.frame.input.snapshot_refresh_pending = true;
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let output = output.borrow();
+    let frame = &output.frames[checkpoints.borrow()[1]];
+    assert_cursor(frame, (2, 1), "  Body", 'B');
+    assert!(!initialized.runtime.frame.input.snapshot_refresh_pending);
+}
+
+#[test]
+fn launcher_quit_key_waits_while_opening() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::launcher_quit_key_waits_while_opening",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
+    let root = fixture.path().to_owned();
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    let launch = tui::entry_view::EntryLaunch {
+        mode: &crate::mode::DIRECTORY_MODE,
+        invocation_directory: root.clone(),
+        root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
+        pick_startup: None,
+    };
+    let options = crate::pick::Options {
+        single: true,
+        format: crate::pick::Format::Text,
+        types: crate::pick::Types::DEFAULT,
+        invocation_cwd: root.clone(),
+        initial_query: String::new(),
+        resume: None,
+    };
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [
+            Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        ],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = tui::bootstrap::initialize(
+        &source,
+        &root,
+        None,
+        false,
+        tui::bootstrap::scripted_pick_startup(launch, options),
+        &mut transport,
+    )
+    .unwrap();
+    // Withhold the real opening from the loop, leaving its seeded launcher pending.
+    let _opening = initialized
+        .pending_entries
+        .take()
+        .expect("launcher opening");
+    assert!(initialized
+        .runtime
+        .navigation
+        .app
+        .entries
+        .as_ref()
+        .unwrap()
+        .opening_pending());
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert!(
+        matches!(initialized.runtime.frame.input.typeahead.front(), Some(event)
+        if matches!(event.event, Event::Key(key) if key.code == KeyCode::Char('q')))
+    );
 }
 
 fn assert_shutdown(report: tui::disk_log::ShutdownReport, final_quit: bool) {

@@ -5866,16 +5866,9 @@ fn run_core_loop(
                 && runtime.navigation.pending_initial_source.is_none()
             {
                 let menu_active = runtime.frame.input.overlay.is_menu();
-                let task_ready = pending_visit.is_none()
-                    && pending_entries.is_none()
-                    && !interaction_readiness::task_pending(runtime);
-                let render_ready = task_ready
-                    && !interaction_readiness::pending(runtime)
-                    && !runtime.other_window_geometry_pending();
-                runtime.frame.input.interaction_timing.ready(
+                runtime.observe_readiness(
                     Instant::now(),
-                    task_ready,
-                    render_ready,
+                    pending_visit.is_some() || pending_entries.is_some(),
                     diagnostic_pending,
                 );
                 let frame_deadline = runtime
@@ -5957,16 +5950,9 @@ fn run_core_loop(
                     }
                 }
                 if early_event.is_none() {
-                    let task_ready = pending_visit.is_none()
-                        && pending_entries.is_none()
-                        && !interaction_readiness::task_pending(runtime);
-                    let render_ready = task_ready
-                        && !interaction_readiness::pending(runtime)
-                        && !runtime.other_window_geometry_pending();
-                    runtime.frame.input.interaction_timing.ready(
+                    runtime.observe_readiness(
                         Instant::now(),
-                        task_ready,
-                        render_ready,
+                        pending_visit.is_some() || pending_entries.is_some(),
                         diagnostic_pending,
                     );
                     runtime.frame.display.timer.drawing(now);
@@ -5980,16 +5966,9 @@ fn run_core_loop(
                     if let Some(draft) = ready_draft {
                         // Private cursor composition may have settled the last
                         // readiness barrier after the pre-frame observation.
-                        let task_ready = pending_visit.is_none()
-                            && pending_entries.is_none()
-                            && !interaction_readiness::task_pending(runtime);
-                        let render_ready = task_ready
-                            && !interaction_readiness::pending(runtime)
-                            && !runtime.other_window_geometry_pending();
-                        runtime.frame.input.interaction_timing.ready(
+                        runtime.observe_readiness(
                             Instant::now(),
-                            task_ready,
-                            render_ready,
+                            pending_visit.is_some() || pending_entries.is_some(),
                             diagnostic_pending,
                         );
                         let presented = try_io!('turn, frame_present::publish(
@@ -7048,32 +7027,7 @@ fn run_core_loop(
                             );
                             break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
                         }
-                        match typeahead_input(&input) {
-                            TypeaheadInput::Quit | TypeaheadInput::Queue => {
-                                if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                    let held = runtime.frame.input.retain_input(input);
-                                    runtime.frame.input.typeahead.push_back(held);
-                                } else {
-                                    runtime.frame.input.interaction_timing.cancel_current(
-                                        InteractionOutcome::InputDropped,
-                                        Instant::now(),
-                                    );
-                                }
-                            }
-                            TypeaheadInput::Resize(width, height) => {
-                                runtime
-                                    .navigation
-                                    .app
-                                    .record_resize(width as usize, height as usize);
-                                runtime.frame.display.redraw = true;
-                            }
-                            TypeaheadInput::Ignore => runtime
-                                .frame
-                                .input
-                                .interaction_timing
-                                .cancel_current(InteractionOutcome::NoChange, Instant::now()),
-                        }
-                        break 'turn Ok(Continue);
+                        break 'turn Ok(runtime.hold_input(input, frame_state::HoldReason::Waiting));
                     }
                     if runtime.frame.input.pending_cursor.is_some()
                         && cancels_pending_open(&input)
@@ -7118,44 +7072,14 @@ fn run_core_loop(
                             .companion()
                             .is_some_and(|tree| tree.accepting)
                     {
-                        match typeahead_input(&input) {
-                            TypeaheadInput::Quit
-                                if runtime.navigation.pending_initial_source.is_some()
-                                    || runtime.frame.display.initial_resource.pending() =>
-                            {
-                                interaction_context::legacy_handler(
-                                    "cancel-initial-load",
-                                    runtime.navigation.telemetry_path(),
-                                );
-                                break 'turn Ok(runtime
-                                    .request_quit(Instant::now(), User)
-                                    .user_turn());
-                            }
-                            TypeaheadInput::Quit | TypeaheadInput::Queue => {
-                                if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                    let held = runtime.frame.input.retain_input(input);
-                                    runtime.frame.input.typeahead.push_back(held);
-                                } else {
-                                    runtime.frame.input.interaction_timing.cancel_current(
-                                        InteractionOutcome::InputDropped,
-                                        Instant::now(),
-                                    );
-                                }
-                            }
-                            TypeaheadInput::Resize(width, height) => {
-                                runtime
-                                    .navigation
-                                    .app
-                                    .record_resize(width as usize, height as usize);
-                                runtime.frame.display.redraw = true;
-                            }
-                            TypeaheadInput::Ignore => runtime
-                                .frame
-                                .input
-                                .interaction_timing
-                                .cancel_current(InteractionOutcome::NoChange, Instant::now()),
-                        }
-                        break 'turn Ok(Continue);
+                        let reason = if runtime.navigation.pending_initial_source.is_some()
+                            || runtime.frame.display.initial_resource.pending()
+                        {
+                            frame_state::HoldReason::InitialLoad
+                        } else {
+                            frame_state::HoldReason::Waiting
+                        };
+                        break 'turn Ok(runtime.hold_input(input, reason));
                     }
                     // Queued terminal input is routed once, after startup waits, through
                     // the geometry of the completed frame. All handlers below read local

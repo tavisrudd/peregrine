@@ -76,6 +76,18 @@ pub(super) enum WakeInput<'a> {
     AfterSnapshot(&'a Event),
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum HoldReason {
+    Waiting,
+    InitialLoad,
+}
+
+enum HoldEffect {
+    None,
+    Resize(u16, u16),
+    Quit,
+}
+
 impl FrameRuntime {
     #[inline]
     pub(super) fn admit_terminal_wake(
@@ -315,6 +327,28 @@ impl FrameInput {
                 None
             }
             super::input_orchestration::TypeaheadInput::Resize(..) => Some(input),
+        }
+    }
+
+    fn hold_or_drop(&mut self, input: Event, reason: HoldReason) -> HoldEffect {
+        match typeahead_input(&input) {
+            TypeaheadInput::Quit if matches!(reason, HoldReason::InitialLoad) => HoldEffect::Quit,
+            TypeaheadInput::Quit | TypeaheadInput::Queue => {
+                if self.typeahead.len() < MAX_TYPEAHEAD {
+                    let held = self.retain_input(input);
+                    self.typeahead.push_back(held);
+                } else {
+                    self.interaction_timing
+                        .cancel_current(InteractionOutcome::InputDropped, Instant::now());
+                }
+                HoldEffect::None
+            }
+            TypeaheadInput::Resize(width, height) => HoldEffect::Resize(width, height),
+            TypeaheadInput::Ignore => {
+                self.interaction_timing
+                    .cancel_current(InteractionOutcome::NoChange, Instant::now());
+                HoldEffect::None
+            }
         }
     }
 
@@ -977,6 +1011,47 @@ impl SessionRuntime {
             QuitDecision::FallThrough
         }
     }
+    pub(super) fn hold_input(&mut self, input: Event, reason: HoldReason) -> Turn {
+        match self.frame.input.hold_or_drop(input, reason) {
+            HoldEffect::None => Turn::Continue,
+            HoldEffect::Resize(width, height) => {
+                self.navigation
+                    .app
+                    .record_resize(width as usize, height as usize);
+                self.frame.display.redraw = true;
+                Turn::Continue
+            }
+            HoldEffect::Quit => {
+                super::interaction_context::legacy_handler(
+                    "cancel-initial-load",
+                    self.navigation.telemetry_path(),
+                );
+                self.request_quit(Instant::now(), QuitOrigin::User)
+                    .user_turn()
+            }
+        }
+    }
+
+    // Keep the three per-frame observations at their existing call sites.
+    #[inline(always)]
+    pub(super) fn observe_readiness(
+        &mut self,
+        now: Instant,
+        external_pending: bool,
+        diagnostic_pending: bool,
+    ) {
+        let task_ready = !external_pending && !super::interaction_readiness::task_pending(self);
+        let render_ready = task_ready
+            && !super::interaction_readiness::pending(self)
+            && !self.other_window_geometry_pending();
+        self.frame.input.interaction_timing.ready(
+            now,
+            task_ready,
+            render_ready,
+            diagnostic_pending,
+        );
+    }
+
     /// Admit and retain the pre-mutation owner in one boundary. Pointer adapters
     /// use this before changing focus or accepting an outline destination.
     pub(super) fn admit_owned_command(&mut self, command: ViewCommand) -> bool {
