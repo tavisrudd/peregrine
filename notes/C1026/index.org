@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1026
+:LANE:     peregrine
+:TODO_STATE: NEXT
+:MODE:     CONTRACT
+:ORIGIN:   Tavis request 2026-10-31: in x d, double click on a tree file opens it, on a directory changes x d's root to it
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19584-ce65-7626-bb36-63cfbf2eb520
+:ADDED: [2026-10-31 Sat 22:11]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-10-31 Sat 22:11]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
+#+title: C1026 — x d tree double click opens a file or reroots at a directory
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19584-ce65-7626-bb36-63cecb6ae333
+:ADDED: [2026-10-31 Sat 22:11]
+:END:
+
+Where: the =x d= directory picker's tree rows.
+
+Today: a single click on a tree row selects it. Opening a file or moving the
+picker's root (its current directory) into a directory takes the keyboard:
+Enter opens a file or reroots at a directory. A double click does nothing
+beyond selecting twice.
+
+Why it matters: double click is the expected mouse gesture for "open this"
+in a file browser; without it, mouse and phone users have to switch to the
+keyboard for the most common action.
+
+Target: a double click on a file row opens the file (exactly what Enter does
+on it); a double click on a directory row reroots the picker at that
+directory (exactly what Enter does on it), keeping the =M-.= root toggle
+working. The gesture is a named command bound in the =x d= keymap with a doc
+string, listed in =*help*= and the README, and it runs the same accept
+action as Enter, not a copy of it.
+
+Reuse: the shared tree's double-click detection in
+[[file-rev:ed9471e9:src/tui/outline_tree.rs][the shared tree controller]]
+(=click= reports a second click on the same row within the double-click
+interval; the document tree already uses it), the =x d= entry pointer
+routing in =src/tui/entry_pointer.rs= that C1004 and C1025 extended, and the
+picker's existing accept action behind Enter.
+
+Origin: Tavis request, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19584-ce65-7626-bb36-63cdadabc803
+:ADDED: [2026-10-31 Sat 22:11]
+:END:
+
+Allowed paths: =src/tui/entry_pointer.rs=, =src/tui/entry_view.rs= (only to
+route the gesture to the existing accept action), the keymap and help
+entries, their tests, =README.md=,
+=docs/context/navigation-and-pickers.org=. No second double-click detector.
+
+Done when:
+- [ ] Double click on a file row opens it; double click on a directory row
+  reroots there and =M-.= still toggles; tests through the keymap.
+- [ ] A single click still only selects; a slow second click (past the
+  interval) selects again without opening.
+- [ ] Clicks on the root path segments and preview entries keep their
+  C1004 and C1025 behaviour.
+- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots.
+
+* TODO x d tree double click opens a file or reroots at a directory
+:PROPERTIES:
+:ID: org:01a19584-ce65-7626-bb36-63ccd2f3606d
+:ADDED: [2026-10-31 Sat 22:11]
+:END:
+
+Route the shared tree's double-click report on =x d= rows to the existing
+accept action through a named command. Gate in Scope and gate.
