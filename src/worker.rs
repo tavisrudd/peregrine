@@ -1377,6 +1377,23 @@ impl<T: Send + 'static> WorkerJob<T> {
         )
     }
 
+    #[cfg(test)]
+    pub(crate) fn spawn_waking_observed_for_test(
+        label: &'static str,
+        published: impl FnOnce() + Send + 'static,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying_inner(
+            label,
+            JobControl::new(OPEN_DEADLINE),
+            Some(crate::wake::result_ready),
+            true,
+            Some(Lane::Normal),
+            Some(Box::new(published)),
+            work,
+        )
+    }
+
     /// Finite jobs run on a pool `lane`; a service (`None`) keeps a thread
     /// of its own for its whole lifetime.
     fn spawn_notifying(
@@ -1385,6 +1402,27 @@ impl<T: Send + 'static> WorkerJob<T> {
         notify: Option<fn()>,
         trace_task: bool,
         lane: Option<Lane>,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying_inner(
+            label,
+            control,
+            notify,
+            trace_task,
+            lane,
+            #[cfg(test)]
+            None,
+            work,
+        )
+    }
+
+    fn spawn_notifying_inner(
+        label: &'static str,
+        control: Arc<JobControl>,
+        notify: Option<fn()>,
+        trace_task: bool,
+        lane: Option<Lane>,
+        #[cfg(test)] published: Option<Box<dyn FnOnce() + Send>>,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
         let worker_control = Arc::clone(&control);
@@ -1402,6 +1440,10 @@ impl<T: Send + 'static> WorkerJob<T> {
             scope.result(&result);
             publish_result(&send, result, || {
                 permit.control.result_ready.store(true, Ordering::Release);
+                #[cfg(test)]
+                if let Some(published) = published {
+                    published();
+                }
                 if let Some(notify) = notify {
                     notify();
                 }

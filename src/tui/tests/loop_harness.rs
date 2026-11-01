@@ -13,9 +13,37 @@ use std::{
     collections::VecDeque,
     io,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+
+// Linux exposes the state and wait channel of every pool thread at the watchdog.
+fn thread_states() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir("/proc/self/task") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            format!(
+                "{:?}: {} {} {}",
+                entry.file_name(),
+                std::fs::read_to_string(path.join("comm"))
+                    .unwrap_or_default()
+                    .trim(),
+                std::fs::read_to_string(path.join("status"))
+                    .unwrap_or_default()
+                    .lines()
+                    .find(|line| line.starts_with("State:"))
+                    .unwrap_or(""),
+                std::fs::read_to_string(path.join("wchan"))
+                    .unwrap_or_default()
+                    .trim()
+            )
+        })
+        .collect()
+}
 
 #[derive(Debug)]
 pub(in crate::tui) enum Step {
@@ -44,6 +72,8 @@ pub(in crate::tui) struct Script {
     checkpoints: Rc<RefCell<Vec<usize>>>,
     worker: Option<crate::worker::WorkerJob<()>>,
     last_click: Option<(u16, u16)>,
+    worker_trace: Arc<Mutex<Vec<(&'static str, Instant)>>>,
+    waits: Vec<(Instant, Duration, bool, bool, PollResult, Duration)>,
 }
 
 impl Script {
@@ -71,6 +101,8 @@ impl Script {
             checkpoints,
             worker: None,
             last_click: None,
+            worker_trace: Arc::new(Mutex::new(Vec::new())),
+            waits: Vec::new(),
         }
     }
     fn wait(&self, timeout: Duration) -> io::Result<PollResult> {
@@ -86,8 +118,12 @@ impl Source for Script {
         loop {
             if Instant::now() >= self.deadline {
                 return Err(io::Error::other(format!(
-                    "script watchdog expired at {:?}",
-                    self.steps.front()
+                    "script watchdog expired at {:?}; worker events {:?}; waits (start, timeout, ready before, ready after, wake, remaining) {:#?}; pool (idle, started, resident) {:?}; threads {:#?}",
+                    self.steps.front(),
+                    self.worker_trace.lock().unwrap(),
+                    self.waits,
+                    crate::worker::hop_pool::snapshot(),
+                    thread_states()
                 )));
             }
             match self.steps.front() {
@@ -143,12 +179,35 @@ impl Source for Script {
                 }
                 Some(Step::Worker) => {
                     if self.worker.is_none() {
-                        self.worker = Some(crate::worker::WorkerJob::spawn_waking(
-                            "script wake",
-                            |_| Ok(()),
-                        ));
+                        let started = Arc::clone(&self.worker_trace);
+                        let published = Arc::clone(&self.worker_trace);
+                        self.worker =
+                            Some(crate::worker::WorkerJob::spawn_waking_observed_for_test(
+                                "script wake",
+                                move || {
+                                    published
+                                        .lock()
+                                        .unwrap()
+                                        .push(("published", Instant::now()))
+                                },
+                                move |_| {
+                                    started.lock().unwrap().push(("started", Instant::now()));
+                                    Ok(())
+                                },
+                            ));
                     }
+                    let before = self.worker.as_ref().is_some_and(|job| job.result_ready());
+                    let wait_start = Instant::now();
                     let ready = self.wait(timeout)?;
+                    let after = self.worker.as_ref().is_some_and(|job| job.result_ready());
+                    self.waits.push((
+                        wait_start,
+                        timeout,
+                        before,
+                        after,
+                        ready,
+                        self.deadline.saturating_duration_since(Instant::now()),
+                    ));
                     if ready == PollResult::Worker
                         && self.worker.as_ref().is_some_and(|job| job.result_ready())
                     {
