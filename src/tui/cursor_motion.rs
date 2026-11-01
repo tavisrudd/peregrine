@@ -174,6 +174,47 @@ pub(super) fn move_cursor_in_window(
         continuation,
         &mut |stop, forward| view.reveal_horizontal_neighbor(stop, forward),
     );
+    // A proved row-end boundary can belong to the following wrapped row.
+    // Skip cells the window cannot install, while keeping the last accepted
+    // stop as the anchor if the next candidate needs another viewport.
+    let outcome = if matches!(
+        command,
+        CursorCommand::ForwardCell | CursorCommand::BackwardCell
+    ) {
+        let forward = command == CursorCommand::ForwardCell;
+        let mut outcome = outcome;
+        while let Outcome::Moved { stop, .. } = &outcome {
+            if !cells.is_boundary(stop.target.row, stop.target.column) {
+                break;
+            }
+            let point = super::motion::VisualPoint {
+                witness: stop.witness.clone(),
+                target: stop.target,
+                goal_column: None,
+            };
+            if view.cell_point_valid(&point) {
+                break;
+            }
+            let anchor = match continuation {
+                Some(Continuation::Cell { last, .. }) => last.clone(),
+                _ => placed(witness, state.target),
+            };
+            outcome = cells
+                .next_cell(witness, (stop.target.column, stop.target.row), forward)
+                .map_or_else(
+                    || {
+                        Outcome::NeedRows(Continuation::Cell {
+                            forward,
+                            last: anchor.clone(),
+                        })
+                    },
+                    |target| moved(placed(witness, target), None),
+                );
+        }
+        outcome
+    } else {
+        outcome
+    };
     if continuation.is_none()
         && matches!(command, CursorCommand::RowStart | CursorCommand::RowEnd)
         && matches!(outcome, Outcome::Moved { .. } | Outcome::AtBoundary)

@@ -2374,6 +2374,58 @@ fn set_cursor_to_edge(session: &mut SessionRuntime, forward: bool) {
     set(session, rows);
 }
 
+#[test]
+fn keymap_char_motion_crosses_wrapped_markdown_image() {
+    let fixture = Fixture::new("wrapped-markdown-motion");
+    let width = 54;
+    let mut runtime = session(&fixture, width);
+    let path = fixture.path("readme.md");
+    let source = "# peregrine\n\n![peregrine](docs/logo/peregrine-large-wordmark-color.png)\n\nMore text follows.\n";
+    let prepared = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, source, &path);
+    let app = App::from_document(&prepared, &path, width, 30);
+    runtime.navigation.switch_buffer(
+        (path, None),
+        navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(app, prepared))),
+        navigation::Leave::BACK,
+    );
+    runtime
+        .frame
+        .input
+        .keymap
+        .set_modes(&crate::mode::MARKDOWN_MODE, &[], &[]);
+    present_cursor_frame(&mut runtime, width);
+    let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+    let left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+    let mut crossed = false;
+    for _ in 0..100 {
+        let before = motion::CursorWindow::visual_point(&runtime.navigation.app).cloned();
+        let keymap::Resolution::Command(command) = runtime.frame.input.keymap.resolve_single(right)
+        else {
+            panic!("right binding");
+        };
+        dispatch_and_drain(&mut runtime, command, right);
+        let after = motion::CursorWindow::visual_point(&runtime.navigation.app).cloned();
+        if let (Some(before), Some(after)) = (before, after) {
+            if before.target.row != after.target.row
+                && before.target.column > 40
+                && before.target.column > after.target.column
+            {
+                let keymap::Resolution::Command(command) =
+                    runtime.frame.input.keymap.resolve_single(left)
+                else {
+                    panic!("left binding");
+                };
+                dispatch_and_drain(&mut runtime, command, left);
+                let back = motion::CursorWindow::visual_point(&runtime.navigation.app).unwrap();
+                assert_eq!(back.target, before.target);
+                crossed = true;
+                break;
+            }
+        }
+    }
+    assert!(crossed, "right must cross the image's soft wrap");
+}
+
 fn cursor_rows(session: &SessionRuntime) -> motion::WindowRows {
     if let Some(view) = session.navigation.source_view.as_ref() {
         motion::PointMotion::window_rows(view)

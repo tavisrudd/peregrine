@@ -608,6 +608,9 @@ wake. Tree-only views and viewport previews always answer with point.
   Preferred columns are body-relative and survive short rows. Typed continuation
   state carries producer ownership across newly presented viewport rows, including
   one-row windows; unmapped decoration is skipped and proved blank rows remain.
+  Character motion skips a proved row-end boundary that cannot be installed on
+  its painted row, such as a wrap boundary owned by the continuation, while
+  retaining its last accepted stop as the anchor for a viewport continuation.
 - =src/tui/interaction_diagnostics.rs=: bounded command-rejection capture and
   reporting. It records command, explicit cause, resource and runtime identities,
   point/viewport state, accepted/current projection comparisons and pending replay

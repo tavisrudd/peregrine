@@ -379,6 +379,7 @@ struct Cell {
 const _: () = assert!(std::mem::size_of::<Option<Cell>>() == 4);
 const AFTER: u8 = 1;
 const WORD: u8 = 2;
+const BOUNDARY: u8 = 16;
 #[cfg(test)]
 const MOUSE: u8 = 4;
 #[cfg(test)]
@@ -405,6 +406,7 @@ struct DecodedCell<'a> {
     owner: &'a Witness,
     motion_hit: Hit,
     word: bool,
+    boundary: bool,
     #[cfg(test)]
     mouse_hit: Option<Hit>,
 }
@@ -470,6 +472,7 @@ impl Row {
                 },
             },
             word: cell.flags & WORD != 0,
+            boundary: cell.flags & BOUNDARY != 0,
             #[cfg(test)]
             mouse_hit: (cell.flags & MOUSE != 0).then(|| Hit {
                 byte: self.mouse_bytes[at],
@@ -911,6 +914,9 @@ impl PresentedCells {
             #[cfg(test)]
             None,
         );
+        if let Some(Some(cell)) = row.cells.get_mut(column) {
+            cell.flags |= BOUNDARY;
+        }
     }
 
     /// Record the body paint of the frame being drawn; it is accepted only
@@ -1399,6 +1405,11 @@ impl KeyboardCells<'_> {
     pub fn cell_word(&self, witness: &Witness, current: (usize, usize)) -> Option<bool> {
         self.motion_cell(witness, current.1, current.0)?;
         self.cell(current.1, current.0).map(|cell| cell.word)
+    }
+
+    /// Whether this proved cell is an explicit row boundary, not a glyph.
+    pub fn is_boundary(&self, row: usize, column: usize) -> bool {
+        self.cell(row, column).is_some_and(|cell| cell.boundary)
     }
 
     /// Moves in painted row order, skipping cells without producer authority.
