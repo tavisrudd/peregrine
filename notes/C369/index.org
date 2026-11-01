@@ -130,21 +130,15 @@ never replace it with a longer quiet delay.
 
 Resolve the interface question and specify the accepted-input prefix, foreground readiness and accepted-frame witness using existing owners, after C1012 overlap is cleared.
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a19689-3106-777c-b3e8-2a3755a66110
-:ADDED: [2026-11-01 Sun 01:55]
+:ID: org:01a198be-c706-7739-8dd4-f602721acb18
+:ADDED: [2026-11-01 Sun 13:13]
 :END:
-Should frame-observer completion be a general read-only controller barrier
-with an ordered terminal-listener fence (option A), or stay inside the
-existing test-only scripted-loop harness (option B)? Option A meets this
-card's goal for external observers and keeps real terminal replay, but adds
-a controller surface whose wire and ingress witness need review before
-implementation. Option B proves internal scripts only, cannot upgrade
-historical external captures, and would narrow or split this card. Neither
-treats an immediate session snapshot or an unfenced empty queue as
-completion. Recommendation (codex-3 and supervisor): option A. Do not assign
-this card until answered.
+Tavis chose option A on 2026-11-01 (window plan
+=decision-controller-frame-barrier=): a general read-only controller barrier
+with an ordered terminal-listener fence. Review its wire and ingress witness
+before implementation.
 
 * TODO Shared barrier and observer
 :PROPERTIES:

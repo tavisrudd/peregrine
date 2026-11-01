@@ -102,17 +102,17 @@ Isearch decision (supervisor, 2026-11-01, from the Emacs-style UX rule in
 match, as Emacs does, then selects the proved clicked window through the
 existing commands.
 
-** Question for Tavis
+** Decision
 :PROPERTIES:
-:ID: org:01a1977b-f7d6-7169-9a74-cc34d377ac9e
-:ADDED: [2026-11-01 Sun 06:20]
+:ID: org:01a198be-c6ea-712b-8846-660317a5e69d
+:ADDED: [2026-11-01 Sun 13:13]
 :END:
-With a picker open and another window selected, where do later input, accept
-and cancel go? Recommendation (codex-3 and supervisor): input stays on the
-minibuffer; accept lands in and focuses the captured origin window; cancel
-restores that origin's preview without taking focus from the selected window;
-if the origin window was deleted or replaced, cancel the interaction rather
-than silently choosing a new owner. Do not assign this card until answered.
+Tavis agreed on 2026-11-01 (window plan
+=decision-picker-origin-focus=): with a picker open and another window
+selected, input stays on the minibuffer; accept lands in and focuses the
+captured origin window; cancel restores that origin's preview without taking
+focus from the selected window; if the origin window was deleted or replaced,
+the interaction is cancelled.
 
 * TODO Shared focus routing
 :PROPERTIES:
