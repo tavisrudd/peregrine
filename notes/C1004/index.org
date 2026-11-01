@@ -9,6 +9,17 @@
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
 :ID: org:01a1934a-9792-71c4-8404-7c5471ea638a
 :ADDED: [2026-10-31 Sat 11:48]
+:CLOCK_SESSION_ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+:END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 16:34]--[2026-10-31 Sat 16:35] => 0:01
+CLOCK: [2026-10-31 Sat 16:35]--[2026-10-31 Sat 16:35] => 0:00
+CLOCK: [2026-10-31 Sat 16:35]--[2026-10-31 Sat 17:45] => 1:10
+CLOCK: [2026-10-31 Sat 17:45]--[2026-10-31 Sat 17:57] => 0:12
+CLOCK: [2026-10-31 Sat 18:08]--[2026-10-31 Sat 18:09] => 0:01
+CLOCK: [2026-10-31 Sat 18:09]--[2026-10-31 Sat 18:10] => 0:01
+CLOCK: [2026-10-31 Sat 18:11]--[2026-10-31 Sat 18:11] => 0:00
+CLOCK: [2026-10-31 Sat 18:12]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 11:49]
@@ -17,6 +28,51 @@
 - Card state NEXT → STARTED [2026-10-31 Sat 16:34]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 16:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-out [2026-10-31 Sat 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-in [2026-10-31 Sat 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-out [2026-10-31 Sat 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-in [2026-10-31 Sat 16:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-out [2026-10-31 Sat 17:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+- Clock-in [2026-10-31 Sat 17:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 17:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 18:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-out [2026-10-31 Sat 18:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
+- Clock-in [2026-10-31 Sat 18:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19491-ae9e-7f33-9782-ca8bfcd79c36
 :END:
 #+title: C1004 — x d root path segments as click and hover targets
 #+date: 2026-10-31
@@ -60,6 +116,14 @@ pointer regions in [[file-rev:6bb2fe1e:src/tui/pointer_context.rs][pointer regio
 
 Origin: Tavis request, 2026-10-31, screenshot of the =x d= first line.
 
+Added by Tavis (2026-10-31): the path segments in the =x d= picker's own
+modeline (the selected entry's path) are click and hover targets too. Inside
+=x d= a click on a modeline directory segment moves the picker's focus to
+that directory, like a root-path click, rather than opening another picker.
+C1001 left the entry view on the default (no absolute path) for its
+modeline; this card supplies the selection's absolute path through the
+shared modeline interface and reuses the shared segment targets.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1934a-9792-71c4-8404-7c520642cb95
@@ -76,26 +140,172 @@ Out of scope: the modeline itself (C1001), the tree and header-row links
 (C933), new faces beyond bold.
 
 Done when:
-- [ ] Hovering a root segment bolds exactly that segment and clears on leave;
+- [X] Hovering a root segment bolds exactly that segment and clears on leave;
   clicking an ancestor re-roots =x d= there; clicking the last segment does
   nothing. Tests through the keymap, not a raw handler, on ANSI-stripped text
   and face spans.
-- [ ] The hover, bold and click-dispatch code is the same implementation as
+- [X] The hover, bold and click-dispatch code is the same implementation as
   C1001's; C1001 is named as the owner in the code comment or doc, and no
   second copy exists.
-- [ ] A segment target map comes from the same layout pass that draws the
+- [X] A segment target map comes from the same layout pass that draws the
   line, so a truncated path never maps a click to the wrong directory.
-- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots:
+- [X] Private-tmux checks at 100 and 54 columns with opened screenshots:
   hover, ancestor click, last-segment click.
-- [ ] README, =*help*= and the drawing context doc describe the clicks.
+- [X] README, =*help*= and the drawing context doc describe the clicks.
 
 Stop and record if: C1001 has not landed and its interface does not fit a
 header line; or hover needs a second hover implementation.
 
-* TODO x d root segments hover and click
+* DONE x d root segments hover and click
 :PROPERTIES:
 :ID: org:01a1934a-9792-71c4-8404-7c51f13cdc9d
 :ADDED: [2026-10-31 Sat 11:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 17:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19450-8bf6-7383-8c15-6896ba75b5fc
+:END:
 
 Ordered work; the gate is in Scope and gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19450-f9b4-7614-b5e8-ed14e75c786b
+:ADDED: [2026-10-31 Sat 16:34]
+:END:
+The existing =segment_targets::path_layout= and =PathTargets= own path cell
+spans, hit testing and hover identity; the modeline applies the hover face.
+The entry projection builds the root label in =install_projection= and the
+shared tree paints it as the first body row, not the frame header. Entry row
+pointer dispatch currently belongs to =entry_pointer= and uses a presented
+row witness; =EntryParent= produces =Action::Root=, which follows the existing
+reroot transaction and preserves root policy. The keymap owns pointer command
+resolution. The header-line hover uses the shared segment hit/update primitives.
+
+- Use the C1001 segment owner and the actual painted root label and clipping to
+  retain directory targets; apply its hover identity to the existing row face.
+  Verify trailing slash and truncated labels map only proved destinations.
+- Route named entry-mode hover and click commands through the existing pointer
+  witness and keymap, returning the existing root action for an ancestor and
+  handling the current root without a change. Preserve =M-.= root policy.
+- Cover keymap dispatch, face spans, clipping, leave and root toggle; update
+  help, README and drawing context. Run the specified fast instruction guard,
+  code gates and private terminal checks at both widths, opening screenshots.
+
+The first row is drawn and pointer-routed by shared tree and entry-pointer
+code outside the explicitly listed paths. Review whether the permitted header
+paint and pointer-context scope can support the presented witness and shared
+face without changing those owners. Stop for a question if it cannot; do not
+copy their logic or change the C1001 interface without reporting first.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19451-6dfd-75b9-a554-208be57ac49d
+:ADDED: [2026-10-31 Sat 16:35]
+:END:
+C1001's =PathTargets= shares target layout and hover identity, but the bold
+face is constructed inside =modeline_parts_for= in the modeline. The root
+row is painted by the tree canvas, which applies cell patches. Meeting the
+card's one-owner requirement for hover, bold and dispatch needs a shared
+bold-paint interface and an adaptation of the modeline to use it. May I
+change the C1001 segment interface and its modeline caller for that merge?
+No source files have been changed.
+
+The supervisor approved extracting modeline bold painting into the shared
+segment interface and adapting the modeline caller. That move lands first as
+a separate commit; entry pointer and the root-row paint follow.
+
+The implementation changes =src/tui/segment_targets.rs=, =src/tui/modeline.rs=,
+=src/tui/entry_view.rs=, =src/tui/entry_pointer.rs= and its tests, =src/tui.rs=,
+=src/tui/keymap.rs=, =src/tui/help.rs=, =src/tui/outline_tree.rs=, =README.md=
+and =docs/context/drawing-and-input.org=. Entry pointer tests exercise named
+commands against the presented-row witness.
+
+The 100- and 54-column terminal checks showed the hovered segment in bold,
+clearing on leave, and confirmed ancestor and current-root clicks. A fixture
+with distinct project and invocation roots confirmed =M-.= after a click.
+The pinned fast instruction guard passed against the rebased code; its
+workloads cover motion, not directory pointer latency.
+
+The branch contains =cee06bbd9= and =a3f8cfbb8=. Format, clippy, focused
+tests and the full workspace test passed on the rebased branch tip.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1949c-5b18-7503-be44-5f38f32490e6
+:ADDED: [2026-10-31 Sat 17:57]
+:END:
+Verdict: =cee06bbd9= land; =a3f8cfbb8= fix first. Two findings.
+
+1. P2: [[file-rev:a3f8cfbb8:src/tui/entry_pointer.rs][dispatch_entries]], lines 237--248,
+   classifies every event over a root segment as DirectoryRoot. That area
+   has click and hover bindings only, so ScrollDown/ScrollUp lose the
+   existing directory-row wheel commands. With the root selected, scroll
+   over any path segment: selection stays at the root; Down still moves.
+   This reproduces at 100 and 54 columns and in a dispatch probe. Restrict
+   root-specific routing to its click/hover events, or bind its wheel events
+   to the existing movement commands. A routing-only correction makes the
+   probe pass. Keep a regression through the real keymap.
+
+2. P2: [[file-rev:a3f8cfbb8:src/tui/entry_pointer.rs][root_column]], lines 119--129,
+   bounds targets by the allocation width rather than painted cells.
+   [[file-rev:a3f8cfbb8:src/tui/entry_view.rs][Root target preparation]], lines 2477--2484,
+   supplies the complete label without its clipping result. In a 54-column
+   row, pad an ASCII prefix so the wide character in =prefix/界/leaf= starts
+   at cell 54. The painter cannot fit it and leaves that cell blank, but
+   clicking the blank cell reroots to the invisible =界= ancestor. A canvas
+   probe confirms the blank glyph still has that target; the terminal
+   reproduction reveals the ancestor's sibling file after the click.
+   Derive target admission from the shared painted segment geometry,
+   including wide-character clipping, rather than rectangular containment
+   alone. Add a regression for a clipped character leaving an unpainted
+   cell, alongside the existing partially visible ASCII-label case.
+
+The first commit moves the existing character loop to the segment owner
+without changing its behavior or the modeline tests; those tests pass.
+Header hit/hover identity, modeline paths and root paths reuse the shared
+segment primitives. Root hover and modeline directory bold painting share
+one implementation. Clicks resolve named commands through the entry map,
+with doc strings, command discovery, help and README text. Ancestors use the
+existing reroot transaction; current-root clicks produce no root action.
+The ordinary reroot policy retains invocation/project toggle endpoints.
+
+Both new click tests fail when ancestor dispatch is disabled and pass after
+restoration. The existing entry-pointer tests, shared path-layout test and
+warm root/tree paint allocation tests pass. Both review defect probes fail
+on the restored candidate. Review mutations are restored; formatting and
+diff checks pass and the detached worktree is clean. The worker's exact-tip
+full suite and clippy passed; those gates were not repeated.
+
+The passing motion guard uses clean retained arms whose hashes match its
+receipt and whose affected sources match the assigned base and tip. Its
+interleaved A/A and completion checks passed on core 17. It measures motion,
+not directory pointer behavior; no measurements were repeated.
+Private-terminal checks at 100 and 54 columns passed hover/leave, ancestor
+reroot, current-root no-op and retained M-. toggling, and reproduced finding
+1. The phone-width wide-character case reproduced finding 2. All four
+screenshots were opened. The private server, viewers and review scratch
+were cleaned up. No separate pre-existing defect was established.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194a7-bfa4-7498-b440-02ddc0280a30
+:ADDED: [2026-10-31 Sat 18:09]
+:END:
+The wheel routing fix and its keymap regression are edited but untested under
+the hold. For clipped root targets, the exact painted end is returned by
+=Canvas::text_mapped= inside the shared tree painter, which discards that end
+after painting each row. The entry view receives no per-row painted extent,
+and the canvas character map retains only the last painted row. Recomputing
+clipping would duplicate the painter's glyph and clipping logic; painting a
+second time would duplicate work.
+
+May the shared tree painter in =src/tui/outline_tree.rs= expose the root row's
+actual painted extent to the entry view, despite the instruction to avoid that
+file? Its owner should coordinate the change. Alternatively, please identify
+an approved shared painted-geometry seam within the allowed paths.
+
+The supervisor approved exposing the painted row end as a small generic
+return value from the shared tree painter. The entry view uses that extent;
+the painter remains the only owner of clipping and the row is painted once.

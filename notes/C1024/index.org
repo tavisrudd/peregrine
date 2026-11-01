@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1024
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1023 checker investigation 2026-10-31: retention case at 54 columns on main
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a194af-228a-745a-b525-3d02d064c8aa
+:ADDED: [2026-10-31 Sat 18:17]
+:END:
+#+title: C1024 — Right arrow stops at a wrapped row's end instead of moving onto its continuation
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a194af-228a-745a-b525-3d0102308e50
+:ADDED: [2026-10-31 Sat 18:17]
+:END:
+
+Where: a document view (seen on Markdown, the README at 54 columns), cursor
+movement by =core/forward-char= (the Right key) across a soft-wrapped line.
+
+Today: from the README's initial point at 54 columns, pressing Right
+repeatedly reaches the last cell of the first row of the wrapped image line
+=![peregrine](docs/logo/peregrine-large-wordmark-color.png)=, then stops:
+the continuation =or.png)= is visible on the next row, but further Right
+presses leave the cursor on the preceding row's last cell. Each key is still
+dispatched to =core/forward-char=; the outcomes are recorded as no change.
+Clicking the continuation does move the cursor there, and editor handoff
+from it reports =+3:52=, so the continuation has a usable source position.
+At 100 columns the line does not wrap and movement works.
+
+Why it matters: the Right key is the basic way to move within a line;
+getting stuck at a wrap boundary breaks it on a phone, where wrapping is
+common.
+
+Target: Right from the last cell of a wrapped row moves onto the first cell
+of its continuation row, as it does inside a row; Left moves back across
+the boundary; the preferred column and point affinity rules in
+=AGENTS.md= (point retains source bytes and affinity) still hold.
+
+Reuse: the shared point movement primitive that moves by displayed cells
+where producer correspondence proves the boundary (=docs/context/drawing-and-input.org=,
+movement); the click path already resolves the continuation's source
+position. Reproduction in the checker: =check_retention_context= at 54
+columns in =scripts/interaction_stats_check.py=, recorded under
+[[file:../C1023/index.org][C1023]].
+
+Origin: C1023 checker investigation, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a194af-228a-745a-b525-3d0030e93ad1
+:ADDED: [2026-10-31 Sat 18:17]
+:END:
+
+Allowed paths: the shared point movement code and the producer
+correspondence it reads (find them with rg from =core/forward-char=), their
+tests, =docs/context/drawing-and-input.org=. No per-mode copy. Report
+=question= if the fix needs a correspondence the producer does not provide.
+
+Done when:
+- [ ] A regression through the keymap fails on main: Right across a soft
+  wrap reaches the continuation, Left returns, at 54 columns.
+- [ ] Movement inside rows, across real line ends and across folded or
+  hidden text is unchanged (existing tests pass).
+- [ ] =check_retention_context= passes at 54 and 100 columns.
+- [ ] Fast guard passes; private-tmux check at 100 and 54 columns with opened
+  screenshots.
+
+* TODO Right arrow stops at a wrapped row's end instead of moving onto its continuation
+:PROPERTIES:
+:ID: org:01a194af-228a-745a-b525-3cff1588b5f2
+:ADDED: [2026-10-31 Sat 18:17]
+:END:
+
+Reproduce with the README at 54 columns, find why the movement primitive does
+not cross the soft-wrap boundary, and fix it in the shared primitive. Gate in
+Scope and gate.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1023
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C711 checker comparison 2026-10-31: several checker cases fail on main independent of the settle change
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a19484-3b45-773c-b31c-67acd14a370d
 :ADDED: [2026-10-31 Sat 17:30]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 17:51]--[2026-10-31 Sat 17:57] => 0:06
+CLOCK: [2026-10-31 Sat 18:12]--[2026-10-31 Sat 18:17] => 0:05
+CLOCK: [2026-10-31 Sat 18:18]--[2026-10-31 Sat 18:21] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 17:51]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 17:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 17:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-in [2026-10-31 Sat 18:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 18:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-in [2026-10-31 Sat 18:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 18:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Card state STARTED → DONE [2026-10-31 Sat 18:21]
+  Note: c5d10826 b5fc6ca0 62881f7e; three checker fixes, retention case filed as viewer bug C1024
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -71,12 +98,94 @@ passing run on main at 100 and 54 columns (the intermittent case passing in
 repeated runs) or a filed viewer card. Each changed assertion still fails on
 a deliberate break.
 
-* TODO Interaction statistics and core event checker cases fail on main
+* DONE Interaction statistics and core event checker cases fail on main
 :PROPERTIES:
 :ID: org:01a19484-3b41-72ca-b9af-7c4d45a69e91
 :ADDED: [2026-10-31 Sat 17:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
 :END:
 
 Work each failing case in turn: reproduce on main, record the cause, then
 fix the checker or file the viewer defect. Gate and stop rules are in Scope
 and gate.
+
+Commits =d98baf1ed=, =024fc6400= and =1b3981515= deliver the three
+checker corrections. Formatting, clippy, focused checks and full workspace
+tests pass on the rebased tip. The retention case is filed separately, as described below.
+
+** Outline dispatch
+:PROPERTIES:
+:ID: org:01a19497-9c40-76ce-b2ee-db25e73b04bb
+:ADDED: [2026-10-31 Sat 17:52]
+:END:
+The 100-column Rust case clicked the first =Branch_5= in source contents,
+not the same label in the outline. The click retained a =contents= pointer
+target and correctly had no tree =accept= command. The checker now uses the
+shared observer's bounded click to choose the painted outline. Org and Rust
+cases pass at 100 and 54 columns. Removing that bound deliberately clicks
+contents and the existing command assertion fails.
+
+** Publication serial
+:PROPERTIES:
+:ID: org:01a19498-b245-75a2-ad53-36a8dafc5916
+:ADDED: [2026-10-31 Sat 17:53]
+:END:
+A preview can publish after its initiating input has completed. The input
+[[file-rev:4804c3f9d:src/tui/interaction_timing.rs][timing tracker]] emits =presentation= records only for pending inputs,
+so a later successful preview flush can lack one despite its own preview
+publication, flush milestone and presented end sharing the same timestamp.
+The [[file-rev:4804c3f9d:src/tui/frame_present.rs][frame presenter]] commits both using the same successful flush.
+The checker now correlates the exact frame, serial and time with either a
+presentation or paired preview publications backed by that preview event's
+flush and presented end. Repeated runs pass at both widths; corrupting a
+publication serial is rejected. This preserves serial correlation rather than
+treating an unpaired publication as evidence.
+
+** Retention and wrapped movement
+:PROPERTIES:
+:ID: org:01a19499-cdfd-7066-8b00-8f0e334767b5
+:ADDED: [2026-10-31 Sat 17:54]
+:END:
+At 54 columns on main, =check_retention_context= reaches the right edge of
+the wrapped Markdown image on the first README page. The next visible
+continuation is on the following row, but repeated Right keys leave the
+cursor at the preceding row's last cell. The trace still records each key
+and =core/forward-char= command; subsequent outcomes are =no_change=, so the
+checker's requirement that all outcomes are presented fails. At 100 columns
+the same retention case passes. The movement is a viewer finding; this card
+does not change the assertion or viewer.
+
+Reproduction: open [[file-rev:4804c3f9d:README.md][README]] at 54 columns and press Right
+repeatedly from its initial point. On the wrapped image text, the cursor
+stops at the last cell while =or.png)= is visible on the next row. Clicking
+the continuation moves the cursor there and editor handoff reports =+3:52=,
+so the continuation has a usable source position. The existing
+=check_retention_context= case supplies the statistics reproduction.
+
+Disposition: [[file:../C1024/index.org][C1024]] tracks the viewer defect. The retention
+checker stays unchanged and is expected to pass once that fix lands.
+
+** Resolved question for supervisor
+:PROPERTIES:
+:ID: org:01a194ad-dff4-74da-a30b-4617d3859706
+:ADDED: [2026-10-31 Sat 18:16]
+:END:
+Please file the wrapped-continuation movement reproduction above as the
+separate viewer card requested in this gate. The retention checker is
+unchanged pending that disposition. Resolved by [[file:../C1024/index.org][C1024]].
+
+** Other-window links
+:PROPERTIES:
+:ID: org:01a1949a-5be6-74d2-9935-020e3b4d94cf
+:ADDED: [2026-10-31 Sat 17:55]
+:END:
+The source-mode editor handoff resolves the fixture path through the cache
+symlink, while the checker expected its unresolved spelling. The exact
+location and file were otherwise correct. The fixture now starts from its
+canonical path, preserving the exact file and point assertions. Org, Markdown
+and source cases pass at both widths; changing the logged editor column
+causes the existing point assertion to fail.

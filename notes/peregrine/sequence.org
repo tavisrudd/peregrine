@@ -54,6 +54,7 @@ disk and lands first.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C1024/index.org][C1024]] — Right arrow stops at a wrapped row's end instead of moving onto its continuation.
 - [[file:../C1008/index.org][C1008]] — Header row names the previous section during arrow-key bursts (Tavis report).
 - [[file:../C1003/index.org][C1003]] — x d modeline shows folder icon for a selected file.
 
