@@ -2669,16 +2669,107 @@ fn org_list_items_end_where_org_ends_them() {
         80,
     );
     let lines: Vec<&str> = view.text.lines().collect();
-    assert!(lines.contains(&"  – item one"));
+    assert!(lines.contains(&"  – item one text indented less than the item"));
     assert!(lines.contains(&"  – item two"));
     assert!(lines.contains(&"  plain paragraph"));
-    assert!(lines.contains(&"  1. ordered"));
+    assert!(lines.contains(&"  1. ordered short indent"));
     assert!(lines.contains(&"  – item three"));
     // A `*` at column 0 is a heading, not a bullet.
     assert!(lines.iter().any(|line| line.contains("Heading")));
     assert!(!view.text.contains("three Heading"));
     assert!(!view.text.contains("three indented"));
-    assert!(!view.text.contains("ordered short"));
+    assert!(view.text.contains("ordered short"));
+}
+
+#[test]
+fn org_list_paragraphs_resume_after_boundaries() {
+    let source = "* H\n- first\n short continuation\n- second\n\n  second paragraph one\n  second paragraph two\n- block\n  #+begin_example\n  inside\n  #+end_example\n  after block one\n  after block two\n- drawer\n  :NOTE:\n  inside\n  :END:\n  after drawer one\n  after drawer two\n- parent\n  - child\n  parent resume one\n  parent resume two\n";
+    let view = render_org_at(source, 80);
+    for expected in [
+        "first short continuation",
+        "second paragraph one second paragraph two",
+        "after block one after block two",
+        "after drawer one after drawer two",
+        "parent resume one parent resume two",
+    ] {
+        assert!(
+            view.text.contains(expected),
+            "missing {expected}: {}",
+            view.text
+        );
+    }
+}
+
+#[test]
+fn org_list_tabs_follow_display_indentation() {
+    let view = render_org_at(
+        "* H\n- parent\n  - child\n\tchild continuation\n\t- nested\n\t  nested continuation\n",
+        80,
+    );
+    assert!(
+        view.text.contains("child child continuation"),
+        "{}",
+        view.text
+    );
+    assert!(
+        view.text.contains("nested nested continuation"),
+        "{}",
+        view.text
+    );
+    assert!(view.text.contains("      – nested"), "{}", view.text);
+}
+
+#[test]
+fn resumed_org_item_kinds_keep_text_column_indentation() {
+    let source = "* H\n1. ordered\n\n   ordered first\n   ordered 界 end\n- term :: description\n\n  description first\n  description 界 end\n- [ ] checkbox\n\n  checkbox first\n  checkbox 界 end\n";
+    let view = render_org_at(source, 80);
+    for expected in [
+        "     ordered first ordered 界 end",
+        "    description first description 界 end",
+        "    checkbox first checkbox 界 end",
+    ] {
+        assert!(
+            view.text.lines().any(|line| line == expected),
+            "{}",
+            view.text
+        );
+    }
+}
+
+#[test]
+fn org_list_reflow_keeps_item_boundaries() {
+    let view = render_org_at(
+        "* H\n10. parent\n  - child\n    child text\n parent text\n parent more\n- next\n  item text\n\n\n  outside one\n  outside two\n- final\n  #+begin_example\nnot item text\n  #+end_example\n  resumed one\n  resumed two\n",
+        80,
+    );
+    assert!(view.text.contains("child child text"), "{}", view.text);
+    assert!(
+        view.text.contains("parent text parent more"),
+        "{}",
+        view.text
+    );
+    assert!(!view.text.contains("child text parent"), "{}", view.text);
+    assert!(!view.text.contains("item text outside"), "{}", view.text);
+    assert!(
+        !view.text.contains("outside one outside two"),
+        "{}",
+        view.text
+    );
+    assert!(
+        view.text.contains("resumed one resumed two"),
+        "{}",
+        view.text
+    );
+    assert!(!view.text.contains("final not item"), "{}", view.text);
+    let after_drawer = render_org_at(
+        "* H\n- parent\n  :NOTE:\n  inside\n  :END:\n\n\n  outside one\n  outside two\n",
+        80,
+    );
+    assert!(
+        !after_drawer.text.contains("outside one outside two"),
+        "{}",
+        after_drawer.text
+    );
 }
 
 #[test]

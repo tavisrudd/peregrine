@@ -796,8 +796,10 @@ the next 4-column stop.
 
 Org and Markdown paragraphs and list items reflow to 80 columns by default,
 capped at the available screen width. A list item's lines join into one
-paragraph that wraps under the item's text; in Org, a line indented less than
-the item's text ends the item, and a `\\` line break starts a new row.
+paragraph that wraps under the item's text. In Org, text indented past the
+bullet remains in the item, including paragraphs after a blank line or nested
+element. Tabs in indentation advance to four-column stops. A `\\` line break
+starts a new row.
 `--fill-column N` changes both modes; `--org-fill-column N` and
 `--markdown-fill-column N` override one mode. Source blocks and tables keep
 their own viewport-based layout. When a table cannot fit even its borders and

@@ -1146,6 +1146,69 @@ fn numbered_continuations_preserve_fused_parity_and_warm_allocations() {
 }
 
 #[test]
+fn resumed_list_paragraphs_keep_parity_and_warm_allocations() {
+    let source = "* H\n- first\n short [[https://example.org][linked words]]\n- second\n\n  second paragraph one\n  second paragraph two\n- block\n  #+begin_example\n  inside\n  #+end_example\n  after block one\n  after block two\n- drawer\n  :NOTE:\n  inside\n  :END:\n  after drawer one\n  after drawer two\n- parent\n  - child\n\tchild continuation\n\t- nested\n\t  nested continuation\n  parent resume one\n  parent resume two\n";
+    let folds = Folds::new();
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        source,
+        Path::new("lists.org"),
+    );
+    for width in [30, 54, 100] {
+        for color in [false, true] {
+            assert_full_parity(input(source, width, color, &folds));
+            assert_renderer_parity(
+                input(source, width, color, &folds),
+                None,
+                Some((&document, 1000)),
+            );
+        }
+        assert_full_parity(plain_input(source, width, &folds));
+    }
+    let mut renderer = Renderer::default();
+    let mut output = RenderOutput::default();
+    let mut positions = crate::render::PositionRenderer::default();
+    positions.set_conversion_facts(document.conversion_facts(), 0);
+    positions.render(&input(source, 100, true, &folds), &mut output);
+    output.index_rows();
+    output.bind_positions(&document, 0);
+    for fragment in [
+        "short",
+        "linked words",
+        "second paragraph two",
+        "after block two",
+        "after drawer two",
+        "parent resume two",
+    ] {
+        let (row, text) = output
+            .plain_rows()
+            .enumerate()
+            .find(|(_, text)| text.contains(fragment))
+            .unwrap();
+        let byte = text.find(fragment).unwrap();
+        assert_eq!(
+            output
+                .position_at_plain_byte(&document, 0, row, byte)
+                .unwrap()
+                .byte(),
+            source.find(fragment).unwrap(),
+            "{fragment}"
+        );
+    }
+    let mut output = RenderOutput::default();
+    for _ in 0..2 {
+        renderer.render(&input(source, 54, true, &folds), &mut output);
+    }
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..8 {
+            renderer.render(&input(source, 54, true, &folds), &mut output);
+        }
+    });
+    assert!(output.fallback.is_none());
+    assert_eq!(allocations, 0);
+}
+
+#[test]
 fn metadata_literal_and_hard_break_boundaries_match_reference() {
     let folds = Folds::new();
     for source in [

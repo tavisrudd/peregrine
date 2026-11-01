@@ -389,6 +389,18 @@ fn list_items_follow_orgs_list_rules() {
 }
 
 #[test]
+fn list_item_tabs_use_display_columns() {
+    let source = "- parent\n  - child\n\tchild continuation\n\t- nested\n\t  nested continuation\n- sibling\n";
+    let items = list_items(source, 0);
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[1].depth, 2);
+    assert_eq!(items[2].depth, 3);
+    assert!(items[1].body);
+    assert_eq!(items[1].end, source.find("- sibling").unwrap());
+    assert_eq!(super::list_item_indent("\t- nested"), Some(1));
+}
+
+#[test]
 fn canonical_items_agree_with_rendered_generic_drawer_structure() {
     let section = crate::test_fixtures::GENERIC_DRAWER_ITEMS;
     let outer = section.find("- outer").unwrap();

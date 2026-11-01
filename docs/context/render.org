@@ -892,6 +892,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   dates, and remembers missing closers separately for square and angle brackets.
   Both scans have deterministic linear byte-work regressions; their warm scans
   reuse output and provenance storage without allocating.
+- Org list indentation uses display columns, with tabs advancing to the next
+  four-column stop, for both fold membership and reflow. Shared item context
+  survives paragraph flushes; joining and wrapping stay in =ParagraphArena=.
 - Paragraph and heading reflow uses one measured word scan
   (=Words= in =src/render.rs=), with grammar lookahead for calendar timestamp
   candidates. It measures every word, notes its escapes and

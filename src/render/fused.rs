@@ -115,8 +115,6 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     /// One rendered line, and a heading's (or an indented line's) text.
     line: String,
     head: String,
-    /// Indents of the list items the current line may belong to.
-    lists: Vec<usize>,
     /// Look-ahead cursors of the object scanner, so each opener does not
     /// search the rest of its paragraph again: per marker byte, the first
     /// valid closer at or after a position within a scope end
@@ -337,7 +335,7 @@ fn is_blank(line: &str) -> bool {
 }
 
 fn indent_of(line: &str) -> usize {
-    line.bytes().take_while(|byte| *byte == b' ').count()
+    crate::org_scan::indentation(line).1
 }
 
 /// The start of the first heading at or after `from` whose level is at
@@ -1256,7 +1254,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.paragraph.joined.clear();
         self.paragraph.layout.clear();
         self.spans.clear();
-        self.lists.clear();
+        self.paragraph.items.clear();
         self.fold_offsets.clear();
         self.reset_cursors();
         self.block_miss = (0, 0, 0);
@@ -1267,6 +1265,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.paragraph.text.clear();
         self.paragraph.line_starts.clear();
         self.paragraph.list_continuation_indent = None;
+        self.paragraph.active_item = None;
         self.paragraph.per_line = false;
     }
 
@@ -1538,12 +1537,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             let (end, next) = line_bounds(source, offset);
             let line = source[offset..end].trim_end_matches('\r');
             line_no += 1;
+            self.paragraph.items.observe(source, offset, line);
             if let Some(level) = heading_level(line) {
                 self.flush(fill_width);
                 if self.row_limit_reached() {
                     break;
                 }
-                self.lists.clear();
                 let heading = self.parse_heading(ctx.todo, offset, line, level);
                 let title = &source[heading.title.0..heading.title.1];
                 let comment = title == "COMMENT" || title.starts_with("COMMENT ");
@@ -1616,9 +1615,6 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         offset..offset + line.len(),
                     );
                     self.push_blank_row(source, line_no, fill_width);
-                }
-                if self.blank_count >= 2 {
-                    self.lists.clear();
                 }
                 offset = next;
                 continue;
@@ -1782,11 +1778,6 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             } else {
                 None
             };
-            let indent = indent_of(line);
-            let depth = marker.map_or(indent, |(item, _)| item);
-            while self.lists.last().is_some_and(|top| *top >= depth) {
-                self.lists.pop();
-            }
             let paragraph_line = marker.is_some() || !element_start(line);
             if paragraph_line && offset >= scope_end {
                 scope_end = if item_hidden.is_some() {
@@ -1809,9 +1800,6 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.backtick_spans(&ctx)?;
             } else if !paragraph_line {
                 self.spans.clear();
-            }
-            if let Some((item, _)) = marker {
-                self.lists.push(item);
             }
             let item_ctx = Ctx {
                 folded_item: item_hidden.is_some(),
@@ -1864,7 +1852,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     /// blank line, heading or element start, or a line indented no deeper
     /// than the list item it would continue.
     fn scope_end(&self, source: &str, mut next: usize, item: Option<usize>) -> usize {
-        let bound = item.or_else(|| self.lists.last().copied());
+        let bound = item.or_else(|| self.paragraph.items.bullet());
         while next < source.len() {
             let (end, after) = line_bounds(source, next);
             let line = &source[next..end];
@@ -2839,19 +2827,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.blank_count = 0;
         self.last_visible_was_table = false;
         let marker = list_marker(line, false);
-        let list_continuation = marker.is_none()
-            && style.is_empty()
-            && !text.starts_with('|')
-            && !text.starts_with('>')
-            && !text.starts_with("---")
-            && !(trimmed.starts_with("#+")
-                || trimmed.starts_with(": ")
-                || trimmed == ":"
-                || trimmed.starts_with("-----"))
-            && self
-                .paragraph
-                .list_continuation_indent
-                .is_some_and(|needed| indent_of(line) >= needed);
+        let list_continuation = self.paragraph.items.admits(line, &text, style.is_empty());
         let hard_break = break_marker > 0;
         let normal_paragraph = style.is_empty()
             && !text.starts_with(' ')
@@ -2883,6 +2859,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 &self.line_provenance,
             );
             self.paragraph.list_continuation_indent = Some(continuation);
+            self.paragraph.active_item = self.paragraph.items.current();
             if hard_break {
                 self.flush(fill_width);
                 if self.row_limit_reached() {
@@ -2892,14 +2869,30 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.paragraph.list_continuation_indent = Some(continuation);
             }
         } else if list_continuation {
-            let needed = self.paragraph.list_continuation_indent.unwrap_or(0);
+            let needed = self.paragraph.items.continuation().unwrap_or(0);
+            if self.paragraph.active_item.is_some()
+                && self.paragraph.active_item != self.paragraph.items.current()
+            {
+                self.flush(fill_width);
+                if self.row_limit_reached() {
+                    self.line = text;
+                    return Ok(());
+                }
+            }
             self.paragraph.append_mapped(
                 &text,
                 ctx.source,
                 line_no,
-                ctx.layout.body_indent(current_level) + needed,
+                ctx.layout.body_indent(current_level)
+                    + if self.paragraph.per_line {
+                        crate::org_scan::indentation(line).1
+                    } else {
+                        needed
+                    },
                 &self.line_provenance,
             );
+            self.paragraph.list_continuation_indent = Some(needed);
+            self.paragraph.active_item = self.paragraph.items.current();
             if hard_break {
                 self.flush(fill_width);
                 if self.row_limit_reached() {
@@ -4938,7 +4931,7 @@ fn wrap_cell<const MAPPED: bool>(
 /// orgize takes the first colon of the line, when a second follows it.
 fn item_tag(line: &str) -> Option<(usize, usize)> {
     let bytes = line.as_bytes();
-    let mut at = indent_of(line);
+    let mut at = crate::org_scan::indentation(line).0;
     if !matches!(bytes.get(at), Some(b'-' | b'+' | b'*')) {
         return None;
     }

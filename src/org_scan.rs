@@ -951,13 +951,25 @@ pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
     }
 }
 
-/// The indent of a plain list item's first line (`- `, `+ `, an indented
+/// Leading indentation as a byte offset and display column.
+pub(crate) fn indentation(line: &str) -> (usize, usize) {
+    let mut column = 0;
+    let mut bytes = 0;
+    for byte in line.bytes() {
+        match byte {
+            b' ' => column += 1,
+            b'\t' => column += pere_text::tab_width(column),
+            _ => break,
+        }
+        bytes += 1;
+    }
+    (bytes, column)
+}
+
+/// The byte indent of a plain list item's first line (`- `, `+ `, an indented
 /// `* `, `1.` or `1)` then a space), or `None` for any other line.
 pub(crate) fn list_item_indent(line: &str) -> Option<usize> {
-    let indent = line
-        .bytes()
-        .take_while(|byte| *byte == b' ' || *byte == b'\t')
-        .count();
+    let (indent, _) = indentation(line);
     let body = &line[indent..];
     if indent > 0
         && ["- ", "+ ", "* "]
@@ -1106,11 +1118,7 @@ impl ListItemArena {
         }
         self.blank_run = 0;
         if !in_block {
-            let indent = line
-                .text
-                .bytes()
-                .take_while(|byte| *byte == b' ' || *byte == b'\t')
-                .count();
+            let (_, indent) = indentation(line.text);
             while self
                 .open
                 .last()
@@ -1119,9 +1127,8 @@ impl ListItemArena {
                 check()?;
                 self.close_one();
             }
-            let item = (line.kind == LineKind::Text)
-                .then(|| list_item_indent(line.text))
-                .flatten();
+            let item = (line.kind == LineKind::Text && list_item_indent(line.text).is_some())
+                .then_some(indent);
             match (item, self.open.last()) {
                 (Some(bullet), _) if FOREST || self.items.is_empty() || !self.open.is_empty() => {
                     self.items.push(ListItem {

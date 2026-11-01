@@ -5210,7 +5210,7 @@ fn prettify_list_bullet(
     bullets: &[(&str, &str)],
     runs: &mut Vec<provenance::Run>,
 ) {
-    let indent = text.len() - text.trim_start_matches(' ').len();
+    let indent = text.len() - text.trim_start_matches([' ', '\t']).len();
     let Some(&(marker, bullet)) = bullets
         .iter()
         .find(|(marker, _)| text[indent..].starts_with(marker))
@@ -5242,8 +5242,13 @@ fn looks_like_numbered_list(line: &str) -> bool {
 /// The indent of a list item's marker and the column its text starts at.
 /// In Org a `*` at column 0 starts a heading, never an item.
 fn list_marker(line: &str, markdown: bool) -> Option<(usize, usize)> {
-    let indent = line.bytes().take_while(|byte| *byte == b' ').count();
-    let rest = &line[indent..];
+    let (bytes, indent) = if markdown {
+        let spaces = line.bytes().take_while(|byte| *byte == b' ').count();
+        (spaces, spaces)
+    } else {
+        crate::org_scan::indentation(line)
+    };
+    let rest = &line[bytes..];
     if rest.starts_with("- ")
         || rest.starts_with("+ ")
         || rest.starts_with("* ") && (markdown || indent > 0)
@@ -7080,6 +7085,90 @@ fn emit_formatted_rows<
 }
 
 #[derive(Default)]
+struct ListContext {
+    arena: crate::org_scan::ListItemArena,
+    items: Vec<(crate::org_scan::ListItem, usize, usize)>,
+    stack: Vec<usize>,
+    next: usize,
+}
+
+impl ListContext {
+    fn clear(&mut self) {
+        self.items.clear();
+        self.stack.clear();
+        self.next = 0;
+    }
+
+    fn observe(&mut self, source: &str, offset: usize, line: &str) {
+        self.advance(offset);
+        if self.stack.is_empty() && list_marker(line, false).is_some() {
+            self.clear();
+            for item in self.arena.scan(source, offset) {
+                let item_line = source[item.offset..].lines().next().unwrap_or("");
+                if let Some((bullet, text)) = list_marker(item_line, false) {
+                    self.items.push((*item, bullet, text));
+                }
+            }
+            self.advance(offset);
+        }
+    }
+
+    fn advance(&mut self, offset: usize) {
+        while self
+            .stack
+            .last()
+            .is_some_and(|index| self.items[*index].0.end <= offset)
+        {
+            self.stack.pop();
+        }
+        while let Some((item, _, _)) = self.items.get(self.next) {
+            if item.offset > offset {
+                break;
+            }
+            let index = self.next;
+            self.next += 1;
+            if item.end <= offset {
+                continue;
+            }
+            while self
+                .stack
+                .last()
+                .is_some_and(|parent| self.items[*parent].0.depth >= item.depth)
+            {
+                self.stack.pop();
+            }
+            self.stack.push(index);
+        }
+    }
+
+    fn continuation(&self) -> Option<usize> {
+        self.stack.last().map(|index| self.items[*index].2)
+    }
+
+    fn current(&self) -> Option<usize> {
+        self.stack.last().map(|index| self.items[*index].0.offset)
+    }
+
+    fn bullet(&self) -> Option<usize> {
+        self.stack.last().map(|index| self.items[*index].1)
+    }
+
+    fn admits(&self, line: &str, text: &str, style_empty: bool) -> bool {
+        let trimmed = line.trim_start();
+        list_marker(line, false).is_none()
+            && style_empty
+            && !text.starts_with('|')
+            && !text.starts_with('>')
+            && !text.starts_with("---")
+            && !(trimmed.starts_with("#+")
+                || trimmed.starts_with(": ")
+                || trimmed == ":"
+                || trimmed.starts_with("-----"))
+            && self.continuation().is_some()
+    }
+}
+
+#[derive(Default)]
 struct ParagraphArena<const MAPPED: bool> {
     /// Total row limit for this render, shared with its other emitters.
     row_limit: Option<usize>,
@@ -7093,6 +7182,8 @@ struct ParagraphArena<const MAPPED: bool> {
     /// The wrap arena, reused across flushes.
     rows: WrapArena<MAPPED>,
     list_continuation_indent: Option<usize>,
+    items: ListContext,
+    active_item: Option<usize>,
     /// Consumed source boundary of the last successfully admitted fragment.
     previous_source_end: Option<usize>,
     /// Plain rows: each appended source line stays its own row, unwrapped.
@@ -7190,6 +7281,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         // A list item kept open across a hard line break ends here too, even
         // when the break left no text behind.
         self.list_continuation_indent.take();
+        self.active_item = None;
         if self.text.is_empty() {
             return 0;
         }
@@ -7728,6 +7820,9 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             stop_at_row_limit!('source);
             offset = line_end;
             continue;
+        }
+        if !layout.markdown && code.is_none() && !plain_block && !in_center {
+            paragraph.items.observe(source, offset, line);
         }
         // Text covered by a multi-line LaTeX fragment was drawn on the line
         // where the fragment starts; draw only what follows its end.
@@ -8858,26 +8953,27 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             last_visible_was_table = false;
             blank_count = 0;
             let list_marker = list_marker(line, layout.markdown);
-            // Markdown lets an unindented line continue an item lazily. In
-            // Org a line indented less than the item's text ends the item,
-            // and an indented keyword, fixed-width line or rule is never
-            // item text.
-            let list_continuation = list_marker.is_none()
-                && !preserve
-                && style.is_empty()
-                && drawer.is_none()
-                && !text.starts_with('|')
-                && !text.starts_with('>')
-                && !text.starts_with("---")
-                && (layout.markdown
-                    || !(trimmed.starts_with("#+")
-                        || trimmed.starts_with(": ")
-                        || trimmed == ":"
-                        || trimmed.starts_with("-----")))
-                && paragraph.list_continuation_indent.is_some_and(|needed| {
-                    let leading = line.bytes().take_while(|byte| *byte == b' ').count();
-                    leading >= needed || layout.markdown && leading == 0
-                });
+            // Markdown lets an unindented line continue an item lazily.
+            // Org membership follows the containing item's bullet column.
+            let list_continuation = if layout.markdown {
+                list_marker.is_none()
+                    && !preserve
+                    && style.is_empty()
+                    && drawer.is_none()
+                    && !text.starts_with('|')
+                    && !text.starts_with('>')
+                    && !text.starts_with("---")
+                    && {
+                        paragraph.list_continuation_indent.is_some_and(|needed| {
+                            let leading = line.bytes().take_while(|byte| *byte == b' ').count();
+                            leading >= needed || leading == 0
+                        })
+                    }
+            } else {
+                !preserve
+                    && drawer.is_none()
+                    && paragraph.items.admits(line, &text, style.is_empty())
+            };
             let hard_break = break_marker > 0 || layout.markdown && line.ends_with("  ");
             let normal_paragraph = style.is_empty()
                 && !preserve
@@ -8916,6 +9012,9 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &line_provenance,
                 );
                 paragraph.list_continuation_indent = Some(continuation_indent);
+                if !layout.markdown {
+                    paragraph.active_item = paragraph.items.current();
+                }
                 if hard_break {
                     row += paragraph.flush(
                         &mut out,
@@ -8930,14 +9029,40 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     paragraph.list_continuation_indent = Some(continuation_indent);
                 }
             } else if list_continuation {
-                let needed = paragraph.list_continuation_indent.unwrap_or(0);
+                let needed = if layout.markdown {
+                    paragraph.list_continuation_indent.unwrap_or(0)
+                } else {
+                    paragraph.items.continuation().unwrap_or(0)
+                };
+                if !layout.markdown
+                    && paragraph.active_item.is_some()
+                    && paragraph.active_item != paragraph.items.current()
+                {
+                    row += paragraph.flush(
+                        &mut out,
+                        &mut source_first_lines,
+                        &mut source_lines,
+                        &mut provenance,
+                        fill_width,
+                    );
+                    stop_at_row_limit!('source);
+                }
                 paragraph.append_mapped(
                     &text,
                     source,
                     source_line,
-                    layout.body_indent(current_level) + needed,
+                    layout.body_indent(current_level)
+                        + if paragraph.per_line && !layout.markdown {
+                            crate::org_scan::indentation(line).1
+                        } else {
+                            needed
+                        },
                     &line_provenance,
                 );
+                paragraph.list_continuation_indent = Some(needed);
+                if !layout.markdown {
+                    paragraph.active_item = paragraph.items.current();
+                }
                 if hard_break {
                     row += paragraph.flush(
                         &mut out,
