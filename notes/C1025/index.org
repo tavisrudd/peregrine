@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1025
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: in x d, clicking a file or directory in the directory preview moves the picker's focus and preview to it
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,66 @@
 :ID: org:01a194ea-c017-7424-b3c3-4e10342a418b
 :ADDED: [2026-10-31 Sat 19:22]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 19:50]--[2026-10-31 Sat 19:50] => 0:00
+CLOCK: [2026-10-31 Sat 19:51]--[2026-10-31 Sat 19:51] => 0:00
+CLOCK: [2026-10-31 Sat 19:51]--[2026-10-31 Sat 19:52] => 0:01
+CLOCK: [2026-10-31 Sat 19:52]--[2026-10-31 Sat 20:50] => 0:58
+CLOCK: [2026-10-31 Sat 20:51]--[2026-10-31 Sat 21:01] => 0:10
+CLOCK: [2026-10-31 Sat 21:01]--[2026-10-31 Sat 21:29] => 0:28
+CLOCK: [2026-10-31 Sat 21:29]--[2026-10-31 Sat 21:34] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-31 Sat 19:23]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 - Card state NEXT → STARTED [2026-10-31 Sat 19:50]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 19:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-out [2026-10-31 Sat 19:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-in [2026-10-31 Sat 19:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-out [2026-10-31 Sat 19:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-in [2026-10-31 Sat 19:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-out [2026-10-31 Sat 19:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-in [2026-10-31 Sat 19:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-out [2026-10-31 Sat 20:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
+- Clock-in [2026-10-31 Sat 20:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-out [2026-10-31 Sat 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1953b-c7a3-7190-9c5e-657e8c77e679
+- Clock-in [2026-10-31 Sat 21:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 21:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 21:35]
+  Note: 80d2981d 7945d7db; x d preview entries select on click; targets bounded by painted cells
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -71,29 +126,262 @@ the keymap and help entries, their tests, =README.md=,
 touching the preview engine's loading or retention.
 
 Done when:
-- [ ] Clicking a directory entry in the preview selects it in the tree and
+- [X] Clicking a directory entry in the preview selects it in the tree and
   previews its listing; clicking a file entry selects it and previews the
   file; tests through the keymap.
-- [ ] An entry the tree does not currently list (collapsed or beyond the
+- [X] An entry the tree does not currently list (collapsed or beyond the
   shown rows) still becomes the selection through the existing path, or the
   card records why not.
-- [ ] Hover feedback on preview entries; the wheel over the preview keeps
+- [X] Hover feedback on preview entries; the wheel over the preview keeps
   its current behaviour.
-- [ ] No loading state when the new preview prepares (the pane keeps its
+- [X] No loading state when the new preview prepares (the pane keeps its
   previous complete content until ready).
-- [ ] Fast guard passes; private-tmux checks at 100 and 54 columns with
+- [X] Fast guard passes; private-tmux checks at 100 and 54 columns with
   opened screenshots.
 
 Stop and record if: the preview rows cannot name their entry without
 reaching into the preview engine's internals, or the selection path cannot
 select an entry outside the tree's current rows without a design change.
 
-* TODO x d directory preview entries as click targets
+* DONE x d directory preview entries as click targets
 :PROPERTIES:
 :ID: org:01a194ea-c017-7424-b3c3-4e0df6244d19
 :ADDED: [2026-10-31 Sat 19:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19503-d87f-7563-aa91-9dbbf8fdb1a8
 :END:
 
 Find the existing selection path and how preview rows map to entries, plan,
 then implement the click and hover through the keymap. Gate in Scope and
 gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19504-6558-7310-855d-f803a978d975
+:ADDED: [2026-10-31 Sat 19:50]
+:END:
+
+- The shared entry projection in
+  [[file-rev:c7868995:src/tui/entry_view.rs][entry view]]
+  retains each real row's target; directory previews use the
+  same provider and projection. Expose the painted preview row identity
+  through that owner, with its committed presentation and viewport proof.
+- [[file-rev:c7868995:src/tui/entry_pointer.rs][Entry pointer dispatch]]
+  owns tree click routing and presentation checks;
+  extend it and the entry keymap for preview click and hover. Reuse
+  [[file-rev:c7868995:src/tui/segment_targets.rs][shared segment state]]
+  for feedback, preserving preview wheel
+  routing.
+- The entry view's =select_index= is the shared tree and keyboard selection
+  owner, and =preferred_target= feeds the existing projection request. Use
+  these existing paths for visible and projected-out entries; first prove
+  the latter can be selected without a design change. Stop under the card's
+  rule if the existing projection cannot do so or row identity requires
+  preview engine internals. Keep preview preparation and retention unchanged.
+- Add keymap-driven regressions for file, directory, offscreen or omitted
+  targets, stale presentation, hover and wheel; document the command in help
+  and README. Run the required checks and core 20 fast guard, then exercise
+  desktop and phone layouts in private tmux and inspect both screenshots.
+
+** Preview identity boundary
+:PROPERTIES:
+:ID: org:01a19504-cb7f-7424-9d65-cf04251d50e5
+:ADDED: [2026-10-31 Sat 19:51]
+:END:
+
+Directory preview rows retain targets in the entry projection, but that
+projection belongs to the displayed provider inside
+[[file-rev:c7868995:src/tui/preview.rs][AuxiliaryPreview]].
+Its public pointer interfaces expose source marks,
+prepared actions and link hover, not entry identities or entry-row geometry.
+The painted provider and its serial and geometry witness are private to the
+preview engine. Naming the clicked row would therefore require reaching into
+that engine or adding a new shared capability there, which meets this card's
+stop rule. No implementation was changed.
+
+The existing projection can protect a selected path outside the row budget,
+but [[file-rev:c7868995:src/directory/summary.rs][directory summary]]
+admits that selection only when it is eligible under
+the current query. A preview child excluded by the query needs a defined
+selection policy before the off-tree case can be claimed generally.
+
+** Supervisor decisions
+:PROPERTIES:
+:ID: org:01a19505-3376-7317-89f4-1c988f89eef3
+:ADDED: [2026-10-31 Sat 19:51]
+:END:
+
+The shared preview interface will ask its displayed provider for the target
+at a painted cell, using the existing serial and geometry witness. Directory
+providers answer with an entry path; other providers default to no target.
+The capability may extend
+[[file-rev:c7868995:src/tui/preview.rs][the preview interface]] and
+[[file-rev:c7868995:src/tui/preview_point.rs][its provider question trait]]
+without changing preparation or retention.
+
+When a clicked entry is excluded by the current query, clear the query and
+select it through the existing selection path. Keep the query when it admits
+the entry. Document both cases and test them through the keymap.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19505-9e77-7056-ae24-271b1a73958b
+:ADDED: [2026-10-31 Sat 19:52]
+:END:
+
+May the shared provider capability also extend
+[[file-rev:c7868995:src/tui/preview_point.rs][PreviewPoint]]?
+This is the existing generic interface exposed by a
+displayed preview view, with default answers for other providers and the
+directory adapter on =App=.
+[[file-rev:c7868995:src/tui/preview.rs][AuxiliaryPreview]] holds the view
+behind that
+interface and owns the serial and geometry witness. The decision explicitly
+adds the preview engine to scope, but this interface file is separate from
+the listed entry view, preview listing rows and pointer routing. Extending
+it avoids a separate provider dispatch or reaching through the preview into
+a particular buffer implementation. No source changes have been made.
+
+** Results
+:PROPERTIES:
+:ID: org:01a19518-9a7f-717e-9c11-f0273c37f70c
+:ADDED: [2026-10-31 Sat 20:13]
+:END:
+
+Preview cells identify directory entries through the shared provider question
+and the committed preview witness. The named directory commands select and
+highlight entries through the existing pointer and projection owners. An
+excluded query clears before selecting; a matching query stays active. Preview
+retention remains with the existing shared owner.
+
+Keymap regressions cover files, directories, excluded and matching queries,
+hover and stale presentation at desktop and phone widths. A private terminal
+check confirmed file selection at 100 columns and directory selection at 54,
+with both screenshots inspected; the preview wheel kept tree selection. A
+crowded tree omitted the clicked file under its collapsed parent, then
+selected and revealed it after the preview click. The full workspace suite
+passed on the rebased commit =4ba1999d=. The optional
+directory pointer observer times out waiting for initial match-count text on
+both the control and candidate; each shows the limited-scan notice instead. It
+does not reach pointer checks.
+
+The fast instruction guard passed on core 20, comparing =18d40f21= with
+=4ba1999d= and an interleaved control/control null. It covers shared motion
+workloads, not the new pointer path. An earlier full run after a rebase saw
+one keyboard allocation assertion fail; that test passed in isolation and
+the full suite passed on the final tip.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19544-c25d-76af-a6e2-3ae2f81cb721
+:ADDED: [2026-10-31 Sat 21:01]
+:END:
+Verdict: =4ba1999d8= fix first. Two P2 findings.
+
+1. P2: [[file-rev:80d2981d:src/tui/entry_view.rs][preview_row_at]], lines 3591--3594,
+   treats the estimated label width as painted cells. In a 54-cell provider,
+   a row containing 53 ASCII cells followed by a wide character leaves the
+   final cell blank, but =preview_row_target= still returns its path for
+   that cell. A provider probe using the existing window fixture confirms
+   both the blank canvas cell and the incorrect nonempty target. The generic
+   serial/witness guard cannot reject this because the frame is current.
+   Bound row targets by the painter's actual clipped geometry, reusing the
+   shared tree paint proof rather than repeating width/clipping logic or
+   painting twice. Add a clipped-wide-cell regression through the capability.
+
+2. P2: [[file-rev:80d2981d:src/tui/entry_view.rs][scroll_preview and preview hover]], lines 3062--3070 and 3550--3557,
+   leave =preview_hover_row= unchanged when the viewport moves. The draw
+   patch at lines 3876--3888 then bolds the old entry at its new screen row,
+   away from the pointer; the entry now under the pointer is not highlighted.
+   Reproduction with the existing fixture: two visible rows, hover local
+   row 1 at top 0, then scroll down one row. Top becomes 1, but hover remains
+   entry 1, now painted at local row 0 rather than under the pointer at row 1.
+   The probe fails on this tip. Clear or recompute hover through the existing
+   provider owner when its viewport or row projection changes, and cover this
+   hover-then-wheel sequence without adding another hover implementation.
+
+Visible preview targets use the existing =select_index= owner. Omitted
+ones use its existing preferred-identity projection path; excluding queries
+clear before that path installs the selection. The shared provider question
+has a default no-target answer, and the preview validates its committed
+serial, live geometry, provider stamp and selected readiness before asking.
+Removing those admission checks makes the new stale-serial assertion fail.
+After restoration, the entry-pointer suite passes, including file/directory
+clicks and both query policies at both widths. The existing directory preview
+scroll/checkpoint regression passes. The two additional probes establish the
+findings above. All temporary source and test changes are restored.
+
+Preview preparation, loading and retention are unchanged. The commands are
+named in the entry keymap with doc strings and appear in help and README;
+C1004 routing remains in its existing owner and segment state uses the shared
+primitives. Formatting and diff checks pass. The worker's exact-tip full
+workspace and clippy results were not repeated. The retained core-20 fast
+guard names the assigned base and tip, includes its interleaved null and
+reports pass. It covers shared motion, not preview-click latency. No
+measurement was repeated.
+
+Private-terminal checks at 100 and 54 columns passed file and directory
+selection, clearing an excluding query, retaining a matching query, and
+preview wheel scrolling without moving tree selection. Both screenshots were
+opened and showed aligned listing, preview and query rows. The two defects
+are established by the provider probes; the terminal checks cover ordinary
+interaction. The private server, viewers and review scratch are removed;
+the detached worktree is clean. No separate pre-existing defect was found.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1954d-e490-7064-bd5f-0b6035b7e4ad
+:ADDED: [2026-10-31 Sat 21:11]
+:END:
+
+Preview entry hit testing now uses the tree painter's clipped row extent
+through the shared segment hit step. Scroll and projection replacement clear
+the existing preview hover. The shared clipped-wide-cell regression, preview
+scroll regression, entry-pointer suite and warm-draw allocation test pass.
+Private terminal checks at 100 and 54 columns showed the preview scroll while
+tree selection remained fixed; both screenshots were inspected. The full
+workspace suite passed on =cdf127223=. The core 20 fast guard passed on
+=a02b6826d= against =355239edc= with an interleaved null; the subsequent
+rebase added the C1010 test harness.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19563-a4c1-742a-b1a6-22d9904aee98
+:ADDED: [2026-10-31 Sat 21:34]
+:END:
+Verdict: =cdf127223= land. Both findings are resolved; no new finding
+within this narrow review.
+
+Root segments and preview rows use the same =hit_painted= step in the
+shared segment owner. It admits targets only within the extent returned by
+the painter. The shared tree reports each row's clipped end from its existing
+text operation; root routing keeps C1004's painted-end witness, and preview
+rows retain those same reported extents. There is no preview-only width
+estimate, copied clipping algorithm or second paint. Projection replacement
+and width changes invalidate retained row extents.
+
+Scrolling, viewport restoration and projection replacement clear the existing
+preview hover through its shared state update. No second hover owner or
+selection path was introduced.
+
+Replacing the shared painted admission with an ordinary hit makes both the
+new shared clipped-wide-cell regression and C1004's root-row regression fail.
+Removing scroll's hover clear makes the independent hover probe fail. After
+restoration, the committed combined preview regression, shared segment tests,
+entry-pointer suite and warm directory/root draw allocation checks pass.
+Temporary mutations and the review probe are removed. Formatting and diff
+checks pass; the detached worktree is clean.
+
+The worker records a passing full workspace suite on this tip. The retained
+core-20 fast guard passes, and its affected pointer, entry, tree, segment and
+preview sources match this tip. The intervening C1010 rebase adds test-only
+harness seams. The full suite, clippy and measurements were not repeated.
+
+Private-terminal checks at 100 and 54 columns showed hover clearing after
+preview wheel movement while tree selection stayed fixed. A subsequent click
+selected the intended file and cleared the excluding query. All four hover
+and wheel screenshots were opened. The private server, viewers and re-review
+scratch are removed.

@@ -849,6 +849,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 20:34] [[file:../C804/index.org][C804]] — 39555fdd; one shared settle_activity for raw readers and pick waits
 - [2026-10-31 Sat 21:15] [[file:../C1008/index.org][C1008]] — b3a00dce 9f8a2824; header anchors to point in bursts (decision-header-point); +1.6% phone document instructions accepted
 - [2026-10-31 Sat 21:25] [[file:../C1010/index.org][C1010]] — 2c09477a cf44d402; scripted loop harness for run_core, test-only seams
+- [2026-10-31 Sat 21:35] [[file:../C1025/index.org][C1025]] — 80d2981d 7945d7db; x d preview entries select on click; targets bounded by painted cells
 * meta
 :PROPERTIES:
 :LANE:     peregrine
