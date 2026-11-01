@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:39]--[2026-10-21 Wed 18:40] => 0:01
+CLOCK: [2026-11-01 Sun 13:39]--[2026-11-01 Sun 13:40] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,12 @@ CLOCK: [2026-10-21 Wed 18:39]--[2026-10-21 Wed 18:40] => 0:01
 - Clock-out [2026-10-21 Wed 18:40]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 13:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C637 — Tree-sitter colours for the remaining grammar languages
 #+date: 2026-10-18
@@ -44,6 +51,24 @@ User decisions (2026-10-18): colours follow named, themable faces per capture
 (see [[file:../C636/index.org][C636]]). Highlight queries for LaTeX, Lean and
 Nushell are wanted later: [[file:../C640/index.org][C640]]. Rust macro
 injections are deferred to [[file:../C639/index.org][C639]].
+
+Python source windows still use syntect colours although their declaration
+outline already uses tree-sitter. The target is Python colour runs produced
+from the same grammar/tree as the outline, through the generic generated
+matcher and source-row pipeline already used by Rust. This keeps syntax and
+outline interpretation coherent without another painter or parser service.
+
+At main =4391de31b=, PYTHON_MODE still uses SyntaxHighlight("Python"); only
+Rust supplies TreeSitterColour, and ts_highlight has only the generated Rust
+module. generator::grammar_queries surveys the locked Python query, but the
+GENERATED registry, freshness checks and decoded-row oracle still ship Rust
+only. A survey entry is not an enabled matcher or evidence for generated code.
+Highlight::tree_sitter, parse_whole, ColourRuns, TreeColourer and SyntaxFaces
+are the existing shared owners. Python's Grammar supports tree_symbols, so
+parse_tree can reuse the colour tree. SourceService now owns the C793 managed
+per-interpretation syntax service, and C803 owns immutable outline labels.
+Keep those lifetime and identity boundaries. Origin: the tree-sitter colour
+migration and the already accepted Python-only first slice.
 
 * Scope and gate
 :PROPERTIES:
@@ -126,14 +151,100 @@ decision. Keep the syntect path until the bounded language slice is accepted.
 
 Decision (supervisor, 2026-10-21): Python is this card's slice; the other shipped-query grammars moved to [[file:../C806/index.org][C806]], and missing queries stay with C640.
 
-* TODO Python contract
+Allowed paths: =src/mode.rs= for the shared data-driven Highlight adapter and Python data;
+=src/ts_highlight.rs=, generator.rs and generated python.rs, with existing
+matcher/runtime tests; =scripts/generate-highlight-matchers.sh= only if its
+existing registration needs the new matcher. Python fixtures in existing
+source_view/highlight tests and ts_colour/oracle.rs; focused source_view
+integration tests. README, source-view and drawing/input context docs.
+No production source service or parse pipeline rewrite is pre-authorized.
+
+Out of scope: No new dependency, query deletion, runtime Query fallback, injections, embedded
+Org/Markdown code-block migration, new thread or per-language painter. Preserve
+Python's declaration outline, grammar and by_piece semantics. Do not copy
+Rust's full_pass/typed_rows settings by accident: the shared adapter must
+state the intended policy and test each capability. C1014/C890 event-loop and
+overlay work is untouched. C933 link adapters and C54 list reflow are read-only
+neighbours. Mode-table edits must preserve the landed icon/rule declarations.
+
+Done when:
+- [ ] An integration regression through normal Python mode loading fails on
+  main for the missing tree-sitter colour capability. Enable Python through
+  one generic descriptor adapter; later modes need data, not copied impls.
+- [ ] Generate the checked-in matcher from the locked Python shipped query;
+  freshness, capture numbering and every-mode registration checks include it.
+  Existing capture/decoded-row oracle machinery compares the generated module
+  with QueryCursor on representative Python, not just the query interpreter.
+- [ ] Fixtures cover decorators, attributes/types, builtin predicates and
+  ordinary same-spelled identifiers, interpolation, triple strings, Unicode,
+  overlap, malformed syntax and deep-window boundaries. Preserve capture
+  precedence and use the shared named face mapping; unsupported query
+  features stop the slice rather than disappearing from its input.
+- [ ] Whole-source outline and colours reuse one tree below the existing
+  bound; large files retain bounded window/piece behaviour. Count parses in
+  existing fixtures. Preview adoption, reflow, folds, cancellation, stale
+  runtime/epoch rejection and retheme retain existing owners and source bytes.
+  Theme updates reuse runs instead of parsing again. No loading state.
+- [ ] Warm draw and restyle preserve the shared allocation bounds, and no
+  per-cell query interpretation or per-frame parse appears. Report peak
+  transient tree/run storage and retained memory on the bounded fixtures;
+  do not silently retain a whole tree or duplicate run stores per split.
+- [ ] One retained source-scroll comparison against current main, with A/A
+  null, covers Python and unchanged Rust through the existing harness.
+  Declare intended style differences, preserve decoded text/geometry and
+  positional parity, and do not treat raw ANSI equality as the colour oracle.
+  Obtain GO for any wall-time campaign. Run ordinary final branch checks.
+- [ ] Open side-by-side bat/viewer screenshots at 100/54 for ordinary/deep
+  Python, preview adoption and theme changes; record meaningful differences
+  for Tavis's acceptance. Do not require literal bat colour equality. Docs
+  mark Python enabled and leave all later grammars unfinished.
+
+Stop and record if: Python needs a second parse/service, the generated oracle disagrees, a shipped
+query feature is unsupported, the outline grammar differs, existing source
+bounds must grow, or the memory trade-off below is not accepted. Keep the
+working syntect capability until the complete bounded slice is verified.
+
+* TODO Python oracle
 :PROPERTIES:
 :ID: org:01a151a2-2375-7121-ac92-47e4cc3086bd
 :ADDED: [2026-10-18 Sun 17:49]
 :END:
 
-Freeze representative sources and add mode-capability, capture and decoded-row
-regressions.
+Add capability and generated capture/row regressions in the existing fixtures, including shared-parse and policy assertions.
+
+
+** Question for Tavis
+:PROPERTIES:
+:ID: org:01a198d9-aaad-77a2-9468-2f09e5fb526b
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Question: should new tree-sitter languages inherit the current up-to-4-MiB
+whole-parse policy, or use window-only colouring to reduce peak memory at the
+cost of less complete cross-window context? Existing code estimates roughly
+35 bytes of tree per source byte, about 140 MiB transiently at that ceiling,
+before runs and other buffers; concurrent interpretations multiply it. This
+is the existing Rust policy, not a new measured Python estimate. Recommend
+reusing that ceiling with one transient shared tree and no retained tree,
+and discussing observed Python peak/RSS before raising any limit. Window-only
+is the lower-memory alternative if that existing peak is unacceptable for
+more enabled modes; do not silently pay it through a second outline parse.
+Do not assign this card's affected slice until answered.
+
+* TODO Shared descriptor
+:PROPERTIES:
+:ID: org:01a198d9-aaad-77a2-9468-2f08e6c5c459
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Add one reusable Highlight adapter, register/generate Python and leave the generic pipeline/lifetime owners unchanged.
+
+* TODO Pipeline acceptance
+:PROPERTIES:
+:ID: org:01a198d9-aaad-77a2-9468-2f079c604103
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Check windows, preview, restyle and stale rejection; run the one comparison and terminal/docs checks, recording memory limits.
 
 * TODO Generated capability
 :PROPERTIES:
@@ -173,3 +284,15 @@ differences and update enabled-language docs.
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a198d9-aaad-77a2-9468-2f063a5c2056
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep Python as this card's entire implementation. C806 owns later shipped
+queries, C640 missing queries, C639 Rust injections and C957 Haskell. The
+reusable descriptor adapter is a small extension of Highlight, not a new
+family of copied RustHighlight-like structs.

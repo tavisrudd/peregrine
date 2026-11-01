@@ -10,6 +10,9 @@
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
   Agent: opus-5.5-medium
@@ -22,6 +25,12 @@
   Note: Retained-result narrowing is independent; expansion waits on C923.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1793c-39b3-71a3-859c-794071a93be3
+- Clock-in [2026-11-01 Sun 13:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -291,6 +300,26 @@ Related: [[file:../C418/index.org][C418]] (directory content search),
 (shared candidate adapters and source narrowing, which should intersect with
 the same narrowing cache).
 
+In the x d directory listing, every file-name edit still matches the entire
+retained directory snapshot. Each content query still obtains an rg --files
+listing, and selecting a directory still scans a preview subtree. This
+repeats discovery or matching work while typing and breaks the recorded
+one-listing-per-search policy for content queries. The target is reuse of
+completed query results and admitted directory facts, preserving exact
+matches, highlight spans, tree order, selection and partial-result semantics.
+
+At main =4391de31b=, directory/query.rs::match_entries walks all facts;
+content.rs::search_with_limits calls file_listing_command; and
+DirectorySource::load_preview calls Facts::scan_preview. These claims remain
+current. QueryFacts now owns project_reusing and a CachedPlan for a particular
+query, budget and selection: reuse that owner, rather than treating all
+projection as uncached or adding a second layout cache. EntryWindow's
+QueryKey/OwnedQuery owns completed query identity and WorkerJob adoption.
+Facts already stores packed parent/name data and reconstructs path labels;
+C714's shared raw-component descent owns identity lookup. The existing
+search_pattern syntax and Orderless compiler own query semantics. Origin:
+the recorded one-listing-per-search decision and historical typing campaign.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a15547-8f6a-71c6-8fe9-47c417b1b861
@@ -336,19 +365,130 @@ the refinement proof admits a counterexample; or a task needs paths outside
 this scope. Work one task per handoff, with two approaches or two hours per
 task. Do not wait on expansion or enlarge the snapshot to meet latency gates.
 
-* TODO Refinement proof for parsed queries
+Allowed paths: =src/search_pattern.rs= and =src/search_pattern/*= for the one conservative
+refinement proof and reusable candidate filtering; =src/directory.rs= and
+=src/directory/*= for retained eligibility, sparse highlights, layout and
+bounded subtree/content enumeration; =src/tui/entry_view.rs= and its tests
+for query lifetime/cache identity/adoption; the existing preview preparation
+seam in =src/tui/preview.rs=. Remaining consumers, only in their separate
+adapter slice: file_picker.rs, command_palette.rs, mark_picker.rs and
+zoxide.rs with their existing tests. README, navigation/pickers and
+measurement context docs; the existing comparison/checker scripts only.
+
+Out of scope: No src/tui.rs changes. C1014's selected-view accessor is independent.
+Serialize EntryWindow/zoxide and palette changes after C890 lands; reuse its
+hosted entry controller, not another zoxide filter. C933's link targets and
+C54's renderer list reflow are out of scope. C111 owns packed file-picker
+storage and is parked after a measured query slowdown; do not duplicate or
+replace that storage here. C923 owns expansion and larger discovery bounds.
+No new preview highlighter, scanner, matcher, content evaluator or path index.
+
+Done when:
+- [ ] The proof operates on parsed predicates/options, with generated subset
+  tests against the actual Orderless matcher. Include negation extension,
+  alternatives, regex metacharacters/flags, case changes, anchors, escapes,
+  annotations, separator changes and edits at every cursor position. Return
+  false conservatively whenever implication is unproved.
+- [ ] One bounded completed-result owner extends QueryKey/OwnedQuery; cancelled
+  intermediate jobs never replace its base. Key it by immutable facts identity,
+  query semantics, root/scope, policy and options. Discovery replacement,
+  refresh, source-feedback retention and changed options invalidate correctly.
+  Exact history hits are guaranteed only while retained, not after eviction.
+- [ ] Differential tests compare every installed result against a fresh full
+  query: identities, matches, highlights, tree rows, ordering and selected
+  target. Include same-size replacement, fast typing, Backspace, mid-query
+  edits, root changes, discovery publication and cancellation. New snapshots
+  must not reuse old indices merely because their lengths agree.
+- [ ] Sparse matching/layout uses existing QueryFacts/CachedPlan and Summary
+  owners. Prove work scales with survivors plus necessary ancestors; do not
+  keep full-size auxiliary arrays per cached query or duplicate the layout.
+- [ ] Content enumeration reuses retained Facts and preserves raw paths,
+  filtering, duplicate identities, file/line/occurrence scope and bounded
+  coherent content reads. A hit with no admitted identity still makes the
+  result partial. No per-character rg --files or ignore-rule evaluation.
+  Complete subtree previews reuse facts; Pending/partial fallbacks keep their
+  existing bounded scan and truthful partial notice. Retained-tree bounds
+  must not silently replace the currently broader content search domain.
+- [ ] Use existing directory/entry/preview fixtures; counters prove survivor
+  visits, listing reuse and absence of per-entry allocation in narrowed loops.
+  Test byte/entry eviction and off-thread retirement. Warm drawing allocates
+  zero; no loading state, blank flash or synchronous UI discovery is added.
+- [ ] One controlled typing/content comparison against current main, including
+  its A/A null, evaluates the existing produ/Backspace/content workload at
+  bounded large-tree and repository sizes. Record retained bytes together
+  with query instruction/cost results; obtain GO for latency distributions.
+  Historical timings and old control revisions are motivation only. Open
+  terminal screenshots at 100/54 and preserve full-result parity. Run the
+  ordinary final checks once on the finished tip.
+
+Stop and record if: The proof finds a counterexample; retained facts cannot preserve the current
+content domain without new completeness policy; a second matcher/layout/path
+store is needed; cache memory has no approved bound; or the required memory
+saving slows queries as C111 did. Do not enlarge discovery limits, weaken
+partial semantics or run another latency campaign to evade the boundary.
+
+* TODO Parsed implication proof
 :PROPERTIES:
 :ID: org:01a15547-8f6a-71c6-8fe9-47c3f3e5fcdc
 :ADDED: [2026-10-19 Mon 10:48]
 :END:
 
-Add =Query::refines= (and its directory-query form, requiring equal content
-parts) in the shared search grammar, covering exactly the "holds" cases in
-[[id:org:01a15550-8ee2-75aa-81b4-94837e9c3bb2][Matcher refinement property]].
-Property test: generated base queries and single-character insertions at any
-cursor position, over generated path texts; whenever =refines= is true, the
-new match set is a subset of the old. Include the known counterexamples as
-fixed cases that must return false.
+Add conservative query refinement with differential subset properties and fixed widening counterexamples.
+
+
+** Question for Tavis
+:PROPERTIES:
+:ID: org:01a198d9-aa89-732d-bc1d-652b911e0079
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Question: how much retained query memory is worth exact Backspace reuse and
+lower typing cost? A stack of result/highlight sets multiplies per-snapshot
+memory; a full relative-path arena repeats shared ancestors and can greatly
+exceed the packed Facts footprint on deep trees. Options are one completed
+base with no extra path arena, or a byte-bounded history plus optional bounded
+text storage. Recommend the first as the foundation, followed by at most four
+history entries within a proposed 2 MiB total per live entry controller if
+measured benefit justifies it; skip oversized entries and use the full-query
+fallback. Do not implement an unbounded arena. Confirm limits and the
+Backspace fallback trade-off before integration; report byte estimates on
+shallow/wide and deep/long-path fixtures. More live windows multiply this cost.
+Settled by the 2026-10-19 user decision above (one listing per search): keep
+the broader content domain by retaining one bounded content listing per
+search session through the existing content owner; no narrower results.
+(Supervisor, 2026-11-01.)
+Do not assign this card's affected slice until answered.
+
+* TODO Completed-result ownership
+:PROPERTIES:
+:ID: org:01a198d9-aa89-732d-bc1d-652a03a3a89c
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+After the memory decision, extend the existing query owner with bounded history, cancellation and invalidation tests.
+
+* TODO Survivor projection
+:PROPERTIES:
+:ID: org:01a198d9-aa89-732d-bc1d-6529f9f1996c
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Extend QueryFacts and CachedPlan for sparse matching and ancestor layout, retaining the full-query oracle.
+
+* TODO Retained listing reuse
+:PROPERTIES:
+:ID: org:01a198d9-aa88-7416-9d83-591c27014858
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Reuse complete subtree and content enumeration through the existing provider owners; stop on a scope-completeness conflict.
+
+* TODO Shared adapters and acceptance
+:PROPERTIES:
+:ID: org:01a198d9-aa88-7416-9d83-591bccc86c23
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Adopt the same proof/cache in remaining consumers without copies, then run the one comparison and UI/docs checks.
 
 * TODO Shared narrowing cache
 :PROPERTIES:
@@ -432,3 +572,22 @@ Retain the control with =scripts/retain-bin.sh --tests=, run the
 interleaved comparison at =~/src=, the repo root and =src/= for =produ=,
 Backspace and a =#= content query, check the screen at 100 and 54 columns,
 and record the result against the gate here.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a198d4-e23c-735a-9e1c-b067f82cc845
+:ADDED: [2026-11-01 Sun 13:37]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a198d9-aa88-7416-9d83-591a6b875a24
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the parsed refinement proof as the first bounded slice. Split integration
+into completed-result reuse, sparse/proportional layout, retained subtree
+preview, retained content enumeration, and remaining picker adapters; the
+supervisor should file any separately assigned slices. Do not silently turn
+this into one large change. Memory choices below precede cache/arena work.

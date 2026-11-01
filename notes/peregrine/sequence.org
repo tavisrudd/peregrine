@@ -109,9 +109,10 @@ lowest risk to highest.
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
 - [[file:../C664/index.org][C664]] — Narrow retained directory results and reuse content listings.
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
-- [[file:../C656/index.org][C656]] — Peregrine loading screen for huge files.
 - [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
+- [[file:../C1048/index.org][C1048]] — Generic tree-sitter query features required by locked grammar queries.
+- [[file:../C1049/index.org][C1049]] — One existing-tree declaration collection shared by the tags outline and xref.
 - [[file:../C957/index.org][C957]] — Haskell tree-sitter colours.
 - [[file:../C649/index.org][C649]] — Startup heading jumps, zoom and reload reuse the one source parse.
 - [[file:../C807/index.org][C807]] — Startup outline fallback reuses the one source parse when a duplicate parse is shown.

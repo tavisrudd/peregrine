@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C656
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: peregrine ASCII art after 36 ms as a loading screen for huge files, predicted from file size
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:38]--[2026-10-21 Wed 18:39] => 0:01
+CLOCK: [2026-11-01 Sun 13:38]--[2026-11-01 Sun 13:39] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,16 @@ CLOCK: [2026-10-21 Wed 18:38]--[2026-10-21 Wed 18:39] => 0:01
 - Clock-out [2026-10-21 Wed 18:39]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Clock-in [2026-11-01 Sun 13:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state TODO → CANCELLED [2026-11-01 Sun 13:42]
+  Note: Conflicts with decision-no-loading-states
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C656 — Peregrine loading screen for huge files
 #+date: 2026-10-19
@@ -185,6 +196,17 @@ Verify input, target replacement and startup accounting, run the single study's
 candidate checks and terminal scenarios, then update the user decision and area
 docs.
 
+* Disposition
+:PROPERTIES:
+:ID: org:01a198d9-bfaa-76e0-bb38-c450ae9d39c8
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Cancelled (supervisor, 2026-11-01): the card's loading-art exception for huge
+files conflicts with the later hard user rule against loading states (window
+plan =decision-no-loading-states=: a pane keeps its previous complete content
+until the replacement is ready). Reopen only if Tavis revises that rule
+(codex-3 refinement).
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a16143-219d-7408-a0e1-adbda80f95db
@@ -196,3 +218,70 @@ docs.
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement 2026-11-01
+:PROPERTIES:
+:ID: org:01a198d6-8f58-7337-8d26-bdd074f212fd
+:ADDED: [2026-11-01 Sun 13:39]
+:END:
+Context:
+In source startup, the viewer still withholds its first content frame while
+the initial source interpretation is being prepared. This can leave a large
+file's terminal empty before its first usable view. The card's 2026-10-19
+request would reveal peregrine artwork after 36 ms for predicted-slow opens.
+That implementation is still absent, but it now conflicts with Tavis's later
+2026-10-28 hard no-loading-state decision, which explicitly forbids loading
+text, spinners, placeholders and blank replacement flashes and permits only
+feedback for work past its deadline. No later art exception was found in the
+current window plan or product docs.
+
+At main =4391de31b=, bootstrap owns the initial SourceView WorkerJob;
+Navigation owns pending_initial_source, FrameDisplay/readiness own the initial
+frame gate and deadlines, and FrameInput's landed admission/typeahead owners
+retain input and allow quit. C1040's diagnostic startup stages and
+scripts/deep_open_timing.py already observe first usable content; the checker
+still counts all pre-target frames. No startup_loading module or duplicate
+art painter exists. The supplied art directory is present, but asset presence
+is not authorization to override the newer product rule. Origin: the older
+large-file loading-art request and its now superseded exception wording.
+
+Recommended split:
+Recommend cancel as a policy-stale card. Keep its dated evidence and old
+refinement as history; do not import artwork, classify art frames as content,
+or build a size predictor under the current rule. Slow startup remains a
+performance issue for the existing startup owners, not permission for loading
+UI. Do not create another performance campaign on this card.
+
+Allowed paths:
+No implementation paths under the current policy. Only this grooming proposal
+is authorized for the refinement; the supervisor owns cancellation/disposition.
+
+Out of scope:
+No source, artwork, checker or window-plan edits; no timer, predictor, new
+startup frame, source preparation change or application rename. C1014/C890's
+loop work is not a reason to add another pending-startup branch. C933 link
+handling and C54 renderer list reflow do not restore the old exception.
+
+Done when:
+- [ ] The supervisor records cancellation because the later no-loading-state
+  decision supersedes the requested feedback, or Tavis explicitly reopens a
+  narrow exception before a new implementation contract is dispatched.
+- [ ] No loading frame is added and existing usable-first-frame, retained
+  input, quit and terminal-cleanup guarantees remain authoritative.
+
+Stop and record if:
+Do not implement against the older exception while the hard rule stands.
+If Tavis reopens it, require a new reviewed contract for ownership, prediction,
+frame accounting and one bounded study before any source/art changes.
+
+Ordered small tasks:
+1. Policy disposition — Supervisor records cancellation or obtains a newer
+   explicit exception; no implementation task is currently ready.
+
+Open questions for Tavis:
+Question: should the older art exception survive the later hard no-loading
+rule? Recommend no: cancel this card and preserve usable-content-only startup.
+If art is wanted, explicitly state its permitted surfaces and accounting;
+do not infer an exception from the historical card. The old demand for zero
+pre-target frames also cannot coexist with an art frame without separately
+classifying it, and would need to be resolved again in that new contract.

@@ -32,6 +32,23 @@ their own slices, one language per commit; JS and TS need query composition and
 injections. Queries for LaTeX, Lean and Nushell, which ship none, belong to
 [[file:../C640/index.org][C640]].
 
+Go source windows still receive syntect colours while their declaration
+outline uses tree-sitter. The target for this bounded slice is Go colouring
+through the generated matcher, named capture faces and single shared source
+parse that the preceding Python slice establishes. Later shipped-query
+languages remain separate work; enabling Go does not complete their migration.
+
+This is current on main =4391de31b=: GO_MODE uses SyntaxHighlight("Go"),
+with source_outline::Grammar for declarations; ts_highlight registers Rust
+only. generator::grammar_queries includes the locked Go query as survey data,
+not generated-code verification. C637 is still TODO and has not supplied its
+shared Highlight adapter. Wait for it, then read the landed interface rather
+than implementing a competing adapter. The existing owners are Highlight/
+TreeSitterColour for capability data, GENERATED for freshness/registration,
+ts_colour's capture/row oracle, parse_whole/ColourRuns for shared work, and
+the managed per-interpretation SourceService for publication and lifetime.
+Origin: the accepted Go-next split after Python in the colour migration.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f879e62bd5
@@ -119,13 +136,96 @@ descriptors. Keep the existing highlighter until resolved.
 
 Decision (supervisor, 2026-10-21): Go is the next slice after Python. Before the JS and TS slices, decide whether injected-language highlighting is a prerequisite; record that decision on this card.
 
-* TODO Landed interface and Go regression
+Allowed paths: After C637 lands: =src/mode.rs= for Go descriptor data using its shared
+adapter; =src/ts_highlight.rs=, generator.rs and generated go.rs; the existing
+generator script only for registration. Existing Go fixtures in source_view
+highlight/oracle tests and focused source_view integration tests. README and
+source-view/drawing-input context docs for enabled-language and face facts.
+
+Out of scope: Other languages, new crates, injections, runtime Query fallback, copied
+Highlight structs, another parse/thread/service, changing outline identity,
+and changes to headless or Org/Markdown source-block colouring. C1014/C890's
+selected-view/overlay loop work and C933 link behaviour are untouched; C54
+owns renderer list reflow. Preserve C1005's mode/icon/rule table. Do not use
+this small slice to implement every future generator feature or tags owner.
+
+Done when:
+- [ ] C637 has landed and its shared adapter is reused unchanged except for
+  a genuinely generic missing fact. A normal mode/capability regression fails
+  on main for missing Go colours and passes through the ordinary source path.
+- [ ] Register a checked-in matcher generated from the locked Go shipped
+  query. Freshness, capture numbering and every-capability checks include it;
+  the existing generated capture and decoded-row oracles compare against
+  QueryCursor on Go sources. Survey/interpreter parity alone is insufficient.
+- [ ] Cover receiver methods, qualified calls, builtin-name predicates versus
+  ordinary identifiers, types/properties, raw/interpreted strings, comments,
+  Unicode and malformed/deep-window context. Preserve shipped pattern order
+  and overlapping-capture precedence, using shared named capture faces.
+- [ ] Outline and whole-source colour runs use one matching grammar/tree,
+  with existing piece/window limits above the bound. Fixtures count parses
+  and preserve symbol labels, extents, folds and source correspondence.
+  Preview adoption, shared splits, cancellation, stale runtime/demand results
+  and retheme retain C793's service and existing publication guards.
+- [ ] Warm rows/restyling allocate within the existing shared-source bounds;
+  no per-frame parse or retained duplicate tree/run store. Reuse the memory
+  policy chosen on C637 and report its Go peak/retained consequences before
+  increasing any bound. Applying a descriptor is not permission for a new
+  cache or a whole-source parse above the accepted ceiling.
+- [ ] One retained source-scroll comparison with A/A null against current
+  main covers Go and unchanged Rust/Python. Declare intended style changes
+  while preserving decoded text, geometry and positional evidence; use GO
+  for wall-time measurements. Open bat/viewer screenshots at 100/54 for
+  ordinary/deep opens, preview and theme changes, recording differences for
+  Tavis. Complete normal branch gates and enabled-language docs.
+
+Stop and record if: C637 is unavailable, the Go generated oracle fails, the query exceeds the
+supported generator subset, a second parser/service is needed, or memory
+requires a policy change. Do not strip patterns or silently fall back to
+runtime Query painting to pass the gate.
+
+* TODO Landed adapter and Go oracle
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f715e28320
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
-Read C637's final adapter and add capability, capture and row-oracle coverage.
+Read C637 and extend existing capability, capture, decoded-row and shared-parse fixtures with failing Go cases.
+
+
+** Question for Tavis
+:PROPERTIES:
+:ID: org:01a198d9-aabb-71d3-a385-94db901c845c
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Question: before JS/TS/TSX dispatch, are embedded-language injections required
+for migration, or may base-language query colouring ship with a documented
+injection limitation? Recommend base-language slices first with explicit
+limitations and separately designed shared injection work; this does not
+authorize losing already supported embedded colouring silently. Choose before
+those slices, not during Go. TSX needs its own grammar and generated-row oracle;
+the TypeScript survey row is not TSX verification. Query composition order
+and precedence must be fixed by those later contracts.
+
+The whole-parse memory trade-off is shared with C637 and should be decided
+once there, then inherited. Do not create a separate Go memory policy or
+repeat the historical 35-times-source estimate as a new measured result.
+Do not assign this card's affected slice until answered.
+
+* TODO Generated Go data
+:PROPERTIES:
+:ID: org:01a198d9-aabb-71d3-a385-94daa8a3b9a7
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Register the shipped matcher and mode descriptor through the one adapter, with no new language-specific behaviour owner.
+
+* TODO Go acceptance
+:PROPERTIES:
+:ID: org:01a198d9-aabb-71d3-a385-94d91cf3a296
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Verify lifetime/style/memory bounds, run the single comparison and terminal/docs checks, leaving later grammars unfinished.
 
 * TODO Generated descriptor
 :PROPERTIES:
@@ -163,3 +263,16 @@ and leave later families for bounded dispatch.
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 Written by codex-3, vetted by the supervisor (opus-5.5-medium) and merged into the card body on 2026-10-21.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a198d9-aabb-71d3-a385-94d81fe338ca
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Go remains the only ready-to-refine implementation slice after C637. Keep
+JSON, TOML, C, Bash, SQL, Elisp and JS/TS/TSX as later separately dispatched
+slices. Recheck each grammar/query and outline policy before widening paths.
+C/Bash/SQL and Haskell's tags-based outlines need a shared parse-consumer
+foundation; a successful Go slice does not provide it by implication.

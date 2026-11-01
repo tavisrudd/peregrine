@@ -10,6 +10,17 @@
 :ID: org:01a16a91-d991-71dd-aacd-05692a0907a5
 :ADDED: [2026-10-23 Fri 14:01]
 :END:
+:LOGBOOK:
+- Clock-in [2026-11-01 Sun 13:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 13:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 13:37]--[2026-11-01 Sun 13:38] => 0:01
+:END:
 #+title: C901 — Keyboard selection of each link on rows without source positions
 #+date: 2026-10-23
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -27,6 +38,23 @@ source position: searching to =C3= in =Groups: C2, C3= and pressing Enter
 opens C2. Tavis accepted first-link Enter for now (2026-10-23). Evidence:
 [[id:org:01a16a86-a9d2-748c-b258-e7c32fea2dea][the C897 review]].
 
+In rendered Org card information rows, such as Groups: C2, C3, keyboard
+search can select text on a row with no source correspondence, but Enter
+falls back to that row's first link. A search for C3 can therefore open C2,
+although pointer hover/click can distinguish both targets. The target is
+per-link keyboard selection using the rendered producer's identity and range,
+without making up source bytes or changing physical point's authority.
+
+This remains current on main =4391de31b=. App::point_link_span in src/tui.rs
+requires source_point before inspecting RowLink; LineLinks::enter_link falls
+back to first_link_on_line. document_view/search.rs installs only Prepared
+search endpoints. document_view/chrome.rs already produces the owned card
+links, and link_preview's card_with_groups fixtures already distinguish
+owned targets and test retention/reflow. Extend these owners and the shared
+LineLinks capability. The historical first-link fallback was explicitly
+accepted temporarily; it is not a completed per-link keyboard design.
+Origin: the C897 multi-link generated-row review and its accepted limitation.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16a91-d991-71dd-aacd-05679980fbb8
@@ -37,10 +65,110 @@ Extend the shared rendered-link focus and selection so search and point can
 select any link on such a row without inventing source bytes. Refine before
 assigning.
 
-* TODO Keyboard selection of each link on rows without source positions
+Allowed paths: After the decision: =src/tui/buffer.rs= for LineLinks and shared rendered
+link selection facts; =src/tui.rs= only App's LineLinks/point_link_span adapters,
+not event-loop dispatch; =src/tui/document_view/search.rs=, position.rs,
+adoption.rs and chrome.rs for search selection and witness invalidation;
+=src/tui/link_preview.rs= only to consume the same selection fact.
+Existing cursor, title, link activation, search and preview fixture modules;
+README and navigation/pickers, drawing/input and source-view context docs
+where the selected contract changes them. Producer range changes in render
+or the shared cursor engine require a separate scope grant and design.
+
+Out of scope: No special parser for card labels, copied preview/follow route, synthetic
+PreparedPosition, source-byte mutation, editor/store-link coordinates for
+source-less text, or second focus engine. No new keys unless Tavis explicitly
+chooses a keyboard traversal contract; any such keys must be named commands
+with keymap/doc/help/README coverage. C933 owns pointer links in the header/tree
+and changes the same LineLinks/hover adapters: start integration after it
+lands. Preserve C1014's loop selection/accessor and C890's overlays. C54 owns
+renderer list reflow; consume its finished row facts without changing layout.
+
+Done when:
+- [ ] Freeze the chosen search/focus lifecycle before implementation. Extend
+  one typed rendered selection capability with immutable projection/runtime
+  identity and the producer's actual RowLink range; do not infer targets from
+  labels, duplicate target strings or assign source bytes to generated text.
+- [ ] A real search for the second owned link, acceptance of search and Enter
+  follow that link; repeated identical labels/targets remain distinguishable
+  by occurrence. The existing first-link fallback still works when no more
+  precise rendered or source-backed selection exists.
+- [ ] Preview and following consume the same selected link. Existing pointer
+  hover precedence, departure/retention, source-backed point links, anchors,
+  base-directory resolution and ordinary row fallback remain unchanged.
+- [ ] Query edits, search cancellation, row movement, reflow, clipping, buffer
+  replacement and same-size projection replacement retain only a re-proved
+  rendered selection. A stale range cannot activate another link. Source
+  point bytes/affinity and marks remain valid and unchanged by owned selection.
+- [ ] Extend card_with_groups, title, search and cursor/activation fixtures:
+  second link, duplicate label, Unicode/wide label, wrapped/clipped row,
+  no-source row, real source link, cancel and stale projection at 100/54.
+  Regressions fail on main and assert actual destination, not just a lookup.
+- [ ] No per-row scan, link cloning or warm allocation on unchanged keyboard
+  selection/preview. One fast affected-path instruction guard with an A/A
+  null covers the shared lookup. Real-terminal search, Enter and preview
+  checks open screenshots at 100/54. Update docs and run final branch checks.
+
+Stop and record if: The behaviour needs a second cursor model, invented source positions, producer
+correspondence not present in RowLink, event-loop changes across C1014/C890,
+or a source-coordinate contract not yet chosen. Do not broaden generic cursor
+movement silently to make a generated row traversable.
+
+* TODO Keyboard focus decision
 :PROPERTIES:
 :ID: org:01a16a91-d990-75bb-9178-e7989f9dc62b
 :ADDED: [2026-10-23 Fri 14:01]
 :END:
 
-Per-link keyboard selection on rows without source positions.
+Resolve the question below and add the failing real search-to-second-link destination regression in existing fixtures.
+
+
+** Question for Tavis
+:PROPERTIES:
+:ID: org:01a198d9-aa9e-7582-b6b0-dac354dd0878
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Question: should all generated text gain ordinary cell/word cursor motion,
+or should this card select an owned link from the current rendered search
+occurrence while leaving source point intact? Recommend the latter bounded
+slice first: search C3, accept search, then Enter selects C3 through one
+projection-bound rendered-link selection. Clear or re-prove that selection
+when search/movement/projection changes. Full source-less cursor movement
+would change the point model and needs its own design; this card must not
+smuggle it in as a link lookup fix. Confirm search cancellation restores the
+prior link selection rather than keeping the cancelled candidate.
+Do not assign this card's affected slice until answered.
+
+* TODO Rendered link selection
+:PROPERTIES:
+:ID: org:01a198d9-aa9e-7582-b6b0-dac2eac93e69
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Extend the existing link capability and search owner with one proved selection and shared preview/follow consumption.
+
+* TODO Invalidation and acceptance
+:PROPERTIES:
+:ID: org:01a198d9-aa9e-7582-b6b0-dac1552b3706
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+
+Exercise projection replacement and pointer/ source parity, then run the single guard and terminal/docs checks.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a198d6-010a-7085-90fd-47c14b32f649
+:ADDED: [2026-11-01 Sun 13:38]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a198d9-aa9d-71ed-ad6c-1b6c0a4530a8
+:ADDED: [2026-11-01 Sun 13:42]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Resolve the keyboard-focus contract first. Keep one implementation covering
+all owned rendered links, rather than a Groups/Depends-specific handler.
+If unrestricted source-less cursor movement is wanted, design that separately
+before this card; the small search-to-link selection slice need not invent it.

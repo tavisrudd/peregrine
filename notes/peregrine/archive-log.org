@@ -886,6 +886,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 11:24] [[file:../C970/index.org][C970]] — Landed a2fb003e1 c1ab4e5cb 9e4a16e7e 5225bcfb4 (cherry-pick); review codex-3 land
 - [2026-11-01 Sun 11:28] [[file:../C1045/index.org][C1045]] — Landed 77768a9f8 on supervisor diff check (scripts only); also fixes bench_ab's preview check
 - [2026-11-01 Sun 11:55] [[file:../C729/index.org][C729]] — Landed 5f1d99bd6 (cherry-pick of 21d14fbcb); review codex-3 land; companion transition refits via shared Fit
+- [2026-11-01 Sun 13:42] [[file:../C656/index.org][C656]] — CANCELLED: Conflicts with decision-no-loading-states
+- [2026-11-01 Sun 13:44] [[file:../C890/index.org][C890]] — Landed 1f7248a11..df48fe7f2 (cherry-pick); review and re-review codex-3; cleanup net -1, hosted facts +194, option A return +114; symlink limit C1046
 * meta
 :PROPERTIES:
 :LANE:     peregrine
