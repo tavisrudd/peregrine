@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C997
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Unsafe reduction survey C985, 2026-10-30
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-10-30 Fri 23:31]
 :DEPENDS_ON: C990
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 18:14]--[2026-10-31 Sat 18:14] => 0:00
+CLOCK: [2026-10-31 Sat 18:14]--[2026-10-31 Sat 18:26] => 0:12
+CLOCK: [2026-10-31 Sat 18:26]--[2026-10-31 Sat 18:37] => 0:11
+CLOCK: [2026-10-31 Sat 18:54]--[2026-10-31 Sat 19:48] => 0:54
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C990 [2026-10-30 Fri 23:38]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19094-fd91-77c1-9fdd-f6af80a7e950
 - Card state TODO → STARTED [2026-10-31 Sat 18:13]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 18:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-out [2026-10-31 Sat 18:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-in [2026-10-31 Sat 18:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-out [2026-10-31 Sat 18:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-in [2026-10-31 Sat 18:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-out [2026-10-31 Sat 18:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-in [2026-10-31 Sat 18:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-out [2026-10-31 Sat 19:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Card state STARTED → DONE [2026-10-31 Sat 19:48]
+  Note: d55082d5 35c558f0; test helpers without unsafe calls, shared PTY and FIFO fixtures (net -151)
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -84,17 +118,17 @@ intrinsic boundaries. C995 owns clocks/thread features; signal masks,
 alarm and getrusage probes remain deferred.
 
 Done when:
-- [ ] Consolidate openpty/from_raw_fd copies in presenter, terminal_session and
+- [X] Consolidate openpty/from_raw_fd copies in presenter, terminal_session and
   external tests on open_test_pty. Convert the survey's supported raise,
   kill/probe, waitpid/getpgid/priority, tcgetpgrp/speeds, fcntl, FIONREAD,
   setsid/TIOCSCTTY outside pre_exec, FIFO, xattr and owned-fd read operations.
   Replace startup_audit.rs:12 with process::exit only if the isolated child's
   prompt failure and exit-125 contract remain valid.
-- [ ] Keep every existing behavior case and isolated child/PTY boundary; extend
+- [X] Keep every existing behavior case and isolated child/PTY boundary; extend
   fixtures instead of duplicating setup. Probes retain error distinctions,
   exit status, byte counts and ownership; flags/FIFOs/xattrs still exercise
   the same OS behavior. Focused suites cover every changed helper caller.
-- [ ] cargo fmt --check, guarded workspace clippy with -D warnings and
+- [X] cargo fmt --check, guarded workspace clippy with -D warnings and
   focused tests for each changed behavior pass. The finished branch tip
   passes guarded workspace tests; affected docs describe current behavior.
 
@@ -103,35 +137,133 @@ A wrapper weakens a failure/exit contract, needs a feature/crate outside
 C990 or requires production behavior changes. Retain the site and record
 why rather than widen scope.
 
-* TODO Test helpers without unsafe system calls
+* DONE Test helpers without unsafe system calls
 :PROPERTIES:
 :ID: org:01a190a7-f586-7292-b42b-1a8e0bec3486
 :ADDED: [2026-10-30 Fri 23:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 19:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:END:
 
-** TODO Shared PTY setup
+** Plan
+The existing =open_test_pty= owns the audited descriptor adoption; presenter,
+terminal-session and external tests each repeat it. Extend that fixture to
+accept an optional size, preserving the null size passed by the latter two;
+keep explicit sizes for existing callers. Route all three through that owner.
+
+The terminal-session test alone sets its master nonblocking. Use the existing
+=rustix::io::ioctl_fionbio= operation already used by key input, retaining its
+error assertion. Both child tests duplicate slave stdio setup, already owned by
+=test_pty_stdio=; reuse it while preserving their isolated processes and the
+external test's =pre_exec= boundary. Keep all cases and assertions. Run the
+focused presenter, terminal-session and external suites, formatting and clippy;
+then run the required branch-tip workspace gate and instruction guard.
 :PROPERTIES:
 :ID: org:01a190ae-38a6-7233-9226-1ce008c9739d
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+
+The probe search found =rustix::process= already owns process control,
+=rustix::termios= terminal state, =rustix::io= descriptor operations and
+=rustix::fs= FIFO and xattr operations. Use those owners directly; retain
+error and status assertions. =signal_hook::low_level::raise= owns raises.
+The existing loading-test FIFO fixture is private to its module: move that
+single owner to =test_fixtures= for its loading, disk-log and entry callers.
+Use =rustix::io::read= for owned counters. Keep raw inherited descriptors,
+=pre_exec=, signal masks and the perf syscall at their required boundaries.
+Assess the startup exit contract before deciding whether to replace =_exit=.
+
+** DONE Shared PTY setup
+:PROPERTIES:
+:ID: org:01a194ab-fc2c-730c-805d-1ad3e85ef03c
+:ADDED: [2026-10-31 Sat 18:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+:END:
 Extend open_test_pty for existing size/flag needs and route the three
 copies through it without dropping behavior cases.
 
-** TODO Safe test probes
+** DONE Safe test probes
 :PROPERTIES:
 :ID: org:01a190ae-38a6-7233-9226-1cdf357e61da
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 19:01] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+:END:
 Convert supported rustix/std/signal-hook operations; use stack byte
 buffers and from_ne_bytes for counter reads.
 
-** TODO Coverage and residual sites
+*** Approved scope addition
+:PROPERTIES:
+:ID: org:01a194b7-3835-70b2-8496-71836e7f7b61
+:ADDED: [2026-10-31 Sat 18:26]
+:END:
+The supervisor approved moving the FIFO fixture to the shared test fixtures
+and routing its callers. The loading re-export and the directory and query
+test files are in scope only for that routing; this remains test-only work.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194b7-0605-7331-88ba-16be1600e213
+:ADDED: [2026-10-31 Sat 18:26]
+:END:
+The existing FIFO fixture is =loading::fifo=, re-exported by
+[[file-rev:63f5f6ef:src/loading.rs][loading]] and used by the directory and query
+tests. Its implementation is in the allowed loading test file, but that
+module is Linux-only while the disk-log test is Unix-wide. Moving this single
+owner to the shared test fixtures and routing all callers through it requires
+changes outside the allowed paths: the loading re-export and the directory and
+query tests. May the scope include those three files? The alternative leaves
+the existing duplicate FIFO setup in place, contrary to the binding merge rule.
+
+*** Residual boundary
+:PROPERTIES:
+:ID: org:01a194bd-436a-7360-8179-7d30a1defdbf
+:ADDED: [2026-10-31 Sat 18:33]
+:END:
+The startup audit retains =_exit(125)=: =process::exit= runs exit handlers,
+so this replacement does not establish the existing prompt failure contract.
+The explicit =pre_exec=, inherited descriptor, signal-mask, alarm and perf
+syscall boundaries also remain as scoped. Historical notes on C862 and C976
+name the former loading FIFO owner; the shared fixture now owns it.
+
+*** Outcome
+:PROPERTIES:
+:ID: org:01a194d7-47bd-77fb-a58c-e1ef3fd583d6
+:ADDED: [2026-10-31 Sat 19:01]
+:END:
+The shared PTY fixture now supplies the three former local setups and the
+shared FIFO fixture serves every existing caller. The supported process,
+descriptor, terminal, signal, xattr and counter probes use safe APIs while
+retaining their isolated boundaries and assertions. Commits =40d3ae5a8= and
+=d17608202= carry the changes.
+
+** DONE Coverage and residual sites
 :PROPERTIES:
 :ID: org:01a190ae-38a6-7233-9226-1cdee0138c29
 :ADDED: [2026-10-30 Fri 23:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 19:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+:END:
 Run affected test groups and lint gates; record required blocks retained
 and prove any changed startup failure still exits promptly with 125.
+
+Formatting, workspace clippy and the full workspace suite pass on
+=d17608202=. The core-20 fast instruction guard passed on the identical
+test-helper patch before the later main-only rebases; it does not measure
+latency. The startup exit boundary is unchanged.
 
 ** Survey reconciliation
 :PROPERTIES:
