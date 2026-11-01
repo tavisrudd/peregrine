@@ -2,13 +2,25 @@
 :PROPERTIES:
 :CARD_ID:  C1032
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C719 full run with TMPDIR under ~/.cache/peregrine/tmp, codex-2 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a1960c-1738-7275-8e0e-24f527faafa3
 :ADDED: [2026-11-01 Sun 00:38]
+:CLOCK_SESSION_ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 04:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 04:09]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 04:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19704-22b8-7583-9a83-fbcb95e4dcb4
 :END:
 #+title: C1032 — Tests fail when TMPDIR is a long path
 #+date: 2026-11-01

@@ -2,18 +2,21 @@
 :PROPERTIES:
 :CARD_ID:  C893
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User decision 2026-10-23 on the C723 branch inventory (U8)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f6e0a83f-f5e6-409f-b018-084de4c1f053
 :ID: org:01a169ba-cc9c-767a-871d-9e2a52226cfe
 :ADDED: [2026-10-23 Fri 10:06]
-:CLOCK_SESSION_ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 02:27]--[2026-11-01 Sun 02:28] => 0:01
-CLOCK: [2026-11-01 Sun 02:28]
+CLOCK: [2026-11-01 Sun 02:28]--[2026-11-01 Sun 02:38] => 0:10
+CLOCK: [2026-11-01 Sun 02:38]--[2026-11-01 Sun 02:38] => 0:00
+CLOCK: [2026-11-01 Sun 02:47]--[2026-11-01 Sun 03:08] => 0:21
+CLOCK: [2026-11-01 Sun 03:21]--[2026-11-01 Sun 03:34] => 0:13
+CLOCK: [2026-11-01 Sun 03:36]--[2026-11-01 Sun 04:01] => 0:25
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 02:27]
@@ -28,6 +31,37 @@ CLOCK: [2026-11-01 Sun 02:28]
 - Clock-in [2026-11-01 Sun 02:28]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-out [2026-11-01 Sun 02:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-in [2026-11-01 Sun 02:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-out [2026-11-01 Sun 02:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-in [2026-11-01 Sun 02:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-out [2026-11-01 Sun 03:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+- Clock-in [2026-11-01 Sun 03:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 03:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 03:36]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-out [2026-11-01 Sun 04:01]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Card state STARTED → DONE [2026-11-01 Sun 04:09]
+  Note: Landed c3c81e28b 3af744462 (cherry-pick); review codex-3; test-only fix round on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C893 — Zoxide menu keeps the best 4,096 choices with a notice
 #+date: 2026-10-23
@@ -87,11 +121,11 @@ entry notice interface in =src/tui/entry_view.rs=, their tests, =README.md=,
 =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] Exactly 4,096 shows all choices with no notice; 4,097 or more shows the
+- [X] Exactly 4,096 shows all choices with no notice; 4,097 or more shows the
   top 4,096 in rank order with a notice, for native and fallback sources.
-- [ ] The notice survives query and count updates; duplicates and
+- [X] The notice survives query and count updates; duplicates and
   malformed trailing records are covered.
-- [ ] Checked at 100 and 54 columns.
+- [X] Checked at 100 and 54 columns.
 
 Allowed paths: =src/tui/zoxide.rs=, =src/tui/zoxide/database.rs=, only the shared entry-notice
 interface in =src/tui/entry_view.rs=, their tests, =README.md= and
@@ -103,24 +137,24 @@ fallback tail after its overflow witness; failed-refresh retention (C892),
 packed tree storage or a separate notice/candidate cache.
 
 Done when:
-- [ ] Exactly 4,096 distinct eligible choices have no limit notice. At
+- [X] Exactly 4,096 distinct eligible choices have no limit notice. At
   overflow, native and fallback sources publish their first 4,096 choices
   in the existing rank order and show a non-silent source notice. Context
   ancestor rows are not additional admitted choices.
-- [ ] Truncation happens once, at the existing consumer before tree
+- [X] Truncation happens once, at the existing consumer before tree
   expansion. No second admission, ranking, deduplication or probe pass is
   introduced; cancellation and C889's tree bounds retain their semantics.
-- [ ] The source notice survives query edits, zero matches, count updates
+- [X] The source notice survives query edits, zero matches, count updates
   and project filtering, without formatting or allocating during warm
   paint. Match counts still describe the retained choice universe.
-- [ ] Regressions cover exact-limit and overflow inputs, raw aliases,
+- [X] Regressions cover exact-limit and overflow inputs, raw aliases,
   duplicates around the witness, malformed consumed records and ignored
   malformed fallback tails. Native malformed trailing database records
   still fail validation even when the eligible prefix already overflows.
-- [ ] Extend the existing database and menu fixtures; prove new policy
+- [X] Extend the existing database and menu fixtures; prove new policy
   regressions fail on the rejecting consumer and unchanged validation
   tests remain meaningful. Preserve the bounded existence/probe work.
-- [ ] Check filtering and the notice at 100 and 54 columns, opening the
+- [X] Check filtering and the notice at 100 and 54 columns, opening the
   private-tmux screenshots. Update README and navigation context; run
   focused checks, the normal fast instruction guard and final full branch
   gate. Keep warm drawing/allocation coverage through the shared fixture.
@@ -132,10 +166,15 @@ stop if persistent source feedback requires a per-view notice path or a
 refresh-retention change outside the allowed notice interface. State the
 specific owner or contract that needs separate scope; do not widen it.
 
-* TODO Overflow contract fixtures
+* DONE Overflow contract fixtures
 :PROPERTIES:
 :ID: org:01a169ba-cc9c-767a-871d-9e27bde18b20
 :ADDED: [2026-10-23 Fri 10:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:07] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
 :END:
 
 Extend the existing native and fallback fixtures for exact limit, one witness, duplicates and the deliberately different malformed-tail validation contracts.
@@ -162,21 +201,134 @@ feedback persistence and warm allocations. Update the README and navigation
 context, run focused checks and the fast instruction guard, inspect private
 tmux screenshots at both widths, then run the full workspace gate.
 
-* TODO Bounded choices and shared notice
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a196b0-50b6-72e1-a47c-5ad98edb6bee
+:ADDED: [2026-11-01 Sun 02:38]
+:END:
+The terminal check exposed an additional presentation boundary. The shared
+entry window prepares the limit notice and count, but the frame echo takes a
+zoxide overlay's =Menu::error= and uses the underlying window's minibuffer
+notice, so the overlay's non-error source feedback never reaches the echo.
+The screen showed choices and a query with no limit notice. The existing
+error route must retain priority when refresh fails.
+
+The clean shared fix appears to require the frame echo's overlay prompt to
+supply the hosted entry window's existing minibuffer notice. That owner is
+outside the allowed paths. May the shared frame presentation interface and
+its tests be brought into scope? Treating the limit notice as =Menu::error=
+would conflate a source limitation with an error. At the stop, the boundary
+regression failed on the original consumer and passed after the change; the
+card gate remained incomplete.
+
+* DONE Bounded choices and shared notice
 :PROPERTIES:
 :ID: org:01a1961a-013d-7446-9215-f579ff97b9a0
 :ADDED: [2026-11-01 Sun 00:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:07] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+:END:
+
+Scope adds the zoxide echo arm and regression; C890 owns shared dispatch.
 
 Truncate once at Snapshot::from_paths, preserve the immutable overflow fact and compose its source notice through the shared entry interface without changing reader bounds.
 
-* TODO Filtering and terminal parity
+* DONE Filtering and terminal parity
 :PROPERTIES:
 :ID: org:01a1961a-013d-7446-9215-f578955aae02
 :ADDED: [2026-11-01 Sun 00:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:07] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196a6-6cf6-7521-a125-f4ff0f6586ad
+:END:
 
 Verify query/count/project-filter persistence and allocation behaviour, inspect both terminal widths, and update the user and context documentation with the bounded choice policy.
+
+** Result
+:PROPERTIES:
+:ID: org:01a196cb-793b-72c3-9dd1-0e591793397d
+:ADDED: [2026-11-01 Sun 03:07]
+:END:
+The menu keeps the ranked 4,096-choice prefix and reports the limit through
+the shared source feedback. Refresh errors retain priority. Filtering and
+project-only mode keep the notice; counts describe the retained choices.
+Native decoding and the fallback witness retain their distinct validation
+contracts. The original rejecting consumer failed the new boundary regression.
+
+Private terminal checks at 100 and 54 columns showed the notice and matching
+choices; project-only filtering showed the notice with zero matches. The
+narrow prompt clipped its notice, while the header retained the complete
+notice and count. Warm shared drawing remained allocation-free.
+
+Formatting, clippy and the full workspace pass on =c3c81e28b=. The fast
+instruction guard passed on core 20 for =85a3e37a= versus =2eea2cde=; the
+subsequent rebase changed card metadata only. The guard is an instruction
+comparison, not a picker latency measurement.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a196e3-f9c2-77b6-abb6-3d14719ba9c2
+:ADDED: [2026-11-01 Sun 03:34]
+:END:
+Verdict: fix first =c3c81e28b=. One P2 test-coverage finding; no production
+policy defect found.
+
+1. P2: Restore the retained-selection case in
+   [[file-rev:c3c81e28b:src/tui/zoxide/tests.rs::1106][the refresh tree-limit fixture]],
+   lines 1106–1129. The added zero-match query and project filter run before
+   =selected= is captured, so the retained target is now None. Both failure
+   and recovery assertions compare None with None; the former C892 case no
+   longer detects losing an installed selection. A reviewer probe changed
+   this fixture to the clearing failure policy, and the whole test still
+   passed at both widths. After checking zero-match/filter notice persistence,
+   restore a matching query and non-project-only mode, wait for a selected
+   target and require Some before capturing it. Keep the existing failure and
+   recovery assertions against that nonempty raw identity. No production
+   retention change is needed.
+
+Duplication and ownership checks pass. Truncation occurs once in
+Snapshot::from_paths, before the shared path-tree expansion; no new ranking,
+deduplication, admission or project-probe pass appears. The immutable snapshot
+retains the overflow fact. SourceFeedback extends C892's existing owner, and
+the hosted echo delegates to the shared entry notice with error priority.
+The frame-present change is exactly the approved match arm; frame_echo.rs is
+untouched. Notice composition is prepared outside warm paint.
+
+The native and fallback readers are unchanged. The extended fixtures retain
+whole-native validation, the bounded fallback output check, validation of the
+consumed witness and deliberately ignored malformed tails. Exact-limit,
+ranked-prefix, native eligibility and fallback witness cases pass. The shared
+warm drawing allocation guard remains zero. An invalid query retains error
+priority; repairing it restores the source notice. All reviewer probes are
+reverted and formatting passes. The worker records the rejecting-consumer
+negative and the final full workspace/clippy gate.
+
+README is changed in the requested tip: its zoxide paragraph explicitly says
+that the menu keeps the best 4,096 distinct choices, reports overflow, and
+filters/counts that retained set. The addendum's missing-documentation concern
+does not apply to this revision. Navigation context is updated too.
+
+Round 1 restores a nonempty selected identity after the zero-match and
+project-filter notice checks in
+[[file-rev:3af744462:src/tui/zoxide/tests.rs][the refresh retention fixture]].
+The temporary =Clear= policy probe fails at the identity assertion (None
+versus the selected =one= target); the restored =RetainInstalled= test passes
+at both widths. Formatting, clippy and the full workspace pass after rebasing
+onto current main.
+
+The fast guard passes equivalence in all six cohorts with its interleaved
+null, and the measured production files match this tip. It measures ordinary
+motion instructions, not picker latency. Private-tmux checks at 100 and 54
+columns cover an overflow source, a matching query, zero matches, project-only
+filtering and cancellation. Opened screenshots retain the complete notice in
+the header; the phone minibuffer clips it as recorded on the card. No private
+server or reviewer viewer remains; the worktree is clean.
 
 * COMMENT grooming
 :PROPERTIES:

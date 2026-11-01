@@ -82,12 +82,10 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
 - [[file:../C1038/index.org][C1038]] — bench_ab retention test fixture builds the pre-rename binary name.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
-- [[file:../C111/index.org][C111]] — Large file listing memory.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
 - [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
