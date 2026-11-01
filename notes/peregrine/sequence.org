@@ -82,7 +82,6 @@ lowest risk to highest.
 
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C1002/index.org][C1002]] — Source scroll harness cold page at 54 columns reports two line ranges.
-- [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 - [[file:../C892/index.org][C892]] — Failed entry refresh keeps installed choices.
