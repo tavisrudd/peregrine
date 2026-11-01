@@ -49,10 +49,7 @@ def wait_menu(view: Viewer) -> None:
 
 def menu_query(view: Viewer, query: str) -> None:
     view.send(query.encode())
-    view.wait_for(lambda text: menu_open(text) and any(
-        re.fullmatch(re.escape(query) + r"(?:\s{2,}\d+ matches.*)?",
-                     row.partition("Zoxide: ")[2].rstrip()) is not None for row in view.rows()
-        if "Zoxide: " in row),
+    view.wait_for(lambda text: menu_open(text) and prompt_query(view, "Zoxide:") == query,
                   f"zoxide query {query!r}")
 
 

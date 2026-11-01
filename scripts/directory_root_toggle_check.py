@@ -16,6 +16,8 @@ import tempfile
 import time
 from unittest.mock import patch
 
+from wcwidth import wcswidth
+
 from core_event_check import Viewer
 
 
@@ -26,24 +28,38 @@ def listing_has(view: Viewer, label: str) -> bool:
     return any(label in row for row in view.rows())
 
 
-def prompt_query(view: Viewer) -> str | None:
-    state = prompt_state(view)
+def prompt_query(view: Viewer, label: str = "Search:") -> str | None:
+    state = prompt_state(view, label)
     return None if state is None else state[0]
 
 
-def prompt_state(view: Viewer) -> tuple[str, int | None] | None:
+def prompt_state(view: Viewer, label: str = "Search:") -> tuple[str, int | None] | None:
     """Read the whole query independently of its editing cursor."""
     for row_index, row in enumerate(view.rows()):
-        start = row.find("Search:")
+        start = row.find(label)
         if start < 0:
             continue
-        query_start = start + len("Search: ")
+        query_start = start + len(label) + 1
         # The query cursor is a painted face, not the hardware terminal cursor.
         # Inspect its distinct background cell in the completed frame.
         cursor = next((column - query_start for column in range(query_start, view.width)
                        if view.screen.buffer[row_index][column].bg != view.screen.default_char.bg),
                       None)
-        return re.sub(r"\s+\d+ matches$", "", row[query_start:]).strip(), cursor
+        query = row[query_start:]
+        # Match counts and the scan notice share the echo row with the query.
+        # Do not strip text under or before the cursor as a status suffix.
+        status = re.search(r"\s{2,}(?:\d+ matches(?: · .*)?|Limited scan)$", query)
+        if status is None and wcswidth(row) == view.width:
+            clipped = re.search(r"\s{2,}\d+ (m[a-z]*)$", query)
+            if clipped and "matches".startswith(clipped.group(1)):
+                status = clipped
+        if status and (digit := re.search(r"\d", status.group())):
+            column = query_start + wcswidth(query[:status.start() + digit.start()])
+            if view.screen.buffer[row_index][column].fg == view.screen.default_char.fg:
+                status = None
+        if status and (cursor is None or cursor <= wcswidth(query[:status.start()])):
+            query = query[:status.start()]
+        return query.strip(), cursor
     return None
 
 

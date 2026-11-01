@@ -6,16 +6,17 @@ import json
 from pathlib import Path
 import tempfile
 from core_event_check import Viewer
+from directory_root_toggle_check import prompt_query
 from pick_cli_check import Picker
 from zoxide_check import (fixture, menu_open, menu_query, wait_menu, choose_focused,
                           standalone_launch, standalone_root_acceptance, directory_menu, settle, choose_stem)
 
 
 def query(view: Viewer) -> str:
-    for row in view.rows():
-        for label in ("Zoxide: ", "Zoxide projects: "):
-            if label in row:
-                return row.partition(label)[2].split("  ")[0].rstrip()
+    for label in ("Zoxide:", "Zoxide projects:"):
+        result = prompt_query(view, label)
+        if result is not None:
+            return result
     return ""
 
 
