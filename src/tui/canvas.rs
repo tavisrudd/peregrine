@@ -157,7 +157,7 @@ impl Palette {
         let Some(&value) = self.values.get(usize::from(id)) else {
             return;
         };
-        out.extend_from_slice(b"\x1b[");
+        out.push(b';');
         push_decimal(out, u32::from(channel));
         if value & RGB_TAG != 0 {
             out.extend_from_slice(b";2;");
@@ -170,7 +170,6 @@ impl Palette {
             out.extend_from_slice(b";5;");
             push_decimal(out, value);
         }
-        out.push(b'm');
     }
 }
 
@@ -2828,18 +2827,20 @@ impl Canvas {
 
     #[inline(always)] // Do not charge ordinary cells for diagnostic style sharing.
     fn write_style(&self, style: Style, out: &mut Vec<u8>) {
-        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(b"\x1b[0");
         if style.fg != DEFAULT_COLOR {
             self.palette.write_color(out, 38, style.fg);
         }
         for (bit, code) in ATTRIBUTE_CODES {
             if style.attrs & bit != 0 {
-                out.extend_from_slice(code);
+                out.push(b';');
+                push_decimal(out, u32::from(code));
             }
         }
         if style.bg != DEFAULT_COLOR {
             self.palette.write_color(out, 48, style.bg);
         }
+        out.push(b'm');
     }
 
     /// Encode a temporary presentation background without changing cells,
@@ -2908,14 +2909,14 @@ impl Canvas {
     }
 }
 
-const ATTRIBUTE_CODES: [(u16, &[u8]); 7] = [
-    (Face::BOLD, b"\x1b[1m"),
-    (Face::DIM, b"\x1b[2m"),
-    (Face::ITALIC, b"\x1b[3m"),
-    (Face::UNDERLINE, b"\x1b[4m"),
-    (Face::REVERSE, b"\x1b[7m"),
-    (Face::STRIKE, b"\x1b[9m"),
-    (Face::OVERLINE, b"\x1b[53m"),
+const ATTRIBUTE_CODES: [(u16, u8); 7] = [
+    (Face::BOLD, 1),
+    (Face::DIM, 2),
+    (Face::ITALIC, 3),
+    (Face::UNDERLINE, 4),
+    (Face::REVERSE, 7),
+    (Face::STRIKE, 9),
+    (Face::OVERLINE, 53),
 ];
 
 const fn styled_cell(glyph: u32, style: Style, flags: u16) -> StyledCell {

@@ -1,4 +1,36 @@
 #[test]
+fn encoded_styles_round_trip_colours_and_attributes() {
+    let text = "\x1b[38;2;10;20;30;48;5;200;1;2;3;4;7;9;53mA\x1b[0mB\x1b[38;5;21;48;2;40;50;60mC";
+    let mut source = Canvas::new(3, 1);
+    source.text(0, 0, text, 3);
+    let mut output = Vec::new();
+    source.encode(source.row(0), &mut None, &mut output);
+    let mut decoded = Canvas::new(3, 1);
+    decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 3);
+    assert_eq!(decoded.row_text(0), "ABC");
+    let row = decoded.row(0);
+    assert_eq!(decoded.palette.rgb_of(row[0].fg), Some([10, 20, 30]));
+    assert_eq!(decoded.palette.indexed_of(row[0].bg), Some(200));
+    assert_eq!(
+        row[0].attrs,
+        Face::BOLD
+            | Face::DIM
+            | Face::ITALIC
+            | Face::UNDERLINE
+            | Face::REVERSE
+            | Face::STRIKE
+            | Face::OVERLINE
+    );
+    assert_eq!(
+        (row[1].fg, row[1].bg, row[1].attrs),
+        (DEFAULT_COLOR, DEFAULT_COLOR, 0)
+    );
+    assert_eq!(decoded.palette.indexed_of(row[2].fg), Some(21));
+    assert_eq!(decoded.palette.rgb_of(row[2].bg), Some([40, 50, 60]));
+    assert_eq!(row[2].attrs, 0);
+}
+
+#[test]
 fn temporary_background_encoding_preserves_palette_cells_and_reverse_video() {
     for reversed in [false, true] {
         let mut original = Canvas::new(1, 1);
@@ -319,10 +351,13 @@ fn patches_follow_character_columns() {
     canvas.text_mapped(0, 2, "\x1b[1mBanana\x1b[0m bread", 18);
     canvas.patch_chars(0, &[(0, 6)], Patch::background([139, 0, 0]));
     let row = canvas.row_ansi(0);
-    assert!(
-        row.contains("\x1b[0m\x1b[1m\x1b[48;2;139;0;0mBanana"),
-        "{row:?}"
-    );
+    let mut decoded = Canvas::new(20, 1);
+    decoded.text(0, 0, &row, 20);
+    assert!(decoded.row_text(0).contains("Banana"));
+    for cell in &decoded.row(0)[2..8] {
+        assert_eq!(cell.attrs, Face::BOLD);
+        assert_eq!(decoded.palette.rgb_of(cell.bg), Some([139, 0, 0]));
+    }
     canvas.fill_background(0, 0, 20, [24, 24, 24]);
     let row = canvas.row(0);
     assert_eq!(canvas.palette.rgb_of(row[0].bg), Some([24, 24, 24]));

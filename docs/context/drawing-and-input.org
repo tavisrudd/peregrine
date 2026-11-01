@@ -1966,8 +1966,10 @@ the background pass's attachment. No authority is cached across passes.
   clusters differently. A row-local bitset tracks cluster columns; partial
   clears update its words without inspecting kept cells, so removing a
   pane's last cluster cannot leave a stale whole-row write flag.
-  It turns trailing default blanks into one erase
-  in line, and commits the image only after the write succeeds. Canvas
+  Style changes use one reset and combined SGR parameters. Each row cursor
+  move starts with unknown style; trailing default blanks use a reset and erase
+  in line. The
+  presenter commits the image only after the write succeeds. Canvas
   colours are a palette of compact IDs that resets, with a full repaint,
   once it holds more than 30,000 colours. There is no separate output
   backstop: nothing but decoded glyphs and SGR the presenter generates

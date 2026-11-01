@@ -122,6 +122,121 @@ fn plain(bytes: &[u8]) -> String {
 }
 
 #[test]
+fn consecutive_styled_rows_use_compact_terminal_styles() {
+    let mut presenter = ScreenPresenter::default();
+    let output = present(
+        &mut presenter,
+        frame(&["\x1b[38;2;10;20;30;1mA", "\x1b[38;2;10;20;30;1mB"], 1, 2),
+    );
+    let mut decoded = Canvas::new(2, 1);
+    let wire = format!("\x1b[48;5;42m{}", std::str::from_utf8(&output).unwrap());
+    decoded.text(0, 0, &wire, 2);
+    assert_eq!(decoded.row_text(0), "AB");
+    for cell in decoded.row(0) {
+        assert_eq!(decoded.palette.rgb_of(cell.fg), Some([10, 20, 30]));
+        assert_eq!(cell.bg, canvas::DEFAULT_COLOR);
+        assert_eq!(cell.attrs, pere_render::Face::BOLD);
+    }
+    assert!(
+        output.len() <= 100,
+        "unnecessarily large frame: {}",
+        output.len()
+    );
+}
+
+#[test]
+fn scroll_in_both_directions_reestablishes_style_after_cursor_moves() {
+    use crate::tui::cell_map::BodyOverlap;
+    let styled = format!("\x1b[38;5;123;1m{}", "x".repeat(54));
+    for (accepted, current) in [(1, 0), (0, 1)] {
+        let canvas = frame(&[&styled, &styled, &styled], 54, 3);
+        let mut composer = FrameComposer::new(54, 3, 3).unwrap();
+        composer
+            .stage_spans(canvas.surface(), canvas.damage())
+            .unwrap();
+        let controls = FrameControls {
+            scroll: Some((
+                canvas::Rect {
+                    x: 0,
+                    y: 0,
+                    width: 54,
+                    height: 3,
+                },
+                BodyOverlap {
+                    accepted,
+                    current,
+                    len: 2,
+                },
+            )),
+            recovery: false,
+            comparison: row_compare::RowComparator::default(),
+            clear: false,
+            origin: 0,
+            inline: false,
+            cursor_changed: false,
+            cursor_visible: false,
+            pointer: None,
+            observe: |_| {},
+        };
+        let mut output = Vec::new();
+        write_frame(
+            &mut output,
+            &composer,
+            &canvas,
+            &[],
+            controls,
+            (&mut Vec::new(), &mut Written::default()),
+            &mut (),
+        )
+        .unwrap();
+        let wire = std::str::from_utf8(&output).unwrap();
+        for row in 1..=3 {
+            let jump = format!("\x1b[{row};1H");
+            let segment = wire.rsplit_once(&jump).unwrap().1;
+            let mut decoded = Canvas::new(54, 1);
+            decoded.text(0, 0, &format!("\x1b[48;5;42m{segment}"), 54);
+            assert_eq!(decoded.row_text(0), "x".repeat(54));
+            for cell in decoded.row(0) {
+                assert_eq!(decoded.palette.indexed_of(cell.fg), Some(123));
+                assert_eq!(cell.bg, canvas::DEFAULT_COLOR);
+                assert_eq!(cell.attrs, pere_render::Face::BOLD);
+            }
+        }
+    }
+}
+
+#[test]
+fn styles_survive_skipped_rows_and_erase() {
+    let mut presenter = ScreenPresenter::default();
+    let mut canvas = frame(&["old", "stay", "old"], 4, 3);
+    presenter.present(&mut Vec::new(), &mut canvas).unwrap();
+    canvas.text(0, 0, "\x1b[38;5;123;1mABCD", 4);
+    canvas.text(2, 0, "\x1b[38;5;123;1mWXYZ", 4);
+    let mut output = Vec::new();
+    presenter.present(&mut output, &mut canvas).unwrap();
+    assert_eq!(presenter.last_written().rows, 2);
+    let mut decoded = Canvas::new(8, 1);
+    decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 8);
+    assert_eq!(decoded.row_text(0), "ABCDWXYZ");
+    for cell in decoded.row(0) {
+        assert_eq!(decoded.palette.indexed_of(cell.fg), Some(123));
+        assert_eq!(cell.attrs, pere_render::Face::BOLD);
+    }
+
+    let output = present(
+        &mut ScreenPresenter::default(),
+        frame(&["\x1b[38;5;123;1mA", "\x1b[38;5;123;1mB"], 2, 2),
+    );
+    let mut decoded = Canvas::new(2, 1);
+    decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 2);
+    assert_eq!(decoded.row_text(0), "AB");
+    for cell in decoded.row(0) {
+        assert_eq!(decoded.palette.indexed_of(cell.fg), Some(123));
+        assert_eq!(cell.attrs, pere_render::Face::BOLD);
+    }
+}
+
+#[test]
 fn damage_pass_helpers_read_live_deadlines_without_allocating() {
     use crate::event_trace::EventClass::{Animation, Interaction};
     let now = Instant::now();
@@ -1108,7 +1223,10 @@ fn escapes_in_text_never_reach_the_terminal() {
     assert!(!contains(&output, b"\x1b[6n"));
     assert!(contains(&output, b"evilname"));
     assert!(contains(&output, b"modeline2J"));
-    assert!(contains(&output, b"\x1b[0m\x1b[38;5;1mbody"));
+    let mut decoded = Canvas::new(40, 1);
+    decoded.text(0, 0, std::str::from_utf8(&output).unwrap(), 40);
+    assert!(decoded.row_text(0).contains("body"));
+    assert_eq!(decoded.palette.indexed_of(decoded.row(0)[8].fg), Some(1));
 }
 
 #[test]
@@ -1174,7 +1292,7 @@ fn trailing_blanks_become_one_erase_and_cluster_rows_are_written_whole() {
     assert!(text.contains("\x1b[1;3H\x1b[0mC"), "{text:?}");
     // The row with a cluster starts at its first column.
     assert!(
-        text.contains("\x1b[2;1H\x1b[0mx❤\u{fe0f}yZ\x1b[0m\x1b[K"),
+        text.contains("\x1b[2;1Hx❤\u{fe0f}yZ\x1b[0m\x1b[K"),
         "{text:?}"
     );
     assert!(!text.contains("  "));
