@@ -812,7 +812,10 @@ retained key samples keep their command and major mode with one completion per
 input. It also checks full key sequences and winning-map evidence, exact successful
 flush correlation for directory publication stages, and decoded mouse coordinates
 separately from accepted source-point proof. An undefined prefix must retain its
-actual disposition. Private terminal screenshots check that compact action and
+actual disposition. Publication identities must match either an input
+presentation or paired preview publications backed by the asynchronous
+preview's matching flush and successful end; a preview can arrive after the
+input has completed. Private terminal screenshots check that compact action and
 resource context precede phase timing and lower trace bookkeeping.
 
 :PROPERTIES:

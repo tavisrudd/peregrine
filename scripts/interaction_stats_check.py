@@ -207,6 +207,35 @@ def validate_report(report: dict, pid: int) -> None:
     assert sample_ids.isdisjoint(excluded | stats_commands), report["recent_samples"]
 
 
+def assert_publication_flushes(records: list[dict]) -> None:
+    """Correlate pending-input presentations and completed async preview flushes."""
+    publications = [record for record in records if record["type"] == "result_publication"]
+    presentations = [record for record in records if record["type"] == "presentation"]
+    for publication in publications:
+        identity = tuple(publication[key] for key in ("frame", "serial", "at_ns"))
+        if any(tuple(record[key] for key in ("frame", "serial", "at_ns")) == identity
+               for record in presentations):
+            continue
+        # A preview can flush after its initiating input is complete. The
+        # input timing tracker emits presentations only for pending inputs;
+        # the separate preview event instead records its own flush and end.
+        peers = [record for record in publications
+                 if record["stage"] == "preview"
+                 and tuple(record[key] for key in ("frame", "serial", "at_ns")) == identity]
+        assert publication["stage"] == "preview" and len({p["event_id"] for p in peers}) >= 2, publication
+        assert any(
+            any(record["type"] == "event_started" and record["event_id"] == peer["event_id"]
+                and record["origin"] == "async_preview" for record in records)
+            and any(record["type"] == "milestone" and record["event_id"] == peer["event_id"]
+                    and record["name"] == "Flushed" and record["at_ns"] == peer["at_ns"]
+                    for record in records)
+            and any(record["type"] == "event_ended" and record["event_id"] == peer["event_id"]
+                    and record["origin"] == "async_preview" and record["outcome"] == "presented"
+                    and record["end_ns"] == peer["at_ns"] for record in records)
+            for peer in peers
+        ), publication
+
+
 def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
     """Keep the prefix/adoption episode small enough for exact retained proof."""
     root.mkdir()
@@ -253,12 +282,7 @@ def check_dispatch_context(binary: Path, width: int, root: Path) -> None:
         publications = [record for record in records if record["type"] == "result_publication"]
         assert {"initial_content", "updated_content", "preview"} <= {
             record["stage"] for record in publications}, publications
-        presentations = [record for record in records if record["type"] == "presentation"]
-        for publication in publications:
-            assert any(record["serial"] == publication["serial"]
-                       and record["frame"] == publication["frame"]
-                       and record["at_ns"] == publication["at_ns"]
-                       for record in presentations), publication
+        assert_publication_flushes(records)
         # Publication evidence annotates existing causes; it cannot mint an
         # interaction or add an extra terminal outcome for the same event.
         ended = [record["event_id"] for record in records if record["type"] == "event_ended"]
