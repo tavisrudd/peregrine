@@ -88,7 +88,6 @@ lowest risk to highest.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
 - [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread.
 - [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
-- [[file:../C485/index.org][C485]] — Use real Markdown headings in frame narrowing checks.
 - [[file:../C538/index.org][C538]] — Repair startup terminal observers.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C726/index.org][C726]] — Profile and reduce zoxide selected-preview completion wait.

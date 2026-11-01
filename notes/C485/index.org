@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C485
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C483 validation: frame_check narrow_line chooses fenced shell comments as Markdown headings
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a11e25-31be-7963-b839-9ba3e248952a
 :ID: org:01a12358-f180-714f-bfe3-6d984261828f
 :ADDED: [2026-10-09 Fri 18:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 06:24]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C485 — Use real Markdown headings in frame narrowing checks
 #+date: 2026-10-09
@@ -28,6 +33,23 @@ During card-title validation, this selection produced outside-narrowing
 diagnostics without a proved viewer defect. Header anchor findings belong
 separately to [[file:../C444/index.org][the header observer card]].
 
+The completed-frame checker's narrowing workload still uses
+[[file-rev:1696aa3f3:scripts/frame_check.py::938][narrow_line]] on main =1696aa3f3=: every line starting with =# = is eligible
+in Markdown, including shell comments inside fenced code. That can launch the
+narrowing workload on body text while its reference claims a heading boundary,
+producing a false runtime finding. The target is a proved interior heading
+with content outside it on both sides, without weakening the outside-row test.
+The earlier README line number is historical; the unsound selection rule is
+still present, not a current runtime narrowing reproduction.
+
+Reuse frame_check's existing capture/replay, reference_rows and narrowed
+reference construction. The viewer's Markdown mode/outline remains the syntax
+authority. No shared Python Markdown parser was found in these observers.
+Use existing provider/headless facts if they prove the target without runtime
+changes; otherwise use a small committed Markdown fixture with explicit heading
+metadata and independent expected boundaries. Do not implement another fence/
+heading parser. Origin: this card's fenced-shell-comment false narrowing target.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a12358-f180-714f-bfe3-6d96e81c792c
@@ -44,25 +66,99 @@ at supported levels remain eligible. A deliberate row outside the narrowed
 section must still fail. Verify the selected target independently of the raw
 line heuristic at desktop and phone widths.
 
-* TODO Use real Markdown headings in frame narrowing checks
+Allowed paths: =scripts/frame_check.py= and its existing self-tests, a small committed
+observer fixture/metadata if needed, and measurement/UI-testing context.
+No viewer/parser code. C1013's admission, C111's storage and C102's startup
+observer have no direct file overlap; if shared capture policy is needed,
+coordinate instead of changing it incidentally.
+
+Out of scope: A Python Markdown parser, new terminal recorder, runtime narrowing/header
+changes, silently accepting no target or suppressing outside-row diagnostics,
+and presenting a different fixture as a repair to arbitrary Markdown parsing.
+
+Done when:
+- [ ] The narrowing case names a proved non-first/non-last heading, its source
+  target and independently expected scope. Fenced shell comments, indented
+  code and heading-like body lines never become targets. Supported nested
+  heading levels remain covered through provider facts or explicit fixtures.
+- [ ] Files without a proved eligible target report unsupported narrowing
+  coverage explicitly; they do not crash with an empty min, silently fall back
+  to an arbitrary line, or count a skipped case as passing. Document any
+  fixture-only limitation for caller-supplied Markdown files.
+- [ ] Extend existing frame/reference fixtures for nested headings, fences,
+  repeated labels, no eligible interior heading and mixed body text. The
+  selector regression fails with the raw marker scan. A deliberately injected
+  outside-section body row still fails the existing detector after repair.
+- [ ] Independent sentinel text before, within and after the chosen scope
+  proves --jump/--zoom and every post-narrow frame use that scope at 100/54
+  columns. Preserve complete-frame, current-line and replay diagnostics.
+- [ ] One functional comparison: the existing narrow cohort with a pinned
+  fixture at both widths, including the negative replay and opened screenshots.
+  This is observer correctness, not latency or a renderer performance claim;
+  no new instruction or wall-time benchmark is needed. Run focused script
+  checks and normal final gates and update the observer coverage contract.
+
+Stop and record if: Target proof needs a new runtime outline API, more Markdown grammar, changed
+viewer narrowing semantics or another recorder. Record the missing fact or
+use the bounded committed-fixture option; do not broaden parser scope or hide
+an actual outside-section row.
+
+* TODO Target evidence
 :PROPERTIES:
 :ID: org:01a12358-f180-714f-bfe3-6d955a27497e
 :ADDED: [2026-10-09 Fri 18:06]
 :END:
 
-Replace the raw Markdown marker scan in =narrow_line= with proved heading
-selection while retaining the existing middle-section intent. Cover fenced
-code, ordinary headings, nested heading levels and files without an eligible
-interior heading. Keep the observer's positive and negative narrowing checks;
-do not silence diagnostics by accepting all rows or changing the viewer.
+Extend existing reference/replay fixtures with an explicit interior heading and before/inside/after sentinels; choose one proof source.
 
-** Reproduction
+** Plan
 :PROPERTIES:
-:ID: org:01a179d4-4535-738f-ba2e-f17c51f6a727
-:ADDED: [2026-10-26 Mon 13:08]
+:ID: org:01a19780-0487-73ac-b9ca-8f7f7f0ded3d
+:ADDED: [2026-11-01 Sun 06:25]
 :END:
-Executed the actual `narrow_line` function body from `scripts/frame_check.py`
-against the current README without importing the unavailable PTY dependency.
-It selects line 12, `# or build the CLI without Nix`, inside a fenced shell block,
-confirming the card's observer failure. The raw `# ` scan remains at
-[[file-rev:d122f0f2:scripts/frame_check.py][scripts/frame_check.py:908-916]]. Recommend small-fix for Markdown heading selection.
+The existing =narrow_line= scans raw markers; =source_symbols= already reads
+provider outline facts from =--tree=. The shared =check= function owns capture,
+reference rows and the outside-row detector, with replay tests in the same
+script. Extend those owners; do not add a Markdown parser or another recorder.
+
+Add a committed Markdown fixture with explicit source targets and independent
+scope sentinels, including nested and repeated headings and false markers.
+Validate its targets against provider outline facts; if those facts cannot
+prove source positions, stop and report the missing fact. Select only proved
+interior targets, report unsupported caller files explicitly, and preserve the
+existing outside-row comparison. Extend its fixtures with negative replay and
+no-target cases. Check the narrow cohort and sentinels at 100 and 54 columns,
+open both screenshots, run focused and full gates, and document coverage.
+
+* TODO Selection contract
+:PROPERTIES:
+:ID: org:01a1977e-ed48-70bf-927c-cbfbefc8dfad
+:ADDED: [2026-11-01 Sun 06:24]
+:END:
+
+Replace raw scanning and report unsupported cases explicitly while keeping the one existing narrowing comparison.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a1977e-ed48-70bf-927c-cbfa5c55a579
+:ADDED: [2026-11-01 Sun 06:24]
+:END:
+
+Retain positive and negative detector checks, inspect both widths and document exact fixture/provider coverage and limitations.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1977e-de6e-715b-8bb8-f9964b06fe6e
+:ADDED: [2026-11-01 Sun 06:23]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1977e-ed48-70bf-927c-cbf981bd7f54
+:ADDED: [2026-11-01 Sun 06:24]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: One observer-only repair: proved target fixture/metadata, selector failure
+semantics and existing narrowing-detector regressions. Leave runtime header and
+narrowing defects on their own cards.
