@@ -9,11 +9,12 @@ const SURVEY: &str = "#+pere_survey: t\n\
 - [X] C59: park? → other: keep only code-block styles\n\
 - [ ] C60: park?\n";
 
-fn answered(source: &str, index: usize, answer: Option<Answer>) -> String {
+pub(in crate::tui) fn answered(source: &str, index: usize, answer: Option<Answer>) -> String {
     edit(source, &survey_facts(source), index, answer.as_ref())
 }
 
-const THREE: &str = "#+pere_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
+pub(in crate::tui) const THREE: &str =
+    "#+pere_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
 
 struct Fixture {
     nav: Navigation,
@@ -49,27 +50,7 @@ impl Fixture {
         }
     }
     fn block_first(&mut self, failure: bool) -> std::sync::mpsc::Sender<()> {
-        let (release, wait) = std::sync::mpsc::channel();
-        let (entered, entering) = std::sync::mpsc::channel();
-        let question = survey_facts(THREE).questions[0].start;
-        save_with(
-            &mut self.nav,
-            question,
-            Some(Answer::Yes),
-            move |permit, path, expected, text| {
-                entered.send(std::thread::current().id()).unwrap();
-                wait.recv()
-                    .map_err(|_| "test writer abandoned".to_owned())?;
-                if failure {
-                    Err("injected write failure".to_owned())
-                } else {
-                    write_guarded(permit, path, expected, text)
-                }
-            },
-        );
-        let worker = entering.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_ne!(worker, std::thread::current().id());
-        release
+        block_first(&mut self.nav, failure)
     }
     fn drive(&mut self) -> bool {
         drive(
@@ -97,6 +78,33 @@ impl Drop for Fixture {
         std::fs::remove_dir_all(&self.directory).unwrap();
     }
 }
+pub(in crate::tui) fn block_first(
+    nav: &mut Navigation,
+    failure: bool,
+) -> std::sync::mpsc::Sender<()> {
+    let (release, wait) = std::sync::mpsc::channel();
+    let (entered, entering) = std::sync::mpsc::channel();
+    let question = survey_facts(THREE).questions[0].start;
+    save_with(
+        nav,
+        question,
+        Some(Answer::Yes),
+        move |permit, path, expected, text| {
+            entered.send(std::thread::current().id()).unwrap();
+            wait.recv()
+                .map_err(|_| "test writer abandoned".to_owned())?;
+            if failure {
+                Err("injected write failure".to_owned())
+            } else {
+                write_guarded(permit, path, expected, text)
+            }
+        },
+    );
+    let worker = entering.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_ne!(worker, std::thread::current().id());
+    release
+}
+
 fn drive(
     nav: &mut Navigation,
     overlay: &mut Overlay,
@@ -680,4 +688,33 @@ fn writes_are_refused_when_the_file_changed() {
     assert_eq!(entries.len(), 1, "no temporary file is left behind");
     std::fs::remove_file(&path).unwrap();
     std::fs::remove_dir(&directory).unwrap();
+}
+
+pub(in crate::tui) fn expire_pending_quit(nav: &mut Navigation) {
+    let now = Instant::now();
+    assert!(!request_quit(nav, now));
+    let deadline = quit_deadline(nav);
+    assert!(!external_quit(nav, now));
+    assert!(!external_quit(nav, now));
+    assert_eq!(quit_deadline(nav), deadline);
+    let mut overlay = Overlay::None;
+    let mut pending = None;
+    let size = ScreenSize {
+        width: 100,
+        height: 30,
+    };
+    assert!(
+        !poll(
+            nav,
+            &mut overlay,
+            size,
+            &mut pending,
+            now + Duration::from_secs(2)
+        )
+        .1
+    );
+    assert!(nav.survey.quit_failed);
+    assert!(nav.survey.quit_due.is_none());
+    assert!(!external_quit(nav, now + Duration::from_secs(2)));
+    assert!(nav.survey.quit_due.is_none());
 }

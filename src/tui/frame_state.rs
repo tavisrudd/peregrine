@@ -8,6 +8,45 @@ use super::*;
 use super::frame_echo::draw_minibuffer_prompt;
 pub(super) use super::frame_echo::FrameEcho;
 
+pub(super) enum Turn {
+    Continue,
+    Redraw,
+    Exit(crate::pick::Outcome),
+}
+
+impl Turn {
+    pub(super) fn apply(self, redraw: &mut bool) -> Option<crate::pick::Outcome> {
+        match self {
+            Self::Continue => None,
+            Self::Redraw => {
+                *redraw = true;
+                None
+            }
+            Self::Exit(outcome) => Some(outcome),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum QuitOrigin {
+    User,
+    External,
+}
+
+pub(super) enum QuitDecision {
+    FallThrough,
+    Turn(Turn),
+}
+
+impl QuitDecision {
+    pub(super) fn user_turn(self) -> Turn {
+        match self {
+            Self::Turn(turn) => turn,
+            Self::FallThrough => unreachable!("user quit always ends the turn"),
+        }
+    }
+}
+
 pub(super) struct SessionRuntime {
     pub editor: super::external::editor::Controller,
     pub openers: super::external::OpenerRequests,
@@ -808,6 +847,22 @@ pub(super) fn hold_window_frame(
 }
 
 impl SessionRuntime {
+    pub(super) fn request_quit(&mut self, now: Instant, origin: QuitOrigin) -> QuitDecision {
+        let before = survey::quit_deadline(&self.navigation);
+        let allowed = match origin {
+            QuitOrigin::User => survey::request_quit(&mut self.navigation, now),
+            QuitOrigin::External => survey::external_quit(&mut self.navigation, now),
+        };
+        if allowed {
+            QuitDecision::Turn(Turn::Exit(crate::pick::Outcome::Cancelled))
+        } else if matches!(origin, QuitOrigin::User)
+            || before != survey::quit_deadline(&self.navigation)
+        {
+            QuitDecision::Turn(Turn::Redraw)
+        } else {
+            QuitDecision::FallThrough
+        }
+    }
     /// Admit and retain the pre-mutation owner in one boundary. Pointer adapters
     /// use this before changing focus or accepting an outline destination.
     pub(super) fn admit_owned_command(&mut self, command: ViewCommand) -> bool {

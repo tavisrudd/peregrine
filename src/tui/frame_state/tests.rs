@@ -7872,3 +7872,20 @@ fn frames_keep_prefix_echo_and_presented_geometry_independent() {
 include!("../tests/cursor_publication.rs");
 include!("../tests/frame_present.rs");
 include!("../tests/input_order.rs");
+
+#[test]
+fn repeated_turn_dispatch_does_not_allocate() {
+    let mut redraw = false;
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..1000 {
+            assert!(super::Turn::Continue.apply(&mut redraw).is_none());
+            assert!(super::Turn::Redraw.apply(&mut redraw).is_none());
+            redraw = false;
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(matches!(
+        super::Turn::Exit(crate::pick::Outcome::Cancelled).apply(&mut redraw),
+        Some(crate::pick::Outcome::Cancelled)
+    ));
+}

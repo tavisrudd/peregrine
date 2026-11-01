@@ -1025,4 +1025,4 @@ pub(super) fn landing_pending(nav: &Navigation) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

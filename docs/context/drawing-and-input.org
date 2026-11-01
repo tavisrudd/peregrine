@@ -98,6 +98,13 @@ and both parsers keep it in their existing owners. On the direct path,
 source constructors.
 
 * Modules
+The event loop carries each completed turn as =frame_state::Turn=: continue,
+redraw or exit with the pick outcome. Its bottom dispatcher applies that value
+after the turn's existing phase and bookkeeping boundaries. I/O errors pass
+through the same boundary. =SessionRuntime::request_quit= delegates survey
+policy according to user or external origin; unchanged external waits fall
+through, while completed survey and forced-signal exits are already decisions.
+
 Interaction capture is separate from frame-budget reports. =src/tui/interaction_input.rs=
 owns move-only event stamps; =src/tui/interaction_timing.rs= retains bounded
 frame-local causal lifecycles through queueing, dispatch, replay and completion.

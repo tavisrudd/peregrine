@@ -4487,7 +4487,33 @@ fn run_core(
             Ok(initialized) => initialized,
             Err(error) => return (Err(error), disk_log::ShutdownReport::default()),
         };
-    let result = run_core_loop(source, target, output, &mut initialized);
+    run_initialized_core(source, target, output, &mut initialized, final_quit)
+}
+
+#[cfg(test)]
+fn run_core_with_setup<T>(
+    source: &OutlineDocument,
+    path: &Path,
+    output: &mut UiOutput,
+    setup: impl FnOnce(&mut frame_state::SessionRuntime) -> T,
+) -> (io::Result<crate::pick::Outcome>, disk_log::ShutdownReport) {
+    let mut initialized =
+        match bootstrap::initialize(source, path, None, false, Startup::default(), output) {
+            Ok(initialized) => initialized,
+            Err(error) => return (Err(error), disk_log::ShutdownReport::default()),
+        };
+    let _setup = setup(&mut initialized.runtime);
+    run_initialized_core(source, None, output, &mut initialized, true)
+}
+
+fn run_initialized_core(
+    source: &OutlineDocument,
+    target: Option<InitialTarget>,
+    output: &mut UiOutput,
+    initialized: &mut bootstrap::Initialized<'_>,
+    final_quit: bool,
+) -> (io::Result<crate::pick::Outcome>, disk_log::ShutdownReport) {
+    let result = run_core_loop(source, target, output, initialized);
     let outcome = if result.is_err() {
         InteractionOutcome::Failed
     } else {
@@ -4827,8 +4853,7 @@ fn poll_parked_entry_work(runtime: &mut frame_state::SessionRuntime) -> bool {
 
 enum EntryPoll {
     Keep,
-    Continue,
-    Quit,
+    Turn(frame_state::Turn),
 }
 
 fn reconcile_entry_hosts(
@@ -4901,11 +4926,11 @@ fn poll_entry_early(
             let action = menu.take_action();
             let completed = !matches!(action, zoxide::Action::Keep);
             if finish_zoxide_menu(menu, action, runtime, pending_entries) {
-                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                    return EntryPoll::Quit;
-                }
-                runtime.frame.display.redraw = true;
-                return EntryPoll::Continue;
+                return EntryPoll::Turn(
+                    runtime
+                        .request_quit(Instant::now(), frame_state::QuitOrigin::User)
+                        .user_turn(),
+                );
             }
             runtime.frame.display.redraw |= changed || completed;
         } else {
@@ -5074,12 +5099,23 @@ fn dispatch_paste_if_unowned(
     true
 }
 
+macro_rules! try_io {
+    ($label:lifetime, $result:expr) => {
+        match $result {
+            Ok(value) => value,
+            Err(error) => break $label Err(error.into()),
+        }
+    };
+}
+
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
     mut output: &mut UiOutput,
     initialized: &mut bootstrap::Initialized<'_>,
 ) -> io::Result<crate::pick::Outcome> {
+    use frame_state::Turn::{Continue, Exit, Redraw};
+    use frame_state::{QuitDecision, QuitOrigin::*, Turn};
     let runtime = &mut initialized.runtime;
     let winch = &initialized.winch;
     let start_path = &initialized.start_path;
@@ -5099,892 +5135,810 @@ fn run_core_loop(
         Internal,
     }
     loop {
-        let work_pass = crate::event_trace::WorkPass::begin();
-        let worker_bits = key_input::begin_collection();
-        if runtime.navigation.window().tree_label_result_ready() {
-            runtime.frame.display.redraw |= runtime.navigation.window_mut().poll_tree_labels();
-        }
-        runtime.navigation.tmux_refresh.poll();
-        let collection_pending = key_input::collection_pending();
-        runtime.frame.optional_dirty |=
-            input_orchestration::source_results_dirty(worker_bits, collection_pending);
-        runtime.frame.optional_dirty |=
-            frame_state::publication_work(worker_bits, collection_pending);
-        if worker_bits != 0 || collection_pending {
-            if runtime.navigation.source_view.is_none() {
-                runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+        let turn: io::Result<Turn> = 'turn: {
+            let work_pass = crate::event_trace::WorkPass::begin();
+            let worker_bits = key_input::begin_collection();
+            if runtime.navigation.window().tree_label_result_ready() {
+                runtime.frame.display.redraw |= runtime.navigation.window_mut().poll_tree_labels();
             }
-            if runtime.navigation.app.entries.is_some()
-                || !runtime.frame.input.overlay.is_none()
-                || runtime.frame.display.leaves.len() > 1
+            runtime.navigation.tmux_refresh.poll();
+            let collection_pending = key_input::collection_pending();
+            runtime.frame.optional_dirty |=
+                input_orchestration::source_results_dirty(worker_bits, collection_pending);
+            runtime.frame.optional_dirty |=
+                frame_state::publication_work(worker_bits, collection_pending);
+            if worker_bits != 0 || collection_pending {
+                if runtime.navigation.source_view.is_none() {
+                    runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+                }
+                if runtime.navigation.app.entries.is_some()
+                    || !runtime.frame.input.overlay.is_none()
+                    || runtime.frame.display.leaves.len() > 1
+                {
+                    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                }
+            }
+            if runtime.frame.optional_dirty & frame_state::CODE_HIGHLIGHT_DIRTY != 0
+                && runtime.navigation.source_view.is_some()
             {
-                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                runtime.frame.optional_dirty &= !frame_state::CODE_HIGHLIGHT_DIRTY;
             }
-        }
-        if runtime.frame.optional_dirty & frame_state::CODE_HIGHLIGHT_DIRTY != 0
-            && runtime.navigation.source_view.is_some()
-        {
-            runtime.frame.optional_dirty &= !frame_state::CODE_HIGHLIGHT_DIRTY;
-        }
-        if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY != 0
-            && runtime.navigation.app.entries.is_none()
-            && runtime.frame.input.overlay.is_none()
-            && runtime.frame.display.leaves.len() <= 1
-        {
-            runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
-        }
-        if runtime
-            .frame
-            .optional_deadline
-            .is_some_and(|due| Instant::now() >= due)
-        {
-            runtime.frame.optional_deadline = None;
-            runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
-        }
-        runtime
-            .frame
-            .input
-            .interaction_timing
-            .settle(Instant::now());
-        crate::event_trace::flush_deferred();
-        for (id, origin) in wake::take_origin_events() {
-            runtime.frame.input.interaction_timing.external(
-                id,
-                interaction_timing::kind(origin),
-                Instant::now(),
-                true,
-            );
-        }
-        let collector_reply = if runtime.frame.input.interaction_timing.collector.waiting() {
-            runtime.frame.input.interaction_timing.collector.poll()
-        } else {
-            None
-        };
-        if let Some(reply) = collector_reply {
-            match reply {
-                interaction_collector::Reply::Snapshot(snapshot) => {
-                    if !runtime.frame.input.has_deferred_input()
-                        && runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .accept_snapshot(snapshot)
-                    {
-                        runtime.frame.input.deferred_command = Some(ViewCommand::InteractionStats);
-                    } else {
-                        runtime.frame.input.snapshot_refresh_pending = false;
-                        runtime.frame.input.interaction_timing.cancel_snapshot();
-                    }
-                }
-                interaction_collector::Reply::Error(error) => {
-                    runtime.frame.input.snapshot_refresh_pending = false;
-                    runtime.navigation.echo(error);
-                }
+            if runtime.frame.optional_dirty & frame_state::PREVIEW_READY_DIRTY != 0
+                && runtime.navigation.app.entries.is_none()
+                && runtime.frame.input.overlay.is_none()
+                && runtime.frame.display.leaves.len() <= 1
+            {
+                runtime.frame.optional_dirty &= !frame_state::PREVIEW_READY_DIRTY;
             }
-            runtime.frame.display.redraw = true;
-        }
-        if let Some(result) = runtime.frame.interaction_dump.poll() {
-            crate::event_trace::record_work(
-                crate::event_trace::WorkKind::Collected,
-                crate::wake::WORKER_RESULTS,
-            );
-            match result {
-                Ok(path) => runtime.navigation.echo(format!(
-                    "Saved interaction statistics to {}",
-                    path.display()
-                )),
-                Err(error) => runtime.navigation.echo(error),
+            if runtime
+                .frame
+                .optional_deadline
+                .is_some_and(|due| Instant::now() >= due)
+            {
+                runtime.frame.optional_deadline = None;
+                runtime.frame.optional_dirty |= frame_state::SOURCE_RESULTS_DIRTY;
             }
-            runtime.frame.display.redraw = true;
-        }
-        let exiting = fatal_signal::received().is_some()
-            || runtime
-                .frontend
-                .as_ref()
-                .is_some_and(frontend::Service::shutdown_ready);
-        if exiting {
-            runtime.editor.cancel();
-        }
-        let editor_update = if runtime.editor.pending() {
-            runtime.editor.poll(output)?
-        } else {
-            None
-        };
-        if let Some(update) = editor_update {
-            crate::event_trace::record_work(
-                crate::event_trace::WorkKind::Collected,
-                crate::wake::WORKER_RESULTS,
-            );
-            if update.resumed {
-                resume_screen(
-                    &mut runtime.frame.display.presenter,
-                    runtime.frame.display.surface,
-                    &mut runtime.frame.input.deferred_event,
-                    output,
+            runtime
+                .frame
+                .input
+                .interaction_timing
+                .settle(Instant::now());
+            crate::event_trace::flush_deferred();
+            for (id, origin) in wake::take_origin_events() {
+                runtime.frame.input.interaction_timing.external(
+                    id,
+                    interaction_timing::kind(origin),
+                    Instant::now(),
+                    true,
                 );
             }
-            let status = match update.result {
-                Ok(()) => "Editor handoff completed".to_owned(),
-                Err(error) => format!("Editor open failed: {error}"),
+            let collector_reply = if runtime.frame.input.interaction_timing.collector.waiting() {
+                runtime.frame.input.interaction_timing.collector.poll()
+            } else {
+                None
             };
-            set_echo(
-                &mut runtime.navigation.app,
-                runtime.navigation.source_view.as_mut(),
-                Some(status),
-            );
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.editor.terminal_owned() {
-            if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
+            if let Some(reply) = collector_reply {
+                match reply {
+                    interaction_collector::Reply::Snapshot(snapshot) => {
+                        if !runtime.frame.input.has_deferred_input()
+                            && runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .accept_snapshot(snapshot)
+                        {
+                            runtime.frame.input.deferred_command =
+                                Some(ViewCommand::InteractionStats);
+                        } else {
+                            runtime.frame.input.snapshot_refresh_pending = false;
+                            runtime.frame.input.interaction_timing.cancel_snapshot();
+                        }
+                    }
+                    interaction_collector::Reply::Error(error) => {
+                        runtime.frame.input.snapshot_refresh_pending = false;
+                        runtime.navigation.echo(error);
+                    }
+                }
+                runtime.frame.display.redraw = true;
+            }
+            if let Some(result) = runtime.frame.interaction_dump.poll() {
+                crate::event_trace::record_work(
+                    crate::event_trace::WorkKind::Collected,
+                    crate::wake::WORKER_RESULTS,
+                );
+                match result {
+                    Ok(path) => runtime.navigation.echo(format!(
+                        "Saved interaction statistics to {}",
+                        path.display()
+                    )),
+                    Err(error) => runtime.navigation.echo(error),
+                }
+                runtime.frame.display.redraw = true;
+            }
+            let exiting = fatal_signal::received().is_some()
+                || runtime
+                    .frontend
+                    .as_ref()
+                    .is_some_and(frontend::Service::shutdown_ready);
+            if exiting {
                 runtime.editor.cancel();
             }
-            // Idle without touching the terminal: its input belongs to the
-            // child. Internal/controller requests are checked on every turn.
-            std::thread::park_timeout(Duration::from_millis(2));
-            continue;
-        }
-        // Forced signals retain their existing termination behavior. A normal
-        // controller shutdown shares the survey owner's bounded quit wait.
-        if exiting {
-            let before = survey::quit_deadline(&runtime.navigation);
-            if fatal_signal::received().is_some()
-                || survey::external_quit(&mut runtime.navigation, Instant::now())
-            {
-                return Ok(crate::pick::Outcome::Cancelled);
+            let editor_update = if runtime.editor.pending() {
+                try_io!('turn, runtime.editor.poll(output))
+            } else {
+                None
+            };
+            if let Some(update) = editor_update {
+                crate::event_trace::record_work(
+                    crate::event_trace::WorkKind::Collected,
+                    crate::wake::WORKER_RESULTS,
+                );
+                if update.resumed {
+                    resume_screen(
+                        &mut runtime.frame.display.presenter,
+                        runtime.frame.display.surface,
+                        &mut runtime.frame.input.deferred_event,
+                        output,
+                    );
+                }
+                let status = match update.result {
+                    Ok(()) => "Editor handoff completed".to_owned(),
+                    Err(error) => format!("Editor open failed: {error}"),
+                };
+                set_echo(
+                    &mut runtime.navigation.app,
+                    runtime.navigation.source_view.as_mut(),
+                    Some(status),
+                );
+                runtime.frame.display.redraw = true;
             }
-            runtime.frame.display.redraw |= before != survey::quit_deadline(&runtime.navigation);
-        }
-        runtime
-            .frame
-            .display
-            .initial_resource
-            .observe(runtime.navigation.selected_id);
-        if runtime.frame.display.initial_resource.pending()
-            && runtime
-                .frontend
-                .as_ref()
-                .is_none_or(|service| service.shutdown_deadline.is_none())
-        {
-            if runtime
-                .frontend
-                .as_ref()
-                .is_none_or(|service| !service.client.connected())
-            {
-                return Err(io::Error::other("controller disconnected during startup"));
+            if runtime.editor.terminal_owned() {
+                if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
+                    runtime.editor.cancel();
+                }
+                // Idle without touching the terminal: its input belongs to the
+                // child. Internal/controller requests are checked on every turn.
+                std::thread::park_timeout(Duration::from_millis(2));
+                break 'turn Ok(Continue);
             }
-            if runtime
+            // Forced signals retain their existing termination behavior. A normal
+            // controller shutdown shares the survey owner's bounded quit wait.
+            if exiting {
+                if fatal_signal::received().is_some() {
+                    break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
+                }
+                match runtime.request_quit(Instant::now(), External) {
+                    QuitDecision::Turn(Exit(outcome)) => break 'turn Ok(Exit(outcome)),
+                    QuitDecision::Turn(Redraw) => runtime.frame.display.redraw = true,
+                    _ => {}
+                }
+            }
+            runtime
                 .frame
                 .display
                 .initial_resource
-                .deadline()
-                .is_some_and(|due| Instant::now() >= due)
+                .observe(runtime.navigation.selected_id);
+            if runtime.frame.display.initial_resource.pending()
+                && runtime
+                    .frontend
+                    .as_ref()
+                    .is_none_or(|service| service.shutdown_deadline.is_none())
             {
-                return Err(io::Error::other("provider initialization timed out"));
-            }
-        }
-        // Collect early owner readiness before fitting and frame admission.
-        let freshness = poll_loop_file_monitor(runtime);
-        poll_loop_opening_reload(runtime, &mut pending_visit);
-        runtime.frame.display.redraw |= freshness.redraw;
-        if freshness.stopped {
-            let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
-            runtime.messages.push_error(notice.clone());
-            runtime.frame.echo.notice =
-                Some((notice, Some(Instant::now() + Duration::from_secs(5))));
-            runtime.frame.display.redraw = true;
-        }
-        // A survey answer's own write is not news: its reload follows.
-        if freshness.notify
-            && !survey::landing_pending(&runtime.navigation)
-            && !survey::has_retained_notice(&runtime.navigation)
-        {
-            let local_binding = runtime
-                .frame
-                .input
-                .overlay
-                .key_mode()
-                .or_else(|| window_minor_mode(&runtime.navigation))
-                .and_then(|mode| {
-                    runtime.frame.input.keymap.command_in(
-                        keymap::Scope::Minor(mode),
-                        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL),
-                    )
-                })
-                .is_some_and(|command| command != ViewCommand::RecenterOrReload);
-            let notice = if local_binding {
-                "File changed; close the menu, then C-l to reload."
-            } else {
-                "File changed on disk; press C-l for the newest version."
-            }
-            .to_owned();
-            runtime.messages.push(notice.clone());
-            runtime.frame.echo.notice =
-                Some((notice, Some(Instant::now() + Duration::from_secs(5))));
-            runtime.frame.display.redraw = true;
-        }
-        let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
-            if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
-                runtime.messages.push_error(detail);
-            }
-            let result = survey::poll(
-                &mut runtime.navigation,
-                &mut runtime.frame.input.overlay,
-                runtime.frame.display.requested,
-                &mut pending_visit,
-                Instant::now(),
-            );
-            if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
-                runtime.messages.push_error(detail);
-            }
-            result
-        } else {
-            (false, false)
-        };
-        if survey_redraw {
-            runtime.frame.display.redraw = true;
-            runtime.frame.echo.notice = None;
-        }
-        if survey_quit {
-            return Ok(crate::pick::Outcome::Cancelled);
-        }
-        if pending_visit.is_none() && survey::reload_again(&mut runtime.navigation) {
-            survey::reload(
-                &mut runtime.navigation,
-                runtime.frame.display.requested,
-                &mut pending_visit,
-            );
-        }
-        survey::refresh_lighter(&mut runtime.navigation);
-        if entry_view::Opening::poll_or_cancel(
-            &mut pending_entries,
-            &mut runtime.navigation,
-            !runtime.frame.input.overlay.is_none(),
-        ) {
-            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.navigation.primary.pick_invocation.is_some() {
-            pick_invocation::configure(&mut runtime.navigation);
-            let Some(entries) = runtime.navigation.app.entries.as_ref() else {
-                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                    return Ok(crate::pick::Outcome::Cancelled);
+                if runtime
+                    .frontend
+                    .as_ref()
+                    .is_none_or(|service| !service.client.connected())
+                {
+                    break 'turn Err(io::Error::other("controller disconnected during startup"));
                 }
-                runtime.frame.display.redraw = true;
-                continue;
-            };
-            if let Some(error) = entries.pick_initial_error() {
-                return Err(io::Error::other(error));
+                if runtime
+                    .frame
+                    .display
+                    .initial_resource
+                    .deadline()
+                    .is_some_and(|due| Instant::now() >= due)
+                {
+                    break 'turn Err(io::Error::other("provider initialization timed out"));
+                }
             }
-        }
-        if runtime.navigation.source_view.is_none() && runtime.navigation.app.link_preview.is_some()
-        {
-            runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
+            // Collect early owner readiness before fitting and frame admission.
+            let freshness = poll_loop_file_monitor(runtime);
+            poll_loop_opening_reload(runtime, &mut pending_visit);
+            runtime.frame.display.redraw |= freshness.redraw;
+            if freshness.stopped {
+                let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
+                runtime.messages.push_error(notice.clone());
+                runtime.frame.echo.notice =
+                    Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+                runtime.frame.display.redraw = true;
+            }
+            // A survey answer's own write is not news: its reload follows.
+            if freshness.notify
+                && !survey::landing_pending(&runtime.navigation)
+                && !survey::has_retained_notice(&runtime.navigation)
+            {
+                let local_binding = runtime
+                    .frame
+                    .input
+                    .overlay
+                    .key_mode()
+                    .or_else(|| window_minor_mode(&runtime.navigation))
+                    .and_then(|mode| {
+                        runtime.frame.input.keymap.command_in(
+                            keymap::Scope::Minor(mode),
+                            KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL),
+                        )
+                    })
+                    .is_some_and(|command| command != ViewCommand::RecenterOrReload);
+                let notice = if local_binding {
+                    "File changed; close the menu, then C-l to reload."
+                } else {
+                    "File changed on disk; press C-l for the newest version."
+                }
+                .to_owned();
+                runtime.messages.push(notice.clone());
+                runtime.frame.echo.notice =
+                    Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+                runtime.frame.display.redraw = true;
+            }
+            let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
+                if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
+                    runtime.messages.push_error(detail);
+                }
+                let result = survey::poll(
+                    &mut runtime.navigation,
+                    &mut runtime.frame.input.overlay,
+                    runtime.frame.display.requested,
+                    &mut pending_visit,
+                    Instant::now(),
+                );
+                if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
+                    runtime.messages.push_error(detail);
+                }
+                result
+            } else {
+                (false, false)
+            };
+            if survey_redraw {
+                runtime.frame.display.redraw = true;
+                runtime.frame.echo.notice = None;
+            }
+            if survey_quit {
+                break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
+            }
+            if pending_visit.is_none() && survey::reload_again(&mut runtime.navigation) {
+                survey::reload(
+                    &mut runtime.navigation,
+                    runtime.frame.display.requested,
+                    &mut pending_visit,
+                );
+            }
+            survey::refresh_lighter(&mut runtime.navigation);
+            if entry_view::Opening::poll_or_cancel(
+                &mut pending_entries,
+                &mut runtime.navigation,
                 !runtime.frame.input.overlay.is_none(),
-                runtime.frame.display.frame_rate.interval(),
-            );
-        }
-        if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-            preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
-        }
-        match poll_entry_early(runtime, &mut pending_entries) {
-            EntryPoll::Keep => {}
-            EntryPoll::Continue => continue,
-            EntryPoll::Quit => return Ok(crate::pick::Outcome::Cancelled),
-        }
-        if runtime
-            .navigation
-            .primary
-            .pick_invocation
-            .as_ref()
-            .is_some_and(pick_invocation::Invocation::pending)
-        {
-            let may_finish = runtime.frame.input.overlay.is_none()
-                && !runtime.frame.input.has_deferred_input()
-                && runtime.frame.input.typeahead.is_empty()
-                && !key_input::poll(Duration::ZERO)?;
-            if let Some(outcome) = pick_invocation::poll(&mut runtime.navigation, may_finish) {
-                return Ok(outcome);
+            ) {
+                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.navigation.primary.pick_invocation.is_some() {
+                pick_invocation::configure(&mut runtime.navigation);
+                let Some(entries) = runtime.navigation.app.entries.as_ref() else {
+                    break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                };
+                if let Some(error) = entries.pick_initial_error() {
+                    break 'turn Err(io::Error::other(error));
+                }
+            }
+            if runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.link_preview.is_some()
+            {
+                runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
+                    !runtime.frame.input.overlay.is_none(),
+                    runtime.frame.display.frame_rate.interval(),
+                );
+            }
+            if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
+            }
+            match poll_entry_early(runtime, &mut pending_entries) {
+                EntryPoll::Keep => {}
+                EntryPoll::Turn(turn) => break 'turn Ok(turn),
             }
             if runtime
                 .navigation
                 .primary
                 .pick_invocation
                 .as_ref()
-                .is_some_and(|invocation| !invocation.pending())
+                .is_some_and(pick_invocation::Invocation::pending)
             {
-                runtime.frame.display.redraw = true;
-            }
-        }
-        if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
-            root_path = root;
-        }
-        if runtime.frame.input.pending_search_command.is_some() {
-            let state = pending_search_command_state(runtime);
-            let ready = state.is_some_and(|(_, pending)| !pending)
-                && !runtime.frame.input.has_deferred_input()
-                && runtime.frame.input.typeahead.is_empty()
-                && !key_input::poll(Duration::ZERO)?;
-            runtime
-                .frame
-                .input
-                .release_search_command(state.map(|(owner, _)| owner), ready);
-        }
-        if runtime.navigation.stage_wait.is_some() {
-            cursor_dispatch::replay_stage_command(runtime);
-        }
-        if runtime.navigation.stage_wait.is_some() && !runtime.frame.input.has_deferred_input() {
-            let (ran, waiting) = run_waiting_command(
-                &mut runtime.navigation,
-                source,
-                target.as_ref(),
-                runtime.frame.display.requested,
-            );
-            if let Some((command, key)) = waiting {
-                if command == ViewCommand::PopMark {
-                    // The wait already resolved this as a mark action. Run it
-                    // once against the adopted view; a later fold cannot
-                    // reclassify it as a fold-return command.
-                    run_pop_mark(
-                        &mut runtime.navigation,
-                        &mut pending_visit,
-                        runtime.frame.display.requested,
-                    );
-                } else {
-                    runtime.frame.input.deferred_command = Some(command);
-                    runtime.frame.input.deferred_event =
-                        key.map(|key| InputEvent::synthetic(Event::Key(key)));
+                let may_finish = runtime.frame.input.overlay.is_none()
+                    && !runtime.frame.input.has_deferred_input()
+                    && runtime.frame.input.typeahead.is_empty()
+                    && !try_io!('turn, key_input::poll(Duration::ZERO));
+                if let Some(outcome) = pick_invocation::poll(&mut runtime.navigation, may_finish) {
+                    break 'turn Ok(Exit(outcome));
                 }
-            }
-            runtime.frame.display.redraw |= ran;
-        }
-        if runtime.frame.input.window_wait.is_some()
-            && runtime.navigation.pending_source_open.is_none()
-            && pending_visit.is_none()
-            && !runtime.navigation.staging()
-            && !runtime.frame.input.has_deferred_input()
-        {
-            runtime.release_window_wait();
-        }
-        let launcher_opening = runtime.frame.input.overlay.is_none()
-            && runtime
-                .navigation
-                .app
-                .entries
-                .as_ref()
-                .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
-        let selection_pending = runtime.frame.input.overlay.is_none()
-            && runtime
-                .navigation
-                .app
-                .entries
-                .as_ref()
-                .is_some_and(entry_view::EntryWindow::selection_pending);
-        let held_input_ready = !runtime.frame.input.snapshot_refresh_pending
-            && !launcher_opening
-            && !selection_pending
-            && !runtime.frame.display.initial_resource.pending()
-            && runtime.navigation.pending_initial_source.is_none()
-            && runtime.navigation.stage_wait.is_none()
-            && runtime.frame.input.window_wait.is_none()
-            && runtime.frame.input.pending_cursor.is_none()
-            && !companion_view(&mut runtime.navigation)
-                .companion()
-                .is_some_and(|tree| tree.accepting);
-        runtime.frame.input.release_typeahead_if(held_input_ready);
-        companion_view(&mut runtime.navigation).pointer_window(None);
-        let window = runtime.frame.selection.selected();
-        let focused = if companion_view(&mut runtime.navigation).tree_focused() {
-            window::MouseTarget::Companion(window)
-        } else {
-            window::MouseTarget::Window(window)
-        };
-        select_input_window(
-            &mut runtime.frame.selection,
-            focused,
-            &mut runtime.frame.input.keymap,
-            &mut runtime.frame.input.which_key_due,
-            &mut runtime.frame.input.which_key_visible,
-        );
-        let now = Instant::now();
-        runtime.frame.display.timer.pass(now);
-        let damage_pass = runtime.frame.display.presenter.damage_pass(
-            output,
-            now,
-            runtime.frame.display.surface,
-        )?;
-        runtime.reconcile_window_panels();
-        // A view newly shown in the window takes its kept tree width.
-        runtime.apply_tree_share();
-        if fit_active_view(
-            runtime.frame.display.requested,
-            &mut runtime.navigation.app,
-            runtime.navigation.source_view.as_mut(),
-            &mut runtime.navigation.stage_rx,
-        ) {
-            runtime.frame.input.burst = 0;
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.navigation.source_view.is_none() && runtime.navigation.app.stage_start.is_some()
-        {
-            runtime.frame.display.redraw |=
-                run_search_stage(&mut runtime.navigation, key_input::poll(Duration::ZERO)?);
-        }
-        // Input takes priority over a completed background render.
-        let input_ready = runtime.navigation.stage_rx.is_some() && key_input::poll(Duration::ZERO)?;
-        // A command waiting for the stage holds input back anyway.
-        if runtime.navigation.stage_rx.is_some()
-            && (!input_ready
-                || runtime.frame.input.burst >= 32
-                || runtime.navigation.stage_wait.is_some()
-                || runtime.frame.input.window_wait.is_some())
-        {
-            runtime.frame.input.burst = 0;
-            match preparation::advance_stage(
-                &mut runtime.navigation.stage_rx,
-                &mut runtime.navigation.app,
-            ) {
-                preparation::StageStep::Installed { done } => {
-                    if done {
-                        settle_fold_return(&mut runtime.navigation);
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                preparation::StageStep::Superseded => continue,
-                preparation::StageStep::Failed => {
-                    preparation::failed_view_stage(&mut runtime.navigation);
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                preparation::StageStep::Pending => {}
-            }
-        } else if input_ready {
-            runtime.frame.input.burst += 1;
-        }
-        // The other windows' reflows land here too, so a frame held for
-        // their geometry is released without waiting for input.
-        if runtime
-            .frame
-            .display
-            .leaves
-            .iter()
-            .any(|(id, _)| *id != runtime.frame.selection.selected())
-            && runtime.poll_other_window_geometry()
-        {
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.poll_hover_title() {
-            runtime.frame.display.redraw = true;
-        }
-        let point_target = point_information::target(&runtime.navigation);
-        if runtime
-            .frame
-            .point_information
-            .poll(point_target, Instant::now())
-        {
-            runtime.frame.display.redraw = true;
-        }
-        let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
-            || {
-                runtime
+                if runtime
                     .navigation
-                    .app
-                    .buffer
-                    .prepared_document()
-                    .claim_diagnostics()
-            },
-            |view| view.buffer.diagnostics.claim(),
-        );
-        if let Some(diagnostics) = diagnostics {
-            let first = diagnostics.first().cloned();
-            for diagnostic in diagnostics {
-                runtime.messages.push_warning(diagnostic.clone());
-            }
-            if let Some(first) = first {
-                runtime.messages.mark_echo_logged(&first);
-                set_echo(
-                    &mut runtime.navigation.app,
-                    runtime.navigation.source_view.as_mut(),
-                    Some(first),
-                );
-                runtime.frame.display.redraw = true;
-            }
-            continue;
-        }
-        if let Some(update) = runtime
-            .navigation
-            .poll_startup_buffers(runtime.frame.display.requested)
-        {
-            let list_changed = matches!(
-                &update,
-                navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
-            );
-            match update {
-                navigation::StartupUpdate::Reserved => {}
-                navigation::StartupUpdate::Opened(path) => runtime.messages.push_opened(&path),
-                navigation::StartupUpdate::Failed(error) => {
-                    runtime.messages.push_error(error.clone());
-                    runtime.frame.echo.notice =
-                        Some((error, Some(Instant::now() + Duration::from_secs(5))));
-                    runtime.frame.display.redraw = true;
-                }
-                navigation::StartupUpdate::Finished(paths) => {
-                    if !paths.is_empty() {
-                        let message =
-                            navigation::startup_notice(&paths, runtime.frame.display.surface.width);
-                        runtime.messages.push(message.clone());
-                        runtime.messages.mark_echo_logged(&message);
-                        runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
-                        runtime.frame.echo.notice =
-                            Some((message, Some(Instant::now() + Duration::from_secs(5))));
-                        runtime.frame.display.redraw = true;
-                    }
-                }
-            }
-            if list_changed && matches!(runtime.frame.input.overlay, Overlay::FilePicker(_)) {
-                let buffers = runtime
-                    .navigation
-                    .buffer_list(runtime.frame.window_order())
-                    .paths();
-                if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
-                    if picker.refresh_buffers(&buffers) {
-                        let session = session_data(
-                            &runtime.messages,
-                            &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
-                            &runtime.navigation_defaults,
-                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                        );
-                        picker.show_selection(
-                            &mut runtime.navigation,
-                            &session,
-                            runtime.frame.display.requested.height,
-                        );
-                        runtime.frame.display.redraw = true;
-                    }
-                }
-            }
-        }
-        if runtime
-            .frame
-            .input
-            .which_key_due
-            .is_some_and(|due| now >= due)
-        {
-            runtime.frame.input.timer(
-                runtime.frame.input.which_key_due.unwrap_or(now),
-                "which-key",
-            );
-            runtime.frame.input.which_key_due = None;
-            runtime.frame.input.which_key_visible = true;
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.navigation.source_view.as_mut().map_or_else(
-            || runtime.navigation.app.expire_link_flash(now),
-            |view| view.expire_link_flash(now),
-        ) {
-            runtime.frame.input.animation(now, "link-pulse-expired");
-            runtime.frame.display.redraw = true;
-        }
-        // These independent deadline events do not become additional user input.
-        // Their observation begins when the UI notices the due transition.
-        // A held header ends at its hold or with the fast scrolling.
-        if runtime.navigation.header_mut().expire(now) {
-            runtime.frame.input.animation(now, "header-hold-expired");
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.frame.echo.expire_pulse(now) {
-            runtime.frame.input.animation(now, "echo-pulse-expired");
-            runtime.frame.display.redraw = true;
-        }
-        if let Some(amount) = runtime
-            .frame
-            .input
-            .wheel_ramp
-            .take_due(&mut runtime.navigation.pace, Instant::now())
-        {
-            runtime.frame.input.timer(now, "wheel-ramp");
-            let tree = runtime
-                .frame
-                .input
-                .wheel_window
-                .map(|target| matches!(target, window::MouseTarget::Companion(_)));
-            let other = runtime
-                .frame
-                .input
-                .wheel_window
-                .and_then(|target| target.focus())
-                .map(window::FocusTarget::window)
-                .filter(|window| *window != runtime.frame.selection.selected());
-            if let Some(other) = other {
-                runtime.scroll_other_window(other, tree, amount);
-                continue;
-            }
-            wheel_pane(companion_view(&mut runtime.navigation), tree, amount);
-            runtime.frame.display.redraw = true;
-        }
-        if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {
-            match confirmation.tick(now) {
-                Tick::Unchanged => {}
-                Tick::Changed => {
-                    runtime.frame.input.animation(now, "confirmation-tick");
-                    runtime.frame.display.redraw = true;
-                }
-                Tick::Expired => {
-                    runtime.frame.input.timer(now, "confirmation-expired");
-                    if let Some(confirmation) = runtime.frame.input.overlay.take_confirmation() {
-                        settle_confirmation(
-                            &mut runtime.navigation,
-                            &mut runtime.messages,
-                            &mut runtime.openers,
-                            confirmation,
-                            Answer::TimedOut,
-                        );
-                    }
-                    runtime.frame.display.redraw = true;
-                }
-            }
-        }
-        if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
-            if info.poll() {
-                if let Some(error) = info.error() {
-                    runtime.frame.echo.notice = Some((
-                        format!("File info: {error}"),
-                        Some(Instant::now() + Duration::from_secs(5)),
-                    ));
-                }
-                runtime.frame.display.redraw = true;
-            }
-        }
-        if let Some(notice) = &runtime.frame.echo.mtime_notice {
-            let phase = notice.phase(Instant::now());
-            if phase != runtime.frame.echo.last_mtime_phase {
-                runtime.frame.input.animation(now, "mtime-notice-fade");
-                runtime.frame.echo.last_mtime_phase = phase;
-                if notice.expired(Instant::now()) {
-                    runtime.frame.echo.mtime_notice = None;
-                }
-                runtime.frame.display.redraw = true;
-            }
-        }
-        if let Some(notice) = &runtime.frame.echo.position_notice {
-            let phase = notice.phase(Instant::now());
-            if phase != runtime.frame.echo.last_position_phase {
-                runtime.frame.input.animation(now, "position-notice-fade");
-                runtime.frame.echo.last_position_phase = phase;
-                if notice.expired(Instant::now()) {
-                    runtime.frame.echo.clear_position_notice();
-                }
-                runtime.frame.display.redraw = true;
-            }
-        }
-        poll_loop_log_and_notices(runtime);
-        // A document the fused render refused is noted in `*log*`, once
-        // per file and construct, when its whole text has rendered (not
-        // for an earlier stage of a large file, cut mid-element).
-        if runtime.navigation.source_view.is_none() && !runtime.navigation.staging() {
-            if let Some((what, line)) = runtime.navigation.app.take_render_fallback() {
-                runtime.messages.push_render_fallback(
-                    runtime.navigation.app.buffer.path(),
-                    runtime.navigation.app.buffer.major_mode(),
-                    line,
-                    what,
-                );
-            }
-        }
-        if runtime.frame.echo.expire_notice(Instant::now()) {
-            runtime.frame.display.redraw = true;
-        }
-        if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
-            let current: &dyn PositionData = runtime
-                .navigation
-                .source_view
-                .as_ref()
-                .map_or(&runtime.navigation.app as &dyn PositionData, |view| {
-                    view as &dyn PositionData
-                });
-            runtime.frame.echo.mtime_notice =
-                current.modified_label().map(|label| PositionNotice {
-                    label: label.to_owned(),
-                    since: Instant::now(),
-                    fade: NoticeFade::Mtime,
-                });
-            runtime.frame.echo.last_mtime_phase = 0;
-            if logs_open(
-                runtime.frame.echo.last_path.is_none(),
-                runtime.navigation.is_virtual(),
-                runtime.navigation.pending_source_open.is_some(),
-                &recent_files,
-                &runtime.navigation.current_path,
-            ) {
-                runtime
-                    .messages
-                    .push_opened(&runtime.navigation.current_path);
-            }
-            runtime.frame.echo.last_path = Some(runtime.navigation.current_path.clone());
-        }
-        if let Some((status, kind)) = runtime
-            .frame
-            .echo
-            .notice
-            .as_ref()
-            .map(|(message, _)| (message.as_str(), EchoKind::Logged))
-            .or_else(|| match &runtime.frame.input.overlay {
-                Overlay::FilePicker(picker) => picker.echo().map(|text| (text, EchoKind::Logged)),
-                _ => None,
-            })
-            .or_else(|| {
-                runtime
-                    .navigation
-                    .source_view
+                    .primary
+                    .pick_invocation
                     .as_ref()
-                    .and_then(SourceView::echo)
-            })
-            .or(runtime
-                .navigation
-                .app
-                .echo_message
-                .as_ref()
-                .map(|echo| (&**echo, echo.kind())))
-        {
-            runtime.messages.note_echo(status, kind);
-        }
-        if runtime.navigation.major_mode().generator().is_some()
-            && refresh_loop_generated(
-                &session_data(
-                    &runtime.messages,
-                    &runtime.frame.input.keymap,
-                    runtime.navigation.major_mode(),
-                    &runtime.navigation_defaults,
-                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                ),
-                &mut runtime.navigation,
-            )
-        {
-            runtime.frame.display.timer.log_refreshed();
-            runtime.frame.display.redraw = true;
-        }
-        if !matches!(
-            runtime.frame.input.overlay,
-            Overlay::FilePicker(_)
-                | Overlay::Zoxide(_)
-                | Overlay::MarkPicker(_)
-                | Overlay::CommandPalette(_)
-                | Overlay::Choice(_)
-        ) {
-            mark_ring::remember_file(
-                &mut recent_files,
-                &runtime.navigation.app,
-                runtime.navigation.source_view.as_ref(),
-                &runtime.navigation.current_path,
-            );
-        }
-        key_input::collection_complete();
-        let collected_this_pass = work_pass.finish();
-        // Pacing may admit input; successful presentation alone commits replay.
-        let mut early_event = None;
-        // Diagnostic producers hold only their own event, never directory or input results.
-        let diagnostic_pending = runtime.frame.interaction_dump.pending()
-            || runtime.frame.input.interaction_timing.collector.waiting();
-        // A source startup draws nothing until its view is ready: the empty
-        // stand-in buffer has no rows and the wrong mode, and the alternate
-        // screen is already blank.
-        if runtime.frame.display.redraw
-            && !runtime.frame.display.initial_resource.pending()
-            && runtime.navigation.pending_initial_source.is_none()
-        {
-            let menu_active = runtime.frame.input.overlay.is_menu();
-            let task_ready = pending_visit.is_none()
-                && pending_entries.is_none()
-                && !interaction_readiness::task_pending(runtime);
-            let render_ready = task_ready
-                && !interaction_readiness::pending(runtime)
-                && !runtime.other_window_geometry_pending();
-            runtime.frame.input.interaction_timing.ready(
-                Instant::now(),
-                task_ready,
-                render_ready,
-                diagnostic_pending,
-            );
-            let frame_deadline = runtime
-                .frame
-                .display
-                .last_frame
-                .map(|drawn| drawn + runtime.frame.display.frame_rate.interval());
-            let remaining = frame_wait(frame_deadline, Instant::now());
-            if !remaining.is_zero() {
-                let pacing = Instant::now();
+                    .is_some_and(|invocation| !invocation.pending())
+                {
+                    runtime.frame.display.redraw = true;
+                }
+            }
+            if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
+                root_path = root;
+            }
+            if runtime.frame.input.pending_search_command.is_some() {
+                let state = pending_search_command_state(runtime);
+                let ready = state.is_some_and(|(_, pending)| !pending)
+                    && !runtime.frame.input.has_deferred_input()
+                    && runtime.frame.input.typeahead.is_empty()
+                    && !try_io!('turn, key_input::poll(Duration::ZERO));
                 runtime
                     .frame
                     .input
-                    .interaction_timing
-                    .phase(crate::event_trace::Phase::FpsWait, pacing);
-                early_event = runtime.frame.input.poll_input(
-                    remaining,
-                    key_input::poll,
-                    key_input::read_observed,
-                )?;
-                runtime.frame.display.timer.add_paced(pacing.elapsed());
+                    .release_search_command(state.map(|(owner, _)| owner), ready);
             }
-            // FPS waiting ends before geometry and styling admission, which
-            // can still hold this frame independently of its rate slot.
-            runtime
-                .frame
-                .input
-                .interaction_timing
-                .phase(crate::event_trace::Phase::Task, Instant::now());
-            // A divider drag moves the windows once per frame, to the
-            // pointer's latest column; the loop then fits both windows'
-            // views to their new columns before this frame is drawn.
-            if early_event.is_none() && runtime.apply_divider_drag() {
-                continue;
+            if runtime.navigation.stage_wait.is_some() {
+                cursor_dispatch::replay_stage_command(runtime);
             }
-            if early_event.is_none() {
-                let preview_changed = poll_entry_after_pacing(runtime);
-                runtime.frame.display.redraw |= preview_changed;
-            }
-            let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
-                && companion_view(&mut runtime.navigation)
-                    .companion()
-                    .is_some_and(|tree| tree.shown && tree.previewed != Some(tree.cursor))
-                && runtime.navigation.source_view.as_ref().map_or_else(
-                    || runtime.navigation.app.frame_layout().companion.is_some(),
-                    |view| view.frame_layout().companion.is_some(),
+            if runtime.navigation.stage_wait.is_some() && !runtime.frame.input.has_deferred_input()
+            {
+                let (ran, waiting) = run_waiting_command(
+                    &mut runtime.navigation,
+                    source,
+                    target.as_ref(),
+                    runtime.frame.display.requested,
                 );
-            let geometry_pending = (runtime.navigation.source_view.is_none()
-                && (runtime.navigation.app.reflow_pending()
-                    || runtime
+                if let Some((command, key)) = waiting {
+                    if command == ViewCommand::PopMark {
+                        // The wait already resolved this as a mark action. Run it
+                        // once against the adopted view; a later fold cannot
+                        // reclassify it as a fold-return command.
+                        run_pop_mark(
+                            &mut runtime.navigation,
+                            &mut pending_visit,
+                            runtime.frame.display.requested,
+                        );
+                    } else {
+                        runtime.frame.input.deferred_command = Some(command);
+                        runtime.frame.input.deferred_event =
+                            key.map(|key| InputEvent::synthetic(Event::Key(key)));
+                    }
+                }
+                runtime.frame.display.redraw |= ran;
+            }
+            if runtime.frame.input.window_wait.is_some()
+                && runtime.navigation.pending_source_open.is_none()
+                && pending_visit.is_none()
+                && !runtime.navigation.staging()
+                && !runtime.frame.input.has_deferred_input()
+            {
+                runtime.release_window_wait();
+            }
+            let launcher_opening = runtime.frame.input.overlay.is_none()
+                && runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .is_some_and(|entries| {
+                        entries.launcher_invocation() && entries.opening_pending()
+                    });
+            let selection_pending = runtime.frame.input.overlay.is_none()
+                && runtime
+                    .navigation
+                    .app
+                    .entries
+                    .as_ref()
+                    .is_some_and(entry_view::EntryWindow::selection_pending);
+            let held_input_ready = !runtime.frame.input.snapshot_refresh_pending
+                && !launcher_opening
+                && !selection_pending
+                && !runtime.frame.display.initial_resource.pending()
+                && runtime.navigation.pending_initial_source.is_none()
+                && runtime.navigation.stage_wait.is_none()
+                && runtime.frame.input.window_wait.is_none()
+                && runtime.frame.input.pending_cursor.is_none()
+                && !companion_view(&mut runtime.navigation)
+                    .companion()
+                    .is_some_and(|tree| tree.accepting);
+            runtime.frame.input.release_typeahead_if(held_input_ready);
+            companion_view(&mut runtime.navigation).pointer_window(None);
+            let window = runtime.frame.selection.selected();
+            let focused = if companion_view(&mut runtime.navigation).tree_focused() {
+                window::MouseTarget::Companion(window)
+            } else {
+                window::MouseTarget::Window(window)
+            };
+            select_input_window(
+                &mut runtime.frame.selection,
+                focused,
+                &mut runtime.frame.input.keymap,
+                &mut runtime.frame.input.which_key_due,
+                &mut runtime.frame.input.which_key_visible,
+            );
+            let now = Instant::now();
+            runtime.frame.display.timer.pass(now);
+            let damage_pass = try_io!('turn, runtime.frame.display.presenter.damage_pass(
+                output,
+                now,
+                runtime.frame.display.surface,
+            ));
+            runtime.reconcile_window_panels();
+            // A view newly shown in the window takes its kept tree width.
+            runtime.apply_tree_share();
+            if fit_active_view(
+                runtime.frame.display.requested,
+                &mut runtime.navigation.app,
+                runtime.navigation.source_view.as_mut(),
+                &mut runtime.navigation.stage_rx,
+            ) {
+                runtime.frame.input.burst = 0;
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.navigation.source_view.is_none()
+                && runtime.navigation.app.stage_start.is_some()
+            {
+                runtime.frame.display.redraw |= run_search_stage(
+                    &mut runtime.navigation,
+                    try_io!('turn, key_input::poll(Duration::ZERO)),
+                );
+            }
+            // Input takes priority over a completed background render.
+            let input_ready = runtime.navigation.stage_rx.is_some()
+                && try_io!('turn, key_input::poll(Duration::ZERO));
+            // A command waiting for the stage holds input back anyway.
+            if runtime.navigation.stage_rx.is_some()
+                && (!input_ready
+                    || runtime.frame.input.burst >= 32
+                    || runtime.navigation.stage_wait.is_some()
+                    || runtime.frame.input.window_wait.is_some())
+            {
+                runtime.frame.input.burst = 0;
+                match preparation::advance_stage(
+                    &mut runtime.navigation.stage_rx,
+                    &mut runtime.navigation.app,
+                ) {
+                    preparation::StageStep::Installed { done } => {
+                        if done {
+                            settle_fold_return(&mut runtime.navigation);
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                    preparation::StageStep::Superseded => break 'turn Ok(Continue),
+                    preparation::StageStep::Failed => {
+                        preparation::failed_view_stage(&mut runtime.navigation);
+                        break 'turn Ok(Redraw);
+                    }
+                    preparation::StageStep::Pending => {}
+                }
+            } else if input_ready {
+                runtime.frame.input.burst += 1;
+            }
+            // The other windows' reflows land here too, so a frame held for
+            // their geometry is released without waiting for input.
+            if runtime
+                .frame
+                .display
+                .leaves
+                .iter()
+                .any(|(id, _)| *id != runtime.frame.selection.selected())
+                && runtime.poll_other_window_geometry()
+            {
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.poll_hover_title() {
+                runtime.frame.display.redraw = true;
+            }
+            let point_target = point_information::target(&runtime.navigation);
+            if runtime
+                .frame
+                .point_information
+                .poll(point_target, Instant::now())
+            {
+                runtime.frame.display.redraw = true;
+            }
+            let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
+                || {
+                    runtime
                         .navigation
                         .app
-                        .entries
-                        .as_ref()
-                        .is_some_and(entry_view::EntryWindow::holding_preview_frame)))
-                || runtime.other_window_geometry_pending();
-            // After a divider drag, a window waiting for its rows shows its
-            // old rows as a ghost rather than holding the frame.
-            let ghosting = runtime.ghosting();
-            let window_held = early_event.is_none()
-                && match &mut runtime.frame.input.overlay {
-                    Overlay::Zoxide(menu) => menu.entries_mut().holding_preview_frame(),
-                    _ => {
-                        !ghosting
-                            && (companion_pending
-                                || geometry_pending
-                                || runtime.hold_visible_window_frame(Instant::now()))
+                        .buffer
+                        .prepared_document()
+                        .claim_diagnostics()
+                },
+                |view| view.buffer.diagnostics.claim(),
+            );
+            if let Some(diagnostics) = diagnostics {
+                let first = diagnostics.first().cloned();
+                for diagnostic in diagnostics {
+                    runtime.messages.push_warning(diagnostic.clone());
+                }
+                if let Some(first) = first {
+                    runtime.messages.mark_echo_logged(&first);
+                    set_echo(
+                        &mut runtime.navigation.app,
+                        runtime.navigation.source_view.as_mut(),
+                        Some(first),
+                    );
+                    runtime.frame.display.redraw = true;
+                }
+                break 'turn Ok(Continue);
+            }
+            if let Some(update) = runtime
+                .navigation
+                .poll_startup_buffers(runtime.frame.display.requested)
+            {
+                let list_changed = matches!(
+                    &update,
+                    navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
+                );
+                match update {
+                    navigation::StartupUpdate::Reserved => {}
+                    navigation::StartupUpdate::Opened(path) => runtime.messages.push_opened(&path),
+                    navigation::StartupUpdate::Failed(error) => {
+                        runtime.messages.push_error(error.clone());
+                        runtime.frame.echo.notice =
+                            Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                        runtime.frame.display.redraw = true;
                     }
-                };
-            if window_held {
-                runtime.frame.display.timer.hold(Instant::now());
-                early_event = runtime.frame.input.poll_input(
-                    CODE_HOLD_POLL,
-                    key_input::poll,
-                    key_input::read_observed,
-                )?;
-                if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
-                    continue;
+                    navigation::StartupUpdate::Finished(paths) => {
+                        if !paths.is_empty() {
+                            let message = navigation::startup_notice(
+                                &paths,
+                                runtime.frame.display.surface.width,
+                            );
+                            runtime.messages.push(message.clone());
+                            runtime.messages.mark_echo_logged(&message);
+                            runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
+                            runtime.frame.echo.notice =
+                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                            runtime.frame.display.redraw = true;
+                        }
+                    }
+                }
+                if list_changed && matches!(runtime.frame.input.overlay, Overlay::FilePicker(_)) {
+                    let buffers = runtime
+                        .navigation
+                        .buffer_list(runtime.frame.window_order())
+                        .paths();
+                    if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
+                        if picker.refresh_buffers(&buffers) {
+                            let session = session_data(
+                                &runtime.messages,
+                                &runtime.frame.input.keymap,
+                                runtime.navigation.major_mode(),
+                                &runtime.navigation_defaults,
+                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                            );
+                            picker.show_selection(
+                                &mut runtime.navigation,
+                                &session,
+                                runtime.frame.display.requested.height,
+                            );
+                            runtime.frame.display.redraw = true;
+                        }
+                    }
                 }
             }
-            if early_event.is_none() {
+            if runtime
+                .frame
+                .input
+                .which_key_due
+                .is_some_and(|due| now >= due)
+            {
+                runtime.frame.input.timer(
+                    runtime.frame.input.which_key_due.unwrap_or(now),
+                    "which-key",
+                );
+                runtime.frame.input.which_key_due = None;
+                runtime.frame.input.which_key_visible = true;
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.navigation.source_view.as_mut().map_or_else(
+                || runtime.navigation.app.expire_link_flash(now),
+                |view| view.expire_link_flash(now),
+            ) {
+                runtime.frame.input.animation(now, "link-pulse-expired");
+                runtime.frame.display.redraw = true;
+            }
+            // These independent deadline events do not become additional user input.
+            // Their observation begins when the UI notices the due transition.
+            // A held header ends at its hold or with the fast scrolling.
+            if runtime.navigation.header_mut().expire(now) {
+                runtime.frame.input.animation(now, "header-hold-expired");
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.frame.echo.expire_pulse(now) {
+                runtime.frame.input.animation(now, "echo-pulse-expired");
+                runtime.frame.display.redraw = true;
+            }
+            if let Some(amount) = runtime
+                .frame
+                .input
+                .wheel_ramp
+                .take_due(&mut runtime.navigation.pace, Instant::now())
+            {
+                runtime.frame.input.timer(now, "wheel-ramp");
+                let tree = runtime
+                    .frame
+                    .input
+                    .wheel_window
+                    .map(|target| matches!(target, window::MouseTarget::Companion(_)));
+                let other = runtime
+                    .frame
+                    .input
+                    .wheel_window
+                    .and_then(|target| target.focus())
+                    .map(window::FocusTarget::window)
+                    .filter(|window| *window != runtime.frame.selection.selected());
+                if let Some(other) = other {
+                    runtime.scroll_other_window(other, tree, amount);
+                    break 'turn Ok(Continue);
+                }
+                wheel_pane(companion_view(&mut runtime.navigation), tree, amount);
+                runtime.frame.display.redraw = true;
+            }
+            if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {
+                match confirmation.tick(now) {
+                    Tick::Unchanged => {}
+                    Tick::Changed => {
+                        runtime.frame.input.animation(now, "confirmation-tick");
+                        runtime.frame.display.redraw = true;
+                    }
+                    Tick::Expired => {
+                        runtime.frame.input.timer(now, "confirmation-expired");
+                        if let Some(confirmation) = runtime.frame.input.overlay.take_confirmation()
+                        {
+                            settle_confirmation(
+                                &mut runtime.navigation,
+                                &mut runtime.messages,
+                                &mut runtime.openers,
+                                confirmation,
+                                Answer::TimedOut,
+                            );
+                        }
+                        runtime.frame.display.redraw = true;
+                    }
+                }
+            }
+            if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
+                if info.poll() {
+                    if let Some(error) = info.error() {
+                        runtime.frame.echo.notice = Some((
+                            format!("File info: {error}"),
+                            Some(Instant::now() + Duration::from_secs(5)),
+                        ));
+                    }
+                    runtime.frame.display.redraw = true;
+                }
+            }
+            if let Some(notice) = &runtime.frame.echo.mtime_notice {
+                let phase = notice.phase(Instant::now());
+                if phase != runtime.frame.echo.last_mtime_phase {
+                    runtime.frame.input.animation(now, "mtime-notice-fade");
+                    runtime.frame.echo.last_mtime_phase = phase;
+                    if notice.expired(Instant::now()) {
+                        runtime.frame.echo.mtime_notice = None;
+                    }
+                    runtime.frame.display.redraw = true;
+                }
+            }
+            if let Some(notice) = &runtime.frame.echo.position_notice {
+                let phase = notice.phase(Instant::now());
+                if phase != runtime.frame.echo.last_position_phase {
+                    runtime.frame.input.animation(now, "position-notice-fade");
+                    runtime.frame.echo.last_position_phase = phase;
+                    if notice.expired(Instant::now()) {
+                        runtime.frame.echo.clear_position_notice();
+                    }
+                    runtime.frame.display.redraw = true;
+                }
+            }
+            poll_loop_log_and_notices(runtime);
+            // A document the fused render refused is noted in `*log*`, once
+            // per file and construct, when its whole text has rendered (not
+            // for an earlier stage of a large file, cut mid-element).
+            if runtime.navigation.source_view.is_none() && !runtime.navigation.staging() {
+                if let Some((what, line)) = runtime.navigation.app.take_render_fallback() {
+                    runtime.messages.push_render_fallback(
+                        runtime.navigation.app.buffer.path(),
+                        runtime.navigation.app.buffer.major_mode(),
+                        line,
+                        what,
+                    );
+                }
+            }
+            if runtime.frame.echo.expire_notice(Instant::now()) {
+                runtime.frame.display.redraw = true;
+            }
+            if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
+                let current: &dyn PositionData = runtime
+                    .navigation
+                    .source_view
+                    .as_ref()
+                    .map_or(&runtime.navigation.app as &dyn PositionData, |view| {
+                        view as &dyn PositionData
+                    });
+                runtime.frame.echo.mtime_notice =
+                    current.modified_label().map(|label| PositionNotice {
+                        label: label.to_owned(),
+                        since: Instant::now(),
+                        fade: NoticeFade::Mtime,
+                    });
+                runtime.frame.echo.last_mtime_phase = 0;
+                if logs_open(
+                    runtime.frame.echo.last_path.is_none(),
+                    runtime.navigation.is_virtual(),
+                    runtime.navigation.pending_source_open.is_some(),
+                    &recent_files,
+                    &runtime.navigation.current_path,
+                ) {
+                    runtime
+                        .messages
+                        .push_opened(&runtime.navigation.current_path);
+                }
+                runtime.frame.echo.last_path = Some(runtime.navigation.current_path.clone());
+            }
+            if let Some((status, kind)) = runtime
+                .frame
+                .echo
+                .notice
+                .as_ref()
+                .map(|(message, _)| (message.as_str(), EchoKind::Logged))
+                .or_else(|| match &runtime.frame.input.overlay {
+                    Overlay::FilePicker(picker) => {
+                        picker.echo().map(|text| (text, EchoKind::Logged))
+                    }
+                    _ => None,
+                })
+                .or_else(|| {
+                    runtime
+                        .navigation
+                        .source_view
+                        .as_ref()
+                        .and_then(SourceView::echo)
+                })
+                .or(runtime
+                    .navigation
+                    .app
+                    .echo_message
+                    .as_ref()
+                    .map(|echo| (&**echo, echo.kind())))
+            {
+                runtime.messages.note_echo(status, kind);
+            }
+            if runtime.navigation.major_mode().generator().is_some()
+                && refresh_loop_generated(
+                    &session_data(
+                        &runtime.messages,
+                        &runtime.frame.input.keymap,
+                        runtime.navigation.major_mode(),
+                        &runtime.navigation_defaults,
+                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                    ),
+                    &mut runtime.navigation,
+                )
+            {
+                runtime.frame.display.timer.log_refreshed();
+                runtime.frame.display.redraw = true;
+            }
+            if !matches!(
+                runtime.frame.input.overlay,
+                Overlay::FilePicker(_)
+                    | Overlay::Zoxide(_)
+                    | Overlay::MarkPicker(_)
+                    | Overlay::CommandPalette(_)
+                    | Overlay::Choice(_)
+            ) {
+                mark_ring::remember_file(
+                    &mut recent_files,
+                    &runtime.navigation.app,
+                    runtime.navigation.source_view.as_ref(),
+                    &runtime.navigation.current_path,
+                );
+            }
+            key_input::collection_complete();
+            let collected_this_pass = work_pass.finish();
+            // Pacing may admit input; successful presentation alone commits replay.
+            let mut early_event = None;
+            // Diagnostic producers hold only their own event, never directory or input results.
+            let diagnostic_pending = runtime.frame.interaction_dump.pending()
+                || runtime.frame.input.interaction_timing.collector.waiting();
+            // A source startup draws nothing until its view is ready: the empty
+            // stand-in buffer has no rows and the wrong mode, and the alternate
+            // screen is already blank.
+            if runtime.frame.display.redraw
+                && !runtime.frame.display.initial_resource.pending()
+                && runtime.navigation.pending_initial_source.is_none()
+            {
+                let menu_active = runtime.frame.input.overlay.is_menu();
                 let task_ready = pending_visit.is_none()
                     && pending_entries.is_none()
                     && !interaction_readiness::task_pending(runtime);
@@ -5997,13 +5951,85 @@ fn run_core_loop(
                     render_ready,
                     diagnostic_pending,
                 );
-                runtime.frame.display.timer.drawing(now);
-                runtime.frame.display.timer.canvas(Instant::now());
-                let ready_draft =
-                    frame_present::prepare(runtime, ghosting, menu_active, &mut *frame_scratch)?;
-                if let Some(draft) = ready_draft {
-                    // Private cursor composition may have settled the last
-                    // readiness barrier after the pre-frame observation.
+                let frame_deadline = runtime
+                    .frame
+                    .display
+                    .last_frame
+                    .map(|drawn| drawn + runtime.frame.display.frame_rate.interval());
+                let remaining = frame_wait(frame_deadline, Instant::now());
+                if !remaining.is_zero() {
+                    let pacing = Instant::now();
+                    runtime
+                        .frame
+                        .input
+                        .interaction_timing
+                        .phase(crate::event_trace::Phase::FpsWait, pacing);
+                    early_event = try_io!('turn, runtime.frame.input.poll_input(
+                        remaining,
+                        key_input::poll,
+                        key_input::read_observed,
+                    ));
+                    runtime.frame.display.timer.add_paced(pacing.elapsed());
+                }
+                // FPS waiting ends before geometry and styling admission, which
+                // can still hold this frame independently of its rate slot.
+                runtime
+                    .frame
+                    .input
+                    .interaction_timing
+                    .phase(crate::event_trace::Phase::Task, Instant::now());
+                // A divider drag moves the windows once per frame, to the
+                // pointer's latest column; the loop then fits both windows'
+                // views to their new columns before this frame is drawn.
+                if early_event.is_none() && runtime.apply_divider_drag() {
+                    break 'turn Ok(Continue);
+                }
+                if early_event.is_none() {
+                    let preview_changed = poll_entry_after_pacing(runtime);
+                    runtime.frame.display.redraw |= preview_changed;
+                }
+                let companion_pending = companion_view(&mut runtime.navigation).tree_focused()
+                    && companion_view(&mut runtime.navigation)
+                        .companion()
+                        .is_some_and(|tree| tree.shown && tree.previewed != Some(tree.cursor))
+                    && runtime.navigation.source_view.as_ref().map_or_else(
+                        || runtime.navigation.app.frame_layout().companion.is_some(),
+                        |view| view.frame_layout().companion.is_some(),
+                    );
+                let geometry_pending = (runtime.navigation.source_view.is_none()
+                    && (runtime.navigation.app.reflow_pending()
+                        || runtime
+                            .navigation
+                            .app
+                            .entries
+                            .as_ref()
+                            .is_some_and(entry_view::EntryWindow::holding_preview_frame)))
+                    || runtime.other_window_geometry_pending();
+                // After a divider drag, a window waiting for its rows shows its
+                // old rows as a ghost rather than holding the frame.
+                let ghosting = runtime.ghosting();
+                let window_held = early_event.is_none()
+                    && match &mut runtime.frame.input.overlay {
+                        Overlay::Zoxide(menu) => menu.entries_mut().holding_preview_frame(),
+                        _ => {
+                            !ghosting
+                                && (companion_pending
+                                    || geometry_pending
+                                    || runtime.hold_visible_window_frame(Instant::now()))
+                        }
+                    };
+                if window_held {
+                    runtime.frame.display.timer.hold(Instant::now());
+                    early_event = try_io!('turn, runtime.frame.input.poll_input(
+                        CODE_HOLD_POLL,
+                        key_input::poll,
+                        key_input::read_observed,
+                    ));
+                    if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if early_event.is_none() {
                     let task_ready = pending_visit.is_none()
                         && pending_entries.is_none()
                         && !interaction_readiness::task_pending(runtime);
@@ -6016,3521 +6042,3165 @@ fn run_core_loop(
                         render_ready,
                         diagnostic_pending,
                     );
-                    let presented = frame_present::publish(
-                        frame_present::PresentFacets {
-                            navigation: &mut runtime.navigation,
-                            frame: &mut runtime.frame,
-                            messages: &mut runtime.messages,
-                        },
-                        output,
-                        draft,
-                        Some(frame_present::StartupAdmission {
-                            extras: &mut extras,
-                            path: start_path,
-                        }),
-                    )?;
-                    if let Some(loading) = presented.startup_buffers {
-                        runtime.navigation.startup_buffers = Some(loading);
-                    }
-                    after_entry_present(runtime);
-                    if let Some(link) = presented.link {
-                        let activation = LinkActivation {
-                            link: link.target,
-                            prepared_offset: link.prepared_offset,
-                            external: false,
-                            pointer: None,
-                        };
-                        if let Some(job) = activate_selected_link_other(runtime, source, activation)
-                        {
-                            runtime.frame.echo.notice = None;
-                            runtime.navigation.pending_source_open = Some(job);
-                        }
-                        runtime.frame.display.redraw = true;
-                    }
-                    let written = runtime.frame.display.presenter.last_written();
-                    if !ghosting
-                        && pending_visit.is_none()
-                        && pending_entries.is_none()
-                        && !interaction_readiness::pending(runtime)
-                        && !runtime.other_window_geometry_pending()
-                    {
-                        startup_timing::destination(
-                            &runtime.navigation,
-                            &runtime.frame.input.interaction_timing,
-                        );
-                        runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .complete_startup(presented.flushed_at);
-                        runtime.frame.input.interaction_timing.complete(
-                            presented.flushed_at,
-                            written.bytes > 0,
+                    runtime.frame.display.timer.drawing(now);
+                    runtime.frame.display.timer.canvas(Instant::now());
+                    let ready_draft = try_io!('turn, frame_present::prepare(
+                        runtime,
+                        ghosting,
+                        menu_active,
+                        &mut *frame_scratch,
+                    ));
+                    if let Some(draft) = ready_draft {
+                        // Private cursor composition may have settled the last
+                        // readiness barrier after the pre-frame observation.
+                        let task_ready = pending_visit.is_none()
+                            && pending_entries.is_none()
+                            && !interaction_readiness::task_pending(runtime);
+                        let render_ready = task_ready
+                            && !interaction_readiness::pending(runtime)
+                            && !runtime.other_window_geometry_pending();
+                        runtime.frame.input.interaction_timing.ready(
+                            Instant::now(),
+                            task_ready,
+                            render_ready,
                             diagnostic_pending,
                         );
-                    }
-                } else {
-                    // A bounded turn never publishes preparation. Wait briefly
-                    // for work/input while preserving the last accepted image.
-                    // Deferred intent cannot suppress a physical input probe.
-                    // In particular, cancellation must reach an unresolved
-                    // cursor continuation instead of replaying it forever.
-                    if key_input::poll(CODE_HOLD_POLL)? {
-                        let event = key_input::read_observed()?;
-                        runtime.frame.input.interaction_timing.observe(&event);
-                        early_event = Some((event, false));
-                    }
-                    if early_event.is_none() {
-                        continue;
-                    }
-                }
-            }
-        } else if !runtime.frame.display.redraw {
-            // Nothing to draw: an input that changed nothing ends here.
-            runtime.frame.display.timer = FrameTimer::default();
-            if pending_visit.is_none()
-                && pending_entries.is_none()
-                && !interaction_readiness::pending(runtime)
-                && !runtime.other_window_geometry_pending()
-            {
-                runtime.frame.input.interaction_timing.complete(
-                    Instant::now(),
-                    false,
-                    diagnostic_pending,
-                );
-            }
-        }
-        crate::event_trace::flush_after_frame();
-        runtime.navigation.poll_source_returns();
-        if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
-            let before = survey::quit_deadline(&runtime.navigation);
-            if survey::external_quit(&mut runtime.navigation, Instant::now()) {
-                return Ok(crate::pick::Outcome::Cancelled);
-            }
-            if before != survey::quit_deadline(&runtime.navigation) {
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-        }
-        let mut mode_updates_allowed = pending_visit.is_none()
-            && runtime.frame.input.overlay.is_none()
-            && runtime.navigation.pending_source_open.is_none();
-        if mode_updates_allowed {
-            if let Some(visit) = poll_loop_mode_update(
-                &mut runtime.navigation,
-                &mut runtime.frame.optional_dirty,
-                runtime.frame.display.requested,
-            ) {
-                runtime
-                    .navigation
-                    .settle(visit, Return::Reload, &mut pending_visit);
-                mode_updates_allowed = false;
-            }
-        }
-        // Late publication keeps its original input and deadline eligibility.
-        let controller_backlog = runtime
-            .frontend
-            .as_ref()
-            .is_some_and(|service| service.needs_poll());
-        let mut deadline_frame = false;
-        if early_event.is_none() && !runtime.frame.input.has_deferred_input() && !controller_backlog
-        {
-            // Composition can change visible file membership after its early
-            // collector. Revisit that boundary before sleeping; no input or
-            // deferred command has been taken at this point.
-            if runtime.frame.early_work_pending() {
-                continue;
-            }
-            let frontend = runtime.frontend.as_ref().filter(|service| {
-                !(service.shutdown_ready() && survey::exit_waiting_or_failed(&runtime.navigation))
-            });
-            let mut pulse_due = runtime.frame.readiness_deadline(
-                &mut runtime.navigation,
-                frontend,
-                mode_updates_allowed,
-            );
-            if let Some(due) = survey::quit_deadline(&runtime.navigation) {
-                if pulse_due.is_none_or(|(current, _, _)| due < current) {
-                    pulse_due = Some((
-                        due,
-                        "survey-save-quit",
-                        crate::event_trace::EventClass::Interaction,
-                    ));
-                }
-            }
-            damage_pass.merge_pulse(&runtime.frame.display.presenter, &mut pulse_due);
-            // A visible preview still loading must reach result collection
-            // before a header hold or pulse deadline can put the loop to sleep.
-            let companion_waiting = runtime.navigation.source_view.is_none()
-                && runtime.navigation.app.link_preview_waiting();
-            if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
-                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-                    if reason == "damage-overlay" {
-                        runtime.frame.display.presenter.tick_damage_on_screen(
+                        let presented = try_io!('turn, frame_present::publish(
+                            frame_present::PresentFacets {
+                                navigation: &mut runtime.navigation,
+                                frame: &mut runtime.frame,
+                                messages: &mut runtime.messages,
+                            },
                             output,
-                            Instant::now(),
-                            runtime.frame.display.surface,
-                        )?;
-                        continue;
-                    }
-                    // Run the ordinary result collection on each animation
-                    // deadline. Its waits are disabled for this already-paced
-                    // frame, so one pending job cannot delay the others.
-                    match class {
-                        crate::event_trace::EventClass::Interaction => {
-                            runtime.frame.input.timer(due, reason)
+                            draft,
+                            Some(frame_present::StartupAdmission {
+                                extras: &mut extras,
+                                path: start_path,
+                            }),
+                        ));
+                        if let Some(loading) = presented.startup_buffers {
+                            runtime.navigation.startup_buffers = Some(loading);
                         }
-                        crate::event_trace::EventClass::Animation => {
-                            runtime.frame.input.animation(due, reason)
-                        }
-                        crate::event_trace::EventClass::Diagnostic => {
-                            unreachable!("readiness deadlines are not diagnostic commands")
-                        }
-                    }
-                    deadline_frame = true;
-                }
-            }
-            if runtime.navigation.pending_initial_source.is_some() {
-                if poll_loop_initial_source(
-                    &mut runtime.navigation,
-                    runtime.frame.display.requested,
-                )? {
-                    if runtime.navigation.pending_initial_source.is_none() {
-                        runtime
-                            .messages
-                            .push_opened(&runtime.navigation.current_path);
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
-                    continue;
-                }
-            }
-            if let Some(async_open::OpenReady {
-                result: opened,
-                note,
-            }) = runtime.navigation.poll_open_job()
-            {
-                let opened = match opened {
-                    Ok(Opened::LinkResolved(completion)) => {
-                        let destination = matches!(runtime.frame.input.overlay, Overlay::None)
-                            .then(|| {
-                                link_transaction::admit(
-                                    &mut runtime.navigation,
-                                    &mut runtime.messages,
-                                    *completion,
-                                )
-                            })
-                            .flatten();
-                        let Some(destination) = destination else {
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        };
-                        Ok(Opened::LinkDestination(Box::new(destination)))
-                    }
-                    other => other,
-                };
-                match opened {
-                    Ok(Opened::LinkDestination(destination)) => {
-                        // A prepared jump can restore mouse hover after its
-                        // original click's idle turn has already completed.
-                        if matches!(
-                            &*destination,
-                            navigation::LinkDestination::PreparedHere { .. }
-                        ) {
-                            runtime.frame.hover_title.request_reconcile();
-                        }
-                        runtime.navigation.app.echo_message = None;
-                        runtime.navigation.pending_source_open =
-                            place_classified_link(runtime, *destination).and_then(|destination| {
-                                finish_link_destination(
-                                    &mut runtime.navigation,
-                                    &mut runtime.messages,
-                                    &mut runtime.frame.input.overlay,
-                                    &mut pending_entries,
-                                    destination,
-                                    runtime.frame.display.requested,
-                                    note,
-                                )
-                            });
-                        if let Some(job) = &runtime.navigation.pending_source_open {
-                            runtime.messages.push(job.opening_status());
-                        }
-                        runtime.frame.echo.notice = None;
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    Ok(opened) => {
-                        runtime.navigation.app.echo_message = None;
-                        if let Some(service) = &mut runtime.frontend {
-                            if service.pending.is_some() {
-                                match &opened {
-                                    Opened::Resolved(resolved) => service.resolved((
-                                        resolved.link.path.clone(),
-                                        resolved.link.revision.clone(),
-                                    )),
-                                    Opened::Failed(_) => {
-                                        service.fail("resource open failed".into())
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                        // The switch to it is logged like any other open.
-                        let mut failed = false;
-                        runtime.navigation.pending_source_open = match finish_open(
-                            &mut runtime.navigation,
-                            &mut runtime.messages,
-                            opened,
-                            runtime.frame.display.requested,
-                        ) {
-                            Ok(next) => next,
-                            Err(error) if runtime.frame.display.initial_resource.pending() => {
-                                return Err(error);
-                            }
-                            Err(error) => {
-                                report_link_failure(
-                                    &mut runtime.navigation,
-                                    &mut runtime.messages,
-                                    &error,
-                                );
-                                failed = true;
-                                None
-                            }
-                        };
-                        if let Some(job) = &runtime.navigation.pending_source_open {
-                            runtime.messages.push(job.opening_status());
-                        }
-                        runtime.frame.echo.notice = None;
-                        // The note waits for a chained open to land and
-                        // is dropped with a failure.
-                        match (note, runtime.navigation.pending_source_open.take()) {
-                            (note, Some(job)) => {
-                                runtime.navigation.pending_source_open = Some(job.with_note(note))
-                            }
-                            (Some(note), None) if !failed => {
-                                show_xref_jump_note(runtime, note);
-                            }
-                            _ => {}
-                        }
-                    }
-                    Err(error) => {
-                        if runtime.frame.display.initial_resource.pending() {
-                            return Err(io::Error::other(error));
-                        }
-                        if let Some(service) = &mut runtime.frontend {
-                            if service.pending.is_some() {
-                                service.fail(error.clone());
-                            }
-                        }
-                        runtime.frame.echo.notice =
-                            Some((error, Some(Instant::now() + Duration::from_secs(5))));
-                    }
-                }
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-            if let Some(update) = poll_loop_visit(
-                &mut runtime.navigation,
-                &mut pending_visit,
-                runtime.frame.display.requested,
-            ) {
-                use navigation::VisitUpdate;
-                match update {
-                    VisitUpdate::Killed { empty, notices } => {
-                        for notice in &notices {
-                            runtime.messages.push_error(notice.clone());
-                        }
-                        if let Some(notice) = notices.first() {
-                            runtime.navigation.echo(notice.clone());
-                            runtime.frame.echo.notice = None;
-                        }
-                        if empty {
-                            if runtime.frame.selection.windows().len() > 1 {
-                                if runtime.quit_window() == frame_state::WindowChange::Refit {
-                                    runtime.frame.input.deferred_event = Some(
-                                        InputEvent::synthetic(runtime.frame.display.refit_event()),
-                                    );
-                                }
-                            } else if survey::request_quit(&mut runtime.navigation, Instant::now())
+                        after_entry_present(runtime);
+                        if let Some(link) = presented.link {
+                            let activation = LinkActivation {
+                                link: link.target,
+                                prepared_offset: link.prepared_offset,
+                                external: false,
+                                pointer: None,
+                            };
+                            if let Some(job) =
+                                activate_selected_link_other(runtime, source, activation)
                             {
-                                return Ok(crate::pick::Outcome::Cancelled);
+                                runtime.frame.echo.notice = None;
+                                runtime.navigation.pending_source_open = Some(job);
                             }
-                        } else if runtime.navigation.source_view.is_none() {
-                            fit_shown_document(
-                                &mut runtime.navigation,
-                                runtime.frame.display.requested,
+                            runtime.frame.display.redraw = true;
+                        }
+                        let written = runtime.frame.display.presenter.last_written();
+                        if !ghosting
+                            && pending_visit.is_none()
+                            && pending_entries.is_none()
+                            && !interaction_readiness::pending(runtime)
+                            && !runtime.other_window_geometry_pending()
+                        {
+                            startup_timing::destination(
+                                &runtime.navigation,
+                                &runtime.frame.input.interaction_timing,
+                            );
+                            runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .complete_startup(presented.flushed_at);
+                            runtime.frame.input.interaction_timing.complete(
+                                presented.flushed_at,
+                                written.bytes > 0,
+                                diagnostic_pending,
                             );
                         }
-                    }
-                    VisitUpdate::Retrying { redraw } => {
-                        runtime.frame.display.redraw |= redraw;
-                        continue;
-                    }
-                    VisitUpdate::Reloaded { installed } => {
-                        if installed {
-                            fit_shown_document(
-                                &mut runtime.navigation,
-                                runtime.frame.display.requested,
-                            );
-                            survey::after_reload(&mut runtime.navigation);
-                            runtime.frame.echo.notice = None;
-                        } else {
-                            survey::reload_failed(
-                                &mut runtime.navigation,
-                                "prepared resource was superseded before installation",
-                            );
-                            if let Some(service) = &mut runtime.frontend {
-                                service.visit_failed(
-                                    "prepared resource was superseded before installation".into(),
-                                );
-                            }
+                    } else {
+                        // A bounded turn never publishes preparation. Wait briefly
+                        // for work/input while preserving the last accepted image.
+                        // Deferred intent cannot suppress a physical input probe.
+                        // In particular, cancellation must reach an unresolved
+                        // cursor continuation instead of replaying it forever.
+                        if try_io!('turn, key_input::poll(CODE_HOLD_POLL)) {
+                            let event = try_io!('turn, key_input::read_observed());
+                            runtime.frame.input.interaction_timing.observe(&event);
+                            early_event = Some((event, false));
                         }
-                    }
-                    VisitUpdate::ReloadFailed { guard, message } => {
-                        if let Some(service) = &mut runtime.frontend {
-                            service.visit_failed(message.clone());
+                        if early_event.is_none() {
+                            break 'turn Ok(Continue);
                         }
-                        runtime.navigation.fail_reload(*guard, message.clone());
-                        survey::reload_failed(&mut runtime.navigation, &message);
-                        runtime.frame.echo.notice = None;
-                    }
-                    VisitUpdate::Returned { document } => {
-                        if document {
-                            fit_shown_document(
-                                &mut runtime.navigation,
-                                runtime.frame.display.requested,
-                            );
-                        }
-                    }
-                    VisitUpdate::ReturnFailed(message) => {
-                        if let Some(service) = &mut runtime.frontend {
-                            service.visit_failed(message.clone());
-                        }
-                        runtime.frame.echo.notice =
-                            Some((message, Some(Instant::now() + Duration::from_secs(5))));
                     }
                 }
-                runtime.frame.display.redraw = true;
-                continue;
+            } else if !runtime.frame.display.redraw {
+                // Nothing to draw: an input that changed nothing ends here.
+                runtime.frame.display.timer = FrameTimer::default();
+                if pending_visit.is_none()
+                    && pending_entries.is_none()
+                    && !interaction_readiness::pending(runtime)
+                    && !runtime.other_window_geometry_pending()
+                {
+                    runtime.frame.input.interaction_timing.complete(
+                        Instant::now(),
+                        false,
+                        diagnostic_pending,
+                    );
+                }
             }
-            if pending_visit.is_some()
-                && !deadline_frame
-                && !key_input::poll(Duration::from_millis(16))?
+            crate::event_trace::flush_after_frame();
+            runtime.navigation.poll_source_returns();
+            if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
+                if let QuitDecision::Turn(turn) = runtime.request_quit(Instant::now(), External) {
+                    break 'turn Ok(turn);
+                }
+            }
+            let mut mode_updates_allowed = pending_visit.is_none()
+                && runtime.frame.input.overlay.is_none()
+                && runtime.navigation.pending_source_open.is_none();
+            if mode_updates_allowed {
+                if let Some(visit) = poll_loop_mode_update(
+                    &mut runtime.navigation,
+                    &mut runtime.frame.optional_dirty,
+                    runtime.frame.display.requested,
+                ) {
+                    runtime
+                        .navigation
+                        .settle(visit, Return::Reload, &mut pending_visit);
+                    mode_updates_allowed = false;
+                }
+            }
+            // Late publication keeps its original input and deadline eligibility.
+            let controller_backlog = runtime
+                .frontend
+                .as_ref()
+                .is_some_and(|service| service.needs_poll());
+            let mut deadline_frame = false;
+            if early_event.is_none()
+                && !runtime.frame.input.has_deferred_input()
+                && !controller_backlog
             {
-                continue;
-            }
-            if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
-                if menu.waiting() && !deadline_frame && !key_input::poll(menu.poll_interval())? {
-                    continue;
+                // Composition can change visible file membership after its early
+                // collector. Revisit that boundary before sleeping; no input or
+                // deferred command has been taken at this point.
+                if runtime.frame.early_work_pending() {
+                    break 'turn Ok(Continue);
                 }
-            }
-            if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
-                if picker.poll_scan() {
-                    if let Some(notice) = picker.scan_notice() {
-                        runtime.messages.push_warning(notice.to_owned());
-                    }
-                    // The scan may have changed the selection (in launcher
-                    // mode it makes the first one); preview it.
-                    let session = session_data(
-                        &runtime.messages,
-                        &runtime.frame.input.keymap,
-                        runtime.navigation.major_mode(),
-                        &runtime.navigation_defaults,
-                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                    );
-                    picker.show_selection(
-                        &mut runtime.navigation,
-                        &session,
-                        runtime.frame.display.requested.height,
-                    );
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-            }
-            if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
-                if picker.poll_labels() {
-                    picker.show_selection(
-                        &mut runtime.navigation,
-                        runtime.frame.display.requested.height,
-                    );
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-            }
-            // The one preview pipeline of every picker: take a loaded
-            // preview, and publish it once its rows are styled.
-            if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-                if let Some(accept) = preview.poll(&mut runtime.navigation) {
-                    if accept {
-                        // Enter came while this preview was readied.
-                        runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                            Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                let frontend = runtime.frontend.as_ref().filter(|service| {
+                    !(service.shutdown_ready()
+                        && survey::exit_waiting_or_failed(&runtime.navigation))
+                });
+                let mut pulse_due = runtime.frame.readiness_deadline(
+                    &mut runtime.navigation,
+                    frontend,
+                    mode_updates_allowed,
+                );
+                if let Some(due) = survey::quit_deadline(&runtime.navigation) {
+                    if pulse_due.is_none_or(|(current, _, _)| due < current) {
+                        pulse_due = Some((
+                            due,
+                            "survey-save-quit",
+                            crate::event_trace::EventClass::Interaction,
                         ));
                     }
-                    runtime.frame.display.redraw = true;
-                    continue;
                 }
-                let interval = preview.poll_interval();
-                if preview.waiting() && !deadline_frame && !key_input::poll(interval)? {
-                    continue;
+                damage_pass.merge_pulse(&runtime.frame.display.presenter, &mut pulse_due);
+                // A visible preview still loading must reach result collection
+                // before a header hold or pulse deadline can put the loop to sleep.
+                let companion_waiting = runtime.navigation.source_view.is_none()
+                    && runtime.navigation.app.link_preview_waiting();
+                if let Some((due, reason, class)) = pulse_due.filter(|_| !companion_waiting) {
+                    if !try_io!('turn, key_input::poll(due.saturating_duration_since(Instant::now())))
+                    {
+                        if reason == "damage-overlay" {
+                            try_io!('turn, runtime.frame.display.presenter.tick_damage_on_screen(
+                                output,
+                                Instant::now(),
+                                runtime.frame.display.surface,
+                            ));
+                            break 'turn Ok(Continue);
+                        }
+                        // Run the ordinary result collection on each animation
+                        // deadline. Its waits are disabled for this already-paced
+                        // frame, so one pending job cannot delay the others.
+                        match class {
+                            crate::event_trace::EventClass::Interaction => {
+                                runtime.frame.input.timer(due, reason)
+                            }
+                            crate::event_trace::EventClass::Animation => {
+                                runtime.frame.input.animation(due, reason)
+                            }
+                            crate::event_trace::EventClass::Diagnostic => {
+                                unreachable!("readiness deadlines are not diagnostic commands")
+                            }
+                        }
+                        deadline_frame = true;
+                    }
                 }
-            }
-            if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
-                if picker.label_job.is_some()
-                    && !deadline_frame
-                    && !key_input::poll(Duration::from_millis(16))?
+                if runtime.navigation.pending_initial_source.is_some() {
+                    if try_io!('turn, poll_loop_initial_source(
+                        &mut runtime.navigation,
+                        runtime.frame.display.requested,
+                    )) {
+                        if runtime.navigation.pending_initial_source.is_none() {
+                            runtime
+                                .messages
+                                .push_opened(&runtime.navigation.current_path);
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                    if !deadline_frame
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if let Some(async_open::OpenReady {
+                    result: opened,
+                    note,
+                }) = runtime.navigation.poll_open_job()
                 {
-                    continue;
+                    let opened = match opened {
+                        Ok(Opened::LinkResolved(completion)) => {
+                            let destination = matches!(runtime.frame.input.overlay, Overlay::None)
+                                .then(|| {
+                                    link_transaction::admit(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        *completion,
+                                    )
+                                })
+                                .flatten();
+                            let Some(destination) = destination else {
+                                break 'turn Ok(Redraw);
+                            };
+                            Ok(Opened::LinkDestination(Box::new(destination)))
+                        }
+                        other => other,
+                    };
+                    match opened {
+                        Ok(Opened::LinkDestination(destination)) => {
+                            // A prepared jump can restore mouse hover after its
+                            // original click's idle turn has already completed.
+                            if matches!(
+                                &*destination,
+                                navigation::LinkDestination::PreparedHere { .. }
+                            ) {
+                                runtime.frame.hover_title.request_reconcile();
+                            }
+                            runtime.navigation.app.echo_message = None;
+                            runtime.navigation.pending_source_open =
+                                place_classified_link(runtime, *destination).and_then(
+                                    |destination| {
+                                        finish_link_destination(
+                                            &mut runtime.navigation,
+                                            &mut runtime.messages,
+                                            &mut runtime.frame.input.overlay,
+                                            &mut pending_entries,
+                                            destination,
+                                            runtime.frame.display.requested,
+                                            note,
+                                        )
+                                    },
+                                );
+                            if let Some(job) = &runtime.navigation.pending_source_open {
+                                runtime.messages.push(job.opening_status());
+                            }
+                            runtime.frame.echo.notice = None;
+                            break 'turn Ok(Redraw);
+                        }
+                        Ok(opened) => {
+                            runtime.navigation.app.echo_message = None;
+                            if let Some(service) = &mut runtime.frontend {
+                                if service.pending.is_some() {
+                                    match &opened {
+                                        Opened::Resolved(resolved) => service.resolved((
+                                            resolved.link.path.clone(),
+                                            resolved.link.revision.clone(),
+                                        )),
+                                        Opened::Failed(_) => {
+                                            service.fail("resource open failed".into())
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            // The switch to it is logged like any other open.
+                            let mut failed = false;
+                            runtime.navigation.pending_source_open = match finish_open(
+                                &mut runtime.navigation,
+                                &mut runtime.messages,
+                                opened,
+                                runtime.frame.display.requested,
+                            ) {
+                                Ok(next) => next,
+                                Err(error) if runtime.frame.display.initial_resource.pending() => {
+                                    break 'turn Err(error);
+                                }
+                                Err(error) => {
+                                    report_link_failure(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        &error,
+                                    );
+                                    failed = true;
+                                    None
+                                }
+                            };
+                            if let Some(job) = &runtime.navigation.pending_source_open {
+                                runtime.messages.push(job.opening_status());
+                            }
+                            runtime.frame.echo.notice = None;
+                            // The note waits for a chained open to land and
+                            // is dropped with a failure.
+                            match (note, runtime.navigation.pending_source_open.take()) {
+                                (note, Some(job)) => {
+                                    runtime.navigation.pending_source_open =
+                                        Some(job.with_note(note))
+                                }
+                                (Some(note), None) if !failed => {
+                                    show_xref_jump_note(runtime, note);
+                                }
+                                _ => {}
+                            }
+                        }
+                        Err(error) => {
+                            if runtime.frame.display.initial_resource.pending() {
+                                break 'turn Err(io::Error::other(error));
+                            }
+                            if let Some(service) = &mut runtime.frontend {
+                                if service.pending.is_some() {
+                                    service.fail(error.clone());
+                                }
+                            }
+                            runtime.frame.echo.notice =
+                                Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                        }
+                    }
+                    break 'turn Ok(Redraw);
                 }
-            }
-            if runtime.navigation.pending_source_open.is_some()
-                && !deadline_frame
-                && !key_input::poll(Duration::from_millis(16))?
-            {
-                continue;
-            }
-            if let Some(picker) = &mut runtime.frame.input.xref_pending {
-                // A pending search changes nothing on screen until it ends:
-                // one result is followed, several open the picker, none or
-                // an error leave only a message.
-                if picker.poll() {
-                    settle_pending_xref(runtime);
-                    runtime.frame.display.redraw = true;
-                    continue;
+                if let Some(update) = poll_loop_visit(
+                    &mut runtime.navigation,
+                    &mut pending_visit,
+                    runtime.frame.display.requested,
+                ) {
+                    use navigation::VisitUpdate;
+                    match update {
+                        VisitUpdate::Killed { empty, notices } => {
+                            for notice in &notices {
+                                runtime.messages.push_error(notice.clone());
+                            }
+                            if let Some(notice) = notices.first() {
+                                runtime.navigation.echo(notice.clone());
+                                runtime.frame.echo.notice = None;
+                            }
+                            if empty {
+                                if runtime.frame.selection.windows().len() > 1 {
+                                    if runtime.quit_window() == frame_state::WindowChange::Refit {
+                                        runtime.frame.input.deferred_event =
+                                            Some(InputEvent::synthetic(
+                                                runtime.frame.display.refit_event(),
+                                            ));
+                                    }
+                                } else if let Exit(outcome) =
+                                    runtime.request_quit(Instant::now(), User).user_turn()
+                                {
+                                    break 'turn Ok(Exit(outcome));
+                                }
+                            } else if runtime.navigation.source_view.is_none() {
+                                fit_shown_document(
+                                    &mut runtime.navigation,
+                                    runtime.frame.display.requested,
+                                );
+                            }
+                        }
+                        VisitUpdate::Retrying { redraw } => {
+                            runtime.frame.display.redraw |= redraw;
+                            break 'turn Ok(Continue);
+                        }
+                        VisitUpdate::Reloaded { installed } => {
+                            if installed {
+                                fit_shown_document(
+                                    &mut runtime.navigation,
+                                    runtime.frame.display.requested,
+                                );
+                                survey::after_reload(&mut runtime.navigation);
+                                runtime.frame.echo.notice = None;
+                            } else {
+                                survey::reload_failed(
+                                    &mut runtime.navigation,
+                                    "prepared resource was superseded before installation",
+                                );
+                                if let Some(service) = &mut runtime.frontend {
+                                    service.visit_failed(
+                                        "prepared resource was superseded before installation"
+                                            .into(),
+                                    );
+                                }
+                            }
+                        }
+                        VisitUpdate::ReloadFailed { guard, message } => {
+                            if let Some(service) = &mut runtime.frontend {
+                                service.visit_failed(message.clone());
+                            }
+                            runtime.navigation.fail_reload(*guard, message.clone());
+                            survey::reload_failed(&mut runtime.navigation, &message);
+                            runtime.frame.echo.notice = None;
+                        }
+                        VisitUpdate::Returned { document } => {
+                            if document {
+                                fit_shown_document(
+                                    &mut runtime.navigation,
+                                    runtime.frame.display.requested,
+                                );
+                            }
+                        }
+                        VisitUpdate::ReturnFailed(message) => {
+                            if let Some(service) = &mut runtime.frontend {
+                                service.visit_failed(message.clone());
+                            }
+                            runtime.frame.echo.notice =
+                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                        }
+                    }
+                    break 'turn Ok(Redraw);
                 }
-                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
-                    continue;
+                if pending_visit.is_some()
+                    && !deadline_frame
+                    && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                {
+                    break 'turn Ok(Continue);
                 }
-            }
-            if let Overlay::Xref(picker) = &mut runtime.frame.input.overlay {
-                if picker.poll() {
-                    let unique = picker.unique_result();
-                    if unique.is_some() {
-                        picker.close(&mut runtime.navigation);
-                    } else {
+                if let Overlay::Zoxide(menu) = &runtime.frame.input.overlay {
+                    if menu.waiting()
+                        && !deadline_frame
+                        && !try_io!('turn, key_input::poll(menu.poll_interval()))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if let Overlay::FilePicker(picker) = &mut runtime.frame.input.overlay {
+                    if picker.poll_scan() {
+                        if let Some(notice) = picker.scan_notice() {
+                            runtime.messages.push_warning(notice.to_owned());
+                        }
+                        // The scan may have changed the selection (in launcher
+                        // mode it makes the first one); preview it.
+                        let session = session_data(
+                            &runtime.messages,
+                            &runtime.frame.input.keymap,
+                            runtime.navigation.major_mode(),
+                            &runtime.navigation_defaults,
+                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                        );
+                        picker.show_selection(
+                            &mut runtime.navigation,
+                            &session,
+                            runtime.frame.display.requested.height,
+                        );
+                        break 'turn Ok(Redraw);
+                    }
+                }
+                if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
+                    if picker.poll_labels() {
                         picker.show_selection(
                             &mut runtime.navigation,
                             runtime.frame.display.requested.height,
                         );
+                        break 'turn Ok(Redraw);
                     }
-                    if let Some(candidate) = unique {
-                        // A unique result is followed at once, like a link.
-                        let name = picker.query().to_owned();
-                        let note = picker.jump_note();
-                        let origin_key = picker.origin_key().clone();
-                        runtime.frame.input.overlay = Overlay::None;
-                        if let Some(job) =
-                            open_location_choice(runtime, &candidate, &origin_key, &name, note)
-                        {
-                            runtime.navigation.pending_source_open = Some(job);
+                }
+                // The one preview pipeline of every picker: take a loaded
+                // preview, and publish it once its rows are styled.
+                if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                    if let Some(accept) = preview.poll(&mut runtime.navigation) {
+                        if accept {
+                            // Enter came while this preview was readied.
+                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                            ));
                         }
+                        break 'turn Ok(Redraw);
                     }
-                    runtime.frame.display.redraw = true;
-                    continue;
+                    let interval = preview.poll_interval();
+                    if preview.waiting()
+                        && !deadline_frame
+                        && !try_io!('turn, key_input::poll(interval))
+                    {
+                        break 'turn Ok(Continue);
+                    }
                 }
-                if picker.waiting()
+                if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
+                    if picker.label_job.is_some()
+                        && !deadline_frame
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if runtime.navigation.pending_source_open.is_some()
                     && !deadline_frame
-                    && !key_input::poll(Duration::from_millis(16))?
+                    && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
                 {
-                    continue;
+                    break 'turn Ok(Continue);
                 }
-            }
-            if let Some(view) = runtime.navigation.source_view.as_ref() {
-                runtime.frame.optional_dirty |= view.optional_work();
-            }
-            if update_optional_work(
-                runtime,
-                frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY,
-            ) {
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-            if let Some(view) = &runtime.navigation.source_view {
-                if view.waiting() && !deadline_frame && !key_input::poll(Duration::from_millis(16))?
+                if let Some(picker) = &mut runtime.frame.input.xref_pending {
+                    // A pending search changes nothing on screen until it ends:
+                    // one result is followed, several open the picker, none or
+                    // an error leave only a message.
+                    if picker.poll() {
+                        settle_pending_xref(runtime);
+                        break 'turn Ok(Redraw);
+                    }
+                    if !deadline_frame
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if let Overlay::Xref(picker) = &mut runtime.frame.input.overlay {
+                    if picker.poll() {
+                        let unique = picker.unique_result();
+                        if unique.is_some() {
+                            picker.close(&mut runtime.navigation);
+                        } else {
+                            picker.show_selection(
+                                &mut runtime.navigation,
+                                runtime.frame.display.requested.height,
+                            );
+                        }
+                        if let Some(candidate) = unique {
+                            // A unique result is followed at once, like a link.
+                            let name = picker.query().to_owned();
+                            let note = picker.jump_note();
+                            let origin_key = picker.origin_key().clone();
+                            runtime.frame.input.overlay = Overlay::None;
+                            if let Some(job) =
+                                open_location_choice(runtime, &candidate, &origin_key, &name, note)
+                            {
+                                runtime.navigation.pending_source_open = Some(job);
+                            }
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                    if picker.waiting()
+                        && !deadline_frame
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if let Some(view) = runtime.navigation.source_view.as_ref() {
+                    runtime.frame.optional_dirty |= view.optional_work();
+                }
+                if update_optional_work(
+                    runtime,
+                    frame_state::SOURCE_DEMAND_DIRTY | frame_state::SOURCE_RESULTS_DIRTY,
+                ) {
+                    break 'turn Ok(Redraw);
+                }
+                if let Some(view) = &runtime.navigation.source_view {
+                    if view.waiting()
+                        && !deadline_frame
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
+                    }
+                }
+                if runtime.navigation.source_view.is_none()
+                    && (runtime.navigation.app.stage_drop
+                        || runtime.navigation.app.stage_start.is_some())
+                    && run_search_stage(
+                        &mut runtime.navigation,
+                        try_io!('turn, key_input::poll(Duration::ZERO)),
+                    )
                 {
-                    continue;
-                }
-            }
-            if runtime.navigation.source_view.is_none()
-                && (runtime.navigation.app.stage_drop
-                    || runtime.navigation.app.stage_start.is_some())
-                && run_search_stage(&mut runtime.navigation, key_input::poll(Duration::ZERO)?)
-            {
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-            if !deadline_frame
-                && runtime.navigation.stage_rx.is_some()
-                && !poll_before_scroll_tail(
-                    Duration::from_millis(40),
-                    &runtime.frame.input.wheel_ramp,
-                    &runtime.navigation.pace,
-                )?
-            {
-                runtime.frame.display.redraw = false;
-                continue;
-            }
-            if runtime.navigation.source_view.is_none() && !key_input::poll(Duration::ZERO)? {
-                if runtime.navigation.app.waiting_for_code_highlighting()
-                    || runtime.navigation.app.search_work_pending()
-                {
-                    runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
-                }
-                if update_optional_work(runtime, frame_state::CODE_HIGHLIGHT_DIRTY) {
-                    runtime.frame.display.redraw = true;
-                    continue;
+                    break 'turn Ok(Redraw);
                 }
                 if !deadline_frame
-                    && runtime.navigation.app.waiting_for_code_highlighting()
-                    && !key_input::poll(Duration::from_millis(16))?
+                    && runtime.navigation.stage_rx.is_some()
+                    && !try_io!('turn, poll_before_scroll_tail(
+                        Duration::from_millis(40),
+                        &runtime.frame.input.wheel_ramp,
+                        &runtime.navigation.pace,
+                    ))
                 {
-                    continue;
+                    runtime.frame.display.redraw = false;
+                    break 'turn Ok(Continue);
                 }
-            }
-            if runtime.navigation.source_view.is_none()
-                && runtime.navigation.stage_rx.is_none()
-                && !key_input::poll(Duration::ZERO)?
-                && runtime.navigation.app.prefetch_code_row()
-            {
-                continue;
-            }
-            // The other window's styling comes after every poll of the
-            // selected window, so waiting for it never delays the selected
-            // window's own results.
-            if runtime
-                .frame
-                .display
-                .leaves
-                .iter()
-                .any(|(id, _)| *id != runtime.frame.selection.selected())
-                && runtime.poll_other_windows()
-            {
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-            if !deadline_frame
-                && (runtime.other_windows_waiting() || runtime.other_window_geometry_pending())
-                && !key_input::poll(Duration::from_millis(16))?
-            {
-                continue;
-            }
-            if !deadline_frame
-                && matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.waiting())
-                && !key_input::poll(Duration::from_millis(30))?
-            {
-                continue;
-            }
-        }
-        // All ready owners have had their ordinary guarded poll. If no input
-        // arrived during that work, return to the next deadline instead of
-        // entering the notice waits below and stretching the animation frame.
-        if deadline_frame && !key_input::poll(Duration::ZERO)? {
-            continue;
-        }
-        // Result collection precedes notice waits and controller backlog retries.
-        if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
-            let owners = input_orchestration::OwnerWaits {
-                link_preview: runtime.navigation.source_view.is_none()
-                    && runtime.navigation.app.link_preview_waiting(),
-                startup_buffers: runtime.navigation.startup_buffers.is_some(),
-            };
-            if !input_orchestration::wait_for_input(
-                &runtime.frame.input,
-                &runtime.frame.echo,
-                &runtime.navigation.pace,
-                owners,
-                key_input::poll,
-                || {
-                    let entries = runtime.navigation.app.entries.as_ref();
-                    (pending_entries.is_some()
-                        || entries.is_some_and(entry_view::EntryWindow::waiting))
-                    .then(|| {
-                        entries.map_or(
-                            Duration::from_millis(16),
-                            entry_view::EntryWindow::poll_interval,
-                        )
-                    })
-                },
-                || {
-                    runtime
-                        .frontend
-                        .as_ref()
-                        .is_some_and(frontend::Service::needs_poll)
-                },
-            )? {
-                continue;
-            }
-        }
-        let named_resize = if early_event.is_none()
-            && runtime.frame.input.deferred_command.is_some()
-            && runtime.frame.input.deferred_event.is_none()
-        {
-            input_orchestration::resize_before_named(winch, runtime.frame.display.surface, output)?
-        } else {
-            None
-        };
-        let (mut event_input, from_deferred, mut deferred_named) = match runtime
-            .frame
-            .input
-            .take_input(early_event, named_resize)
-        {
-            input_orchestration::InputChoice::Event {
-                event,
-                from_deferred,
-            } => {
-                if !output.inline()
-                    && key_input::is_wake(
-                        &event.event,
-                        runtime.frame.display.surface.width,
-                        runtime.frame.display.surface.height,
-                    )
+                if runtime.navigation.source_view.is_none()
+                    && !try_io!('turn, key_input::poll(Duration::ZERO))
                 {
-                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                    runtime.frame.input.interaction_timing.forget_input(&event);
-                    runtime
-                        .frame
-                        .display
-                        .timer
-                        .input(Instant::now(), Trigger::Wake);
-                    continue;
-                }
-                if !from_deferred && matches!(event.event, Event::Key(_) | Event::Mouse(_)) {
-                    survey::input_started(&mut runtime.navigation);
-                }
-                let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
-                    continue;
-                };
-                if event.stamp.as_ref().is_some_and(|stamp| {
-                    matches!(
-                        stamp.kind,
-                        interaction_statistics::Kind::Key
-                            | interaction_statistics::Kind::Mouse
-                            | interaction_statistics::Kind::Wheel
-                            | interaction_statistics::Kind::Paste
-                    )
-                }) && runtime.frame.input.interaction_timing.snapshot_ready
-                {
-                    runtime.frame.input.interaction_timing.cancel_snapshot();
-                    if runtime.frame.input.deferred_command == Some(ViewCommand::InteractionStats) {
-                        runtime.frame.input.deferred_command = None;
+                    if runtime.navigation.app.waiting_for_code_highlighting()
+                        || runtime.navigation.app.search_work_pending()
+                    {
+                        runtime.frame.optional_dirty |= frame_state::CODE_HIGHLIGHT_DIRTY;
+                    }
+                    if update_optional_work(runtime, frame_state::CODE_HIGHLIGHT_DIRTY) {
+                        break 'turn Ok(Redraw);
+                    }
+                    if !deadline_frame
+                        && runtime.navigation.app.waiting_for_code_highlighting()
+                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                    {
+                        break 'turn Ok(Continue);
                     }
                 }
-                let mut event = event;
-                runtime.frame.input.admit_input(&mut event);
-                let event = runtime
+                if runtime.navigation.source_view.is_none()
+                    && runtime.navigation.stage_rx.is_none()
+                    && !try_io!('turn, key_input::poll(Duration::ZERO))
+                    && runtime.navigation.app.prefetch_code_row()
+                {
+                    break 'turn Ok(Continue);
+                }
+                // The other window's styling comes after every poll of the
+                // selected window, so waiting for it never delays the selected
+                // window's own results.
+                if runtime
                     .frame
-                    .input
-                    .interaction_timing
-                    .enter(event, Instant::now());
-                (Some(event), from_deferred, None)
+                    .display
+                    .leaves
+                    .iter()
+                    .any(|(id, _)| *id != runtime.frame.selection.selected())
+                    && runtime.poll_other_windows()
+                {
+                    break 'turn Ok(Redraw);
+                }
+                if !deadline_frame
+                    && (runtime.other_windows_waiting() || runtime.other_window_geometry_pending())
+                    && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
+                {
+                    break 'turn Ok(Continue);
+                }
+                if !deadline_frame
+                    && matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.waiting())
+                    && !try_io!('turn, key_input::poll(Duration::from_millis(30)))
+                {
+                    break 'turn Ok(Continue);
+                }
             }
-            input_orchestration::InputChoice::Named(command) => (None, true, Some(command)),
-            input_orchestration::InputChoice::ReadTerminal => {
-                let flash_due = runtime.navigation.source_view.as_ref().map_or_else(
-                    || runtime.navigation.app.link_flash_deadline(),
-                    SourceView::link_flash_deadline,
-                );
-                let flash_due = [
-                    flash_due,
-                    runtime
-                        .frame
-                        .echo
-                        .pulse
-                        .as_ref()
-                        .map(LinkPulse::next_deadline),
-                    runtime.navigation.header().due(),
-                    runtime.frame.input.overlay.due(),
-                    survey::quit_deadline(&runtime.navigation),
-                ]
-                .into_iter()
-                .flatten()
-                .min();
-                let mut flash_due = flash_due;
-                damage_pass.merge_input(&runtime.frame.display.presenter, &mut flash_due);
-                let wheel_due = runtime
-                    .frame
-                    .input
-                    .wheel_ramp
-                    .tail_due(&runtime.navigation.pace);
-                let Some(event) = input_orchestration::read_terminal(
+            // All ready owners have had their ordinary guarded poll. If no input
+            // arrived during that work, return to the next deadline instead of
+            // entering the notice waits below and stretching the animation frame.
+            if deadline_frame && !try_io!('turn, key_input::poll(Duration::ZERO)) {
+                break 'turn Ok(Continue);
+            }
+            // Result collection precedes notice waits and controller backlog retries.
+            if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
+                let owners = input_orchestration::OwnerWaits {
+                    link_preview: runtime.navigation.source_view.is_none()
+                        && runtime.navigation.app.link_preview_waiting(),
+                    startup_buffers: runtime.navigation.startup_buffers.is_some(),
+                };
+                if !try_io!('turn, input_orchestration::wait_for_input(
+                    &runtime.frame.input,
+                    &runtime.frame.echo,
+                    &runtime.navigation.pace,
+                    owners,
+                    key_input::poll,
+                    || {
+                        let entries = runtime.navigation.app.entries.as_ref();
+                        (pending_entries.is_some()
+                            || entries.is_some_and(entry_view::EntryWindow::waiting))
+                        .then(|| {
+                            entries.map_or(
+                                Duration::from_millis(16),
+                                entry_view::EntryWindow::poll_interval,
+                            )
+                        })
+                    },
+                    || {
+                        runtime
+                            .frontend
+                            .as_ref()
+                            .is_some_and(frontend::Service::needs_poll)
+                    },
+                )) {
+                    break 'turn Ok(Continue);
+                }
+            }
+            let named_resize = if early_event.is_none()
+                && runtime.frame.input.deferred_command.is_some()
+                && runtime.frame.input.deferred_event.is_none()
+            {
+                try_io!('turn, input_orchestration::resize_before_named(
                     winch,
                     runtime.frame.display.surface,
                     output,
-                    flash_due,
-                    wheel_due,
-                )?
-                else {
-                    continue;
+                ))
+            } else {
+                None
+            };
+            let (mut event_input, from_deferred, mut deferred_named) =
+                match runtime.frame.input.take_input(early_event, named_resize) {
+                    input_orchestration::InputChoice::Event {
+                        event,
+                        from_deferred,
+                    } => {
+                        if !output.inline()
+                            && key_input::is_wake(
+                                &event.event,
+                                runtime.frame.display.surface.width,
+                                runtime.frame.display.surface.height,
+                            )
+                        {
+                            runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
+                            runtime.frame.input.interaction_timing.forget_input(&event);
+                            runtime
+                                .frame
+                                .display
+                                .timer
+                                .input(Instant::now(), Trigger::Wake);
+                            break 'turn Ok(Continue);
+                        }
+                        if !from_deferred && matches!(event.event, Event::Key(_) | Event::Mouse(_))
+                        {
+                            survey::input_started(&mut runtime.navigation);
+                        }
+                        let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
+                            break 'turn Ok(Continue);
+                        };
+                        if event.stamp.as_ref().is_some_and(|stamp| {
+                            matches!(
+                                stamp.kind,
+                                interaction_statistics::Kind::Key
+                                    | interaction_statistics::Kind::Mouse
+                                    | interaction_statistics::Kind::Wheel
+                                    | interaction_statistics::Kind::Paste
+                            )
+                        }) && runtime.frame.input.interaction_timing.snapshot_ready
+                        {
+                            runtime.frame.input.interaction_timing.cancel_snapshot();
+                            if runtime.frame.input.deferred_command
+                                == Some(ViewCommand::InteractionStats)
+                            {
+                                runtime.frame.input.deferred_command = None;
+                            }
+                        }
+                        let mut event = event;
+                        runtime.frame.input.admit_input(&mut event);
+                        let event = runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .enter(event, Instant::now());
+                        (Some(event), from_deferred, None)
+                    }
+                    input_orchestration::InputChoice::Named(command) => (None, true, Some(command)),
+                    input_orchestration::InputChoice::ReadTerminal => {
+                        let flash_due = runtime.navigation.source_view.as_ref().map_or_else(
+                            || runtime.navigation.app.link_flash_deadline(),
+                            SourceView::link_flash_deadline,
+                        );
+                        let flash_due = [
+                            flash_due,
+                            runtime
+                                .frame
+                                .echo
+                                .pulse
+                                .as_ref()
+                                .map(LinkPulse::next_deadline),
+                            runtime.navigation.header().due(),
+                            runtime.frame.input.overlay.due(),
+                            survey::quit_deadline(&runtime.navigation),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .min();
+                        let mut flash_due = flash_due;
+                        damage_pass.merge_input(&runtime.frame.display.presenter, &mut flash_due);
+                        let wheel_due = runtime
+                            .frame
+                            .input
+                            .wheel_ramp
+                            .tail_due(&runtime.navigation.pace);
+                        let Some(event) = try_io!('turn, input_orchestration::read_terminal(
+                            winch,
+                            runtime.frame.display.surface,
+                            output,
+                            flash_due,
+                            wheel_due,
+                        )) else {
+                            break 'turn Ok(Continue);
+                        };
+                        if !output.inline()
+                            && key_input::is_wake(
+                                &event.event,
+                                runtime.frame.display.surface.width,
+                                runtime.frame.display.surface.height,
+                            )
+                        {
+                            runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
+                            runtime.frame.input.interaction_timing.forget_input(&event);
+                            runtime
+                                .frame
+                                .display
+                                .timer
+                                .input(Instant::now(), Trigger::Wake);
+                            break 'turn Ok(Continue);
+                        }
+                        let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
+                            break 'turn Ok(Continue);
+                        };
+                        if event.stamp.as_ref().is_some_and(|stamp| {
+                            matches!(
+                                stamp.kind,
+                                interaction_statistics::Kind::Key
+                                    | interaction_statistics::Kind::Mouse
+                                    | interaction_statistics::Kind::Wheel
+                                    | interaction_statistics::Kind::Paste
+                            )
+                        }) && runtime.frame.input.interaction_timing.snapshot_ready
+                        {
+                            runtime.frame.input.interaction_timing.cancel_snapshot();
+                            if runtime.frame.input.deferred_command
+                                == Some(ViewCommand::InteractionStats)
+                            {
+                                runtime.frame.input.deferred_command = None;
+                            }
+                        }
+                        let mut event = event;
+                        runtime.frame.input.admit_input(&mut event);
+                        let event = runtime
+                            .frame
+                            .input
+                            .interaction_timing
+                            .enter(event, Instant::now());
+                        (Some(event), false, None)
+                    }
                 };
-                if !output.inline()
-                    && key_input::is_wake(
-                        &event.event,
+            let _interaction_context = runtime
+                .frame
+                .input
+                .interaction_timing
+                .current_context()
+                .map(crate::event_trace::context_guard);
+            crate::event_trace::record_work(
+                crate::event_trace::WorkKind::Collected,
+                collected_this_pass,
+            );
+            if matches!(event_input.as_ref(), Some(Event::Key(_))) {
+                if let Some(context) = crate::event_trace::current() {
+                    crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
+                        id: context.event_id,
+                        mode: runtime.navigation.major_mode().name,
+                    });
+                }
+            }
+            let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
+                if let Some(mut input) = event_input.take() {
+                    let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline()
+                    {
+                        let (width, height) = try_io!('turn, output.size());
+                        input = Event::Resize(width, height);
+                        output.region_changed()
+                    } else {
+                        false
+                    };
+                    if key_input::is_wake(
+                        &input,
                         runtime.frame.display.surface.width,
                         runtime.frame.display.surface.height,
-                    )
-                {
-                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                    runtime.frame.input.interaction_timing.forget_input(&event);
-                    runtime
-                        .frame
-                        .display
-                        .timer
-                        .input(Instant::now(), Trigger::Wake);
-                    continue;
-                }
-                let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
-                    continue;
-                };
-                if event.stamp.as_ref().is_some_and(|stamp| {
-                    matches!(
-                        stamp.kind,
-                        interaction_statistics::Kind::Key
-                            | interaction_statistics::Kind::Mouse
-                            | interaction_statistics::Kind::Wheel
-                            | interaction_statistics::Kind::Paste
-                    )
-                }) && runtime.frame.input.interaction_timing.snapshot_ready
-                {
-                    runtime.frame.input.interaction_timing.cancel_snapshot();
-                    if runtime.frame.input.deferred_command == Some(ViewCommand::InteractionStats) {
-                        runtime.frame.input.deferred_command = None;
-                    }
-                }
-                let mut event = event;
-                runtime.frame.input.admit_input(&mut event);
-                let event = runtime
-                    .frame
-                    .input
-                    .interaction_timing
-                    .enter(event, Instant::now());
-                (Some(event), false, None)
-            }
-        };
-        let _interaction_context = runtime
-            .frame
-            .input
-            .interaction_timing
-            .current_context()
-            .map(crate::event_trace::context_guard);
-        crate::event_trace::record_work(
-            crate::event_trace::WorkKind::Collected,
-            collected_this_pass,
-        );
-        if matches!(event_input.as_ref(), Some(Event::Key(_))) {
-            if let Some(context) = crate::event_trace::current() {
-                crate::event_trace::emit(crate::event_trace::Record::OwnerMode {
-                    id: context.event_id,
-                    mode: runtime.navigation.major_mode().name,
-                });
-            }
-        }
-        let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
-            if let Some(mut input) = event_input.take() {
-                let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {
-                    let (width, height) = output.size()?;
-                    input = Event::Resize(width, height);
-                    output.region_changed()
-                } else {
-                    false
-                };
-                if key_input::is_wake(
-                    &input,
-                    runtime.frame.display.surface.width,
-                    runtime.frame.display.surface.height,
-                ) && !terminal_changed
-                {
-                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                    runtime.frame.input.interaction_timing.forget_current();
-                    // The loop top already drained what the wake was for.
-                    runtime
-                        .frame
-                        .display
-                        .timer
-                        .input(Instant::now(), Trigger::Wake);
-                    continue;
-                }
-                runtime.frame.display.timer.input_with_wait(
-                    Instant::now(),
-                    Trigger::of(&input),
-                    runtime.frame.input.interaction_timing.current_wait(),
-                );
-                if runtime.frame.input.xref_pending.is_some() && cancels_pending_search(&input) {
-                    // The user moved on: drop the search (cancelling its jobs) and
-                    // handle the input as usual.
-                    runtime.frame.input.xref_pending = None;
-                }
-                if ignored_input(&input) {
-                    interaction_context::disposition(
-                        crate::event_trace::InputDispositionKind::Ignored,
-                        None,
-                    );
-                    runtime
-                        .frame
-                        .input
-                        .interaction_timing
-                        .cancel_current(InteractionOutcome::NoChange, Instant::now());
-                    continue;
-                }
-                let changes_pick_request = match &input {
-                    Event::Key(key) => {
-                        key.kind != KeyEventKind::Release && key.code != KeyCode::Null
-                    }
-                    Event::Mouse(mouse) => matches!(
-                        mouse.kind,
-                        MouseEventKind::Down(_)
-                            | MouseEventKind::Drag(_)
-                            | MouseEventKind::ScrollUp
-                            | MouseEventKind::ScrollDown
-                    ),
-                    Event::Paste(_) => true,
-                    _ => false,
-                };
-                if changes_pick_request {
-                    if let Some(invocation) = runtime.navigation.primary.pick_invocation.as_mut() {
-                        invocation.cancel_request();
-                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                            entries.cancel_pick_notice();
-                        }
-                    }
-                }
-                if runtime.navigation.app.entries.is_some()
-                    && runtime
-                        .frame
-                        .input
-                        .interrupt_acceptance(&input, from_deferred)
-                {
-                    if let Some(entries) = &mut runtime.navigation.app.entries {
-                        entries.cancel_accept();
-                    }
-                }
-                // Override keys (`M--` quits) run before startup, overlays, pickers,
-                // prompts and searches see the key. Returning drops every job and
-                // runtime.frame.input.overlay and restores the terminal, exactly like `x q`.
-                if !matches!(
-                    input,
-                    Event::Key(KeyEvent {
-                        code: KeyCode::Null,
-                        ..
-                    })
-                ) && matches!(input, Event::Key(_) | Event::Mouse(_))
-                {
-                    if let Some(service) = &mut runtime.frontend {
-                        if service.pending.is_some()
-                            && runtime.navigation.pending_source_open.is_some()
-                        {
-                            runtime.navigation.pending_source_open = None;
-                            service.fail("superseded by terminal input".into());
-                        }
-                    }
-                }
-                if override_quits(&mut runtime.frame.input.keymap, &input) {
-                    interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-                    runtime.frame.input.admit_command(ViewCommand::Quit);
-                    interaction_context::command(
-                        ViewCommand::Quit,
-                        runtime.navigation.telemetry_path(),
-                    );
-                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
-                    root_path = root;
-                }
-                // C-l repaints the whole runtime.frame.display.requested only in a document or source view;
-                // in a minibuffer or picker it keeps its own meaning (the file
-                // picker's parent directory, recentering a search).
-                let minibuffer_open = !runtime.frame.input.overlay.is_none()
-                    || runtime.navigation.source_view.as_ref().map_or(
-                        runtime.navigation.app.search().is_some()
-                            || runtime.navigation.app.tree_search().is_some(),
-                        |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
-                    );
-                let refreshes = matches!(input, Event::FocusGained)
-                    || refreshes_screen(&input, minibuffer_open);
-                // A size that no longer matches the terminal becomes a resize event
-                // here, before anything reads `runtime.frame.display.requested`; the input is replayed next
-                // (the read above always leaves `runtime.frame.input.deferred_event` empty), and a
-                // replayed C-l refreshes the tmux clients then.
-                let checks_size = winch.take() || refreshes;
-                let (resized, replay) = resize_on_size_change(
-                    input,
-                    checks_size,
-                    runtime.frame.display.surface,
-                    || output.size(),
-                );
-                input = resized;
-                let replay = if output.region_changed() && !matches!(input, Event::Resize(..)) {
-                    let (width, height) = output.size()?;
-                    let prior = std::mem::replace(&mut input, Event::Resize(width, height));
-                    Some(prior)
-                } else {
-                    replay
-                };
-                if replay.is_some() {
-                    runtime.frame.input.deferred_event = replay.map(InputEvent::synthetic);
-                } else if refreshes {
-                    runtime
-                        .navigation
-                        .tmux_refresh
-                        .request(runtime.navigation.tmux_pane.as_deref());
-                }
-                let focus_gained = matches!(input, Event::FocusGained);
-                let manual_refresh = refreshes_screen(&input, minibuffer_open);
-                if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
-                    let now = Instant::now();
-                    if runtime
-                        .navigation
-                        .pace
-                        .input(now, runtime.frame.display.frame_rate.interval())
+                    ) && !terminal_changed
                     {
-                        // The first input after a pause draws at once, even right
-                        // after a background frame; only later inputs are paced.
-                        runtime.frame.display.last_frame = None;
-                    }
-                }
-                // The frame takes the terminal's size; the selected window's view
-                // takes its own allocation, so every resize path below fits it.
-                let surface = runtime.frame.display.surface;
-                let terminal_resized = match input {
-                    Event::Resize(w, h) => {
-                        (w as usize, h as usize) != (surface.width, surface.height)
-                    }
-                    _ => false,
-                };
-                if let Event::Resize(width, height) = input {
-                    runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                    if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                        entries.dirty |= entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
-                    }
-                    let size = runtime.lay_out_windows(ScreenSize {
-                        width: width as usize,
-                        height: height as usize,
-                    });
-                    input = Event::Resize(size.width as u16, size.height as u16);
-                }
-                if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
-                    // Worker wakes can leave an unchanged-size resize queued.
-                    // Keep the accepted terminal image for that layout-only
-                    // event; clearing it would flash every unrelated pane.
-                    if terminal_resized || manual_refresh {
-                        runtime.frame.display.presenter.invalidate();
-                    } else if focus_gained {
+                        runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
+                        runtime.frame.input.interaction_timing.forget_current();
+                        // The loop top already drained what the wake was for.
                         runtime
                             .frame
                             .display
-                            .presenter
-                            .focus_gained(&runtime.frame.display.canvas);
+                            .timer
+                            .input(Instant::now(), Trigger::Wake);
+                        break 'turn Ok(Continue);
                     }
-                    runtime.frame.display.canvas.positions.failed();
-                    runtime.frame.display.redraw = true;
-                }
-                let paste_owner = if matches!(input, Event::Paste(_)) {
-                    runtime.activate_key_modes();
-                    runtime.frame.input.overlay.key_mode()
-                } else {
-                    None
-                };
-                if !matches!(input, Event::Key(_)) {
-                    if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
-                        let action = match &input {
-                            Event::Paste(text) => {
-                                // This early consumer supports insertion only;
-                                // reject other bindings with explicit evidence.
-                                let resolution = match runtime.frame.input.keymap.feed_paste() {
-                                    resolution @ KeyResolution::Command(
-                                        ViewCommand::InputSelfInsert,
-                                    ) => resolution,
-                                    _ => KeyResolution::Unbound,
-                                };
-                                interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-                                interaction_context::key_resolution(resolution);
-                                if admit_overlay_insertion(runtime, resolution, paste_owner) {
-                                    menu.command_text(ViewCommand::InputSelfInsert, text)
-                                } else {
-                                    zoxide::Action::Keep
-                                }
-                            }
-                            Event::Mouse(mouse) => {
-                                if matches!(
-                                    mouse.kind,
-                                    MouseEventKind::Down(_)
-                                        | MouseEventKind::ScrollUp
-                                        | MouseEventKind::ScrollDown
-                                ) {
-                                    menu.revoke_validation();
-                                }
-                                if let Some(identity) = runtime
-                                    .navigation
-                                    .displayed_identity
-                                    .as_ref()
-                                    .and_then(|identity| identity.runtime())
-                                {
-                                    entry_pointer::dispatch_window(
-                                        runtime.navigation.major_mode(),
-                                        menu.entries_mut(),
-                                        &mut runtime.frame.input.keymap,
-                                        runtime.frame.display.presented,
-                                        identity,
-                                        runtime.frame.display.presenter.presented_serial(),
-                                        *mouse,
-                                    );
-                                }
-                                zoxide::Action::Keep
-                            }
-                            _ => zoxide::Action::Keep,
-                        };
-                        if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                                return Ok(crate::pick::Outcome::Cancelled);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
+                    runtime.frame.display.timer.input_with_wait(
+                        Instant::now(),
+                        Trigger::of(&input),
+                        runtime.frame.input.interaction_timing.current_wait(),
+                    );
+                    if runtime.frame.input.xref_pending.is_some() && cancels_pending_search(&input)
+                    {
+                        // The user moved on: drop the search (cancelling its jobs) and
+                        // handle the input as usual.
+                        runtime.frame.input.xref_pending = None;
                     }
-                }
-                let launcher_opening = runtime.frame.input.overlay.is_none()
-                    && runtime
-                        .navigation
-                        .app
-                        .entries
-                        .as_ref()
-                        .is_some_and(|entries| {
-                            entries.launcher_invocation() && entries.opening_pending()
-                        });
-                if launcher_opening {
-                    let bury = match &input {
-                        Event::Key(key) if key.kind != KeyEventKind::Release => runtime
-                            .frame
-                            .input
-                            .keymap
-                            .command_in(keymap::Scope::Minor(keymap::Mode::EntrySearch), *key)
-                            .filter(|command| {
-                                matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
-                            }),
-                        _ => None,
-                    };
-                    if let Some(command) = bury {
-                        runtime.frame.input.admit_command(command);
-                        interaction_context::command(command, runtime.navigation.telemetry_path());
-                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                            return Ok(crate::pick::Outcome::Cancelled);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    match typeahead_input(&input) {
-                        TypeaheadInput::Quit | TypeaheadInput::Queue => {
-                            if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                let held = runtime.frame.input.retain_input(input);
-                                runtime.frame.input.typeahead.push_back(held);
-                            } else {
-                                runtime.frame.input.interaction_timing.cancel_current(
-                                    InteractionOutcome::InputDropped,
-                                    Instant::now(),
-                                );
-                            }
-                        }
-                        TypeaheadInput::Resize(width, height) => {
-                            runtime
-                                .navigation
-                                .app
-                                .record_resize(width as usize, height as usize);
-                            runtime.frame.display.redraw = true;
-                        }
-                        TypeaheadInput::Ignore => runtime
+                    if ignored_input(&input) {
+                        interaction_context::disposition(
+                            crate::event_trace::InputDispositionKind::Ignored,
+                            None,
+                        );
+                        runtime
                             .frame
                             .input
                             .interaction_timing
-                            .cancel_current(InteractionOutcome::NoChange, Instant::now()),
+                            .cancel_current(InteractionOutcome::NoChange, Instant::now());
+                        break 'turn Ok(Continue);
                     }
-                    continue;
-                }
-                if runtime.frame.input.pending_cursor.is_some()
-                    && cancels_pending_open(&input)
-                    && matches!(&input, Event::Key(key) if key.kind != KeyEventKind::Release)
-                {
-                    interaction_context::legacy_handler(
-                        "cancel-pending-cursor",
-                        runtime.navigation.telemetry_path(),
-                    );
-                    cursor_dispatch::cancel_pending(runtime);
-                    continue;
-                }
-                let selection_pending = runtime
-                    .navigation
-                    .app
-                    .entries
-                    .as_ref()
-                    .is_some_and(entry_view::EntryWindow::selection_pending);
-                let cancel_selection = selection_pending
-                    && matches!(&input,
-            Event::Key(key) if key.kind != KeyEventKind::Release
-                && runtime.frame.input.keymap.command_in(
-                    keymap::Scope::Minor(keymap::Mode::EntrySearch), *key
-                ) == Some(ViewCommand::BuryBuffer));
-                if cancel_selection {
-                    if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                        entries.cancel_selection_input();
-                    }
-                    runtime
-                        .frame
-                        .input
-                        .cancel_typeahead(InteractionOutcome::Cancelled);
-                }
-                if selection_pending && !cancel_selection
-                    || runtime.frame.input.behind_typeahead(from_deferred)
-                    || runtime.frame.display.initial_resource.pending()
-                    || runtime.navigation.pending_initial_source.is_some()
-                    || runtime.navigation.stage_wait.is_some()
-                    || runtime.frame.input.window_wait.is_some()
-                    || runtime.frame.input.pending_cursor.is_some()
-                    || companion_view(&mut runtime.navigation)
-                        .companion()
-                        .is_some_and(|tree| tree.accepting)
-                {
-                    match typeahead_input(&input) {
-                        TypeaheadInput::Quit
-                            if runtime.navigation.pending_initial_source.is_some()
-                                || runtime.frame.display.initial_resource.pending() =>
-                        {
-                            interaction_context::legacy_handler(
-                                "cancel-initial-load",
-                                runtime.navigation.telemetry_path(),
-                            );
-                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                                return Ok(crate::pick::Outcome::Cancelled);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
+                    let changes_pick_request = match &input {
+                        Event::Key(key) => {
+                            key.kind != KeyEventKind::Release && key.code != KeyCode::Null
                         }
-                        TypeaheadInput::Quit | TypeaheadInput::Queue => {
-                            if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
-                                let held = runtime.frame.input.retain_input(input);
-                                runtime.frame.input.typeahead.push_back(held);
-                            } else {
-                                runtime.frame.input.interaction_timing.cancel_current(
-                                    InteractionOutcome::InputDropped,
-                                    Instant::now(),
-                                );
-                            }
-                        }
-                        TypeaheadInput::Resize(width, height) => {
-                            runtime
-                                .navigation
-                                .app
-                                .record_resize(width as usize, height as usize);
-                            runtime.frame.display.redraw = true;
-                        }
-                        TypeaheadInput::Ignore => runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .cancel_current(InteractionOutcome::NoChange, Instant::now()),
-                    }
-                    continue;
-                }
-                // Queued terminal input is routed once, after startup waits, through
-                // the geometry of the completed frame. All handlers below read local
-                // coordinates; the frame's menus retain their own target and origin.
-                let mouse_target = if let Event::Mouse(mouse) = input {
-                    if runtime.frame.display.presented.prefix_menu_contains(mouse) {
-                        continue;
-                    }
-                    runtime.pointer_at(mouse);
-                    if mouse.kind == MouseEventKind::Moved
-                        && entry_pointer::clear_root_hover_outside(
-                            &mut runtime.navigation,
-                            runtime.frame.display.presented,
-                            mouse,
-                            runtime.frame.display.presenter.presented_serial(),
-                        )
-                    {
-                        runtime.frame.display.redraw = true;
-                    }
-                    if runtime.divider_input(mouse) {
-                        continue;
-                    }
-                    // A press in another window selects it, then lands there once
-                    // the frame showing it selected is presented.
-                    if (runtime.navigation.pending_source_open.is_some() || pending_visit.is_some())
-                        && !runtime.frame.input.overlay.is_menu()
-                        && runtime.presses_other_window(mouse)
-                    {
-                        if runtime.other_link_command(mouse)
-                            == Some(ViewCommand::OpenLinkOtherWindow)
-                        {
-                            runtime.frame.input.window_wait = runtime
-                                .accepted_other_link(mouse)
-                                .map(frame_state::WindowWait::Link);
-                        } else {
-                            runtime.frame.input.window_wait =
-                                Some(frame_state::WindowWait::Press(input));
-                        }
-                        continue;
-                    }
-                    if runtime.auxiliary_input(mouse)? {
-                        continue;
-                    }
-                    match runtime.other_window_input(mouse) {
-                        frame_state::OtherWindowInput::Consumed => continue,
-                        frame_state::OtherWindowInput::Selected => {
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        frame_state::OtherWindowInput::NotOther => {}
-                    }
-                    let Some(routed) = runtime.frame.display.presented.route_mouse(mouse) else {
-                        if mouse.kind == MouseEventKind::Moved {
-                            runtime.pointer_left();
-                        }
-                        continue;
+                        Event::Mouse(mouse) => matches!(
+                            mouse.kind,
+                            MouseEventKind::Down(_)
+                                | MouseEventKind::Drag(_)
+                                | MouseEventKind::ScrollUp
+                                | MouseEventKind::ScrollDown
+                        ),
+                        Event::Paste(_) => true,
+                        _ => false,
                     };
-                    pointer_context::route(
-                        runtime.frame.display.presented,
-                        runtime.frame.display.presenter.presented_serial(),
-                        routed.target,
-                        mouse,
-                    );
-                    debug_assert!(runtime
-                        .frame
-                        .selection
-                        .owns(runtime.frame.display.presented));
-                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                        && matches!(routed.target, window::MouseTarget::Window(_))
+                    if changes_pick_request {
+                        if let Some(invocation) =
+                            runtime.navigation.primary.pick_invocation.as_mut()
+                        {
+                            invocation.cancel_request();
+                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                                entries.cancel_pick_notice();
+                            }
+                        }
+                    }
+                    if runtime.navigation.app.entries.is_some()
                         && runtime
                             .frame
                             .input
-                            .keymap
-                            .mouse_command(keymap::PointerArea::DocumentLink, mouse)
-                            == Some(ViewCommand::OpenLinkOtherWindow)
-                        && !runtime.link_witness_current(runtime.frame.display.presented)
+                            .interrupt_acceptance(&input, from_deferred)
                     {
-                        continue;
+                        if let Some(entries) = &mut runtime.navigation.app.entries {
+                            entries.cancel_accept();
+                        }
                     }
-                    let directory_preview_pointer = runtime.frame.input.overlay.is_none()
-                        && matches!(
-                            mouse.kind,
-                            MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
-                        )
+                    // Override keys (`M--` quits) run before startup, overlays, pickers,
+                    // prompts and searches see the key. Returning drops every job and
+                    // runtime.frame.input.overlay and restores the terminal, exactly like `x q`.
+                    if !matches!(
+                        input,
+                        Event::Key(KeyEvent {
+                            code: KeyCode::Null,
+                            ..
+                        })
+                    ) && matches!(input, Event::Key(_) | Event::Mouse(_))
+                    {
+                        if let Some(service) = &mut runtime.frontend {
+                            if service.pending.is_some()
+                                && runtime.navigation.pending_source_open.is_some()
+                            {
+                                runtime.navigation.pending_source_open = None;
+                                service.fail("superseded by terminal input".into());
+                            }
+                        }
+                    }
+                    if override_quits(&mut runtime.frame.input.keymap, &input) {
+                        interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                        runtime.frame.input.admit_command(ViewCommand::Quit);
+                        interaction_context::command(
+                            ViewCommand::Quit,
+                            runtime.navigation.telemetry_path(),
+                        );
+                        break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                    }
+                    if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
+                        root_path = root;
+                    }
+                    // C-l repaints the whole runtime.frame.display.requested only in a document or source view;
+                    // in a minibuffer or picker it keeps its own meaning (the file
+                    // picker's parent directory, recentering a search).
+                    let minibuffer_open = !runtime.frame.input.overlay.is_none()
+                        || runtime.navigation.source_view.as_ref().map_or(
+                            runtime.navigation.app.search().is_some()
+                                || runtime.navigation.app.tree_search().is_some(),
+                            |view| view.input_mode().is_some_and(|mode| mode != KeyMode::Tree),
+                        );
+                    let refreshes = matches!(input, Event::FocusGained)
+                        || refreshes_screen(&input, minibuffer_open);
+                    // A size that no longer matches the terminal becomes a resize event
+                    // here, before anything reads `runtime.frame.display.requested`; the input is replayed next
+                    // (the read above always leaves `runtime.frame.input.deferred_event` empty), and a
+                    // replayed C-l refreshes the tmux clients then.
+                    let checks_size = winch.take() || refreshes;
+                    let (resized, replay) = resize_on_size_change(
+                        input,
+                        checks_size,
+                        runtime.frame.display.surface,
+                        || output.size(),
+                    );
+                    input = resized;
+                    let replay = if output.region_changed() && !matches!(input, Event::Resize(..)) {
+                        let (width, height) = try_io!('turn, output.size());
+                        let prior = std::mem::replace(&mut input, Event::Resize(width, height));
+                        Some(prior)
+                    } else {
+                        replay
+                    };
+                    if replay.is_some() {
+                        runtime.frame.input.deferred_event = replay.map(InputEvent::synthetic);
+                    } else if refreshes {
+                        runtime
+                            .navigation
+                            .tmux_refresh
+                            .request(runtime.navigation.tmux_pane.as_deref());
+                    }
+                    let focus_gained = matches!(input, Event::FocusGained);
+                    let manual_refresh = refreshes_screen(&input, minibuffer_open);
+                    if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
+                        let now = Instant::now();
+                        if runtime
+                            .navigation
+                            .pace
+                            .input(now, runtime.frame.display.frame_rate.interval())
+                        {
+                            // The first input after a pause draws at once, even right
+                            // after a background frame; only later inputs are paced.
+                            runtime.frame.display.last_frame = None;
+                        }
+                    }
+                    // The frame takes the terminal's size; the selected window's view
+                    // takes its own allocation, so every resize path below fits it.
+                    let surface = runtime.frame.display.surface;
+                    let terminal_resized = match input {
+                        Event::Resize(w, h) => {
+                            (w as usize, h as usize) != (surface.width, surface.height)
+                        }
+                        _ => false,
+                    };
+                    if let Event::Resize(width, height) = input {
+                        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                            entries.dirty |=
+                                entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
+                        }
+                        let size = runtime.lay_out_windows(ScreenSize {
+                            width: width as usize,
+                            height: height as usize,
+                        });
+                        input = Event::Resize(size.width as u16, size.height as u16);
+                    }
+                    if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
+                        // Worker wakes can leave an unchanged-size resize queued.
+                        // Keep the accepted terminal image for that layout-only
+                        // event; clearing it would flash every unrelated pane.
+                        if terminal_resized || manual_refresh {
+                            runtime.frame.display.presenter.invalidate();
+                        } else if focus_gained {
+                            runtime
+                                .frame
+                                .display
+                                .presenter
+                                .focus_gained(&runtime.frame.display.canvas);
+                        }
+                        runtime.frame.display.canvas.positions.failed();
+                        runtime.frame.display.redraw = true;
+                    }
+                    let paste_owner = if matches!(input, Event::Paste(_)) {
+                        runtime.activate_key_modes();
+                        runtime.frame.input.overlay.key_mode()
+                    } else {
+                        None
+                    };
+                    if !matches!(input, Event::Key(_)) {
+                        if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+                            let action = match &input {
+                                Event::Paste(text) => {
+                                    // This early consumer supports insertion only;
+                                    // reject other bindings with explicit evidence.
+                                    let resolution = match runtime.frame.input.keymap.feed_paste() {
+                                        resolution @ KeyResolution::Command(
+                                            ViewCommand::InputSelfInsert,
+                                        ) => resolution,
+                                        _ => KeyResolution::Unbound,
+                                    };
+                                    interaction_context::resolved_keymap(
+                                        &runtime.frame.input.keymap,
+                                    );
+                                    interaction_context::key_resolution(resolution);
+                                    if admit_overlay_insertion(runtime, resolution, paste_owner) {
+                                        menu.command_text(ViewCommand::InputSelfInsert, text)
+                                    } else {
+                                        zoxide::Action::Keep
+                                    }
+                                }
+                                Event::Mouse(mouse) => {
+                                    if matches!(
+                                        mouse.kind,
+                                        MouseEventKind::Down(_)
+                                            | MouseEventKind::ScrollUp
+                                            | MouseEventKind::ScrollDown
+                                    ) {
+                                        menu.revoke_validation();
+                                    }
+                                    if let Some(identity) = runtime
+                                        .navigation
+                                        .displayed_identity
+                                        .as_ref()
+                                        .and_then(|identity| identity.runtime())
+                                    {
+                                        entry_pointer::dispatch_window(
+                                            runtime.navigation.major_mode(),
+                                            menu.entries_mut(),
+                                            &mut runtime.frame.input.keymap,
+                                            runtime.frame.display.presented,
+                                            identity,
+                                            runtime.frame.display.presenter.presented_serial(),
+                                            *mouse,
+                                        );
+                                    }
+                                    zoxide::Action::Keep
+                                }
+                                _ => zoxide::Action::Keep,
+                            };
+                            if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
+                                break 'turn Ok(runtime
+                                    .request_quit(Instant::now(), User)
+                                    .user_turn());
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                    }
+                    let launcher_opening = runtime.frame.input.overlay.is_none()
                         && runtime
                             .navigation
                             .app
                             .entries
                             .as_ref()
                             .is_some_and(|entries| {
-                                entries
-                                    .selected_target()
-                                    .is_some_and(|(_, directory)| *directory)
-                                    && entries.preview_contains(
-                                        runtime.frame.display.presented,
-                                        mouse.row as usize,
-                                        mouse.column as usize,
-                                    )
+                                entries.launcher_invocation() && entries.opening_pending()
                             });
-                    let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
-                        || (runtime.frame.input.overlay.is_none()
-                            && runtime.navigation.app.entries.is_some());
-                    let preview_command = (has_preview && !directory_preview_pointer)
-                        .then(|| {
-                            runtime.frame.input.keymap.mouse_command_for(
-                                runtime.navigation.major_mode(),
-                                &[keymap::Mode::Minibuffer],
-                                keymap::PointerArea::PreviewContent,
-                                mouse,
-                            )
-                        })
-                        .flatten();
-                    if let Some(command) = preview_command {
-                        let serial = runtime.frame.display.presenter.presented_serial();
-                        if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
-                            // The preview itself validates its committed body allocation.
-                            let in_body = runtime.frame.display.presented.rects.body;
-                            if mouse.column as usize >= in_body.x
-                                && (mouse.column as usize) < in_body.x.saturating_add(in_body.width)
-                                && mouse.row as usize >= in_body.y
-                                && (mouse.row as usize) < in_body.y.saturating_add(in_body.height)
-                            {
-                                frame_state::FrameInput::admit_command_to(
-                                    &mut runtime.frame.input.last_admitted_command,
-                                    &mut runtime.frame.input.interaction_timing,
-                                    command,
-                                );
-                                interaction_context::command(
-                                    command,
-                                    runtime.navigation.telemetry_path(),
-                                );
-                                if let Some(mark) = preview.pointer(
-                                    &mut runtime.navigation,
-                                    command,
-                                    mouse.row as usize,
-                                    mouse.column as usize,
-                                    serial,
-                                )? {
-                                    preview.accept_point(&mut runtime.navigation, &mark);
-                                    runtime.frame.input.overlay = Overlay::None;
-                                }
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        } else if runtime.frame.input.overlay.is_none()
-                            && entry_preview_pointer(runtime, command, mouse, serial)?
-                        {
-                            continue;
-                        }
-                    }
-                    if runtime.frame.input.overlay.is_none()
-                        && runtime.navigation.source_view.is_none()
-                        && runtime.navigation.app.entries.is_some()
-                        && mouse.row as usize != runtime.frame.display.presented.rects.modeline.y
-                    {
-                        runtime.activate_key_modes();
-                        let (changed, root) = entry_pointer::dispatch_with_root(
-                            &mut runtime.navigation,
-                            &mut runtime.frame.input.keymap,
-                            runtime.frame.display.presented,
-                            runtime.frame.display.presenter.presented_serial(),
-                            mouse,
-                        );
-                        runtime.frame.display.redraw |= changed;
-                        if changed {
-                            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                        }
-                        if let Some(root) = root {
-                            pending_entries = start_entry_directory(runtime, root, false);
-                            runtime.frame.display.redraw = true;
-                        }
-                        continue;
-                    }
-                    if matches!(routed.target, window::MouseTarget::Companion(_))
-                        && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                        && mouse.modifiers.contains(KeyModifiers::CONTROL)
-                        && !runtime.frame.input.overlay.is_menu()
-                    {
-                        // A pending redraw means this event's screen coordinates no
-                        // longer identify the tree rows the user saw. Consume the
-                        // gesture before focus or selection changes, then present the
-                        // current tree before accepting another click.
-                        if runtime.frame.display.redraw {
-                            continue;
-                        }
-                        let command = runtime.frame.input.keymap.mouse_command_for(
-                            runtime.navigation.major_mode(),
-                            &[KeyMode::Tree],
-                            keymap::PointerArea::OutlineTree,
-                            routed.event,
-                        );
-                        let binding = if command == Some(ViewCommand::SelectAndHideTree) {
-                            window::companion_node_click(
-                                companion_view(&mut runtime.navigation),
-                                routed.event,
-                                runtime.frame.display.presented.body_input(routed.target),
-                            )
-                        } else {
-                            None
+                    if launcher_opening {
+                        let bury = match &input {
+                            Event::Key(key) if key.kind != KeyEventKind::Release => runtime
+                                .frame
+                                .input
+                                .keymap
+                                .command_in(keymap::Scope::Minor(keymap::Mode::EntrySearch), *key)
+                                .filter(|command| {
+                                    matches!(
+                                        command,
+                                        ViewCommand::BuryBuffer | ViewCommand::KillBuffer
+                                    )
+                                }),
+                            _ => None,
                         };
-                        if let Some(binding) = binding {
-                            runtime.admit_owned_command(ViewCommand::SelectAndHideTree);
-                            select_input_window(
-                                &mut runtime.frame.selection,
-                                window::MouseTarget::Window(runtime.frame.display.presented.window),
-                                &mut runtime.frame.input.keymap,
-                                &mut runtime.frame.input.which_key_due,
-                                &mut runtime.frame.input.which_key_visible,
-                            );
-                            window::run_companion_mouse(
-                                companion_view(&mut runtime.navigation),
-                                binding,
-                            );
-                            runtime.frame.display.redraw = true;
-                        }
-                        // An empty or stale Ctrl-click must not become an ordinary
-                        // companion click that focuses or toggles the tree.
-                        continue;
-                    }
-                    runtime.overlay_motion(routed);
-                    if matches!(routed.target, window::MouseTarget::Window(_))
-                        && runtime
-                            .frame
-                            .display
-                            .presented
-                            .body_input(routed.target)
-                            .is_some_and(|body| {
-                                body.contains(mouse.column as usize, mouse.row as usize)
-                            })
-                        && runtime.navigation.app.viewport_preview.is_none()
-                        && !runtime.frame.display.presented.tree
-                        && !runtime.frame.input.overlay.is_menu()
-                    {
-                        if let Some(witness) = runtime
-                            .navigation
-                            .position_witness(runtime.frame.display.presented)
-                        {
-                            if !runtime.frame.display.canvas.positions.current(&witness) {
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        }
-                    }
-                    if matches!(routed.target, window::MouseTarget::Companion(_))
-                        && !runtime.frame.input.overlay.is_menu()
-                    {
-                        if matches!(mouse.kind, MouseEventKind::Down(_))
-                            && companion_view(&mut runtime.navigation).tree_focused()
-                        {
-                            pointer_context::owner(
-                                runtime.navigation.major_mode(),
+                        if let Some(command) = bury {
+                            runtime.frame.input.admit_command(command);
+                            interaction_context::command(
+                                command,
                                 runtime.navigation.telemetry_path(),
                             );
-                            interaction_context::disposition(
-                                crate::event_trace::InputDispositionKind::HandledByLegacyHandler,
-                                Some("focused-outline-pointer"),
-                            );
-                            interaction_context::implementation(keymap::Mode::Tree.name());
+                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
                         }
-                        if let Some(binding) = window::inactive_companion_mouse_in(
-                            companion_view(&mut runtime.navigation),
-                            routed.event,
-                            runtime.frame.display.presented.body_input(routed.target),
-                        ) {
-                            runtime.admit_owned_command(binding.command);
-                            interaction_context::implementation(keymap::Mode::Tree.name());
-                            let target = if binding.command == ViewCommand::ToggleTree {
-                                routed.target
-                            } else {
-                                window::MouseTarget::Window(runtime.frame.display.presented.window)
-                            };
-                            select_input_window(
-                                &mut runtime.frame.selection,
-                                target,
-                                &mut runtime.frame.input.keymap,
-                                &mut runtime.frame.input.which_key_due,
-                                &mut runtime.frame.input.which_key_visible,
-                            );
-                            window::run_companion_mouse(
-                                companion_view(&mut runtime.navigation),
-                                binding,
-                            );
-                            runtime.frame.display.redraw = true;
-                            continue;
+                        match typeahead_input(&input) {
+                            TypeaheadInput::Quit | TypeaheadInput::Queue => {
+                                if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
+                                    let held = runtime.frame.input.retain_input(input);
+                                    runtime.frame.input.typeahead.push_back(held);
+                                } else {
+                                    runtime.frame.input.interaction_timing.cancel_current(
+                                        InteractionOutcome::InputDropped,
+                                        Instant::now(),
+                                    );
+                                }
+                            }
+                            TypeaheadInput::Resize(width, height) => {
+                                runtime
+                                    .navigation
+                                    .app
+                                    .record_resize(width as usize, height as usize);
+                                runtime.frame.display.redraw = true;
+                            }
+                            TypeaheadInput::Ignore => runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .cancel_current(InteractionOutcome::NoChange, Instant::now()),
                         }
+                        break 'turn Ok(Continue);
                     }
-                    if matches!(mouse.kind, MouseEventKind::Down(_))
-                        && !runtime.frame.input.overlay.is_menu()
+                    if runtime.frame.input.pending_cursor.is_some()
+                        && cancels_pending_open(&input)
+                        && matches!(&input, Event::Key(key) if key.kind != KeyEventKind::Release)
                     {
-                        runtime.frame.display.redraw |= select_input_window(
-                            &mut runtime.frame.selection,
-                            routed.target,
-                            &mut runtime.frame.input.keymap,
-                            &mut runtime.frame.input.which_key_due,
-                            &mut runtime.frame.input.which_key_visible,
+                        interaction_context::legacy_handler(
+                            "cancel-pending-cursor",
+                            runtime.navigation.telemetry_path(),
                         );
+                        cursor_dispatch::cancel_pending(runtime);
+                        break 'turn Ok(Continue);
                     }
-                    let local = routed.event;
-                    if matches!(routed.target, window::MouseTarget::Frame(_))
-                        && mouse.kind == MouseEventKind::Moved
-                        && !runtime.frame.input.overlay.is_menu()
-                    {
-                        runtime.pointer_left();
-                    }
-                    if wheel_direction(mouse.kind).is_some() {
-                        let target = match routed.target {
-                            window::MouseTarget::Frame(_) => None,
-                            target => Some(target),
-                        };
+                    let selection_pending = runtime
+                        .navigation
+                        .app
+                        .entries
+                        .as_ref()
+                        .is_some_and(entry_view::EntryWindow::selection_pending);
+                    let cancel_selection = selection_pending
+                        && matches!(&input,
+            Event::Key(key) if key.kind != KeyEventKind::Release
+                && runtime.frame.input.keymap.command_in(
+                    keymap::Scope::Minor(keymap::Mode::EntrySearch), *key
+                ) == Some(ViewCommand::BuryBuffer));
+                    if cancel_selection {
+                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                            entries.cancel_selection_input();
+                        }
                         runtime
                             .frame
                             .input
-                            .wheel_target(target, &mut runtime.navigation.pace);
+                            .cancel_typeahead(InteractionOutcome::Cancelled);
                     }
-                    if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some() {
-                        let tree = matches!(routed.target, window::MouseTarget::Companion(_));
-                        if matches!(mouse.kind, MouseEventKind::Down(_)) {
-                            window::focus_companion(
-                                companion_view(&mut runtime.navigation),
-                                tree,
-                                false,
-                            );
-                        }
-                        runtime.frame.display.redraw |=
-                            companion_view(&mut runtime.navigation).pointer_window(Some(tree));
-                    }
-                    input = Event::Mouse(local);
-                    Some(routed.target)
-                } else {
-                    None
-                };
-                // An input of another kind ends a page or wheel run (and the
-                // wheel's tail); arrow, page and wheel input are scroll motions.
-                let motion = ScrollBurst::from_event(&input).map_or(
-                    if matches!(input, Event::Resize(..)) {
-                        Motion::Resize
-                    } else {
-                        Motion::Other
-                    },
-                    ScrollBurst::motion,
-                );
-                runtime.navigation.pace.motion(motion, Instant::now());
-                let pending_redraw = runtime.frame.display.redraw;
-                if runtime
-                    .frame
-                    .echo
-                    .notice
-                    .as_ref()
-                    .is_some_and(|(_, until)| until.is_some())
-                    && clears_echo(&input)
-                {
-                    runtime.frame.echo.notice = None;
-                }
-                if runtime.navigation.pending_source_open.is_some() && cancels_pending_open(&input)
-                {
-                    let cancelled = runtime
-                        .navigation
-                        .pending_source_open
-                        .take()
-                        .unwrap()
-                        .cancelled_status();
-                    runtime.frame.echo.notice =
-                        Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                // A step still being prepared when `[` or `]` arrives: the next step
-                // continues from it, so held or repeated keys walk on.
-                let mut cancelled_step = None;
-                let mut cancelled_mode_toggle = false;
-                if pending_visit.is_some() && input_orchestration::cancels_pending_visit(&input) {
-                    let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
-                    if route == Return::Step {
-                        cancelled_step = Some((saved.path.clone(), saved.revision.clone()));
-                    }
-                    cancelled_mode_toggle = route == Return::ModeToggle;
-                    runtime.navigation.restore_return(saved, route);
-                }
-                if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
-                    if matches!(input, Event::Mouse(_)) {
-                        pointer_context::capture_frame(
-                            runtime.frame.display.presented,
-                            runtime.frame.display.presenter.presented_serial(),
-                            crate::event_trace::PointerRegion::Popup,
-                        );
-                    }
-                    interaction_context::legacy_handler(
-                        "file-info",
-                        runtime.navigation.telemetry_path(),
-                    );
-                    let action = info.handle(&input);
-                    match action {
-                        FileInfoAction::Keep => {}
-                        FileInfoAction::Skin(skin) => {
-                            runtime.frame.echo.notice = Some((
-                                format!("File info skin: {skin}"),
-                                Some(Instant::now() + Duration::from_secs(2)),
-                            ));
-                        }
-                        FileInfoAction::Close => runtime.frame.input.overlay = Overlay::None,
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if let Overlay::Confirm(confirmation) = &runtime.frame.input.overlay {
-                    // The confirmation window takes every input before any other
-                    // handler, keys through its mode's map; only a resize or a
-                    // focus change goes on as usual.
-                    let response = confirmation.respond(&input, |key| {
-                        runtime.frame.input.keymap.set_modes(
-                            runtime.navigation.major_mode(),
-                            &with_buffer_minor_modes(
-                                active_minor_modes(
-                                    &runtime.frame.selection,
-                                    &runtime.frame.input.overlay,
-                                    |window| {
-                                        (window == runtime.frame.selection.selected())
-                                            .then(|| window_minor_mode(&runtime.navigation))
-                                            .flatten()
-                                    },
-                                ),
-                                survey::active(&runtime.navigation),
-                                runtime.navigation.primary.selection_session.is_some(),
-                                runtime.navigation.card_metadata().is_some(),
-                                runtime.navigation.source_view.is_none()
-                                    && runtime.navigation.app.explicit_preview(),
-                            ),
-                            &[],
-                        );
-                        let resolved = runtime.frame.input.keymap.feed(key);
-                        interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-                        interaction_context::key_resolution(resolved);
-                        match resolved {
-                            KeyResolution::Command(command) => {
-                                frame_state::FrameInput::admit_command_to(
-                                    &mut runtime.frame.input.last_admitted_command,
-                                    &mut runtime.frame.input.interaction_timing,
-                                    command,
-                                );
-                                interaction_context::command(
-                                    command,
+                    if selection_pending && !cancel_selection
+                        || runtime.frame.input.behind_typeahead(from_deferred)
+                        || runtime.frame.display.initial_resource.pending()
+                        || runtime.navigation.pending_initial_source.is_some()
+                        || runtime.navigation.stage_wait.is_some()
+                        || runtime.frame.input.window_wait.is_some()
+                        || runtime.frame.input.pending_cursor.is_some()
+                        || companion_view(&mut runtime.navigation)
+                            .companion()
+                            .is_some_and(|tree| tree.accepting)
+                    {
+                        match typeahead_input(&input) {
+                            TypeaheadInput::Quit
+                                if runtime.navigation.pending_initial_source.is_some()
+                                    || runtime.frame.display.initial_resource.pending() =>
+                            {
+                                interaction_context::legacy_handler(
+                                    "cancel-initial-load",
                                     runtime.navigation.telemetry_path(),
                                 );
-                                Some(command)
+                                break 'turn Ok(runtime
+                                    .request_quit(Instant::now(), User)
+                                    .user_turn());
                             }
-                            _ => None,
-                        }
-                    });
-                    match response {
-                        ConfirmResponse::Answer(answer) => {
-                            if let Some(confirmation) =
-                                runtime.frame.input.overlay.take_confirmation()
-                            {
-                                settle_confirmation(
-                                    &mut runtime.navigation,
-                                    &mut runtime.messages,
-                                    &mut runtime.openers,
-                                    confirmation,
-                                    answer,
-                                );
+                            TypeaheadInput::Quit | TypeaheadInput::Queue => {
+                                if runtime.frame.input.typeahead.len() < MAX_TYPEAHEAD {
+                                    let held = runtime.frame.input.retain_input(input);
+                                    runtime.frame.input.typeahead.push_back(held);
+                                } else {
+                                    runtime.frame.input.interaction_timing.cancel_current(
+                                        InteractionOutcome::InputDropped,
+                                        Instant::now(),
+                                    );
+                                }
                             }
-                            runtime.frame.display.redraw = true;
-                            continue;
+                            TypeaheadInput::Resize(width, height) => {
+                                runtime
+                                    .navigation
+                                    .app
+                                    .record_resize(width as usize, height as usize);
+                                runtime.frame.display.redraw = true;
+                            }
+                            TypeaheadInput::Ignore => runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .cancel_current(InteractionOutcome::NoChange, Instant::now()),
                         }
-                        ConfirmResponse::Keep => continue,
-                        ConfirmResponse::PassThrough => {}
+                        break 'turn Ok(Continue);
                     }
-                }
-                if clears_buffer_echo(&input) {
-                    // The message reported the previous command; the log keeps it.
-                    set_echo(
-                        &mut runtime.navigation.app,
-                        runtime.navigation.source_view.as_mut(),
-                        None,
-                    );
-                }
-                if let Event::Mouse(mouse) = input {
-                    if mouse.kind == MouseEventKind::Moved {
-                        let rect = runtime.frame.display.presented.rects.modeline;
-                        let local_row = rect
-                            .y
-                            .saturating_sub(runtime.frame.display.presented.rects.total.y);
-                        let command = runtime.frame.input.keymap.mouse_command_for(
-                            runtime.navigation.major_mode(),
-                            &[],
-                            keymap::PointerArea::ModelineFilename,
+                    // Queued terminal input is routed once, after startup waits, through
+                    // the geometry of the completed frame. All handlers below read local
+                    // coordinates; the frame's menus retain their own target and origin.
+                    let mouse_target = if let Event::Mouse(mouse) = input {
+                        if runtime.frame.display.presented.prefix_menu_contains(mouse) {
+                            break 'turn Ok(Continue);
+                        }
+                        runtime.pointer_at(mouse);
+                        if mouse.kind == MouseEventKind::Moved
+                            && entry_pointer::clear_root_hover_outside(
+                                &mut runtime.navigation,
+                                runtime.frame.display.presented,
+                                mouse,
+                                runtime.frame.display.presenter.presented_serial(),
+                            )
+                        {
+                            runtime.frame.display.redraw = true;
+                        }
+                        if runtime.divider_input(mouse) {
+                            break 'turn Ok(Continue);
+                        }
+                        // A press in another window selects it, then lands there once
+                        // the frame showing it selected is presented.
+                        if (runtime.navigation.pending_source_open.is_some()
+                            || pending_visit.is_some())
+                            && !runtime.frame.input.overlay.is_menu()
+                            && runtime.presses_other_window(mouse)
+                        {
+                            if runtime.other_link_command(mouse)
+                                == Some(ViewCommand::OpenLinkOtherWindow)
+                            {
+                                runtime.frame.input.window_wait = runtime
+                                    .accepted_other_link(mouse)
+                                    .map(frame_state::WindowWait::Link);
+                            } else {
+                                runtime.frame.input.window_wait =
+                                    Some(frame_state::WindowWait::Press(input));
+                            }
+                            break 'turn Ok(Continue);
+                        }
+                        if try_io!('turn, runtime.auxiliary_input(mouse)) {
+                            break 'turn Ok(Continue);
+                        }
+                        match runtime.other_window_input(mouse) {
+                            frame_state::OtherWindowInput::Consumed => break 'turn Ok(Continue),
+                            frame_state::OtherWindowInput::Selected => {
+                                break 'turn Ok(Redraw);
+                            }
+                            frame_state::OtherWindowInput::NotOther => {}
+                        }
+                        let Some(routed) = runtime.frame.display.presented.route_mouse(mouse)
+                        else {
+                            if mouse.kind == MouseEventKind::Moved {
+                                runtime.pointer_left();
+                            }
+                            break 'turn Ok(Continue);
+                        };
+                        pointer_context::route(
+                            runtime.frame.display.presented,
+                            runtime.frame.display.presenter.presented_serial(),
+                            routed.target,
                             mouse,
                         );
-                        let column = (mouse.row as usize == local_row
-                            && command == Some(ViewCommand::ModelineHoverPath))
-                        .then_some(mouse.column as usize);
-                        if let Some(cache) = runtime.navigation.window_mut().modeline_cache() {
-                            runtime.frame.display.redraw |= cache.hover_at(column);
+                        debug_assert!(runtime
+                            .frame
+                            .selection
+                            .owns(runtime.frame.display.presented));
+                        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                            && matches!(routed.target, window::MouseTarget::Window(_))
+                            && runtime
+                                .frame
+                                .input
+                                .keymap
+                                .mouse_command(keymap::PointerArea::DocumentLink, mouse)
+                                == Some(ViewCommand::OpenLinkOtherWindow)
+                            && !runtime.link_witness_current(runtime.frame.display.presented)
+                        {
+                            break 'turn Ok(Continue);
+                        }
+                        let directory_preview_pointer = runtime.frame.input.overlay.is_none()
+                            && matches!(
+                                mouse.kind,
+                                MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+                            )
+                            && runtime
+                                .navigation
+                                .app
+                                .entries
+                                .as_ref()
+                                .is_some_and(|entries| {
+                                    entries
+                                        .selected_target()
+                                        .is_some_and(|(_, directory)| *directory)
+                                        && entries.preview_contains(
+                                            runtime.frame.display.presented,
+                                            mouse.row as usize,
+                                            mouse.column as usize,
+                                        )
+                                });
+                        let has_preview = runtime.frame.input.overlay.preview_mut().is_some()
+                            || (runtime.frame.input.overlay.is_none()
+                                && runtime.navigation.app.entries.is_some());
+                        let preview_command = (has_preview && !directory_preview_pointer)
+                            .then(|| {
+                                runtime.frame.input.keymap.mouse_command_for(
+                                    runtime.navigation.major_mode(),
+                                    &[keymap::Mode::Minibuffer],
+                                    keymap::PointerArea::PreviewContent,
+                                    mouse,
+                                )
+                            })
+                            .flatten();
+                        if let Some(command) = preview_command {
+                            let serial = runtime.frame.display.presenter.presented_serial();
+                            if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
+                                // The preview itself validates its committed body allocation.
+                                let in_body = runtime.frame.display.presented.rects.body;
+                                if mouse.column as usize >= in_body.x
+                                    && (mouse.column as usize)
+                                        < in_body.x.saturating_add(in_body.width)
+                                    && mouse.row as usize >= in_body.y
+                                    && (mouse.row as usize)
+                                        < in_body.y.saturating_add(in_body.height)
+                                {
+                                    frame_state::FrameInput::admit_command_to(
+                                        &mut runtime.frame.input.last_admitted_command,
+                                        &mut runtime.frame.input.interaction_timing,
+                                        command,
+                                    );
+                                    interaction_context::command(
+                                        command,
+                                        runtime.navigation.telemetry_path(),
+                                    );
+                                    if let Some(mark) = try_io!('turn, preview.pointer(
+                                        &mut runtime.navigation,
+                                        command,
+                                        mouse.row as usize,
+                                        mouse.column as usize,
+                                        serial,
+                                    )) {
+                                        preview.accept_point(&mut runtime.navigation, &mark);
+                                        runtime.frame.input.overlay = Overlay::None;
+                                    }
+                                    break 'turn Ok(Redraw);
+                                }
+                            } else if runtime.frame.input.overlay.is_none()
+                                && try_io!('turn, entry_preview_pointer(runtime, command, mouse, serial))
+                            {
+                                break 'turn Ok(Continue);
+                            }
+                        }
+                        if runtime.frame.input.overlay.is_none()
+                            && runtime.navigation.source_view.is_none()
+                            && runtime.navigation.app.entries.is_some()
+                            && mouse.row as usize
+                                != runtime.frame.display.presented.rects.modeline.y
+                        {
+                            runtime.activate_key_modes();
+                            let (changed, root) = entry_pointer::dispatch_with_root(
+                                &mut runtime.navigation,
+                                &mut runtime.frame.input.keymap,
+                                runtime.frame.display.presented,
+                                runtime.frame.display.presenter.presented_serial(),
+                                mouse,
+                            );
+                            runtime.frame.display.redraw |= changed;
+                            if changed {
+                                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                            }
+                            if let Some(root) = root {
+                                pending_entries = start_entry_directory(runtime, root, false);
+                                runtime.frame.display.redraw = true;
+                            }
+                            break 'turn Ok(Continue);
+                        }
+                        if matches!(routed.target, window::MouseTarget::Companion(_))
+                            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                            && mouse.modifiers.contains(KeyModifiers::CONTROL)
+                            && !runtime.frame.input.overlay.is_menu()
+                        {
+                            // A pending redraw means this event's screen coordinates no
+                            // longer identify the tree rows the user saw. Consume the
+                            // gesture before focus or selection changes, then present the
+                            // current tree before accepting another click.
+                            if runtime.frame.display.redraw {
+                                break 'turn Ok(Continue);
+                            }
+                            let command = runtime.frame.input.keymap.mouse_command_for(
+                                runtime.navigation.major_mode(),
+                                &[KeyMode::Tree],
+                                keymap::PointerArea::OutlineTree,
+                                routed.event,
+                            );
+                            let binding = if command == Some(ViewCommand::SelectAndHideTree) {
+                                window::companion_node_click(
+                                    companion_view(&mut runtime.navigation),
+                                    routed.event,
+                                    runtime.frame.display.presented.body_input(routed.target),
+                                )
+                            } else {
+                                None
+                            };
+                            if let Some(binding) = binding {
+                                runtime.admit_owned_command(ViewCommand::SelectAndHideTree);
+                                select_input_window(
+                                    &mut runtime.frame.selection,
+                                    window::MouseTarget::Window(
+                                        runtime.frame.display.presented.window,
+                                    ),
+                                    &mut runtime.frame.input.keymap,
+                                    &mut runtime.frame.input.which_key_due,
+                                    &mut runtime.frame.input.which_key_visible,
+                                );
+                                window::run_companion_mouse(
+                                    companion_view(&mut runtime.navigation),
+                                    binding,
+                                );
+                                runtime.frame.display.redraw = true;
+                            }
+                            // An empty or stale Ctrl-click must not become an ordinary
+                            // companion click that focuses or toggles the tree.
+                            break 'turn Ok(Continue);
+                        }
+                        runtime.overlay_motion(routed);
+                        if matches!(routed.target, window::MouseTarget::Window(_))
+                            && runtime
+                                .frame
+                                .display
+                                .presented
+                                .body_input(routed.target)
+                                .is_some_and(|body| {
+                                    body.contains(mouse.column as usize, mouse.row as usize)
+                                })
+                            && runtime.navigation.app.viewport_preview.is_none()
+                            && !runtime.frame.display.presented.tree
+                            && !runtime.frame.input.overlay.is_menu()
+                        {
+                            if let Some(witness) = runtime
+                                .navigation
+                                .position_witness(runtime.frame.display.presented)
+                            {
+                                if !runtime.frame.display.canvas.positions.current(&witness) {
+                                    break 'turn Ok(Redraw);
+                                }
+                            }
+                        }
+                        if matches!(routed.target, window::MouseTarget::Companion(_))
+                            && !runtime.frame.input.overlay.is_menu()
+                        {
+                            if matches!(mouse.kind, MouseEventKind::Down(_))
+                                && companion_view(&mut runtime.navigation).tree_focused()
+                            {
+                                pointer_context::owner(
+                                    runtime.navigation.major_mode(),
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                interaction_context::disposition(
+                                crate::event_trace::InputDispositionKind::HandledByLegacyHandler,
+                                Some("focused-outline-pointer"),
+                            );
+                                interaction_context::implementation(keymap::Mode::Tree.name());
+                            }
+                            if let Some(binding) = window::inactive_companion_mouse_in(
+                                companion_view(&mut runtime.navigation),
+                                routed.event,
+                                runtime.frame.display.presented.body_input(routed.target),
+                            ) {
+                                runtime.admit_owned_command(binding.command);
+                                interaction_context::implementation(keymap::Mode::Tree.name());
+                                let target = if binding.command == ViewCommand::ToggleTree {
+                                    routed.target
+                                } else {
+                                    window::MouseTarget::Window(
+                                        runtime.frame.display.presented.window,
+                                    )
+                                };
+                                select_input_window(
+                                    &mut runtime.frame.selection,
+                                    target,
+                                    &mut runtime.frame.input.keymap,
+                                    &mut runtime.frame.input.which_key_due,
+                                    &mut runtime.frame.input.which_key_visible,
+                                );
+                                window::run_companion_mouse(
+                                    companion_view(&mut runtime.navigation),
+                                    binding,
+                                );
+                                break 'turn Ok(Redraw);
+                            }
+                        }
+                        if matches!(mouse.kind, MouseEventKind::Down(_))
+                            && !runtime.frame.input.overlay.is_menu()
+                        {
+                            runtime.frame.display.redraw |= select_input_window(
+                                &mut runtime.frame.selection,
+                                routed.target,
+                                &mut runtime.frame.input.keymap,
+                                &mut runtime.frame.input.which_key_due,
+                                &mut runtime.frame.input.which_key_visible,
+                            );
+                        }
+                        let local = routed.event;
+                        if matches!(routed.target, window::MouseTarget::Frame(_))
+                            && mouse.kind == MouseEventKind::Moved
+                            && !runtime.frame.input.overlay.is_menu()
+                        {
+                            runtime.pointer_left();
+                        }
+                        if wheel_direction(mouse.kind).is_some() {
+                            let target = match routed.target {
+                                window::MouseTarget::Frame(_) => None,
+                                target => Some(target),
+                            };
+                            runtime
+                                .frame
+                                .input
+                                .wheel_target(target, &mut runtime.navigation.pace);
+                        }
+                        if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some()
+                        {
+                            let tree = matches!(routed.target, window::MouseTarget::Companion(_));
+                            if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                                window::focus_companion(
+                                    companion_view(&mut runtime.navigation),
+                                    tree,
+                                    false,
+                                );
+                            }
+                            runtime.frame.display.redraw |=
+                                companion_view(&mut runtime.navigation).pointer_window(Some(tree));
+                        }
+                        input = Event::Mouse(local);
+                        Some(routed.target)
+                    } else {
+                        None
+                    };
+                    // An input of another kind ends a page or wheel run (and the
+                    // wheel's tail); arrow, page and wheel input are scroll motions.
+                    let motion = ScrollBurst::from_event(&input).map_or(
+                        if matches!(input, Event::Resize(..)) {
+                            Motion::Resize
+                        } else {
+                            Motion::Other
+                        },
+                        ScrollBurst::motion,
+                    );
+                    runtime.navigation.pace.motion(motion, Instant::now());
+                    let pending_redraw = runtime.frame.display.redraw;
+                    if runtime
+                        .frame
+                        .echo
+                        .notice
+                        .as_ref()
+                        .is_some_and(|(_, until)| until.is_some())
+                        && clears_echo(&input)
+                    {
+                        runtime.frame.echo.notice = None;
+                    }
+                    if runtime.navigation.pending_source_open.is_some()
+                        && cancels_pending_open(&input)
+                    {
+                        let cancelled = runtime
+                            .navigation
+                            .pending_source_open
+                            .take()
+                            .unwrap()
+                            .cancelled_status();
+                        runtime.frame.echo.notice =
+                            Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
+                        break 'turn Ok(Redraw);
+                    }
+                    // A step still being prepared when `[` or `]` arrives: the next step
+                    // continues from it, so held or repeated keys walk on.
+                    let mut cancelled_step = None;
+                    let mut cancelled_mode_toggle = false;
+                    if pending_visit.is_some() && input_orchestration::cancels_pending_visit(&input)
+                    {
+                        let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
+                        if route == Return::Step {
+                            cancelled_step = Some((saved.path.clone(), saved.revision.clone()));
+                        }
+                        cancelled_mode_toggle = route == Return::ModeToggle;
+                        runtime.navigation.restore_return(saved, route);
+                    }
+                    if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
+                        if matches!(input, Event::Mouse(_)) {
+                            pointer_context::capture_frame(
+                                runtime.frame.display.presented,
+                                runtime.frame.display.presenter.presented_serial(),
+                                crate::event_trace::PointerRegion::Popup,
+                            );
+                        }
+                        interaction_context::legacy_handler(
+                            "file-info",
+                            runtime.navigation.telemetry_path(),
+                        );
+                        let action = info.handle(&input);
+                        match action {
+                            FileInfoAction::Keep => {}
+                            FileInfoAction::Skin(skin) => {
+                                runtime.frame.echo.notice = Some((
+                                    format!("File info skin: {skin}"),
+                                    Some(Instant::now() + Duration::from_secs(2)),
+                                ));
+                            }
+                            FileInfoAction::Close => runtime.frame.input.overlay = Overlay::None,
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                    if let Overlay::Confirm(confirmation) = &runtime.frame.input.overlay {
+                        // The confirmation window takes every input before any other
+                        // handler, keys through its mode's map; only a resize or a
+                        // focus change goes on as usual.
+                        let response = confirmation.respond(&input, |key| {
+                            runtime.frame.input.keymap.set_modes(
+                                runtime.navigation.major_mode(),
+                                &with_buffer_minor_modes(
+                                    active_minor_modes(
+                                        &runtime.frame.selection,
+                                        &runtime.frame.input.overlay,
+                                        |window| {
+                                            (window == runtime.frame.selection.selected())
+                                                .then(|| window_minor_mode(&runtime.navigation))
+                                                .flatten()
+                                        },
+                                    ),
+                                    survey::active(&runtime.navigation),
+                                    runtime.navigation.primary.selection_session.is_some(),
+                                    runtime.navigation.card_metadata().is_some(),
+                                    runtime.navigation.source_view.is_none()
+                                        && runtime.navigation.app.explicit_preview(),
+                                ),
+                                &[],
+                            );
+                            let resolved = runtime.frame.input.keymap.feed(key);
+                            interaction_context::resolved_keymap(&runtime.frame.input.keymap);
+                            interaction_context::key_resolution(resolved);
+                            match resolved {
+                                KeyResolution::Command(command) => {
+                                    frame_state::FrameInput::admit_command_to(
+                                        &mut runtime.frame.input.last_admitted_command,
+                                        &mut runtime.frame.input.interaction_timing,
+                                        command,
+                                    );
+                                    interaction_context::command(
+                                        command,
+                                        runtime.navigation.telemetry_path(),
+                                    );
+                                    Some(command)
+                                }
+                                _ => None,
+                            }
+                        });
+                        match response {
+                            ConfirmResponse::Answer(answer) => {
+                                if let Some(confirmation) =
+                                    runtime.frame.input.overlay.take_confirmation()
+                                {
+                                    settle_confirmation(
+                                        &mut runtime.navigation,
+                                        &mut runtime.messages,
+                                        &mut runtime.openers,
+                                        confirmation,
+                                        answer,
+                                    );
+                                }
+                                break 'turn Ok(Redraw);
+                            }
+                            ConfirmResponse::Keep => break 'turn Ok(Continue),
+                            ConfirmResponse::PassThrough => {}
                         }
                     }
-                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                        && mouse_target == Some(runtime.frame.display.presented.leaf_target())
-                        && !runtime.frame.input.overlay.is_menu()
-                    {
-                        let modeline_row = runtime.frame.display.presented.rects.modeline.y
-                            - runtime.frame.display.presented.rects.total.y;
-                        let targeted = runtime
-                            .navigation
-                            .window_mut()
-                            .modeline_cache()
-                            .and_then(|cache| cache.target(mouse.column as usize))
-                            .is_some();
-                        let hit = targeted
-                            || (runtime
-                                .navigation
-                                .window()
-                                .modeline_resource_path()
-                                .is_none()
-                                && modeline_filename_hit(
-                                    runtime.navigation.window(),
-                                    runtime.frame.display.presented.rects.modeline.width,
-                                    mouse.row as usize,
-                                    mouse.column as usize,
-                                    modeline_row,
-                                ));
-                        if hit && mouse.row as usize == modeline_row {
-                            // Chrome belongs to the clicked window, outside its
-                            // query's minibuffer map. Use ordinary named dispatch.
-                            runtime.frame.input.keymap.cancel();
-                            deferred_named = runtime.frame.input.keymap.mouse_command_for(
+                    if clears_buffer_echo(&input) {
+                        // The message reported the previous command; the log keeps it.
+                        set_echo(
+                            &mut runtime.navigation.app,
+                            runtime.navigation.source_view.as_mut(),
+                            None,
+                        );
+                    }
+                    if let Event::Mouse(mouse) = input {
+                        if mouse.kind == MouseEventKind::Moved {
+                            let rect = runtime.frame.display.presented.rects.modeline;
+                            let local_row = rect
+                                .y
+                                .saturating_sub(runtime.frame.display.presented.rects.total.y);
+                            let command = runtime.frame.input.keymap.mouse_command_for(
                                 runtime.navigation.major_mode(),
                                 &[],
                                 keymap::PointerArea::ModelineFilename,
                                 mouse,
                             );
+                            let column = (mouse.row as usize == local_row
+                                && command == Some(ViewCommand::ModelineHoverPath))
+                            .then_some(mouse.column as usize);
+                            if let Some(cache) = runtime.navigation.window_mut().modeline_cache() {
+                                runtime.frame.display.redraw |= cache.hover_at(column);
+                            }
                         }
-                    }
-                }
-                event_input = Some(input);
-                (
-                    mouse_target,
-                    cancelled_step,
-                    cancelled_mode_toggle,
-                    pending_redraw,
-                )
-            } else {
-                (None, None, false, runtime.frame.display.redraw)
-            };
-        // Some overlays consume the event before ordinary command execution.
-        // Resolve once while their maps and pre-mutation owner are still active;
-        // later dispatch reuses this result rather than feeding the key again.
-        let (overlay_resolution, overlay_insertion_admitted) =
-            if runtime.frame.input.overlay.is_menu() && deferred_named.is_none() {
-                runtime.activate_key_modes();
-                let resolution = event_input.as_ref().and_then(|event| match event {
-                    Event::Key(key) if key.kind != KeyEventKind::Release => {
-                        Some(runtime.frame.input.resolve_key(*key, from_deferred))
-                    }
-                    Event::Paste(_) => Some(runtime.frame.input.keymap.feed_paste()),
-                    _ => None,
-                });
-                let insertion_owner = runtime.frame.input.overlay.key_mode();
-                let admitted = resolution.is_some_and(|resolution| {
-                    admit_overlay_insertion(runtime, resolution, insertion_owner)
-                });
-                (resolution, admitted)
-            } else {
-                (None, false)
-            };
-        let overlay_command = match overlay_resolution {
-            Some(KeyResolution::Command(command)) => Some(command),
-            _ => None,
-        };
-        let palette_command = if early_overlay_consumes(overlay_resolution, event_input.as_ref()) {
-            if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
-                if let Some(command) = overlay_command {
-                    if !overlay_insertion_admitted {
-                        runtime.admit_owned_command(command);
-                    }
-                    interaction_context::implementation(KeyMode::CommandPalette.name());
-                } else {
-                    interaction_context::legacy_handler(
-                        "command-palette",
-                        runtime.navigation.telemetry_path(),
-                    );
-                }
-                let action = palette.handle_command(
-                    event_input.as_ref().expect("palette input is an event"),
-                    overlay_command,
-                    &mut runtime.navigation.app,
-                    &mut runtime.navigation.source_view,
-                    runtime.frame.display.requested.height,
-                    runtime.frame.display.presented,
-                );
-                match action {
-                    PaletteAction::Keep => {
-                        runtime.frame.input.overlay = Overlay::CommandPalette(palette);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    PaletteAction::Cancel => {
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    PaletteAction::Run(command) => {
-                        if !palette.accepts(command, &command_context(runtime)) {
-                            runtime
-                                .navigation
-                                .echo("Command is no longer available here".to_owned());
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        interaction_context::trigger(ViewCommand::MenuAccept);
-                        Some(command)
-                    }
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        runtime.activate_key_modes();
-        let mut picker_command = None;
-        let mut admitted_scroll = false;
-        let keyed_origin = if palette_command.is_none() && deferred_named.is_none() {
-            event_input.as_ref().and_then(|event| match event {
-                Event::Key(key) if key.kind != KeyEventKind::Release => Some(*key),
-                _ => None,
-            })
-        } else {
-            None
-        };
-        let command_origin = if palette_command.is_some() {
-            Some(CommandOrigin::Palette)
-        } else if deferred_named.is_some() {
-            Some(CommandOrigin::Internal)
-        } else {
-            keyed_origin.map(CommandOrigin::Key)
-        };
-        match command_origin {
-            None => {}
-            Some(command_origin) => {
-                let original_key = match command_origin {
-                    CommandOrigin::Key(key) => Some(key),
-                    CommandOrigin::Palette | CommandOrigin::Internal => None,
-                };
-                let physical_page_command = original_key.and_then(|key| {
-                    if !key.modifiers.is_empty() {
-                        return None;
-                    }
-                    match key.code {
-                        KeyCode::PageDown => Some(ViewCommand::HalfPageDown),
-                        KeyCode::PageUp => Some(ViewCommand::HalfPageUp),
-                        _ => None,
-                    }
-                });
-                if !from_deferred
-                    && runtime.frame.input.which_key_visible
-                    && runtime.frame.input.overlay.is_none()
-                    && runtime.navigation.window().minibuffer_prompt().is_none()
-                {
-                    if let Some(key) = original_key {
-                        if let Some((command, evidence)) =
-                            runtime.frame.input.keymap.which_key_resolution(key)
+                        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                            && mouse_target == Some(runtime.frame.display.presented.leaf_target())
+                            && !runtime.frame.input.overlay.is_menu()
                         {
-                            if runtime.frame.display.prefix_menu.command(command) {
-                                interaction_context::resolution(Some(evidence));
-                                runtime.frame.input.admit_command(command);
-                                interaction_context::command(
-                                    command,
-                                    runtime.navigation.telemetry_path(),
-                                );
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        }
-                    }
-                }
-                if from_deferred
-                    && (deferred_named.is_some() || runtime.frame.input.deferred_command.is_some())
-                {
-                    if let Some(service) = &mut runtime.frontend {
-                        service.dispatched();
-                    }
-                }
-                let mut resolution = if let Some(command) = deferred_named.or(palette_command) {
-                    KeyResolution::Command(command)
-                } else if let Some(resolution) = overlay_resolution {
-                    resolution
-                } else {
-                    runtime
-                        .frame
-                        .input
-                        .resolve_key(original_key.expect("key command"), from_deferred)
-                };
-                if runtime.navigation.primary.pick_invocation.is_some() {
-                    if let KeyResolution::Command(command) = resolution {
-                        if !command.standalone_pick_allowed() {
-                            runtime
-                                .navigation
-                                .echo("This command is unavailable during picking".to_owned());
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        resolution = match command {
-                            ViewCommand::PickerCancel => {
-                                KeyResolution::Command(ViewCommand::BuryBuffer)
-                            }
-                            _ => resolution,
-                        };
-                    }
-                }
-                if let KeyResolution::Command(command) = resolution {
-                    // The asynchronous snapshot reply continues the original
-                    // command; it is not a new admitted interaction.
-                    let snapshot_reply = command == ViewCommand::InteractionStats
-                        && runtime.frame.input.interaction_timing.snapshot_ready;
-                    let already_admitted =
-                        overlay_insertion_admitted && command == ViewCommand::InputSelfInsert;
-                    let repeated = !snapshot_reply
-                        && !already_admitted
-                        && runtime.frame.input.admit_command(command);
-                    if !snapshot_reply && !already_admitted {
-                        interaction_context::command(command, runtime.navigation.telemetry_path());
-                    }
-                    if command == ViewCommand::RefreshInteractionStats {
-                        if repeated {
-                            runtime.navigation.recenter_current();
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        runtime.navigation.app.recenter.reset();
-                        if let Some(tree) = runtime.navigation.app.tree_cache.as_mut() {
-                            tree.recenter.reset();
-                        }
-                        runtime.frame.input.snapshot_refresh_pending = true;
-                        resolution = KeyResolution::Command(ViewCommand::InteractionStats);
-                    }
-                }
-                runtime.frame.input.which_key_visible = false;
-                runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
-                    .then(|| Instant::now() + WHICH_KEY_DELAY);
-                if resolution == KeyResolution::Command(ViewCommand::ZoxideJump) {
-                    open_zoxide_menu(runtime, String::new(), false);
-                    continue;
-                }
-                if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
-                    let action = match resolution {
-                        KeyResolution::Command(command) => {
-                            menu.command(command, original_key.expect("zoxide key"))
-                        }
-                        _ => zoxide::Action::Keep,
-                    };
-                    if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
-                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                            return Ok(crate::pick::Outcome::Cancelled);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                if runtime.frame.input.overlay.is_none() {
-                    if let KeyResolution::Command(command) = resolution {
-                        if runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_ref()
-                            .is_some_and(entry_view::EntryWindow::launcher_invocation)
-                            && matches!(
-                                command,
-                                ViewCommand::BuryBuffer
-                                    | ViewCommand::KillBuffer
-                                    | ViewCommand::Quit
-                            )
-                        {
-                            if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                                return Ok(crate::pick::Outcome::Cancelled);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        if matches!(
-                            command,
-                            ViewCommand::MenuCancel
-                                | ViewCommand::BuryBuffer
-                                | ViewCommand::KillBuffer
-                        ) {
-                            pending_entries = None;
-                        }
-                        if runtime.navigation.app.entries.is_some()
-                            && matches!(command, ViewCommand::BuryBuffer | ViewCommand::KillBuffer)
-                        {
-                            runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
-                        }
-                        if command == ViewCommand::PickerAccept
-                            || command == ViewCommand::MenuAccept
-                                && runtime
-                                    .navigation
-                                    .primary
-                                    .pick_invocation
-                                    .as_ref()
-                                    .is_some_and(|invocation| {
-                                        runtime.navigation.app.entries.as_ref().is_some_and(
-                                            |entries| invocation.handles_enter(entries),
-                                        )
-                                    })
-                        {
-                            if let Some(outcome) = pick_invocation::request(
-                                &mut runtime.navigation,
-                                command == ViewCommand::PickerAccept,
-                            ) {
-                                return Ok(outcome);
-                            }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        if command == ViewCommand::PickerMode
-                            && runtime.navigation.primary.pick_invocation.is_some()
-                        {
-                            runtime.navigation.echo(
-                                "Collection policy belongs to this picker invocation".to_owned(),
-                            );
-                            continue;
-                        }
-                        if command == ViewCommand::PickerMode {
-                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                                entries.dirty |= entry_view::ENTRY_COLLECTION;
-                                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                            }
-                            runtime.navigation.toggle_selection();
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                            if entries.selection_command(
-                                command,
-                                runtime.navigation.primary.selection_session.as_mut(),
-                            ) {
-                                runtime.frame.optional_dirty |= entries.frame_work();
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        }
-                        let action = runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_mut()
-                            .map(|entries| {
-                                if let Some(Event::Mouse(mouse)) = event_input {
-                                    if let Some(action) = entries
-                                        .modeline_pointer_action(command, mouse.column as usize)
-                                    {
-                                        return action;
-                                    }
-                                }
-                                match original_key {
-                                    Some(key) => entries.command(command, key),
-                                    None => entries.named_command(command),
-                                }
-                            })
-                            .unwrap_or(entry_view::Action::Pass);
-                        if let Some(entries) = runtime.navigation.app.entries.as_ref() {
-                            runtime.frame.optional_dirty |= entries.frame_work();
-                        }
-                        let enter_directory =
-                            matches!(action, entry_view::Action::EnterDirectory(_));
-                        match action {
-                            entry_view::Action::Pass => {}
-                            entry_view::Action::Handled => {
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                            entry_view::Action::NoMatch => {
-                                search_ui::report_no_match(&mut runtime.navigation);
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                            entry_view::Action::Root(root)
-                            | entry_view::Action::EnterDirectory(root) => {
-                                pending_entries =
-                                    start_entry_directory(runtime, root, enter_directory);
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                            entry_view::Action::RetryLauncher(launch, policy) => {
-                                runtime.cancel_entry_acceptance();
-                                pending_entries = launch.retry(
-                                    &mut runtime.navigation,
-                                    policy,
-                                    runtime.frame.display.requested,
-                                );
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                            entry_view::Action::ToggleRoot => {
-                                runtime.cancel_entry_acceptance();
-                                match entry_view::Opening::toggle_root(
-                                    &mut runtime.navigation,
-                                    pending_entries.as_ref(),
-                                    runtime.frame.display.requested,
-                                ) {
-                                    Ok(Some(opening)) => pending_entries = Some(opening),
-                                    Ok(None) => {}
-                                    Err(message) => runtime.navigation.echo(message.to_owned()),
-                                }
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        }
-                    }
-                }
-                if runtime.frame.input.overlay.is_none()
-                    && matches!(
-                        resolution,
-                        KeyResolution::Command(_) | KeyResolution::Unbound
-                    )
-                {
-                    let command = match resolution {
-                        KeyResolution::Command(command) => Some(command),
-                        _ => None,
-                    };
-                    if let Some((owner, pending)) = pending_search_command_state(runtime) {
-                        if (pending || runtime.frame.input.pending_search_command.is_some())
-                            && runtime.frame.input.executing_search_command.is_none()
-                            && search_command_needs_results(command, original_key)
-                        {
-                            runtime.frame.input.hold_search_command(
-                                owner,
-                                command.expect("only named search actions depend on results"),
-                                event_input.clone().unwrap_or_else(|| {
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))
-                                }),
-                                original_key.is_none(),
-                            );
-                            continue;
-                        }
-                    }
-                    let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                        view.search_input_command(command, original_key, None)
-                    } else {
-                        runtime
-                            .navigation
-                            .app
-                            .search_input_command(command, original_key, None)
-                    };
-                    if handled {
-                        if command.is_none() {
-                            interaction_context::legacy_handler(
-                                "text-search",
-                                runtime.navigation.telemetry_path(),
-                            );
-                        }
-                        let state = pending_search_command_state(runtime);
-                        runtime
-                            .frame
-                            .input
-                            .finish_search_command(state.map(|(owner, _)| owner));
-                        runtime
-                            .frame
-                            .input
-                            .release_search_command(state.map(|(owner, _)| owner), false);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                }
-                if runtime.frame.input.overlay.is_none()
-                    && runtime.navigation.source_view.is_none()
-                    && runtime.navigation.app.viewport_preview.is_some()
-                {
-                    if let KeyResolution::Command(command) = resolution {
-                        if command == ViewCommand::MenuCancel {
-                            runtime.navigation.app.viewport_preview = None;
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        if runtime.navigation.app.preview_command(command) {
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        if matches!(command, ViewCommand::NextItem | ViewCommand::PreviousItem) {
-                            runtime.navigation.wait_for_stage(command, original_key);
-                            continue;
-                        }
-                    }
-                }
-                match resolution {
-                    KeyResolution::Prefix | KeyResolution::Undefined => {
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::Quit) => {
-                        if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                            return Ok(crate::pick::Outcome::Cancelled);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.is_window_command() => {
-                        if runtime.navigation.pending_source_open.is_some()
-                            || pending_visit.is_some()
-                        {
-                            // The open lands in the window that asked for it.
-                            runtime.frame.input.window_wait =
-                                Some(frame_state::WindowWait::Command(command, original_key));
-                        } else if runtime.navigation.staging() {
-                            // The window's stage lands first; later input waits.
-                            runtime.navigation.wait_for_stage(command, original_key);
-                        } else if runtime.run_window_command(command)
-                            == frame_state::WindowChange::Refit
-                        {
-                            runtime.frame.input.deferred_event =
-                                Some(InputEvent::synthetic(runtime.frame.display.refit_event()));
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::OpenProjectFile
-                        | ViewCommand::OpenMarkedBuffer
-                        | ViewCommand::FileInfo
-                        | ViewCommand::LoadTheme
-                        | ViewCommand::EnableTheme
-                        | ViewCommand::DisableTheme
-                        | ViewCommand::SetFrameRate),
-                    ) => {
-                        let window_order: Vec<_> = runtime.frame.window_order().collect();
-                        if let Some(opened) = command_overlay(
-                            command,
-                            &mut runtime.navigation,
-                            &root_path,
-                            &recent_files,
-                            &window_order,
-                            runtime.frame.display.requested.height,
-                            runtime.frame.display.frame_rate,
-                        ) {
-                            runtime.frame.input.overlay = opened;
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ModelineOpenPath) => {
-                        if let Some(Event::Mouse(mouse)) = event_input {
-                            let root = runtime
+                            let modeline_row = runtime.frame.display.presented.rects.modeline.y
+                                - runtime.frame.display.presented.rects.total.y;
+                            let targeted = runtime
                                 .navigation
                                 .window_mut()
                                 .modeline_cache()
                                 .and_then(|cache| cache.target(mouse.column as usize))
-                                .map(|target| target.directory.clone());
-                            if let Some(root) = root {
-                                runtime.cancel_entry_acceptance();
-                                pending_entries = segment_targets::open(
-                                    &mut runtime.navigation,
-                                    root,
-                                    runtime.frame.display.requested,
-                                );
-                            } else {
-                                run_major_mode_command(
-                                    &mut runtime.navigation,
-                                    crate::mode::launcher_mode(),
-                                    runtime.frame.display.requested,
-                                    &mut pending_entries,
-                                    &mut pending_visit,
+                                .is_some();
+                            let hit = targeted
+                                || (runtime
+                                    .navigation
+                                    .window()
+                                    .modeline_resource_path()
+                                    .is_none()
+                                    && modeline_filename_hit(
+                                        runtime.navigation.window(),
+                                        runtime.frame.display.presented.rects.modeline.width,
+                                        mouse.row as usize,
+                                        mouse.column as usize,
+                                        modeline_row,
+                                    ));
+                            if hit && mouse.row as usize == modeline_row {
+                                // Chrome belongs to the clicked window, outside its
+                                // query's minibuffer map. Use ordinary named dispatch.
+                                runtime.frame.input.keymap.cancel();
+                                deferred_named = runtime.frame.input.keymap.mouse_command_for(
+                                    runtime.navigation.major_mode(),
+                                    &[],
+                                    keymap::PointerArea::ModelineFilename,
+                                    mouse,
                                 );
                             }
-                            runtime.frame.display.redraw = true;
                         }
-                        continue;
                     }
-                    KeyResolution::Command(ViewCommand::ModelineHoverPath) => continue,
-                    KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
-                        if mode.entries().is_some() {
-                            runtime.cancel_entry_acceptance();
+                    event_input = Some(input);
+                    (
+                        mouse_target,
+                        cancelled_step,
+                        cancelled_mode_toggle,
+                        pending_redraw,
+                    )
+                } else {
+                    (None, None, false, runtime.frame.display.redraw)
+                };
+            // Some overlays consume the event before ordinary command execution.
+            // Resolve once while their maps and pre-mutation owner are still active;
+            // later dispatch reuses this result rather than feeding the key again.
+            let (overlay_resolution, overlay_insertion_admitted) =
+                if runtime.frame.input.overlay.is_menu() && deferred_named.is_none() {
+                    runtime.activate_key_modes();
+                    let resolution = event_input.as_ref().and_then(|event| match event {
+                        Event::Key(key) if key.kind != KeyEventKind::Release => {
+                            Some(runtime.frame.input.resolve_key(*key, from_deferred))
                         }
-                        run_major_mode_command(
-                            &mut runtime.navigation,
-                            mode,
-                            runtime.frame.display.requested,
-                            &mut pending_entries,
-                            &mut pending_visit,
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ToggleFundamentalMode) => {
-                        if !cancelled_mode_toggle {
-                            let visit = runtime.navigation.toggle_fundamental_mode(
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
+                        Event::Paste(_) => Some(runtime.frame.input.keymap.feed_paste()),
+                        _ => None,
+                    });
+                    let insertion_owner = runtime.frame.input.overlay.key_mode();
+                    let admitted = resolution.is_some_and(|resolution| {
+                        admit_overlay_insertion(runtime, resolution, insertion_owner)
+                    });
+                    (resolution, admitted)
+                } else {
+                    (None, false)
+                };
+            let overlay_command = match overlay_resolution {
+                Some(KeyResolution::Command(command)) => Some(command),
+                _ => None,
+            };
+            let palette_command =
+                if early_overlay_consumes(overlay_resolution, event_input.as_ref()) {
+                    if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
+                        if let Some(command) = overlay_command {
+                            if !overlay_insertion_admitted {
+                                runtime.admit_owned_command(command);
+                            }
+                            interaction_context::implementation(KeyMode::CommandPalette.name());
+                        } else {
+                            interaction_context::legacy_handler(
+                                "command-palette",
+                                runtime.navigation.telemetry_path(),
                             );
-                            runtime.navigation.settle(
-                                visit,
-                                Return::ModeToggle,
-                                &mut pending_visit,
-                            );
                         }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::Execute) => {
-                        if !runtime.frame.input.overlay.is_none() {
-                            runtime
-                                .navigation
-                                .echo("Close the current prompt before M-x".to_owned());
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        let palette = CommandPalette::for_context(
-                            &runtime.frame.input.keymap,
-                            &command_context(runtime),
-                        );
-                        palette.adjust_viewport(
+                        let action = palette.handle_command(
+                            event_input.as_ref().expect("palette input is an event"),
+                            overlay_command,
                             &mut runtime.navigation.app,
                             &mut runtime.navigation.source_view,
                             runtime.frame.display.requested.height,
+                            runtime.frame.display.presented,
                         );
-                        runtime.frame.input.overlay = Overlay::CommandPalette(palette);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.is_survey() => {
-                        survey::dispatch(
-                            &mut runtime.navigation,
-                            &mut runtime.frame.input.overlay,
-                            command,
-                            runtime.frame.display.requested,
-                            &mut pending_visit,
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ClosePreview) => {
-                        runtime.frame.display.redraw |=
-                            runtime.navigation.app.close_explicit_preview();
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::InspectAction) => {
-                        if let Some(command) = runtime.navigation.app.prepared_button_at_point() {
-                            runtime.frame.input.deferred_command = Some(command);
-                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                            ));
-                            continue;
-                        }
-                        runtime.frame.display.redraw |=
-                            runtime.navigation.app.inspect_action_at_point();
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::OrgLinkPreviewMode) => {
-                        runtime.navigation.app.toggle_link_preview();
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::OrgEnter) => {
-                        if let Some(job) = run_org_enter(
-                            &mut runtime.navigation,
-                            source,
-                            &mut runtime.messages,
-                            &mut runtime.frame.input.overlay,
-                            runtime.frame.display.requested,
-                        ) {
-                            runtime.frame.echo.notice = None;
-                            runtime.navigation.pending_source_open = Some(job);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
-                        if let Some(job) = run_org_enter_other(runtime, source) {
-                            runtime.frame.echo.notice = None;
-                            runtime.navigation.pending_source_open = Some(job);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.companion_action() => {
-                        if !run_companion_command(
-                            &mut runtime.navigation,
-                            source,
-                            target.as_ref(),
-                            command,
-                            runtime.frame.display.requested,
-                            original_key,
-                        )? && original_key.is_none()
-                        {
-                            runtime
-                                .navigation
-                                .echo("This command works only in core/tree-mode".to_owned());
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    // Cursor admission retains the original key for held input.
-                    KeyResolution::Command(
-                        command @ (ViewCommand::ForwardChar
-                        | ViewCommand::BackwardChar
-                        | ViewCommand::BeginningOfLine
-                        | ViewCommand::EndOfLine
-                        | ViewCommand::ForwardWord
-                        | ViewCommand::BackwardWord
-                        | ViewCommand::LineDown
-                        | ViewCommand::LineUp),
-                    ) => {
-                        cursor_dispatch::run(runtime, command, original_key);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command)
-                        if command.changes_visibility()
-                            && (command != ViewCommand::PopMark
-                                || !matches!(
-                                    runtime.frame.input.overlay,
-                                    Overlay::MarkPicker(_)
-                                ))
-                            && runtime.frame.input.overlay.is_none()
-                            && runtime
-                                .navigation
-                                .input_mode()
-                                .is_none_or(|mode| mode == KeyMode::Tree) =>
-                    {
-                        let remainder = run_visibility_command(
-                            &mut runtime.navigation,
-                            source,
-                            target.as_ref(),
-                            command,
-                            runtime.frame.display.requested,
-                            original_key,
-                        );
-                        if remainder == Some(ViewCommand::PopMark) {
-                            run_pop_mark(
-                                &mut runtime.navigation,
-                                &mut pending_visit,
-                                runtime.frame.display.requested,
-                            );
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.changes_heading_display() => {
-                        run_heading_display_command(&mut runtime.navigation, command);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.changes_line_wrap() => {
-                        line_wrap::dispatch(&mut runtime.navigation, command);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) if command.changes_fill_column() => {
-                        fill_column::dispatch(
-                            &mut runtime.navigation,
-                            &mut runtime.frame.input.overlay,
-                            command,
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ShowFileMarks) => {
-                        show_mark_picker(runtime, source, MarkRing::Buffer);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ShowMarks) => {
-                        show_mark_picker(runtime, source, MarkRing::Global);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::OrgAnchorBacklinks) => {
-                        let link = runtime.navigation.app.anchor_link_span().map(|span| {
-                            let hit = runtime.navigation.app.link_hit(span);
-                            buffer::SelectedLink {
-                                anchor: hit.anchor,
-                                target: hit.target,
-                                prepared_offset: hit.prepared_offset,
+                        match action {
+                            PaletteAction::Keep => {
+                                runtime.frame.input.overlay = Overlay::CommandPalette(palette);
+                                break 'turn Ok(Redraw);
                             }
-                        });
-                        if let Some(link) = link {
-                            start_anchor_backlinks(runtime, link);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
-                    ) => {
-                        start_xref_search(runtime, command);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::FindFileParentDirectory
-                        | ViewCommand::FindFileChildDirectory(_)
-                        | ViewCommand::FindFileAnchorDirectory
-                        | ViewCommand::FindFileToggleRoot
-                        | ViewCommand::FindFileToggleHidden
-                        | ViewCommand::FindFilePreviousRoot
-                        | ViewCommand::FindFileNextRoot),
-                    ) => picker_command = Some(command),
-                    KeyResolution::Command(ViewCommand::EditInEditor) => {
-                        let mut location = file_location(
-                            &runtime.navigation.app,
-                            runtime.navigation.source_view.as_ref(),
-                            &runtime.navigation.current_path,
-                            runtime.navigation.current_revision.as_deref(),
-                        );
-                        let editor_origin = runtime.navigation.app.editor_origin();
-                        let source_resource = runtime
-                            .navigation
-                            .source_view
-                            .as_ref()
-                            .map(|view| view.resource.clone());
-                        if let Some(origin) = source_resource
-                            .as_ref()
-                            .and_then(|resource| resource.origin.as_ref())
-                        {
-                            location.path = origin.path.clone();
-                        }
-
-                        if runtime.navigation.source_view.is_none() {
-                            if let Some(origin) = &editor_origin {
-                                location.path = origin.source.path.clone();
-                                location.revision = origin.source.resource.revision.clone();
-                                let (line, column) = origin.line_column();
-                                location.mark.source_line = line;
-                                location.mark.source_column = column;
+                            PaletteAction::Cancel => {
+                                break 'turn Ok(Redraw);
                             }
-                        }
-                        let (line, column) = runtime.navigation.source_view.as_ref().map_or_else(
-                            || {
-                                if editor_origin.is_some() {
-                                    (location.mark.source_line, location.mark.source_column)
-                                } else {
+                            PaletteAction::Run(command) => {
+                                if !palette.accepts(command, &command_context(runtime)) {
                                     runtime
                                         .navigation
-                                        .app
-                                        .editor_position(location.mark.source_line)
+                                        .echo("Command is no longer available here".to_owned());
+                                    break 'turn Ok(Redraw);
                                 }
-                            },
-                            |view| (location.mark.source_line, view.editor_column()),
-                        );
-                        let request = if (runtime.navigation.source_view.is_none()
-                            && editor_origin.is_none())
-                            || source_resource
+                                interaction_context::trigger(ViewCommand::MenuAccept);
+                                Some(command)
+                            }
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+            runtime.activate_key_modes();
+            let mut picker_command = None;
+            let mut admitted_scroll = false;
+            let keyed_origin = if palette_command.is_none() && deferred_named.is_none() {
+                event_input.as_ref().and_then(|event| match event {
+                    Event::Key(key) if key.kind != KeyEventKind::Release => Some(*key),
+                    _ => None,
+                })
+            } else {
+                None
+            };
+            let command_origin = if palette_command.is_some() {
+                Some(CommandOrigin::Palette)
+            } else if deferred_named.is_some() {
+                Some(CommandOrigin::Internal)
+            } else {
+                keyed_origin.map(CommandOrigin::Key)
+            };
+            match command_origin {
+                None => {}
+                Some(command_origin) => {
+                    let original_key = match command_origin {
+                        CommandOrigin::Key(key) => Some(key),
+                        CommandOrigin::Palette | CommandOrigin::Internal => None,
+                    };
+                    let physical_page_command = original_key.and_then(|key| {
+                        if !key.modifiers.is_empty() {
+                            return None;
+                        }
+                        match key.code {
+                            KeyCode::PageDown => Some(ViewCommand::HalfPageDown),
+                            KeyCode::PageUp => Some(ViewCommand::HalfPageUp),
+                            _ => None,
+                        }
+                    });
+                    if !from_deferred
+                        && runtime.frame.input.which_key_visible
+                        && runtime.frame.input.overlay.is_none()
+                        && runtime.navigation.window().minibuffer_prompt().is_none()
+                    {
+                        if let Some(key) = original_key {
+                            if let Some((command, evidence)) =
+                                runtime.frame.input.keymap.which_key_resolution(key)
+                            {
+                                if runtime.frame.display.prefix_menu.command(command) {
+                                    interaction_context::resolution(Some(evidence));
+                                    runtime.frame.input.admit_command(command);
+                                    interaction_context::command(
+                                        command,
+                                        runtime.navigation.telemetry_path(),
+                                    );
+                                    break 'turn Ok(Redraw);
+                                }
+                            }
+                        }
+                    }
+                    if from_deferred
+                        && (deferred_named.is_some()
+                            || runtime.frame.input.deferred_command.is_some())
+                    {
+                        if let Some(service) = &mut runtime.frontend {
+                            service.dispatched();
+                        }
+                    }
+                    let mut resolution = if let Some(command) = deferred_named.or(palette_command) {
+                        KeyResolution::Command(command)
+                    } else if let Some(resolution) = overlay_resolution {
+                        resolution
+                    } else {
+                        runtime
+                            .frame
+                            .input
+                            .resolve_key(original_key.expect("key command"), from_deferred)
+                    };
+                    if runtime.navigation.primary.pick_invocation.is_some() {
+                        if let KeyResolution::Command(command) = resolution {
+                            if !command.standalone_pick_allowed() {
+                                runtime
+                                    .navigation
+                                    .echo("This command is unavailable during picking".to_owned());
+                                break 'turn Ok(Redraw);
+                            }
+                            resolution = match command {
+                                ViewCommand::PickerCancel => {
+                                    KeyResolution::Command(ViewCommand::BuryBuffer)
+                                }
+                                _ => resolution,
+                            };
+                        }
+                    }
+                    if let KeyResolution::Command(command) = resolution {
+                        // The asynchronous snapshot reply continues the original
+                        // command; it is not a new admitted interaction.
+                        let snapshot_reply = command == ViewCommand::InteractionStats
+                            && runtime.frame.input.interaction_timing.snapshot_ready;
+                        let already_admitted =
+                            overlay_insertion_admitted && command == ViewCommand::InputSelfInsert;
+                        let repeated = !snapshot_reply
+                            && !already_admitted
+                            && runtime.frame.input.admit_command(command);
+                        if !snapshot_reply && !already_admitted {
+                            interaction_context::command(
+                                command,
+                                runtime.navigation.telemetry_path(),
+                            );
+                        }
+                        if command == ViewCommand::RefreshInteractionStats {
+                            if repeated {
+                                runtime.navigation.recenter_current();
+                                break 'turn Ok(Redraw);
+                            }
+                            runtime.navigation.app.recenter.reset();
+                            if let Some(tree) = runtime.navigation.app.tree_cache.as_mut() {
+                                tree.recenter.reset();
+                            }
+                            runtime.frame.input.snapshot_refresh_pending = true;
+                            resolution = KeyResolution::Command(ViewCommand::InteractionStats);
+                        }
+                    }
+                    runtime.frame.input.which_key_visible = false;
+                    runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
+                        .then(|| Instant::now() + WHICH_KEY_DELAY);
+                    if resolution == KeyResolution::Command(ViewCommand::ZoxideJump) {
+                        open_zoxide_menu(runtime, String::new(), false);
+                        break 'turn Ok(Continue);
+                    }
+                    if let Some(mut menu) = runtime.frame.input.overlay.take_zoxide() {
+                        let action = match resolution {
+                            KeyResolution::Command(command) => {
+                                menu.command(command, original_key.expect("zoxide key"))
+                            }
+                            _ => zoxide::Action::Keep,
+                        };
+                        if finish_zoxide_menu(menu, action, runtime, &mut pending_entries) {
+                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                    if runtime.frame.input.overlay.is_none() {
+                        if let KeyResolution::Command(command) = resolution {
+                            if runtime
+                                .navigation
+                                .app
+                                .entries
                                 .as_ref()
-                                .is_some_and(|resource| !resource.has_physical_origin())
-                        {
-                            Err("This row has no source file position".to_owned())
-                        } else if crate::paths::is_stdin_buffer(&location.path) {
-                            Err("standard input has no file to edit".to_owned())
-                        } else {
-                            runtime.editor.start(external::editor::Request {
-                                path: location.path,
-                                line,
-                                column,
-                            })
-                        };
-                        let status = match request {
-                            Ok(()) => "Opening editor…".to_owned(),
-                            Err(error) => format!("Editor open failed: {error}"),
-                        };
-                        set_echo(
-                            &mut runtime.navigation.app,
-                            runtime.navigation.source_view.as_mut(),
-                            Some(status),
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::Suspend) => {
-                        let stopped = external::with_terminal_released(output, external::stop_self)
-                            .and_then(|stopped| stopped);
-                        resume_screen(
-                            &mut runtime.frame.display.presenter,
-                            runtime.frame.display.surface,
-                            &mut runtime.frame.input.deferred_event,
-                            output,
-                        );
-                        if let Err(error) = stopped {
-                            set_echo(
-                                &mut runtime.navigation.app,
-                                runtime.navigation.source_view.as_mut(),
-                                Some(format!("Suspend failed: {error}")),
-                            );
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::StoreLink) => {
-                        let nav = &runtime.navigation;
-                        let place = nav
-                            .source_view
-                            .as_ref()
-                            .map_or(&nav.app as &dyn buffer::StorePoint, |view| {
-                                view as &dyn buffer::StorePoint
-                            });
-                        match store_link::store_link(nav.major_mode(), place.point_place()) {
-                            Ok((link, context)) => kill::kill_new(
-                                &mut runtime.navigation,
-                                &mut runtime.frame.display.presenter,
-                                &mut output,
-                                &link,
-                                &context,
-                            ),
-                            Err(reason) => interaction_diagnostics::reject(
-                                runtime,
-                                ViewCommand::StoreLink,
-                                interaction_diagnostics::Reason::StoreLink(reason),
-                                reason,
-                                None,
-                            ),
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::UpdateModeContent) => {
-                        let result = runtime.navigation.request_mode_update();
-                        set_echo(
-                            &mut runtime.navigation.app,
-                            runtime.navigation.source_view.as_mut(),
-                            Some(result.message().to_owned()),
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::RecenterOrReload) => {
-                        if let Some(visit) = runtime.navigation.recenter_or_reload(
-                            runtime.frame.display.requested.width,
-                            runtime.frame.display.requested.height,
-                        ) {
-                            runtime
-                                .navigation
-                                .settle(visit, Return::Reload, &mut pending_visit);
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ReloadBuffer) => {
-                        if let Some(visit) = runtime.navigation.reload(
-                            runtime.frame.display.requested.width,
-                            runtime.frame.display.requested.height,
-                        ) {
-                            runtime
-                                .navigation
-                                .settle(visit, Return::Reload, &mut pending_visit);
-                        } else {
-                            runtime.navigation.recenter_current();
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::ToggleDamageOverlay) => {
-                        let message = runtime.frame.display.presenter.cycle_damage();
-                        runtime.navigation.echo(message.to_owned());
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::StartMemorySampling
-                        | ViewCommand::StopMemorySampling),
-                    ) => {
-                        let on = command == ViewCommand::StartMemorySampling;
-                        let message = match runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .collector
-                            .set_memory_sampling(on)
-                        {
-                            None => "Interaction statistics are not collected",
-                            Some(true) if on => "Memory sampling is already on",
-                            Some(false) if !on => "Memory sampling is already off",
-                            Some(_) if on => {
-                                "Memory sampling started: about every 500 ms while idle"
+                                .is_some_and(entry_view::EntryWindow::launcher_invocation)
+                                && matches!(
+                                    command,
+                                    ViewCommand::BuryBuffer
+                                        | ViewCommand::KillBuffer
+                                        | ViewCommand::Quit
+                                )
+                            {
+                                break 'turn Ok(runtime
+                                    .request_quit(Instant::now(), User)
+                                    .user_turn());
                             }
-                            Some(_) => "Memory sampling stopped",
-                        };
-                        runtime.navigation.echo(message.to_owned());
-                        // Refresh a selected statistics window so its button follows.
-                        if runtime.navigation.window_showing_resource(
-                            Path::new(crate::mode::INTERACTION_STATS_PATH),
-                            None,
-                        ) == Some(runtime.navigation.selected_window_ref())
-                        {
-                            runtime.frame.input.deferred_command =
-                                Some(ViewCommand::InteractionStats);
-                            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                            ));
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(ViewCommand::DumpInteractionStats) => {
-                        crate::event_trace::flush();
-                        if let Some(sender) = runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .collector
-                            .dump_sender()
-                        {
-                            if let Err(error) = runtime.frame.interaction_dump.request(sender) {
-                                runtime.navigation.echo(error);
-                            }
-                        } else {
-                            runtime.navigation.echo(
-                                "Interaction statistics request is already pending".to_owned(),
-                            );
-                        }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::ShowLog
-                        | ViewCommand::Help
-                        | ViewCommand::InteractionStats),
-                    ) => {
-                        if command == ViewCommand::InteractionStats
-                            && !std::mem::take(
-                                &mut runtime.frame.input.interaction_timing.snapshot_ready,
-                            )
-                        {
-                            if let Some(target) = runtime.navigation.window_showing_resource(
-                                Path::new(crate::mode::INTERACTION_STATS_PATH),
-                                None,
+                            if matches!(
+                                command,
+                                ViewCommand::MenuCancel
+                                    | ViewCommand::BuryBuffer
+                                    | ViewCommand::KillBuffer
                             ) {
-                                if target != runtime.navigation.selected_window_ref() {
-                                    if runtime.navigation.staging() {
-                                        runtime.navigation.wait_for_stage(command, original_key);
-                                        continue;
-                                    }
-                                    if !runtime.select_window(target.window) {
-                                        continue;
-                                    }
-                                }
-                                // Reuse the same refresh barrier as C-l so input
-                                // queued after focus sees the requested snapshot.
-                                runtime.frame.input.snapshot_refresh_pending = true;
+                                pending_entries = None;
                             }
-                            let accepted = runtime
+                            if runtime.navigation.app.entries.is_some()
+                                && matches!(
+                                    command,
+                                    ViewCommand::BuryBuffer | ViewCommand::KillBuffer
+                                )
+                            {
+                                runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
+                            }
+                            if command == ViewCommand::PickerAccept
+                                || command == ViewCommand::MenuAccept
+                                    && runtime
+                                        .navigation
+                                        .primary
+                                        .pick_invocation
+                                        .as_ref()
+                                        .is_some_and(|invocation| {
+                                            runtime.navigation.app.entries.as_ref().is_some_and(
+                                                |entries| invocation.handles_enter(entries),
+                                            )
+                                        })
+                            {
+                                if let Some(outcome) = pick_invocation::request(
+                                    &mut runtime.navigation,
+                                    command == ViewCommand::PickerAccept,
+                                ) {
+                                    break 'turn Ok(Exit(outcome));
+                                }
+                                break 'turn Ok(Redraw);
+                            }
+                            if command == ViewCommand::PickerMode
+                                && runtime.navigation.primary.pick_invocation.is_some()
+                            {
+                                runtime.navigation.echo(
+                                    "Collection policy belongs to this picker invocation"
+                                        .to_owned(),
+                                );
+                                break 'turn Ok(Continue);
+                            }
+                            if command == ViewCommand::PickerMode {
+                                if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                                    entries.dirty |= entry_view::ENTRY_COLLECTION;
+                                    runtime.frame.optional_dirty |=
+                                        frame_state::PREVIEW_READY_DIRTY;
+                                }
+                                runtime.navigation.toggle_selection();
+                                break 'turn Ok(Redraw);
+                            }
+                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                                if entries.selection_command(
+                                    command,
+                                    runtime.navigation.primary.selection_session.as_mut(),
+                                ) {
+                                    runtime.frame.optional_dirty |= entries.frame_work();
+                                    break 'turn Ok(Redraw);
+                                }
+                            }
+                            let action = runtime
+                                .navigation
+                                .app
+                                .entries
+                                .as_mut()
+                                .map(|entries| {
+                                    if let Some(Event::Mouse(mouse)) = event_input {
+                                        if let Some(action) = entries
+                                            .modeline_pointer_action(command, mouse.column as usize)
+                                        {
+                                            return action;
+                                        }
+                                    }
+                                    match original_key {
+                                        Some(key) => entries.command(command, key),
+                                        None => entries.named_command(command),
+                                    }
+                                })
+                                .unwrap_or(entry_view::Action::Pass);
+                            if let Some(entries) = runtime.navigation.app.entries.as_ref() {
+                                runtime.frame.optional_dirty |= entries.frame_work();
+                            }
+                            let enter_directory =
+                                matches!(action, entry_view::Action::EnterDirectory(_));
+                            match action {
+                                entry_view::Action::Pass => {}
+                                entry_view::Action::Handled => {
+                                    break 'turn Ok(Redraw);
+                                }
+                                entry_view::Action::NoMatch => {
+                                    search_ui::report_no_match(&mut runtime.navigation);
+                                    break 'turn Ok(Redraw);
+                                }
+                                entry_view::Action::Root(root)
+                                | entry_view::Action::EnterDirectory(root) => {
+                                    pending_entries =
+                                        start_entry_directory(runtime, root, enter_directory);
+                                    break 'turn Ok(Redraw);
+                                }
+                                entry_view::Action::RetryLauncher(launch, policy) => {
+                                    runtime.cancel_entry_acceptance();
+                                    pending_entries = launch.retry(
+                                        &mut runtime.navigation,
+                                        policy,
+                                        runtime.frame.display.requested,
+                                    );
+                                    break 'turn Ok(Redraw);
+                                }
+                                entry_view::Action::ToggleRoot => {
+                                    runtime.cancel_entry_acceptance();
+                                    match entry_view::Opening::toggle_root(
+                                        &mut runtime.navigation,
+                                        pending_entries.as_ref(),
+                                        runtime.frame.display.requested,
+                                    ) {
+                                        Ok(Some(opening)) => pending_entries = Some(opening),
+                                        Ok(None) => {}
+                                        Err(message) => runtime.navigation.echo(message.to_owned()),
+                                    }
+                                    break 'turn Ok(Redraw);
+                                }
+                            }
+                        }
+                    }
+                    if runtime.frame.input.overlay.is_none()
+                        && matches!(
+                            resolution,
+                            KeyResolution::Command(_) | KeyResolution::Unbound
+                        )
+                    {
+                        let command = match resolution {
+                            KeyResolution::Command(command) => Some(command),
+                            _ => None,
+                        };
+                        if let Some((owner, pending)) = pending_search_command_state(runtime) {
+                            if (pending || runtime.frame.input.pending_search_command.is_some())
+                                && runtime.frame.input.executing_search_command.is_none()
+                                && search_command_needs_results(command, original_key)
+                            {
+                                runtime.frame.input.hold_search_command(
+                                    owner,
+                                    command.expect("only named search actions depend on results"),
+                                    event_input.clone().unwrap_or_else(|| {
+                                        Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE))
+                                    }),
+                                    original_key.is_none(),
+                                );
+                                break 'turn Ok(Continue);
+                            }
+                        }
+                        let handled = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                            view.search_input_command(command, original_key, None)
+                        } else {
+                            runtime
+                                .navigation
+                                .app
+                                .search_input_command(command, original_key, None)
+                        };
+                        if handled {
+                            if command.is_none() {
+                                interaction_context::legacy_handler(
+                                    "text-search",
+                                    runtime.navigation.telemetry_path(),
+                                );
+                            }
+                            let state = pending_search_command_state(runtime);
+                            runtime
                                 .frame
                                 .input
-                                .interaction_timing
-                                .capture(runtime.frame.display.requested.width);
-                            runtime.frame.input.snapshot_refresh_pending &= accepted;
-                            continue;
+                                .finish_search_command(state.map(|(owner, _)| owner));
+                            runtime
+                                .frame
+                                .input
+                                .release_search_command(state.map(|(owner, _)| owner), false);
+                            break 'turn Ok(Redraw);
                         }
-                        runtime.frame.input.snapshot_refresh_pending = false;
-                        let session = session_data(
-                            &runtime.messages,
-                            &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
-                            &runtime.navigation_defaults,
-                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                        );
-                        runtime.navigation.open_generated(
-                            Path::new(generated_path(command)),
-                            &session,
-                            runtime.frame.display.requested.width,
-                            runtime.frame.display.requested.height,
-                        );
-                        runtime.frame.display.redraw = true;
-                        continue;
                     }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
-                    ) => {
-                        if pending_visit.is_some() {
-                            continue;
+                    if runtime.frame.input.overlay.is_none()
+                        && runtime.navigation.source_view.is_none()
+                        && runtime.navigation.app.viewport_preview.is_some()
+                    {
+                        if let KeyResolution::Command(command) = resolution {
+                            if command == ViewCommand::MenuCancel {
+                                runtime.navigation.app.viewport_preview = None;
+                                break 'turn Ok(Redraw);
+                            }
+                            if runtime.navigation.app.preview_command(command) {
+                                break 'turn Ok(Redraw);
+                            }
+                            if matches!(command, ViewCommand::NextItem | ViewCommand::PreviousItem)
+                            {
+                                runtime.navigation.wait_for_stage(command, original_key);
+                                break 'turn Ok(Continue);
+                            }
                         }
-                        // In a split, `q` on a window's last buffer deletes
-                        // the window, as `quit-window` does.
-                        if command == ViewCommand::KillBuffer
-                            && runtime.frame.selection.windows().len() > 1
-                            && !runtime.navigation.has_kill_replacement()
-                        {
-                            if runtime.quit_window() == frame_state::WindowChange::Refit {
+                    }
+                    match resolution {
+                        KeyResolution::Prefix | KeyResolution::Undefined => {
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::Quit) => {
+                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                        }
+                        KeyResolution::Command(command) if command.is_window_command() => {
+                            if runtime.navigation.pending_source_open.is_some()
+                                || pending_visit.is_some()
+                            {
+                                // The open lands in the window that asked for it.
+                                runtime.frame.input.window_wait =
+                                    Some(frame_state::WindowWait::Command(command, original_key));
+                            } else if runtime.navigation.staging() {
+                                // The window's stage lands first; later input waits.
+                                runtime.navigation.wait_for_stage(command, original_key);
+                            } else if runtime.run_window_command(command)
+                                == frame_state::WindowChange::Refit
+                            {
                                 runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
                                     runtime.frame.display.refit_event(),
                                 ));
                             }
-                            continue;
+                            break 'turn Ok(Redraw);
                         }
-                        let session = session_data(
-                            &runtime.messages,
-                            &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
-                            &runtime.navigation_defaults,
-                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                        );
-                        let visit = if command == ViewCommand::KillBuffer {
-                            runtime
-                                .navigation
-                                .kill_buffer(
-                                    &session,
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                )
-                                .map(|visit| (visit, Return::Kill))
-                        } else {
-                            runtime
-                                .navigation
-                                .bury_buffer(
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                )
-                                .map(|visit| (visit, Return::History))
-                                .or_else(|| {
-                                    let session = session_data(
-                                        &runtime.messages,
-                                        &runtime.frame.input.keymap,
-                                        runtime.navigation.major_mode(),
-                                        &runtime.navigation_defaults,
-                                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                        KeyResolution::Command(
+                            command @ (ViewCommand::OpenProjectFile
+                            | ViewCommand::OpenMarkedBuffer
+                            | ViewCommand::FileInfo
+                            | ViewCommand::LoadTheme
+                            | ViewCommand::EnableTheme
+                            | ViewCommand::DisableTheme
+                            | ViewCommand::SetFrameRate),
+                        ) => {
+                            let window_order: Vec<_> = runtime.frame.window_order().collect();
+                            if let Some(opened) = command_overlay(
+                                command,
+                                &mut runtime.navigation,
+                                &root_path,
+                                &recent_files,
+                                &window_order,
+                                runtime.frame.display.requested.height,
+                                runtime.frame.display.frame_rate,
+                            ) {
+                                runtime.frame.input.overlay = opened;
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ModelineOpenPath) => {
+                            if let Some(Event::Mouse(mouse)) = event_input {
+                                let root = runtime
+                                    .navigation
+                                    .window_mut()
+                                    .modeline_cache()
+                                    .and_then(|cache| cache.target(mouse.column as usize))
+                                    .map(|target| target.directory.clone());
+                                if let Some(root) = root {
+                                    runtime.cancel_entry_acceptance();
+                                    pending_entries = segment_targets::open(
+                                        &mut runtime.navigation,
+                                        root,
+                                        runtime.frame.display.requested,
                                     );
-                                    runtime
-                                        .navigation
-                                        .step_buffer(
-                                            true,
-                                            None,
-                                            &session,
-                                            runtime.frame.display.requested.width,
-                                            runtime.frame.display.requested.height,
-                                        )
-                                        .map(|visit| (visit, Return::Step))
-                                })
-                        };
-                        let Some((visit, route)) = visit else {
-                            if command == ViewCommand::KillBuffer {
-                                if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                                    return Ok(crate::pick::Outcome::Cancelled);
+                                } else {
+                                    run_major_mode_command(
+                                        &mut runtime.navigation,
+                                        crate::mode::launcher_mode(),
+                                        runtime.frame.display.requested,
+                                        &mut pending_entries,
+                                        &mut pending_visit,
+                                    );
                                 }
                                 runtime.frame.display.redraw = true;
-                                continue;
                             }
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        };
-                        runtime.navigation.pending_source_open = None;
-                        runtime.navigation.settle(visit, route, &mut pending_visit);
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
-                    ) => {
-                        let session = session_data(
-                            &runtime.messages,
-                            &runtime.frame.input.keymap,
-                            runtime.navigation.major_mode(),
-                            &runtime.navigation_defaults,
-                            runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                        );
-                        if let Some(visit) = runtime.navigation.step_buffer(
-                            command == ViewCommand::PreviousBuffer,
-                            cancelled_step.as_ref(),
-                            &session,
-                            runtime.frame.display.requested.width,
-                            runtime.frame.display.requested.height,
-                        ) {
-                            // A return supersedes a link still opening.
-                            runtime.navigation.pending_source_open = None;
-                            runtime
-                                .navigation
-                                .settle(visit, Return::Step, &mut pending_visit);
+                            break 'turn Ok(Continue);
                         }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command @ (ViewCommand::Start | ViewCommand::End)) => {
-                        if let Some(view) = runtime.navigation.source_view.as_mut() {
-                            view.named_input_command(command);
-                        } else {
-                            runtime.navigation.app.named_input_command(command);
+                        KeyResolution::Command(ViewCommand::ModelineHoverPath) => {
+                            break 'turn Ok(Continue)
                         }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(command) => {
-                        let owner_input = runtime.frame.input.overlay.is_none()
-                            && runtime
-                                .navigation
-                                .input_mode()
-                                .is_none_or(|mode| mode == KeyMode::Tree)
-                            || runtime.frame.input.overlay.is_none()
-                                && command == ViewCommand::SearchHeadings;
-                        if owner_input
-                            && command == ViewCommand::UpHeading
-                            && widen_partial_zoom_command(
+                        KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
+                            if mode.entries().is_some() {
+                                runtime.cancel_entry_acceptance();
+                            }
+                            run_major_mode_command(
+                                &mut runtime.navigation,
+                                mode,
+                                runtime.frame.display.requested,
+                                &mut pending_entries,
+                                &mut pending_visit,
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ToggleFundamentalMode) => {
+                            if !cancelled_mode_toggle {
+                                let visit = runtime.navigation.toggle_fundamental_mode(
+                                    runtime.frame.display.requested.width,
+                                    runtime.frame.display.requested.height,
+                                );
+                                runtime.navigation.settle(
+                                    visit,
+                                    Return::ModeToggle,
+                                    &mut pending_visit,
+                                );
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::Execute) => {
+                            if !runtime.frame.input.overlay.is_none() {
+                                runtime
+                                    .navigation
+                                    .echo("Close the current prompt before M-x".to_owned());
+                                break 'turn Ok(Redraw);
+                            }
+                            let palette = CommandPalette::for_context(
+                                &runtime.frame.input.keymap,
+                                &command_context(runtime),
+                            );
+                            palette.adjust_viewport(
+                                &mut runtime.navigation.app,
+                                &mut runtime.navigation.source_view,
+                                runtime.frame.display.requested.height,
+                            );
+                            runtime.frame.input.overlay = Overlay::CommandPalette(palette);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) if command.is_survey() => {
+                            survey::dispatch(
+                                &mut runtime.navigation,
+                                &mut runtime.frame.input.overlay,
+                                command,
+                                runtime.frame.display.requested,
+                                &mut pending_visit,
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ClosePreview) => {
+                            runtime.frame.display.redraw |=
+                                runtime.navigation.app.close_explicit_preview();
+                            break 'turn Ok(Continue);
+                        }
+                        KeyResolution::Command(ViewCommand::InspectAction) => {
+                            if let Some(command) = runtime.navigation.app.prepared_button_at_point()
+                            {
+                                runtime.frame.input.deferred_command = Some(command);
+                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                                ));
+                                break 'turn Ok(Continue);
+                            }
+                            runtime.frame.display.redraw |=
+                                runtime.navigation.app.inspect_action_at_point();
+                            break 'turn Ok(Continue);
+                        }
+                        KeyResolution::Command(ViewCommand::OrgLinkPreviewMode) => {
+                            runtime.navigation.app.toggle_link_preview();
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::OrgEnter) => {
+                            if let Some(job) = run_org_enter(
+                                &mut runtime.navigation,
+                                source,
+                                &mut runtime.messages,
+                                &mut runtime.frame.input.overlay,
+                                runtime.frame.display.requested,
+                            ) {
+                                runtime.frame.echo.notice = None;
+                                runtime.navigation.pending_source_open = Some(job);
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
+                            if let Some(job) = run_org_enter_other(runtime, source) {
+                                runtime.frame.echo.notice = None;
+                                runtime.navigation.pending_source_open = Some(job);
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) if command.companion_action() => {
+                            if !try_io!('turn, run_companion_command(
                                 &mut runtime.navigation,
                                 source,
                                 target.as_ref(),
                                 command,
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
-                            )?
-                        {
-                            runtime.frame.display.redraw = true;
-                            continue;
-                        }
-                        let physical_page = physical_page_command == Some(command)
-                            && runtime.navigation.input_mode().is_none();
-                        if physical_page {
-                            admitted_scroll = true;
-                        }
-                        if owner_input && !physical_page {
-                            let handled =
-                                if let Some(view) = runtime.navigation.source_view.as_mut() {
-                                    view.named_input_command(command)
-                                } else {
-                                    runtime.navigation.app.named_input_command(command)
-                                };
-                            if handled {
-                                runtime.frame.display.redraw = true;
-                                continue;
-                            }
-                        }
-                        if original_key.is_none() {
-                            if command.identity().mode.is_some() {
-                                let name = command.identity().render(NameDisplay::Qualified);
-                                let mode = command.identity().mode.map_or_else(
-                                    || "its mode".to_owned(),
-                                    |mode| mode.name().render(NameDisplay::Qualified),
-                                );
+                                runtime.frame.display.requested,
+                                original_key,
+                            )) && original_key.is_none()
+                            {
                                 runtime
                                     .navigation
-                                    .echo(format!("{name} works only in {mode}"));
+                                    .echo("This command works only in core/tree-mode".to_owned());
                             }
-                            runtime.frame.display.redraw = true;
-                            continue;
+                            break 'turn Ok(Redraw);
                         }
+                        // Cursor admission retains the original key for held input.
+                        KeyResolution::Command(
+                            command @ (ViewCommand::ForwardChar
+                            | ViewCommand::BackwardChar
+                            | ViewCommand::BeginningOfLine
+                            | ViewCommand::EndOfLine
+                            | ViewCommand::ForwardWord
+                            | ViewCommand::BackwardWord
+                            | ViewCommand::LineDown
+                            | ViewCommand::LineUp),
+                        ) => {
+                            cursor_dispatch::run(runtime, command, original_key);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command)
+                            if command.changes_visibility()
+                                && (command != ViewCommand::PopMark
+                                    || !matches!(
+                                        runtime.frame.input.overlay,
+                                        Overlay::MarkPicker(_)
+                                    ))
+                                && runtime.frame.input.overlay.is_none()
+                                && runtime
+                                    .navigation
+                                    .input_mode()
+                                    .is_none_or(|mode| mode == KeyMode::Tree) =>
+                        {
+                            let remainder = run_visibility_command(
+                                &mut runtime.navigation,
+                                source,
+                                target.as_ref(),
+                                command,
+                                runtime.frame.display.requested,
+                                original_key,
+                            );
+                            if remainder == Some(ViewCommand::PopMark) {
+                                run_pop_mark(
+                                    &mut runtime.navigation,
+                                    &mut pending_visit,
+                                    runtime.frame.display.requested,
+                                );
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) if command.changes_heading_display() => {
+                            run_heading_display_command(&mut runtime.navigation, command);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) if command.changes_line_wrap() => {
+                            line_wrap::dispatch(&mut runtime.navigation, command);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) if command.changes_fill_column() => {
+                            fill_column::dispatch(
+                                &mut runtime.navigation,
+                                &mut runtime.frame.input.overlay,
+                                command,
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ShowFileMarks) => {
+                            show_mark_picker(runtime, source, MarkRing::Buffer);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ShowMarks) => {
+                            show_mark_picker(runtime, source, MarkRing::Global);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::OrgAnchorBacklinks) => {
+                            let link = runtime.navigation.app.anchor_link_span().map(|span| {
+                                let hit = runtime.navigation.app.link_hit(span);
+                                buffer::SelectedLink {
+                                    anchor: hit.anchor,
+                                    target: hit.target,
+                                    prepared_offset: hit.prepared_offset,
+                                }
+                            });
+                            if let Some(link) = link {
+                                start_anchor_backlinks(runtime, link);
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
+                        ) => {
+                            start_xref_search(runtime, command);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::FindFileParentDirectory
+                            | ViewCommand::FindFileChildDirectory(_)
+                            | ViewCommand::FindFileAnchorDirectory
+                            | ViewCommand::FindFileToggleRoot
+                            | ViewCommand::FindFileToggleHidden
+                            | ViewCommand::FindFilePreviousRoot
+                            | ViewCommand::FindFileNextRoot),
+                        ) => picker_command = Some(command),
+                        KeyResolution::Command(ViewCommand::EditInEditor) => {
+                            let mut location = file_location(
+                                &runtime.navigation.app,
+                                runtime.navigation.source_view.as_ref(),
+                                &runtime.navigation.current_path,
+                                runtime.navigation.current_revision.as_deref(),
+                            );
+                            let editor_origin = runtime.navigation.app.editor_origin();
+                            let source_resource = runtime
+                                .navigation
+                                .source_view
+                                .as_ref()
+                                .map(|view| view.resource.clone());
+                            if let Some(origin) = source_resource
+                                .as_ref()
+                                .and_then(|resource| resource.origin.as_ref())
+                            {
+                                location.path = origin.path.clone();
+                            }
+
+                            if runtime.navigation.source_view.is_none() {
+                                if let Some(origin) = &editor_origin {
+                                    location.path = origin.source.path.clone();
+                                    location.revision = origin.source.resource.revision.clone();
+                                    let (line, column) = origin.line_column();
+                                    location.mark.source_line = line;
+                                    location.mark.source_column = column;
+                                }
+                            }
+                            let (line, column) =
+                                runtime.navigation.source_view.as_ref().map_or_else(
+                                    || {
+                                        if editor_origin.is_some() {
+                                            (location.mark.source_line, location.mark.source_column)
+                                        } else {
+                                            runtime
+                                                .navigation
+                                                .app
+                                                .editor_position(location.mark.source_line)
+                                        }
+                                    },
+                                    |view| (location.mark.source_line, view.editor_column()),
+                                );
+                            let request = if (runtime.navigation.source_view.is_none()
+                                && editor_origin.is_none())
+                                || source_resource
+                                    .as_ref()
+                                    .is_some_and(|resource| !resource.has_physical_origin())
+                            {
+                                Err("This row has no source file position".to_owned())
+                            } else if crate::paths::is_stdin_buffer(&location.path) {
+                                Err("standard input has no file to edit".to_owned())
+                            } else {
+                                runtime.editor.start(external::editor::Request {
+                                    path: location.path,
+                                    line,
+                                    column,
+                                })
+                            };
+                            let status = match request {
+                                Ok(()) => "Opening editor…".to_owned(),
+                                Err(error) => format!("Editor open failed: {error}"),
+                            };
+                            set_echo(
+                                &mut runtime.navigation.app,
+                                runtime.navigation.source_view.as_mut(),
+                                Some(status),
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::Suspend) => {
+                            let stopped =
+                                external::with_terminal_released(output, external::stop_self)
+                                    .and_then(|stopped| stopped);
+                            resume_screen(
+                                &mut runtime.frame.display.presenter,
+                                runtime.frame.display.surface,
+                                &mut runtime.frame.input.deferred_event,
+                                output,
+                            );
+                            if let Err(error) = stopped {
+                                set_echo(
+                                    &mut runtime.navigation.app,
+                                    runtime.navigation.source_view.as_mut(),
+                                    Some(format!("Suspend failed: {error}")),
+                                );
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::StoreLink) => {
+                            let nav = &runtime.navigation;
+                            let place = nav
+                                .source_view
+                                .as_ref()
+                                .map_or(&nav.app as &dyn buffer::StorePoint, |view| {
+                                    view as &dyn buffer::StorePoint
+                                });
+                            match store_link::store_link(nav.major_mode(), place.point_place()) {
+                                Ok((link, context)) => kill::kill_new(
+                                    &mut runtime.navigation,
+                                    &mut runtime.frame.display.presenter,
+                                    &mut output,
+                                    &link,
+                                    &context,
+                                ),
+                                Err(reason) => interaction_diagnostics::reject(
+                                    runtime,
+                                    ViewCommand::StoreLink,
+                                    interaction_diagnostics::Reason::StoreLink(reason),
+                                    reason,
+                                    None,
+                                ),
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::UpdateModeContent) => {
+                            let result = runtime.navigation.request_mode_update();
+                            set_echo(
+                                &mut runtime.navigation.app,
+                                runtime.navigation.source_view.as_mut(),
+                                Some(result.message().to_owned()),
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::RecenterOrReload) => {
+                            if let Some(visit) = runtime.navigation.recenter_or_reload(
+                                runtime.frame.display.requested.width,
+                                runtime.frame.display.requested.height,
+                            ) {
+                                runtime.navigation.settle(
+                                    visit,
+                                    Return::Reload,
+                                    &mut pending_visit,
+                                );
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ReloadBuffer) => {
+                            if let Some(visit) = runtime.navigation.reload(
+                                runtime.frame.display.requested.width,
+                                runtime.frame.display.requested.height,
+                            ) {
+                                runtime.navigation.settle(
+                                    visit,
+                                    Return::Reload,
+                                    &mut pending_visit,
+                                );
+                            } else {
+                                runtime.navigation.recenter_current();
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::ToggleDamageOverlay) => {
+                            let message = runtime.frame.display.presenter.cycle_damage();
+                            runtime.navigation.echo(message.to_owned());
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::StartMemorySampling
+                            | ViewCommand::StopMemorySampling),
+                        ) => {
+                            let on = command == ViewCommand::StartMemorySampling;
+                            let message = match runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .collector
+                                .set_memory_sampling(on)
+                            {
+                                None => "Interaction statistics are not collected",
+                                Some(true) if on => "Memory sampling is already on",
+                                Some(false) if !on => "Memory sampling is already off",
+                                Some(_) if on => {
+                                    "Memory sampling started: about every 500 ms while idle"
+                                }
+                                Some(_) => "Memory sampling stopped",
+                            };
+                            runtime.navigation.echo(message.to_owned());
+                            // Refresh a selected statistics window so its button follows.
+                            if runtime.navigation.window_showing_resource(
+                                Path::new(crate::mode::INTERACTION_STATS_PATH),
+                                None,
+                            ) == Some(runtime.navigation.selected_window_ref())
+                            {
+                                runtime.frame.input.deferred_command =
+                                    Some(ViewCommand::InteractionStats);
+                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
+                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+                                ));
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(ViewCommand::DumpInteractionStats) => {
+                            crate::event_trace::flush();
+                            if let Some(sender) = runtime
+                                .frame
+                                .input
+                                .interaction_timing
+                                .collector
+                                .dump_sender()
+                            {
+                                if let Err(error) = runtime.frame.interaction_dump.request(sender) {
+                                    runtime.navigation.echo(error);
+                                }
+                            } else {
+                                runtime.navigation.echo(
+                                    "Interaction statistics request is already pending".to_owned(),
+                                );
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::ShowLog
+                            | ViewCommand::Help
+                            | ViewCommand::InteractionStats),
+                        ) => {
+                            if command == ViewCommand::InteractionStats
+                                && !std::mem::take(
+                                    &mut runtime.frame.input.interaction_timing.snapshot_ready,
+                                )
+                            {
+                                if let Some(target) = runtime.navigation.window_showing_resource(
+                                    Path::new(crate::mode::INTERACTION_STATS_PATH),
+                                    None,
+                                ) {
+                                    if target != runtime.navigation.selected_window_ref() {
+                                        if runtime.navigation.staging() {
+                                            runtime
+                                                .navigation
+                                                .wait_for_stage(command, original_key);
+                                            break 'turn Ok(Continue);
+                                        }
+                                        if !runtime.select_window(target.window) {
+                                            break 'turn Ok(Continue);
+                                        }
+                                    }
+                                    // Reuse the same refresh barrier as C-l so input
+                                    // queued after focus sees the requested snapshot.
+                                    runtime.frame.input.snapshot_refresh_pending = true;
+                                }
+                                let accepted = runtime
+                                    .frame
+                                    .input
+                                    .interaction_timing
+                                    .capture(runtime.frame.display.requested.width);
+                                runtime.frame.input.snapshot_refresh_pending &= accepted;
+                                break 'turn Ok(Continue);
+                            }
+                            runtime.frame.input.snapshot_refresh_pending = false;
+                            let session = session_data(
+                                &runtime.messages,
+                                &runtime.frame.input.keymap,
+                                runtime.navigation.major_mode(),
+                                &runtime.navigation_defaults,
+                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                            );
+                            runtime.navigation.open_generated(
+                                Path::new(generated_path(command)),
+                                &session,
+                                runtime.frame.display.requested.width,
+                                runtime.frame.display.requested.height,
+                            );
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
+                        ) => {
+                            if pending_visit.is_some() {
+                                break 'turn Ok(Continue);
+                            }
+                            // In a split, `q` on a window's last buffer deletes
+                            // the window, as `quit-window` does.
+                            if command == ViewCommand::KillBuffer
+                                && runtime.frame.selection.windows().len() > 1
+                                && !runtime.navigation.has_kill_replacement()
+                            {
+                                if runtime.quit_window() == frame_state::WindowChange::Refit {
+                                    runtime.frame.input.deferred_event = Some(
+                                        InputEvent::synthetic(runtime.frame.display.refit_event()),
+                                    );
+                                }
+                                break 'turn Ok(Continue);
+                            }
+                            let session = session_data(
+                                &runtime.messages,
+                                &runtime.frame.input.keymap,
+                                runtime.navigation.major_mode(),
+                                &runtime.navigation_defaults,
+                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                            );
+                            let visit = if command == ViewCommand::KillBuffer {
+                                runtime
+                                    .navigation
+                                    .kill_buffer(
+                                        &session,
+                                        runtime.frame.display.requested.width,
+                                        runtime.frame.display.requested.height,
+                                    )
+                                    .map(|visit| (visit, Return::Kill))
+                            } else {
+                                runtime
+                                    .navigation
+                                    .bury_buffer(
+                                        runtime.frame.display.requested.width,
+                                        runtime.frame.display.requested.height,
+                                    )
+                                    .map(|visit| (visit, Return::History))
+                                    .or_else(|| {
+                                        let session = session_data(
+                                            &runtime.messages,
+                                            &runtime.frame.input.keymap,
+                                            runtime.navigation.major_mode(),
+                                            &runtime.navigation_defaults,
+                                            runtime
+                                                .frame
+                                                .input
+                                                .interaction_timing
+                                                .snapshot
+                                                .as_ref(),
+                                        );
+                                        runtime
+                                            .navigation
+                                            .step_buffer(
+                                                true,
+                                                None,
+                                                &session,
+                                                runtime.frame.display.requested.width,
+                                                runtime.frame.display.requested.height,
+                                            )
+                                            .map(|visit| (visit, Return::Step))
+                                    })
+                            };
+                            let Some((visit, route)) = visit else {
+                                if command == ViewCommand::KillBuffer {
+                                    break 'turn Ok(runtime
+                                        .request_quit(Instant::now(), User)
+                                        .user_turn());
+                                }
+                                break 'turn Ok(Redraw);
+                            };
+                            runtime.navigation.pending_source_open = None;
+                            runtime.navigation.settle(visit, route, &mut pending_visit);
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
+                        ) => {
+                            let session = session_data(
+                                &runtime.messages,
+                                &runtime.frame.input.keymap,
+                                runtime.navigation.major_mode(),
+                                &runtime.navigation_defaults,
+                                runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                            );
+                            if let Some(visit) = runtime.navigation.step_buffer(
+                                command == ViewCommand::PreviousBuffer,
+                                cancelled_step.as_ref(),
+                                &session,
+                                runtime.frame.display.requested.width,
+                                runtime.frame.display.requested.height,
+                            ) {
+                                // A return supersedes a link still opening.
+                                runtime.navigation.pending_source_open = None;
+                                runtime
+                                    .navigation
+                                    .settle(visit, Return::Step, &mut pending_visit);
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(
+                            command @ (ViewCommand::Start | ViewCommand::End),
+                        ) => {
+                            if let Some(view) = runtime.navigation.source_view.as_mut() {
+                                view.named_input_command(command);
+                            } else {
+                                runtime.navigation.app.named_input_command(command);
+                            }
+                            break 'turn Ok(Redraw);
+                        }
+                        KeyResolution::Command(command) => {
+                            let owner_input = runtime.frame.input.overlay.is_none()
+                                && runtime
+                                    .navigation
+                                    .input_mode()
+                                    .is_none_or(|mode| mode == KeyMode::Tree)
+                                || runtime.frame.input.overlay.is_none()
+                                    && command == ViewCommand::SearchHeadings;
+                            if owner_input
+                                && command == ViewCommand::UpHeading
+                                && try_io!('turn, widen_partial_zoom_command(
+                                    &mut runtime.navigation,
+                                    source,
+                                    target.as_ref(),
+                                    command,
+                                    runtime.frame.display.requested.width,
+                                    runtime.frame.display.requested.height,
+                                ))
+                            {
+                                break 'turn Ok(Redraw);
+                            }
+                            let physical_page = physical_page_command == Some(command)
+                                && runtime.navigation.input_mode().is_none();
+                            if physical_page {
+                                admitted_scroll = true;
+                            }
+                            if owner_input && !physical_page {
+                                let handled =
+                                    if let Some(view) = runtime.navigation.source_view.as_mut() {
+                                        view.named_input_command(command)
+                                    } else {
+                                        runtime.navigation.app.named_input_command(command)
+                                    };
+                                if handled {
+                                    break 'turn Ok(Redraw);
+                                }
+                            }
+                            if original_key.is_none() {
+                                if command.identity().mode.is_some() {
+                                    let name = command.identity().render(NameDisplay::Qualified);
+                                    let mode = command.identity().mode.map_or_else(
+                                        || "its mode".to_owned(),
+                                        |mode| mode.name().render(NameDisplay::Qualified),
+                                    );
+                                    runtime
+                                        .navigation
+                                        .echo(format!("{name} works only in {mode}"));
+                                }
+                                break 'turn Ok(Redraw);
+                            }
+                        }
+                        KeyResolution::Unbound if runtime.frame.input.overlay.is_none() => {
+                            break 'turn Ok(Continue)
+                        }
+                        KeyResolution::Unbound => {}
                     }
-                    KeyResolution::Unbound if runtime.frame.input.overlay.is_none() => continue,
-                    KeyResolution::Unbound => {}
                 }
             }
-        }
-        let input = match event_input {
-            Some(input) => input,
-            None => continue,
-        };
-        if !runtime.frame.input.overlay.is_menu() && !runtime.frame.input.has_deferred_input() {
-            if let Some(burst) = ScrollBurst::from_event(&input)
-                .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
-            {
-                let body = runtime.navigation.source_view.as_ref().map_or_else(
-                    || {
-                        !runtime.navigation.app.tree_only()
-                            && runtime.navigation.app.search().is_none()
-                            && runtime.navigation.app.tree_search().is_none()
-                            && runtime.navigation.app.viewport_preview.is_none()
-                            && match burst {
-                                ScrollBurst::Wheel(_, row) => mouse_target
-                                    .and_then(|target| {
-                                        runtime.frame.display.presented.body_input(target)
-                                    })
-                                    .is_some_and(|body| {
-                                        body.contains(
-                                            match input {
-                                                Event::Mouse(mouse) => mouse.column as usize,
-                                                _ => 0,
-                                            },
-                                            row as usize,
-                                        )
-                                    }),
-                                _ => runtime.navigation.app.viewport_height() > 0,
-                            }
-                    },
-                    |view| {
-                        let (_, _, body_start, viewport) = view.panel_geometry();
-                        view.input_mode().is_none()
-                            && match burst {
-                                ScrollBurst::Wheel(_, row) => mouse_target
-                                    .and_then(|target| {
-                                        runtime.frame.display.presented.body_input(target)
-                                    })
-                                    .is_some_and(|body| {
-                                        body.contains(
-                                            match input {
-                                                Event::Mouse(mouse) => mouse.column as usize,
-                                                _ => 0,
-                                            },
-                                            row as usize,
-                                        )
-                                    }),
-                                _ => (body_start..body_start + viewport).contains(&body_start),
-                            }
-                    },
-                );
-                if body {
-                    let count = collect_scroll_burst(
-                        burst,
-                        &mut runtime.frame.input,
-                        runtime.frame.display.presented,
-                        mouse_target,
-                    )?;
-                    if count > 1 {
-                        // The inputs coalesced into this burst came fast.
-                        runtime.navigation.pace.scrolled(Instant::now());
-                    }
-                    if count > 1
-                        || burst.wheel_direction().is_some()
-                        || matches!(burst, ScrollBurst::Page(_))
-                    {
-                        let page = window_motion(&mut runtime.navigation).window_rows().height;
-                        let amount = match burst {
-                            ScrollBurst::Wheel(direction, _) => {
-                                // The burst holds only ticks over this target.
-                                let target = mouse_target.filter(|target| {
-                                    !matches!(target, window::MouseTarget::Frame(_))
-                                });
-                                runtime.frame.input.wheel_amount(
-                                    target,
+            let input = match event_input {
+                Some(input) => input,
+                None => break 'turn Ok(Continue),
+            };
+            if !runtime.frame.input.overlay.is_menu() && !runtime.frame.input.has_deferred_input() {
+                if let Some(burst) = ScrollBurst::from_event(&input)
+                    .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
+                {
+                    let body = runtime.navigation.source_view.as_ref().map_or_else(
+                        || {
+                            !runtime.navigation.app.tree_only()
+                                && runtime.navigation.app.search().is_none()
+                                && runtime.navigation.app.tree_search().is_none()
+                                && runtime.navigation.app.viewport_preview.is_none()
+                                && match burst {
+                                    ScrollBurst::Wheel(_, row) => mouse_target
+                                        .and_then(|target| {
+                                            runtime.frame.display.presented.body_input(target)
+                                        })
+                                        .is_some_and(|body| {
+                                            body.contains(
+                                                match input {
+                                                    Event::Mouse(mouse) => mouse.column as usize,
+                                                    _ => 0,
+                                                },
+                                                row as usize,
+                                            )
+                                        }),
+                                    _ => runtime.navigation.app.viewport_height() > 0,
+                                }
+                        },
+                        |view| {
+                            let (_, _, body_start, viewport) = view.panel_geometry();
+                            view.input_mode().is_none()
+                                && match burst {
+                                    ScrollBurst::Wheel(_, row) => mouse_target
+                                        .and_then(|target| {
+                                            runtime.frame.display.presented.body_input(target)
+                                        })
+                                        .is_some_and(|body| {
+                                            body.contains(
+                                                match input {
+                                                    Event::Mouse(mouse) => mouse.column as usize,
+                                                    _ => 0,
+                                                },
+                                                row as usize,
+                                            )
+                                        }),
+                                    _ => (body_start..body_start + viewport).contains(&body_start),
+                                }
+                        },
+                    );
+                    if body {
+                        let count = try_io!('turn, collect_scroll_burst(
+                            burst,
+                            &mut runtime.frame.input,
+                            runtime.frame.display.presented,
+                            mouse_target,
+                        ));
+                        if count > 1 {
+                            // The inputs coalesced into this burst came fast.
+                            runtime.navigation.pace.scrolled(Instant::now());
+                        }
+                        if count > 1
+                            || burst.wheel_direction().is_some()
+                            || matches!(burst, ScrollBurst::Page(_))
+                        {
+                            let page = window_motion(&mut runtime.navigation).window_rows().height;
+                            let amount = match burst {
+                                ScrollBurst::Wheel(direction, _) => {
+                                    // The burst holds only ticks over this target.
+                                    let target = mouse_target.filter(|target| {
+                                        !matches!(target, window::MouseTarget::Frame(_))
+                                    });
+                                    runtime.frame.input.wheel_amount(
+                                        target,
+                                        &mut runtime.navigation.pace,
+                                        direction,
+                                        count,
+                                        Instant::now(),
+                                    )
+                                }
+                                ScrollBurst::Page(direction) => runtime.frame.input.page_ramp.push(
                                     &mut runtime.navigation.pace,
                                     direction,
                                     count,
+                                    page,
                                     Instant::now(),
-                                )
-                            }
-                            ScrollBurst::Page(direction) => runtime.frame.input.page_ramp.push(
-                                &mut runtime.navigation.pace,
-                                direction,
-                                count,
-                                page,
-                                Instant::now(),
-                            ),
-                            _ => burst.amount(count, page),
-                        };
-                        window_motion(&mut runtime.navigation).apply_scroll_burst(burst, amount);
-                        window::synchronize_companion(companion_view(&mut runtime.navigation));
-                        runtime.frame.display.redraw = true;
-                        continue;
+                                ),
+                                _ => burst.amount(count, page),
+                            };
+                            window_motion(&mut runtime.navigation)
+                                .apply_scroll_burst(burst, amount);
+                            window::synchronize_companion(companion_view(&mut runtime.navigation));
+                            break 'turn Ok(Redraw);
+                        }
                     }
                 }
             }
-        }
-        if let Some(mut picker) = runtime.frame.input.overlay.take_xref() {
-            if overlay_command.is_some() {
-                interaction_context::implementation(KeyMode::Xref.name());
-            } else {
-                interaction_context::legacy_handler(
-                    "xref-picker",
-                    runtime.navigation.telemetry_path(),
-                );
-            }
-            if let Event::Resize(..) = &input {
-                picker.resize(
-                    &mut runtime.navigation,
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
-                );
-            }
-            match picker.handle_command(input, overlay_command, runtime.frame.display.presented) {
-                XrefAction::Keep => {
-                    picker.show_selection(
+            if let Some(mut picker) = runtime.frame.input.overlay.take_xref() {
+                if overlay_command.is_some() {
+                    interaction_context::implementation(KeyMode::Xref.name());
+                } else {
+                    interaction_context::legacy_handler(
+                        "xref-picker",
+                        runtime.navigation.telemetry_path(),
+                    );
+                }
+                if let Event::Resize(..) = &input {
+                    picker.resize(
                         &mut runtime.navigation,
+                        runtime.frame.display.requested.width,
                         runtime.frame.display.requested.height,
                     );
-                    runtime.frame.input.overlay = Overlay::Xref(picker);
-                    runtime.frame.display.redraw = true;
-                    continue;
                 }
-                XrefAction::Cancel => {
-                    picker.close(&mut runtime.navigation);
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                XrefAction::Open(candidate) => {
-                    runtime.navigation.clear_echo();
-                    picker.close(&mut runtime.navigation);
-                    if let Some(job) = open_location_choice(
-                        runtime,
-                        &candidate,
-                        picker.origin_key(),
-                        picker.query(),
-                        None,
-                    ) {
-                        runtime.navigation.pending_source_open = Some(job);
-                    }
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-            }
-        }
-        if dispatch_paste_if_unowned(&input, runtime.frame.input.overlay.is_none(), |text| {
-            dispatch_shared_paste(runtime, text)
-        }) {
-            continue;
-        }
-        if runtime.navigation.source_view.is_some()
-            && !matches!(input, Event::Key(_))
-            && !matches!(
-                runtime.frame.input.overlay,
-                Overlay::MarkPicker(_)
-                    | Overlay::Zoxide(_)
-                    | Overlay::FilePicker(_)
-                    | Overlay::CommandPalette(_)
-                    | Overlay::Choice(_)
-            )
-        {
-            if let Event::Key(key) = input {
-                if key.kind != KeyEventKind::Release
-                    && key.modifiers.is_empty()
-                    && key.code == KeyCode::Char('t')
-                    && runtime
-                        .navigation
-                        .source_view
-                        .as_ref()
-                        .is_some_and(|view| view.input_mode().is_none())
+                match picker.handle_command(input, overlay_command, runtime.frame.display.presented)
                 {
-                    if let Some(message) = runtime
-                        .navigation
-                        .source_view
-                        .as_ref()
-                        .and_then(SourceView::tree_unavailable_message)
-                    {
-                        runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                        runtime.frame.echo.notice = Some((
-                            message.to_owned(),
-                            Some(Instant::now() + Duration::from_secs(2)),
-                        ));
-                        runtime.frame.display.redraw = true;
-                        continue;
+                    XrefAction::Keep => {
+                        picker.show_selection(
+                            &mut runtime.navigation,
+                            runtime.frame.display.requested.height,
+                        );
+                        runtime.frame.input.overlay = Overlay::Xref(picker);
+                        break 'turn Ok(Redraw);
                     }
-                }
-            }
-            let pointer_point = match &input {
-                Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    cursor_dispatch::pointer_point(
-                        runtime,
-                        mouse.row as usize,
-                        mouse.column as usize,
-                    )
-                }
-                _ => None,
-            };
-            if let Some(point) = pointer_point.as_ref() {
-                pointer_context::capture(
-                    runtime.frame.display.presented,
-                    runtime.frame.display.presenter.presented_serial(),
-                    crate::event_trace::PointerRegion::Contents,
-                    Some(point.target.hit.byte),
-                    None,
-                );
-                pointer_context::owner(
-                    runtime.navigation.major_mode(),
-                    runtime.navigation.telemetry_path(),
-                );
-            }
-            let pointer_moved = pointer_point.as_ref().is_some_and(|point| {
-                cursor_dispatch::point_changes_cell(
-                    runtime.navigation.source_view.as_ref().unwrap(),
-                    &runtime.frame.display.canvas.positions,
-                    point,
-                )
-            });
-            if let Event::Mouse(mouse) = input {
-                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && runtime
-                        .frame
-                        .input
-                        .keymap
-                        .mouse_command(keymap::PointerArea::DocumentLink, mouse)
-                        == Some(ViewCommand::OpenLinkOtherWindow)
-                {
-                    let hit = mouse_target.and_then(|target| {
-                        buffer::PresentedLinks::presented_link(
-                            runtime.navigation.source_view.as_ref().unwrap(),
-                            mouse,
-                            runtime.frame.display.presented,
-                            target,
-                        )
-                    });
-                    if let Some(link) = hit {
-                        pointer_context::capture(
-                            runtime.frame.display.presented,
-                            runtime.frame.display.presenter.presented_serial(),
-                            crate::event_trace::PointerRegion::Link,
-                            link.prepared_offset,
+                    XrefAction::Cancel => {
+                        picker.close(&mut runtime.navigation);
+                        break 'turn Ok(Redraw);
+                    }
+                    XrefAction::Open(candidate) => {
+                        runtime.navigation.clear_echo();
+                        picker.close(&mut runtime.navigation);
+                        if let Some(job) = open_location_choice(
+                            runtime,
+                            &candidate,
+                            picker.origin_key(),
+                            picker.query(),
                             None,
-                        );
-                        pointer_context::owner(
-                            runtime.navigation.major_mode(),
-                            runtime.navigation.telemetry_path(),
-                        );
-                        pointer_context::target(Path::new(&link.target));
-                        runtime
-                            .frame
-                            .input
-                            .admit_command(ViewCommand::OpenLinkOtherWindow);
-                        interaction_context::command(
-                            ViewCommand::OpenLinkOtherWindow,
-                            runtime.navigation.telemetry_path(),
-                        );
-                        let origin = runtime
+                        ) {
+                            runtime.navigation.pending_source_open = Some(job);
+                        }
+                        break 'turn Ok(Redraw);
+                    }
+                }
+            }
+            if dispatch_paste_if_unowned(&input, runtime.frame.input.overlay.is_none(), |text| {
+                dispatch_shared_paste(runtime, text)
+            }) {
+                break 'turn Ok(Continue);
+            }
+            if runtime.navigation.source_view.is_some()
+                && !matches!(input, Event::Key(_))
+                && !matches!(
+                    runtime.frame.input.overlay,
+                    Overlay::MarkPicker(_)
+                        | Overlay::Zoxide(_)
+                        | Overlay::FilePicker(_)
+                        | Overlay::CommandPalette(_)
+                        | Overlay::Choice(_)
+                )
+            {
+                if let Event::Key(key) = input {
+                    if key.kind != KeyEventKind::Release
+                        && key.modifiers.is_empty()
+                        && key.code == KeyCode::Char('t')
+                        && runtime
                             .navigation
                             .source_view
                             .as_ref()
-                            .unwrap()
-                            .link_path()
-                            .to_owned();
-                        if let Some(job) =
-                            activate_source_link_other(runtime, &origin, &link.target)
+                            .is_some_and(|view| view.input_mode().is_none())
+                    {
+                        if let Some(message) = runtime
+                            .navigation
+                            .source_view
+                            .as_ref()
+                            .and_then(SourceView::tree_unavailable_message)
                         {
-                            runtime.frame.echo.notice = None;
-                            runtime.navigation.pending_source_open = Some(job);
+                            runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
+                            runtime.frame.echo.notice = Some((
+                                message.to_owned(),
+                                Some(Instant::now() + Duration::from_secs(2)),
+                            ));
+                            break 'turn Ok(Redraw);
                         }
-                        runtime.frame.display.redraw = true;
-                    }
-                    continue;
-                }
-            }
-            let (close, clicked) = {
-                let view = runtime.navigation.source_view.as_mut().unwrap();
-                let close = view.handle_in_with_position(
-                    input,
-                    mouse_target.map(|target| (runtime.frame.display.presented, target)),
-                    pointer_point.clone(),
-                );
-                let clicked = view
-                    .take_pending_link()
-                    .map(|(link, external)| (view.link_path().to_owned(), link, external));
-                if clicked.is_none() && !close && view.input_mode().is_none() {
-                    if let Some(point) = pointer_point {
-                        cursor_dispatch::install_stop(view, point, pointer_moved);
                     }
                 }
-                (close, clicked)
-            };
-            if let Some((origin, link, external)) = clicked {
-                pointer_context::capture(
-                    runtime.frame.display.presented,
-                    runtime.frame.display.presenter.presented_serial(),
-                    crate::event_trace::PointerRegion::Link,
-                    None,
-                    None,
-                );
-                pointer_context::owner(
-                    runtime.navigation.major_mode(),
-                    runtime.navigation.telemetry_path(),
-                );
-                pointer_context::target(Path::new(&link));
-                runtime
-                    .frame
-                    .input
-                    .admit_command(ViewCommand::MouseFollowLink);
-                interaction_context::command(
-                    ViewCommand::MouseFollowLink,
-                    runtime.navigation.telemetry_path(),
-                );
-                if let Some(job) = activate_source_link(
-                    &mut runtime.navigation,
-                    &mut runtime.messages,
-                    &mut runtime.frame.input.overlay,
-                    &origin,
-                    &link,
-                    external,
-                    runtime.frame.display.requested,
-                ) {
-                    runtime.frame.echo.notice = None;
-                    runtime.navigation.pending_source_open = Some(job);
-                    runtime.frame.display.redraw = true;
-                    continue;
-                }
-                runtime.frame.display.redraw = true;
-                continue;
-            } else if close && pending_visit.is_none() {
-                // The view's close key invokes the same kill operation as `q`.
-                let session = session_data(
-                    &runtime.messages,
-                    &runtime.frame.input.keymap,
-                    runtime.navigation.major_mode(),
-                    &runtime.navigation_defaults,
-                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
-                );
-                let Some(visit) = runtime.navigation.kill_buffer(
-                    &session,
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
-                ) else {
-                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                        return Ok(crate::pick::Outcome::Cancelled);
+                let pointer_point = match &input {
+                    Event::Mouse(mouse)
+                        if mouse.kind == MouseEventKind::Down(MouseButton::Left) =>
+                    {
+                        cursor_dispatch::pointer_point(
+                            runtime,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                        )
                     }
-                    runtime.frame.display.redraw = true;
-                    continue;
+                    _ => None,
                 };
-                // A return supersedes a link still opening.
-                runtime.navigation.pending_source_open = None;
-                runtime
-                    .navigation
-                    .settle(visit, Return::Kill, &mut pending_visit);
-            }
-            runtime.frame.display.redraw = true;
-            continue;
-        }
-        if let Some(mut prompt) = runtime.frame.input.overlay.take_text_prompt() {
-            if !matches!(input, Event::Key(_) | Event::Mouse(_)) {
-                runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
-            } else {
-                interaction_context::legacy_handler(
-                    "text-prompt",
-                    runtime.navigation.telemetry_path(),
-                );
-                match prompt.handle(&input) {
-                    TextPromptAction::Keep => {
-                        runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
-                    }
-                    TextPromptAction::Cancel => {
-                        survey::prompt_cancelled(&mut runtime.navigation, prompt.purpose);
-                        TextPrompt::close(
-                            &mut runtime.navigation.app,
-                            &mut runtime.navigation.source_view,
-                        );
-                    }
-                    TextPromptAction::Accept(text) => {
-                        TextPrompt::close(
-                            &mut runtime.navigation.app,
-                            &mut runtime.navigation.source_view,
-                        );
-                        if prompt.purpose == text_prompt::Purpose::FillColumn {
-                            fill_column::prompt_accepted(&mut runtime.navigation, &text);
-                        } else {
-                            survey::prompt_accepted(
-                                &mut runtime.navigation,
-                                prompt.purpose,
-                                &text,
-                                runtime.frame.display.requested,
-                                &mut pending_visit,
-                            );
-                        }
-                    }
-                }
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-        }
-        if let Some(mut list) = runtime.frame.input.overlay.take_choice_list() {
-            if overlay_command.is_some() {
-                interaction_context::implementation(KeyMode::ChoiceList.name());
-            } else {
-                interaction_context::legacy_handler(
-                    "choice-list",
-                    runtime.navigation.telemetry_path(),
-                );
-            }
-            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                entries.dirty |= entry_view::ENTRY_DELIVERY;
-            }
-            let action = list.handle_command(
-                input,
-                overlay_command,
-                &mut runtime.navigation.app,
-                &mut runtime.navigation.source_view,
-                runtime.frame.display.requested.height,
-                runtime.frame.display.presented,
-            );
-            match action {
-                ChoiceAction::Keep => runtime.frame.input.overlay = Overlay::Choice(list),
-                ChoiceAction::Cancel => {}
-                ChoiceAction::Accept(entry) => {
-                    let display = &mut runtime.frame.display;
-                    let rate = display.frame_rate;
-                    list.accept(
-                        entry,
-                        &mut choice_list::ChoiceEffects {
-                            navigation: &mut runtime.navigation,
-                            messages: &mut runtime.messages,
-                            frame_rate: &mut display.frame_rate,
-                            columns: display.surface.width,
-                        },
-                    );
-                    // A new rate starts its cadence from this frame.
-                    if display.frame_rate != rate {
-                        display.last_frame = None;
-                    }
-                }
-            }
-            runtime.frame.display.redraw = true;
-            continue;
-        }
-        let picker_mode = runtime.frame.input.overlay.key_mode();
-        if let Some(mut picker) = runtime.frame.input.overlay.take_file_picker() {
-            if picker_command.is_none() && overlay_command.is_none() {
-                interaction_context::legacy_handler(
-                    "file-picker",
-                    runtime.navigation.telemetry_path(),
-                );
-            } else if let Some(mode) = picker_mode {
-                interaction_context::implementation(mode.name());
-            }
-            let session = session_data(
-                &runtime.messages,
-                &runtime.frame.input.keymap,
-                runtime.navigation.major_mode(),
-                &runtime.navigation_defaults,
-                runtime.frame.input.interaction_timing.snapshot.as_ref(),
-            );
-            let picker_command = picker_command.or_else(|| {
-                (matches!(input, Event::Paste(_)) && overlay_insertion_admitted)
-                    .then_some(ViewCommand::InputSelfInsert)
-            });
-            match picker.handle_command(
-                input,
-                picker_command.or(overlay_command),
-                &mut runtime.navigation,
-                &session,
-                runtime.frame.display.requested,
-                runtime.frame.display.presented,
-            ) {
-                FilePickerAction::Keep => runtime.frame.input.overlay = Overlay::FilePicker(picker),
-                FilePickerAction::Closed => {}
-                FilePickerAction::Quit => {
-                    if survey::request_quit(&mut runtime.navigation, Instant::now()) {
-                        return Ok(crate::pick::Outcome::Cancelled);
-                    }
-                }
-                FilePickerAction::Accepted { new_root } => {
-                    if let Some(new_root) = new_root {
-                        root_path = new_root;
-                    }
-                }
-            }
-            runtime.frame.display.redraw = true;
-            continue;
-        }
-        if let Some(picker) = runtime.frame.input.overlay.take_mark_picker() {
-            if overlay_command.is_some() {
-                interaction_context::implementation(KeyMode::MarkSearch.name());
-            } else {
-                interaction_context::legacy_handler(
-                    "mark-picker",
-                    runtime.navigation.telemetry_path(),
-                );
-            }
-            match picker.handle_command_in(
-                input,
-                overlay_command,
-                &mut runtime.navigation,
-                runtime.frame.display.requested,
-                runtime.frame.display.presented,
-                mouse_target,
-            ) {
-                MarkPickerAction::Keep(picker) => {
-                    runtime.frame.input.overlay = Overlay::MarkPicker(picker)
-                }
-                MarkPickerAction::Closed => {}
-                MarkPickerAction::Accepted(visit) => {
-                    runtime.navigation.clear_echo();
-                    // A return supersedes a link still opening.
-                    runtime.navigation.pending_source_open = None;
-                    runtime
-                        .navigation
-                        .settle(visit, Return::MarkRing, &mut pending_visit);
-                }
-            }
-            runtime.frame.display.redraw = true;
-            continue;
-        }
-        let resizing = matches!(&input, Event::Resize(..));
-        let folding = matches!(
-            &input,
-            Event::Key(key)
-                if key.kind != KeyEventKind::Release
-                    && key.modifiers.is_empty()
-                    && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
-        );
-        let previous_fold = folding.then(|| FoldCommandState::capture(&runtime.navigation.app));
-        let previous_position = interaction_position(&runtime.navigation.app);
-        if let Event::Key(key) = input {
-            if key.kind != KeyEventKind::Release
-                && key.modifiers.is_empty()
-                && key.code == KeyCode::Char('t')
-                && !runtime.navigation.app.tree_only()
-                && runtime.navigation.app.search().is_none()
-                && runtime.navigation.app.outline.is_empty()
-            {
-                let message = "No outline for this file";
-                runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                runtime.frame.echo.notice = Some((
-                    message.to_owned(),
-                    Some(Instant::now() + Duration::from_secs(2)),
-                ));
-                runtime.frame.display.redraw = true;
-                continue;
-            }
-        }
-        match input {
-            Event::Key(_) => {}
-            Event::Mouse(mouse) => {
-                let target =
-                    mouse_target.expect("mouse input was routed against the presented frame");
-                let pointer_point = cursor_dispatch::pointer_point(
-                    runtime,
-                    mouse.row as usize,
-                    mouse.column as usize,
-                );
                 if let Some(point) = pointer_point.as_ref() {
                     pointer_context::capture(
                         runtime.frame.display.presented,
@@ -9544,308 +9214,670 @@ fn run_core_loop(
                         runtime.navigation.telemetry_path(),
                     );
                 }
-                let pointer_moved = mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && pointer_point.as_ref().is_some_and(|point| {
-                        cursor_dispatch::point_changes_cell(
-                            &runtime.navigation.app,
-                            &runtime.frame.display.canvas.positions,
-                            point,
-                        )
-                    });
-                let hit = pointer_point.clone();
-                let panel_input = runtime.frame.display.presented.panel_input(target);
-                if !panel_input
-                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && !runtime.navigation.app.tree_only()
-                    && runtime.navigation.app.viewport_preview.is_none()
-                {
-                    if let Some(byte) = pointer_point
-                        .as_ref()
-                        .map(|point| point.target.hit.byte)
-                        .filter(|byte| runtime.navigation.app.prepared_action(*byte).is_some())
-                    {
-                        if let Some(ViewCommand::InspectAction) = runtime
+                let pointer_moved = pointer_point.as_ref().is_some_and(|point| {
+                    cursor_dispatch::point_changes_cell(
+                        runtime.navigation.source_view.as_ref().unwrap(),
+                        &runtime.frame.display.canvas.positions,
+                        point,
+                    )
+                });
+                if let Event::Mouse(mouse) = input {
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && runtime
                             .frame
                             .input
                             .keymap
-                            .mouse_command(keymap::PointerArea::PreparedAction, mouse)
-                        {
-                            // A button runs its named command as a key bound
-                            // to that command would.
-                            if let Some(command) = runtime.navigation.app.prepared_button(byte) {
-                                runtime.frame.input.deferred_command = Some(command);
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                                ));
-                                continue;
-                            }
+                            .mouse_command(keymap::PointerArea::DocumentLink, mouse)
+                            == Some(ViewCommand::OpenLinkOtherWindow)
+                    {
+                        let hit = mouse_target.and_then(|target| {
+                            buffer::PresentedLinks::presented_link(
+                                runtime.navigation.source_view.as_ref().unwrap(),
+                                mouse,
+                                runtime.frame.display.presented,
+                                target,
+                            )
+                        });
+                        if let Some(link) = hit {
                             pointer_context::capture(
                                 runtime.frame.display.presented,
                                 runtime.frame.display.presenter.presented_serial(),
-                                crate::event_trace::PointerRegion::PreparedAction,
-                                Some(byte),
-                                runtime
-                                    .navigation
-                                    .app
-                                    .prepared_action(byte)
-                                    .map(|action| action.id.0),
+                                crate::event_trace::PointerRegion::Link,
+                                link.prepared_offset,
+                                None,
                             );
                             pointer_context::owner(
                                 runtime.navigation.major_mode(),
                                 runtime.navigation.telemetry_path(),
                             );
+                            pointer_context::target(Path::new(&link.target));
                             runtime
                                 .frame
                                 .input
-                                .admit_command(ViewCommand::InspectAction);
+                                .admit_command(ViewCommand::OpenLinkOtherWindow);
                             interaction_context::command(
-                                ViewCommand::InspectAction,
+                                ViewCommand::OpenLinkOtherWindow,
                                 runtime.navigation.telemetry_path(),
                             );
-                            if let Some(point) = pointer_point.clone() {
-                                cursor_dispatch::install_stop(
-                                    &mut runtime.navigation.app,
-                                    point,
-                                    pointer_moved,
-                                );
+                            let origin = runtime
+                                .navigation
+                                .source_view
+                                .as_ref()
+                                .unwrap()
+                                .link_path()
+                                .to_owned();
+                            if let Some(job) =
+                                activate_source_link_other(runtime, &origin, &link.target)
+                            {
+                                runtime.frame.echo.notice = None;
+                                runtime.navigation.pending_source_open = Some(job);
                             }
-                            runtime.frame.display.redraw |=
-                                runtime.navigation.app.inspect_action_at(byte);
-                            continue;
+                            runtime.frame.display.redraw = true;
+                        }
+                        break 'turn Ok(Continue);
+                    }
+                }
+                let (close, clicked) = {
+                    let view = runtime.navigation.source_view.as_mut().unwrap();
+                    let close = view.handle_in_with_position(
+                        input,
+                        mouse_target.map(|target| (runtime.frame.display.presented, target)),
+                        pointer_point.clone(),
+                    );
+                    let clicked = view
+                        .take_pending_link()
+                        .map(|(link, external)| (view.link_path().to_owned(), link, external));
+                    if clicked.is_none() && !close && view.input_mode().is_none() {
+                        if let Some(point) = pointer_point {
+                            cursor_dispatch::install_stop(view, point, pointer_moved);
                         }
                     }
-                    if runtime.navigation.app.explicit_preview()
-                        && pointer_point.as_ref().is_none_or(|point| {
-                            runtime
-                                .navigation
-                                .app
-                                .prepared_action(point.target.hit.byte)
-                                .is_none()
-                        })
-                        && runtime
-                            .frame
-                            .display
-                            .presented
-                            .body_input(target)
-                            .is_some_and(|body| {
-                                body.contains(mouse.column as usize, mouse.row as usize)
-                            })
-                        && runtime
-                            .frame
-                            .input
-                            .keymap
-                            .mouse_command(keymap::PointerArea::PreviewHost, mouse)
-                            == Some(ViewCommand::ClosePreview)
-                    {
-                        runtime.frame.input.admit_command(ViewCommand::ClosePreview);
-                        interaction_context::command(
-                            ViewCommand::ClosePreview,
-                            runtime.navigation.telemetry_path(),
-                        );
-                        runtime.frame.display.redraw |=
-                            runtime.navigation.app.close_explicit_preview();
+                    (close, clicked)
+                };
+                if let Some((origin, link, external)) = clicked {
+                    pointer_context::capture(
+                        runtime.frame.display.presented,
+                        runtime.frame.display.presenter.presented_serial(),
+                        crate::event_trace::PointerRegion::Link,
+                        None,
+                        None,
+                    );
+                    pointer_context::owner(
+                        runtime.navigation.major_mode(),
+                        runtime.navigation.telemetry_path(),
+                    );
+                    pointer_context::target(Path::new(&link));
+                    runtime
+                        .frame
+                        .input
+                        .admit_command(ViewCommand::MouseFollowLink);
+                    interaction_context::command(
+                        ViewCommand::MouseFollowLink,
+                        runtime.navigation.telemetry_path(),
+                    );
+                    if let Some(job) = activate_source_link(
+                        &mut runtime.navigation,
+                        &mut runtime.messages,
+                        &mut runtime.frame.input.overlay,
+                        &origin,
+                        &link,
+                        external,
+                        runtime.frame.display.requested,
+                    ) {
+                        runtime.frame.echo.notice = None;
+                        runtime.navigation.pending_source_open = Some(job);
+                        break 'turn Ok(Redraw);
                     }
-                    // A click is a position too: the hover follows it.
+                    break 'turn Ok(Redraw);
+                } else if close && pending_visit.is_none() {
+                    // The view's close key invokes the same kill operation as `q`.
+                    let session = session_data(
+                        &runtime.messages,
+                        &runtime.frame.input.keymap,
+                        runtime.navigation.major_mode(),
+                        &runtime.navigation_defaults,
+                        runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                    );
+                    let Some(visit) = runtime.navigation.kill_buffer(
+                        &session,
+                        runtime.frame.display.requested.width,
+                        runtime.frame.display.requested.height,
+                    ) else {
+                        break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                    };
+                    // A return supersedes a link still opening.
+                    runtime.navigation.pending_source_open = None;
                     runtime
                         .navigation
-                        .app
-                        .update_hover_in(mouse, runtime.frame.display.presented.body_input(target));
-                    if let Some(link) = buffer::PresentedLinks::presented_link(
-                        &runtime.navigation.app,
-                        mouse,
-                        runtime.frame.display.presented,
-                        target,
-                    ) {
-                        let area = if link.anchor {
-                            keymap::PointerArea::DocumentAnchor
-                        } else {
-                            keymap::PointerArea::DocumentLink
-                        };
-                        let command = runtime.frame.input.keymap.mouse_command(area, mouse);
+                        .settle(visit, Return::Kill, &mut pending_visit);
+                }
+                break 'turn Ok(Redraw);
+            }
+            if let Some(mut prompt) = runtime.frame.input.overlay.take_text_prompt() {
+                if !matches!(input, Event::Key(_) | Event::Mouse(_)) {
+                    runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
+                } else {
+                    interaction_context::legacy_handler(
+                        "text-prompt",
+                        runtime.navigation.telemetry_path(),
+                    );
+                    match prompt.handle(&input) {
+                        TextPromptAction::Keep => {
+                            runtime.frame.input.overlay = Overlay::TextPrompt(prompt);
+                        }
+                        TextPromptAction::Cancel => {
+                            survey::prompt_cancelled(&mut runtime.navigation, prompt.purpose);
+                            TextPrompt::close(
+                                &mut runtime.navigation.app,
+                                &mut runtime.navigation.source_view,
+                            );
+                        }
+                        TextPromptAction::Accept(text) => {
+                            TextPrompt::close(
+                                &mut runtime.navigation.app,
+                                &mut runtime.navigation.source_view,
+                            );
+                            if prompt.purpose == text_prompt::Purpose::FillColumn {
+                                fill_column::prompt_accepted(&mut runtime.navigation, &text);
+                            } else {
+                                survey::prompt_accepted(
+                                    &mut runtime.navigation,
+                                    prompt.purpose,
+                                    &text,
+                                    runtime.frame.display.requested,
+                                    &mut pending_visit,
+                                );
+                            }
+                        }
+                    }
+                    break 'turn Ok(Redraw);
+                }
+            }
+            if let Some(mut list) = runtime.frame.input.overlay.take_choice_list() {
+                if overlay_command.is_some() {
+                    interaction_context::implementation(KeyMode::ChoiceList.name());
+                } else {
+                    interaction_context::legacy_handler(
+                        "choice-list",
+                        runtime.navigation.telemetry_path(),
+                    );
+                }
+                runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+                if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+                    entries.dirty |= entry_view::ENTRY_DELIVERY;
+                }
+                let action = list.handle_command(
+                    input,
+                    overlay_command,
+                    &mut runtime.navigation.app,
+                    &mut runtime.navigation.source_view,
+                    runtime.frame.display.requested.height,
+                    runtime.frame.display.presented,
+                );
+                match action {
+                    ChoiceAction::Keep => runtime.frame.input.overlay = Overlay::Choice(list),
+                    ChoiceAction::Cancel => {}
+                    ChoiceAction::Accept(entry) => {
+                        let display = &mut runtime.frame.display;
+                        let rate = display.frame_rate;
+                        list.accept(
+                            entry,
+                            &mut choice_list::ChoiceEffects {
+                                navigation: &mut runtime.navigation,
+                                messages: &mut runtime.messages,
+                                frame_rate: &mut display.frame_rate,
+                                columns: display.surface.width,
+                            },
+                        );
+                        // A new rate starts its cadence from this frame.
+                        if display.frame_rate != rate {
+                            display.last_frame = None;
+                        }
+                    }
+                }
+                break 'turn Ok(Redraw);
+            }
+            let picker_mode = runtime.frame.input.overlay.key_mode();
+            if let Some(mut picker) = runtime.frame.input.overlay.take_file_picker() {
+                if picker_command.is_none() && overlay_command.is_none() {
+                    interaction_context::legacy_handler(
+                        "file-picker",
+                        runtime.navigation.telemetry_path(),
+                    );
+                } else if let Some(mode) = picker_mode {
+                    interaction_context::implementation(mode.name());
+                }
+                let session = session_data(
+                    &runtime.messages,
+                    &runtime.frame.input.keymap,
+                    runtime.navigation.major_mode(),
+                    &runtime.navigation_defaults,
+                    runtime.frame.input.interaction_timing.snapshot.as_ref(),
+                );
+                let picker_command = picker_command.or_else(|| {
+                    (matches!(input, Event::Paste(_)) && overlay_insertion_admitted)
+                        .then_some(ViewCommand::InputSelfInsert)
+                });
+                match picker.handle_command(
+                    input,
+                    picker_command.or(overlay_command),
+                    &mut runtime.navigation,
+                    &session,
+                    runtime.frame.display.requested,
+                    runtime.frame.display.presented,
+                ) {
+                    FilePickerAction::Keep => {
+                        runtime.frame.input.overlay = Overlay::FilePicker(picker)
+                    }
+                    FilePickerAction::Closed => {}
+                    FilePickerAction::Quit => {
+                        if let Exit(outcome) =
+                            runtime.request_quit(Instant::now(), User).user_turn()
+                        {
+                            break 'turn Ok(Exit(outcome));
+                        }
+                    }
+                    FilePickerAction::Accepted { new_root } => {
+                        if let Some(new_root) = new_root {
+                            root_path = new_root;
+                        }
+                    }
+                }
+                break 'turn Ok(Redraw);
+            }
+            if let Some(picker) = runtime.frame.input.overlay.take_mark_picker() {
+                if overlay_command.is_some() {
+                    interaction_context::implementation(KeyMode::MarkSearch.name());
+                } else {
+                    interaction_context::legacy_handler(
+                        "mark-picker",
+                        runtime.navigation.telemetry_path(),
+                    );
+                }
+                match picker.handle_command_in(
+                    input,
+                    overlay_command,
+                    &mut runtime.navigation,
+                    runtime.frame.display.requested,
+                    runtime.frame.display.presented,
+                    mouse_target,
+                ) {
+                    MarkPickerAction::Keep(picker) => {
+                        runtime.frame.input.overlay = Overlay::MarkPicker(picker)
+                    }
+                    MarkPickerAction::Closed => {}
+                    MarkPickerAction::Accepted(visit) => {
+                        runtime.navigation.clear_echo();
+                        // A return supersedes a link still opening.
+                        runtime.navigation.pending_source_open = None;
+                        runtime
+                            .navigation
+                            .settle(visit, Return::MarkRing, &mut pending_visit);
+                    }
+                }
+                break 'turn Ok(Redraw);
+            }
+            let resizing = matches!(&input, Event::Resize(..));
+            let folding = matches!(
+                &input,
+                Event::Key(key)
+                    if key.kind != KeyEventKind::Release
+                        && key.modifiers.is_empty()
+                        && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
+            );
+            let previous_fold = folding.then(|| FoldCommandState::capture(&runtime.navigation.app));
+            let previous_position = interaction_position(&runtime.navigation.app);
+            if let Event::Key(key) = input {
+                if key.kind != KeyEventKind::Release
+                    && key.modifiers.is_empty()
+                    && key.code == KeyCode::Char('t')
+                    && !runtime.navigation.app.tree_only()
+                    && runtime.navigation.app.search().is_none()
+                    && runtime.navigation.app.outline.is_empty()
+                {
+                    let message = "No outline for this file";
+                    runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
+                    runtime.frame.echo.notice = Some((
+                        message.to_owned(),
+                        Some(Instant::now() + Duration::from_secs(2)),
+                    ));
+                    break 'turn Ok(Redraw);
+                }
+            }
+            match input {
+                Event::Key(_) => {}
+                Event::Mouse(mouse) => {
+                    let target =
+                        mouse_target.expect("mouse input was routed against the presented frame");
+                    let pointer_point = cursor_dispatch::pointer_point(
+                        runtime,
+                        mouse.row as usize,
+                        mouse.column as usize,
+                    );
+                    if let Some(point) = pointer_point.as_ref() {
                         pointer_context::capture(
                             runtime.frame.display.presented,
                             runtime.frame.display.presenter.presented_serial(),
-                            if link.anchor {
-                                crate::event_trace::PointerRegion::Anchor
-                            } else {
-                                crate::event_trace::PointerRegion::Link
-                            },
-                            link.prepared_offset,
+                            crate::event_trace::PointerRegion::Contents,
+                            Some(point.target.hit.byte),
                             None,
                         );
                         pointer_context::owner(
                             runtime.navigation.major_mode(),
                             runtime.navigation.telemetry_path(),
                         );
-                        pointer_context::target(Path::new(&link.target));
-                        if command == Some(ViewCommand::OrgAnchorBacklinks) {
+                    }
+                    let pointer_moved = mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && pointer_point.as_ref().is_some_and(|point| {
+                            cursor_dispatch::point_changes_cell(
+                                &runtime.navigation.app,
+                                &runtime.frame.display.canvas.positions,
+                                point,
+                            )
+                        });
+                    let hit = pointer_point.clone();
+                    let panel_input = runtime.frame.display.presented.panel_input(target);
+                    if !panel_input
+                        && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && !runtime.navigation.app.tree_only()
+                        && runtime.navigation.app.viewport_preview.is_none()
+                    {
+                        if let Some(byte) = pointer_point
+                            .as_ref()
+                            .map(|point| point.target.hit.byte)
+                            .filter(|byte| runtime.navigation.app.prepared_action(*byte).is_some())
+                        {
+                            if let Some(ViewCommand::InspectAction) = runtime
+                                .frame
+                                .input
+                                .keymap
+                                .mouse_command(keymap::PointerArea::PreparedAction, mouse)
+                            {
+                                // A button runs its named command as a key bound
+                                // to that command would.
+                                if let Some(command) = runtime.navigation.app.prepared_button(byte)
+                                {
+                                    runtime.frame.input.deferred_command = Some(command);
+                                    runtime.frame.input.deferred_event =
+                                        Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
+                                            KeyCode::Null,
+                                            KeyModifiers::NONE,
+                                        ))));
+                                    break 'turn Ok(Continue);
+                                }
+                                pointer_context::capture(
+                                    runtime.frame.display.presented,
+                                    runtime.frame.display.presenter.presented_serial(),
+                                    crate::event_trace::PointerRegion::PreparedAction,
+                                    Some(byte),
+                                    runtime
+                                        .navigation
+                                        .app
+                                        .prepared_action(byte)
+                                        .map(|action| action.id.0),
+                                );
+                                pointer_context::owner(
+                                    runtime.navigation.major_mode(),
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                runtime
+                                    .frame
+                                    .input
+                                    .admit_command(ViewCommand::InspectAction);
+                                interaction_context::command(
+                                    ViewCommand::InspectAction,
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                if let Some(point) = pointer_point.clone() {
+                                    cursor_dispatch::install_stop(
+                                        &mut runtime.navigation.app,
+                                        point,
+                                        pointer_moved,
+                                    );
+                                }
+                                runtime.frame.display.redraw |=
+                                    runtime.navigation.app.inspect_action_at(byte);
+                                break 'turn Ok(Continue);
+                            }
+                        }
+                        if runtime.navigation.app.explicit_preview()
+                            && pointer_point.as_ref().is_none_or(|point| {
+                                runtime
+                                    .navigation
+                                    .app
+                                    .prepared_action(point.target.hit.byte)
+                                    .is_none()
+                            })
+                            && runtime
+                                .frame
+                                .display
+                                .presented
+                                .body_input(target)
+                                .is_some_and(|body| {
+                                    body.contains(mouse.column as usize, mouse.row as usize)
+                                })
+                            && runtime
+                                .frame
+                                .input
+                                .keymap
+                                .mouse_command(keymap::PointerArea::PreviewHost, mouse)
+                                == Some(ViewCommand::ClosePreview)
+                        {
+                            runtime.frame.input.admit_command(ViewCommand::ClosePreview);
+                            interaction_context::command(
+                                ViewCommand::ClosePreview,
+                                runtime.navigation.telemetry_path(),
+                            );
+                            runtime.frame.display.redraw |=
+                                runtime.navigation.app.close_explicit_preview();
+                        }
+                        // A click is a position too: the hover follows it.
+                        runtime.navigation.app.update_hover_in(
+                            mouse,
+                            runtime.frame.display.presented.body_input(target),
+                        );
+                        if let Some(link) = buffer::PresentedLinks::presented_link(
+                            &runtime.navigation.app,
+                            mouse,
+                            runtime.frame.display.presented,
+                            target,
+                        ) {
+                            let area = if link.anchor {
+                                keymap::PointerArea::DocumentAnchor
+                            } else {
+                                keymap::PointerArea::DocumentLink
+                            };
+                            let command = runtime.frame.input.keymap.mouse_command(area, mouse);
+                            pointer_context::capture(
+                                runtime.frame.display.presented,
+                                runtime.frame.display.presenter.presented_serial(),
+                                if link.anchor {
+                                    crate::event_trace::PointerRegion::Anchor
+                                } else {
+                                    crate::event_trace::PointerRegion::Link
+                                },
+                                link.prepared_offset,
+                                None,
+                            );
+                            pointer_context::owner(
+                                runtime.navigation.major_mode(),
+                                runtime.navigation.telemetry_path(),
+                            );
+                            pointer_context::target(Path::new(&link.target));
+                            if command == Some(ViewCommand::OrgAnchorBacklinks) {
+                                runtime
+                                    .frame
+                                    .input
+                                    .admit_command(ViewCommand::OrgAnchorBacklinks);
+                                interaction_context::command(
+                                    ViewCommand::OrgAnchorBacklinks,
+                                    runtime.navigation.telemetry_path(),
+                                );
+                                start_anchor_backlinks(runtime, link);
+                                break 'turn Ok(Redraw);
+                            }
+                            if !matches!(
+                                command,
+                                Some(
+                                    ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow
+                                )
+                            ) {
+                                break 'turn Ok(Continue);
+                            }
                             runtime
                                 .frame
                                 .input
-                                .admit_command(ViewCommand::OrgAnchorBacklinks);
+                                .admit_command(command.expect("admitted link command"));
                             interaction_context::command(
-                                ViewCommand::OrgAnchorBacklinks,
+                                command.expect("admitted link command"),
                                 runtime.navigation.telemetry_path(),
                             );
-                            start_anchor_backlinks(runtime, link);
-                            runtime.frame.display.redraw = true;
-                            continue;
+                            let activation = LinkActivation {
+                                link: link.target,
+                                prepared_offset: link.prepared_offset,
+                                external: command == Some(ViewCommand::MouseFollowLink)
+                                    && mouse.modifiers.contains(KeyModifiers::ALT),
+                                pointer: Some((
+                                    mouse,
+                                    runtime.frame.display.presented.body_input(target),
+                                )),
+                            };
+                            let job = if command == Some(ViewCommand::OpenLinkOtherWindow) {
+                                activate_document_link_other(runtime, source, activation)
+                            } else {
+                                activate_document_link(
+                                    &mut runtime.navigation,
+                                    source,
+                                    activation,
+                                    &mut runtime.messages,
+                                    &mut runtime.frame.input.overlay,
+                                    runtime.frame.display.requested,
+                                )
+                            };
+                            if let Some(job) = job {
+                                runtime.frame.echo.notice = None;
+                                runtime.navigation.pending_source_open = Some(job);
+                            }
+                            break 'turn Ok(Redraw);
                         }
-                        if !matches!(
-                            command,
-                            Some(ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow)
-                        ) {
-                            continue;
-                        }
-                        runtime
-                            .frame
-                            .input
-                            .admit_command(command.expect("admitted link command"));
-                        interaction_context::command(
-                            command.expect("admitted link command"),
-                            runtime.navigation.telemetry_path(),
+                    }
+                    let (handled, header_redraw) = if panel_input {
+                        (false, false)
+                    } else {
+                        runtime.navigation.app.header_mouse_in(
+                            mouse,
+                            runtime.frame.display.presented.header_input(target),
+                        )
+                    };
+                    runtime.frame.display.redraw = if handled {
+                        header_redraw
+                    } else if panel_input {
+                        runtime.navigation.app.mouse_in_with_position(
+                            mouse,
+                            runtime.frame.display.presented,
+                            target,
+                            hit,
+                        )
+                    } else if runtime.navigation.app.tree_only() {
+                        let changed = runtime.navigation.app.tree_mouse_in(
+                            mouse,
+                            runtime.frame.display.presented.body_input(target),
                         );
-                        let activation = LinkActivation {
-                            link: link.target,
-                            prepared_offset: link.prepared_offset,
-                            external: command == Some(ViewCommand::MouseFollowLink)
-                                && mouse.modifiers.contains(KeyModifiers::ALT),
-                            pointer: Some((
-                                mouse,
-                                runtime.frame.display.presented.body_input(target),
-                            )),
-                        };
-                        let job = if command == Some(ViewCommand::OpenLinkOtherWindow) {
-                            activate_document_link_other(runtime, source, activation)
+                        window::synchronize_companion(&mut runtime.navigation.app);
+                        changed || header_redraw
+                    } else if !panel_input && runtime.navigation.app.viewport_preview.is_some() {
+                        runtime.navigation.app.preview_mouse_in(
+                            mouse,
+                            runtime.frame.display.presented.body_input(target),
+                        ) || header_redraw
+                    } else {
+                        runtime.navigation.app.mouse_in_with_position(
+                            mouse,
+                            runtime.frame.display.presented,
+                            target,
+                            hit,
+                        ) || header_redraw
+                    };
+                    if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        && !handled
+                        && !panel_input
+                        && !runtime.navigation.app.tree_only()
+                        && runtime.navigation.app.viewport_preview.is_none()
+                        && runtime.navigation.app.search().is_none()
+                    {
+                        if let Some(point) = pointer_point {
+                            cursor_dispatch::install_stop(
+                                &mut runtime.navigation.app,
+                                point,
+                                pointer_moved,
+                            );
+                        }
+                    }
+                }
+                Event::Resize(width, height) => {
+                    let fast = runtime
+                        .navigation
+                        .pace
+                        .resize(Instant::now(), RESIZE_BURST_GAP);
+                    let size = if fast {
+                        // Input already carries the selected leaf's fit. Later
+                        // queued resizes carry terminal sizes, so seed the batch
+                        // with the frame surface rather than the leaf allocation.
+                        let batch = try_io!('turn, coalesce_ready_resizes(
+                            runtime.frame.display.surface.width as u16,
+                            runtime.frame.display.surface.height as u16,
+                            &mut runtime.frame.input.deferred_event,
+                            &mut runtime.frame.input.interaction_timing,
+                        ));
+                        // The burst may have absorbed a wake's resize.
+                        runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
+                        key_input::finish_resize_burst();
+                        if output.inline() {
+                            let (width, height) = try_io!('turn, output.size());
+                            runtime.lay_out_windows(ScreenSize {
+                                width: width as usize,
+                                height: height as usize,
+                            })
                         } else {
-                            activate_document_link(
-                                &mut runtime.navigation,
-                                source,
-                                activation,
-                                &mut runtime.messages,
-                                &mut runtime.frame.input.overlay,
-                                runtime.frame.display.requested,
-                            )
-                        };
-                        if let Some(job) = job {
-                            runtime.frame.echo.notice = None;
-                            runtime.navigation.pending_source_open = Some(job);
+                            runtime.lay_out_windows(ScreenSize {
+                                width: batch.width as usize,
+                                height: batch.height as usize,
+                            })
                         }
-                        runtime.frame.display.redraw = true;
-                        continue;
-                    }
-                }
-                let (handled, header_redraw) = if panel_input {
-                    (false, false)
-                } else {
-                    runtime.navigation.app.header_mouse_in(
-                        mouse,
-                        runtime.frame.display.presented.header_input(target),
-                    )
-                };
-                runtime.frame.display.redraw = if handled {
-                    header_redraw
-                } else if panel_input {
-                    runtime.navigation.app.mouse_in_with_position(
-                        mouse,
-                        runtime.frame.display.presented,
-                        target,
-                        hit,
-                    )
-                } else if runtime.navigation.app.tree_only() {
-                    let changed = runtime
-                        .navigation
-                        .app
-                        .tree_mouse_in(mouse, runtime.frame.display.presented.body_input(target));
-                    window::synchronize_companion(&mut runtime.navigation.app);
-                    changed || header_redraw
-                } else if !panel_input && runtime.navigation.app.viewport_preview.is_some() {
-                    runtime
-                        .navigation
-                        .app
-                        .preview_mouse_in(mouse, runtime.frame.display.presented.body_input(target))
-                        || header_redraw
-                } else {
-                    runtime.navigation.app.mouse_in_with_position(
-                        mouse,
-                        runtime.frame.display.presented,
-                        target,
-                        hit,
-                    ) || header_redraw
-                };
-                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                    && !handled
-                    && !panel_input
-                    && !runtime.navigation.app.tree_only()
-                    && runtime.navigation.app.viewport_preview.is_none()
-                    && runtime.navigation.app.search().is_none()
-                {
-                    if let Some(point) = pointer_point {
-                        cursor_dispatch::install_stop(
-                            &mut runtime.navigation.app,
-                            point,
-                            pointer_moved,
-                        );
-                    }
-                }
-            }
-            Event::Resize(width, height) => {
-                let fast = runtime
-                    .navigation
-                    .pace
-                    .resize(Instant::now(), RESIZE_BURST_GAP);
-                let size = if fast {
-                    // Input already carries the selected leaf's fit. Later
-                    // queued resizes carry terminal sizes, so seed the batch
-                    // with the frame surface rather than the leaf allocation.
-                    let batch = coalesce_ready_resizes(
-                        runtime.frame.display.surface.width as u16,
-                        runtime.frame.display.surface.height as u16,
-                        &mut runtime.frame.input.deferred_event,
-                        &mut runtime.frame.input.interaction_timing,
-                    )?;
-                    // The burst may have absorbed a wake's resize.
-                    runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                    key_input::finish_resize_burst();
-                    if output.inline() {
-                        let (width, height) = output.size()?;
-                        runtime.lay_out_windows(ScreenSize {
+                    } else {
+                        ScreenSize {
                             width: width as usize,
                             height: height as usize,
-                        })
-                    } else {
-                        runtime.lay_out_windows(ScreenSize {
-                            width: batch.width as usize,
-                            height: batch.height as usize,
-                        })
+                        }
+                    };
+                    runtime.frame.display.requested = size;
+                    let can_prepare = runtime.navigation.app.loading.is_none()
+                        && runtime.navigation.stage_rx.is_none();
+                    if preparation::fit_document(
+                        &mut runtime.navigation.app,
+                        &mut runtime.navigation.stage_rx,
+                        size,
+                    ) && can_prepare
+                    {
+                        runtime.frame.input.burst = 0;
                     }
-                } else {
-                    ScreenSize {
-                        width: width as usize,
-                        height: height as usize,
-                    }
-                };
-                runtime.frame.display.requested = size;
-                let can_prepare = runtime.navigation.app.loading.is_none()
-                    && runtime.navigation.stage_rx.is_none();
-                if preparation::fit_document(
-                    &mut runtime.navigation.app,
-                    &mut runtime.navigation.stage_rx,
-                    size,
-                ) && can_prepare
-                {
-                    runtime.frame.input.burst = 0;
+                    runtime.frame.display.redraw = true;
                 }
-                runtime.frame.display.redraw = true;
+                _ => runtime.frame.display.redraw = false,
             }
-            _ => runtime.frame.display.redraw = false,
+            if let Some(previous_fold) = previous_fold {
+                previous_fold.finish(&mut runtime.navigation);
+            } else if !resizing
+                && interaction_position(&runtime.navigation.app) != previous_position
+            {
+                runtime.navigation.fold_return = None;
+            }
+            runtime.frame.display.redraw |= pending_redraw;
+            Ok(Continue)
+        };
+        if let Some(outcome) = turn?.apply(&mut runtime.frame.display.redraw) {
+            return Ok(outcome);
         }
-        if let Some(previous_fold) = previous_fold {
-            previous_fold.finish(&mut runtime.navigation);
-        } else if !resizing && interaction_position(&runtime.navigation.app) != previous_position {
-            runtime.navigation.fold_return = None;
-        }
-        runtime.frame.display.redraw |= pending_redraw;
     }
 }
 

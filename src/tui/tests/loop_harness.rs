@@ -13,19 +13,24 @@ use std::{
     collections::VecDeque,
     io,
     rc::Rc,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 #[derive(Debug)]
-enum Step {
+pub(in crate::tui) enum Step {
     Frame(&'static str),
     Input(Duration, Event),
     Click(Duration, &'static str),
     Timeout,
     Worker,
+    Release(std::sync::mpsc::Sender<()>),
+    AwaitExit,
+    Error(u8),
+    Signal,
 }
 
-struct Script {
+pub(in crate::tui) struct Script {
     steps: VecDeque<Step>,
     output: Rc<RefCell<TestOutput>>,
     epoch: Instant,
@@ -36,7 +41,7 @@ struct Script {
 }
 
 impl Script {
-    fn new(
+    pub(in crate::tui) fn new(
         output: Rc<RefCell<TestOutput>>,
         checkpoints: Rc<RefCell<Vec<usize>>>,
         steps: impl IntoIterator<Item = Step>,
@@ -77,6 +82,26 @@ impl Source for Script {
                 )));
             }
             match self.steps.front() {
+                Some(Step::Signal) => {
+                    self.steps.pop_front();
+                    // The isolated child has installed the real signal handler.
+                    assert_eq!(unsafe { libc::raise(libc::SIGTERM) }, 0);
+                    return Ok(PollResult::Worker);
+                }
+                Some(Step::Error(kind)) => {
+                    return Err(match kind {
+                        0 => key_input::InputEnded::TerminalLost.into(),
+                        1 => key_input::InputEnded::FatalSignal.into(),
+                        _ => io::Error::other("injected input failure"),
+                    })
+                }
+                Some(Step::AwaitExit) => return self.wait(timeout),
+                Some(Step::Release(_)) => {
+                    let Some(Step::Release(release)) = self.steps.pop_front() else {
+                        unreachable!()
+                    };
+                    release.send(()).map_err(io::Error::other)?;
+                }
                 Some(Step::Input(..) | Step::Click(..)) => return Ok(PollResult::Ready),
                 Some(Step::Timeout) => {
                     self.steps.pop_front();
@@ -161,7 +186,7 @@ impl Source for Script {
     }
 }
 
-fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
+pub(in crate::tui) fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
     Event::Key(KeyEvent::new(code, modifiers))
 }
 
@@ -347,4 +372,447 @@ fn source_loop_opens_fixture_and_quits() {
         .frames
         .iter()
         .any(|frame| frame.rows.iter().any(|row| row.contains("sample_function"))));
+}
+
+#[test]
+fn quit_from_document() {
+    quit_document_case(false, false, "tui::tests::loop_harness::quit_from_document");
+}
+#[test]
+fn quit_from_open_picker() {
+    quit_document_case(
+        true,
+        false,
+        "tui::tests::loop_harness::quit_from_open_picker",
+    );
+}
+#[test]
+fn quit_last_window() {
+    quit_document_case(false, true, "tui::tests::loop_harness::quit_last_window");
+}
+fn quit_document_case(picker: bool, last_window: bool, name: &str) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\nBody\n")]);
+    let path = fixture.path().join("sample.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "* First\nBody\n",
+        &path,
+    );
+    {
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let mut steps = vec![Step::Frame("First")];
+        if picker {
+            steps.extend([
+                Step::Input(
+                    Duration::from_millis(1),
+                    key(KeyCode::Char('x'), KeyModifiers::NONE),
+                ),
+                Step::Input(
+                    Duration::from_millis(1),
+                    key(KeyCode::Char('b'), KeyModifiers::NONE),
+                ),
+                Step::Frame("Buffers"),
+            ]);
+        }
+        steps.push(Step::Input(
+            Duration::from_millis(2),
+            if last_window {
+                key(KeyCode::Char('q'), KeyModifiers::NONE)
+            } else {
+                key(KeyCode::Char('-'), KeyModifiers::ALT)
+            },
+        ));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _session = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let (result, _) = tui::run_core(
+            &source,
+            &path,
+            None,
+            false,
+            tui::bootstrap::Startup::default(),
+            &mut transport,
+            false,
+        );
+        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+        assert_eq!(checkpoints.borrow().len(), if picker { 2 } else { 1 });
+    }
+}
+
+#[test]
+fn standalone_picker_accepts() {
+    standalone_picker_case(true, "tui::tests::loop_harness::standalone_picker_accepts");
+}
+#[test]
+fn standalone_picker_cancels() {
+    standalone_picker_case(false, "tui::tests::loop_harness::standalone_picker_cancels");
+}
+fn standalone_picker_case(accept: bool, name: &str) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
+    let root = fixture.path().to_owned();
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    {
+        let launch = tui::entry_view::EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: root.clone(),
+            root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
+            pick_startup: None,
+        };
+        let options = crate::pick::Options {
+            single: true,
+            format: crate::pick::Format::Text,
+            types: crate::pick::Types::DEFAULT,
+            invocation_cwd: root.clone(),
+            initial_query: "sample.org".into(),
+            resume: None,
+        };
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let script = Script::new(
+            Rc::clone(&output),
+            Rc::clone(&checkpoints),
+            [
+                Step::Frame("sample.org"),
+                Step::Input(
+                    Duration::from_millis(1),
+                    if accept {
+                        key(KeyCode::Enter, KeyModifiers::NONE)
+                    } else {
+                        key(KeyCode::Char('-'), KeyModifiers::ALT)
+                    },
+                ),
+                Step::AwaitExit,
+            ],
+        );
+        let _session = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let (result, report) = tui::run_core(
+            &source,
+            &root.join(crate::mode::LAUNCHER_NAME),
+            None,
+            false,
+            tui::bootstrap::scripted_pick_startup(launch, options),
+            &mut transport,
+            false,
+        );
+        assert_eq!(report, Default::default());
+        match (accept, result.unwrap()) {
+            (false, crate::pick::Outcome::Cancelled) => {}
+            (true, crate::pick::Outcome::Accepted(result)) => {
+                assert_eq!(
+                    result.results,
+                    vec![crate::pick::PickResult::File {
+                        path: root.join("sample.org"),
+                    }]
+                );
+            }
+            (_, result) => panic!("unexpected picker outcome: {result:?}"),
+        }
+        assert_eq!(checkpoints.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn scripted_loop_waits_for_a_survey_write_before_quitting() {
+    survey_quit_case(
+        false,
+        "tui::tests::loop_harness::scripted_loop_waits_for_a_survey_write_before_quitting",
+    );
+}
+#[test]
+fn scripted_loop_survives_failed_survey_write() {
+    survey_quit_case(
+        true,
+        "tui::tests::loop_harness::scripted_loop_survives_failed_survey_write",
+    );
+}
+fn survey_quit_case(failure: bool, name: &str) {
+    use crate::resource::ResourceData;
+    use crate::tui::survey::{
+        tests::{answered, block_first, THREE},
+        Answer,
+    };
+    use crate::tui::{frame_state::SessionRuntime, OutlineDocument};
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use std::{cell::RefCell, rc::Rc};
+
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
+    let path = fixture.path().join("survey.org");
+    let log_dir = fixture.path().join("logs");
+    std::fs::create_dir(&log_dir).unwrap();
+    let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+    let source = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = crate::tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, report) = crate::tui::run_core_with_setup(
+        &source,
+        &path,
+        &mut transport,
+        |runtime: &mut SessionRuntime| {
+            runtime
+                .messages
+                .enable_disk_log(tui::disk_log::DiskLog::start(log_dir.clone()));
+            runtime
+                .messages
+                .push_error("survey exit fixture".to_owned());
+            let release = block_first(&mut runtime.navigation, failure);
+            let mut steps = vec![
+                Step::Frame("Questions"),
+                Step::Input(
+                    Duration::from_millis(1),
+                    key(KeyCode::Char('-'), KeyModifiers::ALT),
+                ),
+                Step::Frame("Saving survey answers"),
+                Step::Release(release),
+            ];
+            if failure {
+                steps.push(Step::Frame("Survey write failed"));
+                steps.push(Step::Input(
+                    Duration::from_millis(2),
+                    key(KeyCode::Char('-'), KeyModifiers::ALT),
+                ));
+            }
+            steps.push(Step::AwaitExit);
+            let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+            crate::tui::key_input::ScriptSession::start(script).unwrap()
+        },
+    );
+    assert_eq!(report, Default::default());
+    assert!(std::fs::read_to_string(log_dir.join("peregrine.jsonl"))
+        .unwrap()
+        .contains("survey exit fixture"));
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        if failure {
+            THREE.to_owned()
+        } else {
+            answered(THREE, 0, Some(Answer::Yes))
+        }
+    );
+    assert_eq!(checkpoints.borrow().len(), if failure { 3 } else { 2 });
+}
+
+#[test]
+fn terminal_loss_reaches_runner_as_input_end() {
+    input_error_case(
+        0,
+        "tui::tests::loop_harness::terminal_loss_reaches_runner_as_input_end",
+    );
+}
+#[test]
+fn fatal_input_reaches_runner_as_input_end() {
+    input_error_case(
+        1,
+        "tui::tests::loop_harness::fatal_input_reaches_runner_as_input_end",
+    );
+}
+#[test]
+fn input_failure_reaches_runner_as_error() {
+    input_error_case(
+        2,
+        "tui::tests::loop_harness::input_failure_reaches_runner_as_error",
+    );
+}
+#[test]
+fn forced_signal_quits_the_loop() {
+    input_error_case(3, "tui::tests::loop_harness::forced_signal_quits_the_loop");
+}
+fn input_error_case(kind: u8, name: &str) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
+    let path = fixture.path().join("sample.org");
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* First\n", &path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let _signals = (kind == 3).then(tui::fatal_signal::FatalSignals::register);
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("First"),
+            if kind == 3 {
+                Step::Signal
+            } else {
+                Step::Error(kind)
+            },
+            Step::AwaitExit,
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let (result, report) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::Startup::default(),
+        &mut transport,
+        true,
+    );
+    if kind == 3 {
+        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    } else {
+        let error = result.unwrap_err();
+        assert_eq!(key_input::is_input_ended(&error), kind != 2);
+        match kind {
+            0 => assert!(matches!(
+                error
+                    .get_ref()
+                    .and_then(|error| error.downcast_ref::<key_input::InputEnded>()),
+                Some(key_input::InputEnded::TerminalLost)
+            )),
+            1 => assert!(matches!(
+                error
+                    .get_ref()
+                    .and_then(|error| error.downcast_ref::<key_input::InputEnded>()),
+                Some(key_input::InputEnded::FatalSignal)
+            )),
+            _ => assert_eq!(error.to_string(), "injected input failure"),
+        }
+    }
+    assert_eq!(report, Default::default());
+    assert_eq!(checkpoints.borrow().len(), 1);
+}
+
+#[test]
+fn external_shutdown_after_failed_survey_wait_keeps_processing() {
+    use crate::resource::ResourceData;
+    use crate::tui::survey::tests::{block_first, expire_pending_quit, THREE};
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::external_shutdown_after_failed_survey_wait_keeps_processing",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
+    let path = fixture.path().join("survey.org");
+    let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+    let source =
+        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
+            .unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core_with_setup(&source, &path, &mut transport, |runtime| {
+        let release = block_first(&mut runtime.navigation, false);
+        expire_pending_quit(&mut runtime.navigation);
+        let (connection, peer) = crate::frontend::test_connection(None);
+        let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
+        service.shutdown_deadline = Some(Instant::now());
+        runtime.frontend = Some(service);
+        let script = Script::new(
+            Rc::clone(&output),
+            Rc::clone(&checkpoints),
+            [
+                Step::Frame("timed out"),
+                Step::Release(release),
+                Step::Input(
+                    Duration::from_millis(1),
+                    key(KeyCode::Char('-'), KeyModifiers::ALT),
+                ),
+                Step::AwaitExit,
+            ],
+        );
+        (
+            key_input::ScriptSession::start(script).unwrap(),
+            connection,
+            peer,
+        )
+    });
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(checkpoints.borrow().len(), 1);
+    assert!(std::fs::read_to_string(path).unwrap().contains("[X] one"));
+}
+
+#[test]
+fn initial_source_open_failure_reaches_runner() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::initial_source_open_failure_reaches_runner",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("existing", b"")]);
+    let path = fixture.path().join("missing.rs");
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    let link = tui::FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let job = tui::async_open::prepare_initial_source(link, None, None, 100, 30);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(Rc::clone(&output), checkpoints, [Step::AwaitExit]);
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let (result, report) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        true,
+    );
+    let error = result.unwrap_err();
+    assert!(!key_input::is_input_ended(&error));
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+    assert!(error.to_string().contains("No such file"));
+    assert_eq!(report, Default::default());
 }

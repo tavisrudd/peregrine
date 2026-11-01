@@ -344,6 +344,18 @@ pub(super) fn scripted_source_startup(job: WorkerJob<SourceView>) -> Startup<'st
     }
 }
 
+#[cfg(test)]
+pub(super) fn scripted_pick_startup(
+    launch: entry_view::EntryLaunch,
+    options: crate::pick::Options,
+) -> Startup<'static> {
+    Startup {
+        entry_launch: Some(launch.with_pick_options(&options)),
+        pick: Some(options),
+        ..Startup::default()
+    }
+}
+
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     mut options: crate::pick::Options,
