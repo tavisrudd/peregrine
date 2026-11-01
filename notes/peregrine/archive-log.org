@@ -889,6 +889,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 13:42] [[file:../C656/index.org][C656]] — CANCELLED: Conflicts with decision-no-loading-states
 - [2026-11-01 Sun 13:44] [[file:../C890/index.org][C890]] — Landed 1f7248a11..df48fe7f2 (cherry-pick); review and re-review codex-3; cleanup net -1, hosted facts +194, option A return +114; symlink limit C1046
 - [2026-11-01 Sun 16:23] [[file:../C647/index.org][C647]] — Landed 403854ca9 616523ec6; review codex-3; test-only fix round on supervisor diff check
+- [2026-11-01 Sun 16:50] [[file:../C1051/index.org][C1051]] — Landed 2cd2d4a51 (cherry-pick of 969982a30); review codex-3 land
 * meta
 :PROPERTIES:
 :LANE:     peregrine

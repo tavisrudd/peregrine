@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1051
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   codex-3 review of C933, 2026-11-01; reproduces on 4098b9e55
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 16:05]--[2026-11-01 Sun 16:06] => 0:01
+CLOCK: [2026-11-01 Sun 16:06]--[2026-11-01 Sun 16:16] => 0:10
+CLOCK: [2026-11-01 Sun 16:23]--[2026-11-01 Sun 16:38] => 0:15
+CLOCK: [2026-11-01 Sun 16:41]--[2026-11-01 Sun 16:50] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 16:05]
@@ -23,6 +26,28 @@ CLOCK: [2026-11-01 Sun 16:05]--[2026-11-01 Sun 16:06] => 0:01
 - Clock-out [2026-11-01 Sun 16:06]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 16:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 16:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 16:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 16:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 16:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 16:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 16:50]
+  Note: Landed 2cd2d4a51 (cherry-pick of 969982a30); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1051 — Phone tree acceptance leaves point offscreen after a retained preview
 #+date: 2026-11-01
@@ -79,15 +104,15 @@ Origin: codex-3's review of C933, 2026-11-01.
 :ID: org:01a1995c-eec7-73f9-8df8-5e1b6528551b
 :ADDED: [2026-11-01 Sun 16:06]
 :END:
-- [ ] The specified 54-column real pointer route fails on main and then shows
+- [X] The specified 54-column real pointer route fails on main and then shows
   PLAINROW with the actual point on it after tree acceptance, with the retained
   link preview enabled. Cover preview absent too and a 100-column control.
-- [ ] Shared acceptance/reveal preserves correct selection, focus, cancel and
+- [X] Shared acceptance/reveal preserves correct selection, focus, cancel and
   responsive layout; cover other buffer implementations through existing
   shared fixtures. Do not duplicate view- or mode-specific behaviour.
-- [ ] Real terminal text and opened screenshots at 54 and 100 confirm the
+- [X] Real terminal text and opened screenshots at 54 and 100 confirm the
   accepted heading and adjacent tree/preview behaviour, without blank flashes.
-- [ ] Relevant regressions, format, clippy, full workspace, docs check and the
+- [X] Relevant regressions, format, clippy, full workspace, docs check and the
   affected-path fast instruction guard pass. Record limits on the card.
 
 ** Stop rules
@@ -98,13 +123,44 @@ Origin: codex-3's review of C933, 2026-11-01.
 Stop for a supervisor decision if the shared fix needs a second implementation,
 paths outside this scope, a changed responsive policy or a new retained cache.
 
-* TODO Reveal after phone tree acceptance
+* DONE Reveal after phone tree acceptance
 :PROPERTIES:
 :ID: org:01a19937-eb8e-7083-9aa9-cb04dfa8ae53
 :ADDED: [2026-11-01 Sun 15:25]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
 
 Reproduce at 54 columns, find where the retained preview keeps the old body, fix it in the shared reveal path.
+
+The real pointer regression fails on main at 54 columns: after acceptance the
+header says PLAINROW, but the visible body still contains BODY_072 through
+BODY_077 and the terminal point is not on the selected heading.
+
+The shared companion preview places the selected point while the narrow tree
+owns the full allocation. Accepting that same preview skips re-placement, then
+restores the smaller body beside the retained above-body link preview; its old
+top no longer proves point visible. The shared focus transition now calls the
+existing point reveal only if the accepted point is outside the restored body.
+Cancellation retains its existing restoration path. The real route passes at
+54 and 100 columns with and without preview, as does source-tree acceptance.
+
+At both widths the completed-frame pointer checks cover acceptance and cancel,
+with and without the retained preview; they reject a blank intermediate body.
+The same source-tree route accepts the symbol with point visible. Opened private
+terminal screenshots show the accepted document heading and Rust symbol at both
+widths, with the retained document preview still present.
+
+The jump-frame consistency check found no inconsistent frames at either width
+for Org, Markdown or Rust. At 54 columns, wrapped source rows were outside its
+scroll-offset, header and colour reference; cursor checks still ran.
+
+The fast instruction guard passed with its interleaved control null at both
+widths; measured median candidate/control ratios were within 0.03% of one.
+It exercises ordinary motion rather than the acceptance transition itself.
 
 ** Plan
 :PROPERTIES:
@@ -130,3 +186,41 @@ adoption; none needs a new prefetch or per-view preview. The intended single
 owner to extend is the shared companion acceptance/reveal transition in
 =src/tui/window.rs=; verify the trace before choosing its exact seam.
 
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19985-b983-703d-95b4-cb2bce0db7df
+:ADDED: [2026-11-01 Sun 16:50]
+:END:
+Land =2cd2d4a51=: no defects found.
+
+[[file-rev:2cd2d4a51:src/tui/window.rs::2007][Shared companion acceptance]]
+checks visibility after returning focus to contents, using the restored body
+allocation from the existing window layout. Only an offscreen accepted point
+calls the existing WindowRows reveal operation. The same CompanionView path
+serves documents and source views; no mode branch, second reveal algorithm,
+cache or per-frame work was added. The acceptance barrier and origin-history
+handling remain in place. Cancellation keeps its existing restoration path,
+and hiding a companion from contents still leaves point and viewport alone.
+
+With only the five-line fix removed, production matches main
+=f53e8eb8889c=. The added real-pointer regression fails at 54 columns:
+PLAINROW is in the header, BODY_072 through BODY_077 remain in the body, and
+point is outside it. I reproduced the same sequence on a private tmux server
+and opened its screenshot. Restoring the fix makes the checker pass at 100
+and 54, both with and without retained link preview; source-tree acceptance
+also passes at both widths. The checker exercises cancellation and rejects a
+blank intermediate body. The existing completed-frame observer is reused.
+
+Private-terminal checks on the restored debug binary independently exercise
+=t=, the heading click, Enter, reopening the tree and C-g. All six candidate
+screenshots were opened: the accepted Org heading or Rust symbol is under the
+actual cursor, and the retained document preview remains present. The shared
+unit fixture additionally covers Org and Markdown at both widths. No existing
+assertion was weakened. The worktree is clean after the regression probe.
+
+The recorded fast guard passes all six cohorts with its A/A null; median
+ratios are within 0.03% of one, consistent with the card. It covers ordinary
+motion, not acceptance timing. No measurement campaign or full workspace gate
+was repeated; the worker records that gate on the reviewed tip. The context
+document describes the new acceptance guarantee and unchanged cancellation.
