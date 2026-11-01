@@ -15,6 +15,8 @@ import tempfile
 import time
 import unittest
 
+from wcwidth import wcswidth
+
 from core_event_check import Viewer
 
 
@@ -54,54 +56,78 @@ def tree_child_row(row: str) -> bool:
     return row[:1] in (" ", "›") and row[1:].lstrip().startswith(("├─", "└─"))
 
 
-def root_row_index(rows: list[str], displayed_path_prefix: str) -> int | None:
+def root_row_index(rows: list[str], root_path: str, width: int) -> int | None:
+    expected = root_path.rstrip("/") + "/"
     for index, row in enumerate(rows[:-1]):
         if len(row) < 3 or row[1] != " ":
             continue
-        if row[2:].startswith(displayed_path_prefix) and tree_child_row(rows[index + 1]):
+        path_area, border, _preview = row[2:].partition("┌")
+        visible_path = path_area.rstrip()
+        clipped = bool(border) or wcswidth(row) == width
+        if (visible_path and (visible_path == expected or
+                clipped and expected.startswith(visible_path))
+                and tree_child_row(rows[index + 1])):
             return index
     return None
 
 
-def root_row_visible(rows: list[str], displayed_path_prefix: str) -> bool:
-    return root_row_index(rows, displayed_path_prefix) is not None
+def root_row_visible(rows: list[str], root_path: str, width: int) -> bool:
+    return root_row_index(rows, root_path, width) is not None
 
 
-def root_row_focused(rows: list[str], displayed_path_prefix: str) -> bool:
-    index = root_row_index(rows, displayed_path_prefix)
+def root_row_focused(rows: list[str], root_path: str, width: int) -> bool:
+    index = root_row_index(rows, root_path, width)
     return index is not None and rows[index][0] == "›"
 
 
 class RootRowPredicateTests(unittest.TestCase):
     prefix = "/home/tavis/.cache/peregrine/directory-"
+    root = prefix + "check-fixture/wide"
 
     def test_root_stays_identifiable_when_slash_is_clipped(self) -> None:
         rows = [f"› {self.prefix}check-fixture/wide", " ├─ branch-00/", "Search:"]
-        self.assertTrue(root_row_visible(rows, self.prefix))
-        self.assertTrue(root_row_focused(rows, self.prefix))
+        self.assertTrue(root_row_visible(rows, self.root, wcswidth(rows[0])))
+        self.assertTrue(root_row_focused(rows, self.root, wcswidth(rows[0])))
 
     def test_root_stays_identifiable_when_basename_is_clipped(self) -> None:
         rows = [f"› {self.prefix}check-fixture", " ├─ branch-00/", "Search:"]
-        self.assertTrue(root_row_visible(rows, self.prefix))
-        self.assertTrue(root_row_focused(rows, self.prefix))
+        self.assertTrue(root_row_visible(rows, self.root, wcswidth(rows[0])))
+        self.assertTrue(root_row_focused(rows, self.root, wcswidth(rows[0])))
+
+    def test_root_remains_identifiable_when_tree_clips_the_prefix(self) -> None:
+        root = self.prefix + "check-fixture/wide"
+        rows = ["󰉋 /home/tavis/.cache/peregrine/directory ┌─ preview",
+                "›├─ branch-00/", "Search:"]
+        self.assertTrue(root_row_visible(rows, root, wcswidth(rows[0])))
+        self.assertFalse(root_row_focused(rows, root, wcswidth(rows[0])))
+
+    def test_clipped_root_rejects_a_different_visible_path(self) -> None:
+        root = self.prefix + "check-fixture/wide"
+        rows = ["› /home/tavis/.cache/other/directory ┌─ preview",
+                " ├─ branch-00/", "Search:"]
+        self.assertFalse(root_row_visible(rows, root, wcswidth(rows[0])))
+
+    def test_incomplete_root_without_clipping_is_rejected(self) -> None:
+        rows = ["› /home/tavis", " ├─ branch-00/", "Search:"]
+        self.assertFalse(root_row_visible(rows, self.root, 54))
 
     def test_selected_child_does_not_focus_the_root(self) -> None:
         rows = [f"󰉋 {self.prefix}check-fixture/wide", "›├─ branch-00/", "Search:"]
-        self.assertTrue(root_row_visible(rows, self.prefix))
-        self.assertFalse(root_row_focused(rows, self.prefix))
+        self.assertTrue(root_row_visible(rows, self.root, wcswidth(rows[0])))
+        self.assertFalse(root_row_focused(rows, self.root, wcswidth(rows[0])))
 
     def test_missing_root_is_not_visible(self) -> None:
         rows = ["›├─ branch-00/", " └─ branch-01/", "Search:"]
-        self.assertFalse(root_row_visible(rows, self.prefix))
+        self.assertFalse(root_row_visible(rows, self.root, wcswidth(rows[0])))
 
     def test_root_looking_preview_or_modeline_text_is_not_a_tree_root(self) -> None:
         rows = ["// preview", f"  {self.prefix}check-fixture/wide", "File: start.org"]
-        self.assertFalse(root_row_visible(rows, self.prefix))
+        self.assertFalse(root_row_visible(rows, self.root, wcswidth(rows[0])))
 
     def test_marker_on_another_row_does_not_focus_the_root(self) -> None:
         rows = [f"󰉋 {self.prefix}check-fixture/wide", " ├─ branch-00/", "›File: start.org"]
-        self.assertTrue(root_row_visible(rows, self.prefix))
-        self.assertFalse(root_row_focused(rows, self.prefix))
+        self.assertTrue(root_row_visible(rows, self.root, wcswidth(rows[0])))
+        self.assertFalse(root_row_focused(rows, self.root, wcswidth(rows[0])))
 
 
 def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -> dict:
@@ -114,10 +140,10 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
         view.wait_for(lambda screen: "Search:" in screen and any(branch in screen for branch in ("├", "└")),
                       "usable directory tree", timeout=20)
         initial_ms = (time.monotonic() - began) * 1000
-        root_prefix = str(start.parent.parent.parent / "directory-")
+        root_path = str(start.parent)
 
         def root_focused(screen: str) -> bool:
-            return root_row_focused(view.rows(), root_prefix)
+            return root_row_focused(view.rows(), root_path, view.width)
 
         view.wait_for(root_focused, "initial root focus")
         # Traverse beyond the viewport, then return to the first child.
@@ -138,8 +164,8 @@ def exercise(binary: Path, start: Path, query: str, width: int, scratch: Path) -
             up = f"\x1b[<64;2;{tree_row}M".encode() if mouse else b"\x1b[A"
             view.send(up * 100)
             view.wait_for(lambda screen: view.frames > before and
-                          root_row_visible(view.rows(), root_prefix) and
-                          not root_row_focused(view.rows(), root_prefix),
+                          root_row_visible(view.rows(), root_path, view.width) and
+                          not root_row_focused(view.rows(), root_path, view.width),
                           "root remains visible above first child")
 
         for clear in (b"\x15", b"\x7f" * len(query), b"\x01\x0b"):

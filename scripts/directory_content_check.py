@@ -11,6 +11,8 @@ import re
 import tempfile
 import unittest
 
+from wcwidth import wcswidth
+
 from core_event_check import Viewer
 from picker_preview_pointer_check import wheel
 
@@ -73,12 +75,23 @@ def long_query_ready(view: Viewer, query: str, result_names: tuple[str, ...],
     return selected_name in selected and preview_has(view, preview_marker)
 
 
+def status_label_matches(view: Viewer, status_tail: str, label: str) -> bool:
+    if " · " not in status_tail:
+        return False
+    visible = status_tail.rsplit(" · ", 1)[-1]
+    return (visible == label or
+            len(visible) >= 3 and label.startswith(visible)
+            and wcswidth(view.rows()[-1]) == view.width)
+
+
 def short_scope_ready(view: Viewer, query: str, count: int, scope: str) -> bool:
     status_tail = status_tail_for_query(view, query)
-    if status_tail is None or scope not in status_tail:
+    if status_tail is None:
         return False
     match = re.search(r"(?:^|\s)(\d+) matches\b", status_tail)
-    return match is not None and int(match.group(1)) == count
+    if match is None or int(match.group(1)) != count:
+        return False
+    return status_label_matches(view, status_tail, scope)
 
 
 class LongQueryReadinessTests(unittest.TestCase):
@@ -109,6 +122,34 @@ class LongQueryReadinessTests(unittest.TestCase):
         self.assertEqual(frame.width, 54)
         self.assertLessEqual(len(frame.rows()[-1]), frame.width)
         self.assertTrue(self.ready(frame))
+
+    def test_short_scope_accepts_a_label_clipped_at_the_screen_edge(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: # al b          3 matches · limited scan · lin"
+        self.assertEqual(len(frame.rows()[-1]), frame.width)
+        self.assertTrue(short_scope_ready(frame, "# al b", 3, "line content"))
+        self.assertFalse(short_scope_ready(frame, "# al b", 3, "whole-file content"))
+        self.assertFalse(short_scope_ready(frame, "# al b", 4, "line content"))
+
+    def test_short_scope_rejects_a_truncated_label_before_the_edge(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: # al b  3 matches · lin"
+        self.assertFalse(short_scope_ready(frame, "# al b", 3, "line content"))
+
+    def test_truncated_scan_status_cannot_impersonate_line_scope(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: # al b  3 matches".ljust(49) + " · li"
+        self.assertEqual(len(frame.rows()[-1]), frame.width)
+        self.assertFalse(short_scope_ready(frame, "# al b", 3, "line content"))
+
+    def test_pending_query_label_must_match_the_visible_status(self) -> None:
+        frame = self.frame()
+        frame.rows()[-1] = "Search: src #          3 matches · limited scan · ente"
+        tail = status_tail_for_query(frame, "src #")
+        self.assertIsNotNone(tail)
+        self.assertTrue(status_label_matches(frame, tail, "enter content query"))
+        self.assertFalse(status_label_matches(frame, tail, "line content"))
+        self.assertIsNone(status_tail_for_query(frame, "src # other"))
 
     def test_wrong_count_is_rejected(self) -> None:
         frame = self.frame()
@@ -205,7 +246,9 @@ def exercise(binary: Path, root: Path, width: int, scratch: Path) -> None:
         view.send(b"\x15")
         view.wait_for(lambda screen: "Search: src" not in screen, "cleared query")
         view.send(b"src #")
-        view.wait_text("enter content query")
+        view.wait_for(lambda _screen: (tail := status_tail_for_query(view, "src #")) is not None
+                      and status_label_matches(view, tail, "enter content query"),
+                      "pending content query")
         view.send(b" /alpha.*beta/")
         view.wait_for(
             lambda _screen: long_query_ready(

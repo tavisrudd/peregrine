@@ -94,7 +94,9 @@ physical point. It exercises wide and deep directory fixtures at
 is pending, root visibility after arrow and wheel traversal, root-focus restoration
 through C-u, Backspace and C-a C-k, return to the invoking file with a fresh
 subsequent search, resize, always-live query editing, named-search isolation, and direct return on
-Escape and C-g, including cancellation during pending acceptance. It
+Escape and C-g, including cancellation during pending acceptance. Root checks
+match the visible path against the expected root and require a tree child; a
+shortened path is accepted only at the tree border or terminal edge. It
 prints observed tree, query, preview and exit wall latency plus resident
 and peak memory. These include observer and scheduling cost; they are not cold
 filesystem or CPU-counter evidence. Run shared-path A/A and A/B comparisons with
@@ -356,6 +358,12 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   borders on rows with emoji, ZWJ families and CJK line up with
   =capture-pane= text. The font's glyph advance is assumed to be DejaVu Sans
   Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
+
+The directory content checker verifies the exact current query and result
+count alongside the scope label, and the query and pending-query label while
+content input is incomplete. At the terminal edge it accepts a visible label
+prefix of at least three cells, rejecting a different scope, a clipped scan
+status and a partial label away from the edge.
 
 * Directory pointer selection
 :PROPERTIES:
