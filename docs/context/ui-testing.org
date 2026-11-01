@@ -155,10 +155,10 @@ frames, so the check waits until frames stop arriving (=Viewer.settle=) before
 it clicks a label; a label found mid-burst moves before the click lands.
 The shared observer requires a complete quiet interval after the last frame,
 within one overall deadline, and rejects viewer exit or early reader closure.
-Directory and interaction-statistics observers use that same helper with their
-own quiet intervals. Fixed observation windows and raw frame capture retain
-their separate contracts; picker protocol acknowledgements and other readers
-are covered by the follow-up adapter work. It needs Python with =pyte=:
+The directory observer uses that same helper with its own quiet interval.
+The interaction-statistics observer retains its fixed observation window. Raw
+frame capture retains its separate contract; picker acknowledgements and other
+readers are covered by the follow-up adapter work. It needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/pere
