@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1011
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 2, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,19 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :DEPENDS_ON: C1010
 :GROUPS: C1009
+:END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 21:49]--[2026-10-31 Sat 21:50] => 0:01
+CLOCK: [2026-10-31 Sat 21:58]--[2026-10-31 Sat 22:02] => 0:04
+CLOCK: [2026-10-31 Sat 22:05]--[2026-10-31 Sat 22:05] => 0:00
+CLOCK: [2026-10-31 Sat 22:11]--[2026-10-31 Sat 22:11] => 0:00
+CLOCK: [2026-10-31 Sat 22:13]--[2026-10-31 Sat 22:14] => 0:01
+CLOCK: [2026-10-31 Sat 22:14]--[2026-10-31 Sat 22:17] => 0:03
+CLOCK: [2026-10-31 Sat 22:19]--[2026-10-31 Sat 22:50] => 0:31
+CLOCK: [2026-10-31 Sat 22:51]--[2026-10-31 Sat 23:17] => 0:26
+CLOCK: [2026-10-31 Sat 23:18]--[2026-10-31 Sat 23:29] => 0:11
+CLOCK: [2026-10-31 Sat 23:29]--[2026-10-31 Sat 23:43] => 0:14
+CLOCK: [2026-10-31 Sat 23:43]--[2026-11-01 Sun 00:16] => 0:33
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -22,6 +35,76 @@
 - Card state TODO → STARTED [2026-10-31 Sat 21:49]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 21:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 21:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 22:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 22:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 22:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 22:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 22:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 22:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 22:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 22:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 22:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 23:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 23:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-out [2026-10-31 Sat 23:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19570-fcae-7d21-b969-1dce8c8452a3
+- Clock-in [2026-10-31 Sat 23:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 23:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 23:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Clock-out [2026-11-01 Sun 00:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a195cc-ad48-7902-a04a-5d33b5dd702b
+- Card state STARTED → DONE [2026-11-01 Sun 00:17]
+  Note: Landed 435cef31e d3b950f86; idle allocation test moved to C1031
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1011 — Turn value and one quit entry for the event loop
 #+date: 2026-10-31
@@ -60,8 +143,9 @@ behaviour, which the =AGENTS.md= rule "one implementation per behaviour"
 forbids.
 
 Target: an =enum Turn { Continue, Redraw, Exit(Outcome) }= returned by region
-blocks and acted on in one place at the bottom of the loop body, and one quit
-entry =SessionRuntime::request_quit(now) -> Turn= that wraps the survey wait.
+blocks and acted on in one place at the bottom of the loop body, and one origin-aware quit
+entry =SessionRuntime::request_quit(now, origin) -> QuitDecision= that wraps
+the survey wait and distinguishes fall-through from a completed turn.
 =SessionRuntime= is the session's state bundle in
 [[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]]: navigation,
 frame, messages and the keymap. No region moves out of the loop in this card;
@@ -84,10 +168,12 @@ by Tavis 2026-10-31.
 :END:
 
 Allowed paths:
-- =src/tui.rs= (=run_core_loop= control flow)
+- =src/tui.rs= (=run_core_loop= control flow and test-only runner setup)
 - =src/tui/frame_state.rs= (=Turn= and =SessionRuntime::request_quit=) and its
   tests
-- =src/tui/survey.rs= only if the wrapper needs a read accessor
+- =src/tui/bootstrap.rs= for a test-only picker startup constructor
+- =src/tui/survey.rs= only for a read accessor or test-only test-module
+  visibility; test-only survey injection and deadline fixtures in its tests
 - the scripted loop harness scripts under =src/tui/tests/=
 - =docs/context/drawing-and-input.org= (the loop's turn handling)
 
@@ -95,25 +181,29 @@ Out of scope: moving any region body out of the loop; changing survey's save
 wait or deadline; the redraw protocol (C569 owns it).
 
 Done when:
-- [ ] Every quit site calls =SessionRuntime::request_quit= and every region
-  tail yields a =Turn= handled in one place.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
+- [X] User and external quit requests use the origin-aware session entry;
+  completed survey quits, forced signals and pick outcomes remain ready exit
+  data. Every region tail yields a =Turn= handled in one place, with errors
+  and fall-through preserving their existing semantics.
+- [X] Behaviour is unchanged: existing tests pass with their expectations
   untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
+- [X] A script in the scripted loop harness (built by
   [[file:../C1010/index.org][C1010]]) covers quit in each state: survey write
   pending, a picker open, and a standalone pick invocation (=pere pick=).
-- [ ] =run_core_loop= shrinks; the card note records the net production line
+- [X] =run_core_loop= shrinks; the card note records the net production line
   change in =src/tui.rs= and across the whole diff.
 - [ ] No new allocation on the idle or key-repeat paths: the idle allocation
   regression (=count_allocations= over repeated idle turns) stays at its
   recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
-  =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
+  Not met: the idle-turn test this item names never existed; the review
+  found no new per-turn allocation, and the test is filed as
+  [[file:../C1031/index.org][C1031]].
+- [X] The supervisor accepts the fast guard result and its stated limit.
+  The guard reported =regress=; idle allocation coverage stays separate.
+- [X] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
   tests pass on each commit; the guarded full workspace tests pass on the
   finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
+- [X] Private-tmux checks at 100 and 54 columns, with screen text and opened
   screenshots per =docs/context/ui-testing.org=, cover quit with and without a
   pending survey write, and quit from a picker.
 
@@ -122,18 +212,487 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
-* TODO Turn value
+* DONE Turn value
 :PROPERTIES:
 :ID: org:01a193b7-dc1f-7736-a3f3-5f1722b7669d
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 00:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:END:
 Introduce =Turn= and convert region tails to it, handled once at the bottom of
 the loop body.
 
-* TODO One quit entry
+** Plan
+:PROPERTIES:
+:ID: org:01a1957f-f55b-71b2-83fb-e2db42437e05
+:ADDED: [2026-10-31 Sat 22:05]
+:END:
+*** Existing owners
+:PROPERTIES:
+:ID: org:01a1957f-f55b-71b2-83fb-e2dafcdfdb60
+:ADDED: [2026-10-31 Sat 22:05]
+:END:
+=run_core_loop= owns turn control, redraw and the final fold/dirty
+bookkeeping; inner loops have their own =continue= and =break= targets.
+=poll_entry_early= owns early entry polling and returns =EntryPoll=.
+=survey::request_quit= clears failed state for a user request;
+=survey::external_quit= refuses to rearm a failed external request. Survey
+polling reports a completed quit. =pick_invocation= owns accepted and
+cancelled pick outcomes. =run_core= owns interaction completion and disk-log
+shutdown; =bootstrap= owns input and terminal cleanup. No existing =Turn=
+owner was found. Extend =SessionRuntime= for the shared quit entry and keep
+survey as the only policy owner.
+
+*** Turn and quit protocol
+:PROPERTIES:
+:ID: org:01a1957f-f55b-71b2-83fb-e2d960e39fdb
+:ADDED: [2026-10-31 Sat 22:05]
+:END:
+Put stack-only =Turn { Continue, Redraw, Exit(Outcome) }= in =frame_state=.
+Evaluate each turn in a labelled block returning =io::Result<Turn>=. An
+error-propagation macro and explicit errors leave that block with =Err=; the
+single dispatcher after it returns the error or exit outcome, sets redraw for
+=Redraw=, or starts the next iteration for =Continue=. Move outcomes directly, without cloning or
+boxing. A normal fall-through executes the existing fold/position and pending
+redraw bookkeeping and yields =Continue=; an early turn exit skips that
+bookkeeping exactly as its current =continue= or =return= does. Preserve
+all nested-loop targets and the order and scope of local drops.
+
+Use =SessionRuntime::request_quit(now, origin) -> QuitDecision= with a small
+stack enum =origin= distinguishing user from external requests. The user
+case delegates to =survey::request_quit=: allowed yields =Exit(Cancelled)=,
+pending yields =Redraw=. The external case delegates to
+=survey::external_quit=: allowed yields =Exit(Cancelled)=; a newly armed
+wait yields =Redraw= only at the existing site that ends the turn on a changed
+deadline, while an unchanged deadline or failed wait falls through. Return
+that distinction as =QuitDecision::FallThrough= or =QuitDecision::Turn(Turn)=,
+so the caller retains its existing site-specific redraw and continuation
+semantics. The early exiting check retains its existing conditional redraw
+and fall-through even when the deadline changes. =EntryPoll::Keep= similarly
+falls through; its other decisions enter the same bottom handler. A forced
+signal and survey-poll completion supply ready =Exit(Cancelled)= data,
+without reissuing a user request. Pick outcomes remain ready exit data.
+
+*** Exit and cleanup ledger
+:PROPERTIES:
+:ID: org:01a1957f-f55b-71b2-83fb-e2d891a907ab
+:ADDED: [2026-10-31 Sat 22:05]
+:END:
+Use parameterized scripts and the existing fixture, recording exact results
+and intermediate barriers:
+- User override quit, ordinary quit, last-window close and quit with a picker
+  open return =Cancelled=; check the relevant displayed state and any
+  branch-local history/session effect before exit.
+- A held survey write plus user quit shows the save notice and stays alive;
+  release produces the saved answer and survey-completion exit. Inject a
+  write failure and verify the viewer remains, the failure notice appears,
+  and a fresh user request can quit. Repeated external shutdown must neither
+  rearm a failed wait nor skip remaining phases when its deadline is
+  unchanged; assert continued processing and the unchanged deadline.
+- Forced signal returns ready cancellation; input end remains an error from
+  =run_core= and becomes cancellation only in the outer interactive runner.
+  Exercise both terminal loss and fatal-input forms and ordinary injected
+  I/O failure; assert the exact error identity and cleanup rather than
+  treating every error as cancellation.
+- Standalone pick acceptance returns the exact selected values and
+  cancellation returns =Cancelled=. Exercise the explicit startup and open
+  error exits as well as a propagated input error; assert error kind/message.
+- Keep branch-local history/session effects in place. Check the returned
+  disk-log shutdown report and persisted records for final quit, and no
+  final-quit shutdown for standalone pick. Real-terminal checks assert input
+  and terminal restoration after normal and input-ended exits; preserve
+  =run_core= completion/log shutdown and outer input-drop, terminal-finish,
+  child cleanup and input-ended mapping order.
+
+For deterministic survey setup, reuse the channel-gated =save_with= writer
+pattern in survey tests: wait for its real worker to enter, issue the quit,
+assert the pending state, then release success or failure and observe the
+normal worker wake and poll. No sleep or write-race assumptions. This needs a
+small =#[cfg(test)]= survey setup entry exposing that existing injection to
+the loop harness, beyond the card's currently allowed survey read accessor;
+the supervisor approved this test-only scope on 2026-10-31. A controlled
+clock/deadline fixture for the failed external wait is also approved in test
+files only and uses existing survey policy rather than a duplicate.
+
+*** Validation
+:PROPERTIES:
+:ID: org:01a1957f-f55b-71b2-83fb-e2d77dcd45f8
+:ADDED: [2026-10-31 Sat 22:05]
+:END:
+Run the new scripts against the unchanged loop before conversion and again
+after; retain existing test expectations. Add a repeated turn-dispatch
+=count_allocations= regression alongside the existing idle allocation test;
+no owner list or heap allocation is added per turn. The core 17 fast guard
+checks its available key-repeat/motion cohort and interleaved A/A null; it is
+not an idle instruction receipt. Check quit flows at 100 and 54 columns in
+private tmux, including opened screenshots. Update the drawing context,
+record net loop and whole-diff production lines per commit, run focused
+checks and the guard, then the full workspace gate on the final tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19587-e4e3-7472-88b4-d1545fa48b87
+:ADDED: [2026-10-31 Sat 22:14]
+:END:
+The accepted exit ledger requires standalone pick scripts through =run_core=.
+Its =Startup= picker and entry-launch fields are private to
+[[file-rev:f24810dd9:src/tui/bootstrap.rs][bootstrap.rs]], and its existing scripted startup constructor accepts only a
+source job. The actual picker constructor invokes the terminal session, so the
+scripted in-memory harness cannot use it. May this card add a small
+=#[cfg(test)]= picker startup constructor in =bootstrap.rs= that builds the
+existing =Startup= from the existing =EntryLaunch= and =pick::Options=?
+This keeps the production startup and picker behavior unchanged and reuses
+the real picker path. The supervisor approved this test-only constructor and
+added the file to scope on 2026-10-31.
+
+The document and open-picker quit script is drafted in the worktree. Its
+focused test was queued on the host-wide build lock and stopped when this
+scope question was identified; it has not been validated or committed.
+
+** Additional test scope question
+:PROPERTIES:
+:ID: org:01a1958a-634d-75b1-b65f-081342e5dd87
+:ADDED: [2026-10-31 Sat 22:17]
+:END:
+Two further test-only seams are needed to run the accepted survey case through
+=run_core= and reuse the existing script owner:
+
+- May =src/tui/tests.rs= widen the visibility of its existing =loop_harness=
+  module to the TUI test tree? This lets =survey/tests.rs= use the same typed
+  script, output and worker barriers instead of copying them.
+- May =src/tui.rs= add a =#[cfg(test)]= setup entry at the initialized-runtime
+  boundary of =run_core=? The survey test needs to install the gated writer
+  before the loop starts, while still exercising =run_core='s interaction
+  completion and disk-log shutdown. The seam is compiled out of production;
+  the survey writer and deadline setup remain in survey test files.
+
+The supervisor approved test-only visibility of the survey test module to
+the harness and a test-only =run_core= setup seam on 2026-10-31. Both are
+compiled out of production; no production clock seam or runtime branch is
+authorized. The harness consumes the survey fixture rather than exposing its
+own module to survey tests. These complete the test-only scope. The picker constructor is already approved. The draft
+survey script currently enters =run_core_loop= directly and cannot satisfy
+that runner-cleanup assertion. The new document and picker script's first
+baseline attempt exposed process-wide tracing state between parameter cases;
+the draft now runs each case in its own existing isolated fixture. A rerun
+was queued on the host-wide lock and stopped for this scope question. No
+baseline test has passed yet, and the draft remains uncommitted.
+
+** Turn boundary detail
+:PROPERTIES:
+:ID: org:01a195b9-da1c-76cb-88c4-717a3eade14f
+:ADDED: [2026-10-31 Sat 23:09]
+:END:
+The turn runs in a labelled block that yields =io::Result<Turn>= to the
+single dispatcher. A local error-propagation macro maps fallible operations
+to that boundary without moving any loop region or adding a turn closure.
+
+** Validation so far
+The loop has 2 fewer production code lines; the complete Rust diff has 64
+more production code lines. The latter includes the shared turn and quit
+owners and runner boundary. The test-only setup is excluded from that count.
+
+:PROPERTIES:
+:ID: org:01a1959f-393b-772a-8a12-010ae6845a3c
+:ADDED: [2026-10-31 Sat 22:40]
+:END:
+The scripted before-and-after cases pass for normal and last-window quit,
+picker and standalone pick outcomes, held and failed survey writes, repeated
+external shutdown, forced signal, input-end and initial open errors. The
+survey case checks persisted disk-log shutdown. Repeated turn dispatch and
+the existing idle-wait and warm-arrow allocation checks remain allocation-free.
+The guarded full workspace tests and clippy pass on the rebased branch tip.
+
+Private terminal checks of the labelled-block binary at 100 and 54 columns
+showed the retained survey body and saving notice while a gated write was
+pending. Releasing the write saved and exited at both widths. The buffer
+picker and ordinary quit also exited at both widths. Opened screenshots
+showed intact body, modeline, notice and picker layout. Earlier PTY checks of
+the closure candidate confirmed terminal attributes after normal quit and
+SIGTERM at both widths. After a
+terminal hangup, the retained slave descriptor returned EIO, so attribute
+comparison was unavailable for that case.
+
+** Instruction guard investigation
+:PROPERTIES:
+:ID: org:01a195a7-8980-719b-890d-0acbc92333e1
+:ADDED: [2026-10-31 Sat 22:49]
+:END:
+The first fast guard on the rebased commit returned =regress=, with measured
+candidate instruction increases of about 0.24% to 0.37% across its cases.
+The interleaved control null was materially smaller. The fast binary contains
+an out-of-line per-turn closure, so the next approach asks the compiler to
+inline that closure; it retains the same turn and error protocol. The guard
+must pass by equivalence before the card can close.
+
+** Third attempt authorization
+:PROPERTIES:
+:ID: org:01a195a9-872f-7612-9f08-3c9d6238a711
+:ADDED: [2026-10-31 Sat 22:51]
+:END:
+The supervisor approved one further bounded attempt on 2026-10-31: replace
+the closure with a labelled per-turn block and an error-only path, then rerun
+the core 17 fast guard. Keep the pending input-end and deadline assertions
+only if each passes and fails under a deliberate break. If the guard still
+regresses, report the numbers and stop without a fourth approach.
+
+** Third attempt validation
+:PROPERTIES:
+:ID: org:01a195bd-20bd-739a-a785-bc95059b6b82
+:ADDED: [2026-10-31 Sat 23:12]
+:END:
+The same scripted loop cases pass on the labelled-block implementation. The
+new input-end assertion failed when terminal loss was deliberately replaced
+with fatal input; the external-deadline assertion failed when a repeated
+controller request deliberately changed its deadline. Both faults were
+removed and the scripts passed again. Formatting and clippy passed before
+rebasing commit =ea2932bb7=; the fast guard subsequently returned the result above.
+
+** Rebased tip checks
+:PROPERTIES:
+:ID: org:01a195c5-e0ef-76f7-aa2f-39386a03e7ff
+:ADDED: [2026-10-31 Sat 23:22]
+:END:
+The full workspace tests, formatting and clippy pass on commit =a10da7000=.
+The script assertions for input-end identity and external deadline were kept
+after each failed on its deliberate fault and passed after restoration. The
+loop shrank by two production code lines; the full Rust diff added 64.
+
+** Supervisor acceptance
+:PROPERTIES:
+:ID: org:01a195c2-5149-73d2-8bf9-c960fc30b5fe
+:ADDED: [2026-10-31 Sat 23:18]
+:END:
+The supervisor accepted the labelled-block version on 2026-10-31. Its five
+regression-verdict paired increases were 0.081% to 0.171%; the largest A/A
+null deviation across the guard was 0.216%. The decision accepts this limit
+because the step preserves behaviour and enables the remaining refactor.
+The guard itself reported =regress=; this decision does not change that
+statistical verdict or establish equivalence. The existing idle-wait and
+turn-dispatch allocation tests do not measure a complete idle turn.
+
+** Third attempt result
+:PROPERTIES:
+:ID: org:01a195c1-e77b-74b6-86d1-a63895833c24
+:ADDED: [2026-10-31 Sat 23:17]
+:END:
+The core 17 fast guard returned =regress= on commit =ea2932bb7=. The paired
+instruction increases were 0.117% for the desktop Org case (pass), 0.171%
+for desktop source, 0.147% for desktop statistics, 0.141% for phone Org,
+0.121% for phone source and 0.081% for phone statistics (all regress by the
+comparison verdict). The largest interleaved null deviation was 0.216%; the
+source desktop null deviation was 0.012%. This is smaller than the first
+attempt's increase but does not pass the card's equivalence gate. No fourth
+approach was attempted.
+
+The focused scripted cases and clippy passed before the final rebase, and both
+new assertion changes failed on their deliberate faults and passed after
+restoration. The full workspace test has not run on this amended tip. The
+complete-idle-turn allocation gate remains unproved, as described below.
+
+** Budget result
+Superseded by the approved third attempt above.
+
+:PROPERTIES:
+:ID: org:01a195a8-fe8d-706e-841a-2e47167384b3
+:ADDED: [2026-10-31 Sat 22:50]
+:END:
+The task has not met its fast-guard gate. The first approach, the committed
+per-turn closure, returned =regress= in the pinned instruction comparison.
+Its fast binary has an out-of-line turn closure. The second approach requested
+closure inlining, but the pinned compiler rejected the expression attribute
+with E0658 because expression attributes are experimental. The rejected
+attribute was removed. No third approach was attempted.
+
+Commit =21617cdc9= contains the first approach. Full workspace tests, clippy,
+scripted before-and-after cases and the recorded terminal checks pass on that
+commit; the fast guard does not. The available idle allocation regression
+counts repeated idle waits, not complete event-loop turns, so the card's
+complete-turn allocation gate also remains unproved. The working tree retains
+uncommitted, unvalidated assertions for exact input-end types and repeated
+external deadlines. They are not part of the tested commit.
+
+** Plan review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1957d-0198-7452-afa0-1b9f013d5de9
+:ADDED: [2026-10-31 Sat 22:02]
+:END:
+Verdict: revise before coding. The owner and sequencing match C1009 step 2,
+but two control-flow and validation contracts remain unspecified.
+
+1. P2: Define the concrete turn/result and quit protocol before converting
+   tails. The proposed three-variant Turn and labelled block do not say how
+   explicit error returns and question-mark propagation reach the common
+   handler, or which decisions mean fall through rather than end this turn.
+   These distinctions are observable in
+   [[file-rev:f24810dd9:src/tui.rs][the current loop]]: a pending user quit redraws and continues, while
+   repeated controller shutdown with an unchanged deadline falls through
+   into the remaining phases. EntryPoll::Keep also falls through.
+   [[file-rev:f24810dd9:src/tui/survey.rs][User quit]] clears failed-quit state, whereas external_quit deliberately
+   cannot rearm it; a completed survey quit and a forced signal are already
+   exit decisions. State the exact shared request_quit API and map these
+   cases to it or to ready exit data without treating them as fresh user
+   requests. Name the error carrier and bottom-handler placement, preserving
+   nested-loop control and which early exits skip the final fold/dirty
+   bookkeeping. This resolves the API ambiguity the plan currently defers.
+
+2. P2: Add an exit/cleanup ledger and concrete harness cases. The three named
+   states do not map each moved exit to an expected outcome and assertion.
+   Cover distinct user/last-window exits, pending and failed survey waits,
+   repeated external shutdown, survey completion, forced/input-ended exits,
+   standalone pick acceptance and cancellation, and moved error exits;
+   parameterize shared cases rather than duplicate fixtures. Specify how
+   pending survey work is held and released deterministically through the
+   existing worker path, and name any new test-only setup scope needed beyond
+   the currently permitted survey read accessor. Do not rely on write timing
+   or sleeps. Preserve branch-local history/session effects in place, and
+   keep the existing run_core disk-log shutdown and outer input/terminal
+   cleanup order unchanged. State which assertions prove those boundaries
+   and the returned result, rather than only observing a final frame. Also
+   name the repeated new-turn allocation test and the available fast-guard
+   cohort; a motion receipt must not be described as an idle instruction run.
+
+A labelled per-turn region and one bottom dispatcher are appropriate; no
+region body should move on this card. Keep the existing redraw protocol and
+owner phase order, and record the net loop and whole-diff production change.
+Turn storage and handling should use stack values and move existing outcomes,
+without boxing, cloning outcomes or building a per-turn owner collection.
+The C1010 typed Source/Decoder, real wake and successful-frame fixtures are
+the harness to extend, with assertions on the actual exit and cleanup effects.
+
+This was a reading-only plan review against the current loop, quit policy,
+runner cleanup and C1009 step 2. No build, test or measurement was started.
+
+
+** Plan re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19585-0e14-74a1-83d9-581523f795f7
+:ADDED: [2026-10-31 Sat 22:11]
+:END:
+Verdict: accept the revised plan; both review findings are answered. This
+is plan approval, with the additional test-only scope below still requiring
+the supervisor's authorization before implementation.
+
+1. Resolved: the stack-only Turn travels in io::Result through one bottom
+   dispatcher. The plan preserves early-exit bookkeeping, nested-loop targets
+   and drop order, distinguishes fall-through from ending a turn, and keeps
+   the two external-shutdown sites' different redraw behavior. The explicit
+   quit origin preserves user retry versus external failed-wait policy;
+   forced signals, completed survey quits and pick outcomes remain ready
+   exit data rather than fresh user requests.
+2. Resolved: the exit ledger names outcomes and cleanup assertions for user,
+   picker, survey, external, forced, input-ended, pick and error exits. The
+   survey setup reuses the existing channel-gated save_with worker injection,
+   with entry and release barriers and normal completion wakes. Deadline
+   control is confined to tests and existing survey policy. The plan names
+   repeated dispatch allocation coverage and correctly limits the fast
+   receipt to available key-repeat/motion coverage.
+
+Remaining scope: authorize the small test-only survey injection and deadline
+fixture, which exceed the current read-accessor-only allowance. Before coding,
+reconcile the card's scope and gates with the revised protocol: origin-aware
+QuitDecision, ready exits that do not request quit again, and the available
+fast-guard cohort. No new production clock seam, survey policy or runtime
+selection branch is approved by this review. Extend the existing loop and
+survey fixtures rather than introducing another harness.
+
+Reading-only re-review against the revised plan, C1009 step 2, the existing
+survey writer fixture and both external-shutdown sites. No build, test or
+measurement was started.
+
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a195d9-0796-76ae-a227-62e81924a009
+:ADDED: [2026-10-31 Sat 23:43]
+:END:
+Verdict for =a10da7000=: fix first; one P2 validation defect. No production
+behavior regression found in the converted exit paths.
+
+1. P2: Make the runner-cleanup assertions detect missing final shutdown. In
+   [[file-rev:a10da7000:src/tui/tests/loop_harness.rs][loop_harness.rs, lines 611-614]], the survey cases assert a default report
+   and a persisted record. Disabling explicit final disk-log shutdown alone
+   leaves every harness script passing. MessageLog destruction drops DiskLog,
+   whose destructor joins its writer and lets the record reach disk anyway. Thus
+   these checks cannot protect the accepted ledger's bounded flush/report
+   boundary. The standalone picker similarly has no enabled log, so its
+   default report cannot prove that final shutdown was skipped. Extend the
+   existing runner fixture with the existing disk-log held-writer/acknowledgment
+   fixture, observing a distinctive shutdown result and the final_quit policy.
+   Require failure when explicit shutdown is removed or its policy inverted;
+   do not add another output or loop harness.
+
+The labelled per-turn block has no closure. The error macro preserves error
+identity and early exit; the bottom dispatcher remains after the normal
+fold/position and pending-redraw bookkeeping. Converted early tails skip
+that bookkeeping as before. The origin-aware wrapper preserves user retry
+and external refusal after failure. The early external site still falls
+through after a changed deadline, while the later site ends that turn;
+unchanged waits and EntryPoll::Keep fall through. Forced signals, completed
+survey quits and accepted pick values remain ready exits. Branch-local
+history/session calls and outer input, terminal and child cleanup remain in
+their existing order.
+
+The production growth is justified as this bounded enabling step. The shared
+Turn/quit types, one policy wrapper, error boundary and shared runner cleanup
+account for it; there is no copied region body, second exit policy or new
+owner framework. The loop's small reduction and whole-diff increase are
+accurately recorded. Later owner extractions should remove code from the loop
+and shrink the code they change; this step does not itself deliver that cleanup.
+
+Allocation coverage is broader than the component tests cited on the card:
+[[file-rev:a10da7000:src/tui/tests/navigation_fit.rs][the existing warmed document and source motion tests]] wrap actual run_core_loop executions in count_allocations, including
+collection, motion, presentation and the terminating quit turn. They establish
+zero allocations for those warmed document left/right and source
+horizontal/vertical cases. The idle-wait, arrow dispatch/presentation and new
+Turn::apply tests cover smaller boundaries. None establishes a complete idle
+turn allocation ceiling; that stated limitation remains.
+
+The retained instruction guard uses the recorded core 17 comparison and null.
+Its application Rust sources match the reviewed base/tip across the rebase;
+the intervening changes are checker scripts, notes and UI-test documentation.
+Its verdict remains regress. The supervisor's acceptance of the paired
+0.08-0.17% increases and stated null limit is respected; no new measurement
+was run or equivalence claimed.
+
+The accepted-outcome fault makes the standalone acceptance script fail with
+Cancelled instead of its exact file result. Private-terminal checks at 100
+and 54 columns passed held survey save/quit, buffer-picker quit and ordinary
+quit. A private I/O gate held only the survey worker's sync call; release
+saved the answer and exited. Terminal attributes matched before and after all
+cases. Opened screenshots showed retained survey rows and the saving notice,
+and the intact buffer-picker layout at both widths.
+
+The restored tip passes the full scripted harness and the focused turn-dispatch,
+idle-wait and real-loop motion allocation tests. Formatting and card checks
+pass. Both deliberate faults were removed; the reviewer worktree is clean.
+Private terminal sessions and reviewer scratch were removed after inspection.
+
+** Shutdown review fix
+:PROPERTIES:
+:ID: org:01a195f7-24a4-7016-9a4c-3576d909c4e0
+:ADDED: [2026-11-01 Sun 00:16]
+:END:
+The exit ledger now installs a real disk writer with a test-controlled
+outstanding count. Final exits assert that the bounded shutdown report
+returns that count; standalone pick exits assert that shutdown is skipped.
+The survey case still checks its persisted record. Inverting the final-quit
+condition made all 13 instrumented exit cases fail, including both pick
+outcomes; restoring it made the scripted harness pass. Formatting, clippy
+and full workspace tests pass on =d3b950f86=. The fix is test-only.
+
+* DONE One quit entry
 :PROPERTIES:
 :ID: org:01a193be-1617-7324-b5dd-0cc71ccb706a
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 00:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 Add =SessionRuntime::request_quit= and route every quit site through it; add
 the harness quit scripts.
