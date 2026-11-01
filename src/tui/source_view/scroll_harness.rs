@@ -9,6 +9,52 @@
 use super::*;
 use crate::tui::frame_timing::FRAME_BUDGET;
 use crate::tui::presenter::ScreenPresenter;
+use std::hash::{DefaultHasher, Hasher};
+
+#[derive(Default)]
+struct ScrollEvidence {
+    frames: DefaultHasher,
+    movements: DefaultHasher,
+}
+
+impl ScrollEvidence {
+    fn frame(&mut self, bytes: &[u8]) {
+        self.frames.write(&(bytes.len() as u64).to_le_bytes());
+        self.frames.write(bytes);
+    }
+
+    fn movement(
+        &mut self,
+        position: (usize, usize),
+        top_position: Option<(usize, usize)>,
+        part: Option<(usize, usize)>,
+        column: Option<(usize, usize)>,
+        source: Option<(usize, usize)>,
+        horizontal_offset: usize,
+    ) {
+        for value in [position.0, position.1, horizontal_offset] {
+            self.movements.write(&(value as u64).to_le_bytes());
+        }
+        for value in [top_position, part, column, source] {
+            match value {
+                Some((line, offset)) => {
+                    self.movements.write(&[1]);
+                    self.movements.write(&(line as u64).to_le_bytes());
+                    self.movements.write(&(offset as u64).to_le_bytes());
+                }
+                None => self.movements.write(&[0]),
+            }
+        }
+    }
+
+    fn frame_hash(&self) -> String {
+        format!("{:016x}", self.frames.finish())
+    }
+
+    fn movement_hash(&self) -> String {
+        format!("{:016x}", self.movements.finish())
+    }
+}
 
 #[derive(Clone, Copy)]
 enum ScrollInput {
@@ -139,6 +185,31 @@ fn skip_full_image(
 ) {
 }
 
+#[test]
+fn scroll_evidence_distinguishes_frame_boundaries_and_movement_order() {
+    let mut first = ScrollEvidence::default();
+    first.frame(b"ab");
+    first.frame(b"c");
+    first.movement((1, 2), None, Some((1, 0)), None, None, 0);
+    first.movement((3, 4), None, Some((3, 1)), None, None, 0);
+    let mut second = ScrollEvidence::default();
+    second.frame(b"a");
+    second.frame(b"bc");
+    second.movement((3, 4), None, Some((3, 1)), None, None, 0);
+    second.movement((1, 2), None, Some((1, 0)), None, None, 0);
+    assert_ne!(first.frame_hash(), second.frame_hash());
+    assert_ne!(first.movement_hash(), second.movement_hash());
+    let mut changed_paint = ScrollEvidence::default();
+    changed_paint.frame(b"ax");
+    changed_paint.frame(b"c");
+    assert_ne!(first.frame_hash(), changed_paint.frame_hash());
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        first.frame(b"painted frame");
+        first.movement((1, 2), None, Some((1, 0)), None, None, 0);
+    });
+    assert_eq!(allocations, 0);
+}
+
 fn run_scroll(
     path: &Path,
     input: ScrollInput,
@@ -208,6 +279,9 @@ fn run_scroll(
         None
     };
     let warmup_ms = warmup_started.elapsed().as_millis();
+    let prepared_full_cache = view.fully_cached;
+    let mut paint_issue = (!prepared_full_cache).then_some("full cache unavailable");
+    let mut evidence = ScrollEvidence::default();
     let initial_line = view.point;
     let mut lowest_line = initial_line;
     let mut highest_line = initial_line;
@@ -266,6 +340,26 @@ fn run_scroll(
         terminal_scroll_frames += usize::from(presenter.last_terminal_scroll());
         presented_layout = Some(view.frame_layout());
         let total = started.elapsed().as_micros();
+        // Evidence hashing is outside the measured frame interval.
+        evidence.frame(&painted);
+        evidence.movement(
+            (view.point, view.top),
+            view.visible
+                .line_at(view.top)
+                .map(|line| (line, view.visible.part_at(view.top))),
+            view.point_part,
+            view.point_column,
+            view.point_position.as_ref().map(|position| {
+                (
+                    position.byte(),
+                    match position.affinity() {
+                        crate::document::Affinity::Before => 0,
+                        crate::document::Affinity::After => 1,
+                    },
+                )
+            }),
+            view.horizontal_offset,
+        );
         if total > worst.0 {
             worst = (
                 total,
@@ -277,6 +371,17 @@ fn run_scroll(
         }
         samples.push(total);
         misses += missing_visible_chunks(&view);
+        if paint_issue.is_none() {
+            paint_issue = if misses != 0 {
+                Some("visible syntax missing")
+            } else if view.waiting() {
+                Some("view preparation pending")
+            } else if view.literal_style_job.is_some() {
+                Some("large-line styling pending")
+            } else {
+                None
+            };
+        }
         verify(&mut view, &mut frame, &presenter, runtime.buffer, screen);
     }
     let witness = view.position_witness(runtime.buffer, view.frame_layout());
@@ -372,6 +477,31 @@ fn run_scroll(
         worst.2,
         worst.3,
         worst.4,
+    );
+    eprintln!(
+        "PERE_SCROLL_V1 {}",
+        serde_json::json!({
+            "version": 1,
+            "input": input.name(),
+            "preparation": if preparation == Preparation::Cold { "cold" } else { "settled" },
+            "size": format!("{width}x{height}"),
+            "recipe": if sweep { "sweep" } else { "forward" },
+            "steps": steps,
+            "wrap": if truncate { "off" } else { "indented" },
+            "body": if body_mode == BodyMode::Full { "full" } else { "retained" },
+            "fixture": std::env::var("PERE_SCROLL_FIXTURE_SHA256").unwrap_or_else(|_| "unreported".into()),
+            "theme": "default",
+            "full_eligible": view.full_eligible,
+            "full_cache": prepared_full_cache,
+            "paint_coverage": if preparation == Preparation::Cold { "cold" } else if paint_issue.is_none() { "complete" } else { "unsupported" },
+            "paint_issue": if preparation == Preparation::Cold { Some("asynchronous cold syntax") } else { paint_issue },
+            "frame_hash": evidence.frame_hash(),
+            "movement_hash": evidence.movement_hash(),
+            "p50": percentile(&samples, 50),
+            "p95": percentile(&samples, 95),
+            "max": samples[samples.len() - 1],
+            "over_8ms": over_budget,
+        })
     );
     if sweep_mode == Sweep::AssertBudget {
         assert!(

@@ -58,7 +58,7 @@ latency p10/p50/p90/p99, and rows/frame from raw presentation transactions.
 validation. See docs/context/measurement.org for the workload and stop rules.
 
 The run fails (exit 1) when output hashes or scroll parity differ between
-arms, when an arm has no scroll results for a case, or when a scroll run
+arms, when any requested scroll record is incomplete, or when a scroll run
 fails, or a picker run misses its final selection/preview, unless
 ``--allow-diff`` is given. Receipts, raw rows and the generated
 synthetic document go to ``~/.cache/peregrine/ab/<stamp>-<label>/``; the corpus
@@ -118,7 +118,7 @@ DEFAULT_DOCS = [
 ]
 ARMS = ("control", "candidate", "control-null")
 ORDERS = list(itertools.permutations(ARMS))
-SCROLL_LINE = re.compile(r"^(arrow|page|wheel) (cold|warm)( sweep)? size=(\S+) .*$")
+SCROLL_RECORD = "PERE_SCROLL_V1 "
 FRAME_END = b"\x1b[?2026l"
 PICKER_START_KEYS = b"\x1bxfind-project-file\r"
 
@@ -1070,62 +1070,197 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
     return results, loads, enabled_min
 
 
-def run_scroll(args, out) -> dict:
-    """Alternate the retained test executables through the ignored scroll harness.
+class ScrollEvidenceTests(unittest.TestCase):
+    def records(self):
+        return [(round_index, arm, {
+            "version": 1, "input": kind, "preparation": preparation,
+            "size": "54x30", "recipe": "sweep", "wrap": "indented",
+            "steps": {"arrow": 800, "page": 320, "wheel": 480}[kind],
+            "body": "retained", "fixture": "fixture", "theme": "default",
+            "full_eligible": True, "full_cache": True,
+            "paint_coverage": "complete" if preparation == "settled" else "cold",
+            "paint_issue": None if preparation == "settled" else "asynchronous cold syntax",
+            "frame_hash": "a" * 16, "movement_hash": "b" * 16,
+        }) for round_index in range(2) for arm in ARMS
+                for kind in ("arrow", "page", "wheel") for preparation in ("cold", "settled")]
 
-    Frame times are wall clock and are read as medians with ranges. Cold cases
-    depend on when the background syntax worker delivers, so only warm cases
-    must agree on emitted output; every case must agree on the lines visited.
-    """
+    def compare(self, records, failures=None):
+        return compare_scroll_records(records, [(54, 30)], 2, failures or {})
+
+    def test_equal_aggregates_cannot_hide_changed_paint_or_movement(self):
+        for field in ("frame_hash", "movement_hash"):
+            records = self.records()
+            index = next(i for i, (_, arm, row) in enumerate(records)
+                         if arm == "candidate" and row["preparation"] == "settled")
+            records[index][2][field] = "c" * 16
+            result = self.compare(records)["54x30 arrow settled"]
+            self.assertTrue(result["complete"])
+            self.assertFalse(result["parity"])
+
+    def test_missing_settled_case_round_duplicates_and_failure_are_incomplete(self):
+        records = self.records()
+        for changed, failures in (
+            ([r for r in records if r[2]["preparation"] != "settled"], {}),
+            (records[:-1], {}),
+            (records + [records[0]], {}),
+            (records, {("54x30", "control", 0): "exit 1"}),
+        ):
+            self.assertTrue(any(not row["complete"] for row in self.compare(changed, failures).values()))
+
+    def test_missing_or_old_strong_fields_are_incomplete(self):
+        for field, value in (("version", 0), ("movement_hash", None), ("frame_hash", None)):
+            records = self.records()
+            records[0][2][field] = value
+            self.assertFalse(self.compare(records)["54x30 arrow cold"]["complete"])
+
+    def test_unsupported_settled_paint_is_not_strong_parity(self):
+        records = self.records()
+        for _, _, row in records:
+            if row["preparation"] == "settled":
+                row["paint_coverage"] = "unsupported"
+                row["paint_issue"] = "full cache unavailable"
+        result = self.compare(records)["54x30 arrow settled"]
+        self.assertTrue(result["complete"])
+        self.assertIsNone(result["paint_parity"])
+        self.assertFalse(result["parity"])
+
+    def test_failed_process_keeps_its_records_incomplete(self):
+        from unittest.mock import patch
+        template = [row for index, arm, row in self.records() if index == 0 and arm == "control"]
+        stderr = "\n".join(SCROLL_RECORD + json.dumps(row) for row in template)
+        for timeout in (False, True):
+            calls = 0
+            def run(*_args, **_kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == 4 and timeout:
+                    raise subprocess.TimeoutExpired("scroll", 4)
+                return subprocess.CompletedProcess([], int(calls == 4), "", stderr)
+            with tempfile.TemporaryDirectory() as directory:
+                args = argparse.Namespace(control_tests=Path("control"), candidate_tests=Path("candidate"),
+                                          scroll_file=Path("fixture"), scroll_sizes=[(54, 30)],
+                                          scroll_cpus="18", scroll_rounds=2, aslr=True, timeout=1)
+                with patch(__name__ + ".sha256_file", return_value="fixture"), \
+                        patch(__name__ + ".subprocess.run", side_effect=run):
+                    results = run_scroll(args, Path(directory))
+            row = results["54x30 arrow settled"]
+            self.assertFalse(row["complete"])
+            self.assertIn("control/0", row["failures"])
+
+
+def compare_scroll_records(records, sizes, rounds, failures, fixture=None):
+    """Check the requested matrix, independently of records the process emitted."""
+    results = {}
+    expected = {(f"{cols}x{rows}", kind, prep)
+                for cols, rows in sizes for kind in ("arrow", "page", "wheel")
+                for prep in ("cold", "settled")}
+    indexed = {}
+    bad_sizes = set()
+    for round_index, arm, row in records:
+        identity = (row.get("size"), row.get("input"), row.get("preparation"))
+        if identity not in expected or arm not in ARMS or not 0 <= round_index < rounds:
+            bad_sizes.add(row.get("run_size", row.get("size")))
+            continue
+        indexed.setdefault((*identity, arm, round_index), []).append(row)
+    for size, kind, prep in sorted(expected):
+        by_arm = {arm: [indexed.get((size, kind, prep, arm, i), [])
+                        for i in range(rounds)] for arm in ARMS}
+        rows = [row for samples in by_arm.values() for group in samples for row in group]
+        def valid(row):
+            return (row.get("version") == 1 and row.get("recipe") == "sweep"
+                    and row.get("steps") == {"arrow": 800, "page": 320, "wheel": 480}[kind]
+                    and row.get("wrap") == "indented" and row.get("body") == "retained"
+                    and row.get("theme") == "default" and isinstance(row.get("full_cache"), bool)
+                    and isinstance(row.get("full_eligible"), bool)
+                    and row.get("paint_coverage") in ("complete", "cold", "unsupported")
+                    and (row["paint_coverage"] != "complete" or row["full_cache"])
+                    and (row.get("paint_issue") is None if row["paint_coverage"] == "complete"
+                         else isinstance(row.get("paint_issue"), str) and bool(row["paint_issue"]))
+                    and (prep != "cold" or row["paint_coverage"] == "cold")
+                    and (prep != "settled" or row["paint_coverage"] in ("complete", "unsupported"))
+                    and isinstance(row.get("fixture"), str) and bool(row["fixture"])
+                    and all(isinstance(row.get(k), str) and re.fullmatch(r"[0-9a-f]{16}", row[k])
+                            for k in ("frame_hash", "movement_hash"))
+                    and (fixture is None or row["fixture"] == fixture)
+                    and row.get("run_size", size) == size)
+        complete = (size not in bad_sizes and not any(key[0] == size for key in failures)
+                    and all(len(group) == 1 for samples in by_arm.values() for group in samples)
+                    and all(valid(row) for row in rows))
+        movement = complete and len({row["movement_hash"] for row in rows}) == 1
+        coverage = {row.get("paint_coverage") for row in rows}
+        paint = (len({row["frame_hash"] for row in rows}) == 1
+                 if complete and coverage == {"complete"} else None)
+        metadata = all(len({row.get(key) for row in rows}) == 1
+                       for key in ("fixture", "theme", "recipe", "wrap", "body", "full_eligible", "full_cache"))
+        parity = complete and movement and metadata and (prep == "cold" or paint is True)
+        result = {"runs": {arm: sum(map(len, samples)) for arm, samples in by_arm.items()},
+                  "complete": complete, "parity": parity, "movement_parity": movement,
+                  "paint_parity": paint, "paint_coverage": sorted(str(x) for x in coverage),
+                  "paint_issues": sorted({row["paint_issue"] for row in rows
+                                          if isinstance(row.get("paint_issue"), str)}),
+                  "failures": {f"{arm}/{index}": reason for (failed_size, arm, index), reason
+                               in failures.items() if failed_size == size}}
+        for name in ("p50", "p95", "max", "over_8ms"):
+            result[name] = {arm: summarize([int(group[0][name]) for group in samples])
+                            for arm, samples in by_arm.items()
+                            if all(len(group) == 1 and type(group[0].get(name)) is int
+                                   for group in samples)}
+        results[f"{size} {kind} {prep}"] = result
+    return results
+
+
+def run_scroll(args, out, environment=None) -> dict:
+    """Run the source harness; retain failed and incomplete cases in the receipt."""
     arms = {"control": args.control_tests.resolve(), "candidate": args.candidate_tests.resolve(),
             "control-null": args.control_tests.resolve()}
-    env = {**os.environ, "PERE_SCROLL_FILE": str(args.scroll_file.resolve()), "PERE_SCROLL_SWEEP": "1",
+    fixture = sha256_file(args.scroll_file.resolve())
+    env = {**{key: value for key, value in (environment or os.environ).items()
+              if not key.startswith("PERE_SCROLL_")},
+           "PERE_SCROLL_FILE": str(args.scroll_file.resolve()),
+           "PERE_SCROLL_FIXTURE_SHA256": fixture, "PERE_SCROLL_SWEEP": "1",
            "PERE_SCROLL_BUDGET": "report"}
-    results = {}
+    records, failures = [], {}
     with (out / "raw-scroll.jsonl").open("w") as raw:
         for cols, rows in args.scroll_sizes:
+            size = f"{cols}x{rows}"
             size_env = {**env, "PERE_SCROLL_COLS": str(cols), "PERE_SCROLL_ROWS": str(rows)}
-            lines = {}
-            failures = {arm: 0 for arm in arms}
-
             def scroll_run(arm):
                 command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", args.scroll_cpus,
                            str(arms[arm]), "source_scroll_harness", "--ignored", "--nocapture",
                            "--test-threads=1"]
-                return subprocess.run(command, capture_output=True, text=True, env=size_env,
-                                      timeout=args.timeout * 4)
-
-            for arm in ARMS:  # discarded warm-up
-                scroll_run(arm)
+                try:
+                    return subprocess.run(command, capture_output=True, text=True, env=size_env,
+                                          timeout=args.timeout * 4)
+                except (subprocess.TimeoutExpired, OSError) as exc:
+                    return exc
+            for arm in ARMS:
+                scroll_run(arm)  # warm-ups are not measured records
             for round_index in range(args.scroll_rounds):
                 for arm in ORDERS[round_index % len(ORDERS)]:
+                    if sha256_file(args.scroll_file.resolve()) != fixture:
+                        failures[(size, arm, round_index)] = "fixture changed"
                     result = scroll_run(arm)
-                    failures[arm] += result.returncode != 0
+                    if isinstance(result, Exception):
+                        failures[(size, arm, round_index)] = str(result)
+                        continue
+                    if result.returncode:
+                        failures[(size, arm, round_index)] = f"exit {result.returncode}"
+                    if sha256_file(args.scroll_file.resolve()) != fixture:
+                        failures[(size, arm, round_index)] = "fixture changed"
                     for line in result.stderr.splitlines():
-                        match = SCROLL_LINE.match(line)
-                        if not match:
+                        if not line.startswith(SCROLL_RECORD):
                             continue
-                        fields = dict(part.split("=", 1) for part in line.split() if "=" in part)
-                        case = f"{match[1]} {match[2]}"
-                        lines.setdefault((case, arm), []).append(fields)
-                        raw.write(json.dumps({"round": round_index, "size": f"{cols}x{rows}",
-                                              "case": case, "arm": arm, **fields}) + "\n")
-            for case in sorted({case for case, _ in lines}):
-                by_arm = {arm: lines.get((case, arm), []) for arm in arms}
-                everything = [x for values in by_arm.values() for x in values]
-                checked = ("lines", "output_kib") if case.endswith("warm") else ("lines",)
-                runs = {arm: len(values) for arm, values in by_arm.items()}
-                row = {"runs": runs, "complete": all(runs.values()),
-                       "parity": all(len({x[field] for x in everything}) == 1 for field in checked)}
-                for name in ("p50", "p95", "max", "over_8ms"):
-                    row[name] = {arm: summarize([int(x[name]) for x in values])
-                                 for arm, values in by_arm.items()
-                                 if values and all(name in x for x in values)}
-                results[f"{cols}x{rows} {case}"] = row
-            results[f"{cols}x{rows} failures"] = failures
-            if not lines:
-                results[f"{cols}x{rows} no output"] = {"complete": False, "parity": False}
-    return results
+                        try:
+                            row = json.loads(line[len(SCROLL_RECORD):])
+                            if not isinstance(row, dict):
+                                raise ValueError("record is not an object")
+                        except (ValueError, json.JSONDecodeError) as exc:
+                            failures[(size, arm, round_index)] = f"invalid record: {exc}"
+                            continue
+                        row["run_size"] = size
+                        records.append((round_index, arm, row))
+                        raw.write(json.dumps({"round": round_index, "arm": arm, **row}) + "\n")
+    return compare_scroll_records(records, args.scroll_sizes, args.scroll_rounds, failures, fixture)
 
 
 def fmt_ratio(stats: dict | None) -> str:
@@ -1210,7 +1345,7 @@ import json, os, pathlib, sys
 if sys.argv[1] == 'metadata':
     print(json.dumps({'packages': [{'name': 'peregrine'}]}))
 elif sys.argv[1] == 'build':
-    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'peregrine'
+    path = pathlib.Path(os.environ['CARGO_TARGET_DIR']) / 'release' / 'pere'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(os.environ.get('RUSTFLAGS', '<unset>'))
 """)
@@ -1377,7 +1512,7 @@ def main() -> int:
 
     load_start = os.getloadavg()
     print_results, loads, enabled_min = ({}, [], None) if args.picker_only else run_print(args, arms, corpus, out, environment)
-    scroll_results = run_scroll(args, out) if args.control_tests and not args.picker_only else None
+    scroll_results = run_scroll(args, out, environment) if args.control_tests and not args.picker_only else None
     picker_results = run_picker(args, arms, out, environment) if args.picker else None
     receipt = {
         "stamp": stamp,
@@ -1434,8 +1569,10 @@ def main() -> int:
                 cells.append(f"{name} " + " / ".join(
                     f"{stats[arm]['median']:g}" if stats.get(arm) else "-" for arm in ARMS))
             status = "ok" if result["parity"] else "DIFF"
+            if result["paint_parity"] is None:
+                status += f" paint={','.join(result['paint_coverage'])}"
             if not result["complete"]:
-                status += f" MISSING runs={result['runs']}"
+                status += f" INCOMPLETE runs={result['runs']} failures={result['failures']}"
             lines.append(f"{key:<24} {'  '.join(cells)}  parity {status}")
     if picker_results:
         if args.picker_only:

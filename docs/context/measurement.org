@@ -717,9 +717,9 @@ to =--cpu= (default 18) with address randomization off. Rounds also rotate
 through corpus paths of =--layouts= different lengths (default 6), per
 [[file-rev:88342f3:performance.org::input-path-layout][the input path rule]]; the control and the null share
 each round's path, while the candidate's range includes the layout spread. It exits nonzero when
-output hashes or scroll parity differ between arms, when an arm has no scroll
-results for a case, or when a scroll run fails; =--allow-diff= reports these
-without failing. With
+output hashes or scroll parity differ between arms, when the requested scroll
+matrix is incomplete, or when a scroll run fails; =--allow-diff= reports these
+without failing and does not make incomplete evidence complete. With
 =--control-tests= and =--candidate-tests= it also runs the
 =source_scroll_harness= sweep at 100×30 and 54×30 and reports p50, p95 and
 frames over 8 ms; that harness's background syntax worker shares the pinned
@@ -1340,6 +1340,28 @@ instead of failing, so a comparison run finishes every case. =PERE_SCROLL_COLS= 
 =PERE_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
 =PERE_SCROLL_TRUNCATE=1= turns line wrapping off, so every row is a truncated
 horizontal slice.
+The comparison pins one fixture digest, default faces, dimensions, wrapping,
+retained body and sweep recipe. Each requested input has separate cold and
+settled identities regardless of full-cache eligibility. A versioned record
+hashes each successful presenter's bytes with a length per frame, and hashes
+every ordered point, source byte and affinity, viewport, wrapped part, column
+and horizontal offset. The two 64-bit standard-library digests are comparison
+evidence, not collision-proof archives; the pinned Rust toolchain supplies the
+same hash implementation in both arms. Hashing occurs after each measured frame
+interval and adds work between frames, so the observer's timing is not an
+unmodified frame-latency measurement. Cold paint is unverified because syntax
+arrivals can vary. Settled paint is compared only when full syntax was prepared
+and no visible miss, pending view or large-line styling job was observed;
+otherwise coverage is unsupported. The harness is an adapter and does not
+exercise the complete =run_core= event loop.
+
+The script builds the sizes, input kinds, preparation cases, arms and rounds
+independently of output. Every expected record must occur once per measured
+round; failed processes, timeouts, invalid identities, missing strong fields,
+duplicates and older aggregate-only binaries cannot pass completeness.
+Warm-ups are separate. Unverified cold paint does not imply paint parity, and
+unsupported settled paint does not qualify as strong parity. Coalesced page
+bursts and over-cap lines remain timing-dependent (C1035).
 The large Rust case is =src/tui.rs= as it stood before its inline tests moved
 to =src/tui/tests/=, read from Git so the workload keeps its size at any later
 revision; measurements on the live =src/tui.rs= after that move are not
