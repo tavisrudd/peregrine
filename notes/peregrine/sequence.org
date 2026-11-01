@@ -80,7 +80,6 @@ Duplication found by the code volume audit of 2026-10-27 comes first,
 lowest risk to highest.
 
 
-- [[file:../C997/index.org][C997]] — Test helpers without unsafe system calls.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
