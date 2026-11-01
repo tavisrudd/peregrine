@@ -165,6 +165,13 @@ fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
     Event::Key(KeyEvent::new(code, modifiers))
 }
 
+fn assert_cursor(frame: &super::support::TestFrame, cursor: (usize, usize), row: &str, cell: char) {
+    assert_eq!(frame.cursor, Some(cursor));
+    let text = pere_text::strip_ansi(&frame.rows[cursor.1]);
+    assert_eq!(text.trim_end(), row);
+    assert_eq!(text.chars().nth(cursor.0), Some(cell));
+}
+
 #[test]
 fn document_loop_replays_events_and_worker_wake() {
     let state =
@@ -242,14 +249,9 @@ fn document_loop_replays_events_and_worker_wake() {
     let output = output.borrow();
     assert!(output.frames.len() >= 5);
     let checkpoints = checkpoints.borrow();
-    assert_ne!(
-        output.frames[checkpoints[0]].cursor, output.frames[checkpoints[1]].cursor,
-        "down moves the displayed cursor"
-    );
-    assert_ne!(
-        output.frames[checkpoints[1]].cursor, output.frames[checkpoints[2]].cursor,
-        "click moves the displayed cursor"
-    );
+    assert_cursor(&output.frames[checkpoints[0]], (0, 0), "● First", '●');
+    assert_cursor(&output.frames[checkpoints[1]], (2, 1), "  Body", 'B');
+    assert_cursor(&output.frames[checkpoints[2]], (2, 2), "● Second", 'S');
     assert!(output.frames.iter().any(|frame| frame.size == (54, 30)));
     assert!(output
         .frames
@@ -327,6 +329,19 @@ fn source_loop_opens_fixture_and_quits() {
     );
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
     let output = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    assert_cursor(
+        &output.frames[checkpoints[0]],
+        (0, 0),
+        "fn sample_function() {",
+        'f',
+    );
+    assert_cursor(
+        &output.frames[checkpoints[1]],
+        (0, 1),
+        "    let number = 42;",
+        ' ',
+    );
     assert!(output.frames.len() >= 2);
     assert!(output
         .frames
