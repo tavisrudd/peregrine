@@ -947,15 +947,17 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         }
     }
     let file = resolved.path;
-    // Both document and source launches retain the same request and recorder
-    // through the initial resource worker. Noninteractive output stays inert.
-    let early_startup = if interactive && io::stdin().is_terminal() && io::stdout().is_terminal() {
-        Some(
-            tui::EarlyStartup::start(initial_target.as_ref(), args.zoom).unwrap_or_else(|error| {
+    // Full-usage diagnostics carry the existing recorder and request through
+    // the initial worker. Ordinary launches retain their usual installation order.
+    let startup_full_usage =
+        (interactive && io::stdin().is_terminal() && io::stdout().is_terminal())
+            .then(tui::full_usage_requested);
+    let early_startup = if let Some(full_usage) = startup_full_usage {
+        tui::EarlyStartup::start_if_requested(full_usage, initial_target.as_ref(), args.zoom)
+            .unwrap_or_else(|error| {
                 diagnostic!("pere: {error}");
                 process::exit(1)
-            }),
-        )
+            })
     } else {
         None
     };
@@ -964,7 +966,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let load = {
         let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
         crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
-            let _stage = crate::event_trace::stage("initial resource load");
+            let _stage = crate::event_trace::startup_stage("initial resource load");
             crate::loading::load(
                 &load_path,
                 None,
@@ -1011,6 +1013,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                     fps: args.fps,
                     escape_time: args.escape_time,
                     early: early_startup,
+                    full_usage: startup_full_usage,
                 },
             ) {
                 diagnostic!("pere: {error}");
@@ -1208,6 +1211,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 fps: args.fps,
                 escape_time: args.escape_time,
                 early: early_startup,
+                full_usage: startup_full_usage,
             },
         ) {
             // The viewer never showed the warning, so it goes to stderr.

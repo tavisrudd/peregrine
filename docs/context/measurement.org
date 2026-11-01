@@ -145,7 +145,8 @@ The startup observer joins raw synchronized-frame ordinals to successful
 startup presentation serials, rejects trace transport or retention loss, and
 checks required instrumented stages finished before the first flush. Its
 =startup-cases=, =instrumented-arm= and =syscall-arm= options select the
-existing fixtures and comparison arms. The document worker's trace-only
+existing fixtures and comparison arms. The selected instrumented arm enables
+=PERE_INTERACTION_USAGE=full= and may perturb execution. The document worker's trace-only
 thread identity stage brackets =gettid= and =PR_GET_NAME= only with the existing
 =PERE_INTERACTION_USAGE=full= diagnostic policy; neither call runs by default
 or when tracing is off. The separate syscall diagnostic enables that policy,
@@ -157,9 +158,10 @@ no undetected transient realtime clock step between its endpoint observations.
 
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,
-with the same epoch in trace export and statistics. Interactive file launches
-install the recorder before their initial resource worker; other launch routes
-may still begin tasks earlier. A total startup duration does not prove complete
+with the same epoch in trace export and statistics. Full-usage interactive file
+launches install the recorder before their initial resource worker. Ordinary
+launches retain their existing installation order, so early work is not named
+by the new diagnostic stages. A total startup duration does not prove complete
 phase attribution. Worker result delivery carries existing task
 context and creates no new interaction. It does not observe physical terminal painting or
 SSH delivery. First visible response is retained separately and remains absent

@@ -160,7 +160,7 @@ remain proportional to entries, independently of hidden source-byte length.
 The fused renderer's separate drawer opener/closer recognition remains existing
 presentation-parser debt outside this preparation change.
 
-Startup trace stages bound document projection, validation and structural
+Full-usage startup trace stages bound document projection, validation and structural
 preparation, plus the shared initial view construction and styling. Markdown's
 lazy parsing and projection share one stage; its existing code-span and file
 resolution loop has a separate aggregate stage. These boundaries do not add

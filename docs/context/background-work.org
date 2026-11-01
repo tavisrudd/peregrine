@@ -1186,11 +1186,12 @@ shutdown, hangup and fatal signals use the transport-only signal boundary.
 Initial source loading publishes through =spawn_waking=, so a completed usable
 viewport does not wait for the pending-load loop's 16 ms input poll. Its causal
 context is captured before scheduling and belongs to the startup interaction.
-An interactive file launch installs the existing recorder and captures the
-startup request before scheduling its initial resource and document jobs; the
-same telemetry and request pass into session initialization. Source opening
-uses that request for its existing early source job. Other launch routes retain
-their established initialization boundary. A task beginning before the recorder
+With =PERE_INTERACTION_USAGE=full=, an interactive file launch installs the
+existing recorder and captures the startup request before scheduling its initial
+resource and document jobs; the same telemetry and request pass into session
+initialization. Ordinary document launches install telemetry during session
+initialization; ordinary source launches retain their existing source-job
+boundary. A task beginning before the recorder
 can lack its span, so a total startup lifetime does not prove full attribution.
 Persistent service request attribution remains separate from service lifetime,
 and background full parsing creates no interaction root. Each syntax request

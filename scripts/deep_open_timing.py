@@ -390,7 +390,7 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
                       extra_env={"XDG_STATE_HOME": str(home / "state"),
                                  "XDG_CACHE_HOME": str(home / "cache"),
                                  **({"PERE_INTERACTION_USAGE": "full"}
-                                    if syscalls and require_document_stages else {})}) as view:
+                                    if require_document_stages else {})}) as view:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if not view._read_frame(deadline):

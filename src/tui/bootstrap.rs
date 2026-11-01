@@ -220,10 +220,17 @@ pub(crate) struct EarlyStartup {
 }
 
 impl EarlyStartup {
-    pub(crate) fn start(target: Option<&InitialTarget>, zoom: bool) -> io::Result<Self> {
+    pub(crate) fn start_if_requested(
+        full_usage: bool,
+        target: Option<&InitialTarget>,
+        zoom: bool,
+    ) -> io::Result<Option<Self>> {
+        if !full_usage {
+            return Ok(None);
+        }
         let request = super::startup_timing::Request::new(target, zoom);
-        let telemetry = Telemetry::start()?;
-        Ok(Self { telemetry, request })
+        let telemetry = Telemetry::start(Some(true))?;
+        Ok(Some(Self { telemetry, request }))
     }
 
     pub(crate) fn enter(&self) -> crate::event_trace::ContextGuard {
@@ -241,6 +248,7 @@ pub(crate) struct FileStartup<'a> {
     pub fps: Option<super::FpsPolicy>,
     pub escape_time: Option<u64>,
     pub early: Option<EarlyStartup>,
+    pub full_usage: Option<bool>,
 }
 
 pub(crate) fn run(
@@ -262,6 +270,7 @@ pub(crate) fn run(
         Startup {
             telemetry,
             startup_request,
+            full_usage: options.full_usage,
             initial_mode_runtime: Some(source.runtime.clone()),
             source_location,
             duplicate: options.duplicate,
@@ -314,7 +323,7 @@ pub(crate) fn run_directory_launcher(
     // Root resolution and the first directory read overlap terminal setup and
     // session construction; the prefetch's spans need the recorder first.
     let startup_request = super::startup_timing::Request::new(None, false);
-    let telemetry = Telemetry::start()?;
+    let telemetry = Telemetry::start(None)?;
     let entry_prefetch = {
         let _context = crate::event_trace::context_guard(startup_request.context);
         launch.prefetch()
@@ -349,6 +358,7 @@ pub(super) struct Startup<'a> {
     initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
     startup_request: Option<super::startup_timing::Request>,
+    full_usage: Option<bool>,
     source_location: Option<ResolvedSource>,
     entry_launch: Option<entry_view::EntryLaunch>,
     /// The launcher's first read, started before terminal setup.
@@ -445,7 +455,10 @@ fn run_session(
         }
         UiOutput::stdout()
     };
-    let telemetry = startup.telemetry.take().map_or_else(Telemetry::start, Ok)?;
+    let telemetry = startup
+        .telemetry
+        .take()
+        .map_or_else(|| Telemetry::start(startup.full_usage), Ok)?;
     let escape_window = config::resolve_escape_time(
         startup.escape_time,
         telemetry.config.escape_time,
@@ -510,12 +523,12 @@ pub(crate) fn run_source(
             "source viewer needs a terminal",
         ));
     }
-    let EarlyStartup {
-        telemetry,
-        request: startup_request,
-    } = match options.early {
-        Some(early) => early,
-        None => EarlyStartup::start(target.as_ref(), zoom)?,
+    let (early_telemetry, startup_request) = match options.early {
+        Some(early) => (Some(early.telemetry), early.request),
+        None => (
+            None,
+            super::startup_timing::Request::new(target.as_ref(), zoom),
+        ),
     };
     let (width, height) = terminal::size()?;
     let mut link = FileLink {
@@ -560,6 +573,10 @@ pub(crate) fn run_source(
         None => {}
     }
     // The open job's spans need the recorder installed before it starts.
+    let telemetry = match early_telemetry {
+        Some(telemetry) => telemetry,
+        None => Telemetry::start(options.full_usage)?,
+    };
     let job = {
         let _context = crate::event_trace::context_guard(startup_request.context);
         async_open::prepare_initial_source_from_envelope(
@@ -604,7 +621,7 @@ pub(super) struct Telemetry {
 }
 
 impl Telemetry {
-    fn start() -> io::Result<Self> {
+    fn start(full_usage: Option<bool>) -> io::Result<Self> {
         // Start this dedicated writer before UI placement, so it inherits the
         // original mask without changing the writer's queue or lifecycle.
         let environment = Environment::capture();
@@ -625,7 +642,7 @@ impl Telemetry {
         }
         let mut interaction_timing = super::interaction_timing::Tracker::default();
         let collector_warning = interaction_timing
-            .start(config.telemetry, affinity.clone())
+            .start(config.telemetry, affinity.clone(), full_usage)
             .map_err(io::Error::other)?;
         let affinity_message =
             affinity.map(|plan| plan.applied_message(collector_warning.is_none()));
@@ -720,13 +737,14 @@ pub(super) fn initialize<'a>(
         affinity_warning,
     } = match startup.telemetry {
         Some(telemetry) => telemetry,
-        None => Telemetry::start()?,
+        None => Telemetry::start(startup.full_usage)?,
     };
     let Startup {
         telemetry: _,
         initial_mode_runtime,
         initial_source_job,
         startup_request,
+        full_usage: _,
         source_location,
         mut entry_launch,
         entry_prefetch,

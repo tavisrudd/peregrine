@@ -7,12 +7,12 @@ use std::path::Path;
 /// Associate the initial document worker with syscall diagnostics only when
 /// this existing startup trace actually records its preparation stage.
 pub(crate) fn document_preparation_stage(full_usage: bool) -> Option<trace::SpanGuard> {
-    let stage = trace::stage("initial document preparation");
+    let stage = trace::startup_stage("initial document preparation");
     #[cfg(target_os = "linux")]
     if full_usage && stage.is_some() {
         // The bounded child span brackets the one syscall so an external
         // diagnostic can align this worker's trace and syscall clocks.
-        let identity = trace::stage("startup worker thread identity");
+        let identity = trace::startup_stage("startup worker thread identity");
         let tid = rustix::thread::gettid();
         let mut name = [0u8; 16];
         // SAFETY: PR_GET_NAME writes at most 16 bytes to the supplied buffer.

@@ -4,6 +4,161 @@ use super::{supports_scroll_regions, DeferredExtras};
 use std::path::PathBuf;
 
 #[cfg(not(target_os = "wasi"))]
+const PREPARATION_STAGES: &[&str] = &[
+    "initial resource load",
+    "initial document preparation",
+    "document projection",
+    "document projection validation",
+    "document structure",
+    "markdown parse and projection",
+    "markdown code-span resolution",
+    "document view construction and styling",
+];
+
+#[cfg(not(target_os = "wasi"))]
+fn exercise_document_startup(path: &std::path::Path, text: &str) {
+    let resource = crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, path);
+    let prepared = crate::document::OutlineDocument::prepare_resource_with_structure(
+        crate::mode::mode_for(path),
+        resource,
+        path,
+        crate::document::Escapes::Dropped,
+        true,
+    )
+    .unwrap();
+    let _view = super::super::App::from_document_with_runtime(
+        &prepared.document,
+        path,
+        100,
+        30,
+        prepared.runtime,
+    );
+}
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn ordinary_file_startup_defers_the_recorder_and_adds_no_stages() {
+    const TEST: &str =
+        "tui::bootstrap::tests::ordinary_file_startup_defers_the_recorder_and_adds_no_stages";
+    let root = tempfile::tempdir().unwrap();
+    if !crate::test_fixtures::run_isolated(TEST, |command| {
+        command
+            .env("HOME", root.path())
+            .env("XDG_CONFIG_HOME", root.path())
+            .env("XDG_STATE_HOME", root.path())
+            .env_remove("PERE_WORKER_AFFINITY");
+    }) {
+        return;
+    }
+    assert!(super::EarlyStartup::start_if_requested(false, None, false)
+        .unwrap()
+        .is_none());
+    assert!(!crate::event_trace::enabled());
+    for (path, text) in [
+        ("/test.org", "* Heading\nBody\n"),
+        ("/test.md", "# Heading\n`file`\n"),
+    ] {
+        let job = crate::worker::WorkerJob::spawn("Initial document", move |_| {
+            assert!(!crate::event_trace::enabled());
+            exercise_document_startup(std::path::Path::new(path), text);
+            Ok(())
+        });
+        job.wait_result().unwrap();
+    }
+    let telemetry = super::Telemetry::start(Some(false)).unwrap();
+    assert!(crate::event_trace::enabled());
+    let _context = crate::event_trace::context_guard(crate::event_trace::Context::root(
+        crate::event_trace::new_event_id(),
+    ));
+    assert!(crate::event_trace::startup_stage("initial resource load").is_none());
+    assert!(super::super::document_preparation_stage(false).is_none());
+    exercise_document_startup(std::path::Path::new("/test.md"), "# Heading\n`file`\n");
+    assert!(crate::event_trace::startup_stage("document view construction and styling").is_none());
+    drop(telemetry);
+}
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn ordinary_recorder_omits_document_preparation_stages() {
+    const TEST: &str = "tui::bootstrap::tests::ordinary_recorder_omits_document_preparation_stages";
+    if !crate::test_fixtures::run_isolated(TEST, |_| {}) {
+        return;
+    }
+    let mut reader = crate::event_trace::start_session(256, 64, std::time::Instant::now()).unwrap();
+    let _context = crate::event_trace::context_guard(crate::event_trace::Context::root(
+        crate::event_trace::new_event_id(),
+    ));
+    for (path, text) in [
+        ("/test.org", "* Heading\nBody\n"),
+        ("/test.md", "# Heading\n`file`\n"),
+    ] {
+        exercise_document_startup(std::path::Path::new(path), text);
+    }
+    crate::event_trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        for record in batch.records[..batch.len].iter().flatten() {
+            if let crate::event_trace::Record::Attribute {
+                key: "pere.stage.name",
+                value: crate::event_trace::AttributeValue::Text(name),
+                ..
+            } = record
+            {
+                assert!(
+                    !PREPARATION_STAGES.contains(name),
+                    "unexpected stage {name}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn instrumented_document_startup_records_each_preparation_stage() {
+    const TEST: &str =
+        "tui::bootstrap::tests::instrumented_document_startup_records_each_preparation_stage";
+    if !crate::test_fixtures::run_isolated(TEST, |_| {}) {
+        return;
+    }
+    let mut reader = crate::event_trace::start_session(256, 64, std::time::Instant::now()).unwrap();
+    reader.enable_startup_diagnostics();
+    let _context = crate::event_trace::context_guard(crate::event_trace::Context::root(
+        crate::event_trace::new_event_id(),
+    ));
+    drop(crate::event_trace::startup_stage("initial resource load"));
+    for (path, text) in [
+        ("/test.org", "* Heading\nBody\n"),
+        ("/test.md", "# Heading\n`file`\n"),
+    ] {
+        let job = crate::worker::WorkerJob::spawn("Initial document", move |_| {
+            let stage = super::super::document_preparation_stage(true);
+            exercise_document_startup(std::path::Path::new(path), text);
+            drop(stage);
+            crate::event_trace::flush();
+            Ok(())
+        });
+        job.wait_result().unwrap();
+    }
+    crate::event_trace::flush();
+    let mut names = std::collections::HashSet::new();
+    while let Ok(batch) = reader.try_recv() {
+        for record in batch.records[..batch.len].iter().flatten() {
+            if let crate::event_trace::Record::Attribute {
+                key: "pere.stage.name",
+                value: crate::event_trace::AttributeValue::Text(name),
+                ..
+            } = record
+            {
+                names.insert(*name);
+            }
+        }
+    }
+    for expected in PREPARATION_STAGES {
+        assert!(names.contains(expected), "missing stage {expected}");
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
 #[test]
 fn early_file_startup_carries_one_request_into_initial_workers() {
     let root = tempfile::tempdir().unwrap();
@@ -19,7 +174,9 @@ fn early_file_startup_carries_one_request_into_initial_workers() {
     ) {
         return;
     }
-    let early = super::EarlyStartup::start(None, false).unwrap();
+    let early = super::EarlyStartup::start_if_requested(true, None, false)
+        .unwrap()
+        .unwrap();
     let expected = early.request.context;
     for label in ["Initial resource", "Initial document"] {
         let job = {
@@ -412,7 +569,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                 ("src/tui/bootstrap.rs", "capture")
                     | ("src/cli.rs", "run_arguments")
                     | ("src/cli.rs", "color_forced")
-                    | ("src/tui/interaction_timing.rs", "start")
+                    | ("src/tui/interaction_timing.rs", "full_usage_requested")
                     | ("src/worker/affinity.rs", "capture")
                     | ("src/paths.rs", "home_dir")
             ) {

@@ -306,6 +306,10 @@ pub(super) struct Tracker {
     closed_phases: Vec<(Phase, Instant, Instant)>,
 }
 
+pub(crate) fn full_usage_requested() -> bool {
+    std::env::var_os("PERE_INTERACTION_USAGE").is_some_and(|setting| setting == "full")
+}
+
 /// Populate the reserved payload before admitting input. Reserving a hash table
 /// initializes its control bytes but can leave observation pages untouched.
 /// Placeholder entries never pass through the tracker or emit trace records.
@@ -373,20 +377,19 @@ impl Tracker {
         &mut self,
         settings: super::config::Telemetry,
         affinity: Option<crate::worker::UiAffinity>,
+        full_usage: Option<bool>,
     ) -> Result<Option<String>, String> {
         // Resolve diagnostic policy once, before any interaction is admitted.
-        self.full_usage =
-            std::env::var_os("PERE_INTERACTION_USAGE").is_some_and(|setting| setting == "full");
-        let (collector, warning) = Collector::start(
-            trace::start_session(
-                settings.capture_capacity,
-                settings.queued_batches,
-                super::LAUNCHED.get().copied().unwrap_or_else(Instant::now),
-            )?,
-            settings,
-            affinity,
-            self.full_usage,
-        );
+        self.full_usage = full_usage.unwrap_or_else(full_usage_requested);
+        let reader = trace::start_session(
+            settings.capture_capacity,
+            settings.queued_batches,
+            super::LAUNCHED.get().copied().unwrap_or_else(Instant::now),
+        )?;
+        if self.full_usage {
+            reader.enable_startup_diagnostics();
+        }
+        let (collector, warning) = Collector::start(reader, settings, affinity, self.full_usage);
         self.collector = collector;
         Ok(warning)
     }

@@ -73,6 +73,7 @@ fn mode_provider_idle_harness() {
             fps: None,
             escape_time: None,
             early: None,
+            full_usage: None,
         },
     )
     .unwrap();

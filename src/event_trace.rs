@@ -691,6 +691,7 @@ struct Shared {
     queued_publications: AtomicUsize,
     dropped: AtomicU64,
     active: AtomicBool,
+    startup_diagnostics: AtomicBool,
     epoch: Instant,
     unix_epoch: SystemTime,
     waker: OnceLock<std::thread::Thread>,
@@ -738,6 +739,12 @@ pub(crate) struct Reader {
     received: u64,
 }
 impl Reader {
+    pub(crate) fn enable_startup_diagnostics(&self) {
+        self.shared
+            .startup_diagnostics
+            .store(true, Ordering::Relaxed);
+    }
+
     pub(crate) fn counter_handle(&self) -> Counters {
         Counters {
             shared: Arc::clone(&self.shared),
@@ -868,6 +875,7 @@ fn transport_at(
         queued_publications: AtomicUsize::new(0),
         dropped: AtomicU64::new(0),
         active: AtomicBool::new(true),
+        startup_diagnostics: AtomicBool::new(false),
         epoch,
         unix_epoch,
         waker: OnceLock::new(),
@@ -1305,6 +1313,17 @@ pub(crate) fn thread_tag() -> u32 {
 /// interaction context is current, so steps can stay marked in every build.
 pub(crate) fn stage(name: &'static str) -> Option<SpanGuard> {
     stage_in(current().filter(|_| enabled())?, name)
+}
+
+/// Startup preparation detail is enabled only by the recorder's diagnostic policy.
+pub(crate) fn startup_stage(name: &'static str) -> Option<SpanGuard> {
+    if !RECORDER
+        .get()
+        .is_some_and(|recorder| recorder.shared.startup_diagnostics.load(Ordering::Relaxed))
+    {
+        return None;
+    }
+    stage(name)
 }
 fn stage_in(context: Context, name: &'static str) -> Option<SpanGuard> {
     let span = SpanGuard::begin(context, Phase::Stage, true);

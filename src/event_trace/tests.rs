@@ -648,7 +648,8 @@ fn disabled_stages_allocate_nothing_and_make_no_syscalls() {
                 let (inert, allocations) = crate::alloc_count::count_allocations(|| {
                     if tracing_on {
                         std::hint::black_box(crate::tui::document_preparation_stage(false))
-                            .is_some()
+                            .is_none()
+                            && std::hint::black_box(stage("ordinary stage")).is_some()
                     } else {
                         let mut inert = true;
                         for _ in 0..1024 {
@@ -673,7 +674,7 @@ fn disabled_stages_allocate_nothing_and_make_no_syscalls() {
 
     probe(false);
     let mut reader = start_session(DEFAULT_CAPTURE_CAPACITY, 1, Instant::now()).unwrap();
-    drop(crate::tui::document_preparation_stage(false));
+    drop(stage("warm ordinary stage"));
     flush();
     let _ = reader.try_recv().unwrap();
     probe(true);
@@ -690,6 +691,10 @@ fn document_startup_stage_keeps_the_identity_marker_in_its_parent() {
     let mut reader = start_session(DEFAULT_CAPTURE_CAPACITY, 1, Instant::now()).unwrap();
     let root = Context::root(new_event_id());
     let _context = context_guard(root);
+    assert!(crate::tui::document_preparation_stage(true).is_none());
+    flush();
+    assert!(reader.try_recv().is_err());
+    reader.enable_startup_diagnostics();
     drop(crate::tui::document_preparation_stage(false).unwrap());
     flush();
     let default = reader.try_recv().unwrap();
