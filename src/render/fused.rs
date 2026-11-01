@@ -144,7 +144,6 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     /// The level of the last heading drawn, which indents tables.
     heading_level: Option<usize>,
     table: TableArena,
-    item_extents: crate::org_scan::ListItemArena,
     /// Sorted request fold offsets for logarithmic nested-element guards.
     fold_offsets: Vec<usize>,
 }
@@ -1382,14 +1381,25 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     /// folds, and coloured blocks that the render would
     /// highlight itself are outside the pass, as are the objects and
     /// elements [`Unsupported`] names.
+    #[cfg(test)]
     pub(super) fn render(&mut self, input: &RenderInput<'_>) -> Result<()> {
         self.render_with_budget(input, None)
     }
 
+    #[cfg(test)]
     pub(super) fn render_with_budget(
         &mut self,
         input: &RenderInput<'_>,
         row_limit: Option<usize>,
+    ) -> Result<()> {
+        self.render_with_facts(input, row_limit, None)
+    }
+
+    pub(super) fn render_with_facts(
+        &mut self,
+        input: &RenderInput<'_>,
+        row_limit: Option<usize>,
+        item_facts: Option<(&crate::org_scan::FoldFacts, usize)>,
     ) -> Result<()> {
         let (facts, base) = self
             .conversions
@@ -1512,6 +1522,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.first_lines.reserve(rows);
             self.last_lines.reserve(rows);
         }
+        let mut list_walk = super::ListWalk::new(source, item_facts);
         let mut offset = 0;
         let mut line_no = 0;
         let mut current_level = 0;
@@ -1537,7 +1548,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             let (end, next) = line_bounds(source, offset);
             let line = source[offset..end].trim_end_matches('\r');
             line_no += 1;
-            self.paragraph.items.observe(source, offset, line);
+            let marker = list_marker(line, false);
+            self.paragraph
+                .items
+                .observe(source, offset, marker, &mut list_walk);
             if let Some(level) = heading_level(line) {
                 self.flush(fill_width);
                 if self.row_limit_reached() {
@@ -1627,7 +1641,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     // no drawer opener before that heading has one either.
                     // The line is text, as orgize reads it.
                     self.drawer_miss = next_heading(source, next);
-                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    self.render_text_line(&ctx, offset, line, line_no, current_level, marker)?;
                     offset = next;
                     continue;
                 };
@@ -1661,7 +1675,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     self.gaps.clear();
                     self.masked.clear();
                     self.objects(&ctx, offset, end, 0)?;
-                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    self.render_text_line(&ctx, offset, line, line_no, current_level, marker)?;
                     offset = next;
                     continue;
                 }
@@ -1671,7 +1685,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     self.spans.clear();
                     self.gaps.clear();
                     self.masked.clear();
-                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    self.render_text_line(&ctx, offset, line, line_no, current_level, marker)?;
                     offset = next;
                     continue;
                 }
@@ -1726,7 +1740,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 if show_drawers {
                     self.spans.clear();
                     self.gaps.clear();
-                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    self.render_text_line(&ctx, offset, line, line_no, current_level, marker)?;
                     offset = next;
                     continue;
                 }
@@ -1761,19 +1775,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.masked.clear();
                 self.reset_cursors();
                 self.scope_limit = end;
-                self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                self.render_text_line(&ctx, offset, line, line_no, current_level, marker)?;
                 offset = next;
                 continue;
             }
             // The line's objects: a paragraph line (or a list item's) takes
             // them from its paragraph, scanned once when the paragraph
             // starts; element lines have none.
-            let marker = list_marker(line, false);
             let item_hidden = if marker.is_some() && folded.get(offset) == Some(Fold::Subtree) {
-                self.item_extents
-                    .scan(source, offset)
-                    .first()
-                    .map(|item| item.hidden(source))
+                self.paragraph
+                    .items
+                    .hidden(source, offset, &mut list_walk)
                     .filter(|range| !range.is_empty())
             } else {
                 None
@@ -1805,7 +1817,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 folded_item: item_hidden.is_some(),
                 ..ctx
             };
-            self.render_text_line(&item_ctx, offset, line, line_no, current_level)?;
+            self.render_text_line(&item_ctx, offset, line, line_no, current_level, marker)?;
             if let Some(hidden) = item_hidden {
                 self.flush(fill_width);
                 if self.row_limit_reached() {
@@ -2735,6 +2747,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         line: &str,
         line_no: usize,
         current_level: usize,
+        marker: Option<(usize, usize)>,
     ) -> Result<()> {
         let color = ctx.color;
         let fill_width = ctx.fill_width;
@@ -2774,7 +2787,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         // Only a source list item gets a bullet glyph (a code span holding
         // `- ` is text); plain rows keep the bullet as typed.
-        if !ctx.layout.decorations.is_plain() && list_marker(line, false).is_some() {
+        if !ctx.layout.decorations.is_plain() && marker.is_some() {
             super::prettify_list_bullet(
                 ctx.theme,
                 &mut text,
@@ -2826,8 +2839,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         self.blank_count = 0;
         self.last_visible_was_table = false;
-        let marker = list_marker(line, false);
-        let list_continuation = self.paragraph.items.admits(line, &text, style.is_empty());
+        let list_continuation = self
+            .paragraph
+            .items
+            .admits(line, &text, style.is_empty(), marker);
         let hard_break = break_marker > 0;
         let normal_paragraph = style.is_empty()
             && !text.starts_with(' ')

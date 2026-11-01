@@ -7087,84 +7087,238 @@ fn emit_formatted_rows<
 #[derive(Default)]
 struct ListContext {
     arena: crate::org_scan::ListItemArena,
-    items: Vec<(crate::org_scan::ListItem, usize, usize)>,
-    stack: Vec<usize>,
-    next: usize,
+    stack: Vec<(usize, usize, usize, usize)>, // offset, end, bullet, text column
+    #[cfg(test)]
+    work: usize,
+    #[cfg(test)]
+    admission_trims: std::cell::Cell<usize>,
+}
+
+struct ListWalk<'a> {
+    facts: Option<(&'a crate::org_scan::FoldFacts, usize)>,
+    source: &'a str,
+    lines: Option<std::iter::Peekable<crate::org_scan::OrgLines<'a>>>,
+    base: usize,
+}
+
+impl<'a> ListWalk<'a> {
+    fn new(source: &'a str, facts: Option<(&'a crate::org_scan::FoldFacts, usize)>) -> Self {
+        Self {
+            facts,
+            source,
+            lines: None,
+            base: 0,
+        }
+    }
 }
 
 impl ListContext {
     fn clear(&mut self) {
-        self.items.clear();
+        self.arena.reset();
         self.stack.clear();
-        self.next = 0;
-    }
-
-    fn observe(&mut self, source: &str, offset: usize, line: &str) {
-        self.advance(offset);
-        if self.stack.is_empty() && list_marker(line, false).is_some() {
-            self.clear();
-            for item in self.arena.scan(source, offset) {
-                let item_line = source[item.offset..].lines().next().unwrap_or("");
-                if let Some((bullet, text)) = list_marker(item_line, false) {
-                    self.items.push((*item, bullet, text));
-                }
-            }
-            self.advance(offset);
-        }
-    }
-
-    fn advance(&mut self, offset: usize) {
-        while self
-            .stack
-            .last()
-            .is_some_and(|index| self.items[*index].0.end <= offset)
+        #[cfg(test)]
         {
-            self.stack.pop();
+            self.work = 0;
+            self.admission_trims.set(0);
         }
-        while let Some((item, _, _)) = self.items.get(self.next) {
-            if item.offset > offset {
-                break;
-            }
-            let index = self.next;
-            self.next += 1;
-            if item.end <= offset {
-                continue;
-            }
-            while self
-                .stack
-                .last()
-                .is_some_and(|parent| self.items[*parent].0.depth >= item.depth)
+    }
+
+    #[inline]
+    fn observe(
+        &mut self,
+        source: &str,
+        offset: usize,
+        marker: Option<(usize, usize)>,
+        walk: &mut ListWalk<'_>,
+    ) {
+        if marker.is_none() && self.stack.is_empty() && walk.lines.is_none() {
+            return;
+        }
+        self.observe_active(source, offset, marker, walk);
+    }
+
+    fn observe_active(
+        &mut self,
+        source: &str,
+        offset: usize,
+        marker: Option<(usize, usize)>,
+        walk: &mut ListWalk<'_>,
+    ) {
+        #[cfg(test)]
+        {
+            self.work += 1;
+        }
+        if let Some((facts, base)) = walk.facts {
+            #[cfg(test)]
             {
+                self.work += 1;
+            }
+            while self.stack.last().is_some_and(|item| item.1 <= offset) {
                 self.stack.pop();
             }
-            self.stack.push(index);
+            if let Some((bullet, text)) = marker {
+                if let Some(item) = facts.items(offset + base).first() {
+                    while self.stack.last().is_some_and(|parent| parent.2 >= bullet) {
+                        self.stack.pop();
+                    }
+                    self.stack
+                        .push((offset, item.end.saturating_sub(base), bullet, text));
+                }
+            }
+        } else {
+            if walk.lines.is_none() {
+                if marker.is_none() {
+                    return;
+                }
+                walk.base = offset;
+                walk.lines = Some(crate::org_scan::structure(&walk.source[offset..]).peekable());
+            }
+            let lines = walk.lines.as_mut().unwrap();
+            while lines
+                .peek()
+                .is_some_and(|line| line.offset + walk.base <= offset)
+            {
+                let mut scanned = lines.next().unwrap();
+                scanned.offset += walk.base;
+                scanned.end += walk.base;
+                #[cfg(test)]
+                {
+                    self.work += 1;
+                }
+                self.arena
+                    .push::<true>(scanned, &mut || Ok(()))
+                    .expect("item reducer");
+            }
+            let (items, open, _) = self.arena.state();
+            // A folded-item lookup can advance the reducer past this line.
+            #[cfg(test)]
+            {
+                self.work += usize::from(!open.is_empty());
+            }
+            let visible = if open
+                .last()
+                .is_some_and(|(index, _)| items[*index].offset > offset)
+            {
+                open.partition_point(|(index, _)| {
+                    #[cfg(test)]
+                    {
+                        self.work += 1;
+                    }
+                    items[*index].offset <= offset
+                })
+            } else {
+                open.len()
+            };
+            let open = &open[..visible];
+            #[cfg(test)]
+            {
+                self.work += usize::from(!open.is_empty());
+            }
+            let unchanged = self.stack.len() == open.len()
+                && self.stack.last().map(|item| item.0)
+                    == open.last().map(|(index, _)| items[*index].offset);
+            if !unchanged {
+                let mut common = 0;
+                for (item, (index, _)) in self.stack.iter().zip(open) {
+                    #[cfg(test)]
+                    {
+                        self.work += 1;
+                    }
+                    if item.0 != items[*index].offset {
+                        break;
+                    }
+                    common += 1;
+                }
+                self.stack.truncate(common);
+                for (index, bullet) in &open[common..] {
+                    let item = items[*index];
+                    let measured = if item.offset == offset {
+                        marker
+                    } else {
+                        #[cfg(test)]
+                        {
+                            self.work += 1;
+                        }
+                        let item_line = source[item.offset..].lines().next().unwrap_or("");
+                        list_marker(item_line, false)
+                    };
+                    if let Some((_, text)) = measured {
+                        self.stack.push((item.offset, usize::MAX, *bullet, text));
+                    }
+                }
+            }
+            if open.is_empty() {
+                walk.lines = None;
+                self.arena.reset();
+            }
+        }
+    }
+
+    fn hidden(
+        &mut self,
+        source: &str,
+        offset: usize,
+        walk: &mut ListWalk<'_>,
+    ) -> Option<std::ops::Range<usize>> {
+        if let Some((facts, base)) = walk.facts {
+            let item = *facts.items(offset + base).first()?;
+            let start = source[offset..]
+                .find('\n')
+                .map_or(source.len(), |n| offset + n + 1);
+            return Some(start.min(item.end.saturating_sub(base))..item.end.saturating_sub(base));
+        }
+        loop {
+            let (items, open, last_end) = self.arena.state();
+            let index = items
+                .binary_search_by_key(&offset, |item| item.offset)
+                .ok()?;
+            if !open.iter().any(|(i, _)| *i == index) {
+                return Some(items[index].hidden(source));
+            }
+            let Some(mut line) = walk.lines.as_mut()?.next() else {
+                let start = source[offset..]
+                    .find('\n')
+                    .map_or(source.len(), |n| offset + n + 1);
+                return Some(start.min(last_end)..last_end);
+            };
+            line.offset += walk.base;
+            line.end += walk.base;
+            self.arena
+                .push::<true>(line, &mut || Ok(()))
+                .expect("item reducer");
         }
     }
 
     fn continuation(&self) -> Option<usize> {
-        self.stack.last().map(|index| self.items[*index].2)
+        self.stack.last().map(|item| item.3)
     }
-
     fn current(&self) -> Option<usize> {
-        self.stack.last().map(|index| self.items[*index].0.offset)
+        self.stack.last().map(|item| item.0)
     }
-
     fn bullet(&self) -> Option<usize> {
-        self.stack.last().map(|index| self.items[*index].1)
+        self.stack.last().map(|item| item.2)
     }
 
-    fn admits(&self, line: &str, text: &str, style_empty: bool) -> bool {
+    fn admits(
+        &self,
+        line: &str,
+        text: &str,
+        style_empty: bool,
+        marker: Option<(usize, usize)>,
+    ) -> bool {
+        if self.continuation().is_none() || marker.is_some() || !style_empty {
+            return false;
+        }
+        #[cfg(test)]
+        self.admission_trims.set(self.admission_trims.get() + 1);
         let trimmed = line.trim_start();
-        list_marker(line, false).is_none()
-            && style_empty
-            && !text.starts_with('|')
+        !text.starts_with('|')
             && !text.starts_with('>')
             && !text.starts_with("---")
             && !(trimmed.starts_with("#+")
                 || trimmed.starts_with(": ")
                 || trimmed == ":"
                 || trimmed.starts_with("-----"))
-            && self.continuation().is_some()
     }
 }
 
@@ -7463,7 +7617,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         out: &mut RenderOutput,
         row_limit: Option<usize>,
     ) {
-        self.render_with_budget_and_headings(input, out, row_limit, None);
+        self.render_with_budget_and_headings(input, out, row_limit, None, None);
     }
 
     pub(crate) fn render_with_budget_and_headings(
@@ -7472,6 +7626,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         out: &mut RenderOutput,
         row_limit: Option<usize>,
         headings: Option<(&[crate::document::structure::Heading], usize)>,
+        item_facts: Option<(&crate::org_scan::FoldFacts, usize)>,
     ) {
         out.map_revision = None;
         out.owned_targets.clear();
@@ -7481,10 +7636,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
             out.recipe_source_complete = false;
         }
         self.fused.conversions = self.conversions.clone();
-        let result = match row_limit {
-            Some(_) => self.fused.render_with_budget(input, row_limit),
-            None => self.fused.render(input),
-        };
+        let result = self.fused.render_with_facts(input, row_limit, item_facts);
         match result {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
@@ -7494,12 +7646,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
                         self.conversions.clone(),
                         row_limit,
                         headings,
+                        item_facts,
                     ),
                     None => render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(
                         input,
                         self.conversions.clone(),
                         None,
                         headings,
+                        item_facts,
                     ),
                 };
                 out.fallback = Some(refused);
@@ -7654,7 +7808,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     input: &RenderInput<'_>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
 ) -> RenderOutput {
-    render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(input, conversions, None, None)
+    render_reference_with_budget::<MAPPED, KEEP_CLASSIFIED>(input, conversions, None, None, None)
 }
 
 fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
@@ -7662,6 +7816,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     conversions: Option<(Arc<conversion::Facts>, usize)>,
     row_limit: Option<usize>,
     headings: Option<(&[crate::document::structure::Heading], usize)>,
+    item_facts: Option<(&crate::org_scan::FoldFacts, usize)>,
 ) -> RenderOutput {
     let RenderInput {
         theme,
@@ -7796,6 +7951,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
         };
     }
+    let mut list_walk = ListWalk::new(source, item_facts);
     'source: for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         stop_at_row_limit!('source);
         let source_line = source_index + 1;
@@ -7821,8 +7977,11 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             offset = line_end;
             continue;
         }
+        let source_marker = list_marker(line, layout.markdown);
         if !layout.markdown && code.is_none() && !plain_block && !in_center {
-            paragraph.items.observe(source, offset, line);
+            paragraph
+                .items
+                .observe(source, offset, source_marker, &mut list_walk);
         }
         // Text covered by a multi-line LaTeX fragment was drawn on the line
         // where the fragment starts; draw only what follows its end.
@@ -8952,7 +9111,11 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         } else {
             last_visible_was_table = false;
             blank_count = 0;
-            let list_marker = list_marker(line, layout.markdown);
+            let list_marker = if line_offset == offset {
+                source_marker
+            } else {
+                list_marker(line, layout.markdown)
+            };
             // Markdown lets an unindented line continue an item lazily.
             // Org membership follows the containing item's bullet column.
             let list_continuation = if layout.markdown {
@@ -8972,7 +9135,9 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             } else {
                 !preserve
                     && drawer.is_none()
-                    && paragraph.items.admits(line, &text, style.is_empty())
+                    && paragraph
+                        .items
+                        .admits(line, &text, style.is_empty(), list_marker)
             };
             let hard_break = break_marker > 0 || layout.markdown && line.ends_with("  ");
             let normal_paragraph = style.is_empty()

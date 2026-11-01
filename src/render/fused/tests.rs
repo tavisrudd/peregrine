@@ -2995,3 +2995,124 @@ fn inline_classification_fused_parity_and_warm_allocations() {
         }
     }
 }
+
+#[test]
+fn bounded_parent_list_work_does_not_follow_unshown_children() {
+    for count in [16, 4096] {
+        let source = format!("- parent\n{}", "  - child\n".repeat(count));
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            &source,
+            Path::new("list.org"),
+        );
+        let folds = Folds::new();
+        let request = input(&source, 54, true, &folds);
+        for facts in [None, Some((document.fold_facts(), 0))] {
+            let mut renderer = Renderer::default();
+            let mut output = RenderOutput::default();
+            renderer.render_with_budget_and_headings(&request, &mut output, Some(1), None, facts);
+            assert!(
+                renderer.fused.paragraph.items.work <= 10,
+                "{count} children: {}",
+                renderer.fused.paragraph.items.work
+            );
+            output.index_rows();
+            assert!(output.plain_rows().next().unwrap().contains("parent"));
+        }
+    }
+}
+
+#[test]
+fn published_item_facts_match_raw_list_render_for_sections_and_folds() {
+    let source = "* Heading\n- parent\n  - child\n    child text\n  parent continuation\n- next\n  final text\n";
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        source,
+        Path::new("list.org"),
+    );
+    let base = source.find("- parent").unwrap();
+    let section = &source[base..];
+    for folded in [false, true] {
+        let mut folds = Folds::new();
+        if folded {
+            folds.set(0, Some(Fold::Subtree));
+        }
+        let request = input(section, 54, true, &folds);
+        let mut raw = RenderOutput::default();
+        let mut prepared = RenderOutput::default();
+        Renderer::default().render(&request, &mut raw);
+        Renderer::default().render_with_budget_and_headings(
+            &request,
+            &mut prepared,
+            None,
+            None,
+            Some((document.fold_facts(), base)),
+        );
+        assert_eq!(prepared.text, raw.text);
+        assert_eq!(prepared.source_lines, raw.source_lines);
+    }
+}
+
+#[test]
+fn raw_list_continuation_work_does_not_scale_with_nesting_depth() {
+    for depth in [1, 8, 32] {
+        let mut source = String::new();
+        for level in 0..depth {
+            source.push_str(&format!("{}- item\n", "  ".repeat(level)));
+        }
+        let continuation_start = source.len();
+        source.push_str(&format!("{}words\n", "  ".repeat(depth)).repeat(64));
+        let mut context = super::super::ListContext::default();
+        let mut walk = super::super::ListWalk::new(&source, None);
+        let mut offset = 0;
+        let mut before = 0;
+        for raw in source.split_inclusive('\n') {
+            if offset == continuation_start {
+                before = context.work;
+            }
+            let line = raw.trim_end_matches('\n');
+            context.observe(
+                &source,
+                offset,
+                super::super::list_marker(line, false),
+                &mut walk,
+            );
+            if offset == 0 {
+                assert_eq!(context.work, 4, "the current marker is already measured");
+            }
+            offset += raw.len();
+        }
+        assert!(
+            context.work - before <= 256,
+            "depth {depth}: {} work units",
+            context.work - before
+        );
+    }
+}
+
+#[test]
+fn list_free_lines_skip_item_reducer_work() {
+    let source = "ordinary prose\n  more prose\n\n".repeat(128);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        &source,
+        Path::new("plain.org"),
+    );
+    for facts in [None, Some((document.fold_facts(), 0))] {
+        let mut context = super::super::ListContext::default();
+        let mut walk = super::super::ListWalk::new(&source, facts);
+        let mut offset = 0;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for raw in source.split_inclusive('\n') {
+                let line = raw.trim_end_matches('\n');
+                let marker = super::super::list_marker(line, false);
+                context.observe(&source, offset, marker, &mut walk);
+                assert!(!context.admits(line, line, true, marker));
+                offset += raw.len();
+            }
+        });
+        assert_eq!(context.work, 0);
+        assert_eq!(context.admission_trims.get(), 0);
+        assert_eq!(allocations, 0);
+    }
+}

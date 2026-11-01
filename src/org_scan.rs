@@ -970,6 +970,10 @@ pub(crate) fn indentation(line: &str) -> (usize, usize) {
 /// `* `, `1.` or `1)` then a space), or `None` for any other line.
 pub(crate) fn list_item_indent(line: &str) -> Option<usize> {
     let (indent, _) = indentation(line);
+    list_item_indent_at(line, indent)
+}
+
+fn list_item_indent_at(line: &str, indent: usize) -> Option<usize> {
     let body = &line[indent..];
     if indent > 0
         && ["- ", "+ ", "* "]
@@ -1043,11 +1047,20 @@ pub(crate) struct ListItemArena {
 }
 
 impl ListItemArena {
-    pub(crate) fn scan(&mut self, text: &str, line: usize) -> &[ListItem] {
+    pub(crate) fn reset(&mut self) {
         self.items.clear();
         self.descendants.clear();
         self.open.clear();
+        self.last_text_end = 0;
         self.blank_run = 0;
+    }
+
+    pub(crate) fn state(&self) -> (&[ListItem], &[(usize, usize)], usize) {
+        (&self.items, &self.open, self.last_text_end)
+    }
+
+    pub(crate) fn scan(&mut self, text: &str, line: usize) -> &[ListItem] {
+        self.reset();
         self.last_text_end = line;
         // Renderer and survey callers already established a canonical item.
         // Property and generic drawers suppress the same item events, so the
@@ -1093,7 +1106,7 @@ impl ListItemArena {
     }
 
     /// The one item extent reducer, shared by standalone and prepared scans.
-    fn push<const FOREST: bool>(
+    pub(crate) fn push<const FOREST: bool>(
         &mut self,
         line: OrgLine<'_>,
         check: &mut impl FnMut() -> Result<(), String>,
@@ -1118,7 +1131,7 @@ impl ListItemArena {
         }
         self.blank_run = 0;
         if !in_block {
-            let (_, indent) = indentation(line.text);
+            let (bytes, indent) = indentation(line.text);
             while self
                 .open
                 .last()
@@ -1127,8 +1140,9 @@ impl ListItemArena {
                 check()?;
                 self.close_one();
             }
-            let item = (line.kind == LineKind::Text && list_item_indent(line.text).is_some())
-                .then_some(indent);
+            let item = (line.kind == LineKind::Text
+                && list_item_indent_at(line.text, bytes).is_some())
+            .then_some(indent);
             match (item, self.open.last()) {
                 (Some(bullet), _) if FOREST || self.items.is_empty() || !self.open.is_empty() => {
                     self.items.push(ListItem {

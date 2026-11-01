@@ -551,3 +551,35 @@ fn prepared_fold_facts_match_scanner_queries_at_every_line_start() {
         }
     }
 }
+
+#[test]
+fn incremental_item_reducer_exposes_open_state_and_reuses_storage() {
+    let source = "- parent\n  - child\n  continuation\n- sibling\n";
+    let mut arena = super::ListItemArena::default();
+    let mut lines = super::structure(source);
+    for _ in 0..2 {
+        arena
+            .push::<true>(lines.next().unwrap(), &mut || Ok(()))
+            .unwrap();
+    }
+    let (items, open, _) = arena.state();
+    assert_eq!(
+        open.iter()
+            .map(|(index, _)| items[*index].offset)
+            .collect::<Vec<_>>(),
+        vec![0, 9]
+    );
+    for line in lines {
+        arena.push::<true>(line, &mut || Ok(())).unwrap();
+    }
+    let (items, open, _) = arena.state();
+    assert_eq!(items[0].end, source.find("- sibling").unwrap());
+    assert_eq!(open.len(), 1);
+    arena.reset();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for line in super::structure(source) {
+            arena.push::<true>(line, &mut || Ok(())).unwrap();
+        }
+    });
+    assert_eq!(allocations, 0);
+}

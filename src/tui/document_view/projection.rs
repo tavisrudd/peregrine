@@ -1052,6 +1052,10 @@ impl App {
                 .prepared_document()
                 .published_structure()
                 .map(|facts| (facts.headings.as_slice(), self.source_byte_base)),
+            self.buffer
+                .prepared_document()
+                .published_structure()
+                .map(|facts| (&facts.folds, self.source_byte_base)),
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");

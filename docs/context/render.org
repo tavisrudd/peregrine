@@ -895,6 +895,13 @@ bases or absolute/home-relative links retain their existing target behavior.
 - Org list indentation uses display columns, with tabs advancing to the next
   four-column stop, for both fold membership and reflow. Shared item context
   survives paragraph flushes; joining and wrapping stay in =ParagraphArena=.
+  Prepared documents lend their published item extents to that context, including
+  folded-body boundaries. Raw renders advance the same scanner reducer as rows
+  are visited and retain its storage across renders; a folded raw item advances
+  to its boundary. An unchanged open chain needs no ancestor walk, and the
+  current item reuses its measured marker. List-free lines skip reducer and
+  admission-trimming work. Counted regressions cover those paths, nesting
+  and a bounded first row with growing child lists.
 - Paragraph and heading reflow uses one measured word scan
   (=Words= in =src/render.rs=), with grammar lookahead for calendar timestamp
   candidates. It measures every word, notes its escapes and
@@ -993,15 +1000,15 @@ bases or absolute/home-relative links retain their existing target behavior.
   heading level numbers/keyword marker choices reuse existing layout settings.
   Full semantic/source/hit/block/fold parity and warm allocation tests cover these
   paths. Multiline/malformed footnotes and nested drawer fold contexts stay fallback.
-  Subtree item folds use the shared =org_scan::ListItemArena= scanner and
+  Subtree item folds use the shared item context and scanner facts and
   render the first row with the existing fold marker, excluding hidden bodies
   from inline scans. Source, example, quote and other non-center block folds
   reuse the block header converter with the marker's width reserved; plain
   output keeps the typed opener and marker. Folded blocks emit no hidden code
   span. Nested fold contexts inside open blocks/centers stay fallback. Sorted
   reusable fold offsets bound each nested-element guard;
-  item scans visit visible folded subtrees without scanning hidden descendants
-  again. Reference parity covers nested/empty items, surrounding source/hit maps,
+  prepared item folds reuse their published boundaries. Reference parity covers
+  nested/empty items, surrounding source/hit maps,
   narrow/plain layouts and hidden unsupported syntax; warm folded rerenders
   allocate nothing. Fold-fact parity checks reuse the standalone extent reducer.
   Results metadata stays visible and typed, including embedded links/backticks,
