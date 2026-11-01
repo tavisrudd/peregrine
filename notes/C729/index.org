@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C729
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C657 review 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,12 @@ CLOCK: [2026-11-01 Sun 07:18]--[2026-11-01 Sun 07:18] => 0:00
 CLOCK: [2026-11-01 Sun 07:18]--[2026-11-01 Sun 07:34] => 0:16
 CLOCK: [2026-11-01 Sun 07:34]--[2026-11-01 Sun 07:43] => 0:09
 CLOCK: [2026-11-01 Sun 07:48]--[2026-11-01 Sun 08:01] => 0:13
+CLOCK: [2026-11-01 Sun 09:43]--[2026-11-01 Sun 10:27] => 0:44
+CLOCK: [2026-11-01 Sun 10:27]--[2026-11-01 Sun 10:51] => 0:24
+CLOCK: [2026-11-01 Sun 10:52]--[2026-11-01 Sun 11:29] => 0:37
+CLOCK: [2026-11-01 Sun 11:30]--[2026-11-01 Sun 11:50] => 0:20
+CLOCK: [2026-11-01 Sun 11:50]--[2026-11-01 Sun 11:51] => 0:01
+CLOCK: [2026-11-01 Sun 11:51]--[2026-11-01 Sun 11:55] => 0:04
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-10-20 Tue 12:05]
@@ -52,6 +58,46 @@ CLOCK: [2026-11-01 Sun 07:48]--[2026-11-01 Sun 08:01] => 0:13
 - Clock-out [2026-11-01 Sun 08:01]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 09:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 10:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 10:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 10:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 10:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 11:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 11:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 11:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 11:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-out [2026-11-01 Sun 11:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+- Clock-in [2026-11-01 Sun 11:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 11:55]
+  Note: Landed 5f1d99bd6 (cherry-pick of 21d14fbcb); review codex-3 land; companion transition refits via shared Fit
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C729 — Header row after a short node and on wrapped headings
 #+date: 2026-10-20
@@ -119,17 +165,17 @@ Out of scope: new header visibility settings, per-view policy implementations,
 scroll/pacing changes, source parsing, folds, and other header styling.
 
 Done when:
-- [ ] A regression failing on main covers a multi-row opening heading: no
+- [X] A regression failing on main covers a multi-row opening heading: no
   header overlays its continuation, and the row appears only after the whole
   heading passes. Org, Markdown and source adapters use one policy.
-- [ ] Tests preserve the header row after a short source node ends, across
+- [X] Tests preserve the header row after a short source node ends, across
   empty/full breadcrumbs and later headings, without changing body geometry.
   Cover narrowing, no-heading files, resize and scrolling back to the top.
-- [ ] Private-terminal checks at 100 and 54 columns exercise wrapped headings,
+- [X] Private-terminal checks at 100 and 54 columns exercise wrapped headings,
   short nodes, trailing comments, narrowing and resize in Org, Markdown and
   source windows. Read screen text and open both widths' screenshots; verify
   stable content position as breadcrumbs change.
-- [ ] Record the decision in the window plan, update affected context/README,
+- [X] Record the decision in the window plan, update affected context/README,
   pass relevant tests, formatting, clippy and final workspace checks, and run
   the standard fast instruction guard with warm-allocation coverage if a new
   per-frame loop is introduced.
@@ -156,23 +202,23 @@ parsing, fold semantics, runtime narrowing changes and arbitrary multi-line
 function-body/signature coverage presented as an opening-line wrap.
 
 Done when:
-- [ ] A regression fails on main for an opening heading occupying multiple
+- [X] A regression fails on main for an opening heading occupying multiple
   displayed rows. Every continuation remains in the initial headerless region;
   the boundary is the accepted end of that logical opening heading/line.
   Provider adapters supply facts and one shared policy consumes them.
-- [ ] Existing sticky geometry remains after a short node ends, across empty/
+- [X] Existing sticky geometry remains after a short node ends, across empty/
   full breadcrumbs and later headings. No hide/show jitter or point-based
   visibility toggle is introduced. C1008 lookup/hold/cache behaviour is retained.
-- [ ] Extend existing Org/Markdown/source fixtures for narrow/wide wrapping,
+- [X] Extend existing Org/Markdown/source fixtures for narrow/wide wrapping,
   a narrowed first node, preamble, no headings, later headings, resize,
   pending/changed projection, scrolling back to the top and trailing comments.
   Geometry/identity changes invalidate the extent; stale rows cannot justify
   a header boundary or cursor proof. Do not wait for an outline at startup.
-- [ ] A current producer fact proves the extent without rendering again,
+- [X] A current producer fact proves the extent without rendering again,
   matching label text, scanning the whole outline each frame or adding warm
   allocation. The existing complete-frame/current-line/cursor assertions remain
   meaningful; a label continuation cannot be hidden under the header.
-- [ ] Inspect complete frames and opened screenshots at 100/54 columns in all
+- [X] Inspect complete frames and opened screenshots at 100/54 columns in all
   three modes, including narrowing and resize; retain body source position as
   breadcrumbs change. One existing fast instruction guard with its null checks
   motion, with warmed header/layout allocation coverage. Run normal gates and
@@ -184,10 +230,15 @@ appears necessary, or preserving startup proof requires a new loading hold.
 Retain the existing two-approach/two-hour budget and name the missing producer
 fact rather than guessing its row height or widening the feature.
 
-* TODO Opening-row proof
+* DONE Opening-row proof
 :PROPERTIES:
 :ID: org:01a15ab4-9d88-7061-8eb0-40713a2f6900
 :ADDED: [2026-10-20 Tue 12:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
 :END:
 
 Extend current sticky/initial-header fixtures and locate the accepted projection fact for full wrapped extent, including narrowing.
@@ -257,21 +308,86 @@ its last proved header visibility without granting a boundary to cursor motion.
 The shared frame layout remains the visibility owner, and the existing point
 anchor and breadcrumb hold remain in place.
 
-* TODO Shared boundary
+* DONE Shared boundary
 :PROPERTIES:
 :ID: org:01a19791-d5a2-720c-9738-7c014171f341
 :ADDED: [2026-11-01 Sun 06:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+:END:
 
 Supply provider facts to the existing layout policy without changing header text ownership, point lookup or sticky row behaviour.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a19791-d5a2-720c-9738-7c009770b443
 :ADDED: [2026-11-01 Sun 06:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 11:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a197b0-6cb6-7d93-8f5b-bb5a15586b3c
+:END:
 
 Verify both widths/modes, stale/resize cases and warm allocation; run the one guard, normal gates and decision/context documentation updates.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198ae-881b-7782-b41c-28755ae885dc
+:ADDED: [2026-11-01 Sun 11:55]
+:END:
+Verdict: =5f1d99bd6= land. No findings.
+
+Document header facts use accepted source-line correspondence to find the
+exclusive end of the complete opening heading, including narrowing and
+partial-render rejection. The cached layout resolves that fact only on a
+layout-key miss, using binary/partition queries rather than an outline or
+render scan. Source adoption/visibility rebuilding prepares the boundary once
+from accepted projection counts. Partial-window preparation uses the existing
+LiteralProjector for the requested opening line outside the window, within
+its explicit whole-line cap. Recovery requests include opening identity;
+width/policy, outline, folds and narrowing remain in their existing guards.
+
+Over-cap or pending geometry yields no new numeric boundary. The shared
+window layout cache retains the last proved visibility, and ordinary chrome
+carries no opening-boundary proof into cursor movement. FrameLayout remains
+the shared header allocation/cover policy. No new render, outline scan or
+allocation was added to layout/paint. The warm alternating-top allocation
+regression covers the cached source path. C1008's point anchoring, held-entry
+bounds and interval cache are unchanged; sticky empty breadcrumbs still retain
+body geometry after the opening passes.
+
+The companion correction extends CompanionView with the existing buffer::Fit
+capability. Both public focus and named command transitions compare the body
+allocation and call one shared fit helper when it changes. Internal focus
+steps do not nest fits. Source Fit prepares a changed body width even with
+unchanged outer dimensions. The real companion_command ToggleTree/HideTree
+regression checks requested/adopted widths and the wrapped boundary; it does
+not repair only a fixture by setting fields. The existing retained-body test
+also asserts publication of the current fitted layout. The recorded old
+unfitted result (7/15 failures) versus fitted tip (0/15) supports this root
+cause without weakening the retained-body assertion.
+
+Existing fixtures cover wrapped Org/Markdown/source openings, narrowing,
+partial-window opening preparation, over-cap fallback, sticky empty/full
+headers and warm allocation. The worker records the wrapped baselines and
+companion requested-width regression failing before their fixes, and final
+full-workspace/formatting/clippy passes. No test expectations were relaxed.
+README, both contexts and the recorded window decision match the change.
+
+I built the debug viewer through guarded-cargo and checked a private tmux at
+100/54 columns. Opened all six Org/Markdown/Rust screenshots: heading or
+signature continuations remain visible at row zero after wheel scrolling;
+the Rust companion uses the narrower prepared body at desktop width and
+returns to the contents at phone width without covering that opening. The
+worker's existing fixtures and broader terminal sweep cover narrowing,
+resize, later headings and scroll-back. The accepted guard is not reopened;
+no new per-key/per-frame scan or preparation site was found. No measurement
+or full-suite repeat ran. Private sessions and reviewer scratch were cleaned;
+the detached worktree remains clean.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -304,3 +420,185 @@ passed Org scrolling and the provider-proved Markdown narrowing target at both
 widths. Its source scroll check retained current-line assertions but cannot
 compare wrapped rows to its truncated reference; source geometry is covered by
 the focused projection and header regressions and the terminal inspection.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1985d-acc0-701b-be1a-e6f34fca0dcd
+:ADDED: [2026-11-01 Sun 10:27]
+:END:
+The core 17 fast instruction guard reports source motion regressions against
+=456829abb= with candidate =ada7f3cb6=: 1.59% at 170 columns and 1.14% at
+54 columns, while the corresponding A/A deviations stay below 0.09%. Org and
+interaction-statistics cases pass. The cause has not been attributed. Should
+this bounded cost be accepted, or should the source hot path receive another
+approach? The guard gate remains open.
+
+The full workspace passed on =ada7f3cb6=, as did formatting and clippy. Two
+earlier full runs failed the existing visible-tree source retained-body
+assertion; isolated reruns passed. A diagnostic run found unchanged layout and
+position witness on failure, and a full run of the preceding main passed; that
+does not establish the cause. A diagnostic candidate run and the final clean
+run passed. Current main has since advanced by card bookkeeping only, so the
+branch still needs a final rebase and workspace run before ready.
+
+** Retained-body fixture failure
+:PROPERTIES:
+:ID: org:01a1985e-08f2-75ae-9ba1-9ac9edbe5bc2
+:ADDED: [2026-11-01 Sun 10:27]
+:END:
+Two full workspace runs failed
+=tui::frame_state::tests::character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repaint=.
+The unmodified fixture panicked at =src/tui/tests/frame_present.rs:935:17=
+with =source=true, width=100= at the =canvas.keeps_body()= assertion. A
+diagnostic run failed on =ForwardChar= with the same source and width, equal
+before/after layout and position witness, =broken=false= and one composition
+pass. Focused reruns, a diagnostic full run, and the final clean full run
+passed. The cause remains unproved; the supervisor will file it separately.
+The rebased candidate =06bba1eb2= hit the same panic again in its full
+workspace run, with =source=true, width=100= at the same assertion.
+
+** Instruction attribution
+:PROPERTIES:
+:ID: org:01a19869-37e1-712a-b36b-d94a91c8e888
+:ADDED: [2026-11-01 Sun 10:39]
+:END:
+The source motion instruction increase is concentrated in
+=SourceView::layout_for_size=. A core 17 Callgrind comparison of 32 warmed
+Left/Right keys on the same Rust row used baseline release binaries at
+=456829abb= and =ada7f3cb6=. The UI-thread instruction counts below are
+exclusive function costs; other growing functions are much smaller and include
+frame work sensitive to paint timing.
+
+| Function | Control | Candidate | Increase |
+|----------+---------+-----------+----------|
+| =SourceView::layout_for_size= | 103040 | 157440 | 54400 |
+| =presenter::row_compare::portable= | 79610 | 82253 | 2643 |
+| =Canvas::write_text_in= | 272993 | 275402 | 2409 |
+| =RandomState::hash_one<SpanId>= | 73346 | 75075 | 1729 |
+
+Valgrind's handling of =PR_GET_AUXV= exposes the host VDSO rather than the
+client VDSO. Both arms used the same syscall filter to make rustix fall back
+to its existing =/proc/self/auxv= path. An earlier control sample included a
+late projection and was discarded; the table uses settled arms.
+
+** Guard after preparation
+:PROPERTIES:
+:ID: org:01a19874-2d3c-72c7-bc90-50108d3f6d52
+:ADDED: [2026-11-01 Sun 10:51]
+:END:
+The opening boundary and policy readiness are retained when projection rows
+are adopted or visibility is rebuilt, so source layout reads the prepared fact.
+On core 17, the single rerun against =826358edf= with =06bba1eb2= proves
+equivalence for both source cases: geometric candidate/control ratios are
+0.99985 at 170 columns and 0.99947 at 54. The previous source regressions
+are gone. All six cases meet the equivalence test, but the guard reports
+=regress=: interaction-statistics Left/Right at 170 columns has a 1.00051
+ratio and Holm-adjusted regression probability 0.0218. Its equivalence test
+also passes; the tool gives regression precedence. No further guard was run.
+
+The full workspace at =06bba1eb2= failed only the separately recorded
+visible-tree retained-body fixture. Formatting, clippy, and focused opening,
+partial-projection and header tests passed. Main has advanced since this tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19874-2d3c-72c7-bc90-500fcdefe617
+:ADDED: [2026-11-01 Sun 10:51]
+:END:
+The source regression is removed and every case meets equivalence, but the
+unchanged guard's overall verdict is regression for the 0.051% statistics
+case; the full workspace also hit the recorded retained-body failure again.
+How should the guard verdict and fixture gate be resolved before ready?
+
+The supervisor accepted the guard: both source cases meet equivalence; the untouched interaction-statistics +0.051% verdict is within the layout-noise allowance.
+
+** Parallel workspace comparison
+:PROPERTIES:
+:ID: org:01a19889-0273-748b-af88-a5938c766eb9
+:ADDED: [2026-11-01 Sun 11:14]
+:END:
+Fifteen direct workspace runs on main =909a5ca0b= had no retained-body
+failures. Fifteen on rebased =4aabcb9c6= had seven failures of that same
+fixture: three at source width 100 and four at source width 170. Seven
+candidate runs passed; one other run failed a thread-spawn fixture with OS
+error 11 (resource temporarily unavailable). Both arms used their full
+parallel test binaries, built once per arm with the default temporary
+directory. The candidate-only
+reproduction is being treated as a defect in this card.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19896-2f6c-7778-8e62-fdff7337417a
+:ADDED: [2026-11-01 Sun 11:29]
+:END:
+The retained-body failure comes from the companion changing the contents
+width while the outer window size stays fixed. Before the initial paint, the
+source projection still had width 170; painting prepared width 121. The
+accepted frame therefore retained the unknown boundary =usize::MAX=, while
+the next frame had the proved end =1=. Its paint and position witness were
+otherwise unchanged, but the different layout correctly prevented retention.
+
+The working diff makes the existing source =Fit= implementation prepare the
+body width even when the outer size is unchanged, and adds an assertion that
+the published body carries the current layout. Focused and full workspace
+checks passed with that diff. The real companion command does not call =Fit=
+when only the companion changes, though: the common dispatcher changes the
+tree and the event-loop fit path skips unchanged outer sizes. Changing only
+the source fit would repair the fixture without ensuring the real command
+prepares before paint.
+
+May the shared companion controller reuse the existing =buffer::Fit=
+capability when a companion transition changes body geometry? This would
+extend the existing =CompanionView= bound, without introducing a new fit
+method or per-mode controller, and would keep projection work at the
+transition rather than per frame. The current instruction forbids a new
+layout contract; please confirm whether binding that existing capability to
+the shared controller is within it. The source fit and test changes remain
+uncommitted for review.
+
+** Companion transition fit
+:PROPERTIES:
+:ID: org:01a1989a-05a8-75ed-ab62-50a251729a75
+:ADDED: [2026-11-01 Sun 11:33]
+:END:
+The supervisor approved binding the existing fit capability through the
+shared companion controller. When a transition changes body geometry, the
+controller fits once before painting. Source fitting now prepares the body
+width even if the outer window size stayed fixed. The real source tree-toggle
+regression failed before the change (requested width 100 instead of 69) and
+passes with it; it also checks the wrapped opening and hiding the tree.
+
+The fitted branch =5f1d99bd6= passed all 15 direct full parallel workspace
+runs: no retained-body failures and no other failures. The control had no
+retained-body failures in 15; the unfitted candidate had seven in 15.
+
+** Final validation
+:PROPERTIES:
+:ID: org:01a198a9-7e45-77b3-ad7b-e7ce2e12d43f
+:ADDED: [2026-11-01 Sun 11:50]
+:END:
+The full workspace, formatting, clippy and focused companion/header checks
+pass on =5f1d99bd6=. Fifteen direct full parallel runs on that tip all
+passed. Private terminal inspection at 100 and 54 columns, including opened
+screenshots, showed the wrapped Rust opening clear of the header while the
+companion appeared, the narrower contents after resize, and the tree after
+toggling focus. Earlier complete-frame checks cover Org and Markdown too.
+
+The single requested core 17 guard rerun reports equivalence for every case.
+Both source cases pass, at geometric ratios 0.99927 (170 columns) and
+0.99971 (54 columns). The overall verdict is =regress= because the untouched
+interaction-statistics 54-column case is +0.0687% with Holm-adjusted
+regression probability 0.0216; its equivalence test also passes, and its A/A
+range reaches +0.0773%.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198a9-7e45-77b3-ad7b-e7cd42ade717
+:ADDED: [2026-11-01 Sun 11:50]
+:END:
+May the +0.0687% interaction-statistics result be accepted under the same
+layout-noise allowance as the earlier +0.051% result? The guard reports a
+regression despite equivalence. The supervisor accepted the result and
+instructed that it not be rerun.
+
+Supervisor accepted the +0.0687% statistics result within layout noise; every case meets equivalence.
