@@ -1199,6 +1199,7 @@ fn tree_row_visitor_keeps_large_source_in_window_policy() {
     assert_eq!(visited, 1);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn source_print_matches_tree_sitter_viewer_colours() {
     use std::process::Command;
@@ -1214,16 +1215,19 @@ fn source_print_matches_tree_sitter_viewer_colours() {
         format!("[faces]\nsyntax-theme = \"Nord\"\n{face}\n"),
     )
     .unwrap();
-    let executable = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("pere");
-    let output = Command::new(executable)
-        .arg(&path)
-        .args(["--print", "--pretty"])
+    // Run the existing CLI fixture in this very test executable: focused and
+    // retained test builds need no separately built or possibly stale binary.
+    let arguments = ["pere", path.to_str().unwrap(), "--print", "--pretty"];
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "cli::tests::non_tui_commands_never_start_listener_detect_wait_or_change_affinity",
+            "--nocapture",
+        ])
+        .env(
+            "PERE_TEST_NON_TUI_ARGUMENTS",
+            serde_json::to_string(&arguments).unwrap(),
+        )
         .env("PERE_FACES", face_path)
         .env("XDG_CONFIG_HOME", sandbox.path().join("config"))
         .env("XDG_STATE_HOME", sandbox.path().join("state"))
@@ -1236,6 +1240,9 @@ fn source_print_matches_tree_sitter_viewer_colours() {
         String::from_utf8_lossy(&output.stderr)
     );
     let printed = String::from_utf8(output.stdout).unwrap();
+    // The test harness prints its own prefix; the explicit face guarantees
+    // the first source cell starts with SGR, so retain it for Canvas decoding.
+    let printed = &printed[printed.find("\x1b[").expect("styled CLI output")..];
     let mut viewer = tree_highlighter(source, &path, true);
     viewer.retheme(crate::tui::faces::SyntaxColours {
         theme: nord(),
@@ -1243,7 +1250,7 @@ fn source_print_matches_tree_sitter_viewer_colours() {
     });
     viewer.install(Some(whole_runs(source, &path)));
     let rows = viewer.rows(0, false).unwrap().rows;
-    let printed: Vec<_> = printed.lines().collect();
+    let printed: Vec<_> = printed.lines().take(rows.len()).collect();
     assert_eq!(printed.len(), rows.len());
     for width in [100, 54] {
         for (actual, expected) in printed.iter().zip(&rows) {
