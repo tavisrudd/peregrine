@@ -62,6 +62,21 @@ pub(super) enum Overlay {
     TextPrompt(TextPrompt),
 }
 
+// Each extraction restores a different active overlay unchanged.
+macro_rules! take_overlay {
+    ($name:ident, $variant:ident, $payload:ty) => {
+        pub(super) fn $name(&mut self) -> Option<$payload> {
+            match std::mem::take(self) {
+                Self::$variant(value) => Some(value),
+                other => {
+                    *self = other;
+                    None
+                }
+            }
+        }
+    };
+}
+
 impl Overlay {
     pub(super) fn is_none(&self) -> bool {
         matches!(self, Self::None)
@@ -141,25 +156,9 @@ impl Overlay {
         }
     }
 
-    pub(super) fn take_text_prompt(&mut self) -> Option<TextPrompt> {
-        match std::mem::take(self) {
-            Self::TextPrompt(prompt) => Some(prompt),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_text_prompt, TextPrompt, TextPrompt);
 
-    pub(super) fn take_confirmation(&mut self) -> Option<Confirmation> {
-        match std::mem::take(self) {
-            Self::Confirm(confirmation) => Some(confirmation),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_confirmation, Confirm, Confirmation);
 
     /// The preview of a picker that previews its selection in the window.
     pub(super) fn preview_mut(&mut self) -> Option<&mut Preview> {
@@ -171,65 +170,17 @@ impl Overlay {
         }
     }
 
-    pub(super) fn take_file_picker(&mut self) -> Option<Box<FilePicker>> {
-        match std::mem::take(self) {
-            Self::FilePicker(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_file_picker, FilePicker, Box<FilePicker>);
 
-    pub(super) fn take_zoxide(&mut self) -> Option<Box<super::zoxide::Menu>> {
-        match std::mem::take(self) {
-            Self::Zoxide(menu) => Some(menu),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_zoxide, Zoxide, Box<super::zoxide::Menu>);
 
-    pub(super) fn take_mark_picker(&mut self) -> Option<Box<MarkPicker>> {
-        match std::mem::take(self) {
-            Self::MarkPicker(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_mark_picker, MarkPicker, Box<MarkPicker>);
 
-    pub(super) fn take_command_palette(&mut self) -> Option<CommandPalette> {
-        match std::mem::take(self) {
-            Self::CommandPalette(palette) => Some(palette),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_command_palette, CommandPalette, CommandPalette);
 
-    pub(super) fn take_choice_list(&mut self) -> Option<ChoiceList> {
-        match std::mem::take(self) {
-            Self::Choice(list) => Some(list),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_choice_list, Choice, ChoiceList);
 
-    pub(super) fn take_xref(&mut self) -> Option<Box<XrefPicker>> {
-        match std::mem::take(self) {
-            Self::Xref(picker) => Some(picker),
-            other => {
-                *self = other;
-                None
-            }
-        }
-    }
+    take_overlay!(take_xref, Xref, Box<XrefPicker>);
 }
 
 fn project_file_picker(
