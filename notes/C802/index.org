@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C802
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C721 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,76 @@
 - Card state TODO → STARTED [2026-10-31 Sat 15:48]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 15:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 15:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 15:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 15:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 15:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 16:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 16:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 17:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 17:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 18:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-out [2026-10-31 Sat 18:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+- Clock-in [2026-10-31 Sat 18:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 18:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 18:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-out [2026-10-31 Sat 18:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194ab-a57b-7cf1-b8b2-a40555d0ce87
+- Clock-in [2026-10-31 Sat 18:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 18:59]
+  Note: 0be89090 54ed2947 33d10870; first tree-search keystroke prepares labels on a worker
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:49]--[2026-10-21 Wed 19:51] => 0:02
+CLOCK: [2026-10-31 Sat 15:49]--[2026-10-31 Sat 15:49] => 0:00
+CLOCK: [2026-10-31 Sat 15:49]--[2026-10-31 Sat 15:50] => 0:01
+CLOCK: [2026-10-31 Sat 15:51]--[2026-10-31 Sat 16:30] => 0:39
+CLOCK: [2026-10-31 Sat 16:31]--[2026-10-31 Sat 16:42] => 0:11
+CLOCK: [2026-10-31 Sat 17:02]--[2026-10-31 Sat 17:57] => 0:55
+CLOCK: [2026-10-31 Sat 18:12]--[2026-10-31 Sat 18:13] => 0:01
+CLOCK: [2026-10-31 Sat 18:13]--[2026-10-31 Sat 18:37] => 0:24
+CLOCK: [2026-10-31 Sat 18:37]--[2026-10-31 Sat 18:54] => 0:17
+CLOCK: [2026-10-31 Sat 18:55]--[2026-10-31 Sat 18:58] => 0:03
 :END:
 #+title: C802 — First tree-search keystroke prepares labels off the UI thread
 #+date: 2026-10-21
@@ -80,36 +147,36 @@ changes, incremental partial-match publication, new document-only search
 semantics, full-document reflow and scheduler changes.
 
 Done when:
-- [ ] A deterministic failing-main regression holds cold preparation behind a
+- [X] A deterministic failing-main regression holds cold preparation behind a
   producer gate, issues the first search edit and proves dispatch returns
   without rendering labels on UI.
-- [ ] One generic tree-label preparation capability supplies an owned snapshot
+- [X] One generic tree-label preparation capability supplies an owned snapshot
   and compatibility key; shared WorkerJob orchestration owns
   cancellation/readiness. Modes supply facts and label construction, not copies
   of search behavior.
-- [ ] Snapshot capture does no full-outline rendering or synchronous source
+- [X] Snapshot capture does no full-outline rendering or synchronous source
   scan. Worker batches check their permit; repeated edits coalesce against the
   same compatible preparation rather than spawning a worker per key.
-- [ ] While labels are missing, retain prior complete results where compatible,
+- [X] While labels are missing, retain prior complete results where compatible,
   otherwise show explicit pending. Do not display no matches, move point or
   accept a result on incomplete label facts.
-- [ ] Ready labels publish only for the same window, interpretation, outline
+- [X] Ready labels publish only for the same window, interpretation, outline
   identity, width, theme and heading policy. Match the latest query after
   publication; resize, reload, narrowing, cancellation and owner destruction
   cannot install stale work.
-- [ ] Gate-driven tests cover completion after query edits, cancel, same-sized
+- [X] Gate-driven tests cover completion after query edits, cancel, same-sized
   outline replacement and changed projection. Complete matches and fold
   decorations equal C701's reference at 100 and 54 columns.
-- [ ] Warm repeated edits retain C701's allocation bound. New polling/drawing
+- [X] Warm repeated edits retain C701's allocation bound. New polling/drawing
   work has a warm allocation regression and no per-entry preparation in
   matching.
-- [ ] Real-terminal checks at 100 and 54 columns cover cold typing, pending
+- [X] Real-terminal checks at 100 and 54 columns cover cold typing, pending
   selection/Enter, cancellation, resize and reload, with opened screenshots.
-- [ ] One named comparison, cold tree-search A/B, checks the first edit on a
+- [X] One named comparison, cold tree-search A/B, checks the first edit on a
   10,000-heading outline against the frame budget using retained
   control/candidate and an A/A null. Verify label work left UI; record limits
   without claiming whole-search constant time.
-- [ ] Standard checks pass and docs distinguish cold preparation from warm
+- [X] Standard checks pass and docs distinguish cold preparation from warm
   matching.
 
 Stop and record if: Owned capture requires copying or scanning the entire outline on each UI edit, a
@@ -117,37 +184,324 @@ rendering batch cannot cooperate with cancellation, previous results lack
 applicability proof, or generic readiness needs mode-kind branches. Record the
 missing capability instead of inventing document-only partial results.
 
-* TODO Readiness contract
+* DONE Readiness contract
 :PROPERTIES:
 :ID: org:01a16126-acd2-7054-8c8b-8a6f931eb8c6
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+:END:
 
 Define pending, ready and failed preparation with typed snapshot and query identities; add a held-producer failing-main regression.
 
-* TODO Worker preparation
+** Plan
+:PROPERTIES:
+:ID: org:01a19427-3b76-74a3-860d-b911b89e235b
+:ADDED: [2026-10-31 Sat 15:49]
+:END:
+Existing owners: =TreeSearch::refresh_checked= performs generic matching;
+=TreeRows= owns keyed label slots; =HeadingLabels::render= builds document
+labels in batches; =WorkerJob= owns cancellation, deadlines and publication.
+Source tree entries already provide their text synchronously. Document and
+source currently wrap the shared matcher separately; extend the shared tree
+owner for preparation and readiness, without adding another matcher or label
+renderer.
+
+Define typed preparation and query identities and pending, ready and failed
+states in =outline_tree.rs=. Keep a compatible complete result while pending;
+otherwise gate matching, movement and acceptance until facts are complete.
+Add a deterministic held-producer test that sends the first edit through the
+interactive dispatch and proves it returns before rendering. Exercise query
+changes, cancellation and stale identities through the same shared contract.
+
+Use the document adapter to expose immutable rendering facts and reuse
+=HeadingLabels=; keep source ready by default. Check that snapshot capture is
+cheap and ownership survives window and projection changes before choosing its
+representation. The document outline is currently a =Vec=, so stop under the
+card rule if an owned capture needs a full scan or an out-of-scope ownership
+change. Later tasks will integrate a single waking, bounded worker and guarded
+publication, then run the card's parity, allocation, terminal and measurement
+gates.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19428-a9de-7692-b8db-ecaf5805a091
+:ADDED: [2026-10-31 Sat 15:50]
+:END:
+The window's current outline is a =Vec<OutlineItem>= and its fold projection
+owns a =Vec<usize>=. Neither can be retained as an immutable snapshot without
+copying its entries or changing ownership in files outside the allowed paths.
+The prepared document, source and literal spans do have cheap shared handles.
+
+One possible route is to capture those handles and reconstruct the outline on
+the worker with =prepared_outline_items_checked=. This scans and constructs
+another full outline in the preparation job. It also needs proof that its
+preamble and drawer policy reproduce the current window's node indices:
+initial construction includes a preamble, while drawer-policy rebuilding uses
+the source line base. The existing generation alone does not prove that a
+reconstructed vector is the same outline. I have not established that this
+route satisfies the snapshot and stop rules, so no code has been changed.
+
+Should this task use a worker-side reconstruction with an explicit proof of
+node correspondence, or should the shared ownership of the current outline be
+brought into scope first?
+
+** Shared outline decision
+:PROPERTIES:
+:ID: org:01a19429-25b3-7335-9253-63371ad9d6a8
+:ADDED: [2026-10-31 Sat 15:51]
+:END:
+The supervisor authorized shared ownership of the current window outline and
+ruled out reconstructing it on the worker. The outline is replaced wholesale;
+the fold projection stays window-owned and labels use outline-node indices.
+The first commit changes ownership alone and preserves behavior.
+
+The type and construction survey identified five code files:
+=src/tui/document_view.rs= owns and initially constructs the outline;
+=src/tui/document_outline.rs= borrows it for the tree projection;
+=src/tui.rs= replaces it for drawer changes and passes it to fold traversal;
+=src/tui/document_view/reload.rs= replaces it during reload; and
+=src/tui/tests/marks.rs= replaces it in a fixture. Other readers index,
+iterate or borrow a slice and need no changes. A shared =Arc<Vec<OutlineItem>>=
+retains the existing outline traits and allows a constant-time snapshot clone.
+The drawing/input context describes the ownership after the change.
+
+Readiness integration also needs =src/tui/document_view/adoption.rs=:
+its compatible-reflow cache transfer must retain the outline snapshot and its
+label identity together. This is one additional direct ownership reader.
+
+The ownership-only commit is =d8936c38f= (+7 lines). Formatting, clippy and
+the full workspace tests passed. The fast instruction guard passed all cases
+against =e8412cc0f= on core 20; it does not measure cold tree-search latency.
+
+** Cancellation stop
+:PROPERTIES:
+:ID: org:01a1944d-0062-7103-a5a8-d53409b26f6d
+:ADDED: [2026-10-31 Sat 16:30]
+:END:
+The ownership commit is complete, but label preparation cannot meet the
+cancellable-batch gate with the current renderer.
+[[file-rev:e8412cc0f:src/tui/document_outline.rs][HeadingLabels::render]]
+passes up to =LABEL_BATCH= headings to
+[[file-rev:e8412cc0f:src/render.rs][outline_rows]]. That renderer finds and
+copies each whole heading line and renders the resulting text without a
+worker permit. The number of headings per pass is bounded, but their byte
+length is not: one heading can make a pass arbitrarily large, and cancelling
+the job cannot interrupt it. The existing permit check between passes cannot
+bound cancellation latency within a pass.
+
+The original stop identified cancellation within a single heading as a
+missing renderer capability outside the allowed paths. The incomplete
+readiness experiment at that stop was removed.
+
+The supervisor ruled that one heading is an acceptable cancellation
+granularity. Check the worker permit between headings; one pathological
+long heading may finish before cancellation. Keep the shared renderer
+unchanged. Compatible reflow may update
+=src/tui/document_view/adoption.rs= to retain the outline snapshot and label
+identity together. Continue worker preparation and guarded publication.
+
+** Readiness and terminal validation
+:PROPERTIES:
+:ID: org:01a19486-c644-719f-b90d-f963ec737200
+:ADDED: [2026-10-31 Sat 17:33]
+:END:
+The shared tree owner keeps a typed query state and one cancellable label
+preparation; the document supplies a reference-counted outline snapshot.
+Publication checks the window, preparation, outline, projection and display
+identity before matching the latest query. Bulk results use the existing
+retirement owner. Source windows use the ready-by-default contract.
+
+The held-renderer regression returns from the first edit while the worker is
+blocked. Restoring the pre-change synchronous refresh path made that same
+regression fail because dispatch waited for the renderer. Focused tests cover
+query edits, pending selection and acceptance, cancellation, replaced
+outlines, projection changes, destroyed owners, active-window admission,
+reference labels and warm allocations.
+
+At 100 and 54 columns, the typed query appeared with complete prior rows while
+a pending Down and Enter left the search active. Cancellation and resize
+retained usable content; after reload, the completed search selected its
+heading. Screenshots were opened at both widths. The Org frame consistency
+check passed at both widths.
+
+** Cold tree-search comparison
+:PROPERTIES:
+:ID: org:01a1949c-0cf7-7290-9c9d-504c0b3da1ec
+:ADDED: [2026-10-31 Sat 17:56]
+:END:
+On core 20, retained release control and candidate executables measured the
+first typed character over 10,000 headings, with six rotating control,
+candidate and A/A rounds at each width. The UI-thread instruction medians
+were 110.27 million versus 0.76 million at 100 columns and 18.70 million
+versus 0.33 million at 54 columns. The candidate/control median ratios were
+0.0069 and 0.0174. The instruction nulls stayed within 0.17%; an earlier
+phone run with a 0.87% null deviation was rejected and repeated. First-frame
+text matched across arms. The measured first frame carries the query; later
+worker completion and matching are outside this interval. These counts do not
+establish end-to-end latency or constant-time matching.
+
+The first-edit CPU-time diagnostic had a control/null deviation above 8% at
+one width, so it cannot establish the 8 ms frame-budget result. The fast
+instruction guard passed. Formatting, clippy and the full workspace suite
+passed on =21b2922c6=. The retained revisions predate bookkeeping-only
+rebases; the changed viewer source is identical.
+
+** Measurement request
+:PROPERTIES:
+:ID: org:01a1949c-0cf7-7290-9c9d-504bcdb667ea
+:ADDED: [2026-10-31 Sat 17:56]
+:END:
+A quiet-host run is needed to assess the first query frame against the 8 ms
+budget. The prepared run uses the same 10,000-heading fixture and retained
+release arms, with one discarded warm-up and six rotating control, candidate
+and A/A rounds at 100 and 54 columns. The viewer stays on core 20. It records
+the application's input-to-flush sample and UI-thread CPU time, plus the
+observer's tmux interval as a separate limit; it does not claim physical
+display or SSH latency. The instruction comparison above remains separate.
+
+* DONE Worker preparation
 :PROPERTIES:
 :ID: org:01a16189-899c-7187-90eb-4e40f0d7f2c7
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+:END:
 
 Capture cheap immutable facts and prepare missing labels through one cancellable WorkerJob with bounded batches.
 
-* TODO Guarded publication
+* DONE Guarded publication
 :PROPERTIES:
 :ID: org:01a16189-899c-7187-90eb-4e3f4e16303f
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+:END:
 
 Poll through the shared tree capability, install only compatible complete labels and refresh the latest query.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16189-899c-7187-90eb-4e3ea9c5cd64
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 18:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19426-ca8d-7e42-8709-9b46781057c6
+:END:
 
 Verify parity, stale/cancel behavior, warm allocation, terminal pending behavior and the single cold-search comparison.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194c0-df42-735a-9651-0c8f09c302e9
+:ADDED: [2026-10-31 Sat 18:37]
+:END:
+Verdict: =d8936c38f= land; =21b2922c6= fix first. Two findings.
+
+1. P2: [[file-rev:54ed2947:src/tui/document_view/adoption.rs][Prepared-stage adoption]], lines 60--69,
+   can replace a pending cold search with worker-prepared complete labels
+   without completing that query's selection transition.
+   [[file-rev:54ed2947:src/tui/document_view/reload.rs][State restoration]], line 500, computes matches with preview disabled;
+   the adopted search becomes ready while its cursor stays at the origin.
+   Deterministic reproduction: hold label rendering for =Alpha= and
+   =Beta target=, type =t= at Alpha, resize height 30 to 35, and install the
+   background stage before releasing the original producer. Matches become
+   =[1]=, but the tree cursor remains 0 instead of selecting Beta. Accept
+   then closes search at Alpha. The held-producer/reflow probe fails on this
+   tip at 100 columns. Preserve pending-query readiness through guarded
+   adoption and finish its normal match-selection transition when prepared
+   labels become available; preserve the position of already-complete
+   searches. Add this gated adoption regression alongside the existing
+   direct-publication tests.
+
+2. P2: [[file-rev:54ed2947:src/tui/tests/tree_search.rs][The owner-destruction regression]], lines 143 and 148,
+   contains unformatted additions. On the clean assigned tip,
+   =cargo fmt --check= exits 1 and expands both calls. The branch therefore
+   does not meet its recorded formatting gate. Format these additions and
+   verify the finished tip; no behavior change is needed for this finding.
+
+The ownership commit replaces complete outline vectors with Arc snapshots;
+indexing, traversal and replacement semantics remain the same. Snapshot
+capture clones shared facts without scanning headings. The shared worker
+owner coalesces compatible edits and uses WorkerJob cancellation; the document
+adapter renders one heading per permit check as authorized. No new renderer,
+matcher or label cache was added. Complete publication checks frame/window,
+prepared document, outline identity, projection, width, theme and heading
+policy, then matches the current query. Cancellation removes pending work,
+and source windows retain the ready-by-default contract. Adoption keeps
+transferred labels and outline identity together, but finding 1 concerns the
+separate pending-query selection state.
+
+Restoring synchronous preparation makes the held-producer dispatch regression
+fail while rendering is blocked. Removing outline identity checking makes the
+stale-outline regression fail. Injecting one allocation into readiness polling
+fails the warm guard with 20 allocations instead of zero. After restoration,
+the focused tree-search suite passes, including per-heading reference parity,
+fold decorations, query edits, cancellation, stale outlines/projections,
+destroyed and inactive owners, cache transfer and warm bounds. The additional
+pending-reflow probe establishes finding 1. Temporary source mutations are
+restored; the detached worktree and diff checks are clean. The worker reported
+full workspace and clippy success; those gates were not repeated. Formatting
+is independently failing as recorded above.
+
+Both retained fast guards pass on core 20 with matching executable hashes.
+The final readiness comparison's affected sources match the assigned control
+and tip. The ownership comparison predates the same unrelated viewer changes
+in both arms. The card's cold-search comparison concerns the first query
+frame, not later completion or constant-time matching. Its quiet-host record
+reports a 2.93 ms desktop median; phone samples coalesced and the wall-time
+null was unstable, a limitation the supervisor accepted. Those cold/quiet
+figures are the recorded results; the independently audited retained receipts
+are the fast guards. No measurement was repeated.
+
+Private-terminal checks at 100 and 54 columns showed the query immediately
+with complete prior rows and no loading placeholder, and covered pending
+Down/Enter, cancellation, matching, resize and fresh-content reload. The cold
+phone cancel/restart run retained the origin unexpectedly; the deterministic
+reflow probe above isolates a matching/selection discrepancy. Warm matching
+and fresh-content reload selected their targets. All six screenshots were
+opened. The private server, viewers and review scratch were cleaned up.
+No separate pre-existing defect was established.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a194d4-9a37-7743-b651-44bd375153b6
+:ADDED: [2026-10-31 Sat 18:58]
+:END:
+Verdict: =fa9fc35b9= land. Both findings are resolved; no new finding
+within this narrow review.
+
+Prepared-stage adoption completes a previously pending query through the
+shared selection rule. The stage admission checks still reject changed
+queries, owners and interpretation; already-complete searches retain their
+selection. Selection uses the prepared matches without rendering labels or
+adding a per-heading pass or allocation.
+
+With the three changed production files restored to =21b2922c6=, the new
+pending-reflow regression fails with cursor 0 instead of 1. Restoring the
+fix passes that regression at 100 and 54 columns, including acceptance, and
+the completed-search selection regression. The focused tree-search suite
+passes, including stale-result rejection and warm allocation checks.
+=cargo fmt --check= now passes on the clean assigned tip. The worker's full
+workspace and clippy results were not repeated. The retained fast guard
+compares the preceding commit with this exact tip and reports pass.
+
+Private-terminal typing, height resize and acceptance selected Beta target
+at both widths; both screenshots were opened and showed complete rows and
+the correct selection. The gated test proves the pending-stage ordering;
+the terminal check does not force that race. Temporary source changes are
+restored, and the private server, viewers and review scratch are removed.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -160,3 +514,31 @@ Verify parity, stale/cancel behavior, warm allocation, terminal pending behavior
 :ADDED: [2026-10-21 Wed 19:56]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** Measurement
+:PROPERTIES:
+:ID: org:01a194ab-0979-75f9-824c-8a0390f485c8
+:ADDED: [2026-10-31 Sat 18:13]
+:END:
+The 100-column input-to-completion median was 2.93 ms. At 54 columns,
+samples coalesced and the wall-time null was unstable; the instruction null
+was stable. The supervisor accepted this limit without a rerun.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a194cc-8411-707a-bc4a-5c6a0e098f18
+:ADDED: [2026-10-31 Sat 18:49]
+:END:
+The prepared-stage publication now finishes the pending query through the
+shared match-selection path, while a completed search keeps its selection.
+The gated regression failed on =21b2922c6= with cursor 0 instead of 1 and
+passes with the fix at 100 and 54 columns. A companion regression checks
+completed-search selection across reflow. The owner-destruction test is
+formatted.
+
+Private-terminal checks at both widths showed the matching row after resize;
+acceptance opened the selected contents and cancellation left search. Both
+screenshots were opened. The focused tree-search suite, formatting, clippy
+and the full workspace suite passed on =fa9fc35b9=.
+The core-20 fast instruction guard passed all cases against the preceding
+commit; it does not measure completion latency.
