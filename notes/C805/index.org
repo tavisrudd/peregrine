@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C805
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C804 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C804 [2026-10-21 Wed 18:29]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- Card state TODO → STARTED [2026-10-31 Sat 21:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C805 — frame_check capture adapter and remaining picker-wrapper waits on the settle helper
 #+date: 2026-10-21
