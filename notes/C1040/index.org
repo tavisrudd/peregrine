@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1040
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C102 campaign by codex-4, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a19774-16db-72db-b190-ca08b1dfd494
+:ADDED: [2026-11-01 Sun 06:12]
+:DEPENDS_ON: C102
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C102 [2026-11-01 Sun 06:12]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:END:
+#+title: C1040 — Attribute document startup time before the first frame
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19774-16db-72db-b190-ca07560e32f4
+:ADDED: [2026-11-01 Sun 06:12]
+:END:
+
+Global startup with an explicit file (=pere FILE=), for Org and Markdown
+documents. C102's campaign found that a synthetic 2.3 MB Org file and the
+repository's largest Markdown file (=README.md=) miss the 16 ms first-frame
+budget at 100 and 54 columns, while the startup trace's named stages
+(first viewport wait, source reflow, source outline) do not account for the
+miss: the later reflow and outline tasks end after the first successful
+flush. The time sits in document preparation that the trace does not name.
+A syscall diagnostic also counted 1,369 =statx= calls before the first usable
+frame for Markdown (counts, not latency). It matters because opening a large
+document should show its first screen within budget, and no optimization can
+be chosen until the phase that costs the time is named.
+
+Target: the startup trace names each document preparation phase that runs
+before the first successful flush (parse, projection, styling, link and file
+checks), so the C102 campaign can attribute the miss to a phase; record which
+phase and whether the =statx= calls sit on that path. No optimization here.
+
+Reuse: C102's extended =deep_open_timing.py= observer and its fixtures, the
+existing =startup_timing= stage records and the event trace (no new tracer).
+
+Origin: C102's campaign, codex-4, 2026-11-01.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19774-16db-72db-b190-ca069758501e
+:ADDED: [2026-11-01 Sun 06:12]
+:END:
+
+Refine allowed paths and Done when items before dispatch (research plus
+trace stage additions; a runtime fix becomes its own card).
+
+* TODO Document startup stages
+:PROPERTIES:
+:ID: org:01a19774-16db-72db-b190-ca05d977c5b7
+:ADDED: [2026-11-01 Sun 06:12]
+:END:
+
+Add the missing document-preparation stages to the startup trace and attribute
+the first-frame miss for Org and Markdown.
