@@ -3209,8 +3209,7 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
             .chain(external::take_notices())
         {
             runtime.messages.push_error(notice.clone());
-            runtime.frame.echo.notice =
-                Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+            runtime.frame.echo.notice(notice, Duration::from_secs(5));
             runtime.frame.display.redraw = true;
         }
     }
@@ -3917,7 +3916,7 @@ fn open_xref_result(
         runtime.frame.display.requested,
     )?;
     runtime.messages.push(job.opening_status());
-    runtime.frame.echo.notice = None;
+    runtime.frame.echo.clear_notice();
     Some(job.with_note(note))
 }
 
@@ -4149,7 +4148,7 @@ fn settle_xref_search(runtime: &mut frame_state::SessionRuntime, picker: XrefPic
 /// of a name with no definition. The opened file replaces the window's view,
 /// so the note goes to the frame's echo area for a few seconds.
 fn show_xref_jump_note(runtime: &mut frame_state::SessionRuntime, note: String) {
-    runtime.frame.echo.notice = Some((note, Some(Instant::now() + Duration::from_secs(5))));
+    runtime.frame.echo.notice(note, Duration::from_secs(5));
 }
 
 /// Whether `input` means the user moved on from a pending `M-.` search: a
@@ -5299,8 +5298,7 @@ fn run_core_loop(
             if freshness.stopped {
                 let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
                 runtime.messages.push_error(notice.clone());
-                runtime.frame.echo.notice =
-                    Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+                runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw = true;
             }
             // A survey answer's own write is not news: its reload follows.
@@ -5328,8 +5326,7 @@ fn run_core_loop(
                 }
                 .to_owned();
                 runtime.messages.push(notice.clone());
-                runtime.frame.echo.notice =
-                    Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+                runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw = true;
             }
             let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
@@ -5352,7 +5349,7 @@ fn run_core_loop(
             };
             if survey_redraw {
                 runtime.frame.display.redraw = true;
-                runtime.frame.echo.notice = None;
+                runtime.frame.echo.clear_notice();
             }
             if survey_quit {
                 break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
@@ -5635,8 +5632,7 @@ fn run_core_loop(
                     navigation::StartupUpdate::Opened(path) => runtime.messages.push_opened(&path),
                     navigation::StartupUpdate::Failed(error) => {
                         runtime.messages.push_error(error.clone());
-                        runtime.frame.echo.notice =
-                            Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                        runtime.frame.echo.notice(error, Duration::from_secs(5));
                         runtime.frame.display.redraw = true;
                     }
                     navigation::StartupUpdate::Finished(paths) => {
@@ -5648,8 +5644,7 @@ fn run_core_loop(
                             runtime.messages.push(message.clone());
                             runtime.messages.mark_echo_logged(&message);
                             runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
-                            runtime.frame.echo.notice =
-                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                            runtime.frame.echo.notice(message, Duration::from_secs(5));
                             runtime.frame.display.redraw = true;
                         }
                     }
@@ -5696,10 +5691,7 @@ fn run_core_loop(
                 runtime.frame.input.animation(now, "header-hold-expired");
                 runtime.frame.display.redraw = true;
             }
-            if runtime.frame.echo.expire_pulse(now) {
-                runtime.frame.input.animation(now, "echo-pulse-expired");
-                runtime.frame.display.redraw = true;
-            }
+            runtime.frame.tick_echo(frame_echo::EchoPhase::Pulse, now);
             if let Some(amount) = runtime
                 .frame
                 .input
@@ -5752,36 +5744,18 @@ fn run_core_loop(
             if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
                 if info.poll() {
                     if let Some(error) = info.error() {
-                        runtime.frame.echo.notice = Some((
-                            format!("File info: {error}"),
-                            Some(Instant::now() + Duration::from_secs(5)),
-                        ));
+                        runtime
+                            .frame
+                            .echo
+                            .notice(format!("File info: {error}"), Duration::from_secs(5));
                     }
                     runtime.frame.display.redraw = true;
                 }
             }
-            if let Some(notice) = &runtime.frame.echo.mtime_notice {
-                let phase = notice.phase(Instant::now());
-                if phase != runtime.frame.echo.last_mtime_phase {
-                    runtime.frame.input.animation(now, "mtime-notice-fade");
-                    runtime.frame.echo.last_mtime_phase = phase;
-                    if notice.expired(Instant::now()) {
-                        runtime.frame.echo.mtime_notice = None;
-                    }
-                    runtime.frame.display.redraw = true;
-                }
-            }
-            if let Some(notice) = &runtime.frame.echo.position_notice {
-                let phase = notice.phase(Instant::now());
-                if phase != runtime.frame.echo.last_position_phase {
-                    runtime.frame.input.animation(now, "position-notice-fade");
-                    runtime.frame.echo.last_position_phase = phase;
-                    if notice.expired(Instant::now()) {
-                        runtime.frame.echo.clear_position_notice();
-                    }
-                    runtime.frame.display.redraw = true;
-                }
-            }
+            runtime.frame.tick_echo(frame_echo::EchoPhase::Mtime, now);
+            runtime
+                .frame
+                .tick_echo(frame_echo::EchoPhase::Position, now);
             poll_loop_log_and_notices(runtime);
             // A document the fused render refused is noted in `*log*`, once
             // per file and construct, when its whole text has rendered (not
@@ -5796,9 +5770,7 @@ fn run_core_loop(
                     );
                 }
             }
-            if runtime.frame.echo.expire_notice(Instant::now()) {
-                runtime.frame.display.redraw = true;
-            }
+            runtime.frame.tick_echo(frame_echo::EchoPhase::Notice, now);
             if runtime.frame.echo.last_path.as_ref() != Some(&runtime.navigation.current_path) {
                 let current: &dyn PositionData = runtime
                     .navigation
@@ -6045,7 +6017,7 @@ fn run_core_loop(
                             if let Some(job) =
                                 activate_selected_link_other(runtime, source, activation)
                             {
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
                             runtime.frame.display.redraw = true;
@@ -6261,7 +6233,7 @@ fn run_core_loop(
                             if let Some(job) = &runtime.navigation.pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
-                            runtime.frame.echo.notice = None;
+                            runtime.frame.echo.clear_notice();
                             break 'turn Ok(Redraw);
                         }
                         Ok(opened) => {
@@ -6305,7 +6277,7 @@ fn run_core_loop(
                             if let Some(job) = &runtime.navigation.pending_source_open {
                                 runtime.messages.push(job.opening_status());
                             }
-                            runtime.frame.echo.notice = None;
+                            runtime.frame.echo.clear_notice();
                             // The note waits for a chained open to land and
                             // is dropped with a failure.
                             match (note, runtime.navigation.pending_source_open.take()) {
@@ -6328,8 +6300,7 @@ fn run_core_loop(
                                     service.fail(error.clone());
                                 }
                             }
-                            runtime.frame.echo.notice =
-                                Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                            runtime.frame.echo.notice(error, Duration::from_secs(5));
                         }
                     }
                     break 'turn Ok(Redraw);
@@ -6347,7 +6318,7 @@ fn run_core_loop(
                             }
                             if let Some(notice) = notices.first() {
                                 runtime.navigation.echo(notice.clone());
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                             }
                             if empty {
                                 if runtime.frame.selection.windows().len() > 1 {
@@ -6380,7 +6351,7 @@ fn run_core_loop(
                                     runtime.frame.display.requested,
                                 );
                                 survey::after_reload(&mut runtime.navigation);
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                             } else {
                                 survey::reload_failed(
                                     &mut runtime.navigation,
@@ -6400,7 +6371,7 @@ fn run_core_loop(
                             }
                             runtime.navigation.fail_reload(*guard, message.clone());
                             survey::reload_failed(&mut runtime.navigation, &message);
-                            runtime.frame.echo.notice = None;
+                            runtime.frame.echo.clear_notice();
                         }
                         VisitUpdate::Returned { document } => {
                             if document {
@@ -6414,8 +6385,7 @@ fn run_core_loop(
                             if let Some(service) = &mut runtime.frontend {
                                 service.visit_failed(message.clone());
                             }
-                            runtime.frame.echo.notice =
-                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                            runtime.frame.echo.notice(message, Duration::from_secs(5));
                         }
                     }
                     break 'turn Ok(Redraw);
@@ -7621,7 +7591,7 @@ fn run_core_loop(
                         .is_some_and(|(_, until)| until.is_some())
                         && clears_echo(&input)
                     {
-                        runtime.frame.echo.notice = None;
+                        runtime.frame.echo.clear_notice();
                     }
                     if runtime.navigation.pending_source_open.is_some()
                         && cancels_pending_open(&input)
@@ -7632,8 +7602,7 @@ fn run_core_loop(
                             .take()
                             .unwrap()
                             .cancelled_status();
-                        runtime.frame.echo.notice =
-                            Some((cancelled, Some(Instant::now() + Duration::from_secs(2))));
+                        runtime.frame.echo.notice(cancelled, Duration::from_secs(2));
                         break 'turn Ok(Redraw);
                     }
                     // A step still being prepared when `[` or `]` arrives: the next step
@@ -7665,10 +7634,10 @@ fn run_core_loop(
                         match action {
                             FileInfoAction::Keep => {}
                             FileInfoAction::Skin(skin) => {
-                                runtime.frame.echo.notice = Some((
+                                runtime.frame.echo.notice(
                                     format!("File info skin: {skin}"),
-                                    Some(Instant::now() + Duration::from_secs(2)),
-                                ));
+                                    Duration::from_secs(2),
+                                );
                             }
                             FileInfoAction::Close => runtime.frame.input.overlay = Overlay::None,
                         }
@@ -8407,14 +8376,14 @@ fn run_core_loop(
                                 &mut runtime.frame.input.overlay,
                                 runtime.frame.display.requested,
                             ) {
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
                             if let Some(job) = run_org_enter_other(runtime, source) {
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
                             break 'turn Ok(Redraw);
@@ -9115,10 +9084,10 @@ fn run_core_loop(
                             .and_then(SourceView::tree_unavailable_message)
                         {
                             runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                            runtime.frame.echo.notice = Some((
-                                message.to_owned(),
-                                Some(Instant::now() + Duration::from_secs(2)),
-                            ));
+                            runtime
+                                .frame
+                                .echo
+                                .notice(message.to_owned(), Duration::from_secs(2));
                             break 'turn Ok(Redraw);
                         }
                     }
@@ -9203,7 +9172,7 @@ fn run_core_loop(
                             if let Some(job) =
                                 activate_source_link_other(runtime, &origin, &link.target)
                             {
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
                             runtime.frame.display.redraw = true;
@@ -9258,7 +9227,7 @@ fn run_core_loop(
                         external,
                         runtime.frame.display.requested,
                     ) {
-                        runtime.frame.echo.notice = None;
+                        runtime.frame.echo.clear_notice();
                         runtime.navigation.pending_source_open = Some(job);
                         break 'turn Ok(Redraw);
                     }
@@ -9459,10 +9428,10 @@ fn run_core_loop(
                 {
                     let message = "No outline for this file";
                     runtime.frame.echo.pulse = Some(LinkPulse::echo(message));
-                    runtime.frame.echo.notice = Some((
-                        message.to_owned(),
-                        Some(Instant::now() + Duration::from_secs(2)),
-                    ));
+                    runtime
+                        .frame
+                        .echo
+                        .notice(message.to_owned(), Duration::from_secs(2));
                     break 'turn Ok(Redraw);
                 }
             }
@@ -9677,7 +9646,7 @@ fn run_core_loop(
                                 )
                             };
                             if let Some(job) = job {
-                                runtime.frame.echo.notice = None;
+                                runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
                             break 'turn Ok(Redraw);

@@ -8005,6 +8005,57 @@ include!("../tests/frame_present.rs");
 include!("../tests/input_order.rs");
 
 #[test]
+fn echo_phases_transition_independently_and_reuse_position_label() {
+    use super::super::frame_echo::EchoPhase;
+    let start = Instant::now();
+    let mut echo = frame_echo();
+    echo.pulse = Some(LinkPulse::echo("message"));
+    echo.notice = Some(("message".into(), Some(start + Duration::from_secs(2))));
+    echo.mtime_notice = Some(PositionNotice {
+        label: "mtime".into(),
+        since: start,
+        fade: NoticeFade::Mtime,
+    });
+    echo.position_notice = Some(PositionNotice {
+        label: "position".into(),
+        since: start,
+        fade: NoticeFade::Position,
+    });
+    let label_ptr = echo.position_notice.as_ref().unwrap().label.as_ptr();
+    for phase in [
+        EchoPhase::Pulse,
+        EchoPhase::Mtime,
+        EchoPhase::Position,
+        EchoPhase::Notice,
+    ] {
+        assert!(!echo.tick_at(phase, start, start));
+    }
+    let fade = start + Duration::from_millis(1100);
+    for phase in [EchoPhase::Mtime, EchoPhase::Position] {
+        assert!(echo.tick_at(phase, fade, fade));
+        assert!(!echo.tick_at(phase, fade, fade));
+    }
+    let due = start + Duration::from_secs(3);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for phase in [
+            EchoPhase::Pulse,
+            EchoPhase::Mtime,
+            EchoPhase::Position,
+            EchoPhase::Notice,
+        ] {
+            assert!(echo.tick_at(phase, due, due));
+            assert!(!echo.tick_at(phase, due, due));
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(echo.pulse.is_none());
+    assert!(echo.mtime_notice.is_none());
+    assert!(echo.position_notice.is_none());
+    assert!(echo.notice.is_none());
+    assert_eq!(echo.position_label.as_ptr(), label_ptr);
+}
+
+#[test]
 fn borrowed_session_data_uses_live_owners_without_allocating() {
     let fixture = Fixture::new("borrowed-session-data");
     let mut runtime = session(&fixture, 100);

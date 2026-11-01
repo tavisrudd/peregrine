@@ -10,7 +10,18 @@ use super::pulse::{draw_link_pulse, LinkPulse};
 #[cfg(test)]
 use super::ScreenSize;
 use super::{search_ui, visible_width, window};
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EchoPhase {
+    Pulse,
+    Mtime,
+    Position,
+    Notice,
+}
 
 pub(super) struct FrameEcho {
     pub last_path: Option<PathBuf>,
@@ -97,6 +108,64 @@ pub(super) struct PromptDisplay<'a> {
 }
 
 impl FrameEcho {
+    pub(super) fn notice(&mut self, text: String, duration: Duration) {
+        self.notice = Some((text, Some(Instant::now() + duration)));
+    }
+
+    pub(super) fn clear_notice(&mut self) {
+        self.notice = None;
+    }
+
+    /// Advance one existing deadline boundary, sampling its clock only where
+    /// the original transition did. The caller admits its distinct effect.
+    #[inline]
+    pub(super) fn tick(&mut self, phase: EchoPhase, observed: Instant) -> bool {
+        self.tick_with(phase, observed, Instant::now)
+    }
+
+    #[cfg(test)]
+    pub(super) fn tick_at(&mut self, phase: EchoPhase, observed: Instant, now: Instant) -> bool {
+        self.tick_with(phase, observed, || now)
+    }
+
+    #[inline]
+    fn tick_with(
+        &mut self,
+        phase: EchoPhase,
+        observed: Instant,
+        mut clock: impl FnMut() -> Instant,
+    ) -> bool {
+        match phase {
+            EchoPhase::Pulse => self.expire_pulse(observed),
+            EchoPhase::Notice => self.expire_notice(clock()),
+            EchoPhase::Mtime | EchoPhase::Position => {
+                let (notice, last) = match phase {
+                    EchoPhase::Mtime => (&mut self.mtime_notice, &mut self.last_mtime_phase),
+                    EchoPhase::Position => {
+                        (&mut self.position_notice, &mut self.last_position_phase)
+                    }
+                    _ => unreachable!(),
+                };
+                let Some(current) = notice.as_ref() else {
+                    return false;
+                };
+                let next = current.phase(clock());
+                if next == *last {
+                    return false;
+                }
+                *last = next;
+                if current.expired(clock()) {
+                    if phase == EchoPhase::Position {
+                        self.clear_position_notice();
+                    } else {
+                        self.mtime_notice = None;
+                    }
+                }
+                true
+            }
+        }
+    }
+
     /// Resolve notices from the same point as the privately composed frame.
     pub(super) fn refresh_position(&mut self, navigation: &super::Navigation, menu_active: bool) {
         let panel_active = menu_active

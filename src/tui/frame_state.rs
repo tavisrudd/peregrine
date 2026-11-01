@@ -71,6 +71,24 @@ pub(super) struct FrameRuntime {
     pub interaction_dump: super::interaction_dump::Controller,
 }
 
+impl FrameRuntime {
+    #[inline]
+    pub(super) fn tick_echo(&mut self, phase: frame_echo::EchoPhase, observed: Instant) {
+        if self.echo.tick(phase, observed) {
+            let cause = match phase {
+                frame_echo::EchoPhase::Pulse => Some("echo-pulse-expired"),
+                frame_echo::EchoPhase::Mtime => Some("mtime-notice-fade"),
+                frame_echo::EchoPhase::Position => Some("position-notice-fade"),
+                frame_echo::EchoPhase::Notice => None,
+            };
+            if let Some(cause) = cause {
+                self.input.animation(observed, cause);
+            }
+            self.display.redraw = true;
+        }
+    }
+}
+
 pub(super) const SOURCE_DEMAND_DIRTY: u32 = 1 << 0;
 pub(super) const SOURCE_RESULTS_DIRTY: u32 = 1 << 1;
 pub(super) const CODE_HIGHLIGHT_DIRTY: u32 = 1 << 2;
