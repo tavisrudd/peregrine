@@ -961,9 +961,12 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
                 Duration::from_millis(3),
                 key(KeyCode::Char('a'), KeyModifiers::NONE),
             ),
-            Step::Frame("Search: beta"),
+            Step::Frame("Beta payload"),
             Step::RepeatClick(Duration::from_millis(4)),
-            Step::Frame("Search: beta"),
+            Step::Frame("beta.org"),
+            Step::IdleTimeout,
+            Step::IdleTimeout,
+            Step::IdleTimeout,
             Step::Input(
                 Duration::from_millis(5),
                 key(KeyCode::Char('-'), KeyModifiers::ALT),
@@ -972,19 +975,24 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-    let (result, _) = tui::run_core(
+    let mut initialized = tui::bootstrap::initialize(
         &source,
         &path,
         None,
         false,
         tui::bootstrap::Startup::default(),
         &mut transport,
-        false,
-    );
+    )
+    .unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(
+        initialized.runtime.navigation.current_path.file_name(),
+        Some(std::ffi::OsStr::new("*directory*.org"))
+    );
     let output = output.borrow();
-    let checkpoints = checkpoints.borrow();
-    let last = &output.frames[*checkpoints.last().unwrap()];
+    let last = output.frames.last().unwrap();
     assert!(last.rows.iter().any(|row| row.contains("Search: beta")));
     assert!(last.rows.iter().any(|row| row.contains("beta.org")));
 }
