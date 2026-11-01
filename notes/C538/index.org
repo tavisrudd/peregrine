@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C538
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C534 validation reproduced stale startup query and narrow mode-label predicates on clean 0291a161; earlier C517 and C492 recorded related observer drift.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a1338c-510c-759e-a45b-4b9c3577090a
 :ADDED: [2026-10-12 Mon 21:36]
+:CLOCK_SESSION_ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 06:26]--[2026-11-01 Sun 06:27] => 0:01
+CLOCK: [2026-11-01 Sun 06:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 06:26]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 06:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-out [2026-11-01 Sun 06:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
+- Clock-in [2026-11-01 Sun 06:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19781-07ec-75a1-a71a-94f6052a8d12
 :END:
 #+title: C538 — Repair startup terminal observers
 #+date: 2026-10-12
@@ -36,6 +55,27 @@ rows passes wake overlap, terminal-loss and SIGTERM cleanup at both widths.
 [[file:../C492/index.org][Metadata validation]] also recorded a directory-chrome
 checker expecting a count for an empty query, contrary to current behavior.
 
+The startup-directory and wake scripts observe complete terminal frames. On
+main =1696aa3f3= this card is partly stale: startup_directory_check already
+imports the shared prompt_query helper, whose prompt_state reads the full
+query separately from its painted editing cursor and has Unicode/status
+regressions. directory_chrome_check already requires no match count after
+entering an empty directory. Those older repairs must not be repeated.
+
+The remaining [[file-rev:1696aa3f3:scripts/terminal_wake_check.py::69][wake predicate]] still requires the complete strings =whole-file content=
+and =occurrences= at both widths. The entry provider appends those facts to
+its notice, but the shared prompt clips optional status at phone width. A
+valid dispatched M-s/M-t sequence can therefore time out on display text.
+The target is proof that both commands took effect after the wake burst,
+using the visible mode fact and actual numbered occurrence rows, while keeping
+query/cursor and shutdown checks meaningful.
+
+Reuse the existing Viewer recorder, directory_root_toggle_check prompt_state/
+prompt_query, terminal_wake_check's no-later-input sequence, and the existing
+entry provider's notice/occurrence semantics as a read-only oracle. No second
+recorder, prompt parser or responsive-width calculation is needed. Origin:
+C534/C517/C492 observer failures and this card's earlier narrow-frame capture.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1338c-510c-759e-a45b-4b9a7cfa3400
@@ -53,29 +93,111 @@ retains meaningful input and cursor checks, and passes on retained control and
 candidate at desktop and phone widths. Add bounded observer regressions so later
 label or cursor changes fail for the actual contract rather than incidental text.
 
-* TODO Repair startup terminal observers
+Allowed paths: =scripts/terminal_wake_check.py=, its focused Python tests, the existing shared
+prompt observer helper only if a missing generic fact needs extending, and
+UI-testing/measurement context. startup_directory_check and directory_chrome_check
+are acceptance callers; edit only for a newly proved observer defect. C1013
+changes the wake/admission owner being observed: pin or wait for its landed
+revision, do not compensate for lost input. C111 can overlap entry queries/
+fixtures; leave storage/discovery policy alone. C102's landed shared startup
+attribution and TimingViewer are not repair paths here.
+
+Out of scope: Changing runtime labels, prompt/cursor geometry, wake recognition or input
+order; adding a recorder; widening timeouts, retrying input, sending later
+keys to unstick M-s/M-t, weakening cleanup or converting missing mode evidence
+into a pass.
+
+Done when:
+- [ ] The phone predicate proves the whole-file mode and flat occurrences
+  despite optional-label clipping: combine the actually painted mode hint,
+  exact shared query evidence and both numbered fixture hits. Wide frames
+  still prove their full visible mode facts. Do not accept arbitrary partial
+  strings or only a count that could belong to another view.
+- [ ] If clipping hides a required distinction completely, strengthen the
+  existing fixture's semantic evidence rather than guessing mode from text.
+  Missing/wrong query, wrong mode, one missing occurrence, stale rows and
+  incorrect cursor evidence fail focused completed-frame tests.
+- [ ] The original overlap sequence and no-later-input wait remain intact.
+  Lost M-s or M-t, not just a label change, must fail. Terminal loss, SIGTERM,
+  exit, terminal restoration and bounded cleanup assertions remain unchanged.
+- [ ] Shared prompt tests retain Unicode, editing-cursor, status suffix and
+  clipping coverage; the existing startup and empty-query chrome checks keep
+  their already-correct expectations. Runtime defects are reported separately.
+- [ ] One functional acceptance comparison: run the existing wake attempts
+  against retained control/candidate at 100/54 columns, plus the existing
+  startup/chrome scenarios; inspect opened screenshots and complete-frame
+  evidence. No latency or throughput campaign is required for this observer
+  fix. Run focused script checks and normal gates and document limitations.
+
+Stop and record if: The evidence shows a runtime cursor/admission defect, two different modes are
+indistinguishable in the fixture, or repair requires changing shared capture
+semantics. Record the missing observable fact and smallest follow-up; do not
+weaken the predicate or import C1013's implementation into the observer.
+
+* TODO Remaining contract
 :PROPERTIES:
 :ID: org:01a1338c-510c-759e-a45b-4b999339f299
 :ADDED: [2026-10-12 Mon 21:36]
 :END:
 
-Classify the query cursor discrepancy before replacing its predicate. Use the
-actual prompt input range and count boundary, preserving Unicode and query-cursor
-coverage. Make the wake observer require the displayed mode and numbered result
-rows at narrow width. Update the empty-query chrome expectation from the current
-contract. Keep complete-frame, terminal-restoration and no-later-input assertions.
+Record fixed versus stale predicates and extend the existing fixture/frames to prove both mode switches under clipping.
 
-** Reproduction
+** Plan
 :PROPERTIES:
-:ID: org:01a179d4-4574-745a-882a-452a3cd1c1b2
-:ADDED: [2026-10-26 Mon 13:08]
+:ID: org:01a19781-add1-7536-a339-c47010966700
+:ADDED: [2026-11-01 Sun 06:27]
 :END:
-The startup query helper now reads the full painted query independently
-of cursor position at [[file-rev:d122f0f2:scripts/directory_root_toggle_check.py][scripts/directory_root_toggle_check.py:34-46]],
-so the older cursor-slice discrepancy is no longer present in this path. The
-terminal-wake predicate still requires full `whole-file content` and
-`occurrences` labels at narrow width in
-[[file-rev:d122f0f2:scripts/terminal_wake_check.py][scripts/terminal_wake_check.py:70-75]],
-although the card's phone capture showed those labels are clipped. The Python PTY
-suite could not run because `pyte` is unavailable. Recommend small-fix for the
-remaining responsive observer expectation.
+
+The observation baseline is main =079244bebd32=; C1013 is unlanded.
+The startup observer already uses the shared query reader and the chrome
+observer already checks the empty query. The wake predicate still requires
+labels clipped at phone width.
+
+The shared =Viewer= owns completed-frame capture; =prompt_state= in
+[[file-rev:079244bebd32:scripts/directory_root_toggle_check.py][the directory prompt observer]] owns query and painted-cursor decoding.
+The entry provider's status and occurrence projection supply the read-only
+mode and numbered-row facts; the existing occurrence checker demonstrates
+both scopes and views. Extend the wake predicate using those owners, with the
+actual phone mode hint, exact query and cursor, and both fixture result rows;
+retain full mode facts at desktop width. If necessary, strengthen the existing
+fixture to distinguish scopes, and stop if its modes remain indistinguishable.
+
+Add completed-frame negative cases for wrong or missing query, cursor, mode,
+rows and stale results, reusing the shared prompt decoder. Preserve the input
+burst and shutdown checks. Run focused script and normal gates, compare the
+existing wake, startup and chrome observers against retained control and
+candidate at both widths, inspect screenshots, and record limits. Stop and
+report any runtime admission or cursor defect rather than masking it.
+
+* TODO Shared observation
+:PROPERTIES:
+:ID: org:01a19780-c45f-7241-8ae2-2e5323a4ce1c
+:ADDED: [2026-11-01 Sun 06:26]
+:END:
+
+Repair only the wake predicate and reuse prompt state; add negative mode/result/query/cursor tests without another decoder.
+
+* TODO Acceptance
+:PROPERTIES:
+:ID: org:01a19780-c45f-7241-8ae2-2e520e662072
+:ADDED: [2026-11-01 Sun 06:26]
+:END:
+
+Preserve shutdown/no-later-input coverage, compare both widths and surrounding startup/chrome checks and update observer documentation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19780-7d09-7094-814f-801fdbe95693
+:ADDED: [2026-11-01 Sun 06:25]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19780-c45f-7241-8ae2-2e51bb521067
+:ADDED: [2026-11-01 Sun 06:26]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Narrow implementation to the remaining wake predicate and focused regressions.
+Retain the fixed startup-query and empty-query chrome observers as surrounding
+acceptance coverage, not extra fixes or runtime changes.
