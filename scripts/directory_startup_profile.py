@@ -29,6 +29,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO))
 from core_event_check import HEIGHT, Viewer  # noqa: E402
 from directory_tree_fixture import CACHE, prepare_cached  # noqa: E402
+from directory_markers import SOURCE_MARKER, preview_marker  # noqa: E402
 from scripts.bench_ab import ARMS, ORDERS, PICKER_START_KEYS, picker_observation  # noqa: E402
 
 PERF_EVENTS = ("instructions:u,cycles:u,branches:u,branch-misses:u,"
@@ -611,14 +612,14 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(TimedViewer.observed_at(observer, search_prompt), 10)
 
     def test_tree_readiness_requires_full_count_and_preview(self):
-        full = "Search: 1447 matches\n1000 unlisted\nPERE_PREVIEW_000000"
+        full = f"Search: 1447 matches\n1000 unlisted\n{preview_marker(0)}"
         self.assertTrue(tree_listing_ready(full, 1_447))
-        self.assertTrue(tree_preview_ready(full, 1_447, "PERE_PREVIEW_000000"))
+        self.assertTrue(tree_preview_ready(full, 1_447, preview_marker(0)))
         self.assertFalse(tree_listing_ready("Search: 1000 matches\n1000 unlisted", 1_447))
         self.assertFalse(tree_listing_ready("Search: 11447 matches\n1000 unlisted", 1_447))
         self.assertFalse(tree_listing_ready(full + " limited scan", 1_447))
         self.assertFalse(tree_preview_ready("Search: 1,447 matches\n1000 unlisted",
-                                            1_447, "PERE_PREVIEW_000000"))
+                                            1_447, preview_marker(0)))
 
     def test_populated_viewport_is_independent_of_complete_discovery(self):
         seed = "f/\nSearch:"
@@ -626,9 +627,9 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(tree_populated_ready(seed))
         self.assertTrue(tree_populated_ready(populated))
         self.assertFalse(tree_listing_ready(populated, 1_447))
-        self.assertTrue(tree_blank_root_ready(populated, "PERE_SOURCE", "PERE_PREVIEW"))
-        self.assertFalse(tree_blank_root_ready(populated + " PERE_SOURCE", "PERE_SOURCE", "PERE_PREVIEW"))
-        self.assertFalse(tree_blank_root_ready(populated + " PERE_PREVIEW", "PERE_SOURCE", "PERE_PREVIEW"))
+        self.assertTrue(tree_blank_root_ready(populated, SOURCE_MARKER, preview_marker(0)))
+        self.assertFalse(tree_blank_root_ready(populated + " " + SOURCE_MARKER, SOURCE_MARKER, preview_marker(0)))
+        self.assertFalse(tree_blank_root_ready(populated + " " + preview_marker(0), SOURCE_MARKER, preview_marker(0)))
         complete = populated + "\n1447 matches\n1000 unlisted"
         self.assertTrue(tree_populated_ready(complete))
         self.assertTrue(tree_listing_ready(complete, 1_447))
@@ -644,16 +645,16 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(tree_initial_counts_visible("Search: \n├ 000-preview.org"))
 
     def test_picker_readiness_distinguishes_reused_source_from_fresh_preview(self):
-        initial = "header\nDISPLAYED_SOURCE_MARKER\n1/1000 Find file:"
-        fresh = "header\nPERE_PREVIEW_000000\n2/1000 Find file:"
-        stale_and_fresh = "DISPLAYED_SOURCE_MARKER\n" + fresh
-        self.assertTrue(picker_initial_ready(initial, 1_000, "DISPLAYED_SOURCE_MARKER"))
-        self.assertFalse(picker_initial_ready(initial, 1_001, "DISPLAYED_SOURCE_MARKER"))
-        self.assertFalse(picker_initial_ready(fresh, 1_000, "DISPLAYED_SOURCE_MARKER"))
+        initial = f"header\n{SOURCE_MARKER}\n1/1000 Find file:"
+        fresh = f"header\n{preview_marker(0)}\n2/1000 Find file:"
+        stale_and_fresh = SOURCE_MARKER + "\n" + fresh
+        self.assertTrue(picker_initial_ready(initial, 1_000, SOURCE_MARKER))
+        self.assertFalse(picker_initial_ready(initial, 1_001, SOURCE_MARKER))
+        self.assertFalse(picker_initial_ready(fresh, 1_000, SOURCE_MARKER))
         self.assertTrue(picker_fresh_preview_ready(
-            fresh, 1_000, "PERE_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
+            fresh, 1_000, preview_marker(0), SOURCE_MARKER))
         self.assertFalse(picker_fresh_preview_ready(
-            stale_and_fresh, 1_000, "PERE_PREVIEW_000000", "DISPLAYED_SOURCE_MARKER"))
+            stale_and_fresh, 1_000, preview_marker(0), SOURCE_MARKER))
 
     def test_counters_record_enabled_fraction_and_reject_multiplexing(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -15,6 +15,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixture_cache  # noqa: E402
+from directory_markers import SOURCE_MARKER, ignored_marker, preview_marker  # noqa: E402
 
 CACHE = fixture_cache.root() / "directory-trees"
 SCHEMA = 3
@@ -22,7 +23,7 @@ WIDE_SIBLINGS = 64
 DEEP_DEPTH = 40
 BALANCED_FANOUT = 4
 BALANCED_DEPTH = 4
-PREVIEW_MARKER = "PERE_PREVIEW_000000"
+PREVIEW_MARKER = preview_marker(0)
 IGNORED_PATHS = ("ignored/ignored.org", "target/generated.org")
 GITIGNORE_TEXT = ".gitignore\nignored/\ntarget/\n"
 
@@ -62,30 +63,30 @@ def _entries(file_count: int) -> tuple[list[str], list[tuple[str, str]]]:
     distribution = _file_distribution(file_count)
     files: list[tuple[str, str]] = [
         ("000-preview.org", f"* Startup preview\n{PREVIEW_MARKER}\n"),
-        ("source.org", "* Displayed source\nDISPLAYED_SOURCE_MARKER\n"),
+        ("source.org", f"* Displayed source\n{SOURCE_MARKER}\n"),
     ]
     next_id = 1
     for _ in range(distribution["wide"]):
         branch = next_id % WIDE_SIBLINGS
         name = f"file-{next_id:05}.org"
         files.append((f"wide/w{branch:02}/{name}",
-                      f"* Wide item {next_id}\nOV_PREVIEW_{next_id:06}\n"))
+                      f"* Wide item {next_id}\n{preview_marker(next_id)}\n"))
         next_id += 1
     for _ in range(distribution["deep"]):
         level = next_id % DEEP_DEPTH
         path = deep_levels[level]
         name = f"file-{next_id:05}.org"
         files.append((f"{path}/{name}",
-                      f"* Deep item {next_id}\nOV_PREVIEW_{next_id:06}\n"))
+                      f"* Deep item {next_id}\n{preview_marker(next_id)}\n"))
         next_id += 1
     leaves = _balanced_directories()[-BALANCED_FANOUT ** BALANCED_DEPTH:]
     for _ in range(distribution["balanced"]):
         branch = next_id % len(leaves)
         name = f"file-{next_id:05}.org"
         files.append((f"{leaves[branch]}/{name}",
-                      f"* Balanced item {next_id}\nOV_PREVIEW_{next_id:06}\n"))
+                      f"* Balanced item {next_id}\n{preview_marker(next_id)}\n"))
         next_id += 1
-    files.extend((path, f"* Ignored item\nOV_IGNORED_{index}\n")
+    files.extend((path, f"* Ignored item\n{ignored_marker(index)}\n")
                  for index, path in enumerate(IGNORED_PATHS))
     files.sort(key=lambda item: item[0])
     return sorted(set(directories)), files
@@ -102,7 +103,7 @@ def _manifest(root: Path, file_count: int, directories: list[str],
         "invocation_dir": str((root / "wide" / "w00").resolve()),
         "source": str((root / "source.org").resolve()),
         "preview": str((root / "000-preview.org").resolve()),
-        "source_marker": "DISPLAYED_SOURCE_MARKER",
+        "source_marker": SOURCE_MARKER,
         "preview_marker": PREVIEW_MARKER,
         "accepted_files": file_count,
         "accepted_directories": accepted_directories,

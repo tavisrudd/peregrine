@@ -100,6 +100,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 from bench import source_heavy_fixture  # noqa: E402
 import fixture_cache  # noqa: E402
+from directory_markers import PREVIEW_PREFIX, preview_marker  # noqa: E402
 
 CACHE = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine"))
 EVENTS = "instructions:u,instructions:k,cycles,branches,branch-misses,page-faults,minor-faults"
@@ -129,7 +130,7 @@ def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | N
         match = re.search(r"(\d+)/(\d+)\s+Find file\b(.*)$", text)
         if match:
             previews = {int(value) for line in display[1:row]
-                        for value in re.findall(r"PERE_PREVIEW_(\d{6})", line)}
+                        for value in re.findall(re.escape(PREVIEW_PREFIX) + r"(\d{6})", line)}
             prompt = match[3]
             if prompt.endswith(":"):
                 query = ""
@@ -190,7 +191,7 @@ def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
             staging_root.mkdir()
             for index in range(files):
                 (staging_root / f"file-{index:06}.org").write_text(
-                    f"* Preview item {index}\nOV_PREVIEW_{index:06}\n"
+                    f"* Preview item {index}\n{preview_marker(index)}\n"
                     + "Preview body text.\n" * lines)
             try:
                 staging.rename(layout)
@@ -280,7 +281,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
 
     try:
         with capture.open("wb") as terminal:
-            while not picker_source_presented(screen.display, "PERE_PREVIEW_000000"):
+            while not picker_source_presented(screen.display, preview_marker(0)):
                 read_frames(.1)
             source_ready_ns = time.perf_counter_ns()
             picker_started_ns = time.perf_counter_ns()
@@ -622,21 +623,21 @@ class PickerTests(unittest.TestCase):
                              ["file-000000.org", "file-000001.org"])
 
     def test_prompt_and_body_are_distinct(self):
-        self.assertEqual(picker_observation(["PERE_PREVIEW_000019", "PERE_PREVIEW_000001", "2/20  Find file: ",
-                                             "file-000002.org PERE_PREVIEW_000002"]), (2, 20, {1}, ""))
+        self.assertEqual(picker_observation([preview_marker(19), preview_marker(1), "2/20  Find file: ",
+                                             f"file-000002.org {preview_marker(2)}"]), (2, 20, {1}, ""))
 
     def test_prompt_includes_query_for_completed_frame_timing(self):
-        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", preview_marker(19),
                                              "2/50000  Find file: file-"]),
                          (2, 50000, {19}, "file-"))
 
     def test_prompt_root_precedes_query(self):
-        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", preview_marker(19),
                                              "2/50000  Find file /tmp/root:part: file-"]),
                          (2, 50000, {19}, "file-"))
 
     def test_prompt_with_root_colon_and_empty_query(self):
-        self.assertEqual(picker_observation(["header", "PERE_PREVIEW_000019",
+        self.assertEqual(picker_observation(["header", preview_marker(19),
                                              "1/20  Find file /tmp/root:part:"]),
                          (1, 20, {19}, ""))
 
@@ -649,10 +650,10 @@ class PickerTests(unittest.TestCase):
 
     def test_picker_source_marker_precedes_xf_transition(self):
         self.assertTrue(picker_source_presented(
-            ["PERE_PREVIEW_000000", "source body"], "PERE_PREVIEW_000000"))
+            [preview_marker(0), "source body"], preview_marker(0)))
         self.assertFalse(picker_source_presented(
-            ["PERE_PREVIEW_000000", "1/20 Find file: "], "PERE_PREVIEW_000000"))
-        self.assertFalse(picker_source_presented(["source body"], "PERE_PREVIEW_000000"))
+            [preview_marker(0), "1/20 Find file: "], preview_marker(0)))
+        self.assertFalse(picker_source_presented(["source body"], preview_marker(0)))
         self.assertEqual(PICKER_START_KEYS, b"\x1bxfind-project-file\r")
 
     def test_startup_readiness_keeps_surfaces_distinct_and_requires_fixture(self):
@@ -664,7 +665,7 @@ class PickerTests(unittest.TestCase):
         self.assertIsNone(startup_prompt_surface(["initializing"]))
 
     def test_missing_prompt_is_not_a_selection(self):
-        self.assertIsNone(picker_observation(["2/20", "PERE_PREVIEW_000001"]))
+        self.assertIsNone(picker_observation(["2/20", preview_marker(1)]))
 
     def test_nearest_rank_and_missing_samples(self):
         self.assertIsNone(percentiles([]))
