@@ -32,6 +32,28 @@ fn source_text(width: usize, text: String) -> SourceView {
 }
 
 #[test]
+fn folded_truncated_definition_shows_both_markers() {
+    let mut failures = Vec::new();
+    for width in [100, 54] {
+        let text = format!("fn {}() {{\n    1;\n}}\n", "long_name_".repeat(20));
+        let mut view = source_text(width, text);
+        view.wait_for_frame_fixture();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        assert!(view.fold_markers.contains(&1));
+        let mut canvas = Canvas::new(width, 30);
+        view.draw(&mut canvas).unwrap();
+        let row = canvas.row_text(view.frame_layout().rects.body.y);
+        let row = pere_text::strip_ansi(&row);
+        let cells: Vec<_> = row.chars().collect();
+        if cells[width - 3..] != [' ', '…', '…'] {
+            failures.push(format!("{width}: {row}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn missing_horizontal_line_drops_the_reused_slice() {
     let mut view = source(54);
     view.buffer.line_wrap.toggle();
