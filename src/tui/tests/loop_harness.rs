@@ -23,6 +23,8 @@ pub(in crate::tui) enum Step {
     Input(Duration, Event),
     Click(Duration, &'static str),
     Timeout,
+    // Ignore nonblocking probes; consume only the eventual idle wait.
+    IdleTimeout,
     Worker,
     Release(std::sync::mpsc::Sender<()>),
     AwaitExit,
@@ -103,7 +105,8 @@ impl Source for Script {
                     release.send(()).map_err(io::Error::other)?;
                 }
                 Some(Step::Input(..) | Step::Click(..)) => return Ok(PollResult::Ready),
-                Some(Step::Timeout) => {
+                Some(Step::IdleTimeout) if timeout.is_zero() => return Ok(PollResult::Timeout),
+                Some(Step::IdleTimeout | Step::Timeout) => {
                     self.steps.pop_front();
                     return Ok(PollResult::Timeout);
                 }
@@ -260,33 +263,76 @@ fn document_loop_replays_events_and_worker_wake() {
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-    let (result, _) = tui::run_core(
+    let mut initialized = tui::bootstrap::initialize(
         &source,
         &path,
         None,
         false,
         tui::bootstrap::Startup::default(),
         &mut transport,
-        false,
-    );
+    )
+    .unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
     assert_eq!(transport.size().unwrap(), (54, 30));
-    let output = output.borrow();
-    assert!(output.frames.len() >= 5);
-    let checkpoints = checkpoints.borrow();
-    assert_cursor(&output.frames[checkpoints[0]], (0, 0), "● First", '●');
-    assert_cursor(&output.frames[checkpoints[1]], (2, 1), "  Body", 'B');
-    assert_cursor(&output.frames[checkpoints[2]], (2, 2), "● Second", 'S');
-    assert!(output.frames.iter().any(|frame| frame.size == (54, 30)));
-    assert!(output
+    let captured = output.borrow();
+    assert!(captured.frames.len() >= 5);
+    let saved_checkpoints = checkpoints.borrow();
+    assert_cursor(
+        &captured.frames[saved_checkpoints[0]],
+        (0, 0),
+        "● First",
+        '●',
+    );
+    assert_cursor(
+        &captured.frames[saved_checkpoints[1]],
+        (2, 1),
+        "  Body",
+        'B',
+    );
+    assert_cursor(
+        &captured.frames[saved_checkpoints[2]],
+        (2, 2),
+        "● Second",
+        'S',
+    );
+    assert!(captured.frames.iter().any(|frame| frame.size == (54, 30)));
+    assert!(captured
         .frames
         .iter()
         .any(|frame| frame.rows.iter().any(|row| row.contains("Buffers"))));
-    assert_eq!(output.size, (54, 30));
-    assert!(output.frames.iter().any(|frame| frame
+    assert_eq!(captured.size, (54, 30));
+    assert!(captured.frames.iter().any(|frame| frame
         .rows
         .iter()
         .any(|row| pere_text::strip_ansi(row).contains("First"))));
+    drop(saved_checkpoints);
+    drop(captured);
+    drop(_session);
+
+    // Reuse the settled loop and its output. The final quit is also counted.
+    for pass in 0..3 {
+        initialized.root_path = path.clone();
+        initialized.recent_files = vec![path.clone()];
+        let mut steps = Vec::new();
+        steps.extend((0..8).map(|_| Step::IdleTimeout));
+        steps.push(Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('-'), KeyModifiers::ALT),
+        ));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _session = key_input::ScriptSession::start(script).unwrap();
+        let before = output.borrow().frames.len();
+        let (result, allocations) = crate::alloc_count::count_allocations(|| {
+            tui::run_core_loop(&source, None, &mut transport, &mut initialized)
+        });
+        assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+        if pass == 2 {
+            assert_eq!(output.borrow().frames.len(), before, "idle turns redrew");
+            assert_eq!(allocations, 0, "warm idle turns allocated");
+        }
+    }
 }
 
 #[test]
