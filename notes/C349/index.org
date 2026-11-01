@@ -32,6 +32,31 @@ the observer's own output and completeness contract, without claiming that the
 
 - [[id:org:01a10a45-adfa-7d6e-b534-da0126329760][Review finding]].
 
+The source-scroll comparison can still accept changed intermediate movement
+or painting when visited-line extrema and rounded output byte counts agree.
+It also builds its case set from observed rows and calls a case complete when
+each arm has any samples, so absent cases or final rounds can disappear from
+acceptance. The target is deterministic warm emitted-frame and ordered
+movement evidence plus exact completeness for the requested run matrix.
+
+This is current on main =d4767a28d= in
+[[file-rev:d4767a28d:scripts/bench_ab.py][run_scroll and SCROLL_LINE]]. C1034 fixes
+ordinary single-page geometry timing, and C720 fixes folded decoration width;
+neither strengthens this observer. The harness emits cold and settled runs,
+but can label a settled case as warm or settled depending on full-cache
+eligibility. The current regex accepts only cold/warm, so a whole labelled
+settled case can be ignored. Define stable preparation identity explicitly;
+full-cache eligibility is a separate fact, not permission to omit a case.
+
+[[file-rev:d4767a28d:src/tui/source_view/scroll_harness.rs][source_scroll_harness]]
+is the existing input/paint/presenter owner for this measurement. It has the
+actual emitted bytes and point/viewport state per step. Add evidence there,
+with one parser/schema owner in bench_ab; do not introduce another terminal
+recorder or paging implementation. It remains an adapter harness, not the
+run_core event loop. Retained/full-paint verification is existing supporting
+coverage, not a replacement for cross-arm evidence.
+Origin: the whole-codebase review finding recorded on this card.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a10a51-03f4-797b-bc1b-4324979efe57
@@ -46,41 +71,96 @@ all expected cases have exactly the requested samples per arm, and duplicates,
 missing records or failed runs make the receipt incomplete. Cold syntax timing
 variability and old aggregate-only evidence remain explicit.
 
-* TODO Strengthen source scroll comparison and sample completeness
+Allowed paths: =scripts/bench_ab.py= and its existing focused self-tests/helpers;
+=src/tui/source_view/scroll_harness.rs= and focused harness evidence tests;
+=docs/context/measurement.org=. No production source-view, movement or
+presenter change is needed.
+
+Overlap: C1036 changes source painting/line_layout but not this observer;
+coordinate the shared source test-module area and pin fixtures/revisions.
+C1012's event-loop/frame owners and C892's entry/zoxide owners are untouched.
+This task does not absorb C1034/C1035 runtime paging limits.
+
+Out of scope: Fixing viewer movement/paint, claiming run_core coverage, timing-dependent
+cold paint equality, weakening completeness under --allow-diff, a second
+capture harness, or adding performance workloads beyond this observer gate.
+
+Done when:
+- [ ] Emit a versioned record for each requested input/preparation/size case.
+  Hash the ordered successful warm frame bytes with explicit length/frame
+  boundaries, including cursor/style output. Independently hash every ordered
+  point/viewport tuple, including wrapped part and horizontal offset where
+  relevant. Exclude timing, addresses and private runtime identities.
+- [ ] Pin fixture, theme, dimensions, wrapping/body mode and input recipe.
+  Stable cold/settled identities are known before runs; full_cache and any
+  unsupported paint-coverage condition are explicit facts. Only genuinely
+  deterministic warmed paint earns paint parity; cold asynchronous styling
+  stays unverified, while ordered movement is still compared.
+- [ ] Build the expected matrix from requested sizes, arrow/page/wheel,
+  preparation cases, arms and measured rounds independently of parsed output.
+  Each expected record occurs exactly once per arm/round; warmups are separate.
+  Missing whole cases, duplicates, wrong identity/version, failed exit or
+  timeout make the receipt incomplete even when other rows look valid.
+- [ ] Require strong fields for strong acceptance. Older test binaries are
+  rejected or labelled unsupported/weaker with no fallback to aggregate parity.
+  --allow-diff affects exit/reporting only; incomplete data never becomes pass.
+- [ ] Existing parser/harness tests cover equal-size changed output,
+  equal-extrema reordered movement, frame-boundary ambiguity, missing cases/
+  rounds, duplicates, process failure and settled-label omission. Mutations
+  must fail despite unchanged old aggregates. Preserve useful existing tests.
+- [ ] One authorized controlled source-scroll comparison, using the updated
+  observer and retained test executables with interleaved null, at 100/54
+  columns on pinned fixtures. Identical warmed runs produce stable strong
+  evidence; actual runtime differences remain reported, including known cold
+  limits. State where hashing occurs relative to frame timing and its coverage/
+  overhead limits. Ask for state=measure and GO before this wall-time run.
+- [ ] Update the measurement contract, run focused script/harness checks and
+  final branch gates. No production performance win is claimed by this card.
+
+Stop and record if: Warm hashes remain nondeterministic after explicit fixture/theme/preparation
+control, stable case identity needs viewer behaviour changes, or runtime
+fixes are needed to make comparison pass. Preserve the offending records and
+coverage reason; do not remove cases, normalize away cursor/style differences
+or reclassify missing samples as legitimate output variance.
+
+* TODO Evidence schema and regressions
 :PROPERTIES:
 :ID: org:01a10a51-03f3-7125-a6cb-c50b6e6a9936
 :ADDED: [2026-10-04 Sun 21:27]
 :END:
 
-Land harness evidence and strict comparison parsing together. Hash the ordered
-warm emitted frame bytes with unambiguous frame boundaries, plus the complete
-ordered point/viewport sequence. Keep timing fields out of hashes. Account for
-cursor and style output and control fixture/theme identity; do not hash private
-runtime IDs. Cold runs compare deterministic movement while their asynchronous
-syntax-delivery paint remains explicitly unverified.
+Extend the existing harness/receipt fixtures with strong frame/movement evidence and independently expected cases.
 
-Build the expected arrow/page/wheel and cold/warm case set independently of
-observed rows. Require one record per expected case, arm and measured round,
-reject duplicates and nonzero process exits, and enforce requested sample counts.
-A skipped whole case must fail even if every observed case is complete. Preserve
---allow-diff reporting without relabeling an incomplete result as acceptance.
+* TODO Producer and parser together
+:PROPERTIES:
+:ID: org:01a19685-6b0c-74ce-bd44-5df71dad1da9
+:ADDED: [2026-11-01 Sun 01:51]
+:END:
 
-Script regressions supply equal-size changed output, equal-extrema reordered
-movement, absent whole cases, missing final rounds, duplicate rows and failed
-runs. Verify identical warm runs give stable hashes and cold delivery variation
-does not become false paint parity. Older test binaries lacking new evidence
-fields must be rejected for strong acceptance or reported as explicitly weaker
-comparison; never silently fall back. Run repository and script checks and one
-controlled source-scroll comparison using the updated observer, recording its
-actual coverage and overhead limits.
+Publish the versioned records and enforce exact sample completeness, retaining explicit weaker-binary handling.
 
-Reproduction (2026-10-26). Static inspection confirms the gate is still open:
-[[file-rev:cfcbce53:scripts/bench_ab.py][run_scroll]] checks warm =lines= and
-=output_kib= aggregates and cold =lines= only at lines 1063-1069 and
-1103-1110. Rows are appended as observed at lines 1090-1102; completeness only
-checks whether each arm has any rows at lines 1107-1109, and does not account
-for expected cases, requested rounds, duplicate rows or failed return codes in
-the per-case receipt. The requested controlled comparison needs wall-time runs
-and an updated observer, which research scope forbids implementing; per the
-stop rule I moved on. Recommend small-fix; the comparison contract remains
-unmet.
+* TODO Controlled acceptance
+:PROPERTIES:
+:ID: org:01a19685-6b0c-74ce-bd44-5df64bd436ec
+:ADDED: [2026-11-01 Sun 01:51]
+:END:
+
+Run the one authorized comparison, record actual coverage/overhead and any runtime differences, and update measurement docs.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19685-613f-726c-8d1a-60e376ede928
+:ADDED: [2026-11-01 Sun 01:51]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19685-6b0c-74ce-bd44-5df5a337dbbc
+:ADDED: [2026-11-01 Sun 01:51]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep producer evidence and strict receipt/parser changes in one branch so
+strong acceptance cannot run against an aggregate-only producer. Separate
+schema/completeness tests from the single controlled comparison, retaining
+all existing aggregate diagnostics for interpretation rather than authority.
+Older receipts remain explicitly weaker history, not silently upgraded.

@@ -106,6 +106,10 @@ Done when:
   dispatch, Command::available, palette entries and help bindings agree on
   core/directory-parent and the other bound hosted commands. Unsupported
   commands pass through explicitly rather than disappearing as Keep.
+- [ ] Hosted =core/entry-refresh= is reachable in the open zoxide menu and
+  a private-terminal check shows a failed refresh after installation
+  keeping the installed choices with the source error notice
+  ([[file:../C892/index.org][C892]]'s retention, otherwise unreachable).
 - [ ] The approved discovery policy is tested at its real invocation and
   return boundary, including cancellation, query/selection retention and
   stale-owner rejection where applicable. An availability-only assertion

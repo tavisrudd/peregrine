@@ -66,6 +66,39 @@ Preserve query parity, owner-drop checks, release-hook behavior and typing laten
 The persistent-index discussion is deferred design context, not part of the
 current closeout gate; account for platform fallback and root-history retention.
 
+The x f project-file picker still retains one absolute PathBuf and display
+String per candidate plus rank/match vectors. Its worker builds another full
+listing, and poll_scan clones paths into a merge HashSet. Large roots thus
+have a high live/peak footprint and fragmented path reads during queries.
+The target is the user-directed directory-prefix representation: shared
+parent/name records and packed raw name bytes, with full paths reconstructed
+only when needed, preserving ranking, matching, selection and responsiveness.
+
+This compact-storage problem is current on main =d4767a28d=. The allocator
+story above is historical: C687 selected native mimalloc and C697 removed
+the obsolete picker malloc_trim call. Final listing destruction still uses
+[[file-rev:d4767a28d:src/tui/file_picker/release.rs][the existing release ticket and retirement worker]];
+[[file-rev:d4767a28d:src/worker/pool.rs][the worker pool]] owns page collection.
+Do not reintroduce glibc trimming or another allocator action here. The prior
+RSS figures are not measurements of the current allocator/store combination.
+
+[[file-rev:d4767a28d:src/tui/file_picker.rs][FilePicker, ScanResult and ranked_order]]
+own project scan publication, seeded candidates, stable rank ties, query
+selection, previews and bounded root history. Extend them through a shared
+packed path store rather than replacing the picker UI with directory-mode.
+[[file-rev:d4767a28d:src/directory.rs][Directory Facts]] already owns packed
+parent/name facts, checked indexes, raw path reconstruction and sanitized
+labels. Its scanner supplies the existing packing/admission implementation;
+reuse or factor that owner, not a second directory-tree encoder.
+
+The layouts differ: directory facts describe hierarchical discovery, while
+x f ranks a project list and can retain seeds, controller results and include
+paths outside its root. Preserve those facts explicitly. Existing ordinary
+Orderless path matching is the oracle; prefix reuse is valid only where the
+shared matcher can prove it, with reusable full-path scratch otherwise.
+Origin: the user's large-listing report and directory-tree direction, with
+C448's existing nested-tree fixture/profile as supporting evidence.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eebe-885e-7652-855b-9e56fadff91c
@@ -576,21 +609,93 @@ Design notes:
   ignore, hidden and junk-directory rules as the scan (=rg_files=), or the
   index and a fresh scan disagree.
 
-* TODO Compact listing storage
+Allowed paths: After the storage-owner decision: =src/tui/file_picker.rs= and its existing
+ranking, scan, fixture and retirement tests; =src/directory.rs= and only the
+shared packed path/label construction and reconstruction seams in
+=src/directory/scan.rs=, with their tests. =src/tui/async_open.rs= only if
+existing bounded scan-output collection must feed that store. The existing
+search-pattern module may expose a small generic proven prefix capability;
+it must not host a picker-only matcher. =scripts/picker_memory_check.py= and
+existing nested-tree fixtures/tests; navigation/background/measurement context
+docs affected by storage ownership. No production loop change is planned.
+
+Overlap: C892 edits entry_view/zoxide; do not migrate the picker to that
+controller or alter refresh policy. Coordinate any genuinely shared Facts
+API first. C1012's loop/frame owners and C1036's source painting/line_layout
+remain untouched. C720/C1034 do not remove this listing storage cost.
+
+Out of scope: Allocator changes, glibc trimming, release-policy rewrites, persistent indexes,
+scan/ignore/hidden/binary policy changes, ranking/selection changes, a second
+path tree or matcher, and full UI/controller migration. A temporary flat arena
+is not a prerequisite to the already approved prefix-sharing direction.
+
+Done when:
+- [ ] A reviewed contract names one shared packed-path owner, checked node/
+  byte/depth admission and raw reconstruction. It covers seeded/discovered
+  identities, outside-root includes, controller paths and cancellation without
+  inventing new input limits or silently dropping choices.
+- [ ] Candidate storage shares directory prefixes and avoids full path/label
+  allocations per listed file. Scan and merge use that representation through
+  the existing publication owner; no cloned per-file seen set remains.
+- [ ] Differential tests retain labels, raw invalid-byte identities, stable
+  rank ties, seed deduplication, explicit selection, roots/hidden toggles,
+  include files, partial scans and controller parity. Reuse existing fixtures.
+- [ ] Matching stays identical to the current Orderless oracle for literals,
+  grouped/negative terms, regex, initialism, Unicode and separator-spanning
+  queries. Any directory-prefix reuse has a tested proof condition; other
+  cases use one reusable reconstructed-path scratch, not a copied matcher.
+- [ ] Two-size allocation/retained-byte tests bound worker construction and
+  merge without per-file path clones; warm query/draw guards stay at their
+  ceilings. Existing weak-owner/ticket tests retain cancellation, acceptance,
+  queued/superseded scan, parking/replacement and worker retirement semantics.
+- [ ] One authorized retained-release campaign, using picker_memory_check's
+  existing nested fixture and query observations: interleave control/candidate/
+  null, report live/peak and settled-close RSS plus identical query counts and
+  completion behaviour. Keep the declared 16 MiB equivalent-assets return
+  tolerance and report the cold Org-to-source transition separately; do not
+  compare new allocator results directly with old glibc numbers. Ask for GO
+  before wall-time/RSS work; no separate typing benchmark is needed when this
+  same observer supplies the query evidence.
+- [ ] Inspect 100/54-column filtering, cancel, accept and narrowing screenshots,
+  run final branch checks and document the actual shared storage/release owner.
+  A memory win cannot justify changed query results or unbounded key-path work.
+
+Stop and record if: The existing packed owner cannot represent outside-root/provider identities,
+sharing requires a directory-controller rewrite, matching cannot reuse the
+existing oracle, indexes cannot be bounded before allocation, or retirement
+would gain another allocator hook. Resolve the owner question before coding;
+record the smallest additional shared scope instead of making a second store.
+
+* TODO Storage and admission contract
 :PROPERTIES:
 :ID: org:01a179a9-c22b-7270-8e75-800af6d70cee
 :ADDED: [2026-10-26 Mon 12:22]
 :END:
 
+Extend current path/rank/retirement fixtures for the accepted representation.
 
-Measurement card (2026-10-26). The allocator-release slice is complete, but
-the open-listing footprint question remains. Main still stores one absolute
-path and label per candidate at =src/tui/file_picker.rs:211-219= and scans and
-sorts the listing at =src/tui/file_picker.rs:1364-1395=. The card's
-compact-storage path therefore still exists in
-[[file-rev:cfcbce53:src/tui/file_picker.rs][FilePicker]]. Recommend small-fix; the cited
-close measurements do not cover the open memory and query-cost gate. No large
-RSS run was made.
+Owner decision (supervisor, 2026-11-01): the project-list adapter extends
+Directory Facts' packed storage with explicit listing and seed semantics.
+Stop and report =question= if that would import discovery or controller
+policy, or cannot preserve ranking and entries outside the root; the
+alternative, a smaller shared parent/name store used by Facts and the file
+picker, then becomes its own bounded extraction card first.
+
+* TODO Packed publication and queries
+:PROPERTIES:
+:ID: org:01a19683-8ad8-74af-93fa-4ea97f8a8116
+:ADDED: [2026-11-01 Sun 01:49]
+:END:
+
+Replace listing/merge storage through that owner, preserve exact matching and selection, and add scaling guards.
+
+* TODO Memory and interaction acceptance
+:PROPERTIES:
+:ID: org:01a19683-8ad8-74af-93fa-4ea892768c4e
+:ADDED: [2026-11-01 Sun 01:49]
+:END:
+
+Run the single authorized campaign, inspect terminal parity and record allocator-aware results and limitations.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -616,3 +721,18 @@ Acceptance:
 - Step 2: the same RSS check, query parity with the old store on a fixture tree, a =count_allocations= test showing =poll_scan= allocates nothing per file, and a control/candidate typing-latency comparison on a large listing.
 
 - 2026-10-20 memory locality review :: the review found the picker refilter (=FilePicker::refilter=, =src/tui/file_picker.rs= lines 1049-1075) reads =labels[index]= while visiting =ranked_candidates=, a permutation of storage order, so each candidate costs a random 24-byte header read plus a random heap read; the keep-selection step also compares =candidates[*index] == path= by =Path= components. Estimated 2-4 ms per keystroke at 50,000 files on the UI thread (plausible, depends on allocator placement; not measured). Recommendation: add rank-ordered packing to step 2 (the flat name store): labels in one arena in rank order so the ranked filter is a sequential scan, with a rank-to-storage index kept only for activation. Cheap local part, independent of the store: compare =as_os_str()= in the keep step. Check with =ranking_preparation_is_bounded_and_repeated_filtering_reuses_match_capacity= and =bench_ab.py --picker-only= on a 50,000-file root.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19683-8ad8-74af-93fa-4ea773ea0f2e
+:ADDED: [2026-11-01 Sun 01:49]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Retain the completed retirement task. Refine the open Compact listing storage
+task into a reviewed storage/admission contract before runtime changes, then
+packed publication and matching parity, then one memory/query campaign. A
+broader shared-store extraction or independent query algorithm needs its own
+vetted slice; the supervisor should file it rather than letting this become
+an allocator, scanner and picker rewrite. Preserve dated release evidence,
+but mark the glibc and flat-intermediate instructions superseded on merge.

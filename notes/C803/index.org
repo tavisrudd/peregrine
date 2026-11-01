@@ -37,6 +37,36 @@ trees keep plain labels by outline node since
 [[file:../C701/index.org][C701]]. Split from
 [[file:../C721/index.org][C721]].
 
+The source outline tree still allocates search text for each symbol on every
+query edit: SourceTreeEntries strips a cached styled row or formats an
+undrawn row into a new String. Large source trees therefore pay conversion
+and allocation costs again while typing. The target is the same searchable
+row text with node-indexed plain labels prepared once, then bounded later
+edits through the shared tree matcher.
+
+On main =d4767a28d=,
+[[file-rev:d4767a28d:src/tui/source_view.rs][SourceTreeEntries::search_text and write_source_tree_row]]
+retain that behaviour. Source labels include line number, indentation and a
+fold prefix, not qualified names or body text; preambles use their own label.
+[[file-rev:d4767a28d:src/tui/outline_tree.rs][TreeRows, TreeLabelWork and TreeEntries]]
+already own row storage, cancellable preparation and matching with reusable
+scratch. DocumentTreeLabels composes a fold suffix over its node-indexed plain
+TreeRows. Extend those shared mechanisms: providers supply label/decorating
+facts; one implementation composes optional decoration and calls the matcher.
+Do not copy document search_matches into the source adapter.
+
+The current source outline_generation also changes when fold projections
+rebuild. It is not a fold-independent label identity. Bind source labels to
+the immutable PreparedOutline symbols owner and formatting facts, retaining
+that owner or an equivalent validated revision witness. Reuse labels across
+projection-only folds; invalidate equal-sized outline replacements. Map
+projected entries through TreeProjection::node before indexing labels.
+Source plain text currently does not depend on theme or width; state that
+explicitly rather than importing the styled-row cache key accidentally.
+Document labels keep their existing width/theme/heading and adoption guards.
+Origin: the C721 source-label split; C701 and C802 delivered the document
+mechanism, not this source adapter.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a16126-ad14-7104-a8d4-ffd786b177ea
@@ -115,14 +145,61 @@ outline replacement lacks an identity guard; or sharing would require mode
 switches in the generic tree controller. Record the missing capability instead
 of copying document matching into SourceTreeEntries.
 
+Allowed paths: =src/tui/source_view.rs= only source outline/search ownership, installation
+and readiness adapters; =src/tui/outline_tree.rs= for shared label parts,
+preparation/storage and matching; =src/tui/document_outline.rs= only to use
+that shared composition capability; their existing fixtures/tests, including
+=src/tui/tests/tree_search.rs=; =docs/context/source-view.org= and
+=docs/context/drawing-and-input.org=.
+
+Overlap: C1036 edits source_view row painting and line_layout; keep this card
+in outline/search methods and coordinate shared-file rebases. C720's budget
+and C1034's projection coverage remain unchanged. No planned edit overlaps
+C1012's event-loop/frame owners or C892's entry_view/zoxide owners.
+
+Out of scope: Changing searchable text, parsing, narrowing or selection semantics;
+projection-row keyed labels; a source-specific matcher; a second plain-label
+cache; changes to document C721/C802 adoption; row painting, cursor proof,
+C1036, or synchronous bulk label construction on the first key.
+
+Done when:
+- [ ] Actual source TreeSearch at 1,000 and 2,000 symbols has zero label
+  conversions on later edits. Reuse C701's bound: the larger case allocates
+  at most four more allocations and fewer than 64 total for the edit.
+  Separate matcher/result capacity from label construction in the assertions.
+- [ ] Existing source-row text is the parity oracle for cached and undrawn
+  symbols at 100/54 columns: line numbers, Unicode, indentation, prefix fold
+  mark, preamble, empty/deleted queries and excluded qualified/body-only text.
+- [ ] One label-parts composition/matching implementation serves source and
+  document providers; prefix and suffix decoration positions remain distinct
+  provider facts. Keep other providers' existing default behaviour.
+- [ ] Source labels have one immutable-outline identity and node indexing.
+  Fold/narrowing projection changes reuse valid labels; same-count content
+  replacement cannot reuse stale text. Document adoption guards stay intact.
+- [ ] First-fill work uses the existing WorkerJob/permit path, cancels between
+  symbols and rejects stale outline/query results. A held producer proves
+  immediate query input with previous complete rows, without a loading state.
+- [ ] Extend current source/document fixtures and allocation guards; new
+  regressions fail on main. Check both terminal widths with opened screenshots
+  for repeated edits, folds, narrowing, cancellation and outline replacement.
+- [ ] One measurement: the existing fast instruction guard with its null,
+  documenting that ordinary motion is not a source-search latency benchmark.
+  Allocation/build-count regressions establish the claimed mechanism. Run
+  normal final branch checks and update cache lifetime/key documentation.
+
+Stop and record if: The immutable outline lacks a usable witness; text parity needs more than
+small label parts; allocations instead come from matcher/result capacity;
+sharing requires mode dispatch or another cache; or cold preparation needs
+new input/loading policy. Record the missing capability instead of widening
+into document adoption, source painting or a second search engine.
+
 * TODO Source contract
 :PROPERTIES:
 :ID: org:01a16126-ad13-7751-b3f2-0ed2910227e8
 :ADDED: [2026-10-21 Wed 18:08]
 :END:
 
-Add parity and allocation regressions through the actual shared TreeSearch,
-including uncached rows and equal-size outline replacement.
+Extend existing source and shared tree fixtures with row-text parity, two-size later-edit allocation/build counts, held label preparation and equal-sized immutable-outline replacement regressions.
 
 * TODO Shared composition
 :PROPERTIES:
@@ -156,6 +233,20 @@ document cache keys and lifetime.
 :ID: org:01a16138-afc6-7277-904a-279afa9782f6
 :ADDED: [2026-10-21 Wed 18:27]
 :END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1967c-bcf9-7616-b186-338cb709362f
+:ADDED: [2026-11-01 Sun 01:41]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep the existing four tasks. The ordered task below replaces only Source
+contract; retain Shared composition, Source labels and Acceptance. Extend
+TreeRows storage and TreeLabelWork rather than building another cache/work
+framework. Bulk first fill must remain off the UI thread; use the existing
+query-pending/readiness protocol with the prior complete rows retained.
+No document-preparation or adoption redesign is included.
 ** Codex-ready refinement 2026-10-21
 :PROPERTIES:
 :ID: org:01a1613a-966b-73d1-9f20-a7eccb9a7003

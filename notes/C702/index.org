@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C702
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Hot-loop performance review 2026-10-19
 :CREATED_BY: sonnet-5.5-medium
@@ -69,6 +69,13 @@ CLOCK: [2026-11-01 Sun 01:22]
   Session-ID: 01a195a5-2dcb-7ff3-8844-7cbffd2519db
 - Card state STARTED → WAITING [2026-11-01 Sun 01:26]
   Note: Encoding nulls match; cross-revision row shift likely cold-paging timing (C1034); rerun the decoded comparison once after C1034 lands
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state WAITING → TODO [2026-11-01 Sun 01:53]
+  Note: C1034 landed
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state TODO → STARTED [2026-11-01 Sun 01:53]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:

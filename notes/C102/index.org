@@ -25,6 +25,33 @@ budget (=decision-startup= in the window plan) when opening a 2.3 MB
 synthetic Org file. Find where the time goes and meet the budget, or show
 what the first viewport needs that cannot fit.
 
+Opening a large Org document once recorded 55.4 ms to first paint against
+the 16 ms startup budget. That historical number is not a current regression
+measurement: loading, preparation and first-frame ownership have changed.
+The startup budget remains a current measurement question, so retain this
+card as a bounded measure-first task rather than optimizing the cited old
+line numbers or cancelling without current evidence.
+
+On main =d4767a28d=,
+[[file-rev:d4767a28d:src/tui/bootstrap.rs][bootstrap and initial-resource admission]]
+start the session, and
+[[file-rev:d4767a28d:src/tui/async_open.rs][prepare_initial_source_with_input]]
+uses the existing worker and waits for its first viewport. Document opening
+uses its existing preparation/render owners. C1034 changes early source
+paging geometry; C720 changes folded truncation decoration. Neither supplies
+a new large-Org startup breakdown or permission to bypass first-frame proof.
+
+Reuse the launch root and successful-presentation attribution in
+[[file-rev:d4767a28d:src/tui/startup_timing.rs][startup_timing]], frame timing and
+the existing TimingViewer-based explicit-file observer. Extend
+[[file-rev:d4767a28d:scripts/deep_open_timing.py][deep_open_timing]] case predicates
+for the required file modes if necessary, using the same capture/stage reader.
+startup_interaction_check already validates mode/target attribution. Do not
+create another PTY recorder or infer a budget pass from an empty outlier log.
+The inherited bench_ab --startup-only gate is unsuitable here: its observer
+launches with no file and measures prompt/listing arrival, not this route.
+Origin: the C90 large-file startup outlier and the standing startup budget.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee8f-8353-7d67-8646-faebcec2c6e3
@@ -40,39 +67,94 @@ what the first viewport needs that cannot fit.
   largest files, or the remaining gap explained; =bench_ab.py= startup
   comparison.
 
-* TODO First paint within budget
+Allowed paths: Existing explicit-file observer/case support in =scripts/deep_open_timing.py=,
+its focused tests, and existing shared TimingViewer/fixture helpers only if
+a missing case requires them; =docs/context/measurement.org= and
+=docs/context/background-work.org=. Startup/loading/preparation/rendering,
+frame timing and trace modules are read-only attribution sources in this
+slice; adding runtime instrumentation requires a named missing phase first.
+
+Overlap: C1012 owns event-loop/frame-state facilities; do not refactor or
+instrument that owner incidentally. C1036 owns source row painting/line_layout;
+measure its landed baseline without editing it. No C892 entry/zoxide change
+is needed. Rebase observations onto main containing C1034/C720.
+
+Out of scope: A second startup clock/capture harness, no-argument picker results presented
+as explicit-file startup, unproved placeholders/blank frames, lazy work that
+changes the first visible result, broad renderer/cache rewrites, bounded
+position maps, or persistent instrumentation on input/draw hot paths.
+
+Done when:
+- [ ] Pin a deterministic approximately 2.3 MB Org workload, its structure,
+  startup fold state and expected first viewport. Recover the original shape
+  if possible; otherwise state that size alone does not recreate C90's case.
+  Pin the large Org, Markdown and source comparison fixtures by revision.
+- [ ] At 100/54 columns distinguish launch-to-first complete frame, launch-to-
+  usable intended content and application-main-to-successful flush. A header
+  or placeholder alone cannot satisfy content/styling/point readiness.
+- [ ] One authorized quiet-host measurement campaign: retained release
+  control/candidate/control-null through the existing explicit-file observer,
+  interleaved on fixed fixtures. For an unchanged baseline, use a same-binary
+  null to establish current variation instead of inventing a candidate.
+  Record stage/task attribution and a separately labelled syscall-count
+  diagnostic within that campaign; tracing overhead is not startup latency.
+- [ ] Report the 16 ms first-paint result and what the viewport actually needs,
+  including unattributed launch gaps and cold/source-asset policy. A budget
+  miss identifies a current owner/cost, not an assumed cause from an old log.
+- [ ] Extend observer tests for wrong/missing content, absent startup records,
+  unsuccessful frames and stale attribution. Existing startup interaction
+  checks remain intact. Inspect private-tmux screenshots at both widths.
+- [ ] If the current cases meet budget, recommend closing without a runtime
+  patch. Otherwise record the bounded cost, practical limit and next scoped
+  fix; do not leave an unbounded optimize-until-fast task. Normal checks apply
+  to observer/doc changes. Request state=measure and GO before wall-time work.
+
+Stop and record if: The historical workload or first usable frame cannot be identified, the
+observer cannot distinguish startup from later background work, a quiet host
+is unavailable, or an instrumentation gap requires production edits. Record
+that gap and a minimal follow-up; do not claim current numbers from C90 or
+from the unrelated no-argument startup benchmark.
+
+* TODO Workload and boundary inventory
 :PROPERTIES:
 :ID: org:01a179a9-c21f-74bc-88d6-3cdcc2a2b2f8
 :ADDED: [2026-10-26 Mon 12:22]
 :END:
 
+Pin the explicit-file fixtures and reuse the existing launch/frame/stage observer with mode-specific content predicates; distinguish stale historical evidence from current facts.
 
-Measurement card (2026-10-26). This asks whether startup meets a latency
-budget; it does not name a separate functional defect. The current source-open
-path still exists:
-[[file-rev:cfcbce53:src/tui/async_open.rs][prepare_initial_source_with_input]]
-waits for the initial viewport at =src/tui/async_open.rs:208-231=. The launch path still starts that job in [[file-rev:cfcbce53:src/tui/bootstrap.rs][bootstrap]] at
-=src/tui/bootstrap.rs:434-445=. Recommend
-small-fix while the original 55.4 ms report lacks a current phase breakdown;
-no wall-time run was authorized in this batch.
+* TODO Authorized startup breakdown
+:PROPERTIES:
+:ID: org:01a19680-2980-7285-816a-bfc31eaab03d
+:ADDED: [2026-11-01 Sun 01:45]
+:END:
+
+Run the one quiet-host comparison campaign and syscall diagnostic, with complete successful-frame evidence and null.
+
+* TODO Budget disposition
+:PROPERTIES:
+:ID: org:01a19680-2980-7285-816a-bfc25ad2df2b
+:ADDED: [2026-11-01 Sun 01:45]
+:END:
+
+Record current budget outcomes and limits, closing without code if met or naming the smallest justified implementation slice.
 
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-af5c-708d-bcde-814cac6c8792
 :ADDED: [2026-10-05 Mon 19:22]
 :END:
-Groomed 2026-10-05 against 7da1fe09.
 
-- Origin :: agent measurement against a user requirement (the 16 ms first-frame budget, [[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]] and invariant 7 in [[file-rev:7da1fe09:performance.org][performance.org]]); the 55.4 ms figure came from the [[file:../C90/index.org][frame budget outlier log]] on 2026-09-29.
-- Current status :: stale figure. Much of the open, prepare and render path has changed since 2026-09-29, so nothing here is confirmed on main.
-- Recommendation :: keep, measure first. If every file is within budget, record the figures and close.
-- Corrections :: the 55.4 ms figure is out of date. The frame log ([[file-rev:7da1fe09:src/tui/frame_timing.rs][frame_timing]], =STARTUP_BUDGET=) logs only over-budget startups to =*log*=, so a quiet log on a large file already shows the budget is met.
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19680-2980-7285-816a-bfc115c7c590
+:ADDED: [2026-11-01 Sun 01:45]
+:END:
+Vetted by the supervisor and merged into the card body.
 
-Refined route. Measure first: build release, open each file in a private tmux pane at 100 and 54 columns and read =*log*= for a startup outlier, then count system calls on the startup path (=strace -c -f=). Otherwise attribute the time to phases (read, prepare, first-viewport render, first paint) and move work the first viewport does not need off the path, per invariant 7. Do not start on bounded position maps ([[file:../C359/index.org][C359]], parked) unless the breakdown shows map construction is the cost; then ask the user first.
-
-Acceptance:
-- A startup breakdown (phases and system call counts) is recorded for the 2.3 MB synthetic Org file and the repository's largest Org, Markdown and source files on a release build.
-- First paint is within 16 ms for each, or the remaining gap is explained by what the first viewport needs.
-- Any code change has a =bench_ab.py= startup comparison.
-
-Allowed paths: =src/cli.rs=, =src/tui.rs=, =src/tui/document_view.rs=, =src/tui/document_view/paint.rs=, =src/tui/preparation.rs=, =src/tui/async_open.rs=, the renderer entry, =performance.org=, =docs/context/file-info-and-external.org=, =docs/context/background-work.org=.
+Recommended split: One measurement slice: pin workloads and observation boundaries, collect the
+current breakdown, then close with a budget result or a specific remaining
+cost and follow-up recommendation. No speculative runtime rewrite is part of
+this slice. If a reproducible cost needs implementation, propose its smallest
+owner/scope after the breakdown rather than using the old broad path list.
+Replace the inherited no-argument startup comparison wording on merge.

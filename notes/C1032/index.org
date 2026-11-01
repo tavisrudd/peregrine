@@ -39,6 +39,34 @@ if the panic is in production).
 
 Origin: codex-2's full workspace run for C719, 2026-11-01.
 
+The test suite still contains temporary-root spelling and layout assumptions.
+A long or symlinked TMPDIR can fail path comparisons, directory pointer/layout
+fixtures and definition-exclusion search while the same tests pass under the
+default root. This makes unrelated changes appear broken. The target is the
+same functional assertions under default, long and symlinked temporary roots,
+without changing product path display or raw resource identity.
+
+The reported failure count has not been rerun in this research batch. Main
+=d4767a28d= still has a concrete fixture panic:
+[[file-rev:d4767a28d:src/tui/entry_pointer/tests.rs][clipped_wide_root_character_has_no_target_on_blank_cell]]
+subtracts the full temporary label from a fixed width and unwraps checked_sub.
+That is fixture arithmetic, not evidence that production clipping panics.
+[[file-rev:d4767a28d:src/test_fixtures.rs][FixtureDir]] owns temporary test roots;
+path and pointer tests also create local roots. Definition-exclusion tests
+build absolute and relative roots themselves. Reuse/extend these existing
+fixtures and the existing isolation helper rather than adding independent
+canonicalization and path-sizing workarounds to each test.
+
+Canonical backing-root spelling may be appropriate for a fixture's physical
+identity; tests deliberately exercising lexical paths, symlinks or raw names
+must retain those distinctions. The clipped-wide-cell test must still place
+a two-cell glyph across the painted boundary and reject its blank cell;
+skipping it or saturating padding to zero without preserving that geometry
+would lose its regression. Derive geometry through the existing formatter
+and painted extent instead of copying clipping arithmetic into the fixture.
+C720's decoration budget does not fix these directory-path assumptions.
+Origin: the C719 full-suite run reported in this card on 2026-11-01.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1960c-1738-7275-8e0e-24f3ab3b416c
@@ -55,11 +83,89 @@ Done when:
 
 Stop and record if: a fix needs a product decision about path display.
 
-* TODO Temporary-root independence
+Allowed paths: =src/test_fixtures.rs= and existing test-local temporary-root fixtures;
+=src/paths/tests.rs=, =src/tui/entry_pointer/tests.rs=,
+=src/tui/entry_view/tests.rs= and =src/xref/dumb_jump/tests.rs= for the reported
+cases. Additional path-spelling test modules identified by the initial matrix
+are limited to the same fixture repairs and must be named in the task notes
+before editing. Production path-clipping code is allowed only after a
+reproduction locates an actual production panic and records its owner.
+
+Overlap: entry_view tests share a module with C892; keep its refresh-policy
+cases unchanged and coordinate edits. No planned production edit touches
+C1012's loop/frame owners or C1036's source painting/line_layout. A newly
+located production issue may need a separate scoped follow-up.
+
+Out of scope: Global production path canonicalization, display-policy changes, weakened
+assertions, skipped tests, longer sleeps/deadlines as a substitute for correct
+fixtures, or forcing the suite back to /tmp. Do not overwrite process-global
+environment in parallel tests; use run_isolated for environment cases.
+
+Done when:
+- [ ] Record the current failing cases under a default root, a long writable
+  root and a symlink to it. Run affected tests alone as well as together so
+  independent matcher/environment initialization cannot hide failures.
+- [ ] Shared fixture changes remove unintended dependence on temporary-base
+  length and physical spelling while keeping explicit lexical/symlink/raw
+  identity cases meaningful. Use one root policy rather than per-test fixes.
+- [ ] Directory fixtures still exercise their intended painted clipping,
+  pointer targets and selection at 100 and 54 columns. The wide-root case
+  neither underflows nor silently stops testing a clipped wide character.
+- [ ] Definition exclusion still finds the same ordinary files and rejects
+  generated directories for absolute/relative roots, with and without ignore
+  files; classify any zero-result failure before choosing a repair.
+- [ ] New regressions fail on the old assumption. If a production panic is
+  found, add a focused production regression and keep the existing shared
+  clipping implementation as its owner.
+- [ ] One validation matrix: final full workspace tests under default, long
+  and symlinked TMPDIR, with the actual root forms recorded. No latency/RSS
+  benchmark is needed for fixture-only work. Production hot-path changes,
+  if separately justified, need the usual fast guard instead of an invented
+  test-speed claim. Formatting and clippy remain required final checks.
+
+Stop and record if: The failures need a product path-display decision, a new canonicalization
+policy, a matcher/ignore behaviour change or an unapproved production owner.
+Preserve the failing inputs and smallest boundary; do not mask them with
+shorter roots, skipped cases or broad normalization.
+
+* TODO Root-sensitive failure inventory
 :PROPERTIES:
 :ID: org:01a1960c-1738-7275-8e0e-24f26adb47f8
 :ADDED: [2026-11-01 Sun 00:38]
 :END:
 
-Reproduce the eight failures with a long =TMPDIR=, find each test's
-assumption, and fix it in the shared fixture rather than per test.
+Reproduce the reported cases in the three root forms and isolation, locating fixture versus production causes.
+
+* TODO Shared fixture repairs
+:PROPERTIES:
+:ID: org:01a1967e-537c-722c-a710-00b81711d63d
+:ADDED: [2026-11-01 Sun 01:43]
+:END:
+
+Extend the existing root and painted-layout fixtures, preserving lexical identity and every functional assertion.
+
+* TODO Matrix closeout
+:PROPERTIES:
+:ID: org:01a1967e-537c-722c-a710-00b7d89aa368
+:ADDED: [2026-11-01 Sun 01:43]
+:END:
+
+Prove the old assumptions fail, run the full root matrix and final checks, and record any separate production finding explicitly.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1967e-49a0-768b-b2d1-cc6e475486aa
+:ADDED: [2026-11-01 Sun 01:43]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a1967e-537c-722c-a710-00b6a9f45d14
+:ADDED: [2026-11-01 Sun 01:43]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep one test-root independence task. First inventory the default/long/symlink
+failure differential, including each test alone; then repair shared fixture
+causes and retain the original behavioural checks. The search failure's cause
+is not established by reading: distinguish a bad fixture/root spelling from
+an actual ignore/search defect before changing production.
