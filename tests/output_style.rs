@@ -349,3 +349,89 @@ fn a_directory_is_an_error_without_a_terminal_or_with_an_output_flag() {
         );
     }
 }
+
+#[test]
+fn source_print_keeps_framing_and_sanitizes_input() {
+    let sandbox = Sandbox::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture.rs");
+    for source in [
+        &b""[..],
+        &b"fn main() {}"[..],
+        &b"fn main() {}\n"[..],
+        &b"\xef\xbb\xbffn main() {}\r\n\tlet x = 1;\n"[..],
+        &b"fn main() {\n\xff\x1b[31m}\n"[..],
+    ] {
+        std::fs::write(&path, source).unwrap();
+        let invoke = |args: &[&str]| {
+            sandbox
+                .viewer()
+                .arg(&path)
+                .args(args)
+                .env_remove("CLICOLOR_FORCE")
+                .env_remove("PERE_FACES")
+                .output()
+                .unwrap()
+        };
+        let plain = invoke(&["--print", "--plain"]);
+        let default = invoke(&["--print"]);
+        let pretty = invoke(&["--print", "--pretty"]);
+        assert!(
+            plain.status.success(),
+            "{}",
+            String::from_utf8_lossy(&plain.stderr)
+        );
+        assert!(
+            default.status.success(),
+            "{}",
+            String::from_utf8_lossy(&default.stderr)
+        );
+        assert!(
+            pretty.status.success(),
+            "{}",
+            String::from_utf8_lossy(&pretty.stderr)
+        );
+        let mut sanitized = source.to_vec();
+        pere_text::sanitize_bytes(&mut sanitized);
+        assert_eq!(plain.stdout, sanitized);
+        assert_eq!(default.stdout, sanitized);
+        let expected = sanitized
+            .strip_prefix(b"\xef\xbb\xbf")
+            .unwrap_or(&sanitized);
+        assert_eq!(
+            pere_text::strip_ansi(&String::from_utf8(pretty.stdout).unwrap()),
+            String::from_utf8_lossy(expected)
+        );
+    }
+}
+
+#[test]
+fn syntect_source_print_is_byte_identical_to_bat() {
+    let sandbox = Sandbox::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture.py");
+    let source = b"def example():\n    return 'text'\n";
+    std::fs::write(&path, source).unwrap();
+    let output = sandbox
+        .viewer()
+        .arg(&path)
+        .args(["--print", "--pretty"])
+        .env_remove("CLICOLOR_FORCE")
+        .env_remove("PERE_FACES")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut bat = bat::PrettyPrinter::new();
+    bat.input(bat::Input::from_bytes(source).name(&path))
+        .line_numbers(false)
+        .header(false)
+        .colored_output(true)
+        .language("Python");
+    let mut expected = String::new();
+    bat.print_with_writer(Some(&mut expected)).unwrap();
+    assert_eq!(output.stdout, expected.as_bytes());
+}

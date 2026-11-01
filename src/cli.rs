@@ -1035,15 +1035,37 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         }
         let mut bytes = resource.bytes.to_vec();
         pere_text::sanitize_bytes(&mut bytes);
-        let print_pretty = |text: &[u8]| {
+        let colours = tui::faces::syntax_colours();
+        let print_pretty = |text: Vec<u8>| {
+            if let (true, Some(colour)) = (style.color, envelope.mode.highlight().tree_sitter()) {
+                let mode = envelope.mode;
+                // A slow output consumer must not impose a deadline on this job.
+                let job =
+                    crate::worker::WorkerJob::spawn_service_waking("Print source", move |permit| {
+                        use std::io::Write;
+                        let stdout = io::stdout();
+                        let mut output = io::BufWriter::new(stdout.lock());
+                        let result = tui::visit_tree_rows(
+                            &text,
+                            mode,
+                            colour,
+                            colours,
+                            permit,
+                            |row, ending| {
+                                output.write_all(row.as_bytes())?;
+                                output.write_all(ending)
+                            },
+                        );
+                        Ok(result.and_then(|()| output.flush()))
+                    });
+                return job.wait_result().map_err(io::Error::other)?;
+            }
             crate::headless::print_source_pretty(
-                text,
+                &text,
                 &file,
                 style.color,
                 envelope.mode.highlight().syntax(),
-                tui::faces::settings()
-                    .syntax_theme
-                    .map(|theme| theme.name()),
+                colours.theme.map(|theme| theme.name()),
             )
         };
         if args.tree || args.zoom && style.to_stdout {
@@ -1067,7 +1089,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 process::exit(2)
             });
             let result = if !args.tree && style.color {
-                print_pretty(&output)
+                print_pretty(output)
             } else {
                 io::stdout().write_all(&output)
             };
@@ -1085,7 +1107,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 }
             }
         } else {
-            if let Err(error) = print_pretty(&bytes) {
+            if let Err(error) = print_pretty(bytes) {
                 diagnostic!("pere: {error}");
                 process::exit(1);
             }

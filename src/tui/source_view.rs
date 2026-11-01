@@ -1,6 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
-pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows};
+pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows, visit_tree_rows};
 mod index_cache;
 mod interpretation;
 use index_cache::IndexMap;

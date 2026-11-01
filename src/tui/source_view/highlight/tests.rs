@@ -1055,6 +1055,211 @@ fn syntax_faces(faces: &str) -> SyntaxFaces {
 }
 
 #[test]
+fn tree_row_visitor_preserves_framing_and_matches_viewer() {
+    let path = Path::new("visitor.rs");
+    let mode = crate::mode::mode_for(path);
+    let colour = mode.highlight().tree_sitter().unwrap();
+    let permit = crate::worker::WorkerPermit::for_test();
+    for source in [
+        &b""[..],
+        &b"fn main() {}"[..],
+        &b"fn main() {}\n"[..],
+        &b"\xef\xbb\xbffn a() {}\r\n\tlet a = 1;\n"[..],
+        &b"fn a() {}\n\xff\n"[..],
+    ] {
+        let mut output = Vec::new();
+        visit_tree_rows(
+            source,
+            mode,
+            colour,
+            SyntaxColours::default(),
+            &permit,
+            |row, ending| {
+                output.push((row.to_owned(), ending.to_vec()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        let mut viewer = tree_highlighter(source, path, true);
+        viewer.install(Some(whole_runs(source, path)));
+        let expected = viewer.rows(0, false).unwrap().rows;
+        assert_eq!(
+            output.iter().map(|row| &row.0).collect::<Vec<_>>(),
+            expected.iter().collect::<Vec<_>>()
+        );
+        let plain = output
+            .iter()
+            .map(|(row, ending)| {
+                let mut text = pere_text::strip_ansi(row).into_bytes();
+                text.extend_from_slice(ending);
+                text
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let without_bom = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
+        assert_eq!(
+            String::from_utf8_lossy(&plain),
+            String::from_utf8_lossy(without_bom)
+        );
+    }
+}
+
+#[test]
+fn tree_row_visitor_propagates_output_failure_and_cancellation() {
+    let mode = crate::mode::mode_for(Path::new("visitor.rs"));
+    let colour = mode.highlight().tree_sitter().unwrap();
+    let permit = crate::worker::WorkerPermit::for_test();
+    let mut visits = 0;
+    let failure = visit_tree_rows(
+        b"fn first() {}\nfn second() {}\n",
+        mode,
+        colour,
+        SyntaxColours::default(),
+        &permit,
+        |_, _| {
+            visits += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+        },
+    )
+    .unwrap_err();
+    assert_eq!(failure.kind(), std::io::ErrorKind::BrokenPipe);
+    assert_eq!(visits, 1);
+
+    let (started, ready) = std::sync::mpsc::channel();
+    let (release, wait) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("cancel visitor", move |permit| {
+        started.send(()).unwrap();
+        wait.recv().unwrap();
+        let mut visited = false;
+        let result = visit_tree_rows(
+            b"fn first() {}",
+            mode,
+            colour,
+            SyntaxColours::default(),
+            permit,
+            |_, _| {
+                visited = true;
+                Ok(())
+            },
+        );
+        Ok((result.is_err(), visited))
+    });
+    ready.recv().unwrap();
+    job.cancel();
+    release.send(()).unwrap();
+    assert_eq!(job.wait_result().unwrap(), (true, false));
+}
+
+#[test]
+fn tree_row_visitor_warm_allocation_ceiling() {
+    let mode = crate::mode::mode_for(Path::new("alloc.rs"));
+    let colour = mode.highlight().tree_sitter().unwrap();
+    let source = "fn example() { let value = 1; }\n".repeat(super::super::CHUNK);
+    let permit = crate::worker::WorkerPermit::for_test();
+    let sweep = || {
+        visit_tree_rows(
+            source.as_bytes(),
+            mode,
+            colour,
+            SyntaxColours::default(),
+            &permit,
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    };
+    sweep();
+    let (_, allocations) = crate::alloc_count::count_allocations(sweep);
+    assert!(
+        allocations <= 3354,
+        "warm visitor allocated {allocations} times"
+    );
+}
+
+#[test]
+fn tree_row_visitor_keeps_large_source_in_window_policy() {
+    let mode = crate::mode::mode_for(Path::new("large.rs"));
+    let colour = mode.highlight().tree_sitter().unwrap();
+    let mut source = vec![b'x'; WHOLE_PARSE_BYTES + 1];
+    source.push(b'\n');
+    let mut visited = 0;
+    visit_tree_rows(
+        &source,
+        mode,
+        colour,
+        SyntaxColours::default(),
+        &crate::worker::WorkerPermit::for_test(),
+        |row, ending| {
+            visited += 1;
+            assert_eq!(pere_text::strip_ansi(row).len(), WHOLE_PARSE_BYTES + 1);
+            assert_eq!(ending, b"\n");
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(visited, 1);
+}
+
+#[test]
+fn source_print_matches_tree_sitter_viewer_colours() {
+    use std::process::Command;
+
+    let sandbox = tempfile::tempdir().unwrap();
+    let path = sandbox.path().join("fixture.rs");
+    let source = b"fn first() {\n    let text = \"hello\";\n}\n";
+    std::fs::write(&path, source).unwrap();
+    let face = "syntax-keyword-storage = { fg = \"#ff0000\", bold = true }";
+    let face_path = sandbox.path().join("faces.toml");
+    std::fs::write(
+        &face_path,
+        format!("[faces]\nsyntax-theme = \"Nord\"\n{face}\n"),
+    )
+    .unwrap();
+    let executable = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("pere");
+    let output = Command::new(executable)
+        .arg(&path)
+        .args(["--print", "--pretty"])
+        .env("PERE_FACES", face_path)
+        .env("XDG_CONFIG_HOME", sandbox.path().join("config"))
+        .env("XDG_STATE_HOME", sandbox.path().join("state"))
+        .env("XDG_CACHE_HOME", sandbox.path().join("cache"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let mut viewer = tree_highlighter(source, &path, true);
+    viewer.retheme(crate::tui::faces::SyntaxColours {
+        theme: nord(),
+        faces: syntax_faces(face),
+    });
+    viewer.install(Some(whole_runs(source, &path)));
+    let rows = viewer.rows(0, false).unwrap().rows;
+    let printed: Vec<_> = printed.lines().collect();
+    assert_eq!(printed.len(), rows.len());
+    for width in [100, 54] {
+        for (actual, expected) in printed.iter().zip(&rows) {
+            let mut canvas = crate::tui::canvas::Canvas::new(width, 2);
+            canvas.text(0, 0, actual, width);
+            canvas.text(1, 0, expected, width);
+            assert_eq!(
+                canvas.row(0),
+                canvas.row(1),
+                "CLI differs from viewer at {width}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_syntax_face_colours_its_captures_over_the_syntax_theme() {
     let source = b"fn first() {\n    let s = \"text\";\n    if s.is_empty() { return; }\n}\n";
     let path = Path::new("faces.rs");

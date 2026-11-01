@@ -936,8 +936,13 @@ scripts/generate-highlight-matchers.sh   # rewrites src/ts_highlight/<grammar>.r
 Recorded debt: tree-sitter's colours differ from bat's (user decision
 2026-10-18 accepts this): it colours user types and path-qualified calls that
 bat leaves plain, and macro arguments stay plain without the injection query.
-=--print= of a source file still prints bat's colours. The whole parse's
-transient tree is held once per open on the job thread; the window parses
+Source =--print --pretty= visits the same tree-sitter rows and capture palette
+on a cancellable worker, retaining at most one 128-row styled batch. Excerpts
+start with their selected text and no earlier syntax context. Syntect modes
+keep bat output. A warm 128-row print-visitor fixture has a ceiling of 3354
+Rust allocations, mostly existing parse, capture and row construction; this
+cold worker path still allocates. The whole parse's transient tree is held once per open on
+the job thread; the window parses
 before it land repeat a little of its work.
 
 * Invariants this area leans on

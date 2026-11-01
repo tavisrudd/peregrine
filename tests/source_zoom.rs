@@ -275,3 +275,38 @@ fn source_zoom_uses_each_mode_outline_and_reports_modes_without_one() {
     assert!(err.contains("source narrowing is unavailable"), "{err}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn source_zoom_colours_the_selected_excerpt_without_hidden_context() {
+    let dir = fixtures(
+        "source-zoom-context",
+        &[(
+            "host.rs",
+            "/* hidden opening\n*/ fn target() {\n    let value = 1;\n}\n",
+        )],
+    );
+    let host = dir.join("host.rs");
+    let (ok, excerpt, error) = pere(&[
+        host.to_str().unwrap(),
+        "--plain",
+        "--zoom",
+        "--jump",
+        "target",
+    ]);
+    assert!(ok, "{error}");
+    assert!(excerpt.contains("*/ fn target"), "{excerpt:?}");
+    let standalone = dir.join("excerpt.rs");
+    std::fs::write(&standalone, &excerpt).unwrap();
+    let (ok, zoom, error) = pere(&[
+        host.to_str().unwrap(),
+        "--pretty",
+        "--zoom",
+        "--jump",
+        "target",
+    ]);
+    assert!(ok, "{error}");
+    let (ok, direct, error) = pere(&[standalone.to_str().unwrap(), "--print", "--pretty"]);
+    assert!(ok, "{error}");
+    assert_eq!(zoom, direct);
+    std::fs::remove_dir_all(dir).unwrap();
+}

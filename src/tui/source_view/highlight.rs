@@ -93,6 +93,60 @@ pub(crate) fn highlight_ordered_rows(
     highlighter.ordered_rows(lines, check)
 }
 
+/// Visit tree-sitter rows in bounded chunks on the calling worker. The caller
+/// chooses the mode and appearance once and owns output framing.
+pub(crate) fn visit_tree_rows(
+    source: &[u8],
+    mode: &'static crate::mode::MajorMode,
+    colour: &'static TreeSitterColour,
+    colours: SyntaxColours,
+    permit: &crate::worker::WorkerPermit,
+    mut visit: impl FnMut(&str, &[u8]) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let check = || permit.check().map_err(std::io::Error::other);
+    check()?;
+    let starts = Arc::new(crate::resource::line_starts(source));
+    let whole = source.len() <= WHOLE_PARSE_BYTES;
+    let mut highlighter =
+        TreeHighlighter::new(source, Some(Arc::clone(&starts)), colour, colours, whole);
+    if whole {
+        let mut runs = None;
+        parse_whole(
+            colour,
+            mode,
+            source,
+            &starts,
+            None,
+            &mut |result| runs = result,
+            permit,
+        )
+        .map_err(std::io::Error::other)?;
+        highlighter.install(runs.map(Arc::new));
+    }
+    for chunk in 0..starts.len().div_ceil(super::CHUNK) {
+        check()?;
+        let rows = highlighter
+            .rows(chunk, false)
+            .map_err(std::io::Error::other)?
+            .rows;
+        for (index, row) in rows.iter().enumerate() {
+            check()?;
+            let line = chunk * super::CHUNK + index;
+            let end = starts.get(line + 1).copied().unwrap_or(source.len());
+            let start = starts[line];
+            let ending = if source[start..end].ends_with(b"\r\n") {
+                &b"\r\n"[..]
+            } else if source[start..end].ends_with(b"\n") {
+                &b"\n"[..]
+            } else {
+                &b""[..]
+            };
+            visit(row, ending)?;
+        }
+    }
+    Ok(())
+}
+
 /// bat skips syntax highlighting on lines longer than this.
 const LONG_LINE: usize = 16 * 1024;
 

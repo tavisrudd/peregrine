@@ -161,7 +161,7 @@ mod search_ui;
 mod search_worker;
 pub(crate) mod selection;
 mod source_view;
-pub(crate) use source_view::highlight_excerpt;
+pub(crate) use source_view::{highlight_excerpt, visit_tree_rows};
 mod state_transfer;
 mod store_link;
 mod survey;

@@ -282,8 +282,11 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
   =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
   stdout and the style. Explicit =--pretty= forces color through pipes;
   =--plain= and implicit piped output remain uncolored. Whole-source and
-  source-excerpt color use the same =headless::print_source_pretty= formatter;
-  target selection does not bypass the resolved output policy. Source =peek=
+  source-excerpt color share the CLI's formatting selection; target selection
+  does not bypass the resolved output policy. Tree-sitter modes visit the
+  viewer's styled rows in bounded worker batches using captured mode and faces;
+  syntect modes use =headless::print_source_pretty= and bat. A selected excerpt
+  starts a fresh parse without hidden source context. Source =peek=
   of a name parses only the items around it where the mode can bound them
   (see the source-view context doc) before coloring that excerpt.
   The CLI only routes: source files print through
