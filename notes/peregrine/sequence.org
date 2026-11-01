@@ -83,7 +83,6 @@ lowest risk to highest.
 - [[file:../C803/index.org][C803]] — Tree search labels for source outlines.
 - [[file:../C702/index.org][C702]] — Presenter style sequences and per-row style resets.
 - [[file:../C1002/index.org][C1002]] — Source scroll harness cold page at 54 columns reports two line ranges.
-- [[file:../C1027/index.org][C1027]] — Zoxide and picker-wrapper quiet waits on the shared settle.
 - [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.
 - [[file:../C720/index.org][C720]] — Fold marker hidden by truncation ellipsis.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.

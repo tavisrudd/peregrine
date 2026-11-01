@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1027
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C805 remainder 2026-10-31: frame capture moved to settle_activity; zoxide and picker-wrapper waits remain
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19589-97e0-7785-897e-8c19cbad2307
 :ADDED: [2026-10-31 Sat 22:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 22:19]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1027 — Zoxide and picker-wrapper quiet waits on the shared settle
 #+date: 2026-10-31
