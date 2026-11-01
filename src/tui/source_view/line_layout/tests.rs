@@ -54,6 +54,176 @@ fn folded_truncated_definition_shows_both_markers() {
 }
 
 #[test]
+fn folded_horizontal_budget_covers_slices_and_narrow_bodies() {
+    for width in [100, 54] {
+        let text = format!("fn {}(\twide: 界) {{\n    1;\n}}\n", "name_".repeat(35));
+        let mut view = source_text(width, text.clone());
+        view.wait_for_frame_fixture();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        assert_eq!(view.horizontal_text_width(width, 1), width - 5);
+        for narrow in 0usize..=6 {
+            assert_eq!(
+                view.horizontal_text_width(narrow, 1),
+                narrow.saturating_sub(5)
+            );
+            assert_eq!(
+                view.horizontal_text_width(narrow, 2),
+                narrow.saturating_sub(2)
+            );
+        }
+        let end = text.find('\n').unwrap();
+        for point in [0, end / 2, end] {
+            view.put_character_point(point);
+            let mut canvas = Canvas::new(width, 30);
+            view.draw(&mut canvas).unwrap();
+            let literal = horizontal_row(&view.horizontal_rows, 0, 1).unwrap();
+            assert_eq!(literal.columns.start, view.horizontal_offset);
+            assert!(literal.columns.end <= view.horizontal_offset + width - 5);
+            let row = canvas.row_text(view.frame_layout().rects.body.y);
+            assert!(row.contains('…'), "{width}: {row}");
+            if point == end {
+                assert!(!literal.continued, "the final slice exposes EOL");
+                assert!(row.contains("界) {  …"), "{width}: {row}");
+            } else {
+                assert!(literal.continued, "the prefix is clipped");
+                assert!(row.ends_with(" ……"), "{width}: {row}");
+            }
+        }
+        view.set_fold_for_test(0, false);
+        assert_eq!(view.horizontal_text_width(width, 1), width - 2);
+    }
+}
+
+#[test]
+fn folded_rows_clip_safely_at_narrow_body_widths() {
+    for width in 1..=6 {
+        let mut view = source_text(width, format!("fn {}() {{\n    1;\n}}\n", "x".repeat(80)));
+        view.wait_for_frame_fixture();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        let mut canvas = Canvas::new(width, 30);
+        view.draw(&mut canvas).unwrap();
+        assert!(
+            canvas
+                .row_text(view.frame_layout().rects.body.y)
+                .chars()
+                .count()
+                <= width
+        );
+    }
+}
+
+#[test]
+fn folded_slice_proves_start_without_proving_markers() {
+    use crate::tui::{
+        buffer_store::{BufferStore, Provisional},
+        presenter::ScreenPresenter,
+    };
+    for width in [100, 54] {
+        let text = format!("fn {}() {{\n    1;\n}}\n", "name_".repeat(40));
+        let mut view = source_text(width, text);
+        view.wait_for_frame_fixture();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        let mut store = BufferStore::default();
+        let registered = store
+            .register(
+                Provisional {
+                    key: (PathBuf::from("line-layout.rs"), None).into(),
+                    payload: (),
+                },
+                &crate::mode::RUST_MODE,
+            )
+            .unwrap();
+        let runtime = registered.lease.runtime();
+        store
+            .admit_resource(runtime, view.buffer.resource.clone())
+            .unwrap();
+        store.activate(runtime).unwrap();
+        let mut canvas = Canvas::new(width, 30);
+        let mut presenter = ScreenPresenter::default();
+        {
+            view.put_character_point(0);
+            canvas.begin_frame(width, 30);
+            canvas.positions.buffer = Some(runtime.buffer);
+            view.draw(&mut canvas).unwrap();
+            presenter
+                .present(&mut std::io::sink(), &mut canvas)
+                .unwrap();
+            let witness = view.position_witness(runtime.buffer, view.frame_layout());
+            let target = canvas
+                .positions
+                .cell_for_hit(&witness, view.character_hit().unwrap());
+            assert!(target.is_some(), "{width} source start is proved");
+            let row = witness.body.y;
+            let rendered = canvas.row_text(row);
+            let marker = rendered.chars().position(|ch| ch == '…').unwrap();
+            assert!(canvas.positions.hit(&witness, row, marker).is_none());
+            assert!(canvas
+                .positions
+                .keyboard()
+                .cell_word(&witness, (marker, row))
+                .is_none());
+            assert!(canvas.positions.hit(&witness, row, width - 1).is_none());
+        }
+    }
+}
+
+#[test]
+fn folded_suffix_does_not_extend_source_link_hits() {
+    for width in [100, 54] {
+        let text = format!(
+            "fn {}() {{ // https://example.com/{}\n    1;\n}}\n",
+            "name_".repeat(30),
+            "path".repeat(20)
+        );
+        let end = text.find('\n').unwrap();
+        let mut view = source_text(width, text);
+        view.wait_for_frame_fixture();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        view.put_character_point(end);
+        let mut canvas = Canvas::new(width, 30);
+        view.draw(&mut canvas).unwrap();
+        let row = canvas.row_text(view.frame_layout().rects.body.y);
+        let marker = row.chars().position(|ch| ch == '…').unwrap();
+        assert!(!view.visible_links.is_empty(), "{width}: {row}");
+        assert!(view.visible_links.iter().all(|hit| hit.end <= marker));
+    }
+}
+
+#[test]
+fn folded_exact_fit_and_pending_styling_use_the_same_budget() {
+    for width in [100, 54] {
+        let first = format!("fn {}() {{", "x".repeat(width - 9));
+        assert_eq!(first.len(), width - 2);
+        let mut view = source_text(width, format!("{first}\n    1;\n}}\n"));
+        view.wait_for_frame_fixture();
+        view.cache.clear();
+        view.typed_cache.clear();
+        view.configure_line_wrap(Defaults { style: Style::Off });
+        view.set_fold_for_test(0, true);
+        for styled in [false, true] {
+            if styled {
+                view.cache
+                    .insert(0, Arc::new(vec![format!("\x1b[31m{first}\x1b[0m")]));
+                view.literal_styled[0] = false;
+            }
+            let mut canvas = Canvas::new(width, 30);
+            view.draw(&mut canvas).unwrap();
+            let row = canvas.row_text(view.frame_layout().rects.body.y);
+            assert!(row.ends_with(" ……"), "{width} styled={styled}: {row}");
+            let slice = horizontal_row(&view.horizontal_rows, 0, 1).unwrap();
+            assert!(slice.continued);
+            if styled {
+                assert!(view.literal_styled[0]);
+            }
+        }
+    }
+}
+
+#[test]
 fn missing_horizontal_line_drops_the_reused_slice() {
     let mut view = source(54);
     view.buffer.line_wrap.toggle();

@@ -193,6 +193,12 @@ impl SourceView {
         self.buffer.major_mode.row_projection().configurable_wrap() && !self.projection_wrapped
     }
 
+    /// Reserve the gutter, right overflow indicator and, for folds, the
+    /// endpoint cell and suffix before slicing or choosing a reveal offset.
+    pub(super) fn horizontal_text_width(&self, width: usize, line: usize) -> usize {
+        width.saturating_sub(2 + 3 * usize::from(self.fold_markers.contains(&line)))
+    }
+
     fn set_horizontal_offset(&mut self, offset: usize) {
         if self.horizontal_offset != offset {
             self.horizontal_offset = offset;
@@ -265,10 +271,13 @@ impl SourceView {
         else {
             return;
         };
-        let available = width.saturating_sub(2).max(1);
+        let available = self.horizontal_text_width(width, self.point);
+        if available == 0 {
+            return;
+        }
         let right = self.horizontal_offset.saturating_add(available);
-        // A complete line has no right overflow indicator. Its proved EOL may
-        // use that final body cell, including after a two-cell final glyph.
+        // A complete line's EOL is at the end of its literal slice,
+        // including after a two-cell final glyph.
         let right_eol = column == right && column == line.display_columns();
         if column < self.horizontal_offset {
             self.set_horizontal_offset(column.saturating_sub(available / 3));
@@ -282,7 +291,7 @@ impl SourceView {
         stop: &super::super::cursor_motion::OwnedStop,
         end: bool,
     ) -> bool {
-        if !self.truncated() || stop.witness.body.width < 4 {
+        if !self.truncated() {
             return false;
         }
         let Some(physical) = stop
@@ -296,12 +305,14 @@ impl SourceView {
         let Some(line) = self.literal_lines.get(physical - 1) else {
             return false;
         };
+        let available = self.horizontal_text_width(stop.witness.body.width, physical);
+        if available < 2 {
+            return false;
+        }
         let next = if end {
-            // A complete final slice has no ellipsis. Its proved EOL uses
-            // that last body cell, preserving a two-cell final glyph even at
-            // the narrowest four-cell body width.
-            line.display_columns()
-                .saturating_sub(stop.witness.body.width - 2)
+            // Keep the final glyph in the slice even when it occupies two
+            // cells; the presented row supplies any EOL proof.
+            line.display_columns().saturating_sub(available)
         } else {
             0
         };
@@ -318,7 +329,7 @@ impl SourceView {
         stop: &super::super::cursor_motion::OwnedStop,
         forward: bool,
     ) -> Option<isize> {
-        if !self.truncated() || stop.witness.body.width < 4 {
+        if !self.truncated() {
             return None;
         }
         let physical = self
@@ -327,7 +338,10 @@ impl SourceView {
         let line = self.literal_lines.get(physical - 1)?;
         let local = stop.target.column.saturating_sub(stop.witness.body.x + 1);
         let column = self.horizontal_offset.saturating_add(local);
-        let available = stop.witness.body.width.saturating_sub(2);
+        let available = self.horizontal_text_width(stop.witness.body.width, physical);
+        if available < 2 {
+            return None;
+        }
         let old = self.horizontal_offset;
         let next = if forward {
             if column >= line.display_columns() {
@@ -347,7 +361,10 @@ impl SourceView {
             self.literal_lines
                 .get(previous - 1)?
                 .display_columns()
-                .saturating_sub(available.saturating_sub(1))
+                .saturating_sub(
+                    self.horizontal_text_width(stop.witness.body.width, previous)
+                        .saturating_sub(1),
+                )
         } else if local <= 1 && old > 0 {
             old.saturating_sub((available / 2).max(1))
         } else {

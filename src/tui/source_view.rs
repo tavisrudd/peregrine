@@ -7338,8 +7338,9 @@ impl SourceView {
                 let index = line_number - 1;
                 let linked = self.comment_link_line(line_number).is_some();
                 let truncated = self.truncated();
+                let folded = self.fold_markers.contains(&line_number);
                 let text_width = if truncated {
-                    width.saturating_sub(2)
+                    self.horizontal_text_width(width, line_number)
                 } else {
                     content_width
                 };
@@ -7392,8 +7393,9 @@ impl SourceView {
                     .typed_cache
                     .get(&chunk)
                     .and_then(|rows| rows.row(offset));
-                let folded = self.fold_markers.contains(&line_number);
-                let row_width = if folded {
+                let row_width = if truncated {
+                    text_width
+                } else if folded {
                     width.saturating_sub(3)
                 } else {
                     content_width
@@ -7679,6 +7681,11 @@ impl SourceView {
                     );
                 }
                 if folded {
+                    let end = if truncated {
+                        canvas.text(screen_row, end, " ", 1)
+                    } else {
+                        end
+                    };
                     let column = canvas.text(screen_row, end, " ", 1);
                     canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
                 }
