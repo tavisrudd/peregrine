@@ -1632,6 +1632,11 @@ fn selected_metadata_clears_without_selection_and_rejects_stale_revision() {
 
 #[test]
 fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_view::tests::prepared_root_path_retains_target_search_spans_and_warm_drawing",
+    ) {
+        return;
+    }
     let fixture = FileFixture::new("项目-root-path");
     let mut entries = fixture.entries();
     entries.root_path = crate::paths::DirectoryPathLabel::new(&fixture.0, fixture.0.parent());
@@ -1664,7 +1669,8 @@ fn prepared_root_path_retains_target_search_spans_and_warm_drawing() {
     entries.install_projection(Prepared::new(entries.revision, projection));
     let row = &entries.projection.rows[0];
     let plain = pere_text::strip_ansi(&row.text);
-    assert!(plain.contains(&format!("{}/", fixture.0.display())));
+    let label = crate::paths::DirectoryPathLabel::new(&fixture.0, fixture.0.parent());
+    assert!(plain.contains(&format!("{}/", label.text)));
     assert_eq!(row.target.as_ref().unwrap().0, fixture.0);
     for &(start, end) in &row.highlights {
         let matched: String = plain.chars().skip(start).take(end - start).collect();
@@ -2157,7 +2163,8 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
 struct FileFixture(PathBuf);
 impl FileFixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("pere-entry-{name}-{}", std::process::id()));
+        let root = crate::test_fixtures::fixture_temp_root()
+            .join(format!("pere-entry-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("chosen.org"), "* Chosen\nPreview body\n").unwrap();
         Self(root)

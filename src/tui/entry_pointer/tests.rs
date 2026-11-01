@@ -162,7 +162,9 @@ fn directory(width: usize) -> (Fixture, Navigation) {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = Fixture(std::env::temp_dir().join(format!("pere-entry-pointer-{unique}")));
+    let root = Fixture(
+        crate::test_fixtures::fixture_temp_root().join(format!("pere-entry-pointer-{unique}")),
+    );
     let path = root.0.clone();
     directory_at(width, root, path)
 }
@@ -498,7 +500,9 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let fixture = Fixture(std::env::temp_dir().join(format!("pere-double-{unique}")));
+        let fixture = Fixture(
+            crate::test_fixtures::fixture_temp_root().join(format!("pere-double-{unique}")),
+        );
         let path = fixture.0.clone();
         std::fs::create_dir_all(path.join("child")).unwrap();
         let (_fixture, mut nav) = directory_at(width, fixture, path.clone());
@@ -759,6 +763,11 @@ fn rejected_double_click_does_not_change_selection() {
 
 #[test]
 fn root_segments_use_painted_witness_and_named_pointer_commands() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_pointer::tests::root_segments_use_painted_witness_and_named_pointer_commands",
+    ) {
+        return;
+    }
     use crate::tui::{canvas::Canvas, keymap::Mode};
     for width in [100, 54] {
         let (_fixture, mut nav) = directory(width);
@@ -874,6 +883,11 @@ fn root_segments_use_painted_witness_and_named_pointer_commands() {
 
 #[test]
 fn truncated_root_row_only_routes_visible_proved_segments() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_pointer::tests::truncated_root_row_only_routes_visible_proved_segments",
+    ) {
+        return;
+    }
     use crate::tui::{canvas::Canvas, keymap::Mode};
     let (_fixture, mut nav) = directory(22);
     let layout = nav.app.frame_layout();
@@ -939,20 +953,30 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
 
 #[test]
 fn clipped_wide_root_character_has_no_target_on_blank_cell() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_pointer::tests::clipped_wide_root_character_has_no_target_on_blank_cell",
+    ) {
+        return;
+    }
     use crate::tui::{canvas::Canvas, keymap::Mode};
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = Fixture(std::env::temp_dir().join(format!("p{unique}")));
-    let base = crate::paths::DirectoryPathLabel::new(&root.0, None).text;
-    let icon = crate::mode::listing_icon(&root.0, true);
-    let start = crate::tui::visible_width(icon.glyph) + 1;
-    let padding = 53usize
-        .checked_sub(start + crate::tui::visible_width(&base) + 2)
-        .unwrap();
-    let path = root.0.join("p".repeat(padding)).join("界").join("leaf");
-    let (_fixture, mut nav) = directory_at(54, root, path.clone());
+    let root = Fixture(crate::test_fixtures::fixture_temp_root().join(format!("p{unique}")));
+    let width = 54;
+    let base = root.0.clone();
+    let (root, mut initial) = directory_at(width, root, base.clone());
+    let layout = initial.app.frame_layout();
+    let mut canvas = Canvas::new(width, 30);
+    initial.app.draw_in(&mut canvas, layout).unwrap();
+    let painted = initial.app.entries.as_ref().unwrap().root_painted_end();
+    // The base row already paints its trailing slash. Leave one column for
+    // the padding component's slash and one for the clipped wide glyph.
+    let padding = width.checked_sub(painted + 2).unwrap();
+    drop(initial);
+    let path = base.join("p".repeat(padding)).join("界").join("leaf");
+    let (_fixture, mut nav) = directory_at(width, root, path.clone());
     let layout = nav.app.frame_layout();
     let mut canvas = Canvas::new(54, 30);
     nav.app.draw_in(&mut canvas, layout).unwrap();
@@ -1067,9 +1091,16 @@ fn wheel_over_root_segments_uses_directory_row_commands() {
 
 #[test]
 fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action",
+    ) {
+        return;
+    }
     use crate::tui::{canvas::Canvas, keymap::Mode, ModelineData};
     for width in [100, 54] {
-        let root = Fixture(std::env::temp_dir().join(format!("m{}", std::process::id())));
+        let root = Fixture(
+            crate::test_fixtures::fixture_temp_root().join(format!("m{}", std::process::id())),
+        );
         let path = root.0.clone();
         let (_fixture, mut nav) = directory_at(width, root, path.clone());
         let entries = nav.app.entries.as_mut().unwrap();
@@ -1185,7 +1216,10 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let root = Fixture(std::env::temp_dir().join(format!("pere-preview-click-{unique}")));
+            let root = Fixture(
+                crate::test_fixtures::fixture_temp_root()
+                    .join(format!("pere-preview-click-{unique}")),
+            );
             std::fs::create_dir_all(root.0.join("folder/child")).unwrap();
             std::fs::write(root.0.join("folder/file.txt"), "preview file").unwrap();
             let path = root.0.clone();

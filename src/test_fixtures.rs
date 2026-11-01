@@ -347,6 +347,15 @@ pub(crate) fn replace_preserving_mtime(path: &Path, bytes: &[u8], modified: std:
 
 /// A temporary directory holding fixture files at their repository-relative
 /// paths.
+/// Run a display fixture with its physical temporary base as HOME, so the
+/// same visible geometry is available regardless of the caller's TMPDIR.
+#[cfg(not(target_os = "wasi"))]
+pub(crate) fn run_with_fixture_home(test: &str) -> bool {
+    run_isolated(test, |command| {
+        command.env("HOME", fixture_temp_root());
+    })
+}
+
 /// Physical temporary base for fixtures whose identity is compared after
 /// filesystem canonicalization. Individual test paths may still add aliases.
 pub(crate) fn fixture_temp_root() -> PathBuf {
