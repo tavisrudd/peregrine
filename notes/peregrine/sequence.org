@@ -86,6 +86,7 @@ lowest risk to highest.
 - [[file:../C709/index.org][C709]] — Hover-selected link preview loads have no trace owner.
 - [[file:../C1000/index.org][C1000]] — Directory checkers time out where the tree column clips their awaited text.
 - [[file:../C1002/index.org][C1002]] — Source scroll harness cold page at 54 columns reports two line ranges.
+- [[file:../C1023/index.org][C1023]] — Interaction statistics and core event checker cases fail on main.
 - [[file:../C804/index.org][C804]] — Checker raw readers and picker waits use the shared settle helper.
 - [[file:../C805/index.org][C805]] — frame_check capture adapter and remaining picker-wrapper waits on the settle helper.
 - [[file:../C719/index.org][C719]] — Horizontal end-of-line scroll misses in truncated source views.

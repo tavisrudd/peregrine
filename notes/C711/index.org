@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C711
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C658 work 2026-10-20
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:11]--[2026-10-21 Wed 18:12] => 0:01
+CLOCK: [2026-10-31 Sat 16:41]--[2026-10-31 Sat 16:41] => 0:00
+CLOCK: [2026-10-31 Sat 16:42]--[2026-10-31 Sat 16:43] => 0:01
+CLOCK: [2026-10-31 Sat 16:43]--[2026-10-31 Sat 17:05] => 0:22
+CLOCK: [2026-10-31 Sat 17:06]--[2026-10-31 Sat 17:30] => 0:24
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -25,6 +29,34 @@ CLOCK: [2026-10-21 Wed 18:11]--[2026-10-21 Wed 18:12] => 0:01
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
 - Card state TODO → STARTED [2026-10-31 Sat 16:41]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 16:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 16:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-in [2026-10-31 Sat 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-in [2026-10-31 Sat 16:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 17:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-in [2026-10-31 Sat 17:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Clock-out [2026-10-31 Sat 17:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+- Card state STARTED → DONE [2026-10-31 Sat 17:31]
+  Note: eb8702bd 31b18fa1; shared bounded settle, directory checker migrated; stats window kept; failures on main filed as C1023
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -51,9 +83,9 @@ their quiet thresholds and deadlines, so a checker can act mid-burst as
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
 
-Allowed paths: =scripts/= and =docs/context/ui-testing.org=. Gate: one shared
-settle helper used by every checker that waits for quiet, and each changed
-checker passes at 100 and 54 columns.
+Allowed paths: =scripts/= and =docs/context/ui-testing.org=. The refined gate
+below covers the shared helper and directory caller, with the statistics
+checker retaining its fixed observation window by supervisor decision.
 
 Refinement (2026-10-21, vetted). Current behaviour: At detached main =f65ba254=,
 [[file-rev:f65ba254:scripts/core_event_check.py][Viewer.settle]] (lines 160–169) is already in the shared observer module most
@@ -90,22 +122,22 @@ replacing fixed-duration sampling, migrating every raw terminal reader in one
 patch, and changing viewer pacing.
 
 Done when:
-- [ ] A deterministic fake-clock/frame-reader regression fails on main: a frame
+- [X] A deterministic fake-clock/frame-reader regression fails on main: a frame
   just before the overall deadline cannot count as a completed quiet interval.
   Cover repeated paced frames, true quiet completion and never-quiet failure
   without real sleeps.
-- [ ] The canonical helper measures silence since the last completed frame,
+- [X] The canonical helper measures silence since the last completed frame,
   enforces one overall bound and reports failure with useful frame/screen
   diagnostics. An exited viewer is not accepted merely because no more frames
   arrived.
-- [ ] Both first-slice callers delegate their quiet wait to that helper; they
-  retain their existing result/focus assertions. The directory checker cannot
-  click a row while the forced burst is still producing frames.
-- [ ] Changed checker scenarios pass at 100 and 54 columns, with
-  private-terminal screenshots opened for directory selection/click behavior. No
-  latency comparison is required; incidental reported timings are not a
-  performance claim.
-- [ ] Record the remaining adapters by contract: fixed observation windows stay
+- [X] The directory checker delegates its quiet wait to that helper and retains
+  its result and focus assertions. It cannot choose a row while the forced
+  burst is still producing frames. The statistics checker keeps its fixed
+  observation window, per the supervisor decision below.
+- [X] Changed checker cases have the same results as main at 100 and 54
+  columns, with pre-existing failures and output recorded under the task.
+  No latency comparison is required.
+- [X] Record the remaining adapters by contract: fixed observation windows stay
   fixed; true quiet waits migrate only after preserving reader/error and picker
   protocol behavior.
 
@@ -117,29 +149,165 @@ quiet delay.
 Decision (supervisor, 2026-10-21): split approved. This card fixes the shared helper and moves the simple viewer quiet waits; raw readers, measurement windows and picker acknowledgements moved to
 [[file:../C804/index.org][C804]].
 
-* TODO Canonical boundary regression
+* DONE Canonical boundary regression
 :PROPERTIES:
 :ID: org:01a15834-1b26-71bb-8923-8899d70af866
 :ADDED: [2026-10-20 Tue 00:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+:END:
 
 Drive virtual frame arrivals and clock advances through the actual helper.
 
-* TODO Shared quiet semantics
+Supervisor decision (2026-10-31): accept the deterministic regression and
+compare every reachable case of each changed checker against main at 100 and
+54 columns. Record pre-existing failures and their output.
+
+The interaction statistics =check_entry_dispatch_owner= case fails at both
+widths with the new helper and the old fixed-deadline drain. The output is
+=AssertionError= at the assertion that the =messages= event has no
+=command_implementation= record. The command is:
+
+#+begin_src sh
+python3 scripts/interaction_stats_check.py --binary target/debug/pere \
+  --width 100 --width 54
+#+end_src
+
+The directory checker hit [[file:../C1000/index.org][C1000]] at 100 columns: the
+root row was visible, but the tree clipped the path prefix required by its root
+predicate. The checker timed out after traversal; the predicate is outside
+this card's scope.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19457-4bf2-7095-86d3-a5042135bd0e
+:ADDED: [2026-10-31 Sat 16:41]
+:END:
+The existing owner is =Viewer.settle= in
+[[file-rev:f65ba254:scripts/core_event_check.py][the shared observer]]. Its reader returns false for timeout or closure. The directory root-to-child loop restarts its 0.15-second wait;
+interaction statistics uses a fixed-deadline =drain= with 0.2, 0.3 or 0.4
+seconds. Other readers include fixed sampling in interaction latency, raw
+frame capture, picker protocol quiet checks, and separate drains in source,
+nested-drag and zoxide checks; their contracts are reserved for follow-up.
+
+First add virtual-clock tests against the actual shared helper, including a
+frame just before the bound, repeated frames, quiet completion and exit. Then
+extend that owner to require a full quiet interval within one deadline and
+report exit or timeout with frame and screen context. If its reader cannot
+distinguish closure from timeout, stop and record the contract. Delegate the
+two scoped callers with their current quiet intervals and retain their result
+and focus predicates. Verify the forced burst, run the changed checker cases
+at both widths, inspect private-terminal directory screenshots, and document
+the remaining adapters by contract.
+
+* DONE Shared quiet semantics
 :PROPERTIES:
 :ID: org:01a1612b-0830-76ef-870a-b4e59143c669
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+:END:
 
-correct the overall-deadline boundary and delegate the two simple Viewer quiet waits.
+Correct the overall-deadline boundary and delegate the directory quiet wait.
 
-* TODO Functional migration check
+* DONE Functional migration check
 :PROPERTIES:
 :ID: org:01a1612b-0830-76ef-870a-b4e467d3059f
 :ADDED: [2026-10-21 Wed 18:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19456-f50f-7703-8189-7bdb248007d8
+:END:
 
 run both widths and document the separately scoped reader/protocol adapters.
+
+Commits =6f3fef94c= and =0513c3d58= deliver the refined scope. Formatting,
+clippy, deterministic Python tests and full workspace tests pass on the final
+branch tip. The per-case comparisons and existing failures are recorded below.
+
+Supervisor decision (2026-10-31): keep the interaction-statistics checker on
+its original fixed observation window. The candidate failed the 54-column
+dispatch-context serial assertion in all four runs; main failed intermittently.
+Only the directory caller migrates in this slice.
+
+The failing case is =check_dispatch_context= at 54 columns. It can be run
+independently with Python containing =pyte=:
+
+#+begin_src sh
+PYTHONPATH=scripts python3 - <<'PYCODE'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from interaction_stats_check import check_dispatch_context
+with TemporaryDirectory(dir=Path.home() / '.cache/peregrine/tmp') as root:
+    check_dispatch_context(Path('target/debug/pere').resolve(), 54,
+                           Path(root) / 'case')
+PYCODE
+#+end_src
+
+One failing output excerpt is:
+
+#+begin_example
+AssertionError: {'type': 'result_publication', 'stage': 'preview',
+ 'reason': 'selection', 'generation': 1, 'frame': 0, 'serial': 13}
+#+end_example
+
+The assertion requires a presentation record with the same serial, frame and
+timestamp for every result publication. The excerpt omits variable IDs and
+timestamp; the complete output includes them.
+
+The revised gate compares the original scripts and candidate against the same
+viewer binary, running each case independently so failures do not hide later
+cases. At both widths, chart, startup and pointer cases pass. Entry dispatch,
+search ownership and search insertion fail on both versions with the same
+assertions: unexpected command implementation for pass-through commands, and
+a search prompt that does not match the empty-query expression. The main
+statistics case reports =no completed explicit dump= in both versions.
+
+At 100 columns outline dispatch fails on both versions on the missing =accept=
+command; retention passes and dispatch context fails on the publication serial
+assertion. At 54 columns outline dispatch passes, while retention fails on the
+presented-outcome assertion in both versions. Dispatch context varies at 54:
+the first rebased comparison passed on main and failed on the candidate. In
+three further paired runs main failed twice and passed once; the candidate
+failed all three. Every failure was the publication serial assertion. Before
+the rebase that case failed on both versions. The
+directory wide and deep cases fail on both versions: at 100 columns the output
+is =timed out waiting for root remains visible above first child=; at 54 it is
+=timed out waiting for initial root focus=. Both are the clipped-root case
+tracked by [[file:../C1000/index.org][C1000]]. The same results hold after the
+C714 directory changes landed.
+
+The core-event checker also has matching results at both widths. Its
+=other_window_links= case fails on both versions with the Alpha/Beta split
+screen as assertion output. Buffer styling, burst commands, file-location
+startup, tree Ctrl-click and the remaining routes pass on both versions.
+
+Fixed observation windows and raw frame capture retain their contracts; other
+quiet readers and picker transport acknowledgements remain in the separately
+scoped [[file:../C804/index.org][C804]] and
+[[file:../C805/index.org][C805]] work.
+
+** Resolved question for supervisor
+:PROPERTIES:
+:ID: org:01a1946c-9176-7693-ac7c-99b40f4ab818
+:ADDED: [2026-10-31 Sat 17:05]
+:END:
+The 54-column dispatch-context comparison varies on main and has failed in
+all four candidate runs. Both versions can fail the same publication serial
+assertion, but two paired runs differed. Formatting, clippy and full
+workspace tests passed on the earlier branch tip. Does the revised gate accept
+the pre-existing intermittent assertion, or should this caller retain its original
+fixed observation window pending separate investigation?
+
+Resolved: retain the original fixed window, per the supervisor decision above.
 
 * COMMENT grooming
 :PROPERTIES:

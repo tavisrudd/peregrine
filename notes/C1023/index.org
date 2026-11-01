@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1023
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C711 checker comparison 2026-10-31: several checker cases fail on main independent of the settle change
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19484-3b45-773c-b31c-67acd14a370d
+:ADDED: [2026-10-31 Sat 17:30]
+:END:
+#+title: C1023 — Interaction statistics and core event checker cases fail on main
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19484-3b45-773c-b31c-67ab9a9fcdc2
+:ADDED: [2026-10-31 Sat 17:30]
+:END:
+
+Where: the developer checker scripts =scripts/interaction_stats_check.py= and
+=scripts/core_event_check.py=, which drive the viewer on a private tmux
+server and assert on interaction statistics and event routing.
+
+Today, on main (recorded during C711, 2026-10-31), these cases fail
+independently of any branch:
+- interaction statistics, outline dispatch at 100 columns: the expected
+  =accept= command is missing from the recorded dispatch;
+- interaction statistics, dispatch context: the publication serial assertion
+  fails at 100 columns, and intermittently at 54 columns;
+- interaction statistics, retention at 54 columns: the presented-outcome
+  assertion fails;
+- core events, =other_window_links=: fails with the split screen as the
+  assertion output.
+The directory checker failures are a separate card (C1000).
+
+Why it matters: these checkers are the evidence workers use for UI-visible
+changes; a checker that fails on main proves nothing about a branch, and
+every card that touches the area has to re-establish which failures are old
+(C711 spent most of its time on this).
+
+Target: each case either passes on main at 100 and 54 columns, or the cause
+is found to be a viewer defect and filed as its own card with the checker
+case as its reproduction. No case is skipped or loosened without a recorded
+reason.
+
+Reuse: the shared settle helper =Viewer.settle= in
+[[file-rev:31b18fa1:scripts/core_event_check.py][the core event checker]];
+the reproduction recipe recorded under the C711 task in
+[[file:../C711/index.org][C711]].
+
+Origin: C711 checker comparison, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19484-3b45-773c-b31c-67aa7b4c7f65
+:ADDED: [2026-10-31 Sat 17:30]
+:END:
+
+Allowed paths: the two checker scripts, their shared helpers and tests under
+=scripts/=, =docs/context/ui-testing.org=. No viewer changes; a viewer defect
+becomes its own card. Gate: per case, the recorded cause, and either a
+passing run on main at 100 and 54 columns (the intermittent case passing in
+repeated runs) or a filed viewer card. Each changed assertion still fails on
+a deliberate break.
+
+* TODO Interaction statistics and core event checker cases fail on main
+:PROPERTIES:
+:ID: org:01a19484-3b41-72ca-b9af-7c4d45a69e91
+:ADDED: [2026-10-31 Sat 17:30]
+:END:
+
+Work each failing case in turn: reproduce on main, record the cause, then
+fix the checker or file the viewer defect. Gate and stop rules are in Scope
+and gate.
