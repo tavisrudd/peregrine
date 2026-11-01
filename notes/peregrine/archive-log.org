@@ -854,6 +854,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 22:04] [[file:../C709/index.org][C709]] — 190c9438; hover preview loads attributed to the pointer event
 - [2026-10-31 Sat 22:16] [[file:../C805/index.org][C805]] — 7cc1f504; frame capture on settle_activity with eligibility; wrapper waits moved to C1027
 - [2026-10-31 Sat 22:33] [[file:../C1027/index.org][C1027]] — 25c25145; zoxide and preview-chrome waits on settle_activity; failing cases on main filed as C1028
+- [2026-10-31 Sat 23:22] [[file:../C1028/index.org][C1028]] — e97d35ef..ac5ae318; all zoxide and preview-pointer cases pass; suspected viewer defects were checker races
 * meta
 :PROPERTIES:
 :LANE:     peregrine

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1028
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1027 parity run 2026-10-31: many zoxide and preview-pointer checker cases fail identically on main
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a19599-3444-767a-aa7d-3686f79ae455
 :ADDED: [2026-10-31 Sat 22:33]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 22:36]--[2026-10-31 Sat 23:21] => 0:45
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 22:36]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 22:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 23:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Card state STARTED → DONE [2026-10-31 Sat 23:22]
+  Note: e97d35ef..ac5ae318; all zoxide and preview-pointer cases pass; suspected viewer defects were checker races
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -74,11 +87,76 @@ becomes its own card. Gate: every listed case has a recorded cause and
 disposition; fixed cases pass on main at 100 and 54 columns and still fail
 on a deliberate break.
 
-* TODO Zoxide and picker preview pointer checker cases fail on main
+* DONE Zoxide and picker preview pointer checker cases fail on main
 :PROPERTIES:
 :ID: org:01a19599-3444-767a-aa7d-36838be03255
 :ADDED: [2026-10-31 Sat 22:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 23:21] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+:END:
 
 Work the cases group by group: reproduce on main, record the cause, fix the
 checker or file the viewer defect. Gate in Scope and gate.
+
+Existing shared owners: =prompt_state= and =prompt_query= in the directory
+root-toggle checker read the persistent query and its painted cursor;
+=status_tail_for_query= in the content checker recognizes a known query and
+its status tail. The preview pointer checker already checks the selected
+filename, count and preview rows; the viewer paints the modeline path. Zoxide
+tree checks already share the selected-row reader. No second prompt parser or
+preview readiness policy will be introduced.
+
+First reproduce the prompt and preview groups independently at both widths.
+Correct the shared prompt reader using painted query/status evidence, with
+regressions that reject wrong queries and cursors. Replace the obsolete mode
+label requirement with existing selected-target and preview evidence, and
+prove a broken target is rejected. Re-run each exposed case; distinguish
+checker assumptions from viewer failures with real terminal evidence. Record
+viewer reproductions for the supervisor to file and leave those assertions
+intact. Check remaining tree groups only after their earlier gates pass.
+
+The failures came from checker assumptions, not the two suspected viewer
+faults. The real terminal shows that =Limited scan= is an echo notice, and
+match counts can carry a status suffix or be clipped at the phone edge. The
+shared query reader now separates those painted statuses from query text while
+retaining the cursor position, including wide text. The zoxide menu uses the
+same reader. Regressions reject wrong queries and cursors, typed status-like
+text and a truncated status away from the terminal edge.
+
+The standalone error case expected =start.org= relative to its cwd, but the
+fixture used a cache symlink while the process cwd was canonical. Its output
+was the absolute symlink-spelled path. The fixture now uses the process-cwd
+spelling; a symlink regression rejects the old setup.
+
+For the tree cases, each query edit focuses the first displayed match. The
+checker assumed it focused the common ancestor. On phone, the selected leaf's
+compacted full path included the ancestor name, falsely satisfying that test;
+Enter then correctly chose the leaf and closed the menu. The checker now
+recognizes the final selected component, explicitly navigates to the ancestor
+and preserves the shared-stem and leaf acceptance checks. The phone row-order
+check starts below the preview divider, rather than dropping every row above
+the selected leaf. A regression rejects ancestor names inside a selected leaf.
+
+The preview checker no longer requires a mode label that the long-path
+modeline omits. Its selected target and suffix-specific preview content prove
+that the intended preview is shown; wrong target, wrong content and unchanged
+frames are rejected. It uses the shared query observer for the fresh prompt.
+
+The phone tree click was a checker race. In the failing completed frame,
+=child-008.org= was on row 8 while the wheel burst was still drawing; once
+settled it was on row 2 and =child-014.org= occupied row 8. The unsynchronized
+click selected child 014; waiting for the shared settle before clicking makes
+the same source-point rejection assertion pass. Removing that wait reproduces
+the failure. No viewer card is needed for either suspected fault.
+
+After these corrections, each zoxide case group and each Org, Markdown and
+Rust preview case passes at 100 and 54 columns; directory-tree rejection and
+the inactive-preview case also pass. The checker retains its existing
+selection, result, output and terminal-restoration assertions.
+
+Commits =004279500=, =c654f23ae=, =440efb3c1=, =e9ac35a6b= and
+=bd293e163= deliver the checker corrections. The focused Python regressions,
+formatting, clippy and full workspace tests pass on the rebased tip.
