@@ -1237,6 +1237,46 @@ and colour follow the source-view wrap sigil under card C895).
   does not count as completion. The wire and ingress witness are reviewed
   before implementation. Work: [[file:../notes/C369/index.org][C369]].
 
+- <<decision-entry-query-history>> User direction, 2026-11-01: the =x d=
+  directory search keeps one completed base result first, with no extra path
+  arena. The design is structured so a compile-time constant can extend the
+  retained history to 2 or 4 entries, within about 2 MiB per live entry
+  controller and only where measurement shows a benefit; oversized entries
+  fall back to the full query. Content search keeps its broader domain through
+  one bounded listing per search session. Work:
+  [[file:../notes/C664/index.org][C664]].
+
+- <<decision-ts-whole-parse-memory>> User direction, 2026-11-01: new
+  tree-sitter languages reuse the existing 4 MiB whole-parse ceiling, with one
+  transient shared tree and no retained tree; the whole parse runs on the
+  syntax worker after window-parse rows have coloured the first frame. Measure
+  the real peak memory (Python first) before raising any limit. Work:
+  [[file:../notes/C637/index.org][C637]].
+
+- <<decision-ts-injections-later>> User direction, 2026-11-01: each language's
+  base tree-sitter colouring ships first with its injection limitation
+  documented; embedded-language injections get one unified design for all
+  languages, and no existing embedded colouring is lost silently. Work:
+  [[file:../notes/C806/index.org][C806]],
+  [[file:../notes/C1050/index.org][C1050]].
+
+- <<decision-rendered-link-selection>> User direction, 2026-11-01: on rows
+  without source positions, a search that lands on a link lets Enter select
+  that rendered link, bound to the current projection, while source point is
+  unchanged; full cursor motion over generated text needs its own design.
+  Work: [[file:../notes/C901/index.org][C901]].
+
+- <<decision-resource-alias-identity>> User direction, 2026-11-01: one
+  resource identity is the canonical logical path, resolved off the UI thread
+  when a local resource is opened (not device and inode; hard links and
+  renames are not unified). Spellings of one file in a compatible mode share
+  one buffer with shared folds and marks, while each window keeps its own
+  point; already-live buffers are not merged arbitrarily. Relative links keep
+  resolving from the visited spelling's directory, and an alias with another
+  extension reuses the open compatible buffer. Raw spellings stay for tree,
+  ranking, display and reopening. Work:
+  [[file:../notes/C1046/index.org][C1046]].
+
 
 ** Compiled startup image
 :PROPERTIES:
