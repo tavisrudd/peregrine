@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1031
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1011 gate: no idle-turn count_allocations test exists; review by codex-3 2026-10-31
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a195f7-a753-728c-b234-4cf089698591
 :ADDED: [2026-11-01 Sun 00:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 00:36]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1031 — Idle-turn allocation regression for the event loop
 #+date: 2026-11-01
