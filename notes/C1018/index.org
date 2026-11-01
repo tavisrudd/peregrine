@@ -9,7 +9,7 @@
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :ID: org:01a193b7-de74-7475-8593-a8fafff0598b
 :ADDED: [2026-10-31 Sat 13:47]
-:DEPENDS_ON: C1010 C1014 C1015
+:DEPENDS_ON: C1010 C1014 C1015 C1016
 :GROUPS: C1009
 :END:
 :LOGBOOK:
@@ -22,6 +22,9 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 C1014 C1015 → C1010 C1014 C1015 C1016 [2026-11-01 Sun 10:06]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1018 — Directory mode and pick invocation own their input
 #+date: 2026-10-31

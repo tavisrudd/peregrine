@@ -2,13 +2,32 @@
 :PROPERTIES:
 :CARD_ID:  C1042
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1041 reproduction runs, codex-1, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a197aa-2c0f-726c-9f76-5f75856d9b64
 :ADDED: [2026-11-01 Sun 07:11]
+:CLOCK_SESSION_ID: 01a19820-f50c-7ff1-acf0-3fa6b4979a02
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 09:21]--[2026-11-01 Sun 09:25] => 0:04
+CLOCK: [2026-11-01 Sun 09:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 09:20]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 09:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19820-f50c-7ff1-acf0-3fa6b4979a02
+- Clock-out [2026-11-01 Sun 09:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19820-f50c-7ff1-acf0-3fa6b4979a02
+- Clock-in [2026-11-01 Sun 09:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19820-f50c-7ff1-acf0-3fa6b4979a02
 :END:
 #+title: C1042 — Interaction collector test misses its snapshot reply under full-suite load
 #+date: 2026-11-01
@@ -51,8 +70,8 @@ Allowed paths: =src/tui/interaction_collector/tests.rs= and test-only seams
 in =src/tui/interaction_collector.rs=.
 
 Done when:
-- [ ] The poll waits on reply readiness; the assertion is unchanged.
-- [ ] The test passes in 30 full parallel runs, or the failure is reproduced
+- [X] The poll waits on reply readiness; the assertion is unchanged.
+- [X] The test passes in 30 full parallel runs, or the failure is reproduced
   and its cause recorded.
 
 * TODO Gated snapshot reply
@@ -62,3 +81,15 @@ Done when:
 :END:
 
 Replace the immediate poll with a wait on the collector's reply readiness.
+
+The collector sends a channel publication notification and a separate
+session notification. A notification left by the preceding request can
+arrive before the next snapshot. The test now holds each reply before
+publication, clears prior notifications, and waits for that reply's own
+publication signal before the unchanged snapshot assertion.
+
+The collector failure did not recur in 30 full parallel baseline runs. One
+run instead hit an unrelated loop-harness worker watchdog timeout; the
+first final-tip workspace run hit the same timeout. The controlled hold proves that the gate waits while the reply is unavailable.
+
+The gated test passed 30 full parallel workspace runs.

@@ -2,17 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C1043
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C791 pilot stops, codex-2, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a1981d-b309-77db-8834-a6360ca1fba8
 :ADDED: [2026-11-01 Sun 09:17]
+:CLOCK_SESSION_ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 09:18]--[2026-11-01 Sun 09:18] => 0:00
 CLOCK: [2026-11-01 Sun 09:18]--[2026-11-01 Sun 09:20] => 0:02
+CLOCK: [2026-11-01 Sun 09:20]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 09:17]
@@ -30,7 +32,15 @@ CLOCK: [2026-11-01 Sun 09:18]--[2026-11-01 Sun 09:20] => 0:02
 - Clock-out [2026-11-01 Sun 09:20]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Card state STARTED → TODO [2026-11-01 Sun 09:20]
+  Note: Parked: needs a new opt-in preview-identity diagnostic in the viewer and presenter; agent-proposed, awaits Tavis
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 09:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
 :END:
+#+filetags: :parked:
 #+title: C1043 — Browser memory observer proves selected-preview readiness at both widths
 #+date: 2026-11-01
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -136,3 +146,7 @@ stale or truncated identity, without writing a diagnostic file. This requires
 viewer and presenter paths beyond the card's current observer-only scope, plus
 their tests and context docs; the diagnostic would be off in ordinary use.
 No viewer or observer code has been changed on this branch.
+
+Supervisor decision (2026-11-01): park this proposal for Tavis rather than
+adding a diagnostic channel. The earlier screen-text repair remains committed
+on the separate =codex/codex-2/C791= branch at =40ff74c7b=.
