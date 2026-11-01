@@ -56,6 +56,8 @@ disk and lands first.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C1030/index.org][C1030]] — Cursor commands run from M-x refuse to move after the palette closes.
+
 
 The added defects prioritize unbounded captured output and lost retained source
 state, then wrong link targets or maintenance paths, blocked survey input and

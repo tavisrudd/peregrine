@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1030
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C719 investigation 2026-10-31: after search, M-x core/end-of-line reports cursor movement unavailable (point_unproved_after_refresh); direct C-e works
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a195da-3a7b-7459-bc67-c8964d838ce3
+:ADDED: [2026-10-31 Sat 23:44]
+:END:
+#+title: C1030 — Cursor commands run from M-x refuse to move after the palette closes
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a195da-3a7b-7459-bc67-c895096f382e
+:ADDED: [2026-10-31 Sat 23:44]
+:END:
+
+Where: global, any window; cursor-movement commands run through the =M-x=
+command palette rather than their key binding.
+
+Today: in a source view (seen on a Go file at 100 and 54 columns, after an
+accepted search for =horizontal=), =C-e= moves to the physical line end, but
+=M-x core/end-of-line= reports that cursor movement is unavailable. The log
+names =point_unproved_after_refresh=: once the palette overlay has been drawn
+and closed, the content window's accepted cursor cell is no longer proven
+against the presented frame, so the shared cursor-motion owner refuses the
+move. The direct key path requests and proves the cursor itself, so it does
+not hit this. Likely every cursor command run from =M-x= is affected after
+the palette closes, not only end-of-line.
+
+Why it matters: =M-x= is how users run commands they do not have bound;
+movement commands silently refusing there makes the palette unreliable.
+
+Target: after an overlay such as the =M-x= palette closes, the content
+window's cursor is proven again from the frame that is actually presented
+(or carried across the overlay when the content did not change), so a
+command run from the palette behaves exactly as its key binding does.
+
+Reuse: the shared cursor-motion owner and its accepted-cursor witness (see
+=docs/context/drawing-and-input.org=, movement), the overlay composition in
+the frame presenter, and the C719 fixture that reproduces the case (see
+[[file:../C719/index.org][C719]]).
+
+Origin: C719 investigation, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a195da-3a7b-7459-bc67-c894945f6ffd
+:ADDED: [2026-10-31 Sat 23:44]
+:END:
+
+Design first: a short plan, reviewed, that says how the cursor proof survives
+or is re-established across overlay composition (re-prove on the next
+presented frame, or carry when the content did not change), without
+inferring unpresented boundaries. Then implement in the shared owner.
+
+Done when:
+- [ ] =M-x core/end-of-line= after a search moves like =C-e=; regression
+  through the palette, failing on main.
+- [ ] Other cursor commands run from =M-x= move as their bindings do (a
+  parameterized regression over a few motions).
+- [ ] No cursor shown or moved on an unproven cell; fast guard passes.
+- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots.
+
+* TODO Cursor commands run from M-x refuse to move after the palette closes
+:PROPERTIES:
+:ID: org:01a195da-3a7b-7459-bc67-c893d0c7a5a3
+:ADDED: [2026-10-31 Sat 23:44]
+:END:
+
+Plan how the accepted cursor is proven across the palette overlay, get the
+plan reviewed, then implement in the shared owner. Gate in Scope and gate.
