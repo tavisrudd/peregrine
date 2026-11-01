@@ -1764,7 +1764,13 @@ and blank preview. This preference survives attachment and discovery publication
 a later selection or query supersedes it before projection publication. An empty directory retains its initial root
 selection and has no preview. Named document search commands reuse
 the entry interaction. A buffer-wide refresh generation prevents an older window's request
-from replacing newer facts. Query replacement cancels query and projection work; resize and theme changes
+from replacing newer facts or source feedback. Refresh failure normally clears
+the listing; zoxide opts in to keeping its last complete installed snapshot,
+selection, metadata and preview. Its initial empty seed is not an installed
+snapshot. A typed source-refresh error is shared separately from query and
+count notices, survives query edits and clears on an applicable successful
+refresh. Each window continues its live query against the retained revision.
+Query replacement cancels query and projection work; resize and theme changes
 cancel only geometry projection and retain prepared query facts. Publication
 checks discovery revision and the window request generation. An attached window
 can reuse completed facts but starts its own request when preparation is pending. Summaries search all accepted facts rather

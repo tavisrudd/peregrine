@@ -221,6 +221,8 @@ impl Menu {
             None,
         )
         .with_initial_query(query);
+        entries.set_refresh_failure_policy(entry_view::RefreshFailurePolicy::RetainInstalled);
+        entries.mark_initial_snapshot_as_seed();
         entries.show_root_preview();
         // The tree publishes without waiting for the selected directory's
         // preview; that load is follow-up work (window plan,

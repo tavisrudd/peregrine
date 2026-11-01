@@ -1145,6 +1145,25 @@ impl std::ops::Deref for OwnedSnapshot {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum RefreshFailurePolicy {
+    #[default]
+    Clear,
+    RetainInstalled,
+}
+
+enum SourceFeedback {
+    RefreshError(String),
+}
+
+impl SourceFeedback {
+    fn text(&self) -> &str {
+        match self {
+            Self::RefreshError(error) => error,
+        }
+    }
+}
+
 struct SharedEntries {
     revision: u64,
     revision_context: Option<crate::event_trace::Context>,
@@ -1154,12 +1173,15 @@ struct SharedEntries {
     policy: EntryPolicy,
     discovery: Option<WorkerJob<OwnedSnapshot>>,
     discovery_error: Option<String>,
+    installed: bool,
+    source_feedback: Option<Arc<SourceFeedback>>,
 }
 /// Buffer-local immutable discovery authority; queries never share request tickets.
 pub(super) struct EntryBuffer {
     source: &'static dyn EntrySource,
     mode: &'static MajorMode,
     root_policy: Option<super::root_policy::RootPolicy>,
+    refresh_failure_policy: RefreshFailurePolicy,
     current: Mutex<SharedEntries>,
     generation: std::sync::atomic::AtomicU64,
 }
@@ -1399,7 +1421,7 @@ struct EntryProviderOptions {
 pub(super) struct EntryWindow {
     pub(super) dirty: u16,
     delivered_generation: u64,
-    refresh_ready: Option<OwnedSnapshot>,
+    refresh_ready: Option<Result<OwnedSnapshot, String>>,
     preview_frame_interval: Duration,
     retry_interval: Duration,
     #[cfg(test)]
@@ -1460,6 +1482,7 @@ pub(super) struct EntryWindow {
     accepting: bool,
     pending_accept: bool,
     notice: String,
+    source_feedback: Option<Arc<SourceFeedback>>,
     notice_is_error: bool,
     notice_is_match_count: bool,
     show_root_preview: bool,
@@ -1599,6 +1622,7 @@ impl EntryWindow {
                 source,
                 mode,
                 root_policy,
+                refresh_failure_policy: RefreshFailurePolicy::Clear,
                 generation: std::sync::atomic::AtomicU64::new(0),
                 current: Mutex::new(SharedEntries {
                     revision: 0,
@@ -1609,6 +1633,8 @@ impl EntryWindow {
                     policy,
                     discovery: None,
                     discovery_error: None,
+                    installed: true,
+                    source_feedback: None,
                 }),
             }),
             snapshot,
@@ -1669,6 +1695,7 @@ impl EntryWindow {
             accepting: false,
             pending_accept: false,
             notice: String::new(),
+            source_feedback: None,
             notice_is_error: false,
             notice_is_match_count: false,
             show_root_preview: false,
@@ -1787,6 +1814,7 @@ impl EntryWindow {
         next.notice_is_error = self.notice_is_error;
         next.notice_is_match_count = self.notice_is_match_count;
         next.notice = self.notice.clone();
+        next.source_feedback = self.source_feedback.clone();
         next.preview_placement = self.preview_placement;
         next.theme = self.theme;
         next.pointer_generation = self.pointer_generation;
@@ -1866,7 +1894,36 @@ impl EntryWindow {
             && !self.discovery_pending()
     }
     pub(super) fn notice_error(&self) -> Option<&str> {
-        self.notice_is_error.then_some(self.notice.as_str())
+        self.source_feedback
+            .as_deref()
+            .map(SourceFeedback::text)
+            .or_else(|| self.notice_is_error.then_some(self.notice.as_str()))
+    }
+    fn feedback(&self) -> (&str, bool) {
+        if let Some(error) = self.collection_error.as_deref() {
+            (error, false)
+        } else if let Some(source) = self.source_feedback.as_deref() {
+            (source.text(), false)
+        } else {
+            (
+                &self.notice,
+                !self.notice_is_error && self.notice_is_match_count,
+            )
+        }
+    }
+    pub(super) fn set_refresh_failure_policy(&mut self, policy: RefreshFailurePolicy) {
+        Arc::get_mut(&mut self.buffer)
+            .expect("unshared entry buffer")
+            .refresh_failure_policy = policy;
+    }
+    pub(super) fn mark_initial_snapshot_as_seed(&mut self) {
+        Arc::get_mut(&mut self.buffer)
+            .expect("unshared entry buffer")
+            .current
+            .get_mut()
+            .expect("entry buffer lock")
+            .installed = false;
+        self.unprepared = true;
     }
     pub(super) fn root_policy(&self) -> Option<&super::root_policy::RootPolicy> {
         self.buffer.root_policy.as_ref()
@@ -2364,12 +2421,10 @@ impl EntryWindow {
         if !self.headerless() {
             return None;
         }
-        let text = self.collection_error.as_deref().unwrap_or(&self.notice);
+        let (text, is_match_count) = self.feedback();
         if text.is_empty() {
             return None;
         }
-        let is_match_count =
-            self.collection_error.is_none() && !self.notice_is_error && self.notice_is_match_count;
         Some(super::window::MinibufferNotice {
             text,
             // Occupied query columns include the cursor cell at the end.
@@ -2786,17 +2841,26 @@ impl EntryWindow {
                 shared.revision_reason,
             )
         });
+        let feedback_changed = match (&self.source_feedback, &shared.source_feedback) {
+            (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
+            (None, None) => false,
+            _ => true,
+        };
+        self.source_feedback = shared.source_feedback.clone();
         self.delivered_generation = generation;
         if self.collection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
         }
         drop(shared);
         let Some((revision, snapshot, policy, context, reason)) = update else {
-            return false;
+            return feedback_changed;
         };
         self.revision = revision;
         self.snapshot = snapshot;
         self.refresh_policy = policy;
+        if reason == publication::Reason::Refresh {
+            self.unprepared = false;
+        }
         let (context, reason) = if reason == publication::Reason::Discovery
             && (self.job.is_some() || self.query_job.is_some() || self.refresh.is_some())
         {
@@ -2838,33 +2902,42 @@ impl EntryWindow {
         if dirty & ENTRY_REFRESH != 0 {
             if self.refresh_ready.is_none() {
                 if let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll) {
-                    match result {
-                        Ok(snapshot) => self.refresh_ready = Some(snapshot),
-                        Err(error) => {
-                            self.refresh = None;
-                            self.notice_is_error = true;
-                            self.notice_is_match_count = false;
-                            self.notice = error;
-                            self.cancel_accept();
-                            self.clear_query_results();
-                            changed = true;
-                        }
-                    }
+                    self.refresh_ready = Some(result);
                 }
             }
             if self.refresh_ready.is_some() {
-                if let Ok(mut shared) = self.buffer.current.try_lock() {
+                let buffer = self.buffer.clone();
+                let mut resume_metadata = false;
+                if let Ok(mut shared) = buffer.current.try_lock() {
                     if shared.revision == self.refresh_revision
                         && shared.refresh_generation == self.refresh_generation
                     {
-                        shared.revision += 1;
-                        shared.revision_context = self
-                            .refresh
-                            .as_ref()
-                            .and_then(WorkerJob::initiating_context);
-                        shared.revision_reason = publication::Reason::Refresh;
-                        shared.snapshot = self.refresh_ready.take().expect("retained refresh");
-                        shared.policy = self.refresh_policy;
+                        match self.refresh_ready.take().expect("retained refresh") {
+                            Ok(snapshot) => {
+                                shared.revision += 1;
+                                shared.revision_context = self
+                                    .refresh
+                                    .as_ref()
+                                    .and_then(WorkerJob::initiating_context);
+                                shared.revision_reason = publication::Reason::Refresh;
+                                shared.snapshot = snapshot;
+                                shared.policy = self.refresh_policy;
+                                shared.installed = true;
+                                shared.source_feedback = None;
+                            }
+                            Err(error) => {
+                                shared.source_feedback =
+                                    Some(Arc::new(SourceFeedback::RefreshError(error)));
+                                if self.buffer.refresh_failure_policy == RefreshFailurePolicy::Clear
+                                    || !shared.installed
+                                {
+                                    self.cancel_accept();
+                                    self.clear_query_results();
+                                } else {
+                                    resume_metadata = true;
+                                }
+                            }
+                        }
                         self.buffer
                             .generation
                             .fetch_add(1, std::sync::atomic::Ordering::Release);
@@ -2876,6 +2949,10 @@ impl EntryWindow {
                     changed = true;
                 } else {
                     self.dirty |= ENTRY_REFRESH;
+                };
+                if resume_metadata && self.metadata_job.is_none() {
+                    self.metadata_path = None;
+                    self.select_metadata();
                 }
             }
         }
@@ -3188,15 +3265,17 @@ impl EntryWindow {
     fn refresh(&mut self, policy: EntryPolicy) {
         self.notice_is_error = false;
         self.notice_is_match_count = false;
-        let Some((revision, generation)) = self.buffer.current.try_lock().ok().map(|mut shared| {
-            shared.discovery = None;
-            shared.discovery_error = None;
-            shared.refresh_generation += 1;
-            self.buffer
-                .generation
-                .fetch_add(1, std::sync::atomic::Ordering::Release);
-            (shared.revision, shared.refresh_generation)
-        }) else {
+        let Some((revision, generation, installed)) =
+            self.buffer.current.try_lock().ok().map(|mut shared| {
+                shared.discovery = None;
+                shared.discovery_error = None;
+                shared.refresh_generation += 1;
+                self.buffer
+                    .generation
+                    .fetch_add(1, std::sync::atomic::Ordering::Release);
+                (shared.revision, shared.refresh_generation, shared.installed)
+            })
+        else {
             self.notice = "Refresh busy; try again".to_owned();
             return;
         };
@@ -3205,26 +3284,31 @@ impl EntryWindow {
         if self.collection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
         }
-        self.dirty &= !(ENTRY_QUERY | ENTRY_PROJECTION | ENTRY_METADATA | ENTRY_DISCOVERY);
+        self.dirty &= !ENTRY_DISCOVERY;
         self.clear_selection_intents();
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
-        self.unprepared = false;
-        self.job = None;
-        self.query_job = None;
-        self.query_key = None;
-        self.query_facts = None;
+        self.unprepared = !installed;
+        if self.buffer.refresh_failure_policy == RefreshFailurePolicy::Clear || !installed {
+            self.dirty &= !(ENTRY_QUERY | ENTRY_PROJECTION | ENTRY_METADATA);
+            self.job = None;
+            self.query_job = None;
+            self.query_key = None;
+            self.query_facts = None;
+            self.metadata_job = None;
+            self.metadata_path = None;
+        }
         self.refresh_policy = policy;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
-        self.metadata_job = None;
-        self.metadata_path = None;
         self.preview_rows_requested = 0;
         let root = self.root().to_owned();
         let source = self.buffer.source;
         self.refresh = Some(WorkerJob::spawn_waking("entry-refresh", move |permit| {
             source.load(&root, policy, permit).map(OwnedSnapshot::new)
         }));
-        self.notice = "Refreshing…".to_owned();
+        if self.buffer.refresh_failure_policy == RefreshFailurePolicy::Clear {
+            self.notice = "Refreshing…".to_owned();
+        }
         self.cancel_accept();
     }
     pub(super) fn projects_only(&self) -> bool {
@@ -3912,7 +3996,7 @@ impl EntryWindow {
             self.collection_error
                 .as_deref()
                 .or(self.preview.error())
-                .unwrap_or(&self.notice),
+                .unwrap_or_else(|| self.feedback().0),
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);

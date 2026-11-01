@@ -1436,6 +1436,164 @@ fn failed_refresh_clears_retained_selection_metadata() {
 }
 
 #[test]
+fn opted_in_refresh_failure_retains_live_query_and_recovers() {
+    let mut entries = window();
+    entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    entries.previewing = false;
+    entries.refresh(EntryPolicy::default());
+    let (refresh, sender) = WorkerJob::expired_for_test();
+    entries.refresh = Some(refresh);
+    entries.query = "beta".to_owned();
+    entries.input_cursor = 2;
+    entries.schedule();
+    sender.send(Err("source failed".to_owned())).unwrap();
+    settle(&mut entries);
+    assert_eq!(entries.query, "beta");
+    assert_eq!(entries.input_cursor, 2);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        entries.root().join("beta")
+    );
+    assert_eq!(entries.notice_error(), Some("source failed"));
+    entries.query = "alpha".to_owned();
+    entries.schedule();
+    settle(&mut entries);
+    assert_eq!(entries.notice_error(), Some("source failed"));
+    entries.refresh(EntryPolicy::default());
+    settle(&mut entries);
+    assert_eq!(entries.notice_error(), None);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        entries.root().join("alpha")
+    );
+}
+
+#[test]
+fn superseded_refresh_failure_cannot_replace_newer_feedback_or_choices() {
+    let mut first = window();
+    first.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    let mut second = first.attached();
+    second.size = first.size;
+    first.refresh(EntryPolicy::default());
+    let (old, sender) = WorkerJob::expired_for_test();
+    first.refresh = Some(old);
+    second.refresh(EntryPolicy {
+        hidden: true,
+        no_ignore: false,
+    });
+    sender.send(Err("stale error".to_owned())).unwrap();
+    settle(&mut first);
+    settle(&mut second);
+    first.dirty |= ENTRY_DELIVERY;
+    first.poll();
+    settle(&mut first);
+    assert_eq!(first.notice_error(), None);
+    assert!(first
+        .projection
+        .rows
+        .iter()
+        .any(|row| row.text.contains(".hidden")));
+}
+
+#[test]
+fn opted_in_failed_refresh_keeps_selection_metadata() {
+    let fixture = FileFixture::new("metadata-refresh-retained");
+    let mut entries = fixture.entries();
+    entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    entries.previewing = false;
+    entries.fit(FrameLayout::single(
+        ScreenSize {
+            width: 54,
+            height: 30,
+        },
+        PanelRequest::default(),
+        1,
+    ));
+    settle(&mut entries);
+    let selected = entries.selected_target().cloned();
+    let metadata = entries.metadata_details.clone();
+    assert!(!metadata.is_empty());
+    entries.refresh(EntryPolicy::default());
+    let (refresh, sender) = WorkerJob::expired_for_test();
+    entries.refresh = Some(refresh);
+    sender.send(Err("missing directory".to_owned())).unwrap();
+    settle(&mut entries);
+    assert_eq!(entries.selected_target(), selected.as_ref());
+    assert_eq!(entries.metadata_details, metadata);
+    let layout = FrameLayout::single(
+        ScreenSize {
+            width: 54,
+            height: 30,
+        },
+        PanelRequest::default(),
+        1,
+    );
+    let mut canvas = Canvas::new(54, 30);
+    entries.draw(&mut canvas, layout).unwrap();
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..20 {
+            canvas.begin_frame(54, 30);
+            entries.draw(&mut canvas, layout).unwrap();
+            assert_eq!(
+                entries.minibuffer_notice().unwrap().text,
+                "missing directory"
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn opted_in_initial_seed_failure_has_no_retained_choices() {
+    let mut entries = EntryWindow::new(
+        &SOURCE,
+        Arc::new(Snapshot {
+            root: "/initial-seed".into(),
+            hidden: false,
+        }),
+        EntryPolicy::default(),
+    );
+    entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    entries.mark_initial_snapshot_as_seed();
+    entries.refresh(EntryPolicy::default());
+    let (refresh, sender) = WorkerJob::expired_for_test();
+    entries.refresh = Some(refresh);
+    sender.send(Err("initial failure".to_owned())).unwrap();
+    settle(&mut entries);
+    assert!(entries.selected_target().is_none());
+    assert_eq!(entries.notice_error(), Some("initial failure"));
+}
+
+#[test]
+fn source_feedback_reaches_attached_windows_and_clears_on_recovery() {
+    let mut first = window();
+    first.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    let mut peer = first.attached();
+    peer.size = first.size;
+    peer.schedule();
+    settle(&mut peer);
+    first.refresh(EntryPolicy::default());
+    let (refresh, sender) = WorkerJob::expired_for_test();
+    first.refresh = Some(refresh);
+    sender.send(Err("source failed".to_owned())).unwrap();
+    settle(&mut first);
+    peer.dirty |= ENTRY_DELIVERY;
+    peer.poll();
+    assert_eq!(peer.notice_error(), Some("source failed"));
+    peer.query = "beta".to_owned();
+    peer.schedule();
+    settle(&mut peer);
+    assert_eq!(peer.notice_error(), Some("source failed"));
+    first.refresh(EntryPolicy::default());
+    settle(&mut first);
+    peer.dirty |= ENTRY_DELIVERY;
+    peer.poll();
+    settle(&mut peer);
+    assert_eq!(peer.notice_error(), None);
+    assert_eq!(peer.query, "beta");
+}
+
+#[test]
 fn selected_metadata_clears_without_selection_and_rejects_stale_revision() {
     let fixture = FileFixture::new("metadata-owner");
     let mut entries = fixture.entries();

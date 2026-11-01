@@ -1023,3 +1023,56 @@ fn excessive_expansion_reports_entry_failure() {
     let result = Snapshot::from_paths(Path::new("/"), vec![path], &WorkerPermit::for_test());
     assert!(matches!(result, Err(error) if error.contains("Path tree exceeds")));
 }
+
+#[test]
+fn refresh_tree_limit_retains_installed_choices_and_recovers() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    struct RefreshSource(AtomicBool);
+    impl EntrySource for RefreshSource {
+        fn load(
+            &self,
+            root: &Path,
+            _: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            let paths = if self.0.load(Ordering::SeqCst) {
+                vec![PathBuf::from(format!("/{}end", "a/".repeat(4_097)))]
+            } else {
+                vec![root.join("one"), root.join("two")]
+            };
+            Ok(Arc::new(Snapshot::from_paths(root, paths, permit)?))
+        }
+    }
+    static REFRESH_SOURCE: RefreshSource = RefreshSource(AtomicBool::new(false));
+    let (fixture, _) = gated_fixture(&[], &["one", "two"]);
+    for width in [100, 54] {
+        let mut menu = asynchronous_menu(
+            Snapshot::from_paths(
+                fixture.path(),
+                vec![fixture.path().join("one"), fixture.path().join("two")],
+                &WorkerPermit::for_test(),
+            )
+            .unwrap(),
+            &REFRESH_SOURCE,
+        );
+        menu.entries
+            .set_refresh_failure_policy(entry_view::RefreshFailurePolicy::RetainInstalled);
+        menu.fit(menu.layout(ScreenSize { width, height: 30 }));
+        wait_for(&mut menu, |menu| {
+            menu.entries.selected_target().is_some() && menu.entries.acceptance_ready()
+        });
+        let selected = menu.entries.selected_target().cloned();
+        REFRESH_SOURCE.0.store(true, Ordering::SeqCst);
+        menu.entries.command(Command::EntryRefresh, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert!(menu
+            .error()
+            .is_some_and(|error| error.contains("Path tree exceeds")));
+        assert_eq!(menu.entries.selected_target(), selected.as_ref());
+        REFRESH_SOURCE.0.store(false, Ordering::SeqCst);
+        menu.entries.command(Command::EntryRefresh, null_key());
+        wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+        assert_eq!(menu.error(), None);
+        assert_eq!(menu.entries.selected_target(), selected.as_ref());
+    }
+}
