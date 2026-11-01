@@ -2,19 +2,39 @@
 :PROPERTIES:
 :CARD_ID:  C1036
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C720 diagnosis by codex-2, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a1964e-9b99-7213-8d28-37d88707f417
 :ADDED: [2026-11-01 Sun 01:51]
-:DEPENDS_ON: C720
+:CLOCK_SESSION_ID: 01a19639-cc94-7161-a44a-810eff9356fd
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 01:24]--[2026-11-01 Sun 01:24] => 0:00
+CLOCK: [2026-11-01 Sun 01:25]
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C720 [2026-11-01 Sun 01:51]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- DEPENDS_ON C720 → (none) [2026-11-01 Sun 01:24]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state TODO → STARTED [2026-11-01 Sun 01:24]
+  Note: Stacked on codex/codex-2/C720; lands after C720
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
 :END:
 #+title: C1036 — C-e on a folded truncated source row has no proved end-of-line cell
 #+date: 2026-11-01
@@ -77,3 +97,25 @@ source, or the target position for a folded row is itself in question.
 
 Find why the folded row's revealed end cell is not proved while its start
 is, plan the fix in the existing proof owner, then fix it.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1966d-15c8-70e3-b716-c0f24c84e076
+:ADDED: [2026-11-01 Sun 01:24]
+:END:
+The source row painter captures the literal row's correspondence before it
+paints the fold suffix. =Canvas::capture_positions= records the final source
+boundary in the cell after the last proved glyph. =Canvas::write_text_in=
+erases existing cell proof in every range it paints; =SourceView::draw_leaf=
+then writes a blank into that same endpoint cell, deleting the boundary. The
+first source glyph is outside that range and retains its proof. The original
+painter also wrote the suffix's leading space into that boundary on main.
+
+Extend the existing source row painter to leave the reserved, already-cleared
+endpoint cell untouched when placing a truncated fold suffix. Keep the canvas
+correspondence owner and its producer runs; never assign proof to a marker.
+Extend the existing C720 start-and-marker fixture with the saved endpoint
+regression and exercise the actual =C-e= continuation at both widths, with
+repeated commands, panning, wide glyphs and unchanged unfolded/wrapped
+controls. Verify terminal screens and opened screenshots, the workspace gates
+and the fast instruction guard.
