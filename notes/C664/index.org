@@ -9,7 +9,6 @@
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
 :ADDED: [2026-10-19 Mon 10:48]
-:CLOCK_SESSION_ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
@@ -18,7 +17,10 @@ CLOCK: [2026-11-01 Sun 14:29]--[2026-11-01 Sun 14:33] => 0:04
 CLOCK: [2026-11-01 Sun 14:33]--[2026-11-01 Sun 14:49] => 0:16
 CLOCK: [2026-11-01 Sun 14:49]--[2026-11-01 Sun 15:24] => 0:35
 CLOCK: [2026-11-01 Sun 15:25]--[2026-11-01 Sun 15:34] => 0:09
-CLOCK: [2026-11-01 Sun 15:35]
+CLOCK: [2026-11-01 Sun 15:35]--[2026-11-01 Sun 16:16] => 0:41
+CLOCK: [2026-11-01 Sun 16:16]--[2026-11-01 Sun 16:23] => 0:07
+CLOCK: [2026-11-01 Sun 16:23]--[2026-11-01 Sun 16:37] => 0:14
+CLOCK: [2026-11-01 Sun 16:38]--[2026-11-01 Sun 16:40] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -74,6 +76,27 @@ CLOCK: [2026-11-01 Sun 15:35]
 - Clock-in [2026-11-01 Sun 15:35]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 16:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 16:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 16:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 16:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 16:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -97,13 +120,11 @@ stay unchanged. Search-time expansion moved to
 for node/byte limits and partial-directory policy. The measurements below are
 historical motivation, not current acceptance results.
 
-Each typed character in directory search re-runs the whole query from scratch
-over the retained discovery snapshot. It does not re-walk the tree for the file
-query, but it re-tests every entry, re-lays out the whole tree, and in two
-places it does walk the filesystem again: the preview of a newly selected
-directory, and every content (=#=) query. Phase 1 of this card measured and
-explained those costs and proposes the implementation below; no product code
-has changed yet.
+A proved filename refinement now tests the last completed result's survivors
+and lays out only those entries and their ancestors. A content (=#=) query
+still lists the filesystem on every character, and a newly selected directory
+still scans a preview subtree. The remaining tasks remove those repeated walks
+while retaining the current content domain and partial-result semantics.
 
 ** Remeasured on the repository's src/
 :PROPERTIES:
@@ -144,7 +165,7 @@ listing skipped (depth or laziness limits), and those expansions start
 asynchronously as soon as searching begins, so they are ready or arriving
 before the user needs them. (User, 2026-10-19, relayed by the coordinator.)
 
-** What one keystroke does
+** Baseline query work
 :PROPERTIES:
 :ID: org:01a15550-8ee3-774a-956e-fbb3b715bf43
 :ADDED: [2026-10-19 Mon 10:58]
@@ -273,7 +294,7 @@ and [[file-rev:56e72ad4:src/search_pattern.rs][Component::compile]]:
   ranking beyond tree order, and the project-file picker's ranked order is
   preserved by filtering an ordered list.
 
-** Design
+** Historical design
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-9482e6e4f774
 :ADDED: [2026-10-19 Mon 10:58]
@@ -343,18 +364,17 @@ Related: [[file:../C418/index.org][C418]] (directory content search),
 (shared candidate adapters and source narrowing, which should intersect with
 the same narrowing cache).
 
-In the x d directory listing, every file-name edit still matches the entire
-retained directory snapshot. Each content query still obtains an rg --files
-listing, and selecting a directory still scans a preview subtree. This
-repeats discovery or matching work while typing and breaks the recorded
-one-listing-per-search policy for content queries. The target is reuse of
-completed query results and admitted directory facts, preserving exact
-matches, highlight spans, tree order, selection and partial-result semantics.
+In the x d directory listing, proved filename refinements reuse the last
+completed result and lay out its surviving entries and their ancestors.
+Content queries still obtain an rg --files listing, and selecting a directory
+still scans a preview subtree. This repeats discovery while typing and breaks
+the recorded one-listing-per-search policy for content queries. The target is
+reuse of admitted directory facts, preserving exact matches, highlight spans,
+tree order, selection and partial-result semantics.
 
-At main =4391de31b=, directory/query.rs::match_entries walks all facts;
-content.rs::search_with_limits calls file_listing_command; and
-DirectorySource::load_preview calls Facts::scan_preview. These claims remain
-current. QueryFacts now owns project_reusing and a CachedPlan for a particular
+At =4391de31b=, directory matching walked all facts, content search listed
+files for every query, and directory preview scanned again.
+[[file-rev:4049334de:src/directory/query.rs][QueryFacts]] owns the cached plan for a particular
 query, budget and selection: reuse that owner, rather than treating all
 projection as uncached or adding a second layout cache. EntryWindow's
 QueryKey/OwnedQuery owns completed query identity and WorkerJob adoption.
@@ -442,7 +462,7 @@ Done when:
   target. Include same-size replacement, fast typing, Backspace, mid-query
   edits, root changes, discovery publication and cancellation. New snapshots
   must not reuse old indices merely because their lengths agree.
-- [ ] Sparse matching/layout uses existing QueryFacts/CachedPlan and Summary
+- [X] Sparse matching/layout uses existing QueryFacts/CachedPlan and Summary
   owners. Prove work scales with survivors plus necessary ancestors; do not
   keep full-size auxiliary arrays per cached query or duplicate the layout.
 - [ ] Content enumeration reuses retained Facts and preserves raw paths,
@@ -738,13 +758,137 @@ the current history decision; its older path-arena proposal is not implemented
 or authorized by this slice. No source edits or commits were made. Private
 viewers/server and disposable review artifacts were removed before handoff.
 
-* TODO Survivor projection
+* DONE Survivor projection
 :PROPERTIES:
 :ID: org:01a198d9-aa89-732d-bc1d-6529f9f1996c
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:16] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- State "TODO"       from "DONE" [2026-11-01 Sun 16:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+:END:
 
 Extend QueryFacts and CachedPlan for sparse matching and ancestor layout, retaining the full-query oracle.
+
+The shared entry controller offers completed bases to the directory
+provider on its query worker. The shared parsed proof selects a base only
+when the filename predicate narrows and content identity is unchanged.
+Content queries, unproved edits and unavailable bases use the full path.
+The history remains one entry; its fixed-size handoff also supports the
+decided later two- or four-entry configuration without a new cache.
+
+Query facts retain sorted survivor identities and sparse highlight rows.
+The existing summary and cached-plan owners lay out a projection-local
+topology of matches and unique ancestors; they retain no path arena.
+The all-matches case uses the existing dense topology. Sorting identities
+and indexed parent/child lookup add logarithmic work in the retained
+population; they do not scan the complete snapshot for a narrow result.
+
+Differential checks compare narrowed and fresh matching, highlights,
+tree rows and selection, including unproved edits and separator changes.
+A dense-topology oracle checks layout parity; counters and allocation
+checks cover narrowed candidate visits and retained ancestor work.
+The existing partial-directory and cancellation regressions also pass.
+Desktop and phone terminal checks showed expected matches, selection and
+previews through typing, Backspace, alternatives and content search.
+
+The full workspace gate and the A/A-controlled fast instruction guard
+pass. The guard measures motion, not query typing; the controlled
+typing and content comparison remains at the final card gate.
+
+Selection restoration lends retained children to the shared raw-path descent.
+A work-count regression holds a late selected file while unrelated siblings
+double; visits remain within the ten survivors. Sparse duplicate-name cases
+preserve the earliest eligible identity. Desktop and phone terminal checks
+retained the selected file and preview while narrowing the query.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1996c-7e0a-7767-82f7-92da06650f35
+:ADDED: [2026-11-01 Sun 16:23]
+:END:
+Verdict: fix first, =4049334de=; one medium performance-gate defect.
+Matching and output parity checks pass, but projection still has a full-listing
+selection walk.
+
+1. Medium: [[file-rev:4049334de:src/directory/summary.rs::230][selected-path restoration]]
+   calls the existing Facts descent over the original child ranges, before
+   translating the result into the sparse topology. A narrow result therefore
+   still scans unrelated siblings whenever the selected filename sorts late.
+   My temporary probe extends the existing flat-facts fixture: at 2,400 entries,
+   refine ~=entry-23~ to ~=entry-239~, retaining the last file as selected;
+   repeat at 4,800 with ~=entry-47~ to ~=entry-479~. Both results have ten
+   matches and eleven retained topology nodes, but resetting the existing
+   =PATH_LOOKUP_VISITS= counter before =summary::plan= observes 2,400
+   and 4,800 visits respectively. The survivor-bound assertion fails. This
+   retains an old lookup cost in the new sparse path, violating the task's
+   survivor-plus-ancestor work gate; matching counters alone miss it. Lend
+   the retained topology's children to the existing shared descent, preserving
+   raw names and earliest eligible duplicate identity, rather than adding a
+   second lookup or path index. Extend the work regression with a selected
+   late-sorting entry and irrelevant-listing growth. The probe is removed.
+
+Duplication checks otherwise pass. EntryWindow hands off the bounded completed
+base through a fixed-size array of shared owners; immutable snapshot, revision,
+policy, options and scope still guard it. The directory provider uses the
+shared parsed implication proof, and unproved edits, active content queries
+and separator changes fall back to ordinary preparation. QueryFacts retains
+sorted survivor identities and sparse highlights; CachedPlan and Summary use
+one layout implementation with dense or sparse topology. No path arena or
+second matcher was added. Existing generation checks reject stale completion.
+
+The focused survivor-visit, implication fallback, dense/sparse layout, controller
+handoff, installed-result parity and allocation regressions pass. They compare
+identities, selection, ordering, text and highlights; the provider/layout cases
+cover 100 and 54 columns. Warm matching and layout allocation counts remain
+constant between 200 and 400 survivors. The new selection probe demonstrates
+work these assertions do not count.
+
+A guarded debug build passed. Private terminal checks at 100 and 54 exercised
+=al=, =alph= and Backspace to =alp=: counts were 40, 20 and 40, with matching
+highlight spans, retained selection and the same complete preview. All six
+screenshots were opened. No new loading state was observed.
+
+The recorded fast motion guard passes all six cohorts with its A/A null.
+It does not exercise query typing; the card correctly keeps that controlled
+comparison and content-listing reuse for later tasks. No measurement campaign
+was repeated. This verdict covers survivor projection only.
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1997c-cb98-7613-9e5e-5be6bf5fd9d8
+:ADDED: [2026-11-01 Sun 16:40]
+:END:
+Land =4049334de=: the selection-work finding is fixed; no remaining
+defect in this narrow re-review.
+
+[[file-rev:4049334de:src/directory.rs::431][Facts::find_path_with]]
+is the existing raw-component descent with an explicit child iterator.
+The ordinary caller supplies discovery children; selection supplies the
+sparse topology's retained children, mapping local indices back to source
+identities. There is no second resolver or path index, and no allocation in
+this iterator handoff. Prefix and CurDir handling, cancellation between
+children, raw-name comparisons and the earliest eligible duplicate rule
+remain in the same implementation.
+
+The late-selected-file regression passes at 2,400 and 4,800 entries with ten
+survivors and at most ten lookup visits, retaining the selected last file.
+Restoring only the old selection walk makes it fail: the 2,400-entry case
+reports 2,400 visits. The fix is restored and the worktree is clean.
+The extended sparse duplicate-branch cases, duplicate unretained-identity
+case, existing zero-allocation descent test and dense/sparse layout parity
+also pass. Duplicate branches are still searched for the earliest eligible
+source identity rather than accepting the first matching branch.
+
+This checks only the selection-work finding. No new terminal or measurement
+campaign was needed; the original slice's output checks remain applicable.
 
 * TODO Retained listing reuse
 :PROPERTIES:
