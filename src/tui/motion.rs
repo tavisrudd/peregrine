@@ -564,6 +564,9 @@ pub(super) trait PointMotion {
     /// Projection clamps and reveal/recenter helpers do not call this hook.
     fn point_motion_started(&mut self) {}
 
+    /// Prepare a page destination using the window's current projection.
+    fn prepare_page(&mut self, _delta: isize) {}
+
     /// Moves point `delta` rows, scrolling only as far as point needs.
     fn move_point(&mut self, delta: isize) {
         let end = self.motion_options().end;
@@ -683,8 +686,15 @@ pub(super) trait PointMotion {
         let page = self.window_rows().rows();
         match motion {
             Move::Lines(lines) => self.move_point(lines),
-            Move::HalfPages(pages) => self.move_point(pages * half_page(page) as isize),
-            Move::Page => self.page(page as isize),
+            Move::HalfPages(pages) => {
+                let delta = pages * half_page(page) as isize;
+                self.prepare_page(delta);
+                self.move_point(delta);
+            }
+            Move::Page => {
+                self.prepare_page(page as isize);
+                self.page(page as isize);
+            }
             Move::Start => self.point_to_start(),
             Move::End => self.point_to_end(),
         }
@@ -698,6 +708,9 @@ pub(super) trait PointMotion {
             self.scroll(amount);
         } else {
             self.point_motion_started();
+            if matches!(burst, super::ScrollBurst::Page(_)) {
+                self.prepare_page(amount);
+            }
             self.move_point(amount);
         }
     }

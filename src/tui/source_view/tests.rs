@@ -9204,6 +9204,159 @@ pub(super) fn hold_reflow(
 }
 
 #[test]
+fn page_motion_is_independent_of_projection_adoption_step() {
+    let source = (0..4000)
+        .map(|line| format!("{line:04} {}\n", "word ".repeat(15 + line % 40)))
+        .collect::<String>();
+    let mut differences = Vec::new();
+    for width in [100, 54] {
+        let run = |release_step: usize, burst: bool| {
+            let link = FileLink {
+                path: "paging.txt".into(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
+            let mut view = SourceView::from_resource(
+                &link,
+                &crate::mode::FUNDAMENTAL_MODE,
+                80,
+                30,
+                None,
+                resource,
+            )
+            .unwrap();
+            view.wait_until("initial projection", |view| view.projection_job.is_none());
+            view.go_to(2000);
+            view.resize(width, 30);
+            assert!(view.projection_window.is_some());
+            let source = Arc::clone(&view.buffer.source);
+            let raw = view.buffer.resource.bytes.clone();
+            let options = view.buffer.line_wrap.options();
+            let release = hold_reflow(&mut view, move || {
+                LiteralProjection::prepare(&source, &raw, width, true, options, None, None)
+                    .map(|projection| Arc::new(projection).into())
+            });
+            let (_, allocations) = crate::alloc_count::count_allocations(|| view.prepare_page(1));
+            assert_eq!(allocations, 0, "covered pre-motion check at width {width}");
+            let mut release = Some(release);
+            let mut adoption = None;
+            let mut trace = Vec::new();
+            let mut rewindows = 0;
+            let mut frame = Canvas::new(width, 30);
+            for step in 0..240 {
+                if step == release_step {
+                    let before = (view.point, view.visible_row(), view.top);
+                    release.take().unwrap().send(()).unwrap();
+                    view.wait_until("released projection", |view| view.projection_job.is_none());
+                    adoption = Some((before, (view.point, view.visible_row(), view.top)));
+                }
+                let direction = if step < 80 {
+                    KeyCode::PageDown
+                } else {
+                    KeyCode::PageUp
+                };
+                let generation = view.projection_generation;
+                let before = (
+                    view.point,
+                    view.visible_row(),
+                    view.top,
+                    view.projection_window.clone(),
+                );
+                if burst && step == 10 {
+                    view.apply_scroll_burst(super::super::ScrollBurst::Page(1), 400);
+                } else {
+                    view.handle(Event::Key(KeyEvent::new(direction, KeyModifiers::NONE)));
+                }
+                let moved = (view.point, view.visible_row(), view.top);
+                view.poll();
+                view.draw(&mut frame).unwrap();
+                rewindows += view.projection_generation.wrapping_sub(generation);
+                trace.push((before, moved, view.point, view.point_part));
+            }
+            (view.point, adoption.unwrap(), trace, rewindows)
+        };
+        let early = run(0, false);
+        let late = run(160, false);
+        let first = early
+            .2
+            .iter()
+            .zip(&late.2)
+            .position(|(a, b)| (a.2, a.3) != (b.2, b.3));
+        assert_eq!(late.3, if width == 100 { 8 } else { 3 }, "re-window count");
+        if early.0 != late.0 {
+            differences.push((
+                width,
+                early.0,
+                late.0,
+                early.1,
+                late.1,
+                (early.3, late.3),
+                first.map(|i| (i, early.2[i].clone(), late.2[i].clone())),
+            ));
+        }
+        if width == 100 {
+            let early_burst = run(0, true);
+            let late_burst = run(160, true);
+            assert_ne!(
+                early_burst.0, late_burst.0,
+                "a coalesced burst still crosses the prepared page"
+            );
+        }
+    }
+    assert!(differences.is_empty(), "{differences:?}");
+}
+
+#[test]
+fn page_motion_estimates_an_unprepared_over_cap_line() {
+    let source = format!(
+        "{}{}\n{}",
+        "short\n".repeat(1499),
+        "x".repeat(PARTIAL_PROJECTION_BYTES + 1),
+        "short\n".repeat(1500)
+    );
+    let link = FileLink {
+        path: "over-cap.txt".into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::FUNDAMENTAL_MODE,
+        80,
+        30,
+        None,
+        resource,
+    )
+    .unwrap();
+    view.wait_until("initial projection", |view| view.projection_job.is_none());
+    view.go_to(1000);
+    view.resize(54, 30);
+    let source = Arc::clone(&view.buffer.source);
+    let raw = view.buffer.resource.bytes.clone();
+    let options = view.buffer.line_wrap.options();
+    let release = hold_reflow(&mut view, move || {
+        LiteralProjection::prepare(&source, &raw, 54, true, options, None, None)
+            .map(|projection| Arc::new(projection).into())
+    });
+    assert!(!view.projection_window.as_ref().unwrap().contains(&1499));
+    assert_eq!(view.projection_counts[1499], 1);
+    view.go_to(1499);
+    view.handle(Event::Key(KeyEvent::new(
+        KeyCode::PageDown,
+        KeyModifiers::NONE,
+    )));
+    assert!(view.point > 1500, "page crosses the one-row estimate");
+    release.send(()).unwrap();
+    view.wait_until("complete projection", |view| view.projection_job.is_none());
+}
+
+#[test]
 fn a_partial_projection_keeps_point_visible_until_reflow_lands() {
     let line = "0123456789 abcdefghij ".repeat(10) + "\n";
     let (mut view, path) = open_ready("partial-reflow", "txt", &line.repeat(4000), None);

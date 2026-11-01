@@ -3676,7 +3676,15 @@ impl SourceView {
 
     /// The line indices the viewport shows.
     fn viewport_lines(&self) -> Option<std::ops::Range<usize>> {
-        let first = self.frame_layout().content_top(self.top);
+        self.viewport_lines_shifted(0)
+    }
+
+    fn viewport_lines_shifted(&self, delta: isize) -> Option<std::ops::Range<usize>> {
+        let first = self
+            .frame_layout()
+            .content_top(self.top)
+            .saturating_add_signed(delta)
+            .min(self.visible.len.saturating_sub(1));
         let end = (first + self.viewport())
             .min(self.visible.len)
             .max(first + 1);
@@ -3717,10 +3725,14 @@ impl SourceView {
     /// exceeds the window's byte budget; only the complete projection then
     /// covers it.
     fn project_viewport_window(&mut self) -> bool {
-        let Some((wrapped, options)) = self.projection_request_policy else {
+        let Some(lines) = self.viewport_lines() else {
             return false;
         };
-        let Some(lines) = self.viewport_lines() else {
+        self.project_window(lines)
+    }
+
+    fn project_window(&mut self, lines: std::ops::Range<usize>) -> bool {
+        let Some((wrapped, options)) = self.projection_request_policy else {
             return false;
         };
         // The window is laid out on the UI thread, so it is bounded in bytes:
@@ -8085,6 +8097,19 @@ impl SourceView {
 impl PointMotion for SourceView {
     fn point_motion_started(&mut self) {
         self.cursor_visibility.explicit_motion();
+    }
+
+    fn prepare_page(&mut self, delta: isize) {
+        let Some(window) = self.projection_window.as_ref() else {
+            return;
+        };
+        let shift = delta.signum() * self.viewport() as isize;
+        let Some(lines) = self.viewport_lines_shifted(shift) else {
+            return;
+        };
+        if window.start > lines.start || lines.end > window.end {
+            self.project_window(lines);
+        }
     }
     fn motion_options(&self) -> MotionOptions {
         MotionOptions::TEXT

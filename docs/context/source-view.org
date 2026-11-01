@@ -278,7 +278,9 @@ document facade. Resize continues to retain source caches and native owners.
   only a window of lines around the viewport (four viewports each side) is
   laid out, and every other line counts one row. Viewport readiness, frame
   holds and interaction completion need only that window to cover the
-  viewport, and drawing re-windows synchronously when motion leaves it. The
+  viewport, and drawing re-windows synchronously when motion leaves it. Page
+  motion first re-windows for the destination viewport when needed. A
+  coalesced burst beyond one page can still cross unprepared rows. The
   complete projection replaces it through the same adoption path, which keeps
   the viewport's source lines; partial projections are never cached. A failed
   full reflow retains truthful partial coverage. Motion beyond it uses the
