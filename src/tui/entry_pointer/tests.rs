@@ -696,6 +696,26 @@ fn double_click_follows_the_first_target_after_rows_move() {
 }
 
 #[test]
+fn rejected_double_click_does_not_change_selection() {
+    use crate::tui::keymap::{Mode, Scope};
+    let (_fixture, mut nav, mut map, layout, mouse) = first_row_click("alpha.org");
+    map.bind_kbd_in(
+        Scope::Minor(Mode::EntrySearch),
+        "<directory-row> <down-mouse-1>",
+        Command::EntrySelectRow,
+    )
+    .unwrap();
+    let entries = nav.app.entries.as_mut().unwrap();
+    entries.named_command(Command::MenuNext);
+    assert!(entries.selected_target().unwrap().0.ends_with("beta.org"));
+    let preview_started = entries.preview_load_started_for_test();
+    assert!(dispatch_double(&mut nav, &mut map, layout, Some(7), mouse).is_none());
+    let entries = nav.app.entries.as_ref().unwrap();
+    assert!(entries.selected_target().unwrap().0.ends_with("beta.org"));
+    assert_eq!(entries.preview_load_started_for_test(), preview_started);
+}
+
+#[test]
 fn root_segments_use_painted_witness_and_named_pointer_commands() {
     use crate::tui::{canvas::Canvas, keymap::Mode};
     for width in [100, 54] {

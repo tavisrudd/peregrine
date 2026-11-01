@@ -224,14 +224,14 @@ pub(super) fn dispatch_double(
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return None;
     }
-    let mode = nav.major_mode();
-    let entries = nav.app.entries.as_mut()?;
-    if !entries.pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now()) {
-        return None;
-    }
     if keymap.mouse_command(PointerArea::DirectoryRow, mouse)
         != Some(Command::EntrySelectOrAcceptRow)
     {
+        return None;
+    }
+    let mode = nav.major_mode();
+    let entries = nav.app.entries.as_mut()?;
+    if !entries.pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now()) {
         return None;
     }
     super::interaction_context::command(Command::EntrySelectOrAcceptRow, entries.root());

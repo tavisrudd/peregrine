@@ -2162,7 +2162,8 @@ positions. A second click on the same screen cell within the shared tree
 interval invokes the existing Enter acceptance action for the first row, even
 when the preview has moved the tree between clicks. The first click requires
 the presented-row witness; the second retains the first target path across
-row replacement and drops it if the entry disappears. Other preview,
+row replacement and drops it if the entry disappears. The early second-click
+route checks the current key binding before changing selection or preview. Other preview,
 chrome and omission clicks do not select tree entries. Deep indentation can exceed the tree width and clip entry labels; width-aware ancestor
 presentation belongs to production integration.
 
