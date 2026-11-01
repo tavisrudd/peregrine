@@ -2,20 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C647
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C636 open item: --print of a source file still uses bat colours
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 0c45f7bb-957d-4a43-bfc3-9ca9f0265bc7
 :ID: org:01a152cf-c0d8-70a5-82d4-85398fd6fa31
 :ADDED: [2026-10-18 Sun 23:18]
-:CLOCK_SESSION_ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:48]--[2026-10-21 Wed 18:50] => 0:02
 CLOCK: [2026-11-01 Sun 15:00]--[2026-11-01 Sun 15:01] => 0:01
 CLOCK: [2026-11-01 Sun 15:14]--[2026-11-01 Sun 15:15] => 0:01
-CLOCK: [2026-11-01 Sun 15:15]
+CLOCK: [2026-11-01 Sun 15:15]--[2026-11-01 Sun 15:25] => 0:10
+CLOCK: [2026-11-01 Sun 15:25]--[2026-11-01 Sun 16:05] => 0:40
+CLOCK: [2026-11-01 Sun 16:05]--[2026-11-01 Sun 16:16] => 0:11
+CLOCK: [2026-11-01 Sun 16:16]--[2026-11-01 Sun 16:23] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -46,6 +48,31 @@ CLOCK: [2026-11-01 Sun 15:15]
 - Clock-in [2026-11-01 Sun 15:15]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 15:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 15:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 16:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-in [2026-11-01 Sun 16:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 16:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Clock-out [2026-11-01 Sun 16:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+- Card state STARTED → DONE [2026-11-01 Sun 16:23]
+  Note: Landed 403854ca9 616523ec6; review codex-3; test-only fix round on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C647 — Source --print colours with tree-sitter like the viewer
 #+date: 2026-10-18
@@ -119,27 +146,27 @@ parsers, viewer navigation state, wrapping policy, new CLI flags, and whole-file
 trees above the existing size bound.
 
 Done when:
-- [ ] A CLI integration regression fails on main for a fixed Rust source and
+- [X] A CLI integration regression fails on main for a fixed Rust source and
   explicit syntax-face override, then matches the shared viewer producer's
   decoded text/cell styles. Test the real CLI with isolated configuration, not
   an alternate test serializer.
-- [ ] The mode's Highlight capability selects the producer once. Tree-sitter
+- [X] The mode's Highlight capability selects the producer once. Tree-sitter
   output uses the existing capture resolution and row writer with the same
   syntax theme and face layers; other modes keep the existing bat path and
   output policy.
-- [ ] Whole-file and zoomed source output preserve selection and output framing.
+- [X] Whole-file and zoomed source output preserve selection and output framing.
   Specify whether a zoomed excerpt is coloured with full-source context or the
   current excerpt context, and test multiline strings/comments at the boundary
   rather than silently changing that policy.
-- [ ] Plain output emits no styling, redirected/default/pretty policy remains
+- [X] Plain output emits no styling, redirected/default/pretty policy remains
   owned by CLI, and syntect-mode fixtures remain byte-identical. Cover EOF
   with/without newline, empty input, tabs, BOM, CRLF, invalid UTF-8 and control
   sanitation.
-- [ ] Production parsing runs on the existing WorkerJob boundary with
+- [X] Production parsing runs on the existing WorkerJob boundary with
   cancellation, and output uses bounded row batches. The headless path creates
   no App, SourceView, worker service or terminal session solely for formatting,
   and does not parse a source above 4 MiB as one retained whole tree.
-- [ ] Terminal/viewer side-by-side checks at 100 and 54 columns confirm
+- [X] Terminal/viewer side-by-side checks at 100 and 54 columns confirm
   named-face/theme parity, with opened screenshots; compare content rows before
   viewer chrome and width-dependent wrapping. No timing measurement is required
   by this gate.
@@ -189,13 +216,22 @@ bytes or large-file parse/retention policy, or batching cannot bound transient
 styled output. A new large retained tree/store requires a Tavis memory
 trade-off before implementation. Two approaches or about two hours per task.
 
-* TODO CLI parity oracle
+* DONE CLI parity oracle
 :PROPERTIES:
 :ID: org:01a152cf-c0d8-70a5-82d4-8536b8af375b
 :ADDED: [2026-10-18 Sun 23:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
 
 Add real-command face/theme and excerpt/framing cases using the existing row producer and shared decoder.
+
+The real =--print --pretty= regression fails on main: with an explicit
+storage-keyword face, decoded CLI cells differ from the settled tree-sitter
+row producer. The oracle uses the existing Canvas decoder at 100 and 54.
 
 ** Plan
 :PROPERTIES:
@@ -227,48 +263,164 @@ service. =print_source_pretty= owns current bat framing, CLI owns selection,
 sanitation and colour policy, and Canvas already decodes styled cells. The one
 shared owner to extend is =TreeHighlighter=, not a second row serializer.
 
-* TODO Shared row visitor
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19937-523f-774c-a572-bb246acddfaf
+:ADDED: [2026-11-01 Sun 15:25]
+:END:
+The real CLI parity oracle fails on main as intended. An uncommitted worker
+visitor now reuses the existing tree highlighter, palette and row writer;
+its framing, cancellation and output-error tests pass. The visitor is not yet
+reachable from headless, so the CLI regression remains red and the unfinished
+function triggers a dead-code warning.
+
+The card requires the small =src/tui.rs= re-export to follow C1014 and C1016;
+both are still active. May this isolated re-export be serialized now with those
+workers, or should this card wait for both to land before routing the CLI?
+The branch contains uncommitted work; no completion is claimed.
+
+Approved: serialize the top-level re-export now; no event-loop edits.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a19941-b0ce-772d-8a22-c3f8601a9332
+:ADDED: [2026-11-01 Sun 15:36]
+:END:
+The real Rust CLI now matches the settled tree-sitter row producer under a
+Nord theme and an explicit storage-keyword face. Source-print fixtures preserve
+plain output, source framing, sanitation and syntect bytes; the zoom fixture
+checks standalone context across a multiline comment boundary. Visitor tests
+cover worker cancellation, output failure and the large-source window path.
+A six-round instruction-only source-print comparison on a 424 KiB Rust file
+and its doubled copy passed text parity; ANSI colours differ as intended. On
+core 20, candidate/control per-copy instructions were 0.172, with a 1.0003
+control/null ratio. Fast builds used Rust 1.99.0 and the same input paths. Peak
+process RSS for the single copy was 11,796 KiB for bat and 19,648 KiB for the
+tree-sitter path; this is one process-level observation, not retained-store
+attribution. The visitor retains one 128-row batch, existing colour runs and
+a whole tree only within the existing 4 MiB parse admission. Larger sources
+use existing bounded windows; a pathological long line remains one large row.
+
+The one-shot print job uses the existing deadline-free worker-job variant:
+stdout may block on its consumer, and an arbitrary deadline would truncate it.
+No source-view service or interactive session is constructed.
+The first full run exposed an import-direction guard: headless cannot depend
+on TUI types. Routing and worker ownership now live in the CLI application
+layer, while the existing headless bat formatter remains independent.
+Private-terminal screenshots at 100 and 54 show the same red storage keywords,
+green strings and muted comments in the viewer and printed source rows.
+
+* DONE Shared row visitor
 :PROPERTIES:
 :ID: org:01a19922-080d-75e9-9a9a-5a70beba2e9f
 :ADDED: [2026-11-01 Sun 15:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
 
 Expose explicit capability/appearance inputs and bounded cancellable production without a new service or writer.
 
-* TODO Headless integration
+* DONE Headless integration
 :PROPERTIES:
 :ID: org:01a19922-080d-75e9-9a9a-5a6ff36ffdc2
 :ADDED: [2026-11-01 Sun 15:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
 
 Route only supported descriptors through that seam, preserve other outputs, then validate comparison, terminal parity and docs.
 
-* TODO Shared row access
+* DONE Shared row access
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a762f270e225
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
 :END:
 
 Expose a narrow worker-owned row visitor over the existing highlighter/writer,
 retaining size admission and cancellation.
 
-* TODO CLI routing
+* DONE CLI routing
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a761951d6bb3
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
 :END:
 
 Pass mode capability and resolved appearance explicitly; keep non-tree-sitter
 bat formatting and CLI colour policy intact.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16151-530a-756f-b8d7-a760ac7367d1
 :ADDED: [2026-10-21 Wed 18:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 16:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198c6-0840-7e00-99ed-3cba16c792e5
+:END:
 
 Verify edge cases, unchanged syntect bytes and terminal parity, then update the
 CLI/source docs.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19966-1f1c-767b-af05-e64437133110
+:ADDED: [2026-11-01 Sun 16:16]
+:END:
+Verdict: fix first, =579287642257=; one medium test defect. The shared
+producer and CLI routing have no identified production defect.
+
+1. Medium: [[file-rev:579287642257:src/tui/source_view/highlight/tests.rs::1217][CLI oracle executable lookup]]
+   derives a neighbouring =pere= from the unit-test executable's directory.
+   Cargo's focused =--bin pere= test build does not build that executable:
+   without it the oracle panics with =NotFound= at line 1232; with a stale
+   executable it tests another revision's CLI. The same assumption breaks
+   retained standalone test executables. I reproduced the missing-neighbour
+   failure, then restored the binary. Extend the existing isolated CLI
+   self-execution fixture in
+   [[file-rev:579287642257:src/cli/tests.rs::9][CLI tests]],
+   or use a Cargo-declared integration executable dependency, retaining the
+   shared Canvas comparison. Do not infer an executable from build layout.
+
+The actual oracle passes with this revision's CLI and fails against the
+committed base =f956753a6e80= CLI on decoded keyword styling. Private terminal
+checks at 100 and 54 columns, with all four screenshots opened, show matching
+red storage keywords, green strings and muted comments in viewer and print.
+Framing probes preserve empty input, BOM handling, CRLF and final-newline
+policy; the syntect fixture remains byte-identical. Zoom retains standalone
+excerpt context.
+
+Duplication and lifetime checks pass: one worker visitor calls the existing
+TreeHighlighter and bat_row in 128-row batches, with explicit mode and faces.
+Cancellation and output errors unwind the same job. Whole parsing remains
+capped at 4 MiB; its parser/tree die before row visitation, and colour runs,
+line starts, window state and source bytes die with the finite print job.
+Above the ceiling the existing bounded window path applies. No second
+highlighter, writer, retained source store or UI/session is constructed.
+A single pathological long row remains the documented batching limit.
+
+The recorded instruction ratio of 0.172 with a 1.0003 null supports the stated
+improvement. The recorded process peak rises from 11,796 to 19,648 KiB;
+that is peak RSS, not evidence of retained tree storage. The implementation
+keeps the existing whole-parse admission and transient-tree policy. No
+measurement campaign was repeated. The narrow TUI re-export is the only
+change in that owner; existing warm viewer paths are unaffected.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -291,3 +443,13 @@ Vetted by the supervisor and merged into the card body.
 
 Recommended split: Keep print first, then C648 snippets on its shared row-production interface.
 C637/C806/C957 add descriptors, not a language list in the headless path.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a19967-d73a-77c6-9d06-6e30659b0cd3
+:ADDED: [2026-11-01 Sun 16:18]
+:END:
+The parity oracle now invokes the existing isolated CLI self-execution fixture
+in its own test executable, then decodes the same emitted rows with Canvas. A
+focused =--bin pere= test and the copied standalone test executable both pass
+without a neighbouring viewer executable. Production code is unchanged.
