@@ -3749,7 +3749,13 @@ impl SourceView {
             .start
             .saturating_sub(margin)
             .max(starts.partition_point(|start| *start < low))
-            ..(lines.end + margin).min(starts.partition_point(|start| *start <= high));
+            ..(lines.end + margin).min(if high >= self.buffer.source.len() {
+                starts.len()
+            } else {
+                starts
+                    .partition_point(|start| *start <= high)
+                    .saturating_sub(1)
+            });
         if self.projection_failed {
             self.prepare_recovery_window(window, lines);
             return true;

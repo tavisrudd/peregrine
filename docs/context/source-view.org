@@ -301,7 +301,8 @@ document facade. Resize continues to retain source caches and native owners.
   slicing discards a cached slice if its physical line is absent.
   Failure collection preserves point and viewport. The ordinary partial
   window is laid out on the UI thread, so it is bounded to 256 KiB of source;
-  failure recovery retains that byte bound on its existing worker:
+  a margin includes a line only when its end fits the byte boundary. Failure
+  recovery retains that byte bound on its existing worker:
   when the viewport's own lines exceed half of that (very long lines, or a
   fold spanning many hidden lines), the view waits for the worker as before.
   If a recovery viewport cannot fit that bound or its worker fails too,

@@ -9541,6 +9541,46 @@ fn failed_reflow_without_a_partial_window_stays_unready_without_retrying() {
 }
 
 #[test]
+fn partial_projection_does_not_include_a_line_past_its_byte_budget() {
+    let source = format!(
+        "{}{}\n{}",
+        "short\n".repeat(1499),
+        "x".repeat(PARTIAL_PROJECTION_BYTES + 1),
+        "short\n".repeat(1500)
+    );
+    let link = FileLink {
+        path: "budget-edge.txt".into(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let resource = crate::resource::ResourceData::new(source.as_bytes().to_vec(), None);
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::FUNDAMENTAL_MODE,
+        80,
+        30,
+        None,
+        resource,
+    )
+    .unwrap();
+    view.wait_until("initial projection", |view| view.projection_job.is_none());
+    view.go_to(1400);
+    view.resize(54, 30);
+    let window = view
+        .projection_window
+        .as_ref()
+        .expect("bounded viewport projection");
+    assert!(
+        !window.contains(&1499),
+        "oversized margin line was projected"
+    );
+    assert!(view.literal_lines.get(1499).is_none());
+    assert_eq!(view.projection_counts[1499], 1);
+}
+
+#[test]
 fn a_partial_projection_is_bounded_in_bytes() {
     // Two lines of 200 KiB: the viewport alone exceeds the UI-thread
     // budget, so the view waits for the complete reflow instead.
