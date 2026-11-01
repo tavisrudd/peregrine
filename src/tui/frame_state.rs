@@ -71,7 +71,30 @@ pub(super) struct FrameRuntime {
     pub interaction_dump: super::interaction_dump::Controller,
 }
 
+pub(super) enum WakeInput<'a> {
+    BeforeSnapshot(&'a InputEvent),
+    AfterSnapshot(&'a Event),
+}
+
 impl FrameRuntime {
+    #[inline]
+    pub(super) fn admit_terminal_wake(
+        &mut self,
+        input: WakeInput<'_>,
+        eligible: bool,
+        trigger: Trigger,
+    ) -> bool {
+        if !self
+            .input
+            .admit_terminal_wake(input, eligible, self.display.surface)
+        {
+            return false;
+        }
+        self.optional_dirty |= FALLBACK_RESULTS_DIRTY;
+        self.display.timer.input(Instant::now(), trigger);
+        true
+    }
+
     #[inline]
     pub(super) fn tick_echo(&mut self, phase: frame_echo::EchoPhase, observed: Instant) {
         if self.echo.tick(phase, observed) {
@@ -229,6 +252,30 @@ impl FrameInput {
     ) -> isize {
         self.wheel_target(target, pace);
         self.wheel_ramp.push(pace, direction, count, now)
+    }
+
+    fn admit_terminal_wake(
+        &mut self,
+        input: WakeInput<'_>,
+        eligible: bool,
+        size: ScreenSize,
+    ) -> bool {
+        let is_wake = match &input {
+            WakeInput::BeforeSnapshot(input) => {
+                eligible && key_input::is_wake(&input.event, size.width, size.height)
+            }
+            WakeInput::AfterSnapshot(event) => {
+                key_input::is_wake(event, size.width, size.height) && eligible
+            }
+        };
+        if !is_wake {
+            return false;
+        }
+        match input {
+            WakeInput::BeforeSnapshot(input) => self.interaction_timing.forget_input(input),
+            WakeInput::AfterSnapshot(_) => self.interaction_timing.forget_current(),
+        }
+        true
     }
 
     /// Keep already observed input behind an explicitly requested snapshot.

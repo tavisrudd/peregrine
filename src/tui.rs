@@ -6650,62 +6650,15 @@ fn run_core_loop(
             } else {
                 None
             };
-            let (mut event_input, from_deferred, mut deferred_named) =
+            let (event, from_deferred, mut deferred_named, starts_survey) =
                 match runtime.frame.input.take_input(early_event, named_resize) {
                     input_orchestration::InputChoice::Event {
                         event,
                         from_deferred,
-                    } => {
-                        if !output.inline()
-                            && key_input::is_wake(
-                                &event.event,
-                                runtime.frame.display.surface.width,
-                                runtime.frame.display.surface.height,
-                            )
-                        {
-                            runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                            runtime.frame.input.interaction_timing.forget_input(&event);
-                            runtime
-                                .frame
-                                .display
-                                .timer
-                                .input(Instant::now(), Trigger::Wake);
-                            break 'turn Ok(Continue);
-                        }
-                        if !from_deferred && matches!(event.event, Event::Key(_) | Event::Mouse(_))
-                        {
-                            survey::input_started(&mut runtime.navigation);
-                        }
-                        let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
-                            break 'turn Ok(Continue);
-                        };
-                        if event.stamp.as_ref().is_some_and(|stamp| {
-                            matches!(
-                                stamp.kind,
-                                interaction_statistics::Kind::Key
-                                    | interaction_statistics::Kind::Mouse
-                                    | interaction_statistics::Kind::Wheel
-                                    | interaction_statistics::Kind::Paste
-                            )
-                        }) && runtime.frame.input.interaction_timing.snapshot_ready
-                        {
-                            runtime.frame.input.interaction_timing.cancel_snapshot();
-                            if runtime.frame.input.deferred_command
-                                == Some(ViewCommand::InteractionStats)
-                            {
-                                runtime.frame.input.deferred_command = None;
-                            }
-                        }
-                        let mut event = event;
-                        runtime.frame.input.admit_input(&mut event);
-                        let event = runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .enter(event, Instant::now());
-                        (Some(event), from_deferred, None)
+                    } => (Some(event), from_deferred, None, !from_deferred),
+                    input_orchestration::InputChoice::Named(command) => {
+                        (None, true, Some(command), false)
                     }
-                    input_orchestration::InputChoice::Named(command) => (None, true, Some(command)),
                     input_orchestration::InputChoice::ReadTerminal => {
                         let flash_due = runtime.navigation.source_view.as_ref().map_or_else(
                             || runtime.navigation.app.link_flash_deadline(),
@@ -6742,52 +6695,49 @@ fn run_core_loop(
                         )) else {
                             break 'turn Ok(Continue);
                         };
-                        if !output.inline()
-                            && key_input::is_wake(
-                                &event.event,
-                                runtime.frame.display.surface.width,
-                                runtime.frame.display.surface.height,
-                            )
-                        {
-                            runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                            runtime.frame.input.interaction_timing.forget_input(&event);
-                            runtime
-                                .frame
-                                .display
-                                .timer
-                                .input(Instant::now(), Trigger::Wake);
-                            break 'turn Ok(Continue);
-                        }
-                        let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
-                            break 'turn Ok(Continue);
-                        };
-                        if event.stamp.as_ref().is_some_and(|stamp| {
-                            matches!(
-                                stamp.kind,
-                                interaction_statistics::Kind::Key
-                                    | interaction_statistics::Kind::Mouse
-                                    | interaction_statistics::Kind::Wheel
-                                    | interaction_statistics::Kind::Paste
-                            )
-                        }) && runtime.frame.input.interaction_timing.snapshot_ready
-                        {
-                            runtime.frame.input.interaction_timing.cancel_snapshot();
-                            if runtime.frame.input.deferred_command
-                                == Some(ViewCommand::InteractionStats)
-                            {
-                                runtime.frame.input.deferred_command = None;
-                            }
-                        }
-                        let mut event = event;
-                        runtime.frame.input.admit_input(&mut event);
-                        let event = runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .enter(event, Instant::now());
-                        (Some(event), false, None)
+                        (Some(event), false, None, false)
                     }
                 };
+            let mut event_input = if let Some(event) = event {
+                if runtime.frame.admit_terminal_wake(
+                    frame_state::WakeInput::BeforeSnapshot(&event),
+                    !output.inline(),
+                    Trigger::Wake,
+                ) {
+                    break 'turn Ok(Continue);
+                }
+                if starts_survey && matches!(event.event, Event::Key(_) | Event::Mouse(_)) {
+                    survey::input_started(&mut runtime.navigation);
+                }
+                let Some(event) = runtime.frame.input.input_after_snapshot(event) else {
+                    break 'turn Ok(Continue);
+                };
+                if event.stamp.as_ref().is_some_and(|stamp| {
+                    matches!(
+                        stamp.kind,
+                        interaction_statistics::Kind::Key
+                            | interaction_statistics::Kind::Mouse
+                            | interaction_statistics::Kind::Wheel
+                            | interaction_statistics::Kind::Paste
+                    )
+                }) && runtime.frame.input.interaction_timing.snapshot_ready
+                {
+                    runtime.frame.input.interaction_timing.cancel_snapshot();
+                    if runtime.frame.input.deferred_command == Some(ViewCommand::InteractionStats) {
+                        runtime.frame.input.deferred_command = None;
+                    }
+                }
+                let mut event = event;
+                runtime.frame.input.admit_input(&mut event);
+                let event = runtime
+                    .frame
+                    .input
+                    .interaction_timing
+                    .enter(event, Instant::now());
+                Some(event)
+            } else {
+                None
+            };
             let _interaction_context = runtime
                 .frame
                 .input
@@ -6816,20 +6766,11 @@ fn run_core_loop(
                     } else {
                         false
                     };
-                    if key_input::is_wake(
-                        &input,
-                        runtime.frame.display.surface.width,
-                        runtime.frame.display.surface.height,
-                    ) && !terminal_changed
-                    {
-                        runtime.frame.optional_dirty |= frame_state::FALLBACK_RESULTS_DIRTY;
-                        runtime.frame.input.interaction_timing.forget_current();
-                        // The loop top already drained what the wake was for.
-                        runtime
-                            .frame
-                            .display
-                            .timer
-                            .input(Instant::now(), Trigger::Wake);
+                    if runtime.frame.admit_terminal_wake(
+                        frame_state::WakeInput::AfterSnapshot(&input),
+                        !terminal_changed,
+                        Trigger::Wake,
+                    ) {
                         break 'turn Ok(Continue);
                     }
                     runtime.frame.display.timer.input_with_wait(

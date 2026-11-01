@@ -46,6 +46,63 @@ fn stats_refresh_repeats_recenter_and_any_other_command_restarts_refresh() {
     assert_eq!(allocations, 0);
 }
 
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn terminal_wake_preserves_resize_eligibility_order() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::frame_state::tests::terminal_wake_preserves_resize_eligibility_order",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("wake-admission");
+    let mut session = session(&fixture, 100);
+    let size = session.frame.display.surface;
+    let resize = Event::Resize(size.width as u16, size.height as u16);
+    let event = InputEvent::synthetic(resize.clone());
+    wake::signal_only();
+    assert!(!session.frame.admit_terminal_wake(
+        WakeInput::BeforeSnapshot(&event),
+        false,
+        Trigger::Wake,
+    ));
+    assert!(wake::requested());
+    assert!(!session.frame.admit_terminal_wake(
+        WakeInput::AfterSnapshot(&resize),
+        false,
+        Trigger::Wake,
+    ));
+    assert!(!wake::requested());
+    session.frame.display.timer = FrameTimer::default();
+    wake::signal_only();
+    assert!(session.frame.admit_terminal_wake(
+        WakeInput::BeforeSnapshot(&event),
+        true,
+        Trigger::Wake,
+    ));
+    assert_ne!(session.frame.optional_dirty & FALLBACK_RESULTS_DIRTY, 0);
+    assert!(!wake::requested());
+    let now = Instant::now();
+    let (trigger, _, _, _) = session
+        .frame
+        .display
+        .timer
+        .presented(now, now + Duration::from_secs(1))
+        .expect("over-budget wake");
+    assert_eq!(trigger, Trigger::Wake);
+    let key = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(!session.frame.admit_terminal_wake(
+                WakeInput::AfterSnapshot(&key),
+                true,
+                Trigger::Wake,
+            ));
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
 #[test]
 fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     let fixture = Fixture::new("stats-refresh-typeahead");

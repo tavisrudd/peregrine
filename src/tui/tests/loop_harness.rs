@@ -296,6 +296,7 @@ fn document_loop_replays_events_and_worker_wake() {
                 Duration::from_millis(3),
                 key(KeyCode::Char('x'), KeyModifiers::NONE),
             ),
+            Step::Worker,
             Step::Input(
                 Duration::from_millis(3),
                 key(KeyCode::Char('b'), KeyModifiers::NONE),

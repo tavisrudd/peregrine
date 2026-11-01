@@ -219,8 +219,12 @@ and leaves the frozen snapshot unchanged. The explicit named refresh/recenter
 command remains available through =M-x=; its first invocation captures a snapshot
 and consecutive invocations use the shared recenter cycle. During refresh the
 existing bounded typeahead retains input until snapshot adoption; the ordinary
-pending-open interrupt cancels immediately. Internal snapshot completion does
-not count as another command. Autonomous visual deadlines carry an explicit
+pending-open interrupt cancels immediately. FrameInput filters wake events at
+both ingress and the later dispatch boundary, retaining the appropriate timing
+record; FrameRuntime marks fallback work and the frame timer. The later check
+follows inline resize normalization and does not repeat snapshot admission.
+Internal snapshot completion does not count as another command. Autonomous
+visual deadlines carry an explicit
 =EventClass::Animation= on their terminal trace record. They use a separate
 bounded cohort so they cannot supersede functional timers; the collector omits
 them from the shared interaction population. Their raw records remain available
