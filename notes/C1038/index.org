@@ -2,13 +2,27 @@
 :PROPERTIES:
 :CARD_ID:  C1038
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   codex-4 while closing C1037, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a196e5-48e2-74b2-beed-9fabf6e8d428
 :ADDED: [2026-11-01 Sun 03:36]
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 05:01]--[2026-11-01 Sun 05:02] => 0:01
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 05:01]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 05:01]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19733-2aff-7263-95b9-227112e36bbb
+- Clock-out [2026-11-01 Sun 05:02]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19733-2aff-7263-95b9-227112e36bbb
 :END:
 #+title: C1038 — bench_ab retention test fixture builds the pre-rename binary name
 #+date: 2026-11-01
@@ -21,17 +35,18 @@
 :END:
 
 Benchmark tooling tests: =RetainTargetTests.test_target_level_controls_flags_name_and_recipe=
-in =scripts/bench_ab.py=. The test's fixture creates =release/peregrine=, but
-=scripts/retain-bin.sh= copies =release/pere=, so the retention subprocess
-exits 1 (=cp: cannot stat .../release/pere=) and the test fails on main. It
-matters because the benchmark tooling's own self-tests fail for a reason
-unrelated to any change, which hides real failures in the retention recipe.
+in =scripts/bench_ab.py= builds a fake release executable for
+=scripts/retain-bin.sh=. Both scripts named the binary separately, so a
+rename in the retention script could leave the fixture creating a different
+path and make the retention subprocess fail. This makes the benchmark
+tooling's self-tests unreliable during changes to the build target.
 
 Target: the fixture builds the binary name =retain-bin.sh= copies, taken from
 one place rather than a second literal, and the test passes.
 
-Reproduce with
-=python3 -m unittest scripts.bench_ab.RetainTargetTests.test_target_level_controls_flags_name_and_recipe=.
+The retention script now defines the binary name once, and the test fixture
+reads that definition when it creates the fake build output. The focused test
+and the full =scripts.bench_ab= self-test suite pass.
 
 Origin: found by codex-4 while closing C1037, 2026-11-01.
 
@@ -48,10 +63,15 @@ Done when:
 - [ ] The named test passes, and fails again if the fixture name is changed.
 - [ ] The other =bench_ab.py= self-tests still pass.
 
-* TODO Fixture binary name
+* DONE Fixture binary name
 :PROPERTIES:
 :ID: org:01a196e5-48e2-74b2-beed-9fa8ad4925fa
 :ADDED: [2026-11-01 Sun 03:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 05:02] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a19733-2aff-7263-95b9-227112e36bbb
 :END:
 
 Make the fixture use the binary name the retention script copies.
