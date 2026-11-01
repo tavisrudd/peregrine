@@ -447,7 +447,7 @@ pub(crate) fn included_document(
 
 /// A private test PTY with uniquely owned master and slave descriptors.
 #[cfg(unix)]
-pub(crate) fn open_test_pty(size: libc::winsize) -> (std::fs::File, std::fs::File) {
+pub(crate) fn open_test_pty(size: Option<libc::winsize>) -> (std::fs::File, std::fs::File) {
     use std::os::fd::FromRawFd;
     let mut master = -1;
     let mut slave = -1;
@@ -459,7 +459,7 @@ pub(crate) fn open_test_pty(size: libc::winsize) -> (std::fs::File, std::fs::Fil
                 &mut slave,
                 std::ptr::null_mut(),
                 std::ptr::null(),
-                &size,
+                size.as_ref().map_or(std::ptr::null(), |size| size),
             )
         },
         0

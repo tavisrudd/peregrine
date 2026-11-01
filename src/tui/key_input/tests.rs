@@ -530,7 +530,7 @@ fn hangup_and_stdin_rebind_in_isolated_pty() {
         ws_xpixel: 0,
         ws_ypixel: 0,
     };
-    let (master, slave) = crate::test_fixtures::open_test_pty(size);
+    let (master, slave) = crate::test_fixtures::open_test_pty(Some(size));
     // SAFETY: master is open and must not survive the child exec.
     assert_eq!(
         unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) },

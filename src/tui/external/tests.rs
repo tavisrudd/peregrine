@@ -784,31 +784,9 @@ fn panic_drops_the_terminal_guard_and_restores_bracketed_paste() {
         return;
     }
 
-    use std::{
-        fs::File,
-        io::Read,
-        os::{fd::FromRawFd, unix::process::CommandExt},
-        process::Stdio,
-    };
+    use std::{io::Read, os::unix::process::CommandExt};
 
-    let (mut master_fd, mut slave_fd) = (-1, -1);
-    // SAFETY: openpty receives valid output pointers and optional null
-    // pointers for the name, termios and window size.
-    assert_eq!(
-        unsafe {
-            libc::openpty(
-                &mut master_fd,
-                &mut slave_fd,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null(),
-            )
-        },
-        0
-    );
-    // SAFETY: openpty returned two owned descriptors above.
-    let mut master = unsafe { File::from_raw_fd(master_fd) };
-    let slave = unsafe { File::from_raw_fd(slave_fd) };
+    let (mut master, slave) = crate::test_fixtures::open_test_pty(None);
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args([
@@ -817,10 +795,8 @@ fn panic_drops_the_terminal_guard_and_restores_bracketed_paste() {
             "--nocapture",
         ])
         .env(CHILD, "1")
-        .env("TERM", "xterm-256color")
-        .stdin(Stdio::from(slave.try_clone().unwrap()))
-        .stdout(Stdio::from(slave.try_clone().unwrap()))
-        .stderr(Stdio::from(slave));
+        .env("TERM", "xterm-256color");
+    crate::test_fixtures::test_pty_stdio(&mut command, slave);
     // SAFETY: pre_exec performs only session/TTY setup before exec, using
     // the child's already duplicated PTY descriptors.
     unsafe {

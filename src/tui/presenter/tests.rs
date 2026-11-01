@@ -1,36 +1,13 @@
 use super::*;
 
 fn terminal_pair(width: u16, height: u16) -> (File, UiOutput) {
-    use std::os::fd::FromRawFd;
-    let mut master = -1;
-    let mut slave = -1;
-    let mut size = libc::winsize {
+    let (master, slave) = crate::test_fixtures::open_test_pty(Some(libc::winsize {
         ws_row: height,
         ws_col: width,
         ws_xpixel: 0,
         ws_ypixel: 0,
-    };
-    // SAFETY: the output descriptors and winsize point to valid storage;
-    // null name/termios request the system defaults.
-    assert_eq!(
-        unsafe {
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::addr_of_mut!(size),
-            )
-        },
-        0
-    );
-    // SAFETY: openpty returned fresh descriptors, each owned exactly once.
-    unsafe {
-        (
-            File::from_raw_fd(master),
-            UiOutput::from_tty(File::from_raw_fd(slave)),
-        )
-    }
+    }));
+    (master, UiOutput::from_tty(slave))
 }
 
 #[test]

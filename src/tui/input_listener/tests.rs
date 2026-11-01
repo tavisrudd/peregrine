@@ -870,7 +870,7 @@ fn real_terminal_contracts_hold_with_listener_on_and_off() {
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        let (mut master, slave) = crate::test_fixtures::open_test_pty(size);
+        let (mut master, slave) = crate::test_fixtures::open_test_pty(Some(size));
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
             .args([

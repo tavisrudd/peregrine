@@ -1,10 +1,7 @@
 use super::*;
 use crate::worker::{WorkerJob, CHILD_POLL};
+use std::io::{Read, Write};
 use std::thread;
-use std::{
-    io::{Read, Write},
-    os::fd::{AsRawFd, FromRawFd},
-};
 
 fn released_terminal() -> (ReleasedTerminal, TerminalReclaim) {
     ReleasedTerminal::new(crate::worker::TerminalRelease::new())
@@ -170,33 +167,8 @@ fn inherited_terminal_reads_and_cleanup_survive_all_exit_paths() {
         "spawn-failure",
         "handoff-failure",
     ] {
-        let mut master = -1;
-        let mut slave = -1;
-        // SAFETY: openpty initializes the two owned descriptors. No user
-        // terminal is involved, and File takes ownership exactly once.
-        assert_eq!(
-            unsafe {
-                libc::openpty(
-                    &mut master,
-                    &mut slave,
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                    std::ptr::null(),
-                )
-            },
-            0
-        );
-        let mut master = unsafe { File::from_raw_fd(master) };
-        let slave = unsafe { File::from_raw_fd(slave) };
-        // SAFETY: fcntl only changes this fixture's master descriptor.
-        unsafe {
-            let flags = libc::fcntl(master.as_raw_fd(), libc::F_GETFL);
-            assert!(flags >= 0);
-            assert_eq!(
-                libc::fcntl(master.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK),
-                0
-            );
-        }
+        let (mut master, slave) = crate::test_fixtures::open_test_pty(None);
+        rustix::io::ioctl_fionbio(&master, true).unwrap();
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
             .args([
@@ -204,10 +176,8 @@ fn inherited_terminal_reads_and_cleanup_survive_all_exit_paths() {
                 "worker::terminal_session::tests::terminal_fixture",
                 "--nocapture",
             ])
-            .env("PERE_WORKER_TERMINAL_FIXTURE", scenario)
-            .stdin(Stdio::from(slave.try_clone().unwrap()))
-            .stdout(Stdio::from(slave.try_clone().unwrap()))
-            .stderr(Stdio::from(slave));
+            .env("PERE_WORKER_TERMINAL_FIXTURE", scenario);
+        crate::test_fixtures::test_pty_stdio(&mut command, slave);
         // The fresh test process calls setsid before any terminal work.
         // Its PID becomes its group ID; no caller/user group is signalled.
         let mut child = OwnedChild::new(command.spawn().unwrap());
@@ -269,12 +239,12 @@ fn an_unstarted_grant_acknowledges_without_touching_terminal_state() {
 fn failed_restoration_stays_failed_after_the_session_is_dropped() {
     let (grant, reclaim) = released_terminal();
     let mut session = Session::new(grant);
-    let (_master, slave) = crate::test_fixtures::open_test_pty(libc::winsize {
+    let (_master, slave) = crate::test_fixtures::open_test_pty(Some(libc::winsize {
         ws_row: 24,
         ws_col: 80,
         ws_xpixel: 0,
         ws_ypixel: 0,
-    });
+    }));
     session.terminal = Some(TerminalSnapshot {
         tty: File::open("/dev/null").unwrap(),
         foreground: rustix::process::getpgrp(),

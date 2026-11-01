@@ -169,7 +169,7 @@ fn private_loop_terminal_driven(
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
-        let (mut master, slave) = crate::test_fixtures::open_test_pty(size);
+        let (mut master, slave) = crate::test_fixtures::open_test_pty(Some(size));
         // SAFETY: fcntl only changes this fixture's master descriptor. Reads
         // must not block the deadline, and the child must not inherit it.
         unsafe {
