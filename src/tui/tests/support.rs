@@ -256,3 +256,97 @@ pub(super) fn start_tree_search(app: &mut App, query: &str) {
     app.refresh_tree_search();
     app.wait_tree_labels();
 }
+
+pub(in crate::tui) struct TestFrame {
+    pub(in crate::tui) rows: Vec<String>,
+    pub(in crate::tui) size: (usize, usize),
+    pub(in crate::tui) cursor: Option<(usize, usize)>,
+}
+
+pub(in crate::tui) struct TestOutput {
+    pub(in crate::tui) bytes: Vec<u8>,
+    pub(in crate::tui) fail_flush: bool,
+    pub(in crate::tui) fail_flush_once: bool,
+    pub(in crate::tui) fail_at: Option<usize>,
+    pub(in crate::tui) fail_persist: bool,
+    pub(in crate::tui) region_changed: bool,
+    pub(in crate::tui) inline: bool,
+    pub(in crate::tui) marks: usize,
+    pub(in crate::tui) first_write: Option<Instant>,
+    pub(in crate::tui) size: (u16, u16),
+    pub(in crate::tui) frames: Vec<TestFrame>,
+    pub(in crate::tui) capture_frames: bool,
+}
+
+impl TestOutput {
+    pub(in crate::tui) fn new() -> Self {
+        Self {
+            bytes: Vec::new(),
+            fail_flush: false,
+            fail_flush_once: false,
+            fail_at: None,
+            fail_persist: false,
+            region_changed: false,
+            inline: false,
+            marks: 0,
+            first_write: None,
+            size: (100, 30),
+            frames: Vec::new(),
+            capture_frames: false,
+        }
+    }
+}
+
+impl std::io::Write for TestOutput {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.first_write.get_or_insert_with(Instant::now);
+        if let Some(limit) = self.fail_at {
+            let count = limit.saturating_sub(self.bytes.len()).min(bytes.len());
+            if count == 0 {
+                if !self.fail_persist {
+                    self.fail_at = None;
+                }
+                return Err(std::io::Error::other("injected short write"));
+            }
+            self.bytes.extend_from_slice(&bytes[..count]);
+            return Ok(count);
+        }
+        self.bytes.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.fail_flush || std::mem::take(&mut self.fail_flush_once) {
+            Err(std::io::Error::other("injected frame flush failure"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl crate::tui::presenter::FrameOutput for TestOutput {
+    fn origin(&self) -> usize {
+        0
+    }
+
+    fn inline(&self) -> bool {
+        self.inline
+    }
+
+    fn region_changed(&self) -> bool {
+        self.region_changed
+    }
+
+    fn mark_presented(&mut self, _cursor: Option<(usize, usize)>) {
+        self.marks += 1;
+    }
+    fn capture_frame(&mut self, canvas: &crate::tui::Canvas) {
+        if self.capture_frames {
+            self.frames.push(TestFrame {
+                rows: canvas.text_rows(),
+                size: (canvas.width(), canvas.height()),
+                cursor: canvas.cursor(),
+            });
+        }
+    }
+}

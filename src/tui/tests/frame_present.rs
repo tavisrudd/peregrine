@@ -1,86 +1,11 @@
-use super::super::{
-    frame_present::{self, PresentFacets},
-    presenter::FrameOutput,
-};
-use std::{
-    io::{self, Write},
-    time::Instant,
-};
+use super::super::frame_present::{self, PresentFacets};
+use std::{io, time::Instant};
 
-struct TestOutput {
-    bytes: Vec<u8>,
-    fail_flush: bool,
-    fail_flush_once: bool,
-    fail_at: Option<usize>,
-    fail_persist: bool,
-    region_changed: bool,
-    inline: bool,
-    marks: usize,
-    first_write: Option<Instant>,
-}
-
-impl TestOutput {
-    fn new() -> Self {
-        Self {
-            bytes: Vec::new(),
-            fail_flush: false,
-            fail_flush_once: false,
-            fail_at: None,
-            fail_persist: false,
-            region_changed: false,
-            inline: false,
-            marks: 0,
-            first_write: None,
-        }
-    }
-}
-
-impl Write for TestOutput {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.first_write.get_or_insert_with(Instant::now);
-        if let Some(limit) = self.fail_at {
-            let count = limit.saturating_sub(self.bytes.len()).min(bytes.len());
-            if count == 0 {
-                if !self.fail_persist { self.fail_at = None; }
-                return Err(io::Error::other("injected short write"));
-            }
-            self.bytes.extend_from_slice(&bytes[..count]);
-            return Ok(count);
-        }
-        self.bytes.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        if self.fail_flush || std::mem::take(&mut self.fail_flush_once) {
-            Err(io::Error::other("injected frame flush failure"))
-        } else {
-            Ok(())
-        }
-    }
-}
-
-impl FrameOutput for TestOutput {
-    fn origin(&self) -> usize {
-        0
-    }
-
-    fn inline(&self) -> bool {
-        self.inline
-    }
-
-    fn region_changed(&self) -> bool {
-        self.region_changed
-    }
-
-    fn mark_presented(&mut self, _cursor: Option<(usize, usize)>) {
-        self.marks += 1;
-    }
-}
+use crate::tui::tests::support::TestOutput;
 
 fn present(
     session: &mut SessionRuntime,
-    output: &mut TestOutput,
+    output: &mut impl super::super::presenter::FrameOutput,
 ) -> io::Result<frame_present::PresentedOutcome> {
     frame_present::present(
         PresentFacets {
@@ -3112,4 +3037,29 @@ fn monitor_refreshes_same_buffer_preview_acceptance() {
     for mark in [false, true] {
         opened_young_preview_after_disk_edit(false, Some(mark));
     }
+}
+
+#[test]
+fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
+    let fixture = Fixture::new("captured-completed-frame");
+    let mut session = session(&fixture, 100);
+    let shared = std::rc::Rc::new(std::cell::RefCell::new(TestOutput::new()));
+    let mut output = super::super::presenter::UiOutput::memory(std::rc::Rc::clone(&shared));
+    present(&mut session, &mut output).unwrap();
+    let before = shared.borrow().frames.last().unwrap().rows.clone();
+    session.frame.echo.notice = Some(("Captured notice".to_owned(), None));
+    present(&mut session, &mut output).unwrap();
+    let captured = shared.borrow();
+    let after = &captured.frames.last().unwrap().rows;
+    let written = session.frame.display.presenter.last_written();
+    assert!(written.rows > 0 && written.rows < after.len(), "a partial frame was written");
+    assert!(after.iter().any(|row| row.contains("Captured notice")));
+    assert!(before.iter().zip(after).any(|(a, b)| a == b));
+    assert!(before.iter().zip(after).any(|(a, b)| a != b));
+    let completed = captured.frames.len();
+    drop(captured);
+    session.frame.echo.notice = Some(("Failed notice".to_owned(), None));
+    shared.borrow_mut().fail_flush = true;
+    assert!(present(&mut session, &mut output).is_err());
+    assert_eq!(shared.borrow().frames.len(), completed);
 }

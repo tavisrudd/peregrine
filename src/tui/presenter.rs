@@ -234,6 +234,8 @@ pub(super) fn clipboard_sequence(text: &str) -> Option<Vec<u8>> {
 enum Transport {
     Stdout(io::Stdout),
     Tty(Rc<RefCell<BufWriter<File>>>),
+    #[cfg(test)]
+    Memory(Rc<RefCell<super::tests::support::TestOutput>>),
 }
 
 pub(super) struct UiOutput {
@@ -248,12 +250,29 @@ pub(super) struct UiOutput {
 impl UiOutput {
     fn terminal_snapshot(&self) -> io::Result<crate::worker::TerminalSnapshot> {
         match &self.transport {
+            #[cfg(test)]
+            Transport::Memory(_) => Err(io::Error::other("memory transport has no terminal")),
             Transport::Stdout(stdout) => crate::worker::TerminalSnapshot::capture(stdout.as_fd()),
             Transport::Tty(tty) => {
                 crate::worker::TerminalSnapshot::capture(tty.borrow().get_ref().as_fd())
             }
         }
     }
+    #[cfg(test)]
+    pub(super) fn memory(output: Rc<RefCell<super::tests::support::TestOutput>>) -> Self {
+        output.borrow_mut().capture_frames = true;
+        Self {
+            tmux: false,
+            transport: Transport::Memory(output),
+            presentation: Rc::default(),
+            decoration_ready_override: Some(true),
+        }
+    }
+    #[cfg(test)]
+    pub(super) fn is_memory(&self) -> bool {
+        matches!(self.transport, Transport::Memory(_))
+    }
+
     pub(super) fn stdout() -> Self {
         Self {
             tmux: false,
@@ -292,6 +311,8 @@ impl UiOutput {
 
     fn clone_transport(&self) -> Self {
         let transport = match &self.transport {
+            #[cfg(test)]
+            Transport::Memory(output) => Transport::Memory(Rc::clone(output)),
             Transport::Stdout(_) => Transport::Stdout(io::stdout()),
             Transport::Tty(tty) => Transport::Tty(Rc::clone(tty)),
         };
@@ -360,6 +381,8 @@ impl UiOutput {
                     && descriptor[0].revents & libc::POLLOUT != 0
             }
             match &self.transport {
+                #[cfg(test)]
+                Transport::Memory(_) => true,
                 Transport::Stdout(stdout) => ready(stdout.as_fd()),
                 Transport::Tty(tty) => ready(tty.borrow().get_ref().as_fd()),
             }
@@ -391,6 +414,10 @@ impl UiOutput {
 
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     fn physical_size(&self) -> io::Result<(u16, u16)> {
+        #[cfg(test)]
+        if let Transport::Memory(output) = &self.transport {
+            return Ok(output.borrow().size);
+        }
         let Transport::Tty(tty) = &self.transport else {
             return terminal::size();
         };
@@ -409,6 +436,8 @@ impl UiOutput {
 impl Write for UiOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         match &mut self.transport {
+            #[cfg(test)]
+            Transport::Memory(output) => output.borrow_mut().write(bytes),
             Transport::Stdout(output) => output.write(bytes),
             Transport::Tty(output) => output.borrow_mut().write(bytes),
         }
@@ -416,6 +445,8 @@ impl Write for UiOutput {
 
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.transport {
+            #[cfg(test)]
+            Transport::Memory(output) => output.borrow_mut().flush(),
             Transport::Stdout(output) => output.flush(),
             Transport::Tty(output) => output.borrow_mut().flush(),
         }
@@ -429,6 +460,8 @@ pub(super) trait FrameOutput: Write {
     fn inline(&self) -> bool;
     fn region_changed(&self) -> bool;
     fn mark_presented(&mut self, cursor: Option<(usize, usize)>);
+    #[cfg(test)]
+    fn capture_frame(&mut self, _canvas: &Canvas) {}
 }
 
 impl FrameOutput for UiOutput {
@@ -443,6 +476,12 @@ impl FrameOutput for UiOutput {
     }
     fn mark_presented(&mut self, cursor: Option<(usize, usize)>) {
         UiOutput::mark_presented(self, cursor);
+    }
+    #[cfg(test)]
+    fn capture_frame(&mut self, canvas: &Canvas) {
+        if let Transport::Memory(output) = &self.transport {
+            output.borrow_mut().capture_frame(canvas);
+        }
     }
 }
 

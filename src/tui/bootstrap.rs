@@ -336,6 +336,14 @@ pub(super) struct Startup<'a> {
     initial_zoxide_query: Option<String>,
 }
 
+#[cfg(test)]
+pub(super) fn scripted_source_startup(job: WorkerJob<SourceView>) -> Startup<'static> {
+    Startup {
+        initial_source_job: Some(job),
+        ..Startup::default()
+    }
+}
+
 pub(crate) fn run_pick(
     launch: entry_view::EntryLaunch,
     mut options: crate::pick::Options,
@@ -715,6 +723,11 @@ pub(super) fn initialize<'a>(
     let winch = WinchFlag::register();
     output.request_height(terminal_height);
     if terminal_height.is_some() {
+        #[cfg(test)]
+        if !output.is_memory() {
+            external::enter_terminal(output)?;
+        }
+        #[cfg(not(test))]
         external::enter_terminal(output)?;
     }
     let (width, height) = output.size()?;
@@ -796,6 +809,11 @@ pub(super) fn initialize<'a>(
         app
     };
     if terminal_height.is_none() {
+        #[cfg(test)]
+        if !output.is_memory() {
+            external::enter_terminal(output)?;
+        }
+        #[cfg(not(test))]
         external::enter_terminal(output)?;
     }
     let background_ends: Vec<_> = if fast_section.is_some() {

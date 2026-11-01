@@ -23,6 +23,8 @@ mod link_activation;
 mod link_hits;
 mod link_pulse;
 mod link_resolution;
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+mod loop_harness;
 mod mark_picker;
 mod marks;
 mod meta_minus_quits;

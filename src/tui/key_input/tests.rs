@@ -969,3 +969,58 @@ fn poll_sees_events_read_ahead() {
         .unwrap());
     assert_eq!(decoder.read(&mut Script(VecDeque::new())).unwrap(), ch('['));
 }
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn scripted_source_uses_the_decoder_and_real_worker_collection() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::tests::scripted_source_uses_the_decoder_and_real_worker_collection",
+        |_| {},
+    ) {
+        return;
+    }
+    struct Script(Option<Event>, Instant);
+    impl Source for Script {
+        fn poll(&mut self, timeout: Duration) -> io::Result<PollResult> {
+            if self.0.is_some() {
+                Ok(PollResult::Ready)
+            } else if wait_scripted_wake(timeout)? {
+                Ok(PollResult::Worker)
+            } else {
+                Ok(PollResult::Timeout)
+            }
+        }
+        fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+            let event = self.read()?;
+            Ok((event, self.1, self.1))
+        }
+        fn read(&mut self) -> io::Result<Event> {
+            self.0
+                .take()
+                .ok_or_else(|| io::Error::other("script exhausted"))
+        }
+    }
+    let input = ch('x');
+    let at = Instant::now() - Duration::from_millis(1);
+    let session = ScriptSession::start(Script(Some(input.clone()), at)).unwrap();
+    prepare(ESC_WINDOW);
+    assert_eq!(readiness(Duration::ZERO).unwrap(), Readiness::Terminal);
+    let observed = read_observed().unwrap();
+    assert_eq!(observed.event, input);
+    assert_eq!(observed.stamp.unwrap().started, at);
+    begin_collection();
+    collection_complete();
+    let (send, receiver) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
+    send.publish(42).unwrap();
+    assert_eq!(
+        readiness(Duration::from_secs(1)).unwrap(),
+        Readiness::Worker
+    );
+    assert_ne!(begin_collection() & crate::wake::WORKER_RESULTS, 0);
+    assert!(collection_pending());
+    assert_eq!(receiver.try_recv().unwrap(), 42);
+    collection_complete();
+    drop(session);
+    LISTENER.with(|slot| assert!(slot.borrow().is_none()));
+    SCRIPT_SOURCE.with(|slot| assert!(slot.borrow().is_none()));
+}

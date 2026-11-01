@@ -868,3 +868,23 @@ for visual inspection. All private servers and clients are stopped on exit.
 [[file-rev:879ab8bc:scripts/test_tmux_pick.py][The adapter contract tests]] use private command stubs to check native transport
 failure, copy-mode, exact quoting, locations, bounds and context cleanup. Set
 =PERE_TEST_BINARY= to the native candidate when running its unittest module.
+
+* Scripted loop harness
+The test-only =src/tui/tests/loop_harness.rs= runs =run_core= with the normal
+input decoder and worker notification owner. A script is an ordered list of
+=Frame= barriers, timestamped =Input= events, =Click= steps that find text in
+the last completed frame, explicit =Timeout= results and =Worker= publication
+barriers. Equal timestamps retain list order; offsets
+must not decrease. A frame barrier waits for a later successful composed frame
+containing its text. The worker step waits for a real worker result and its
+normal notification before continuing. A bounded watchdog reports the pending
+step. The test runs in an isolated child with private state directories.
+
+The input offsets stamp ingress; they do not advance the loop's real clock.
+Resize updates the shared in-memory physical dimensions before delivery. The
+memory transport reuses the frame-presentation output fixture and records the
+full composed screen only after successful publication, including retained
+rows. Assertions can inspect plain row text, size and cursor at barrier
+checkpoints. To extend the harness, add typed steps to a fixture script and
+assert its checkpoints and returned outcome. Real-terminal tests and screenshots
+remain necessary for UI-visible changes.

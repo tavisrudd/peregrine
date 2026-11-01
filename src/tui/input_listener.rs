@@ -223,6 +223,20 @@ impl Listener {
         listener.wait_ack(RUN);
         Ok(listener)
     }
+    /// Exercise the real wake owner without opening a terminal.
+    #[cfg(test)]
+    pub(super) fn headless() -> io::Result<(Self, UnixStream)> {
+        let (reader, writer) = socket_pair()?;
+        let file = File::from(std::os::fd::OwnedFd::from(reader));
+        Ok((Self::start_file(file, Some(0), || Ok((100, 30)))?, writer))
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_scripted(&self, timeout: Duration) -> io::Result<bool> {
+        self.wake.poll(timeout)?;
+        Ok(self.worker_ready())
+    }
+
     pub(super) fn hardware_wait_available(&self) -> bool {
         self.hardware.is_some()
     }

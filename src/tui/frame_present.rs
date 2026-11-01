@@ -729,6 +729,8 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());
     output.mark_presented(frame.display.canvas.cursor());
+    #[cfg(test)]
+    output.capture_frame(&frame.display.canvas);
     let serial = frame.display.presenter.presented_serial();
     commit_preview_paints(navigation, frame, serial, flushed_at);
     frame.display.presented = layout;

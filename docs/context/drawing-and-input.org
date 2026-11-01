@@ -2669,3 +2669,11 @@ input over the root uses the ordinary directory-row movement commands. The
 directory modeline lends the same cache and selected absolute path to the shared
 modeline pointer commands. Its directory segment action uses the existing reroot
 transaction; its basename action is a no-op.
+
+* Scripted loop input
+The test-only loop harness installs a scoped scripted =Source= behind the
+existing decoder and a headless instance of the real input listener. Worker
+readiness and collection use the listener's =UiWake=; the production source
+and transports remain unchanged. A memory transport shares size and output
+state across clones. The successful frame transaction exposes its composed
+canvas to that transport only in test builds, after a successful flush.

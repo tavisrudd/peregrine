@@ -42,6 +42,83 @@ thread_local! {
     static LISTENER: std::cell::RefCell<Option<std::rc::Rc<listener::Listener>>> = const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    static SCRIPT_SOURCE: std::cell::RefCell<Option<ScriptSource>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+struct ScriptSource(Box<dyn Source>);
+
+#[cfg(test)]
+impl Source for ScriptSource {
+    fn poll(&mut self, timeout: Duration) -> io::Result<PollResult> {
+        self.0.poll(timeout)
+    }
+    fn read(&mut self) -> io::Result<Event> {
+        self.0.read()
+    }
+    fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
+        self.0.read_stamped()
+    }
+    fn ended(&mut self) -> Option<InputEnded> {
+        self.0.ended()
+    }
+}
+
+/// The script shares the real listener's notification owner and decoder.
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+pub(super) struct ScriptSession {
+    _listener: std::rc::Rc<listener::Listener>,
+    _writer: std::os::unix::net::UnixStream,
+    decoder: Option<Decoder>,
+}
+
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+impl ScriptSession {
+    pub(super) fn start(source: impl Source + 'static) -> io::Result<Self> {
+        let (listener, writer) = listener::Listener::headless()?;
+        let listener = std::rc::Rc::new(listener);
+        LISTENER.with(|slot| {
+            assert!(slot.borrow().is_none(), "one input owner per UI thread");
+            *slot.borrow_mut() = Some(std::rc::Rc::clone(&listener));
+        });
+        SCRIPT_SOURCE.with(|slot| {
+            assert!(slot.borrow().is_none(), "one scripted source per UI thread");
+            *slot.borrow_mut() = Some(ScriptSource(Box::new(source)));
+        });
+        let decoder = STREAM_DECODER.with(|slot| std::mem::take(&mut *slot.borrow_mut()));
+        Ok(Self {
+            _listener: listener,
+            _writer: writer,
+            decoder: Some(decoder),
+        })
+    }
+}
+
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+impl Drop for ScriptSession {
+    fn drop(&mut self) {
+        SCRIPT_SOURCE.with(|slot| {
+            slot.borrow_mut().take();
+        });
+        STREAM_DECODER.with(|slot| *slot.borrow_mut() = self.decoder.take().unwrap());
+        LISTENER.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    }
+}
+
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+pub(super) fn wait_scripted_wake(timeout: Duration) -> io::Result<bool> {
+    LISTENER.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .expect("script listener")
+            .wait_scripted(timeout)
+    })
+}
+
 pub(super) struct Session {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     listener: Option<std::rc::Rc<listener::Listener>>,
@@ -582,6 +659,18 @@ pub(super) fn poll(timeout: Duration) -> io::Result<bool> {
 }
 
 pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
+    #[cfg(test)]
+    let scripted = SCRIPT_SOURCE.with(|slot| {
+        slot.borrow_mut()
+            .as_mut()
+            .map(|source| with_decoder(|decoder| decoder.poll_result(source, timeout)))
+    });
+    #[cfg(test)]
+    let ready = match scripted {
+        Some(result) => result?,
+        None => with_decoder(|decoder| decoder.poll_result(&mut Terminal, timeout))?,
+    };
+    #[cfg(not(test))]
     let ready = with_decoder(|decoder| decoder.poll_result(&mut Terminal, timeout))?;
     Ok(match ready {
         PollResult::Ready => Readiness::Terminal,
@@ -592,6 +681,18 @@ pub(super) fn readiness(timeout: Duration) -> io::Result<Readiness> {
 
 /// The UI owns this decoder in both modes, including cursor query retention.
 pub(super) fn read_observed() -> io::Result<InputEvent> {
+    #[cfg(test)]
+    if let Some(result) = SCRIPT_SOURCE.with(|slot| {
+        slot.borrow_mut().as_mut().map(|source| {
+            with_decoder(|decoder| {
+                decoder
+                    .read_observed(source)
+                    .map(|observed| local_observed(observed, decoder.terminal_region))
+            })
+        })
+    }) {
+        return result;
+    }
     with_decoder(|decoder| {
         decoder
             .read_observed(&mut Terminal)

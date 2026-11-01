@@ -1406,3 +1406,17 @@ fi
         "child was not reaped before the cancellation cutoff"
     );
 }
+
+#[test]
+fn memory_transport_clones_share_physical_resize() {
+    let shared = std::rc::Rc::new(std::cell::RefCell::new(
+        crate::tui::tests::support::TestOutput::new(),
+    ));
+    let mut first = UiOutput::memory(std::rc::Rc::clone(&shared));
+    let mut clone = first.clone_transport();
+    assert_eq!(first.size().unwrap(), (100, 30));
+    shared.borrow_mut().size = (54, 20);
+    assert_eq!(clone.physical_size().unwrap(), (54, 20));
+    assert_eq!(clone.size().unwrap(), (54, 20));
+    assert_eq!(first.size().unwrap(), (54, 20));
+}
