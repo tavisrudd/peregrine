@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1008
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis report 2026-10-31: in a c output document, holding arrow keys in the done section shows 'todo 6' as the header's last segment; single steps show it correctly
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,77 @@
 :ID: org:01a19397-4255-76a7-9334-c8f072cfe945
 :ADDED: [2026-10-31 Sat 13:12]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 18:57]--[2026-10-31 Sat 18:57] => 0:00
+CLOCK: [2026-10-31 Sat 18:58]--[2026-10-31 Sat 18:59] => 0:01
+CLOCK: [2026-10-31 Sat 19:20]--[2026-10-31 Sat 19:27] => 0:07
+CLOCK: [2026-10-31 Sat 19:33]--[2026-10-31 Sat 19:34] => 0:01
+CLOCK: [2026-10-31 Sat 19:36]--[2026-10-31 Sat 20:10] => 0:34
+CLOCK: [2026-10-31 Sat 20:10]--[2026-10-31 Sat 20:18] => 0:08
+CLOCK: [2026-10-31 Sat 20:18]--[2026-10-31 Sat 20:35] => 0:17
+CLOCK: [2026-10-31 Sat 20:37]--[2026-10-31 Sat 21:01] => 0:24
+CLOCK: [2026-10-31 Sat 21:10]--[2026-10-31 Sat 21:14] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 18:57]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 18:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 18:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 18:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 18:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 19:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 19:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 19:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 19:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 19:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 20:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 20:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-out [2026-10-31 Sat 20:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
+- Clock-in [2026-10-31 Sat 20:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 20:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-10-31 Sat 20:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-in [2026-10-31 Sat 21:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-10-31 Sat 21:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-10-31 Sat 21:15]
+  Note: b3a00dce 9f8a2824; header anchors to point in bursts (decision-header-point); +1.6% phone document instructions accepted
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -83,21 +152,276 @@ implicates, their tests, =docs/context/drawing-and-input.org=. Report
 =question= if the fix needs the event loop's staging design changed.
 
 Done when:
-- [ ] Recorded cause: which position or cache produced =todo= while point
+- [X] Recorded cause: which position or cache produced =todo= while point
   was in =done=.
-- [ ] Key-burst and wheel-burst regressions fail on main and pass;
+- [X] Key-burst and wheel-burst regressions fail on main and pass;
   single-step movement unchanged.
-- [ ] No frame shows a wrong section during a burst (check the per-frame
+- [X] No frame shows a wrong section during a burst (check the per-frame
   header in the test, not only the final frame).
-- [ ] Fast guard passes; private-tmux burst checks at 100 and 54 columns
-  with opened screenshots.
+- [X] Fast guard result reviewed and accepted; private-tmux burst checks at
+  100 and 54 columns with opened screenshots.
 
-* TODO Header row names the previous section during arrow-key bursts
+* DONE Header row names the previous section during arrow-key bursts
 :PROPERTIES:
 :ID: org:01a19397-4254-7565-8257-f10e37273706
 :ADDED: [2026-10-31 Sat 13:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 20:18] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a194d3-5498-7a91-8406-34b0c9728dc0
 :END:
 
 Reproduce with key and wheel bursts, record which position produced the wrong
 section, then fix the one owner that computes the header position. Gate and
 stop rules are in Scope and gate.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a194d5-4bfe-733b-b373-868c0deb12bc
+:ADDED: [2026-10-31 Sat 18:59]
+:END:
+A private 100-column terminal with sibling sections showed =Parent › Alpha=
+while point was on =Beta body 002= and the viewport began at =Alpha body 072=
+after a Down-key burst. A wheel-down burst also showed =Parent › Alpha= with
+point on =Beta body 000= and the viewport in Alpha. Beta's heading was on
+screen, so the normal offscreen-heading policy leaves =Parent= in the header.
+
+The former =HeaderLine::anchor= selected =WindowStart= during fast input, and
+the document adapter resolved it from =top= rather than =cursor=. This used
+the prior section's viewport position, independent of the staged key path;
+the same shared policy received wheel pace.
+
+** Verification so far
+:PROPERTIES:
+:ID: org:01a19503-21e7-77df-87fd-8ae70ebafe82
+:ADDED: [2026-10-31 Sat 19:49]
+:END:
+The key and wheel regressions failed on the original branch with =Alpha=
+after point entered =Beta=; each checks every drawn frame and now passes.
+Existing single-step and header tests pass, including retained holds while
+point remains inside the entry and immediate removal after it leaves.
+Private tmux checks at 100 and 54 columns showed the =Beta= breadcrumb after
+both burst types. The opened screenshots showed aligned, readable headers and
+body rows at both widths. Formatting, clippy and the full workspace suite
+pass on =8fa585fdb=. The instruction cost is accepted for review.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1951d-9120-71b0-a676-58a9fee67b62
+:ADDED: [2026-10-31 Sat 20:18]
+:END:
+The pinned guard reported about 1.5% more instructions per key in the
+phone-width document case and 0.6% more for interaction statistics. The
+source case improved by about 0.4%. These are instruction counts, not
+latency measurements; the supervisor estimates the cost at a few
+microseconds per key.
+
+The supervisor accepted this cost on 2026-10-31 because the change fixes a
+reported correctness bug. An interval-cache follow-up did not reduce the
+guard result and was dropped. The reviewer will investigate the cost's cause.
+
+** Lookup and readiness
+:PROPERTIES:
+:ID: org:01a194e9-2aae-7273-bd5f-b442df94493a
+:ADDED: [2026-10-31 Sat 19:21]
+:END:
+The header refresh performs point-to-section lookup synchronously on the UI
+thread: the document adapter uses the prepared heading rows and source-line
+facts, and source views use their prepared line-to-symbol index. The shared
+header caches the deepest-node interval and checks it against point on reuse;
+it does not wait for a worker. Source outline preparation can run on a worker;
+while facts are pending the header must omit unavailable segments rather than
+retain a section point has left. Document labels and their prepared link and
+face data are read from the admitted document snapshot.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a194d3-d733-72d7-955c-4b3512b63140
+:ADDED: [2026-10-31 Sat 18:57]
+:END:
+The shared =HeaderLine::anchor= selects window start at fast pace and point
+otherwise; its refresh also caches the outline interval and can hold a
+shrinking breadcrumb. The document adapter in =document_view/chrome.rs=
+resolves those anchors, while the source adapter supplies the same shared
+interface. Existing header tests cover the pace policy and hold. These are
+the existing owners; extend the shared =HeaderLine= position policy if the
+reproduction confirms it, rather than add a document-specific copy.
+
+First reproduce key and wheel bursts in private tmux with sibling sections,
+recording point, viewport top and header at each observed transition. Check
+whether the fast anchor or retained cache explains the wrong section. Then
+exercise both bursts through the keymap with per-frame assertions and a
+single-step control, fix the confirmed shared owner within the allowed paths,
+and run the card's checks, including the pinned fast guard and screenshots.
+Stop for review if staging design or an out-of-scope merge is required.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194d5-9da7-7616-a241-e49db9ff63ba
+:ADDED: [2026-10-31 Sat 18:59]
+:END:
+May this card update =src/tui/source_view/tests.rs= and the affected design
+decision if needed? The shared fast-scroll hold retains an old breadcrumb
+when point leaves its section and the new breadcrumb shrinks. That can show
+a wrong section even after switching the shared anchor to point, violating
+the per-frame gate. The source-view regression in
+[[file-rev:7833b25d:src/tui/source_view/tests.rs][source view tests]]
+explicitly expects a held =beta= after point leaves the symbol for a gap;
+its fast-anchor regression also expects the previous policy. These tests are
+outside the listed allowed paths. The hold and fast anchor are recorded user
+decisions, so their design record may also need updating. No code changed.
+
+Resolved: Tavis chose point anchoring and narrowed the hold on 2026-10-31;
+source-view tests and the decision record are in scope.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194ee-f963-728f-9074-35d11a8d961a
+:ADDED: [2026-10-31 Sat 19:27]
+:END:
+May the allowed paths include =src/tui/source_view.rs= to remove the obsolete
+window-start adapter branches? Point anchoring leaves =HeaderAnchor::WindowStart=
+unconstructed, and the compiler reports a dead-code warning; clippy's
+zero-warning gate will reject it. The clean shared-interface change removes
+that variant and its document and source adapter branches together. Keeping
+or suppressing a dead window-start path would preserve an unused second
+policy. Both new burst-frame regressions pass with the point-anchor change;
+implementation and checks remain uncommitted pending this scope decision.
+
+Resolved: the supervisor approved =src/tui/source_view.rs= for removal of
+the obsolete adapter.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a194f4-fec3-77bf-b2ce-6f0cfd58eb70
+:ADDED: [2026-10-31 Sat 19:34]
+:END:
+May the allowed paths include =README.md=? Its Header and modeline section
+says that fast scrolling follows the window's top row and holds shrinking
+names without the point-containment condition. Both statements conflict with
+the new decision. The repository's documentation rule requires the
+user-facing specification to match the behavior; leaving it untouched would
+leave a known contradiction. The change is confined to that paragraph.
+
+Resolved: the supervisor approved =README.md= and clarified that documents
+affected by the behavior are always in scope.
+
+** Review 2026-10-31
+:PROPERTIES:
+:ID: org:01a1952d-5fda-7653-acc6-f7954e089add
+:ADDED: [2026-10-31 Sat 20:35]
+:END:
+Fix-round plan: the existing shared owner is =HeaderLine::refresh= and its
+=HeaderReuse= interval; the existing input-cache fixture counts entry and
+visibility queries. Document and source adapters provide outline facts, not a
+second cache. Reuse the terminal node and ancestry across a top-only change,
+while recollecting visible segments and checking the hold. Keep all other
+context invalidations and interval exits. First prove the lookup regression on
+the assigned tip, then run the burst and cache regressions and fast guard.
+
+Fermi estimate: 20 scrolling frames inside one section avoid 20 entry and
+range searches; ancestry and visibility work still runs on each frame. The
+actual instruction share depends on the outline and viewport.
+
+Fix round: the 20-scroll regression fails on =8fa585fdb= with 21 entry
+lookups and passes with one lookup and one range query at both widths.
+Visibility is rechecked for every scroll and the warm path allocates nothing.
+The existing per-frame key and wheel burst regressions pass. Context changes
+and interval exits still invalidate the entry. Formatting, clippy and the full
+workspace tests pass on =0bbb5d735=.
+
+The fast guard compares =5e1885703= with main =18d40f21c= on Rust
+1.99.0, core 18, with an interleaved A/A null. The 54-column document case
+is 1.56% higher in geometric mean instructions per key; statistics is 0.56%
+higher, and source is 0.37% lower. Desktop cases pass equivalence. The quick
+gate flags the two phone regressions; their size matches the cost previously
+accepted for the correctness fix. The lookup test proves eliminated searches,
+but this guard does not show that they account for the overall delta. No
+latency was measured. The subsequent rebases add only C1003 and C709 card bookkeeping;
+implementation and guard inputs remain unchanged.
+
+Verdict: =8fa585fdb= fix first. One P2 performance finding from the requested
+cost audit; no correctness finding.
+
+Pre-existing cache limitation, retained on the new point path:
+
+1. P2: [[file-rev:b3a00dce:src/tui/header_line.rs][HeaderLine::refresh]], lines 413--424,
+   couples resolved-section reuse to the complete layout key, which includes
+   viewport top. Each scroll frame clears the existing deepest-node interval
+   and calls =header_entry= again even when point remains inside that proved
+   interval and all outline/projection facts are unchanged. The document
+   adapter repeats its heading-row and outline searches on that path.
+   In the existing input-cache fixture, begin at offset 120/top 12 and make
+   20 moves to offsets 121 through 140 while incrementing top. The assigned
+   tip performs 21 entry lookups instead of one. Preserve the existing
+   interval's terminal node across a top-only layout miss, while still
+   recomputing visibility, collecting the breadcrumb and checking the hold.
+   Other context changes and interval exits must invalidate it. A temporary
+   reuse-only mutation of this owner reduces the probe to one lookup while
+   both per-frame burst regressions and the shared header/hold/allocation
+   tests pass. Extend the existing cache fixture with this counter regression;
+   no second cache is needed. The coupling predates this branch, but is
+   included because the review explicitly asks for cheaply removable lookup
+   work. This proves avoidable searches, not their share of the guard delta.
+
+The obsolete window-start anchor variant, resolver and adapter branches are
+removed. Point-to-section lookup remains synchronous on admitted facts. The
+hold checks current ancestry and the retained target, label and links, so a
+left section cannot survive through the old shrinking-breadcrumb hold.
+README and the context doc match point anchoring; the design record adds
+=decision-header-point= and marks =decision-header-hold= as narrowed.
+
+With the three production owners restored to =c78689955=, both new burst
+regressions fail: point has reached Beta while a drawn frame still names
+Alpha. Restoring the tip passes both, checking each drawn frame at both
+widths. Shared header, document-header, source-header and original cache
+regressions pass, including warm allocation and hold coverage. Formatting
+and diff checks pass. The worker's full workspace and clippy results were
+not repeated. All temporary source and test mutations are restored.
+
+The retained fast guard names the assigned base and tip and reports the
+accepted regression: about 1.58% on the phone document cohort and 0.53% on
+statistics, with about 0.39% improvement on source. The call-count experiment
+above is separate from those instruction results. No comparison was rerun,
+and no claim is made that removing those calls removes the measured delta.
+
+Private-terminal key and wheel bursts passed at 100 and 54 columns. Point
+in Beta shows Parent while Beta's heading is visible, then Parent/Beta once
+it is offscreen; Alpha is absent. All four screenshots were opened and show
+aligned headers, body rows and modelines. The private server, viewers and
+review scratch are removed; the detached worktree is clean.
+
+** Re-review 2026-10-31
+:PROPERTIES:
+:ID: org:01a19551-4bbe-706a-8247-176c8b13cd97
+:ADDED: [2026-10-31 Sat 21:14]
+:END:
+Verdict: =0bbb5d735= land. The lookup finding is resolved; no new finding
+within this narrow review.
+
+The existing interval retains its terminal node and ancestry across a
+viewport-top-only change. Visibility collection and hold checks still run.
+Reuse compares every other layout-context field and requires point to remain
+inside the proved interval. An outline revision or other context change,
+and leaving the interval, rebuild the ancestry; no second cache is added.
+
+Restoring the header owner to =8fa585fdb= makes the new lookup-count
+regression fail with 21 calls instead of one. Restoring the fix passes it
+at 100 and 54 columns: one entry lookup, one range query, visibility checked
+on every scroll, and zero warm allocations. The focused header suite passes,
+including interval exits, outline/context invalidation and held-entry
+removal. Both per-frame key and wheel burst regressions also pass.
+Formatting and diff checks pass; temporary mutations are restored.
+
+The retained core-18 guard uses viewer sources identical to this tip across
+bookkeeping-only rebases. It still reports the previously accepted phone
+instruction regression; eliminating these searches is not claimed to remove
+that overall delta. No measurement or full workspace/clippy gate was repeated.
+The worker records those exact-tip code gates as passing.
+
+Private-terminal key and wheel section crossings pass at 100 and 54 columns.
+Point in Beta shows the correct Parent or Parent/Beta breadcrumb according
+to heading visibility, without Alpha. Both screenshots were opened and show
+aligned rows and headers. The private server, viewers and re-review scratch
+are removed; the detached worktree is clean.

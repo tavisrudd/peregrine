@@ -847,6 +847,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-31 Sat 19:36] [[file:../C1004/index.org][C1004]] — ce330185 d1fc2d01 1644ba4a 98624e71 c95838ed; x d root and modeline path segments, shared bold fix
 - [2026-10-31 Sat 19:48] [[file:../C997/index.org][C997]] — d55082d5 35c558f0; test helpers without unsafe calls, shared PTY and FIFO fixtures (net -151)
 - [2026-10-31 Sat 20:34] [[file:../C804/index.org][C804]] — 39555fdd; one shared settle_activity for raw readers and pick waits
+- [2026-10-31 Sat 21:15] [[file:../C1008/index.org][C1008]] — b3a00dce 9f8a2824; header anchors to point in bursts (decision-header-point); +1.6% phone document instructions accepted
 * meta
 :PROPERTIES:
 :LANE:     peregrine
