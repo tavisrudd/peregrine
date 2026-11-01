@@ -1038,14 +1038,19 @@ impl MatchedRows {
     }
 }
 
-/// Whether every line matching `query` also matches `previous`: `query`
-/// only adds letters, digits and blanks to it, which every style of the
-/// standard matcher takes as a stricter term or an added one. Query operators
-/// and regexp syntax can widen a match and must bypass this optimization.
+/// Limit line-search reuse to ordinary typing and ask the shared grammar to
+/// prove that the new predicate implies the previous one.
 pub(super) fn narrows_query(previous: &str, query: &str) -> bool {
+    use crate::search_pattern::syntax::{Query, QueryOptions};
+
     !previous.is_empty()
         && query.starts_with(previous)
         && query.chars().all(|c| c.is_alphanumeric() || c == ' ')
+        && Query::parse(query).refines(
+            &Query::parse(previous),
+            QueryOptions::default(),
+            QueryOptions::default(),
+        )
 }
 
 pub(super) fn initial_selection(matches: &[usize], origin: usize, reverse: bool) -> usize {

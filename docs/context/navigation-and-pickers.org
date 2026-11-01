@@ -781,6 +781,9 @@ retain kernel waiting; this fact does not change polling or adoption.
   syntax, validation and pattern compilation shared by every search and picker.
   The parsed query is an AND of OR groups; terms carry explicit styles and wrappers.
   =QueryOptions= selects additional bare-term styles; =PATH= adds word prefixes.
+  Parsed query implication conservatively proves candidate reuse with equal
+  options; contents search uses that same proof after its typing eligibility
+  check. Directory separator and content scope remain separate reuse guards.
   Literal and simple-regex alternatives use per-term Unicode smart case; explicit
   regexes use their flags. =Candidate= supplies text and optional annotations.
   =src/tui/orderless.rs= only re-exports the engine for existing UI imports.

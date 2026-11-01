@@ -5,6 +5,23 @@ use super::{
 use proptest::prelude::*;
 
 #[test]
+fn file_implication_alone_does_not_identify_directory_content_scope() {
+    let old = DirectoryQuery::parse("src");
+    for source in ["src #", "src #needle"] {
+        let new = DirectoryQuery::parse(source);
+        assert!(new
+            .files
+            .refines(&old.files, QueryOptions::PATH, QueryOptions::PATH));
+        assert_ne!(new.content, old.content);
+    }
+    let escaped = DirectoryQuery::parse(r"src\#needle");
+    assert_eq!(escaped.content, ContentQuery::Absent);
+    assert!(!escaped
+        .files
+        .refines(&old.files, QueryOptions::PATH, QueryOptions::PATH));
+}
+
+#[test]
 fn file_content_states_preserve_lexical_syntax() {
     let absent = DirectoryQuery::parse("src rs");
     assert_eq!(absent.files, Query::parse("src rs"));

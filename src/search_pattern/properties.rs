@@ -2,6 +2,51 @@ use super::{syntax::Query, Candidate, OccurrenceScratch, Orderless, QueryOptions
 use proptest::prelude::*;
 
 #[test]
+fn refinement_rejects_widening_and_recognizes_parsed_conditions() {
+    let options = QueryOptions::default();
+    let refines =
+        |new: &str, old: &str| Query::parse(new).refines(&Query::parse(old), options, options);
+    for (new, old) in [
+        ("food", "foo"),
+        ("other foo", "foo"),
+        ("foo | bar", "foo | bar | baz"),
+        ("~food", "~foo"),
+        (",food", ",foo"),
+        ("=food", "=foo"),
+        ("&food", "&foo"),
+        ("foo !bar", "foo"),
+    ] {
+        assert!(refines(new, old), "{new:?} should refine {old:?}");
+    }
+    for (new, old) in [
+        ("!food", "!foo"),
+        ("foo | bar", "foo"),
+        ("a.*", "a."),
+        ("a[bc]", "a[b"),
+        ("foo$x", "foo$"),
+        ("'ab'", "'ab"),
+        ("/foo/i", "/foo/"),
+        (r"a\b", r"a\"),
+        ("&foo", "foo"),
+    ] {
+        assert!(!refines(new, old), "{new:?} must not refine {old:?}");
+    }
+    for (new, old, witness) in [
+        ("!food", "!foo", "foo"),
+        ("foo | bar", "foo", "bar"),
+        ("a.*", "a.", "a"),
+        ("a[bc]", "a[b", "ac"),
+        ("foo$x", "foo$", "foo$x"),
+        ("/foo/i", "/foo/", "FOO"),
+        (r"a\b", r"a\", "ab"),
+    ] {
+        assert!(Orderless::new(new).matches(witness));
+        assert!(!Orderless::new(old).matches(witness));
+    }
+    assert!(!Query::parse("food").refines(&Query::parse("foo"), QueryOptions::PATH, options,));
+}
+
+#[test]
 fn smart_case_is_per_predicate_and_unicode_aware() {
     for (query, yes, no) in [
         ("Foo bar", "BAR Foo", "bar foo"),
@@ -268,6 +313,38 @@ fn atom() -> impl Strategy<Value = String> {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
+    #[test]
+    fn parsed_refinement_implies_actual_match_for_edits_at_each_cursor(
+        old in proptest::collection::vec(prop_oneof![Just('a'), Just('B'), Just('é'), Just(' '), Just('|'), Just('!'), Just('&'), Just('='), Just('\''), Just('~'), Just(','), Just('^'), Just('$'), Just('.'), Just('*'), Just('['), Just(']'), Just('/'), Just('\\'), Just('#')], 0..14),
+        inserted in prop_oneof![Just('a'), Just('B'), Just(' '), Just('|'), Just('!'), Just('&'), Just('='), Just('\''), Just('~'), Just(','), Just('^'), Just('$'), Just('.'), Just('*'), Just('['), Just(']'), Just('/'), Just('\\'), Just('#')],
+        text in "[a-zA-Z #./]{0,24}",
+        annotation in proptest::option::of("[a-zA-Z #./]{0,24}"),
+    ) {
+        let old: String = old.into_iter().collect();
+        let parsed_old = Query::parse(&old);
+        for at in old.char_indices().map(|(at, _)| at).chain(std::iter::once(old.len())) {
+            let mut new = old.clone();
+            new.insert(at, inserted);
+            let parsed_new = Query::parse(&new);
+            for word_prefixes in [false, true] {
+                for fuzzy in [false, true] {
+                    let options = QueryOptions { word_prefixes, fuzzy };
+                    for (before_query, after_query, before_text, after_text) in [
+                        (&parsed_old, &parsed_new, &old, &new),
+                        (&parsed_new, &parsed_old, &new, &old),
+                    ] {
+                        if after_query.refines(before_query, options, options) {
+                            let candidate = Candidate { text: &text, annotation: annotation.as_deref() };
+                            let before = Orderless::from_query(before_query, options);
+                            let after = Orderless::from_query(after_query, options);
+                            prop_assert!(!after.matches(candidate) || before.matches(candidate),
+                                "{after_text:?} implies {before_text:?}, but matches {text:?} with {annotation:?}, options {options:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn typing_prefixes_are_total_and_ranges_keep_unicode_coordinates(
         query in proptest::collection::vec(prop_oneof![Just('a'), Just('A'), Just('é'), Just('你'), Just(' '), Just('/'), Just('\\'), Just('['), Just(']'), Just('.'), Just('*'), Just('?'), Just('|'), Just('!'), Just('&'), Just('\''), Just('='), Just('^'), Just('$'), Just('~'), Just(',')], 0..28),

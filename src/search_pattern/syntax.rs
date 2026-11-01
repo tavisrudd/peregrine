@@ -115,6 +115,23 @@ fn content_separator(source: &str) -> Option<usize> {
 }
 
 impl Query {
+    /// Prove that every candidate matched by this query also matches `old`.
+    /// Unknown predicate relationships deliberately fall back to a full scan.
+    pub fn refines(&self, old: &Self, options: QueryOptions, old_options: QueryOptions) -> bool {
+        options == old_options
+            && self.groups.iter().flatten().all(provable_term)
+            && old.groups.iter().flatten().all(provable_term)
+            && old.groups.iter().all(|old_group| {
+                self.groups.iter().any(|new_group| {
+                    new_group.iter().all(|new_term| {
+                        old_group
+                            .iter()
+                            .any(|old_term| term_implies(new_term, old_term))
+                    })
+                })
+            })
+    }
+
     pub fn parse(query: &str) -> Self {
         let tokens = token_spans(query);
         let mut groups: Vec<Vec<Term>> = Vec::new();
@@ -134,6 +151,32 @@ impl Query {
             }
         }
         Self { groups }
+    }
+}
+
+fn provable_term(term: &Term) -> bool {
+    match term {
+        Term::Invalid(_) | Term::Regex { .. } => false,
+        Term::Not(inner) | Term::Annotation(inner) => provable_term(inner),
+        _ => true,
+    }
+}
+
+fn term_implies(new: &Term, old: &Term) -> bool {
+    if new == old || matches!(old, Term::Ignore) {
+        return true;
+    }
+    match (new, old) {
+        (Term::Annotation(new), Term::Annotation(old)) => term_implies(new, old),
+        (Term::Literal(new), Term::Literal(old))
+        | (Term::Fuzzy(new), Term::Fuzzy(old))
+        | (Term::Initialism(new), Term::Initialism(old)) => new.starts_with(old),
+        (Term::Bare(new), Term::Bare(old)) => {
+            new.starts_with(old)
+                && new.chars().all(char::is_alphanumeric)
+                && old.chars().all(char::is_alphanumeric)
+        }
+        _ => false,
     }
 }
 
