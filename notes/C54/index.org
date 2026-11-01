@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C54
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C51 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:06]--[2026-10-21 Wed 20:07] => 0:01
+CLOCK: [2026-11-01 Sun 11:59]--[2026-11-01 Sun 13:03] => 1:04
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -24,6 +25,15 @@ CLOCK: [2026-10-21 Wed 20:06]--[2026-10-21 Wed 20:07] => 0:01
 - Clock-out [2026-10-21 Wed 20:07]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a160eb-2d54-7150-a706-9b26cdafd46c
+- Card state TODO → STARTED [2026-11-01 Sun 11:56]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 11:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-out [2026-11-01 Sun 13:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
 :END:
 #+title: C54 — Org list reflow gaps
 #+date: 2026-09-29
@@ -34,87 +44,56 @@ CLOCK: [2026-10-21 Wed 20:06]--[2026-10-21 Wed 20:07] => 0:01
 :ID:       org:01a0ee03-ce98-75d8-8e27-08abdb3dc593
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
-
-C51 made Org list items reflow, with three gaps left:
-
-- A line indented more than the bullet but less than the item text ends the
-  item; Org continues the item there.
-- An item's second paragraph (after a blank line) keeps one row per source
-  line.
-- Item text that resumes after a block, drawer or nested child item keeps one
-  row per source line.
+In Org document views, list item paragraphs reflow across source lines, but
+short-indented continuations and text after a blank, block, drawer or nested
+item remain separate rows. This wastes width and breaks normal reading. Resume
+reflow within the containing item, hanging wrapped rows under its text column.
+[[file-rev:6f934752:src/render.rs][ParagraphArena]] owns joining and wrapping;
+[[file-rev:6f934752:src/org_scan.rs][ListItemArena]] supplies existing fold
+extent rules. The fused and reference renderers both use the paragraph owner.
+This follows [[file:../C51/index.org][C51]]; Markdown is tracked by
+[[file:../C194/index.org][C194]].
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee03-ce9c-7aca-98d4-c790f34c0a2f
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
+Allowed paths: paragraph and list reflow state in =src/render.rs= and
+=src/render/fused.rs=, their tests, a focused shared render helper if needed,
+=docs/context/render.org= and =README.md= if its rule changes. Consume existing
+scanner facts without changing scanner or fold semantics.
 
-- Allowed paths: the paragraph and list reflow code in =src/render.rs=, its
-  tests, =README.md= if the rules are described there.
-- Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
-  columns; =--print= parity against a retained control, where every diff is
-  the intended change.
-
-Refinement (vetted). Current behaviour: The earlier grooming remains applicable at main =5847d397=.
-ParagraphArena::flush (6370 onward) clears list_continuation_indent. The
-reference line loop (7909–7994) requires indentation at least equal to the item
-text column and cannot resume parent-item context after a flush or child:
-[[file-rev:5847d397:src/render.rs][list paragraph state]].
-The fused renderer repeats that admission rule (2904–2963):
-[[file-rev:5847d397:src/render/fused.rs][fused list state]].
-The existing org_list_items_end_where_org_ends_them test (10676 onward)
-explicitly pins the short-indent gap and needs its expectation corrected, not
-merely new cases added.
-ListItemArena::scan already expresses list membership by bullet indentation,
-block context and list termination:
-[[file-rev:5847d397:src/org_scan.rs][list extent rules]].
-Duplicate search found the originating
-[[file:../C51/index.org][C51]]
-and the separate Markdown continuation defect on
-[[file:../C194/index.org][C194]].
-This card remains Org-only; no current execution was performed.
-
-Allowed paths: Paragraph/list state in =src/render.rs= and =src/render/fused.rs=, their
-existing tests, a focused shared render helper if necessary,
-=docs/context/render.org= and README.md only if its reflow rule changes.
-Existing org_scan facts may be consumed without changing fold semantics.
-
-Out of scope: Markdown parser/projection behavior, a new list parser, changing
-block/drawer/table semantics, checkbox mutations, arbitrary indentation
-normalization and general renderer restructuring.
+Out of scope: Markdown behavior, a new list parser, block, drawer, table or
+checkbox semantics, general indentation normalization and renderer restructuring.
 
 Done when:
-- [ ] Failing-main regressions cover short-indent continuation, a second
-  paragraph after one blank line, and parent text resumed after a block, drawer
-  and child item.
-- [ ] Item context survives paragraph flush separately from paragraph text.
-  Track bullet and text columns plus nesting; resume the innermost containing
-  item and wrap under its text column.
-- [ ] Shared admission/state decisions serve reference and fused paths; no
-  independent fixes with drifting rules. Existing list-extent semantics guide
-  containment, headings/outdent and two-blank termination.
-- [ ] Preserve explicit hard breaks, keywords, fixed-width text, tables, rules,
-  block contents and sibling boundaries. Include ordered/description/checkbox
-  items, nested parents, Unicode and tabs with explicit expected indentation.
-- [ ] Reference/fused parity covers text, styles, links, folds and exact source
-  correspondence. Joined source lines retain valid cursor/link positions;
-  whitespace joins and decorative indentation gain no invented source authority.
-- [ ] Warm reusable reflow has an allocation regression for any new per-line
-  state; buffers are reused across rerenders.
-- [ ] Real-terminal checks at 100 and 54 columns cover all resumed-paragraph
-  cases, fold/unfold and clicking linked text, with opened screenshots.
-- [ ] One named comparison, Org-list reflow A/B, checks retained-control print
-  parity and affected render cost with an A/A null. Every changed output region
-  is one of the intended list cases.
-- [ ] Standard checks pass and render context describes the shared
-  item/paragraph lifetime.
+- [ ] Failing-main cases cover short indent, a second paragraph after one blank,
+  and parent text after a block, drawer and nested child; correct the existing
+  test that expects the short-indent gap.
+- [ ] Shared item state survives paragraph flush and tracks nesting, bullet and
+  text columns. Both renderers use one admission and transition owner, guided
+  by existing extent rules, including outdent and two-blank termination.
+- [ ] Tests preserve hard breaks, keywords, fixed-width text, tables, rules,
+  blocks and siblings; cover ordered, description and checkbox items, nested
+  parents, Unicode and tabs with explicit indentation expectations.
+- [ ] Reference and fused parity covers text, styles, links, folds and exact
+  source correspondence. Joined words retain source positions; decorations
+  and unproved joins do not acquire source authority.
+- [ ] A warm allocation regression covers any new per-line state, with storage
+  reused across rerenders.
+- [ ] Real terminal checks at 100 and 54 columns exercise resumed paragraphs,
+  fold/unfold and clicking linked text; inspect both screenshots.
+- [ ] One Org-list reflow comparison uses retained control and candidate with
+  =scripts/bench_ab.py= on core 17, including its A/A null and print parity.
+  Inspect all output differences as intended list changes; report instruction
+  cost against the null. Use the standard fast-build guard as required.
+- [ ] Standard checks pass with default =TMPDIR=; render context describes
+  the item and paragraph lifetimes.
 
-Stop and record if: Org membership cannot be represented without changing the existing list/fold
-scanner, tab semantics conflict between scanner and renderer, a resumed
-paragraph consumes sibling/block text, or correct reflow cannot preserve source
-correspondence. Record the smallest missing contract rather than duplicate a
-parser.
+Stop and record if membership needs a scanner or fold change, tab semantics
+conflict, resumed text consumes a sibling or block, source correspondence
+cannot be preserved, or a shared owner requires changes outside allowed paths.
 
 * TODO List contract
 :PROPERTIES:
@@ -123,6 +102,29 @@ parser.
 :END:
 
 Add failing cases and update the test that pins the wrong short-indent boundary.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a198b2-3f7c-7443-8d85-0b0bc36c3dd8
+:ADDED: [2026-11-01 Sun 11:59]
+:END:
+On main =6f934752=, the decorated renderer leaves each of the five observed
+continuations on separate rows: short indent, second paragraph, block, drawer
+and child. The reference and fused line loops both require the text column;
+=ParagraphArena::flush= clears their shared continuation indent. The fused
+scanner separately tracks =lists= for object scope, while =ListItemArena::push=
+owns fold extents and counts tabs as indentation. =list_marker= already finds
+marker and text columns; =ParagraphArena= already owns paragraph joining,
+wrapping and source mappings. Extend that shared paragraph/list reflow owner
+with reusable item context and shared transitions; reconcile the fused scope
+stack with it instead of adding another admission implementation. Preserve the
+existing scanner as the extent authority and stop on incompatible tab rules.
+
+1. Add failing main regressions and correct the old short-indent expectation.
+2. Share item lifetime and admission across both render paths, reusing joining,
+   wrapping and provenance; cover exclusions, nesting and warm allocations.
+3. Check parity and terminal interactions, run the named comparison and checks,
+   then update the render context.
 
 * TODO Shared item context
 :PROPERTIES:

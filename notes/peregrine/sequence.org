@@ -148,7 +148,6 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C54/index.org][C54]] — Org list reflow gaps.
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
@@ -157,6 +156,7 @@ lowest risk to highest.
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).
 - [[file:../C1041/index.org][C1041]] — Document loop harness test times out waiting for a worker wake (parked; diagnostics in place).
+- [[file:../C1047/index.org][C1047]] — Source views pulse and time the no-outline notice like document views (parked).
 
 * meta
 :PROPERTIES:
