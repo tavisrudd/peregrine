@@ -11,10 +11,19 @@
 :ADDED: [2026-11-01 Sun 11:11]
 :DEPENDS_ON: C890
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 13:58]--[2026-11-01 Sun 14:03] => 0:05
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C890 [2026-11-01 Sun 11:12]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 13:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C1046 — Symlinked and canonical spellings of one file share a resource identity
 #+date: 2026-11-01
@@ -66,3 +75,283 @@ Design proposal first; refine allowed paths and Done when items before code.
 
 Propose a shared resource identity for aliased spellings and the owners that
 compare it.
+
+** Identity design 2026-11-01
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dd316176256
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+Proposal for review against main =74d321eca=. No source edits, builds, tests
+or measurements were performed. The resource-address policy, buffer-sharing
+policy and alias-relative navigation policy below need Tavis before code.
+
+*** Identity and snapshot proof
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dd24eaa64ce
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+Recommend a local-file identity based on the resolved canonical path, computed
+on the file-opening worker and stored alongside the requested raw spelling.
+This is a logical file address, not a promise to follow an inode after rename.
+It unifies symlink spellings while preserving ordinary file-buffer behaviour
+across atomic replacement at the same address. Keep revision/provider kind in
+the key; a Git revision, controller URI, generated buffer and ordinary disk
+file never become equal merely because they have the same physical backing.
+Hard links with different canonical paths remain distinct under this option.
+
+The alternative is device/inode object identity. It unifies hard links and
+can follow a renamed object while it remains proven alive, but atomic replace
+creates a different object and inode reuse prevents treating an old tuple as
+permanent authority. Current FileStamp also includes ctime, length and mtime;
+using that entire stamp as resource identity would incorrectly create a new
+resource after every ordinary edit. Keep identity and byte-generation proof
+separate under either option.
+
+[[file-rev:74d321eca:src/loading.rs][The shared file snapshot loader]]
+already opens one descriptor, captures descriptor-before/after and pathname
+metadata, reads bytes/origin and rejects changed generations. Extend that
+transaction once: resolve the raw path on that worker, verify the canonical
+path still names the same descriptor generation, and publish both spellings
+and the existing FileStamp in the immutable loading envelope/
+[[file-rev:74d321eca:src/resource.rs][ResourceData]]. Check cancellation around
+resolution/metadata. A retarget or replacement racing any step must reject the
+candidate, not pair bytes from one object with another object's identity.
+No UI-thread stat, canonicalize, directory walk or content hashing is allowed.
+Canonical resolution is once per fresh open/revalidation transaction, never
+per paint, key, hover or origin comparison. An unresolvable alias has no new
+proved identity; do not install a guessed lexical canonical path.
+
+Do not turn identity into freshness. The canonical path alone permits a
+registry lookup, but reuse of bytes/positions still requires the existing
+FileStamp/authority and runtime/resource-epoch validation. A worker may prove
+an alias refers to an already retained immutable snapshot and reuse that Arc;
+UI admission must not infer byte equality from path equality. Generalize
+retained_file_is_usable's current exact-backing-path guard only to consume
+this worker proof, retaining its existing missing-complete-snapshot policy.
+
+*** Registry and origin consumers
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dd1aaac9280
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+[[file-rev:74d321eca:src/tui/buffer_store.rs][BufferStore]] is the single live
+registry. ResourceKey currently contains raw PathBuf plus revision, and both
+canonical and associations are indexed by that key. Here canonical means the
+chosen live buffer for one key, not a canonical filesystem path. Add a typed
+resolved identity to the record/admission facts and index those existing maps
+by it; keep the raw ResourceKey/address separately for presentation and visits.
+A separate process-global alias registry is unnecessary. If a cold alias index
+is needed during migration, it belongs to BufferStore and must disappear with
+the corresponding live membership; it cannot independently authorize reuse.
+Prefer fresh worker resolution plus the identity index over an ever-growing
+cache of every spelling ever typed.
+
+Resolve identity before admitting a provisional provider/registering its live
+BufferId. Navigation::admit_provider currently registers first, then admits
+ResourceData. Refactor that boundary to consume the already prepared identity,
+rather than minting two BufferIds and later silently merging their leases.
+Keep BufferId generations, RuntimeId nonces, resource_epoch, provider leases,
+active interpretation and worker-return validation intact. An identity match
+is a reuse candidate, not permission to relabel a stale interpretation.
+
+[[file-rev:74d321eca:src/tui/navigation.rs][Navigation]] should expose one borrowed
+resource-identity comparison for origin/reuse/history consumers. Its shows
+currently compares selected raw path/revision, and several visit/canonical
+lookup sites independently use the same raw key. Route resource equivalence
+through the new fact without redefining every raw path comparison globally.
+Address equality is still correct for a raw destination or displayed label.
+The buffer-list adapter should deduplicate by live resource/buffer identity,
+not reconstruct equivalence from its own KeyRef path tuples.
+
+[[file-rev:74d321eca:src/tui/zoxide.rs][C890's menu]] captures WindowRef, raw
+origin and ProviderIdentity witness. Its applicable check calls nav.shows;
+its admission check additionally verifies the live provider witness.
+[[file-rev:74d321eca:src/tui.rs][The hosted return seam]] also checks the
+captured window and runtime. Keep all those stale-owner guards. Once q from
+help resolves the alias back to the same live buffer/compatible retained
+runtime, it must pass the shared identity check and restore the saved menu.
+Do not fix this by ignoring RuntimeId, comparing only filenames, or doing a
+zoxide-specific canonicalization. A killed/replaced runtime still rejects the
+menu even when its new buffer uses the same canonical path.
+
+*** Raw spelling and buffer state
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dd02de7952d
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+Store each requested raw address in the visit/window navigation context and
+history, with the buffer's chosen display address retained as needed. Do not
+replace these addresses with the canonical identity when constructing labels,
+modeline/header path segments, editor handoff arguments or saved navigation.
+One window can arrive through an alias while another uses the canonical
+spelling; sharing resource identity must not rewrite either window's visit.
+The immutable identity can use an interned/Arc path; warm origin checks should
+borrow it or compare existing BufferId/runtime facts without cloning paths.
+
+[[file-rev:74d321eca:src/tui/entry_view/path_tree.rs][C889's generated tree]]
+keys and ranks choices by raw encoded components, intentionally preserving
+symlinks and dot/dot-dot spellings. It must continue doing so. Two selectable
+raw paths can remain two tree choices while opening the same logical buffer.
+Resolve only after ordinary selection hands a destination to the shared open
+worker; never canonicalize or deduplicate the generated tree's raw entries.
+Mode detection and authored resource origin are also separate facts: do not
+derive physical authority or link bases from a shortened display label.
+
+[[file-rev:74d321eca:src/tui/mark_ring.rs][FileMark/ReturnTarget]] already
+separates a reopenable resource from a retained BufferId. Keep the saved raw
+path/revision for reopening, and retain the live BufferId where that existing
+contract allows it. Resource marks resolve off-thread before live-buffer
+lookup; a stored logical identity is only a hint until that resolution proves
+the address still means the same file. Do not retarget an old mark merely
+because its old symlink now points elsewhere. Exact source/prepared position
+proofs remain bound to their immutable resource; an alias match cannot grant
+coordinates in changed bytes. C357/C359's broader saved-position design stays
+out of scope. Missing retained complete snapshots remain a distinct existing
+return case, not proof that a pathname still exists.
+
+DocumentInterpretation/SharedDocumentState already own shared folds, drawers,
+fill column and the document mark ring. SourceInterpretation owns its source
+folds, mark ring and wrap override, with one managed SourceService.
+[[file-rev:74d321eca:src/tui/fold_state.rs][Fold reconciliation]] merges actual
+edits against that canonical authority. If aliases share a buffer, reuse these
+same owners for compatible interpretations; do not add a per-alias fold or
+mark cache or copy them into the alias index. Window point, preferred column,
+viewport, zoom and search remain window-local. Different explicit major modes
+and transformed projections still obey existing interpretation compatibility;
+resource identity alone cannot share incompatible fold coordinates.
+
+*** Move and replacement lifecycle
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dcf662f9979
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+- Ordinary content edit: canonical identity remains; the validated resource
+  snapshot/epoch changes. Existing reload/position/fold reconciliation decides
+  which state can transfer. Never reuse exact cells or source points solely
+  because the resource identity is unchanged.
+- Atomic replacement at the same canonical address: reuse the logical buffer
+  under the recommendation, but require a fresh descriptor/FileStamp and
+  resource epoch. Old provider jobs, positions and return witnesses cannot
+  install against the new snapshot. Equal size/mtime is not enough.
+- Symlink retarget: fresh resolution produces a new canonical identity.
+  Rebind only that requested address on its new visit; leave the old live
+  buffer and other aliases intact. Revalidate on reopen/refresh rather than
+  trusting an alias index forever. Already displayed immutable content remains
+  usable until the existing refresh policy replaces it.
+- Rename/move: the old canonical address becomes missing; an open or explicitly
+  retained buffer can still display its immutable snapshot. Opening the new
+  name resolves a new logical address. Do not scan the filesystem for its inode
+  or silently rewrite marks/history. Automatic rename following is a separate
+  policy choice below, not an implication of canonical-path identity.
+- Delete/recreate, permission failure, broken symlink or resolver error: do not
+  manufacture alias equivalence or steal another live BufferId. Existing
+  retained-snapshot/error handling applies. Kill/retire removes index membership
+  with the store's generation checks; late worker resolution is rejected by its
+  ordinary request/runtime ticket, not installed into a reused slot.
+
+*** Existing copies and integration boundary
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dce5368892d
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+The loader currently canonicalizes only certain mounted-origin paths, and
+ResourceData has a separate exact backing-path check for retained files.
+Bootstrap has independent canonicalize calls for its startup link/start_path;
+StartupBuffers resolves and deduplicates extra CLI paths itself. These are
+resource-admission copies to consolidate through the prepared identity, while
+keeping raw CLI argument order/spelling separately. Do not add a third startup
+normalizer. Navigation::shows, mark/key comparisons and buffer_list's KeyRef
+join are consumers of equality that need classification and shared facts.
+
+Worker-owned same-file checks in
+[[file-rev:74d321eca:src/tui/link_resolution.rs][link_resolution::local_target]]
+and [[file-rev:74d321eca:src/target_selection.rs][target_selection::internal_link]]
+both canonicalize a candidate and origin. Reuse the prepared origin identity
+and the same worker resolution operation for a new candidate, rather than
+maintaining a second alias-equivalence rule. Preserve revision, authored base
+and lexical same-file-selector semantics. Canonicalization used for unrelated
+project roots, ignore policy, survey writes or test roots has different
+purpose and is not automatically part of this change.
+
+Proposed first implementation boundary after decisions: resource/loading
+identity capture and snapshot tests; BufferStore/provisional admission and
+Navigation/bootstrap reuse; then borrowed origin/history/marks/buffer-list
+adapters and the two same-file link consumers. Existing fold/service owners
+should be reused, not redesigned. Keep C1014's selected-view loop extraction
+separate and integrate on its landed accessor; C890 is now landed. Do not
+repair the issue through a new dispatch branch in run_core_loop. Refine exact
+allowed paths and validation gates after this design review, before coding.
+
+*** Tests and validation
+:PROPERTIES:
+:ID: org:01a198ec-44b1-7201-932a-9dcdcdae4e61
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+Extend loading's existing FixtureDir, after-read race and equal-size/mtime
+replacement tests. Cover a relative symlink, absolute symlink, symlinked parent,
+raw dot/dot-dot path, broken link, retarget during read/canonicalization and
+replacement between descriptor/path checks. Verify identical proved identities
+for aliases, distinct identities for nonaliases, preserved raw addresses and
+no successful envelope from a mismatched generation. Under the recommended
+policy, hard links remain distinct and rename does not create a lasting alias;
+lock those expectations only after Tavis chooses the policy.
+
+Extend BufferStore provider/worker and navigation fixtures: opening aliases
+from CLI, extra CLI arguments, link follow, marks and picker acceptance reuses
+one eligible live identity; mode/revision/provider distinctions remain; kill,
+reload, failed resolution, symlink retarget, slot reuse and late publication
+cannot revive or steal a buffer. Test buffer-list deduplication and history
+return with different raw display addresses in two windows. Fold/mark sharing
+tests must exercise actual edits in both windows, not merely equal keys.
+Keep independent window point/viewport/zoom and explicit indirect fold state.
+
+Extend the real hosted-discovery loop fixture and private-terminal recipe:
+launch via a symlinked file, open M-z, enter a query/select a nonfirst choice,
+M-x describe-bindings, q, then invoke a hosted command. Require the same menu,
+query and selected target at 100/54, with opened screenshots. Also reject an
+origin whose live runtime changed despite the same canonical address. Extend
+C889's existing raw-alias/rank tests unchanged, including two distinct raw
+choices that resolve to one resource at open time. No new test harness.
+
+Allocation assertions cover repeated warm identity/origin/mark lookups without
+path clones or filesystem calls. Worker-only resolution gets cancellation and
+failure tests. One normal fast affected-path instruction guard with A/A null
+covers the new borrowed comparisons; no new latency campaign is implied.
+Record the one canonical identity allocation per admitted local resource and
+existing raw visit addresses, with no unbounded alias map. Update README and
+resource, navigation and drawing context docs after the final policy lands.
+
+*** Questions for Tavis
+:PROPERTIES:
+:ID: org:01a198ec-44b0-72d0-ac76-87ff1187a9ef
+:ADDED: [2026-11-01 Sun 14:03]
+:END:
+Question: canonical logical address or device/inode object identity? Recommend
+canonical address for the first implementation: it fixes symlink aliases,
+keeps atomic-save replacement in the same logical file buffer, avoids inode
+reuse as permanent authority and needs no rename watcher. It deliberately does
+not unify hard links or follow rename. Choose device/inode only if those are
+required, with a separate reviewed live-object/generation and missing-file
+contract; a bare inode tuple is insufficient.
+
+Question: should aliases share one buffer and fold/mark state, or only compare
+as the same resource for origin validation? Recommend one BufferId and shared
+existing fold/mark owners for compatible same-mode interpretations, with
+window-local navigation/point unchanged. That gives one buffer-list entry and
+avoids confusing independent folds for the same file. Distinct explicit major
+modes or indirect buffers keep their existing state boundaries. A smaller
+origin-only alias fix would leave duplicate buffers and would not complete
+the card's broader identity goal. Do not merge already-live buffers or their
+conflicting folds by an arbitrary winner; decide migration/first-open policy
+before implementation, or start reuse at fresh admission and surface conflicts.
+
+Question: does following a relative link from a symlinked spelling use that
+alias's directory, or the canonical resource directory? These can resolve to
+different files even though the host bytes are identical. Recommend preserving
+the current visit's authored/explicit origin and relative navigation policy,
+with raw visit context distinct from identity. If preparation embeds that base
+in generated content, treat it as an interpretation compatibility fact rather
+than reusing the wrong prepared document. Choosing canonical bases instead is
+a user-visible change and must be explicit. Likewise decide whether an alias
+with another extension should reuse the already-open major mode; recommend
+reuse of the active compatible buffer and explicit mode commands for changes.
