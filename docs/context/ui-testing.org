@@ -144,7 +144,8 @@ $T kill-server                             # always stop the private server
 
 The PTY event check drives the real event loop and checks buffer switching,
 source return, external-link dispatch, picker acceptance, message-log routing,
-tree focus and resize at widths 100 and 54. Its row-split resize case
+tree focus and resize at widths 100 and 54. Its other-window link fixtures use
+canonical paths for exact editor handoff checks. Its row-split resize case
 checks that repeated terminal resizes retain both modelines, then nests row
 splits to the selected leaf minimum, checks height growth and named shrink,
 and keeps refusal notices on the terminal bottom row rather than the selected

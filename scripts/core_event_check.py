@@ -391,7 +391,7 @@ def other_window_links(binary: Path, width: int) -> None:
     """Keyboard and presented pointer links preserve the originating window."""
     cache = Path.home() / ".cache/peregrine/scratch"
     with tempfile.TemporaryDirectory(prefix="other-link-", dir=cache) as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve()
         target = root / "beta.org"
         target.write_text("* Beta\nbeta destination\n")
         replacement = root / "gamma.org"
