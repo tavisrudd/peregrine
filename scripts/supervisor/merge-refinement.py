@@ -99,7 +99,8 @@ def indent_checkbox_continuations(text):
 def merge(card, decision, drop):
     path = NOTES / f"C{card}" / "index.org"
     s = path.read_text()
-    head = s.index("\n** Codex-ready refinement") + 1
+    # A new proposal is appended after any earlier, already merged ones.
+    head = s.rindex("\n** Codex-ready refinement") + 1
     nxt = re.search(r"^\*{1,2} ", s[head + 3:], re.M)
     end = head + 3 + nxt.start() if nxt else len(s)
     body = re.sub(r"\A[^\n]*\n(:PROPERTIES:\n.*?:END:\n)?", "", s[head:end], flags=re.S)
