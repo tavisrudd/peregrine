@@ -1,4 +1,6 @@
 mod common;
+#[path = "../src/test_root.rs"]
+mod test_root;
 
 use common::Sandbox;
 use std::fs;
@@ -12,7 +14,7 @@ struct Repo(PathBuf);
 
 impl Repo {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
+        let path = test_root::fixture_temp_root().join(format!(
             "pere-fix-links-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

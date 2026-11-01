@@ -366,11 +366,9 @@ pub(crate) fn socket_fixture() -> tempfile::TempDir {
         .unwrap()
 }
 
-/// Physical temporary base for fixtures whose identity is compared after
-/// filesystem canonicalization. Individual test paths may still add aliases.
-pub(crate) fn fixture_temp_root() -> PathBuf {
-    std::env::temp_dir().canonicalize().unwrap()
-}
+#[path = "test_root.rs"]
+mod test_root;
+pub(crate) use test_root::fixture_temp_root;
 
 pub(crate) struct FixtureDir {
     root: PathBuf,
