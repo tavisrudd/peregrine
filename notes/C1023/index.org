@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1023
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C711 checker comparison 2026-10-31: several checker cases fail on main independent of the settle change
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a19484-3b45-773c-b31c-67acd14a370d
 :ADDED: [2026-10-31 Sat 17:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 17:51]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1023 — Interaction statistics and core event checker cases fail on main
 #+date: 2026-10-31
