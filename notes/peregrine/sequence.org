@@ -83,6 +83,7 @@ lowest risk to highest.
 
 
 - [[file:../C1032/index.org][C1032]] — Tests fail when TMPDIR is a long path.
+- [[file:../C1037/index.org][C1037]] — Motion benchmark runs leave private tmux servers and viewers running.
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
 
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.

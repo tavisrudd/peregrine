@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1037
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Supervisor found 9 h and 13 h old pere-motion servers from C991 and C1004 runs, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a196c1-f7b2-72c9-be6a-af9ab995f48d
+:ADDED: [2026-11-01 Sun 02:57]
+:END:
+#+title: C1037 — Motion benchmark runs leave private tmux servers and viewers running
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a196c1-f7b2-72c9-be6a-af99e566841a
+:ADDED: [2026-11-01 Sun 02:57]
+:END:
+
+Benchmark tooling: =scripts/bench_motion.py=, which drives the viewer in a
+private tmux server named =pere-motion-<pid>= (used by =scripts/bench_ab.py=
+motion comparisons). Some runs leave that server and its =pere= viewer
+running after the comparison ends: on 2026-11-01 the supervisor found two,
+9 and 13 hours old, from the C991 and C1004 motion runs, each pinned to a
+measurement core. It matters because a leftover viewer on a pinned core adds
+load to later measurements on that core, keeps memory, and breaks the rule
+that every private server and viewer is cleaned up.
+
+Target: every exit path of a motion run (success, failure, timeout,
+interrupt, an exception in the driver) kills its private tmux server and
+SIGKILLs its viewer.
+
+Reuse: the existing driver class in =scripts/bench_motion.py= that owns
+=self.tmux=; Python's =try/finally= or a context manager around the run.
+
+Origin: supervisor cleanup, 2026-11-01.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a196c1-f7b1-703d-ae31-88316c909423
+:ADDED: [2026-11-01 Sun 02:57]
+:END:
+
+Allowed paths: =scripts/bench_motion.py=, =scripts/bench_ab.py= if the leak
+is in its orchestration, their tests, =docs/context/measurement.org=.
+
+Done when:
+- [ ] A test or scripted check shows no =pere-motion-*= server or viewer
+  remains after a run that fails, times out, or is interrupted.
+- [ ] A normal comparison still passes unchanged.
+
+Stop and record if: the leak comes from the viewer refusing to exit rather
+than from the harness.
+
+* TODO Unconditional cleanup
+:PROPERTIES:
+:ID: org:01a196c1-f7b1-703d-ae31-883007539774
+:ADDED: [2026-11-01 Sun 02:57]
+:END:
+
+Find the exit path that skips cleanup and make cleanup unconditional.
