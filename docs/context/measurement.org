@@ -1553,7 +1553,7 @@ inputs and must be interpreted as different workloads when the policies differ.
 =scripts/directory_startup_profile.py= compares three interleaved arms
 (control, candidate and a control null) across six rotating orders, with one
 discarded warm-up per arm and case. It measures no-argument project discovery,
-an explicit directory argument, ordinary =x d= and ordinary =x f= at
+an explicit directory argument, ordinary =x d= and =M-x find-project-file= at
 100×30 and 54×30. The first completed frame, prompt, populated tree, completed
 query result and selected-file preview are separate milestones. A count-visible
 tree or explicit query probe is complete only when its exact accepted-node count
@@ -1566,7 +1566,9 @@ are end-to-end UI readiness observations; they do not isolate scan or sorting ti
 Frames end at the synchronized-output marker. Startup wall timings begin before
 the normal command prefix is launched, so they include =setarch=, =taskset= and
 =choom=; =--no-perf= omits only the outer =perf= process. Route timings for
-=x d= and =x f= begin at the input send after the source body is presented.
+=x d= and =M-x find-project-file= begin at the input send after the source
+body is presented. The =find-project-file= route invokes that command; =x f=
+opens directory mode.
 The frame timestamp is when the local Python observer has consumed and
 emulated the complete PTY frame; it includes host scheduling and observer
 work, not terminal paint or SSH transport.

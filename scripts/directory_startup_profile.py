@@ -29,11 +29,11 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(REPO))
 from core_event_check import HEIGHT, Viewer  # noqa: E402
 from directory_tree_fixture import CACHE, prepare_cached  # noqa: E402
-from scripts.bench_ab import ARMS, ORDERS, picker_observation  # noqa: E402
+from scripts.bench_ab import ARMS, ORDERS, PICKER_START_KEYS, picker_observation  # noqa: E402
 
 PERF_EVENTS = ("instructions:u,cycles:u,branches:u,branch-misses:u,"
                "page-faults,minor-faults")
-ROUTES = ("no-argument", "explicit-directory", "x-d", "x-f")
+ROUTES = ("no-argument", "explicit-directory", "x-d", "find-project-file")
 WIDTHS = (100, 54)
 FILE_COUNTS = (1_000, 5_000, 10_000)
 COUNT_PROBE_QUERY = "!__pere_profile_absent__"
@@ -195,7 +195,7 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
         "no-argument": ([], manifest["invocation_dir"]),
         "explicit-directory": ([str(root)], manifest["invocation_dir"]),
         "x-d": (None, str(root)),
-        "x-f": (None, str(root)),
+        "find-project-file": (None, str(root)),
     }
     arguments, cwd = args_by_route[route]
     files = [] if arguments == [] else [source]
@@ -210,7 +210,7 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
     source_ready_ns = None
     initial_selection = None
     try:
-        if route in ("x-d", "x-f"):
+        if route in ("x-d", "find-project-file"):
             viewer.wait_for(
                 lambda text: manifest["source_marker"] in text
                 and picker_observation(text.splitlines()) is None,
@@ -218,11 +218,11 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
             source_ready_ns = viewer.observed_at(
                 lambda text: manifest["source_marker"] in text)
             route_started = time.perf_counter_ns()
-            viewer.send(b"xd" if route == "x-d" else b"xf")
+            viewer.send(b"xd" if route == "x-d" else PICKER_START_KEYS)
         else:
             route_started = started
 
-        if route == "x-f":
+        if route == "find-project-file":
             prompt_ns, prompt_rss = wait_ready(
                 viewer, lambda text: picker_observation(text.splitlines()) is not None,
                 "find-file prompt", timeout)
@@ -346,21 +346,21 @@ def run_route(binary: Path, manifest: dict, route: str, width: int, rows: int,
             "source_ready_ms": source_ready_ms,
             "milestones": milestones,
             "directory_initial_selection_policy": (
-                "root-blank" if root_first else "automatic-first-file") if route != "x-f" else None,
+                "root-blank" if root_first else "automatic-first-file") if route != "find-project-file" else None,
             "directory_count_policy": ("query-only" if query_counts else "empty-query-count")
-                if route != "x-f" else None,
+                if route != "find-project-file" else None,
             "directory_count_probe_query": COUNT_PROBE_QUERY
-                if query_counts and route != "x-f" else None,
+                if query_counts and route != "find-project-file" else None,
             "populated_tree_before_full_count": (
                 not tree_listing_ready(populated_frame, manifest["accepted_nodes"]))
-                if route != "x-f" and not query_counts else None,
+                if route != "find-project-file" and not query_counts else None,
             "populated_tree_count_visible": tree_initial_counts_visible(populated_frame)
-                if route != "x-f" else None,
+                if route != "find-project-file" else None,
             "picker_initial_selection": (initial_selection[0]
                                           if initial_selection is not None else None),
-            "picker_initial_selected_type": ("recent-source" if route == "x-f" else None),
-            "picker_initial_preview_reused": (route == "x-f"),
-            "picker_fresh_selection": (2 if route == "x-f" else None),
+            "picker_initial_selected_type": ("recent-source" if route == "find-project-file" else None),
+            "picker_initial_preview_reused": (route == "find-project-file"),
+            "picker_fresh_selection": (2 if route == "find-project-file" else None),
             "normal_exit_code": returncode,
             "perf": counters,
         }
@@ -564,6 +564,21 @@ def execute(args) -> Path:
 
 
 class ReadinessTests(unittest.TestCase):
+    def test_find_file_route_invokes_the_project_picker_command(self):
+        from unittest.mock import Mock, patch
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            viewer = Mock(started_ns=0)
+            viewer.wait_for.side_effect = [None, RuntimeError("prompt probe")]
+            manifest = {"root": str(root), "source": str(root / "source.org"),
+                        "invocation_dir": str(root), "source_marker": "source"}
+            with patch(__name__ + ".TimedViewer", return_value=viewer):
+                with self.assertRaisesRegex(RuntimeError, "prompt probe"):
+                    run_route(root / "pere", manifest, "find-project-file", 100, HEIGHT,
+                              root / "sample", 18, True, False, 1, root / "faces")
+            viewer.send.assert_called_once_with(PICKER_START_KEYS)
+            viewer.close.assert_called_once()
+
     def test_milestones_use_first_matching_completed_frame(self):
         observer = SimpleNamespace(observed_frames=[
             {"at_ns": 10, "text": "Search:"},
