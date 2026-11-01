@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 import json
+import re
 from pathlib import Path
 import tempfile
 from core_event_check import Viewer
@@ -24,13 +25,31 @@ def selected(view: Viewer) -> str:
     return next((row for row in view.rows() if row.startswith("›")), "")
 
 
+def selected_node(view: Viewer, name: str) -> bool:
+    # A compact single-target row can include ancestor names in its full
+    # path. Only the final visible component proves which node is selected.
+    return re.search(rf"(?:^|[ /─]){re.escape(name)}/(?=\s|$|[│┌┐])",
+                     selected(view)) is not None
+
+
+def select_ancestor(view: Viewer, name: str) -> None:
+    for _ in range(10):
+        if selected_node(view, name):
+            return
+        before = view.frames
+        view.send(b"\x10")
+        view.wait_for(lambda _text: view.frames > before, "previous zoxide tree row")
+    raise AssertionError(f"zoxide ancestor {name!r} was not reached\n{view.text()}")
+
+
 def tree_menu(binary: Path, start: Path, width: int, scratch: Path, env: dict) -> None:
     scratch.mkdir()
     with Viewer(binary, [start], width, scratch, cwd=start.parent, extra_env=env) as view:
         view.wait_text("ZOXIDE_ORIGIN_BODY")
         view.send(b"\x1bz")
         wait_menu(view)
-        view.wait_for(lambda _: "zoxide-check-" in selected(view), "common ancestor initially focused")
+        root_name = start.parent.parent.parent.name
+        view.wait_for(lambda _: selected_node(view, root_name), "common ancestor initially focused")
         menu_query(view, "project-b")
         view.wait_text("space target/")
         settle(view)
@@ -39,14 +58,15 @@ def tree_menu(binary: Path, start: Path, width: int, scratch: Path, env: dict) -
         view.wait_text("TARGET_ONE.org")
         view.send(b"\x1bp")
         view.wait_text("Zoxide projects:")
-        view.wait_for(lambda _: "project-b/" in selected(view), "projects-only selects Git root")
+        view.wait_for(lambda _: selected_node(view, "project-b"), "projects-only selects Git root")
         assert query(view) == "project-b", view.text()
         view.send(b"\x1bp")
         view.wait_for(lambda text: "Zoxide: " in text and "space target/" in selected(view),
                       "ordinary targets restored")
         view.send(b"\x15")
         menu_query(view, "project-")
-        view.wait_for(lambda _: "zoxide-check-" in selected(view), "shared stem focus")
+        view.wait_for(lambda _: selected_node(view, "space target"), "first matching target focused")
+        select_ancestor(view, root_name)
         view.send(b"\r")
         view.wait_for(lambda _: query(view) == "", "shared stem Enter clears narrowed query")
         settle(view)
@@ -54,7 +74,7 @@ def tree_menu(binary: Path, start: Path, width: int, scratch: Path, env: dict) -
         view.send(b"\x0c")
         view.wait_for(lambda _: query(view) == "project-", "C-l restores query")
         settle(view)
-        assert "zoxide-check-" in selected(view), view.text()
+        assert selected_node(view, root_name), view.text()
         view.send(b"\x15")
         menu_query(view, "no-such-target")
         view.wait_text("0 matches")
@@ -83,7 +103,8 @@ def grouped(binary: Path, start: Path, target: Path, width: int, scratch: Path, 
         rows = view.rows()
         # On desktop only the left tree is compared. Phone previews are above it.
         if width == 54:
-            rows = rows[next(i for i,row in enumerate(rows) if row.startswith("›")):]
+            divider = next(i for i, row in enumerate(rows) if row.strip() == "─" * width)
+            rows = rows[divider + 1:-2]
         else:
             rows = [row[:width // 2] for row in rows]
         labels = [next(i for i,row in enumerate(rows) if label in row)
@@ -92,8 +113,7 @@ def grouped(binary: Path, start: Path, target: Path, width: int, scratch: Path, 
         assert sum("project-b/" in row for row in rows) == 1, view.text()
         assert not any("" in row or "📁" in row for row in rows), view.text()
         # Select a synthetic project ancestor, absent from the database.
-        view.send(b"\x0e")
-        view.wait_for(lambda _: "project-b/" in selected(view), "synthetic ancestor focus")
+        select_ancestor(view, "project-b")
         choose_stem(view)
         view.wait_for(lambda text: not menu_open(text) and "Search:" in text, "ancestor chosen")
         settle(view)
@@ -116,10 +136,7 @@ def leaf_targets(binary: Path, start: Path, width: int, scratch: Path, env: dict
             if projects_only:
                 view.send(b"\x1bp")
                 view.wait_text("Zoxide projects:")
-            else:
-                view.wait_for(lambda _: "zoxide-check-" in selected(view), "shared parent initially focused")
-                view.send(b"\x0e")
-            view.wait_for(lambda _: "project-b/" in selected(view), "project leaf focused")
+            view.wait_for(lambda _: selected_node(view, "project-b"), "first project leaf focused")
             # Its physical preview has children, but the ranked tree has no
             # descendants of this target. One Enter must choose it.
             choose_focused(view)
