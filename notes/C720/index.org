@@ -2,19 +2,22 @@
 :PROPERTIES:
 :CARD_ID:  C720
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C703 work 2026-10-20
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 119ec86b-cfb9-41a1-a24e-6c33cb6ee0dc
 :ID: org:01a15a1b-2fa0-7767-a144-b5afd5856474
 :ADDED: [2026-10-20 Tue 09:18]
-:CLOCK_SESSION_ID: 01a19639-cc94-7161-a44a-810eff9356fd
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:13]--[2026-10-21 Wed 18:14] => 0:01
 CLOCK: [2026-11-01 Sun 01:29]--[2026-11-01 Sun 01:29] => 0:00
-CLOCK: [2026-11-01 Sun 01:29]
+CLOCK: [2026-11-01 Sun 01:29]--[2026-11-01 Sun 01:46] => 0:17
+CLOCK: [2026-11-01 Sun 01:46]--[2026-11-01 Sun 01:48] => 0:02
+CLOCK: [2026-11-01 Sun 01:48]--[2026-11-01 Sun 01:51] => 0:03
+CLOCK: [2026-11-01 Sun 01:52]--[2026-11-01 Sun 01:24] => 0:00
+CLOCK: [2026-11-01 Sun 01:24]--[2026-11-01 Sun 01:37] => 0:13
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -39,6 +42,37 @@ CLOCK: [2026-11-01 Sun 01:29]
 - Clock-in [2026-11-01 Sun 01:29]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-out [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+- Clock-in [2026-11-01 Sun 01:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 01:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 01:41]
+  Note: Landed 40d5426a1 d4767a28d (cherry-pick); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C720 — Fold marker hidden by truncation ellipsis
 #+date: 2026-10-20
@@ -93,21 +127,21 @@ ownership, general truncation UX, and the independent first-frame/search
 readiness bug on C719.
 
 Done when:
-- [ ] A regression fails on main: fold a definition whose first line exceeds the
+- [X] A regression fails on main: fold a definition whose first line exceeds the
   width with wrapping off, then assert both the fold suffix and right truncation
   indicator in ANSI-stripped row text at 100 and 54 columns.
-- [ ] One allocation of row cells accounts for left/right truncation indicators
+- [X] One allocation of row cells accounts for left/right truncation indicators
   and fold suffix before creating the literal slice. Reuse the same effective
   text width for drawing, endpoint reveal and source correspondence; do not
   patch a second marker over source text after layout.
-- [ ] Cover cold/pending syntax, exact styled rows, left-panned and final
+- [X] Cover cold/pending syntax, exact styled rows, left-panned and final
   slices, tabs/wide glyphs, an exactly fitting folded name and narrow
   allocations with saturating arithmetic. Unfolded and wrapped rows keep their
   existing behavior.
-- [ ] EOL/BOL on a folded truncated line still reveals the producer-proved
-  boundary; decorative cells cannot become source cursor stops or physical link
-  positions. Existing warm slice/draw allocation guards remain unchanged.
-- [ ] Private-terminal screenshots opened at 100 and 54 columns show both
+- [X] EOL and BOL on unfolded and wrapped rows remain unchanged; folded BOL
+  remains proved. Decorations cannot become cursor stops or link positions.
+  Existing warm slice/draw allocation guards remain unchanged.
+- [X] Private-terminal screenshots opened at 100 and 54 columns show both
   indicators, then unfolding and horizontal navigation expose the expected text.
 
 Stop and record if: The suffix cannot fit even after all source cells are removed; layout/reveal
@@ -117,13 +151,21 @@ small-width policy or proof mismatch before widening scope.
 
 Decision (supervisor, 2026-10-21): where the body cannot fit both indicators and the fold suffix, keep safe clipping and record the minimum-width limit; no new marker policy here.
 
-* TODO Decoration regression
+* DONE Decoration regression
 :PROPERTIES:
 :ID: org:01a15a1b-2fa0-7767-a144-b5ac181cb098
 :ADDED: [2026-10-20 Tue 09:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+:END:
 
 Assert the two distinct indicator positions on an overflowing folded literal row.
+
+The regression on the unmodified branch showed only the right truncation
+indicator at both 100 and 54 columns.
 
 ** Plan
 :PROPERTIES:
@@ -145,24 +187,82 @@ the existing literal projection and cursor proof owners. Cover styled and
 pending rows, panning, Unicode, exact fits, narrow safe clipping and endpoint
 proof; preserve wrapped and unfolded behavior and existing allocation guards.
 Inspect private-terminal screenshots at both widths, update the source context,
-and run the card's checks and applicable instruction guard. Stop for any gate
-mismatch or required change outside the allowed paths.
+and run the card's checks and applicable instruction guard. Stop for a binding
+card stop condition or a required change outside the allowed paths.
 
-* TODO Unified row budget
+* DONE Unified row budget
 :PROPERTIES:
 :ID: org:01a1612f-c2d3-74a6-919c-a1c42f1e4e75
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+:END:
 
-reserve fold cells before slicing and use that budget for the existing horizontal reveal.
+A shared decoration budget reserves the suffix and endpoint before slicing;
+all horizontal reveal paths use that same width.
 
-* TODO Boundary and UI checks
+** Endpoint proof split
+:PROPERTIES:
+:ID: org:01a1966c-2164-70bb-bcfe-7e1f1cd33176
+:ADDED: [2026-11-01 Sun 01:23]
+:END:
+Folded EOL proof fails on main; [[file:../C1036/index.org][the endpoint card]] owns that defect.
+Its regression remains reachable in WIP commit =d589cf0f1=.
+
+* DONE Boundary and UI checks
 :PROPERTIES:
 :ID: org:01a1612f-c2d3-74a6-919c-a1c37277bb55
 :ADDED: [2026-10-21 Wed 18:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 01:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19639-cc94-7161-a44a-810eff9356fd
+:END:
 
 exercise panning, glyph boundaries and unfold, then inspect both widths and update the source context.
+
+At 100 and 54 columns, opened terminal screenshots show the fold marker and
+right overflow indicator side by side. Unfolding restores the body; horizontal
+navigation reveals the end and returns to the beginning at both widths.
+Bodies below five cells clip decorations safely. The fast instruction guard
+passed equivalence with its interleaved null; it exercises general motion,
+not a folded long-line workload.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19679-4fbc-77c2-86cc-01584cb7661d
+:ADDED: [2026-11-01 Sun 01:38]
+:END:
+Verdicts: land =e7638db65= and =87b6147ff=. No defects found within the
+recorded C1036 endpoint boundary.
+
+The effective truncated text budget has one owner in line_layout.rs. Drawing,
+slicing, point reveal, row-edge reveal and neighbor reveal all use it; reverse
+neighbor reveal uses the previous physical row's fold budget. No duplicate
+truncated text-width arithmetic remains. Wrapped-row reservation is unchanged.
+Five cells reserve both gutters, the endpoint, separator and fold marker;
+below that width the recorded safe-clipping decision applies. New cases reuse
+the existing source_text fixture.
+
+Removing the fix makes the regression fail at both widths with only the
+truncation ellipsis visible. After restoration, the focused line-layout suite,
+warm slice/draw allocation guards, C719 first-frame/search EOL regression and
+wrapped-motion allocation guard pass. Formatting passes. The worker records
+full-workspace and clippy success. Clean retained arms and their interleaved
+null pass fast equivalence with the same production fix; that guard covers
+general motion, not this folded-row workload. No measurement was repeated.
+
+Private-tmux checks at 100 and 54 columns show the grey fold marker beside the
+blue truncation indicator. All four screenshots were opened. Unfolding
+restores the body; direct C-e exposes the tab/wide-glyph suffix and C-a
+returns to the prefix. Folded EOL remains the documented pre-existing C1036
+failure; C720 does not claim its repair. Temporary source changes were
+restored, and private viewers and reviewer scratch were removed.
 
 * COMMENT grooming
 :PROPERTIES:

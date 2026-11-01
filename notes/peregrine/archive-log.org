@@ -863,6 +863,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 01:04] [[file:../C1026/index.org][C1026]] — Landed 9e1ec4a89..9edcab8e0; review codex-3, test-only fix round 3 on supervisor diff check
 - [2026-11-01 Sun 01:24] [[file:../C1034/index.org][C1034]] — Landed ea87f7ca0 b37f4bea3 375ffe4cb; fix-round cleanup on supervisor diff check (reviewer-prescribed); bursts and over-cap in C1035
 - [2026-11-01 Sun 01:27] [[file:../C1002/index.org][C1002]] — Cause was viewer paging, fixed by C1034; cold 54x30 parity stable
+- [2026-11-01 Sun 01:41] [[file:../C720/index.org][C720]] — Landed 40d5426a1 d4767a28d (cherry-pick); review codex-3 land
 * meta
 :PROPERTIES:
 :LANE:     peregrine
