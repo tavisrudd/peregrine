@@ -96,13 +96,14 @@ pub(super) trait HeaderOutline {
         false
     }
 
-    /// The row just past the opening row of the first outline entry that is
-    /// not front matter (`usize::MAX` without one): the window shows no
-    /// header while its viewport top is above it (decision-header-bof).
-    /// A narrowed window measures from its own node. `None` keeps an
-    /// ordinary header row, for a stand-in view that is not the buffer's.
+    /// The row just past the complete opening line of the first outline entry
+    /// that is not front matter. The window shows no header while its top is
+    /// above that boundary (decision-header-bof). A narrowed window measures
+    /// from its own node. `usize::MAX` retains a headerless region; `None`
+    /// keeps ordinary header chrome without asserting a boundary, for a
+    /// stand-in or a previously proved visible row whose extent is unavailable.
     /// This is independent of point, tree selection and breadcrumb holds.
-    fn initial_headerless_end(&self) -> Option<usize> {
+    fn initial_headerless_end(&self, _body_width: usize) -> Option<usize> {
         None
     }
 

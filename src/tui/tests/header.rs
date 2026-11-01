@@ -528,6 +528,56 @@ fn preamble_header_allocation_preserves_point_and_rows_below_the_cover() {
 }
 
 #[test]
+fn wrapped_opening_heading_remains_headerless_until_its_last_row() {
+    for width in [100, 54] {
+        for (path, marker) in [("wrapped.org", "*"), ("wrapped.md", "#")] {
+            let heading = "Opening heading continuation ".repeat(8);
+            let source = format!(
+                "{marker} {heading}\n\n{}{marker} {heading}\n\n{}",
+                "Body line.\n".repeat(40),
+                "Second body.\n".repeat(40)
+            );
+            let mut app = App::new(&source, Path::new(path), width, 20);
+            for index in 0..2 {
+                if index == 1 {
+                    app.narrowed_to = Some(app.view.headings[index].offset);
+                }
+                let start = app.view.headings[index].row;
+                let line = app.view.source_lines[start].unwrap();
+                let end = start
+                    + app.view.source_lines[start..]
+                        .iter()
+                        .take_while(|row| **row == Some(line))
+                        .count();
+                assert!(end > start + 1, "{path} at {width} must wrap");
+                for top in start..end {
+                    app.top = top;
+                    assert_eq!(
+                        app.frame_layout().rects.header.height,
+                        0,
+                        "{path} at {width}, row {top}"
+                    );
+                    let expected = app.view.plain_row(top).trim_end().to_owned();
+                    let mut frame = crate::tui::Canvas::new(width, 20);
+                    app.draw(&mut frame).unwrap();
+                    assert_eq!(
+                        frame.row_text(0).trim_end(),
+                        expected,
+                        "{path} at {width}, row {top}"
+                    );
+                }
+                app.top = end;
+                assert_eq!(
+                    app.frame_layout().rects.header.height,
+                    1,
+                    "{path} at {width}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_page_from_the_top_keeps_point_drawn_and_the_next_line_motion_still() {
     use crate::tui::Canvas;
     use crossterm::event::{KeyCode, KeyEvent};

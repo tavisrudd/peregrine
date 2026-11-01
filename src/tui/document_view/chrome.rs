@@ -217,20 +217,42 @@ impl HeaderOutline for App {
         self.outline[entry].preamble
     }
 
-    fn initial_headerless_end(&self) -> Option<usize> {
+    fn initial_headerless_end(&self, body_width: usize) -> Option<usize> {
         if self.viewport_preview.is_some() {
             return None;
         }
-        // A narrowed window measures from its own heading.
+        if self.rendered_width != body_width {
+            return Some(usize::MAX);
+        }
+        // Heading rows are in source order. Every row emitted for a heading
+        // carries its opening source line, consecutively in the projection.
         let first = match self.narrowed_to {
             Some(offset) => self
                 .view
                 .headings
-                .iter()
-                .find(|heading| heading.offset == offset),
+                .binary_search_by_key(&offset, |heading| heading.offset)
+                .ok()
+                .and_then(|index| self.view.headings.get(index)),
             None => self.view.headings.first(),
         };
-        Some(first.map_or(usize::MAX, |heading| heading.row + 1))
+        let Some(first) = first else {
+            return Some(usize::MAX);
+        };
+        let line = self
+            .facts
+            .source_line_offsets
+            .partition_point(|&start| start <= first.offset);
+        let Some(rows) = self.view.source_lines.get(first.row..) else {
+            return Some(usize::MAX);
+        };
+        if rows.first() != Some(&Some(line)) {
+            return Some(usize::MAX);
+        }
+        let end = first.row + rows.partition_point(|row| *row == Some(line));
+        if self.partial_render && end == self.view.source_lines.len() {
+            return Some(usize::MAX);
+        }
+        Some(end)
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {

@@ -492,13 +492,20 @@ separate allocation cost. Source-worker lifecycle regressions live in
   Synthetic preamble entries are excluded by the generic header collector using
   their preamble flag; tree and imenu navigation keep their labels and anchors.
   The first symbol that is not Front Matter supplies the shared
-  header-allocation boundary: the row just past its opening line
+  header-allocation boundary: the row just past all rows of its opening line
   (decision-header-bof). A window whose top row is at or above that line has
   no header, whether or not the file starts with the symbol, and a file
   without symbols never shows one. Source painting, cursor witnesses and
   visible syntax demand account for the row covered by the header below the
   boundary; a zoomed (narrowed) window measures it from the zoomed symbol's
   opening line, and headerless preview windows retain their existing chrome.
+  A partial source projection also prepares the opening line's row count within
+  the viewport preparation's whole-line byte cap. Projection adoption and
+  visibility rebuilding retain its displayed end for layout, so motion does
+  not recalculate it. Fitting also prepares the changed body width when the
+  companion changes but the outer window does not. If the opening exceeds
+  that cap, the window retains its last proved header visibility until exact
+  geometry arrives; [[file:../../notes/C1035/index.org][over-cap geometry]] tracks that limit.
   At the top of the file the layout needs no outline, so an opened file or an
   accepted preview keeps its first frame's rows. While the outline worker is
   pending deeper in the file, contents omit the unresolved header without

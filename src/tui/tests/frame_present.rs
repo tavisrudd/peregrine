@@ -926,6 +926,10 @@ fn character_motion_with_a_visible_tree_keeps_body_rows_and_matches_a_full_repai
             assert!(layout.companion.is_some(), "the outline tree is visible beside contents");
             assert!(!layout.tree, "contents owns character motion");
             publish_checked(&mut session, "initial visible-tree frame");
+            let placed = session.frame.place_selected_layout(session.navigation.window().frame_layout());
+            assert!(session.frame.display.canvas.positions.accepted_paints().iter()
+                .any(|record| record.body().is_some() && record.layout == placed),
+                "source={source}, width={width}: the fitted boundary is published");
             for command in [ViewCommand::ForwardChar, ViewCommand::BackwardChar,
                             ViewCommand::ForwardChar] {
                 run_cursor_fixture(&mut session, command, None);

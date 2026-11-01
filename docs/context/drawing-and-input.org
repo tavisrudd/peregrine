@@ -552,13 +552,14 @@ collector before label and link preparation. The outline tree and heading picker
 retain those entries; actual headings named Front Matter remain eligible.
 The =initial_headerless_end= capability supplies the row just past the opening
 line of the first outline entry that is not front matter (a heading or a
-symbol), independently of point or held breadcrumbs; without such an entry the
+symbol), including its wrapped continuations, independently of point or held
+breadcrumbs; without such an entry the
 boundary is never reached. =FrameLayout::with_initial_header= hides the
 contents header while the logical viewport top precedes that boundary, so a
 window at the top of the file never shows one (decision-header-bof). From the
 boundary on, the header covers one logical row (decision-sticky-header).
-A narrowed window measures the boundary from its own node's opening line. Body paint, position witnesses and
-cursor projection use =content_top=; =body_input= retains the logical row origin
+A narrowed window measures the boundary from its own node's opening line.
+Body paint, position witnesses and cursor projection use =content_top=; =body_input= retains the logical row origin
 for pointer offsets. Movement converts visible tops through =logical_top=, while
 wheels keep their logical scroll delta across the covered-row gap. Preview chrome,
 narrowing and whole-window trees retain their existing policies; each peer keeps
@@ -1197,7 +1198,9 @@ Tree-only views and viewport previews answer with their selected position.
   face regardless of keyboard focus, and the inactive one in an unselected
   window; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
-  preview origins, accept and cancel. Fold commands from the tree run the
+  preview origins, accept and cancel. A transition that changes the contents
+  body geometry invokes the existing fit capability once before painting.
+  Fold commands from the tree run the
   existing contents operation while retaining companion keyboard focus.
   =TreeProjection= maps visible tree rows to outline nodes, omitting descendants
   of contents subtree or children folds; body-only folds keep child rows.

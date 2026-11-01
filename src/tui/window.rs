@@ -31,17 +31,32 @@ pub(super) use tree::{Axis, WindowTree};
 /// inputs and defer expensive header-boundary queries until a cache miss.
 pub(super) struct LayoutCache<K: Copy> {
     cached: std::cell::RefCell<Option<(K, FrameLayout)>>,
+    proved_header_visible: std::cell::Cell<Option<bool>>,
 }
 
 impl<K: Copy> Default for LayoutCache<K> {
     fn default() -> Self {
         Self {
             cached: std::cell::RefCell::new(None),
+            proved_header_visible: std::cell::Cell::new(None),
         }
     }
 }
 
 impl<K: Copy + PartialEq> LayoutCache<K> {
+    /// Preserve the last proved visibility when the current boundary is absent.
+    /// Ordinary chrome carries no boundary proof into point movement.
+    pub(super) fn header_boundary(&self, end: Option<usize>, top: usize) -> Option<usize> {
+        if let Some(end) = end {
+            self.proved_header_visible.set(Some(top >= end));
+            Some(end)
+        } else if self.proved_header_visible.get() == Some(true) {
+            None
+        } else {
+            Some(usize::MAX)
+        }
+    }
+
     pub(super) fn get(&self, key: K, resolve: impl FnOnce() -> FrameLayout) -> FrameLayout {
         // Compare the key in place; copying the entire cached key/layout just
         // to test a hit defeats the prepared layout's purpose.
@@ -753,9 +768,8 @@ impl FrameLayout {
     /// line of the first node that is not front matter, has no contents
     /// header (decision-header-bof). From `end` on, the header covers the
     /// first logical viewport row instead of shifting text
-    /// (decision-sticky-header). `end` is `None` where the window does not
-    /// start at the beginning of the file (a narrowing), which keeps the
-    /// ordinary header row.
+    /// (decision-sticky-header). A narrowed window uses its own opening
+    /// line. `None` retains ordinary chrome without asserting a boundary.
     pub(super) fn with_initial_header(mut self, end: Option<usize>, top: usize) -> Self {
         if !self.tree {
             self.preamble_end = end.map(|end| end.max(1));
@@ -1853,7 +1867,7 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
 
 /// The mode answers where an outline entry lands. Movement, synchronization,
 /// preview origins and focus transitions are shared window behaviours.
-pub(super) trait CompanionView: OutlineMotion {
+pub(super) trait CompanionView: OutlineMotion + super::buffer::Fit {
     fn tree_motion(&mut self) -> Option<super::outline_tree::TreeWindow<'_>> {
         None
     }
@@ -1890,7 +1904,21 @@ pub(super) trait CompanionView: OutlineMotion {
     fn set_tree_share(&mut self, share: Option<TreeShare>) -> bool;
 }
 
+/// Fit only when a companion transition changes the contents allocation.
+fn fit_companion_transition(view: &mut dyn CompanionView, before: Rect) {
+    if view.frame_layout().rects.body != before {
+        let (width, height) = view.fitted();
+        view.fit(width, height);
+    }
+}
+
 pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: bool) {
+    let before = view.frame_layout().rects.body;
+    focus_companion_inner(view, tree, cancel);
+    fit_companion_transition(view, before);
+}
+
+fn focus_companion_inner(view: &mut dyn CompanionView, tree: bool, cancel: bool) {
     if tree == view.tree_focused() {
         return;
     }
@@ -1982,6 +2010,14 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
 
 /// Named focus and visibility actions share the existing preview barrier.
 pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) -> bool {
+    let before = match command {
+        Command::ToggleTree
+        | Command::HideTree
+        | Command::SelectAndHideTree
+        | Command::AcceptTree
+        | Command::CancelTree => Some(view.frame_layout().rects.body),
+        _ => None,
+    };
     match command {
         Command::LineUp | Command::LineDown if view.tree_focused() => {
             let Some(mut tree) = view.tree_motion() else {
@@ -1992,39 +2028,45 @@ pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) 
         Command::ToggleTree => {
             if view.companion().is_some_and(|tree| tree.shown) {
                 let focused = view.tree_focused();
-                focus_companion(view, !focused, false);
+                focus_companion_inner(view, !focused, false);
             } else if view.can_summon() {
                 view.ensure_companion();
                 if let Some(tree) = view.companion_mut() {
                     tree.shown = true;
                 }
                 if !view.companion_beside() {
-                    focus_companion(view, true, false);
+                    focus_companion_inner(view, true, false);
                 }
             }
         }
         Command::HideTree if view.companion().is_some_and(|tree| tree.shown) => {
             if view.tree_focused() {
                 view.companion_mut().unwrap().hide_after_accept = true;
-                focus_companion(view, false, false);
+                focus_companion_inner(view, false, false);
             } else {
                 // Contents already owns point and viewport. Hiding its visible
                 // companion must not accept a stale tree selection or move it.
                 view.companion_mut().unwrap().shown = false;
             }
+            if let Some(before) = before {
+                fit_companion_transition(view, before);
+            }
             return true;
         }
         Command::SelectAndHideTree if view.companion().is_some_and(|tree| tree.shown) => {
             if !view.tree_focused() {
-                focus_companion(view, true, false);
+                focus_companion_inner(view, true, false);
             }
             view.companion_mut().unwrap().hide_after_accept = true;
-            focus_companion(view, false, false);
+            focus_companion_inner(view, false, false);
         }
         Command::AcceptTree | Command::CancelTree if view.tree_focused() => {
-            focus_companion(view, false, command == Command::CancelTree);
+            focus_companion_inner(view, false, command == Command::CancelTree);
         }
         _ => return false,
+    }
+    if let Some(before) = before {
+        fit_companion_transition(view, before);
     }
     synchronize_companion(view);
     true

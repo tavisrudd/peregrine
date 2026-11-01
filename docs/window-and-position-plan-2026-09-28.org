@@ -881,8 +881,10 @@ Zoom is per window, including when two windows display the same buffer.
   scrolled past the opening line of a node that is not front matter, such as
   a heading or a function (user clarification 2026-10-20). A viewport at the
   beginning of the file, or whose top row is at or before the first such
-  node's opening line, shows no header, even when the file starts with that
-  node. A file opened without a jump or link target, and a picker preview of
+  node's opening line, including its wrapped continuations, shows no header,
+  even when the file starts with that node. A narrowed window uses its own
+  opening node (user clarification 2026-10-26; [[file:../notes/C729/index.org][wrapped header boundary]]).
+  A file opened without a jump or link target, and a picker preview of
   the top of a file, therefore needs no outline to choose its layout, and no
   frame waits for the outline. Showing the header there, blank or not, is a
   defect. [[file:../notes/C657/index.org][Stable header row on accept]] fixes it.

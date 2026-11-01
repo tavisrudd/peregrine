@@ -812,8 +812,11 @@ fn shifted_source_mouse_hits_links_columns_and_hover_paint() {
         },
         PanelRequest::default(),
         0,
-    )
-    .with_initial_header(view.initial_headerless_end(), view.top);
+    );
+    let layout = layout.with_initial_header(
+        view.initial_headerless_end(layout.rects.body.width),
+        view.top,
+    );
     let mut frame = Canvas::new(60, 18);
     view.draw_in(&mut frame, layout, Instant::now()).unwrap();
     let hit = view.visible_links[0].clone();
@@ -1500,6 +1503,148 @@ fn source_header_appears_past_the_first_symbol_line() {
 }
 
 #[test]
+fn companion_toggle_prepares_source_header_for_the_new_body_width() {
+    let text = format!("fn opening({}) {{}}\n", "argument: usize, ".repeat(12));
+    let (mut view, path) = open_ready("companion-header-fit", "rs", &text, None);
+    view.resize(100, 30);
+    view.wait_for_frame_fixture();
+    let full_width = view.frame_layout().rects.body.width;
+    assert_eq!(view.projection_width, full_width);
+    assert!(super::super::window::companion_command(
+        &mut view,
+        Command::ToggleTree
+    ));
+    let beside_width = view.frame_layout().rects.body.width;
+    assert!(beside_width < full_width);
+    assert_eq!(view.projection_request_width, beside_width);
+    view.wait_for_frame_fixture();
+    assert_eq!(view.projection_width, beside_width);
+    let opening_end = view.projection_counts[0];
+    assert_eq!(view.projection_header_end, Some(opening_end));
+    view.top = opening_end - 1;
+    assert_eq!(view.frame_layout().rects.header.height, 0);
+    view.top = opening_end;
+    assert_eq!(view.frame_layout().rects.header.height, 1);
+    assert!(super::super::window::companion_command(
+        &mut view,
+        Command::HideTree
+    ));
+    assert_eq!(view.projection_request_width, full_width);
+    view.wait_for_frame_fixture();
+    assert_eq!(view.projection_width, full_width);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_wrapped_opening_line_remains_headerless_until_its_last_row() {
+    for width in [100, 54] {
+        let text = format!(
+            "fn first({}) {{}}\n{}",
+            "argument: usize, ".repeat(12),
+            "// trailing comment\n".repeat(30)
+        );
+        let (mut view, path) = open_ready("source-wrapped-opening", "rs", &text, None);
+        view.wait_for_outline();
+        view.resize(width, 18);
+        view.wait_for_frame_fixture();
+        let line = view
+            .outline
+            .iter()
+            .find(|entry| !entry.preamble)
+            .unwrap()
+            .line;
+        let start = view.visible.row_of(line).unwrap();
+        let end = start + view.projection_counts[line - 1];
+        assert_eq!(view.projection_header_end, Some(end));
+        assert!(!view.projection_header_pending);
+        assert!(end > start + 1, "opening line must wrap at {width}");
+        for top in start..end {
+            view.top = top;
+            assert_eq!(
+                view.frame_layout().rects.header.height,
+                0,
+                "width {width}, row {top}"
+            );
+        }
+        view.top = end;
+        assert_eq!(view.frame_layout().rects.header.height, 1);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn partial_source_window_retains_opening_extent_and_sticky_header() {
+    let text = format!(
+        "fn first({}) {{}}\n{}fn second({}) {{\n{}}}\n",
+        "argument: usize, ".repeat(12),
+        "// trailing comment\n".repeat(3000),
+        "argument: usize, ".repeat(12),
+        "    let value = 1;\n".repeat(40)
+    );
+    let (mut view, path) = open_ready("source-partial-opening", "rs", &text, None);
+    view.wait_for_outline();
+    view.resize(54, 18);
+    view.wait_until("complete projection", |view| view.projection_job.is_none());
+    let count = view.projection_counts[0];
+    assert!(count > 1);
+    let second = view
+        .outline
+        .iter()
+        .position(|entry| entry.label.contains("second"))
+        .unwrap();
+    view.top = count + 1;
+    let top = view.top;
+    let now = Instant::now();
+    view.point = 1;
+    assert!(!view.header_segments(now).is_empty());
+    let layout = view.frame_layout();
+    view.point = 2;
+    assert!(view.header_segments(now).is_empty());
+    assert_eq!(view.frame_layout().rects.body, layout.rects.body);
+    view.point = view.outline[second].line;
+    assert!(!view.header_segments(now).is_empty());
+    assert_eq!(view.frame_layout().rects.body, layout.rects.body);
+    assert_eq!(view.top, top);
+    view.go_to(2500);
+    assert_eq!(view.frame_layout().rects.header.height, 1);
+    assert!(view.project_window(2499..2510));
+    assert!(!view.projection_window.as_ref().unwrap().contains(&0));
+    assert_eq!(view.projection_opening, Some((0, true)));
+    assert_eq!(view.projection_counts[0], count);
+    assert_eq!(view.frame_layout().rects.header.height, 1);
+    let top = view.top;
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for step in 0..20 {
+            view.top = top + step % 2;
+            std::hint::black_box(view.frame_layout());
+        }
+    });
+    assert_eq!(allocations, 0);
+    // An over-cap opening cannot supply a boundary; keep the proved header.
+    view.projection_opening = Some((0, false));
+    view.prepare_header_end();
+    view.projection_generation += 1;
+    assert_eq!(view.frame_layout().rects.header.height, 1);
+    view.projection_opening = Some((0, true));
+    view.prepare_header_end();
+    view.projection_generation += 1;
+    view.top = view.visible.row_of(1).unwrap() + count - 1;
+    assert_eq!(view.frame_layout().rects.header.height, 0);
+    view.narrow_to_symbol(second);
+    let line = view.outline[second].line;
+    assert_eq!(view.projection_opening, Some((line - 1, true)));
+    let start = view.visible.row_of(line).unwrap();
+    let end = start + view.projection_counts[line - 1];
+    assert_eq!(view.projection_header_end, Some(end));
+    assert!(end > start + 1);
+    view.top = end - 1;
+    assert_eq!(view.frame_layout().rects.header.height, 0);
+    view.top = end;
+    assert_eq!(view.frame_layout().rects.header.height, 1);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn source_front_matter_and_gaps_use_outline_entries() {
     use super::super::window::{self, CompanionView};
     let text = "// preamble\n\nfn first() {}\n\n// between\nfn second() {}\n\n";
@@ -1778,7 +1923,10 @@ fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
                 usize::from(tree),
             );
             layout.tree = tree;
-            let layout = layout.with_initial_header(view.initial_headerless_end(), view.top);
+            let layout = layout.with_initial_header(
+                view.initial_headerless_end(layout.rects.body.width),
+                view.top,
+            );
             let mut frame = Canvas::new(60, 18);
             for y in 0..18 {
                 frame.text(y, 0, &"X".repeat(60), 60);

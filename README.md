@@ -956,8 +956,8 @@ cancel a pending wait.
 The outline tree's synthetic `Front Matter` entry never appears in the header
 breadcrumb. An actual heading named `Front Matter` keeps its ordinary breadcrumb.
 There is no header row until you scroll past the opening line of the first
-heading or symbol that is not Front Matter; until then its space belongs to
-contents, even when the file starts with that heading or symbol, and a file
+heading or symbol that is not Front Matter, including all its wrapped rows;
+until then its space belongs to contents, even when the file starts with that heading or symbol, and a file
 without any never shows one. Once you scroll past it, the header covers the top
 contents row; the rows below keep their screen positions. Scrolling back up to
 that line reveals the covered row. Further down, empty headers keep their row.

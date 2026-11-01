@@ -641,8 +641,12 @@ impl App {
         let request = self.layout_request(size, tree_shown);
         let inputs = self.layout_inputs(request);
         self.layout_cache.get(inputs.into(), || {
-            window::ResponsivePolicy::resolve(request)
-                .with_initial_header(self.initial_headerless_end(), self.top)
+            let layout = window::ResponsivePolicy::resolve(request);
+            layout
+                .with_initial_header(
+                    self.initial_headerless_end(layout.rects.body.width),
+                    self.top,
+                )
                 .with_preview_chrome(inputs.headerless)
         })
     }

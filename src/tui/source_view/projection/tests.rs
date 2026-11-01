@@ -57,3 +57,51 @@ fn shared_geometry_does_not_share_window_styling() {
         "original"
     );
 }
+
+#[test]
+fn partial_projection_proves_the_opening_outside_its_window_within_the_cap() {
+    let text = format!("{}\nbody\nend\n", "long heading ".repeat(30));
+    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+    let starts = crate::document::source_line_offsets(resource.bytes.text().unwrap());
+    let partial = LiteralProjection::prepare_window(
+        &resource.bytes,
+        &resource.bytes,
+        54,
+        true,
+        super::super::super::line_layout::WrapOptions::default(),
+        None,
+        &starts,
+        1..3,
+        Some(0),
+    );
+    let complete = LiteralProjection::prepare(
+        &resource.bytes,
+        &resource.bytes,
+        54,
+        true,
+        super::super::super::line_layout::WrapOptions::default(),
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(partial.opening, Some((0, true)));
+    assert!(partial.counts[0] > 1);
+    assert_eq!(partial.counts[0], complete.counts[0]);
+
+    let text = format!("{}\nbody\n", "x".repeat(PARTIAL_PROJECTION_BYTES / 2 + 1));
+    let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+    let starts = crate::document::source_line_offsets(resource.bytes.text().unwrap());
+    let over_cap = LiteralProjection::prepare_window(
+        &resource.bytes,
+        &resource.bytes,
+        54,
+        true,
+        super::super::super::line_layout::WrapOptions::default(),
+        None,
+        &starts,
+        1..2,
+        Some(0),
+    );
+    assert_eq!(over_cap.opening, Some((0, false)));
+    assert_eq!(over_cap.counts[0], 1);
+}

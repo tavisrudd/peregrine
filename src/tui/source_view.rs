@@ -2096,6 +2096,7 @@ pub(super) struct SourceView {
     literal_columns: ProjectionColumns,
     projection_job: Option<WorkerJob<super::entry_view::Retired<projection::Reflow>>>,
     projection_recovery_window: Option<std::ops::Range<usize>>,
+    projection_recovery_opening: Option<Option<usize>>,
     /// A failed request stays windowed until its geometry or policy changes.
     projection_failed: bool,
     projection_request_width: usize,
@@ -2103,6 +2104,9 @@ pub(super) struct SourceView {
     /// Lines of the adopted projection when it is a partial window, laid
     /// out around the viewport while the complete projection is prepared.
     projection_window: Option<std::ops::Range<usize>>,
+    projection_opening: Option<(usize, bool)>,
+    projection_header_end: Option<usize>,
+    projection_header_pending: bool,
     picker: Option<SymbolPicker>,
     tree: Companion,
     /// The tree companion's width as the window's divider drag left it.
@@ -2215,22 +2219,24 @@ impl HeaderOutline for SourceView {
         self.buffer.outline[entry].preamble
     }
 
-    fn initial_headerless_end(&self) -> Option<usize> {
-        // A narrowed window starts at its own symbol's opening line.
-        let first = match self.zoom_extent() {
-            Some((line, _)) => Some(line),
-            None => self
-                .buffer
-                .outline
-                .iter()
-                .find(|entry| !entry.preamble)
-                .map(|entry| entry.line),
+    fn initial_headerless_end(&self, body_width: usize) -> Option<usize> {
+        if !self.outline_ready {
+            return Some(usize::MAX);
+        }
+        if self.projection_header_end == Some(usize::MAX) {
+            return self
+                .layout_cache
+                .header_boundary(self.projection_header_end, self.top);
+        }
+        let width_matches = !self.buffer.major_mode.row_projection().configurable_wrap()
+            || !self.projection_wrapped
+            || self.projection_width == body_width;
+        let end = if self.projection_header_pending || !width_matches {
+            None
+        } else {
+            self.projection_header_end
         };
-        Some(
-            first
-                .and_then(|line| self.visible.row_of(line))
-                .map_or(usize::MAX, |row| row + 1),
-        )
+        self.layout_cache.header_boundary(end, self.top)
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
@@ -2241,6 +2247,46 @@ impl HeaderOutline for SourceView {
 }
 
 impl SourceView {
+    /// The opening source line for the current narrowing, if the outline has one.
+    fn opening_line(&self) -> Option<usize> {
+        self.zoom_extent().map(|(line, _)| line).or_else(|| {
+            self.buffer
+                .outline
+                .first()
+                .and_then(|entry| {
+                    if entry.preamble {
+                        self.buffer.outline.get(1)
+                    } else {
+                        Some(entry)
+                    }
+                })
+                .map(|entry| entry.line)
+        })
+    }
+
+    /// Record the opening boundary when the accepted rows or visibility change.
+    fn prepare_header_end(&mut self) {
+        self.projection_header_end = match self.opening_line() {
+            None => Some(usize::MAX),
+            Some(line)
+                if self.projection_window.is_some()
+                    && self.projection_opening != Some((line - 1, true)) =>
+            {
+                None
+            }
+            Some(line) => self.visible.row_of(line).and_then(|row| {
+                let count = if self.projection_wrapped
+                    && self.buffer.major_mode.row_projection().configurable_wrap()
+                {
+                    *self.projection_counts.get(line - 1)?
+                } else {
+                    1
+                };
+                row.checked_add(count)
+            }),
+        };
+    }
+
     fn search(&self) -> Option<&SourceSearch> {
         self.mode.search()
     }
@@ -3059,10 +3105,14 @@ impl SourceView {
             literal_columns: ProjectionColumns::default(),
             projection_job: None,
             projection_recovery_window: None,
+            projection_recovery_opening: None,
             projection_failed: false,
             projection_request_width: usize::MAX,
             projection_request_policy: None,
             projection_window: None,
+            projection_opening: None,
+            projection_header_end: None,
+            projection_header_pending: false,
             picker: None,
             tree: Companion::new(0),
             tree_share: None,
@@ -3159,11 +3209,16 @@ impl SourceView {
 
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let request = self.layout_request(size);
-        let inputs = self.layout_inputs(request);
+        let mut inputs = self.layout_inputs(request);
+        inputs.pending |= self.projection_header_pending;
         self.layout_cache.get(inputs.into(), || {
-            super::window::ResponsivePolicy::resolve(request)
-                .with_initial_header(self.initial_headerless_end(), self.top)
-                .with_pending_header(inputs.pending)
+            let layout = super::window::ResponsivePolicy::resolve(request);
+            layout
+                .with_initial_header(
+                    self.initial_headerless_end(layout.rects.body.width),
+                    self.top,
+                )
+                .with_pending_header(!self.outline_ready)
                 .with_preview_chrome(inputs.headerless)
         })
     }
@@ -3666,9 +3721,11 @@ impl SourceView {
         let options = self.buffer.line_wrap.options();
         let width = if wrapped { width } else { 128 };
         let same_policy = self.projection_wrapped == wrapped && self.projection_options == options;
+        self.projection_header_pending = self.projection_width != width || !same_policy;
         if self.projection_width == width && same_policy && self.projection_window.is_none() {
             self.projection_job = None;
             self.projection_recovery_window = None;
+            self.projection_recovery_opening = None;
             self.projection_request_width = width;
             self.projection_request_policy = Some((wrapped, options));
             self.projection_failed = false;
@@ -3697,6 +3754,7 @@ impl SourceView {
         }
         self.projection_job = None;
         self.projection_recovery_window = None;
+        self.projection_recovery_opening = None;
         self.projection_failed = false;
         self.projection_request_width = width;
         self.projection_request_policy = Some((wrapped, options));
@@ -3850,6 +3908,7 @@ impl SourceView {
             self.buffer.comment_link_syntax,
             &self.buffer.line_starts,
             window,
+            self.opening_line().map(|line| line - 1),
         );
         self.adopt_projection(Arc::new(prepared));
         true
@@ -3862,7 +3921,9 @@ impl SourceView {
         window: std::ops::Range<usize>,
         viewport: std::ops::Range<usize>,
     ) {
+        let opening = self.opening_line().map(|line| line - 1);
         if self.projection_job.is_some()
+            && self.projection_recovery_opening == Some(opening)
             && self
                 .projection_recovery_window
                 .as_ref()
@@ -3890,6 +3951,7 @@ impl SourceView {
         let local_folds =
             (!self.publish_folds).then(|| (self.fold_generation, self.folded.clone()));
         self.projection_recovery_window = Some(window.clone());
+        self.projection_recovery_opening = Some(opening);
         self.projection_job = Some(WorkerJob::spawn_waking("Source reflow", move |permit| {
             permit.check()?;
             let (folds, folded) = match local_folds {
@@ -3897,7 +3959,7 @@ impl SourceView {
                 None => visibility.snapshot(permit)?,
             };
             let prepared = LiteralProjection::prepare_window(
-                &source, &raw, width, wrapped, options, syntax, &starts, window,
+                &source, &raw, width, wrapped, options, syntax, &starts, window, opening,
             );
             let mut visible = VisibleLines::rebuild_within(total, &outline, &folded, zoom);
             if wrapped {
@@ -3945,12 +4007,14 @@ impl SourceView {
             .checked_sub(self.frame_layout().content_top(self.top))
             .filter(|offset| estimated && *offset < rows);
         self.projection_window = (!prepared.complete()).then(|| prepared.window());
+        self.projection_opening = prepared.opening;
         if prepared.complete() {
             self.projection_failed = false;
         }
         self.projection_width = prepared.width;
         self.projection_wrapped = prepared.wrapped;
         self.projection_options = prepared.options;
+        self.projection_header_pending = false;
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.horizontal_rows.clear();
         self.literal_style_job = None;
@@ -3988,6 +4052,7 @@ impl SourceView {
                 self.visible.project_counts(&self.projection_counts);
             }
         }
+        self.prepare_header_end();
         self.sync_point_part();
         let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
         self.top = top.min(self.max_top());
@@ -4114,12 +4179,19 @@ impl SourceView {
         if self.projection_wrapped && !self.literal_lines.is_empty() {
             self.visible.project_counts(&self.projection_counts);
         }
+        self.prepare_header_end();
         self.point = self.visible.nearest(self.point).unwrap_or(1);
         self.top = self
             .visible_row()
             .saturating_sub(screen_offset)
             .min(self.max_top());
         self.tree_projection_dirty = true;
+        let opening = self.opening_line().map(|line| line - 1);
+        if self.projection_window.is_some()
+            && self.projection_opening.map(|(line, _)| line) != opening
+        {
+            self.project_viewport_window();
+        }
         if self.tree.shown && !(self.external_picker_rows.is_some() && self.picker_contents_only) {
             self.refresh_companion_projection();
         }
@@ -6404,6 +6476,7 @@ impl SourceView {
             );
             self.projection_job = None;
             self.projection_recovery_window = None;
+            self.projection_recovery_opening = None;
             match result {
                 Ok(prepared) => {
                     let applicable = prepared.window.as_ref().is_none_or(|window| {
@@ -9130,6 +9203,10 @@ impl buffer::Fit for SourceView {
         self.restyle();
         if (self.width, self.height) != (width, height) {
             self.resize(width, height);
+        } else if !self.tree_only() {
+            // A companion can change the body width without changing the
+            // outer window. Prepare that geometry at the existing fit gate.
+            self.project_rows(self.frame_layout().rects.body.width);
         }
     }
 }

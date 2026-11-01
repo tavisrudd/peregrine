@@ -255,6 +255,8 @@ pub(super) struct LiteralProjection {
     pub width: usize,
     pub wrapped: bool,
     pub options: crate::tui::line_layout::WrapOptions,
+    /// The requested opening line index and whether its row count is exact.
+    pub opening: Option<(usize, bool)>,
 }
 
 impl LiteralProjection {
@@ -268,7 +270,7 @@ impl LiteralProjection {
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
         Self::prepare_lines(
-            source, raw_source, width, wrapped, options, syntax, permit, None,
+            source, raw_source, width, wrapped, options, syntax, permit, None, None,
         )
     }
 
@@ -295,6 +297,7 @@ impl LiteralProjection {
         syntax: Option<&'static dyn crate::mode::CommentLinks>,
         starts: &[usize],
         lines: std::ops::Range<usize>,
+        opening: Option<usize>,
     ) -> Self {
         let lines = lines.start.min(starts.len())..lines.end.min(starts.len());
         Self::prepare_lines(
@@ -306,6 +309,7 @@ impl LiteralProjection {
             syntax,
             None,
             Some((lines, starts)),
+            opening,
         )
         .expect("synchronous projection cannot be cancelled")
     }
@@ -320,6 +324,7 @@ impl LiteralProjection {
         syntax: Option<&'static dyn crate::mode::CommentLinks>,
         permit: Option<&WorkerPermit>,
         window: Option<(std::ops::Range<usize>, &[usize])>,
+        opening: Option<usize>,
     ) -> Result<Self, String> {
         let mut lines = Vec::new();
         let mut line_columns = Vec::new();
@@ -364,7 +369,7 @@ impl LiteralProjection {
                 links_by_line.insert(index + 1, links);
             }
         }
-        let counts = match &window {
+        let mut counts: Vec<usize> = match &window {
             Some((_, starts)) => {
                 #[cfg(test)]
                 record_metadata_lines(starts.len());
@@ -376,6 +381,25 @@ impl LiteralProjection {
             }
             None => lines.iter().map(|line| line.rows.len()).collect(),
         };
+        let opening = opening.and_then(|index| {
+            let (range, starts) = window.as_ref()?;
+            let start = *starts.get(index)?;
+            let end = starts.get(index + 1).copied().unwrap_or(text.len());
+            if range.contains(&index) {
+                return Some((index, true));
+            }
+            // Match the bounded viewport preparation's whole-line limit.
+            if end.saturating_sub(start) > PARTIAL_PROJECTION_BYTES / 2 {
+                return Some((index, false));
+            }
+            let display = text.get(start..end)?.lines().next().unwrap_or("");
+            let physical = raw_text.get(start..end)?;
+            let (line, _) =
+                CommentLinks::project_line(&mut projector, display, physical, syntax, || Ok(()))
+                    .expect("bounded opening projection cannot be cancelled");
+            counts[index] = line.rows.len();
+            Some((index, true))
+        });
         Ok(Self {
             lines: Arc::new(Retired::new(lines)),
             columns: Arc::new(Retired::new(line_columns)),
@@ -385,6 +409,7 @@ impl LiteralProjection {
             width,
             wrapped,
             options,
+            opening,
         })
     }
 }
