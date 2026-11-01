@@ -1462,6 +1462,7 @@ pub(super) struct EntryWindow {
     selection_work: Box<EntrySelection>,
     root_path: crate::paths::DirectoryPathLabel,
     root_segments: super::segment_targets::PathTargets,
+    root_painted_end: usize,
     selection_label: String,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
@@ -1664,6 +1665,7 @@ impl EntryWindow {
             pointer_generation: 0,
             pointer_presentation: Default::default(),
             root_segments: Default::default(),
+            root_painted_end: 0,
             publication: publication::Evidence::new(crate::event_trace::current()),
             opening_pending: false,
             unprepared: false,
@@ -2413,6 +2415,10 @@ impl EntryWindow {
             row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
         }
         true
+    }
+
+    pub(super) fn root_painted_end(&self) -> usize {
+        self.root_painted_end
     }
 
     pub(super) fn root_segment(&self, column: usize) -> Option<&Path> {
@@ -3717,7 +3723,8 @@ impl EntryWindow {
         );
         let mut rows = canvas.region(pair.entries);
         let has_selection = self.selected_target().is_some();
-        self.tree.draw_with_selection(
+        let root_repainted = self.tree.top == 0 && rows.paints(0);
+        let first_painted = self.tree.draw_with_selection(
             &self.projection,
             &mut rows,
             TreeViewport {
@@ -3740,6 +3747,11 @@ impl EntryWindow {
                 },
             },
         );
+        if root_repainted {
+            self.root_painted_end = first_painted
+                .filter(|(row, _)| *row == 0)
+                .map_or(0, |(_, end)| end);
+        }
         if self.presentation == EntryPresentation::Navigation {
             self.preview.draw_allocated(
                 canvas,

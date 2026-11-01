@@ -2662,4 +2662,6 @@ zero dimensions. Standard output and WASIX retain their terminal size fallback.
 The directory tree root row uses C1001's shared path segment targets and bold
 painting. Hover highlights a displayed segment; clicking an ancestor starts the
 existing reroot transaction, while clicking the current root leaves it unchanged.
-The presented entry row witness authorizes the pointer target.
+The presented entry row witness authorizes the pointer target and retains the
+actual painted row end, excluding cells left blank by clipped wide glyphs. Wheel
+input over the root uses the ordinary directory-row movement commands.

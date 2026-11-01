@@ -29,6 +29,7 @@ fn record(runtime: RuntimeId) -> Witness {
         runtime,
         generation: 3,
         top: 4,
+        root_painted_end: 30,
         allocation: Rect {
             x: 51,
             y: 2,
@@ -157,17 +158,21 @@ impl Drop for Fixture {
     }
 }
 fn directory(width: usize) -> (Fixture, Navigation) {
-    use crate::tui::{entry_view::Opening, App, ScreenSize};
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let root = Fixture(std::env::temp_dir().join(format!("pere-entry-pointer-{unique}")));
-    std::fs::create_dir_all(&root.0).unwrap();
-    let origin = root.0.join("origin.org");
+    let path = root.0.clone();
+    directory_at(width, root, path)
+}
+fn directory_at(width: usize, root: Fixture, path: std::path::PathBuf) -> (Fixture, Navigation) {
+    use crate::tui::{entry_view::Opening, App, ScreenSize};
+    std::fs::create_dir_all(&path).unwrap();
+    let origin = path.join("origin.org");
     std::fs::write(&origin, "* Origin\n").unwrap();
     for file in ["alpha.org", "beta.org"] {
-        std::fs::write(root.0.join(file), "* Preview\nBody.\n").unwrap();
+        std::fs::write(path.join(file), "* Preview\nBody.\n").unwrap();
     }
     let mut nav = Navigation::new(
         App::new("* Origin\n", &origin, width, 30),
@@ -178,7 +183,7 @@ fn directory(width: usize) -> (Fixture, Navigation) {
     let opening = Opening::start(
         &nav,
         &crate::mode::DIRECTORY_MODE,
-        root.0.clone(),
+        path,
         ScreenSize { width, height: 30 },
     )
     .unwrap();
@@ -635,4 +640,132 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
         .1,
         None
     );
+}
+
+#[test]
+fn clipped_wide_root_character_has_no_target_on_blank_cell() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = Fixture(std::env::temp_dir().join(format!("p{unique}")));
+    let base = crate::paths::DirectoryPathLabel::new(&root.0, None).text;
+    let icon = crate::mode::listing_icon(&root.0, true);
+    let start = crate::tui::visible_width(icon.glyph) + 1;
+    let padding = 53usize
+        .checked_sub(start + crate::tui::visible_width(&base) + 2)
+        .unwrap();
+    let path = root.0.join("p".repeat(padding)).join("界").join("leaf");
+    let (_fixture, mut nav) = directory_at(54, root, path.clone());
+    let layout = nav.app.frame_layout();
+    let mut canvas = Canvas::new(54, 30);
+    nav.app.draw_in(&mut canvas, layout).unwrap();
+    let entries = nav.app.entries.as_ref().unwrap();
+    let rect = entries.allocations(layout).entries;
+    assert_eq!(rect.width, 54);
+    assert_eq!(entries.root_segment(53), path.parent());
+    assert_eq!(
+        pere_text::strip_ansi(&canvas.row_text(rect.y))
+            .chars()
+            .last(),
+        Some(' ')
+    );
+    let mut map = Keymap::document_defaults();
+    map.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[Mode::Minibuffer, Mode::EntrySearch],
+        &[],
+    );
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(10));
+    assert_eq!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(10),
+            click(rect.x + 53, rect.y)
+        )
+        .1,
+        None
+    );
+}
+
+#[test]
+fn wheel_over_root_segments_uses_directory_row_commands() {
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    for width in [100, 54] {
+        let (_fixture, mut nav) = directory(width);
+        let layout = nav.app.frame_layout();
+        nav.app
+            .draw_in(&mut Canvas::new(width, 30), layout)
+            .unwrap();
+        let entries = nav.app.entries.as_ref().unwrap();
+        let rect = entries.allocations(layout).entries;
+        let column = (0..rect.width)
+            .find(|&column| entries.root_segment(column).is_some())
+            .unwrap();
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::DIRECTORY_MODE,
+            &[Mode::Minibuffer, Mode::EntrySearch],
+            &[],
+        );
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(6));
+        let initial_down = MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollDown,
+            ..click(rect.x + column, rect.y)
+        };
+        assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(6), initial_down).0);
+        let entries = nav.app.entries.as_mut().unwrap();
+        assert!(entries.selected_target().unwrap().0.ends_with("alpha.org"));
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while entries.waiting() {
+            entries.poll();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let layout = nav.app.frame_layout();
+        nav.app
+            .draw_in(&mut Canvas::new(width, 30), layout)
+            .unwrap();
+        let entries = nav.app.entries.as_ref().unwrap();
+        let rect = entries.allocations(layout).entries;
+        let column = (0..rect.width)
+            .find(|&column| entries.root_segment(column).is_some())
+            .unwrap();
+        assert!(entries.selected_target().unwrap().0.ends_with("alpha.org"));
+        stage(&mut nav, layout);
+        commit(&mut nav, Some(7));
+        let down = MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollDown,
+            ..click(rect.x + column, rect.y)
+        };
+        assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), down).0);
+        assert!(nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("beta.org"));
+        let up = MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollUp,
+            ..down
+        };
+        assert!(dispatch_with_root(&mut nav, &mut map, layout, Some(7), up).0);
+        assert!(nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .selected_target()
+            .unwrap()
+            .0
+            .ends_with("alpha.org"));
+    }
 }

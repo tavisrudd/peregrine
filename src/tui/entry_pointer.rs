@@ -7,7 +7,7 @@ use super::{
     outline_tree::TreeViewport,
     window::{FrameLayout, WindowRef},
 };
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,7 @@ struct Witness {
     runtime: RuntimeId,
     generation: u64,
     top: usize,
+    root_painted_end: usize,
     allocation: Rect,
 }
 
@@ -73,6 +74,7 @@ fn entry_witness(
         runtime,
         generation: entries.pointer_generation(),
         top: entries.tree_top(),
+        root_painted_end: entries.root_painted_end(),
         allocation: entries.allocations(layout).entries,
     }
 }
@@ -114,10 +116,11 @@ pub(super) fn commit(nav: &mut Navigation, serial: Option<u64>) {
 fn root_column(
     entries: &super::entry_view::EntryWindow,
     rect: Rect,
+    painted_end: usize,
     mouse: MouseEvent,
 ) -> Option<usize> {
     let column = (mouse.column as usize).checked_sub(rect.x)?;
-    if column >= rect.width {
+    if column >= rect.width || column >= painted_end {
         return None;
     }
     let viewport = TreeViewport {
@@ -141,7 +144,7 @@ pub(super) fn clear_root_hover_outside(
     let Some(entries) = nav.app.entries.as_mut() else {
         return false;
     };
-    if root_column(entries, current.allocation, mouse).is_some() {
+    if root_column(entries, current.allocation, current.root_painted_end, mouse).is_some() {
         return false;
     }
     entries.root_segment_hover(None)
@@ -234,7 +237,11 @@ fn dispatch_entries(
         return entries.root_segment_hover(None);
     }
     let local_column = column - rect.x;
-    let area = if root_column(entries, rect, mouse).is_some() {
+    let area = if matches!(
+        mouse.kind,
+        MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+    ) && root_column(entries, rect, current.root_painted_end, mouse).is_some()
+    {
         PointerArea::DirectoryRoot
     } else {
         PointerArea::DirectoryRow

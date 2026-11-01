@@ -676,7 +676,7 @@ impl OutlineTree {
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
         drawing: TreeDrawing,
-    ) {
+    ) -> Option<(usize, usize)> {
         let TreeDrawing {
             focused,
             active,
@@ -695,10 +695,14 @@ impl OutlineTree {
             CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some()).in_window(active);
         let end = self.range_end.min(entries.entry_count());
         let other_match = entries.match_face().get();
+        let mut first_painted = None;
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
             let painted = canvas.text_mapped(y, 0, text, width);
+            if first_painted.is_none() {
+                first_painted = Some((row, painted));
+            }
             let selected = row == self.cursor;
             let gutter = entries.gutter(row);
             let patch = match_patch_with(selected, other_match);
@@ -744,6 +748,7 @@ impl OutlineTree {
                 );
             }
         }
+        first_painted
     }
 }
 
