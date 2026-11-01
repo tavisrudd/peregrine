@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1027
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C805 remainder 2026-10-31: frame capture moved to settle_activity; zoxide and picker-wrapper waits remain
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a19589-97e0-7785-897e-8c19cbad2307
 :ADDED: [2026-10-31 Sat 22:16]
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 22:19]--[2026-10-31 Sat 22:33] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 22:19]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 22:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 22:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Card state STARTED → DONE [2026-10-31 Sat 22:33]
+  Note: 25c25145; zoxide and preview-chrome waits on settle_activity; failing cases on main filed as C1028
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -58,11 +71,68 @@ recorded as a deliberate measurement window or protocol wait; checker
 results unchanged at 100 and 54 columns; each migrated wait still fails on a
 deliberate break.
 
-* TODO Zoxide and picker-wrapper quiet waits on the shared settle
+* DONE Zoxide and picker-wrapper quiet waits on the shared settle
 :PROPERTIES:
 :ID: org:01a19589-97e0-7785-897e-8c16ba8b359f
 :ADDED: [2026-10-31 Sat 22:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 22:31] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+:END:
 
 Migrate the remaining quiet waits one checker at a time under the C711 rule.
 Gate in Scope and gate.
+
+The shared owner is =Viewer.settle= in
+[[file-rev:baed6b28c:scripts/core_event_check.py][the core event observer]],
+which delegates to =settle_activity=. Zoxide's wrapper adds the picker's
+zero-wait result assertion. The preview pointer check has an initial quiet
+wait and fixed windows that assert no action or inspect every frame; nested
+drag observes every frame and raw byte during fixed intervals. The picker
+result and terminal-restoration checks are protocol boundaries. The existing
+virtual-clock viewer fixture in the shared observer tests drives both new
+adapter regressions.
+
+Compare zoxide and preview cases independently on main and the candidate at
+both widths. Delegate true quiet waits to the existing owner with their quiet
+intervals, keeping per-frame observation and no-output windows fixed. Inject
+broken waits to prove each migrated wait still rejects a real failure. Retain
+any caller whose case results get worse and record the reason.
+
+The zoxide wrapper now waits for 80 ms of completed-frame silence before its
+existing no-output assertion. Preview-chrome setup waits for 200 ms of
+completed-frame silence before picking its border coordinates. Deterministic
+virtual-frame regressions reject continuous output at the overall deadline;
+the zoxide regression also injects early result output through the real
+picker protocol check. Both regressions fail on main's fixed-deadline waits.
+
+Main and candidate used the same freshly built viewer and independent cases.
+For zoxide, file-menu and standalone-launch cases pass at both widths; all
+other exercised cases fail in the same places on both versions. The global
+and mixed standalone cases assert an empty query while the screen says
+=Search:    Limited scan=. Directory cases time out at the =ALPHA= cursor
+checkpoint. Error cases fail the expected =start.org= result. Standalone
+root acceptance times out on the =space target= zoxide query. Tree cases at
+100 columns time out on shared-stem focus; at 54 the menu closes early.
+Grouped cases time out on synthetic ancestor focus at 100 and encounter
+=StopIteration= at 54. Leaf-target cases time out on shared-parent focus.
+These pre-existing failures limit parity evidence for later steps in a case.
+
+For preview pointers, the 100-column directory-tree case passes on both
+versions, as do all 54-column project-file cases. The 100-column project-file
+cases time out awaiting a preview target whose mode label is absent from the
+long-path modeline. Directory-mode cases at both widths time out waiting for
+a fresh prompt while it shows =Limited scan=. At 54 columns the tree case
+fails the same post-click assertion: =child-008.org= is absent and the
+screen selects =child-014.org=. Frame counts vary, but the case outcomes and
+failure points match.
+
+The preview pointer's per-action no-op and post-acceptance checks retain
+their fixed observation intervals; the latter examines every frame. Nested
+drag retains its fixed frame and wire observation windows. Picker no-output,
+process exit and terminal restoration remain protocol checks.
+
+Commit =98650212b= passes formatting, clippy, focused Python regressions and
+the full workspace suite on the rebased tip.

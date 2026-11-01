@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1028
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1027 parity run 2026-10-31: many zoxide and preview-pointer checker cases fail identically on main
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19599-3444-767a-aa7d-3686f79ae455
+:ADDED: [2026-10-31 Sat 22:33]
+:END:
+#+title: C1028 — Zoxide and picker preview pointer checker cases fail on main
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19599-3444-767a-aa7d-3685c5620dd2
+:ADDED: [2026-10-31 Sat 22:33]
+:END:
+
+Where: the developer checker scripts =scripts/zoxide_check.py= and
+=scripts/picker_preview_pointer_check.py=, which drive the zoxide menu and
+picker previews on a private tmux server.
+
+Today, on main (recorded during C1027, 2026-10-31, same viewer binary on
+both arms), most of their cases fail:
+- zoxide: global and mixed standalone cases expect an empty query while the
+  screen shows =Search: Limited scan=; directory cases time out at the
+  =ALPHA= cursor checkpoint; error cases miss the expected =start.org=
+  result; standalone root acceptance times out on the =space target= query;
+  tree cases time out on shared-stem focus at 100 columns and the menu closes
+  early at 54; grouped cases time out on ancestor focus at 100 and raise
+  =StopIteration= at 54; leaf-target cases time out on shared-parent focus.
+  File-menu and standalone-launch cases pass.
+- preview pointers: 100-column project-file cases wait for a mode label that
+  the long-path modeline (C1001) no longer shows; directory-mode cases wait
+  for a fresh prompt while it shows =Limited scan=; at 54 columns the tree
+  case's click selects =child-014.org= where =child-008.org= is expected.
+The full case list and outputs are under the C1027 task in
+[[file:../C1027/index.org][C1027]].
+
+Why it matters: these checkers are the evidence for picker changes; with
+most cases failing on main they prove nothing, and some failures may be real
+viewer defects (the click selecting a different child, a menu closing
+early).
+
+Target: per case, the cause recorded and either the checker fixed to match
+current, intended behaviour (for example the modeline no longer showing the
+mode label beside a long path) or a viewer defect filed as its own card with
+the case as reproduction. No case loosened without a recorded reason.
+
+Reuse: the shared settle helper =settle_activity= in
+=scripts/core_event_check.py= and the approach of C1023, which handled the
+interaction statistics and core event checkers the same way.
+
+Origin: C1027 parity run, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19599-3444-767a-aa7d-3684598a4f14
+:ADDED: [2026-10-31 Sat 22:33]
+:END:
+
+Allowed paths: the two checker scripts, their tests and shared helpers under
+=scripts/=, =docs/context/ui-testing.org=. No viewer changes; a viewer defect
+becomes its own card. Gate: every listed case has a recorded cause and
+disposition; fixed cases pass on main at 100 and 54 columns and still fail
+on a deliberate break.
+
+* TODO Zoxide and picker preview pointer checker cases fail on main
+:PROPERTIES:
+:ID: org:01a19599-3444-767a-aa7d-36838be03255
+:ADDED: [2026-10-31 Sat 22:33]
+:END:
+
+Work the cases group by group: reproduce on main, record the cause, fix the
+checker or file the viewer defect. Gate in Scope and gate.
