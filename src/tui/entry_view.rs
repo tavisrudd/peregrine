@@ -599,7 +599,9 @@ impl EntryQuery for DirectoryQueryProjection {
         if self.collect || self.search.is_some() || self.occurrences {
             return None;
         }
-        self.facts.cache_retained_bytes()
+        self.facts
+            .cache_retained_bytes()
+            .map(|bytes| bytes.saturating_add(std::mem::size_of::<Self>()))
     }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         (!matches!(candidate.target, crate::selection::Target::Directory(_)))
@@ -1321,6 +1323,7 @@ struct QueryKey {
     revision: u64,
     query: String,
     options: EntrySearchOptions,
+    policy: EntryPolicy,
 }
 #[derive(Clone)]
 struct OwnedQuery(Arc<Retired<Arc<dyn EntryQuery>>>);
@@ -1373,6 +1376,66 @@ impl OwnedQuery {
             .preview_placement()
     }
 }
+
+// One completed base is enough for narrowing; increase only with measured
+// benefit. The byte limit covers keys, query facts and their cached plans.
+const QUERY_HISTORY_ENTRIES: usize = 1;
+const QUERY_HISTORY_BYTES: usize = 2 * 1024 * 1024;
+
+struct CompletedQuery {
+    key: QueryKey,
+    snapshot: std::sync::Weak<Retired<SnapshotOwner>>,
+    facts: OwnedQuery,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct QueryHistory {
+    entries: Vec<CompletedQuery>,
+    bytes: usize,
+}
+impl QueryHistory {
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.bytes = 0;
+    }
+
+    fn exact(&self, key: &QueryKey, snapshot: &OwnedSnapshot) -> Option<OwnedQuery> {
+        self.entries.iter().rev().find_map(|entry| {
+            (entry.key == *key && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0)))
+                .then(|| entry.facts.clone())
+        })
+    }
+
+    fn admit(&mut self, key: QueryKey, snapshot: &OwnedSnapshot, facts: OwnedQuery, bytes: usize) {
+        let bytes = bytes
+            // Include vector spare capacity, Arc headers and owner bookkeeping.
+            .saturating_add(4 * std::mem::size_of::<CompletedQuery>())
+            .saturating_add(std::mem::size_of::<Self>() + 128)
+            .saturating_add(key.query.capacity())
+            .saturating_add(key.directory_scope.as_ref().map_or(0, |s| s.capacity()));
+        if bytes > QUERY_HISTORY_BYTES || QUERY_HISTORY_ENTRIES == 0 {
+            self.clear();
+            return;
+        }
+        if let Some(index) = self.entries.iter().position(|entry| entry.key == key) {
+            self.bytes -= self.entries.remove(index).bytes;
+        }
+        while !self.entries.is_empty()
+            && (self.entries.len() >= QUERY_HISTORY_ENTRIES
+                || self.bytes.saturating_add(bytes) > QUERY_HISTORY_BYTES)
+        {
+            self.bytes -= self.entries.remove(0).bytes;
+        }
+        self.entries.push(CompletedQuery {
+            key,
+            snapshot: Arc::downgrade(&snapshot.0),
+            facts,
+            bytes,
+        });
+        self.bytes += bytes;
+    }
+}
 /// Immutable geometry and selection captured before query work begins. Both
 /// the fused first projection and later geometry-only requests use this path.
 struct ProjectionRequest {
@@ -1411,6 +1474,7 @@ struct Queried {
     facts: OwnedQuery,
     projection_generation: u64,
     projection: Result<Retired<Prepared>, String>,
+    retained_bytes: Option<usize>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -1433,6 +1497,7 @@ struct EntryProviderOptions {
 pub(super) struct EntryWindow {
     pub(super) dirty: u16,
     delivered_generation: u64,
+    delivered_refresh_generation: u64,
     refresh_ready: Option<Result<OwnedSnapshot, String>>,
     preview_frame_interval: Duration,
     retry_interval: Duration,
@@ -1473,6 +1538,7 @@ pub(super) struct EntryWindow {
     query_job: Option<WorkerJob<Queried>>,
     query_key: Option<QueryKey>,
     query_facts: Option<OwnedQuery>,
+    query_history: std::cell::RefCell<QueryHistory>,
     startup_query_error: Option<String>,
     query_generation: u64,
     projection_generation: u64,
@@ -1607,6 +1673,7 @@ impl EntryWindow {
             collection: None,
             dirty: ENTRY_GEOMETRY | ENTRY_DELIVERY | ENTRY_DISCOVERY,
             delivered_generation: 0,
+            delivered_refresh_generation: 0,
             refresh_ready: None,
             preview_frame_interval: super::frame_rate::FrameRate::Fps60.interval(),
             retry_interval: ENTRY_WORK_POLL,
@@ -1680,6 +1747,7 @@ impl EntryWindow {
             query_job: None,
             query_key: None,
             query_facts: None,
+            query_history: std::cell::RefCell::default(),
             startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
@@ -1798,6 +1866,8 @@ impl EntryWindow {
     }
 
     pub(super) fn attached(&self) -> Self {
+        // A peer may resize the shared query plan; stop retaining its old size.
+        self.query_history.borrow_mut().clear();
         let mut next = Self::from_snapshot(
             self.buffer.source,
             self.buffer.mode,
@@ -1807,6 +1877,7 @@ impl EntryWindow {
         );
         next.set_source_layout(self.preview.source_layout());
         next.buffer = self.buffer.clone();
+        next.delivered_refresh_generation = self.delivered_refresh_generation;
         next.query = self.query.clone();
         next.search_options = self.search_options;
         next.directory_scope = self.directory_scope.clone();
@@ -2103,13 +2174,18 @@ impl EntryWindow {
         self.projection_generation = self.projection_generation.wrapping_add(1);
         self.job = None;
         self.dirty &= !ENTRY_PROJECTION;
-        let changed = self.query_key.as_ref().is_none_or(|key| {
+        let domain_changed = self.query_key.as_ref().is_none_or(|key| {
             key.revision != self.revision
-                || key.query != self.query
                 || key.options != self.search_options
+                || key.policy != self.refresh_policy
                 || key.directory_scope.as_deref()
                     != self.directory_scope.as_ref().map(|path| path.as_os_str())
         });
+        let changed = domain_changed
+            || self
+                .query_key
+                .as_ref()
+                .is_some_and(|key| key.query != self.query);
         let reason = if !self.publication.has_rows() && reason == publication::Reason::Projection {
             publication::Reason::Open
         } else if changed && reason == publication::Reason::Projection {
@@ -2120,6 +2196,9 @@ impl EntryWindow {
         self.publication.request(context, reason);
         let _cause = self.publication.enter_request();
         if changed {
+            if domain_changed {
+                self.query_history.borrow_mut().clear();
+            }
             let retry_unfiltered = self.startup_query_error.is_some()
                 && self
                     .query_key
@@ -2138,6 +2217,7 @@ impl EntryWindow {
                 revision: self.revision,
                 query: self.query.clone(),
                 options: self.search_options,
+                policy: self.refresh_policy,
             };
             let snapshot = self.snapshot.clone();
             let generation = self.query_generation;
@@ -2151,47 +2231,82 @@ impl EntryWindow {
             } else {
                 key.query.clone()
             };
-            let request = self.projection_request();
-            self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
-                // Reuse this replacement worker for superseded facts rather
-                // than starting a separate retirement thread on input. The
-                // existing guard still owns disposal if this closure is cancelled.
-                drop(retired_query);
-                let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
-                    Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
+            if !retry_unfiltered && review.is_none() {
+                let cached = self.query_history.borrow().exact(&key, &self.snapshot);
+                if let Some(facts) = cached {
+                    self.query_job = None;
+                    self.dirty &= !ENTRY_QUERY;
+                    self.query_facts = Some(facts);
+                    drop(retired_query);
                 } else {
-                    match Arc::clone(&snapshot).prepare_scoped_query(
-                        &query,
-                        key.options,
-                        key.directory_scope.as_deref().map(Path::new),
-                        permit,
-                    )? {
-                        Some(facts) => facts,
-                        None => Arc::new(LegacyQuery { snapshot, query }),
-                    }
-                };
-                let facts = OwnedQuery::new(facts);
-                let projection_generation = request.generation;
-                let projection = request.prepare(&facts, permit).map(Retired::new);
-                Ok(Queried {
-                    revision: key.revision,
-                    generation,
-                    facts,
-                    projection_generation,
-                    projection,
-                })
-            }));
-            self.dirty |= ENTRY_QUERY;
-            return;
+                    self.spawn_query(key, snapshot, generation, review, query, retired_query);
+                    return;
+                }
+            } else {
+                self.spawn_query(key, snapshot, generation, review, query, retired_query);
+                return;
+            }
         }
         let Some(facts) = self.query_facts.clone() else {
             return;
         };
+        // A geometry worker may replace the cached plan with a larger one.
+        // Stop retaining it before that worker can change its byte count.
+        self.query_history.borrow_mut().clear();
         let request = self.projection_request();
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
             request.prepare(&facts, permit).map(Retired::new)
         }));
         self.dirty |= ENTRY_PROJECTION;
+    }
+
+    fn spawn_query(
+        &mut self,
+        key: QueryKey,
+        snapshot: OwnedSnapshot,
+        generation: u64,
+        review: Option<SelectionSnapshot>,
+        query: String,
+        retired_query: Option<OwnedQuery>,
+    ) {
+        let request = self.projection_request();
+        self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
+            // Reuse this replacement worker for superseded facts rather
+            // than starting a separate retirement thread on input. The
+            // existing guard still owns disposal if this closure is cancelled.
+            drop(retired_query);
+            let cacheable = review.is_none() && query == key.query && !query.is_empty();
+            let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
+                Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
+            } else {
+                match Arc::clone(&snapshot).prepare_scoped_query(
+                    &query,
+                    key.options,
+                    key.directory_scope.as_deref().map(Path::new),
+                    permit,
+                )? {
+                    Some(facts) => facts,
+                    None => Arc::new(LegacyQuery { snapshot, query }),
+                }
+            };
+            let facts = OwnedQuery::new(facts);
+            let projection_generation = request.generation;
+            let projection = request.prepare(&facts, permit).map(Retired::new);
+            let retained_bytes = if cacheable && projection.is_ok() {
+                facts.cache_retained_bytes()
+            } else {
+                None
+            };
+            Ok(Queried {
+                revision: key.revision,
+                generation,
+                facts,
+                projection_generation,
+                projection,
+                retained_bytes,
+            })
+        }));
+        self.dirty |= ENTRY_QUERY;
     }
     fn preview_target(&self) -> Option<Target> {
         self.preview_target_at(self.selected)
@@ -2877,14 +2992,20 @@ impl EntryWindow {
             _ => true,
         };
         self.source_feedback = shared.source_feedback.clone();
+        let refresh_changed = shared.refresh_generation != self.delivered_refresh_generation;
+        self.delivered_refresh_generation = shared.refresh_generation;
         self.delivered_generation = generation;
         if self.collection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
         }
         drop(shared);
+        if feedback_changed || refresh_changed {
+            self.query_history.borrow_mut().clear();
+        }
         let Some((revision, snapshot, policy, context, reason)) = update else {
             return feedback_changed;
         };
+        self.query_history.borrow_mut().clear();
         self.revision = revision;
         self.snapshot = snapshot;
         self.refresh_policy = policy;
@@ -2996,6 +3117,20 @@ impl EntryWindow {
                         if queried.revision == self.revision
                             && queried.generation == self.query_generation =>
                     {
+                        if queried.projection.is_ok() && self.refresh.is_none() {
+                            if let (Some(key), Some(bytes)) =
+                                (self.query_key.clone(), queried.retained_bytes)
+                            {
+                                self.query_history.borrow_mut().admit(
+                                    key,
+                                    &self.snapshot,
+                                    queried.facts.clone(),
+                                    bytes,
+                                );
+                            } else {
+                                self.query_history.borrow_mut().clear();
+                            }
+                        }
                         self.query_facts = Some(queried.facts);
                         if queried.projection_generation == self.projection_generation {
                             self.install_projection_result(queried.projection);
@@ -3275,6 +3410,7 @@ impl EntryWindow {
             return false;
         };
         self.refresh_ready = None;
+        self.query_history.borrow_mut().clear();
         self.dirty |= ENTRY_REFRESH;
         self.refresh_revision = revision;
         self.refresh_generation = generation;
@@ -3310,6 +3446,7 @@ impl EntryWindow {
             return;
         };
         self.refresh_ready = None;
+        self.query_history.borrow_mut().clear();
         self.dirty |= ENTRY_REFRESH | ENTRY_BUFFER_REVISION;
         if self.collection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
@@ -4538,6 +4675,7 @@ fn prepare_loaded_entry_provider(
         revision: 0,
         query: query_text,
         options,
+        policy,
     });
     entries.query_facts = Some(facts);
     entries.startup_query_error = query_error;

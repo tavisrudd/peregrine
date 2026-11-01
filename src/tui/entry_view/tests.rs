@@ -5054,6 +5054,7 @@ struct CountingSnapshot {
     cancelled: Arc<std::sync::atomic::AtomicUsize>,
     release: Arc<std::sync::atomic::AtomicBool>,
     root: PathBuf,
+    cache_bytes: Option<usize>,
 }
 impl EntrySnapshot for CountingSnapshot {
     fn root(&self) -> &Path {
@@ -5087,6 +5088,7 @@ impl EntrySnapshot for CountingSnapshot {
             root: self.root.clone(),
             query: query.to_owned(),
             projections: self.projections.clone(),
+            cache_bytes: self.cache_bytes,
         })))
     }
 }
@@ -5094,8 +5096,12 @@ struct CountingQuery {
     root: PathBuf,
     query: String,
     projections: Arc<std::sync::atomic::AtomicUsize>,
+    cache_bytes: Option<usize>,
 }
 impl EntryQuery for CountingQuery {
+    fn cache_retained_bytes(&self) -> Option<usize> {
+        self.cache_bytes
+    }
     fn project(
         &self,
         budget: usize,
@@ -5113,12 +5119,16 @@ impl EntryQuery for CountingQuery {
     }
 }
 fn counting_window() -> (EntryWindow, Arc<CountingSnapshot>) {
+    counting_window_with_cache(None)
+}
+fn counting_window_with_cache(cache_bytes: Option<usize>) -> (EntryWindow, Arc<CountingSnapshot>) {
     let snapshot = Arc::new(CountingSnapshot {
         calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         projections: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         cancelled: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         release: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         root: PathBuf::from("/counting-directory"),
+        cache_bytes,
     });
     let mut window = EntryWindow::new(&SOURCE, snapshot.clone(), EntryPolicy::default());
     window.query = "alpha".to_owned();
@@ -5626,6 +5636,149 @@ fn resizing_pending_and_ready_queries_reuses_prepared_facts() {
         window.selected_target().unwrap().0,
         snapshot.root.join("alpha")
     );
+}
+
+#[test]
+fn completed_query_history_reuses_only_matching_bounded_identity() {
+    let (mut window, snapshot) = counting_window_with_cache(Some(128));
+    snapshot
+        .release
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    settle(&mut window);
+    let key = window.query_key.clone().unwrap();
+    let facts = window.query_facts.clone().unwrap();
+    let mut history = QueryHistory::default();
+    history.admit(key.clone(), &window.snapshot, facts.clone(), 128);
+    assert!(history.exact(&key, &window.snapshot).is_some());
+
+    let same_size_replacement = OwnedSnapshot::new(snapshot);
+    assert!(history.exact(&key, &same_size_replacement).is_none());
+    let mut changed = key.clone();
+    changed.revision += 1;
+    assert!(history.exact(&changed, &window.snapshot).is_none());
+    changed = key.clone();
+    changed.directory_scope = Some("other".into());
+    assert!(history.exact(&changed, &window.snapshot).is_none());
+    changed = key.clone();
+    changed.policy.hidden = !changed.policy.hidden;
+    assert!(history.exact(&changed, &window.snapshot).is_none());
+    changed = key.clone();
+    changed.options.occurrences = !changed.options.occurrences;
+    assert!(history.exact(&changed, &window.snapshot).is_none());
+
+    for index in 0..QUERY_HISTORY_ENTRIES {
+        changed = key.clone();
+        changed.query.push_str(&index.to_string());
+        history.admit(changed.clone(), &window.snapshot, facts.clone(), 128);
+    }
+    assert!(history.exact(&key, &window.snapshot).is_none());
+    assert!(history.exact(&changed, &window.snapshot).is_some());
+    history.admit(
+        key.clone(),
+        &window.snapshot,
+        facts.clone(),
+        QUERY_HISTORY_BYTES / 2,
+    );
+    history.admit(
+        changed.clone(),
+        &window.snapshot,
+        facts.clone(),
+        QUERY_HISTORY_BYTES / 2,
+    );
+    assert!(history.exact(&key, &window.snapshot).is_none());
+    assert!(history.exact(&changed, &window.snapshot).is_some());
+    history.admit(key.clone(), &window.snapshot, facts, QUERY_HISTORY_BYTES);
+    assert!(
+        history.entries.is_empty(),
+        "oversized query must not be retained"
+    );
+    assert_eq!(history.bytes, 0);
+}
+
+#[test]
+fn cancelled_intermediate_query_keeps_the_last_completed_base() {
+    use std::sync::atomic::Ordering;
+    let (mut window, snapshot) = counting_window_with_cache(Some(128));
+    snapshot.release.store(true, Ordering::Relaxed);
+    settle(&mut window);
+    let completed = window.query_facts.as_ref().unwrap().0.clone();
+    assert_eq!(window.query_history.borrow().entries.len(), 1);
+    snapshot.release.store(false, Ordering::Relaxed);
+    window.query = "a".to_owned();
+    window.schedule();
+    let due = Instant::now() + Duration::from_secs(3);
+    while snapshot.calls.load(Ordering::Relaxed) < 2 {
+        assert!(Instant::now() < due);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    window.query = "alpha".to_owned();
+    window.schedule();
+    assert!(window.query_job.is_none());
+    assert!(window.job.is_some());
+    snapshot.release.store(true, Ordering::Relaxed);
+    settle(&mut window);
+    assert_eq!(snapshot.calls.load(Ordering::Relaxed), 2);
+    assert!(Arc::ptr_eq(
+        &completed,
+        &window.query_facts.as_ref().unwrap().0
+    ));
+    assert_eq!(
+        window.selected_target().unwrap().0,
+        snapshot.root.join("alpha")
+    );
+}
+
+#[test]
+fn completed_query_history_invalidates_on_domain_and_source_changes() {
+    use std::sync::atomic::Ordering;
+    for change in [
+        "options",
+        "scope",
+        "refresh",
+        "peer refresh",
+        "attach",
+        "revision",
+        "feedback",
+    ] {
+        let (mut window, snapshot) = counting_window_with_cache(Some(128));
+        snapshot.release.store(true, Ordering::Relaxed);
+        settle(&mut window);
+        assert_eq!(window.query_history.borrow().entries.len(), 1, "{change}");
+        match change {
+            "options" => {
+                window.search_options.occurrences = true;
+                window.schedule();
+            }
+            "scope" => {
+                window.directory_scope = Some(snapshot.root.join("other"));
+                window.schedule();
+            }
+            "refresh" => window.refresh(window.refresh_policy),
+            "attach" => {
+                let peer = window.attached();
+                assert!(peer.query_facts.is_some());
+            }
+            "revision" | "feedback" | "peer refresh" => {
+                {
+                    let mut shared = window.buffer.current.lock().unwrap();
+                    if change == "revision" {
+                        shared.revision += 1;
+                        shared.snapshot = OwnedSnapshot::new(snapshot.clone());
+                    } else if change == "feedback" {
+                        shared.source_feedback = Some(Arc::new(SourceFeedback::RefreshError(
+                            "retained refresh failed".to_owned(),
+                        )));
+                    } else {
+                        shared.refresh_generation += 1;
+                    }
+                }
+                window.buffer.generation.fetch_add(1, Ordering::Release);
+                window.adopt_buffer_revision();
+            }
+            _ => unreachable!(),
+        }
+        assert!(window.query_history.borrow().entries.is_empty(), "{change}");
+    }
 }
 #[test]
 fn pending_relative_movement_carries_identity_without_restarting_query() {

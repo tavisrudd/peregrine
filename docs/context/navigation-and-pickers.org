@@ -1900,7 +1900,14 @@ facts and requests geometry through the same worker projection path; it never
 reruns the query solely to refit rows. Replaced projections and their selection
 indices retire together in one worker job, keeping bulk storage release off the
 UI thread. Superseded query facts move into the replacement query worker for
-disposal, avoiding another retirement thread during input handling. The same
+disposal, avoiding another retirement thread during input handling. The entry
+controller keeps at most one completed, byte-bounded query as a base while a
+replacement runs; a return to that exact query reuses its facts. Snapshot identity,
+revision, policy, scope and options guard reuse, and refresh or source-feedback
+changes invalidate it. A geometry projection releases the retained base before
+its cached plan can change size; attaching a peer does so before sharing the
+active query. Oversized and unsupported results run normally without retention.
+The same
 generic retirement owner guards snapshots, query facts and
 prepared row results while queued, cancelled or rejected; successful adoption
 alone extracts the prepared value. Provider assembly attaches the entry capability
