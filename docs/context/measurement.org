@@ -1,5 +1,5 @@
 #+title: Measurement
-#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
+#+routes: src/tui/input_hop_harness.rs src/tui/interaction_details.rs src/alloc_count.rs src/test_fixtures.rs src/test_root.rs src/org_corpus.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/* src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs
 
 This document covers the tools that compare a change against a retained control and the
 figures they have recorded: retained executables, the comparison harness, allocation
@@ -252,6 +252,7 @@ outside the warm compositing claim.
 - =src/alloc_count.rs= (test only): per-thread counting allocator over the process
   allocator (=Allocator= in =src/main.rs=), =count_allocations=, and
   =assert_linear_time=, which checks that work takes linear CPU time.
+- [[file-rev:b49c277c3:src/test_root.rs][src/test_root.rs]]: physical temporary-root policy for unit and integration fixtures.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Individual regression
