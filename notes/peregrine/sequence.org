@@ -83,6 +83,7 @@ lowest risk to highest.
 
 
 - [[file:../C890/index.org][C890]] — Shared entry-host overlay dispatch and hosted command availability.
+- [[file:../C1042/index.org][C1042]] — Interaction collector test misses its snapshot reply under full-suite load.
 
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C369/index.org][C369]] — Frame observer stage-completion barrier.
@@ -109,7 +110,6 @@ lowest risk to highest.
 - [[file:../C970/index.org][C970]] — Inherited whole-viewer perf counter loses its counts at observer teardown.
 - [[file:../C793/index.org][C793]] — Per-interpretation syntax threads through =spawn_service= (Tavis decision, 2026-10-28).
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
-- [[file:../C729/index.org][C729]] — Stable shared header row across wrapped headings.
 - [[file:../C933/index.org][C933]] — Links in the tree and header row: hover, follow and preview.
 - [[file:../C664/index.org][C664]] — Narrow retained directory results and reuse content listings.
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
@@ -159,6 +159,7 @@ lowest risk to highest.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).
+- [[file:../C1041/index.org][C1041]] — Document loop harness test times out waiting for a worker wake (parked).
 
 * meta
 :PROPERTIES:

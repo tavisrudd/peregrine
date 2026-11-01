@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1042
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1041 reproduction runs, codex-1, 2026-11-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+:ID: org:01a197aa-2c0f-726c-9f76-5f75856d9b64
+:ADDED: [2026-11-01 Sun 07:11]
+:END:
+#+title: C1042 — Interaction collector test misses its snapshot reply under full-suite load
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a197aa-2c0f-726c-9f76-5f742d699d14
+:ADDED: [2026-11-01 Sun 07:11]
+:END:
+
+Test suite only:
+=tui::interaction_collector::tests::a_collector_started_before_input_publishes_to_the_requesting_session=
+in =src/tui/interaction_collector/tests.rs=. In one of 30 full parallel
+workspace runs on 2026-11-01 it failed at line 57 because
+=matches!(collector.poll(), Some(Reply::Snapshot(_)))= was false: the poll ran
+before the collector's snapshot reply was available. The other 29 runs
+passed. It matters because a flaky test in the full workspace gate costs
+every worker a rerun and stops the remaining test executables in that run.
+
+Target: the test waits on the collector's own reply readiness (a gate, not a
+single immediate poll or a sleep) and keeps its assertion that the snapshot
+reaches the requesting session.
+
+Reuse: the existing collector test fixture and any reply-readiness signal the
+collector already exposes; the flaky-test rule (reproduce in about 30 full
+runs; if not reproduced, park with what to record next time). C791 and C970
+also touch the interaction collector; coordinate with whichever is in flight.
+
+Origin: codex-1's C1041 reproduction runs, 2026-11-01 (log kept locally by
+the worker; the assertion and line are above).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a197aa-2c0f-726c-9f76-5f731a93d649
+:ADDED: [2026-11-01 Sun 07:11]
+:END:
+
+Allowed paths: =src/tui/interaction_collector/tests.rs= and test-only seams
+in =src/tui/interaction_collector.rs=.
+
+Done when:
+- [ ] The poll waits on reply readiness; the assertion is unchanged.
+- [ ] The test passes in 30 full parallel runs, or the failure is reproduced
+  and its cause recorded.
+
+* TODO Gated snapshot reply
+:PROPERTIES:
+:ID: org:01a197aa-2c0f-726c-9f76-5f723a368307
+:ADDED: [2026-11-01 Sun 07:11]
+:END:
+
+Replace the immediate poll with a wait on the collector's reply readiness.
