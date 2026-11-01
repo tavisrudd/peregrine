@@ -2465,7 +2465,11 @@ share this asynchronous readiness. A generic preview option permits
 a listed cwd to show its preview instead of treating it as a protected root.
 Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
 retain first-appearance order, so repeated branches coalesce without sorting.
-Loading caches Git markers once per ancestor, including worktree =.git= files;
+Tree construction admits at most 65,536 nodes, 4,096 levels and a
+conservative 64 MiB storage charge before copying ancestors. An over-limit
+build reports an entry failure; C892 owns retaining prior choices on failure.
+The tree stage records node and project-probe counts. Loading caches Git
+markers once per ancestor, including worktree =.git= files;
 projection performs no filesystem reads. Full-path matching keeps hidden ancestor
 prefixes searchable. Projection prepares dim connectors, muted ancestors, normal
 project descendants and amber Git roots, without icons or numbered gutters.

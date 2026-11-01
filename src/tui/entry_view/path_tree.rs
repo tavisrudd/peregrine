@@ -1,12 +1,26 @@
 //! Ordered immutable directory facts for generated entry providers.
 //! Providers supply ranked paths; the shared tree owns grouping and presentation.
 use super::{EntryProjection, EntryRow};
+use crate::event_trace::{self, AttributeValue};
 use crate::search_pattern::{Orderless, QueryOptions};
 use crate::tui::{faces, label::compact_path_label, outline_tree::TreeGutter};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+// Conservative admission charge covers path and index copies, display conversion,
+// temporary probe paths, and container overhead; it is not an allocator receipt.
+const NODE_LIMIT: usize = 65_536;
+const DEPTH_LIMIT: usize = 4_096;
+const BYTE_LIMIT: usize = 64 * 1024 * 1024;
+
+#[derive(Clone, Copy)]
+struct TreeLimits {
+    nodes: usize,
+    depth: usize,
+    bytes: usize,
+}
 
 #[derive(Default)]
 pub(crate) struct PathTree {
@@ -29,25 +43,81 @@ impl PathTree {
         paths: impl IntoIterator<Item = PathBuf>,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
+        Self::build(
+            paths,
+            permit,
+            TreeLimits {
+                nodes: NODE_LIMIT,
+                depth: DEPTH_LIMIT,
+                bytes: BYTE_LIMIT,
+            },
+        )
+    }
+
+    fn build(
+        paths: impl IntoIterator<Item = PathBuf>,
+        permit: &WorkerPermit,
+        limits: TreeLimits,
+    ) -> Result<Self, String> {
         let mut tree = Self::default();
         let mut index = HashMap::<OsString, usize>::new();
-        let mut missing = Vec::new();
+        let mut bytes = 0usize;
+        let mut probes = 0u64;
         for path in paths {
             permit.check()?;
-            missing.clear();
+            // Borrow ancestors until the complete addition has passed admission.
+            let mut missing = Vec::new();
             let mut current = Some(path.as_path());
+            let mut next_bytes = bytes
+                .checked_add(16)
+                .filter(|&n| n <= limits.bytes)
+                .ok_or("Path tree exceeds byte limit")?;
             while let Some(path) = current {
                 permit.check()?;
                 if index.contains_key(path.as_os_str()) {
                     break;
                 }
-                missing.push(path.to_owned());
+                let count = tree
+                    .nodes
+                    .len()
+                    .checked_add(missing.len())
+                    .and_then(|n| n.checked_add(1))
+                    .ok_or("Path tree exceeds node limit")?;
+                if count > limits.nodes || missing.len() >= limits.depth {
+                    return Err("Path tree exceeds node or depth limit".to_owned());
+                }
+                let charge = path
+                    .as_os_str()
+                    .len()
+                    .checked_mul(8)
+                    .and_then(|n| n.checked_add(256))
+                    .ok_or("Path tree exceeds byte limit")?;
+                next_bytes = next_bytes
+                    .checked_add(charge)
+                    .filter(|&n| n <= limits.bytes)
+                    .ok_or("Path tree exceeds byte limit")?;
+                missing.push(path);
                 current = path.parent();
             }
             let mut parent = current.and_then(|path| index.get(path.as_os_str()).copied());
-            for path in missing.drain(..).rev() {
+            let parent_depth = match parent {
+                Some(id) => tree.nodes[id]
+                    .depth
+                    .checked_add(1)
+                    .ok_or("Path tree exceeds depth limit")?,
+                None => 0,
+            };
+            if parent_depth
+                .checked_add(missing.len())
+                .is_none_or(|n| n > limits.depth)
+            {
+                return Err("Path tree exceeds depth limit".to_owned());
+            }
+            bytes = next_bytes;
+            for path in missing.into_iter().rev() {
                 permit.check()?;
                 let project = path.join(".git").metadata().is_ok();
+                probes += 1;
                 let id = tree.nodes.len();
                 let depth = parent.map_or(0, |parent| tree.nodes[parent].depth + 1);
                 let project_ancestor = if project {
@@ -55,10 +125,10 @@ impl PathTree {
                 } else {
                     parent.and_then(|parent| tree.nodes[parent].project_ancestor)
                 };
-                let label = crate::paths::display_home_path(&path);
+                let label = crate::paths::display_home_path(path);
                 index.insert(path.as_os_str().to_owned(), id);
                 tree.nodes.push(Node {
-                    path,
+                    path: path.to_owned(),
                     label,
                     parent,
                     depth,
@@ -75,6 +145,12 @@ impl PathTree {
                 tree.ranked.push(id);
             }
         }
+        permit.check()?;
+        event_trace::attribute(
+            "pere.path_tree.nodes",
+            AttributeValue::U64(tree.nodes.len() as u64),
+        );
+        event_trace::attribute("pere.path_tree.project_probes", AttributeValue::U64(probes));
         Ok(tree)
     }
     fn common_ancestor(&self, mut left: usize, mut right: usize) -> Option<usize> {

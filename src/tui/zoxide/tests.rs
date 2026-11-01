@@ -225,6 +225,8 @@ fn wait_for(menu: &mut Menu, predicate: impl Fn(&Menu) -> bool) {
 }
 #[test]
 fn preparation_allocations_have_a_linear_ceiling() {
+    // Theme initialization is process-wide, not projection work.
+    let _ = crate::tui::faces::current();
     for count in [16, 256] {
         let output: String = (0..count)
             .map(|index| format!("/zoxide-choice-{index}\n"))
@@ -960,4 +962,62 @@ fn failed_destination_validation_keeps_choices_and_can_be_cancelled() {
         menu.command(Command::MenuCancel, null_key()),
         Action::Cancel
     ));
+}
+
+#[test]
+fn tree_stage_records_nodes_and_project_probes() {
+    use crate::event_trace::{self as trace, AttributeValue, Context, Record};
+    use std::time::Instant;
+    if !crate::test_fixtures::run_isolated(
+        "tui::zoxide::tests::tree_stage_records_nodes_and_project_probes",
+        |_| {},
+    ) {
+        return;
+    }
+    let mut reader = trace::start_session(
+        trace::DEFAULT_CAPTURE_CAPACITY,
+        trace::DEFAULT_QUEUED_BATCHES,
+        Instant::now(),
+    )
+    .unwrap();
+    let context = Context::root(trace::new_event_id());
+    let _guard = trace::context_guard(context);
+    Snapshot::from_paths(
+        Path::new("/"),
+        vec!["/a/b".into(), "/a/c".into()],
+        &WorkerPermit::for_test(),
+    )
+    .unwrap();
+    trace::flush();
+    let mut records = Vec::new();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    let stage = records
+        .iter()
+        .find_map(|record| match record {
+            Record::Attribute {
+                context,
+                key: "pere.stage.name",
+                value: AttributeValue::Text("zoxide-path-tree"),
+            } => Some(*context),
+            _ => None,
+        })
+        .expect("tree stage");
+    for key in ["pere.path_tree.nodes", "pere.path_tree.project_probes"] {
+        assert!(
+            records.iter().any(|record| matches!(record,
+                Record::Attribute { context, key: actual, value: AttributeValue::U64(4) }
+                if *context == stage && *actual == key
+            )),
+            "missing {key} on tree stage"
+        );
+    }
+}
+
+#[test]
+fn excessive_expansion_reports_entry_failure() {
+    let path = PathBuf::from(format!("/{}end", "a/".repeat(4_097)));
+    let result = Snapshot::from_paths(Path::new("/"), vec![path], &WorkerPermit::for_test());
+    assert!(matches!(result, Err(error) if error.contains("Path tree exceeds")));
 }

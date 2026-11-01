@@ -272,3 +272,83 @@ fn narrow_unicode_rows_preserve_destinations_and_visible_match_spans() {
         );
     }
 }
+
+#[test]
+fn admission_bounds_nodes_depth_and_bytes_before_expansion() {
+    let permit = WorkerPermit::for_test();
+    let limits = TreeLimits {
+        nodes: 4,
+        depth: 4,
+        bytes: 100_000,
+    };
+    let build = |paths: Vec<PathBuf>, limits| PathTree::build(paths, &permit, limits);
+    assert!(build(vec!["/a/b/c".into()], limits).is_ok());
+    assert!(build(vec!["/a/b/c/d".into()], limits).is_err());
+    assert!(build(vec!["/a".into(), "/b".into(), "/c".into()], limits).is_ok());
+    assert!(build(
+        vec!["/a".into(), "/b".into(), "/c".into(), "/d".into()],
+        limits
+    )
+    .is_err());
+    let depth = TreeLimits {
+        nodes: 100,
+        depth: 3,
+        ..limits
+    };
+    assert!(build(vec!["/a/b".into()], depth).is_ok());
+    assert!(build(vec!["/a/b/c".into()], depth).is_err());
+    // Existing parents count toward depth as well as newly discovered ancestors.
+    assert!(build(vec!["/a/b".into(), "/a/b/c".into()], depth).is_err());
+    let bytes = TreeLimits {
+        nodes: 100,
+        depth: 100,
+        bytes: 1_000,
+    };
+    assert!(build(vec!["/a".into()], bytes).is_ok());
+    assert!(build(
+        vec![PathBuf::from(format!("/{}", "a".repeat(1_000)))],
+        bytes
+    )
+    .is_err());
+    let overflow = TreeLimits {
+        bytes: usize::MAX,
+        ..limits
+    };
+    assert!(build(vec!["/a".into()], overflow).is_ok());
+}
+
+#[test]
+fn cancelled_tree_build_returns_no_tree() {
+    use crate::worker::WorkerJob;
+    use std::sync::mpsc;
+    let (started_tx, started_rx) = mpsc::channel();
+    let (resume_tx, resume_rx) = mpsc::channel();
+    let job = WorkerJob::spawn("tree cancellation test", move |permit| {
+        let paths = std::iter::once_with(|| {
+            started_tx.send(()).unwrap();
+            resume_rx.recv().unwrap();
+            PathBuf::from("/a/b")
+        });
+        PathTree::from_paths(paths, permit).map(|_| ())
+    });
+    started_rx.recv().unwrap();
+    job.cancel();
+    resume_tx.send(()).unwrap();
+    assert_eq!(job.wait_result().unwrap_err(), "cancelled");
+}
+
+#[test]
+fn rejected_long_path_does_not_allocate_ancestor_copies() {
+    let path = PathBuf::from(format!("/{}", "long/".repeat(2_000)));
+    let limits = TreeLimits {
+        nodes: NODE_LIMIT,
+        depth: DEPTH_LIMIT,
+        bytes: 512,
+    };
+    let permit = WorkerPermit::for_test();
+    let (result, allocations) = crate::alloc_count::count_allocations(|| {
+        PathTree::build(std::iter::once(path), &permit, limits)
+    });
+    assert!(result.is_err());
+    assert!(allocations <= 4, "rejection allocated {allocations} times");
+}
