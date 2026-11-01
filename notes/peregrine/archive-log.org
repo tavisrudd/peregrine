@@ -867,6 +867,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 02:04] [[file:../C1036/index.org][C1036]] — Landed 07a811574 on supervisor diff check (two-line painter fix)
 - [2026-11-01 Sun 02:15] [[file:../C892/index.org][C892]] — Landed 0856d90cc (cherry-pick); review codex-3 land; live once C890 hosts entry-refresh
 - [2026-11-01 Sun 02:48] [[file:../C702/index.org][C702]] — Landed a1fb053d4 8bccc167c 4fa26281e; review codex-3; test-only fix round on supervisor diff check
+- [2026-11-01 Sun 03:36] [[file:../C1037/index.org][C1037]] — Landed 5efd3c9e6 on supervisor diff check (script-only); stale bench_ab fixture filed as C1038
 * meta
 :PROPERTIES:
 :LANE:     peregrine

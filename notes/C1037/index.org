@@ -2,17 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1037
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor found 9 h and 13 h old pere-motion servers from C991 and C1004 runs, 2026-11-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :ID: org:01a196c1-f7b2-72c9-be6a-af9ab995f48d
 :ADDED: [2026-11-01 Sun 02:57]
-:CLOCK_SESSION_ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
 :END:
 :CLOCK:
-CLOCK: [2026-11-01 Sun 03:08]
+CLOCK: [2026-11-01 Sun 03:08]--[2026-11-01 Sun 03:11] => 0:03
+CLOCK: [2026-11-01 Sun 03:11]--[2026-11-01 Sun 03:34] => 0:23
+CLOCK: [2026-11-01 Sun 03:35]--[2026-11-01 Sun 03:36] => 0:01
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 03:08]
@@ -21,6 +22,25 @@ CLOCK: [2026-11-01 Sun 03:08]
 - Clock-in [2026-11-01 Sun 03:08]
   Agent: gpt-6-luna-medium
   Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-out [2026-11-01 Sun 03:11]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-in [2026-11-01 Sun 03:11]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-out [2026-11-01 Sun 03:34]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-in [2026-11-01 Sun 03:35]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Clock-out [2026-11-01 Sun 03:36]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+- Card state STARTED → DONE [2026-11-01 Sun 03:36]
+  Note: Landed 5efd3c9e6 on supervisor diff check (script-only); stale bench_ab fixture filed as C1038
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1037 — Motion benchmark runs leave private tmux servers and viewers running
 #+date: 2026-11-01
@@ -60,17 +80,45 @@ Allowed paths: =scripts/bench_motion.py=, =scripts/bench_ab.py= if the leak
 is in its orchestration, their tests, =docs/context/measurement.org=.
 
 Done when:
-- [ ] A test or scripted check shows no =pere-motion-*= server or viewer
+- [X] A test or scripted check shows no =pere-motion-*= server or viewer
   remains after a run that fails, times out, or is interrupted.
-- [ ] A normal comparison still passes unchanged.
+- [X] A normal comparison still passes unchanged.
 
 Stop and record if: the leak comes from the viewer refusing to exit rather
 than from the harness.
 
-* TODO Unconditional cleanup
+* DONE Unconditional cleanup
 :PROPERTIES:
 :ID: org:01a196c1-f7b1-703d-ae31-883007539774
 :ADDED: [2026-11-01 Sun 02:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 03:34] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a196cc-0615-7cb2-b00d-3d4b06eccbc3
+:END:
 
 Find the exit path that skips cleanup and make cleanup unconditional.
+
+[[file-rev:5efd3c9e6:scripts/bench_motion.py][The motion driver cleanup]]
+now retains the pane PID as soon as the session is created, then runs viewer
+cleanup even if completion-observer teardown raises. Forced setup failures and
+interrupts through =run_case= propagated without leaving an active private
+tmux socket or viewer process.
+
+The minimum normal comparison completed successfully with three rounds and
+four keys across the standard cases, pinned to core 20. Both arms used the same
+retained main executable; timing results were disregarded.
+
+The unrelated [[file-rev:5aab32ace:scripts/bench_ab.py][RetainTargetTests]]
+fixture failure also reproduces on main. Command:
+#+begin_src sh
+python3 -m unittest \
+  scripts.bench_ab.RetainTargetTests.test_target_level_controls_flags_name_and_recipe
+#+end_src
+At =subprocess.run(..., check=True)= in the test, the retention subprocess
+exits 1 because the fixture creates =release/peregrine= while
+[[file-rev:5aab32ace:scripts/retain-bin.sh][retain-bin.sh]] copies
+=release/pere= (=cp: cannot stat .../release/pere=). The test and retention
+script are unchanged between =5aab32ace= and the landed main revision, and
+the isolated test fails there as well.
