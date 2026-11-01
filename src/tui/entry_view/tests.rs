@@ -2066,6 +2066,44 @@ fn directory_modeline_follows_selected_row_icon() {
 }
 
 #[test]
+fn compacted_file_row_supplies_its_icon_to_the_modeline() {
+    let fixture = FileFixture::new("compacted-modeline-icon");
+    for index in 0..30 {
+        let directory = fixture.0.join(format!("chain{index:02}"));
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join("final.rs"), "fn main() {}\n").unwrap();
+    }
+    let mut entries = fixture.entries();
+    entries.previewing = false;
+    let layout = FrameLayout::single(
+        ScreenSize {
+            width: 54,
+            height: 8,
+        },
+        PanelRequest::default(),
+        1,
+    );
+    entries.fit(layout);
+    entries.query = "final".to_owned();
+    entries.schedule();
+    settle(&mut entries);
+    let index = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            pere_text::strip_ansi(&entries.projection.rows[*row].text).contains("/final.rs")
+        })
+        .expect("a compacted file row");
+    entries.select_index(index);
+    let target = entries.selected_target().unwrap();
+    assert!(!target.1);
+    let glyph = crate::mode::listing_icon(&target.0, false).glyph;
+    let mut canvas = Canvas::new(54, 8);
+    entries.draw_inner(&mut canvas, layout).unwrap();
+    assert!(canvas.row_text(layout.rects.modeline.y).starts_with(glyph));
+}
+
+#[test]
 fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let fixture = FileFixture::new("launcher-seed");
     let source = &crate::directory::DirectorySource;
