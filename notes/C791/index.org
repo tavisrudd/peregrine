@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C791
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C790 integration: fixed preview cycles reuse capacity after C767; C735 allocator choice needs an isolated comparison
 :CREATED_BY: gpt-6.1-sol-medium
@@ -21,6 +21,8 @@ CLOCK: [2026-11-01 Sun 07:58]--[2026-11-01 Sun 07:59] => 0:01
 CLOCK: [2026-11-01 Sun 07:59]--[2026-11-01 Sun 08:00] => 0:01
 CLOCK: [2026-11-01 Sun 08:58]--[2026-11-01 Sun 08:58] => 0:00
 CLOCK: [2026-11-01 Sun 08:59]--[2026-11-01 Sun 08:59] => 0:00
+CLOCK: [2026-11-01 Sun 09:01]--[2026-11-01 Sun 09:03] => 0:02
+CLOCK: [2026-11-01 Sun 09:03]--[2026-11-01 Sun 09:17] => 0:14
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 06:37]
@@ -86,6 +88,22 @@ CLOCK: [2026-11-01 Sun 08:59]--[2026-11-01 Sun 08:59] => 0:00
 - Clock-out [2026-11-01 Sun 08:59]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 09:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 09:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-in [2026-11-01 Sun 09:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Clock-out [2026-11-01 Sun 09:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1978b-3b55-7110-90c8-0123461a4d26
+- Card state STARTED → WAITING [2026-11-01 Sun 09:17]
+  Note: System allocator retained; browser observer cannot prove preview readiness at 54 columns (C1043)
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C791 — Recheck the Wasm allocator with pooled preview workers
 #+date: 2026-10-21
@@ -367,6 +385,40 @@ pilot, with one diagnostic triple per viewport and a 29-minute hard stop?
 It would calculate the observed conditional MDE and retain System whenever
 power, completeness or the declared equivalence gate is not established.
 No extra campaign or wall-time run would follow.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19811-08ab-72b1-b1fe-dcc536077e62
+:ADDED: [2026-11-01 Sun 09:03]
+:END:
+The approved pilot stopped on its first desktop guest after all ten cycles.
+The observer found a selected source file while its first-cycle preview still
+showed the previous directory; a later cycle showed the source file. The
+existing 100 ms quiet wait does not prove selected-preview readiness. No A/A
+pair completed, so browser variance and the minimum detectable effect remain
+unknown. The System allocator remains selected and no main run occurred.
+The isolated browser and server were closed.
+
+** Observer limit
+:PROPERTIES:
+:ID: org:01a1981d-6623-73f6-8fc6-ef8a1badb4a8
+:ADDED: [2026-11-01 Sun 09:17]
+:END:
+System remains selected: no allocator equivalence was established. The timed
+pilot stopped before an A/A pair, so browser variance and the 30-minute MDE
+are unknown. No candidate or diagnostic comparison ran.
+
+The selected-preview readiness repair passed its desktop functional check but
+stopped again at phone width. A directory preview contains tree-drawing cells,
+and a source-file modeline can omit the filename extension, so the proposed
+screen proof does not yet cover both layouts. This is observer evidence, not
+an allocator result. The browser and private server were closed.
+
+The worktree retains an uncommitted observer repair and README edit for review;
+they are not ready to land. The earlier support commit =7d9f237b2= also carries
+the observer comparison that failed on the original stale-preview capture, so
+the branch is not a ready implementation. The supervisor's stop instruction
+closes this investigation with the observer gap recorded.
 
 * TODO Disposition
 :PROPERTIES:
