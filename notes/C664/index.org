@@ -9,10 +9,14 @@
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
 :ADDED: [2026-10-19 Mon 10:48]
+:CLOCK_SESSION_ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
 CLOCK: [2026-11-01 Sun 14:22]--[2026-11-01 Sun 14:22] => 0:00
+CLOCK: [2026-11-01 Sun 14:29]--[2026-11-01 Sun 14:33] => 0:04
+CLOCK: [2026-11-01 Sun 14:33]--[2026-11-01 Sun 14:49] => 0:16
+CLOCK: [2026-11-01 Sun 14:49]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -39,6 +43,21 @@ CLOCK: [2026-11-01 Sun 14:22]--[2026-11-01 Sun 14:22] => 0:00
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 - Clock-out [2026-11-01 Sun 14:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 14:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 14:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 14:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 14:49]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
@@ -394,7 +413,7 @@ replace that storage here. C923 owns expansion and larger discovery bounds.
 No new preview highlighter, scanner, matcher, content evaluator or path index.
 
 Done when:
-- [ ] The proof operates on parsed predicates/options, with generated subset
+- [X] The proof operates on parsed predicates/options, with generated subset
   tests against the actual Orderless matcher. Include negation extension,
   alternatives, regex metacharacters/flags, case changes, anchors, escapes,
   annotations, separator changes and edits at every cursor position. Return
@@ -437,15 +456,89 @@ store is needed; cache memory has no approved bound; or the required memory
 saving slows queries as C111 did. Do not enlarge discovery limits, weaken
 partial semantics or run another latency campaign to evade the boundary.
 
-* TODO Parsed implication proof
+* DONE Parsed implication proof
 :PROPERTIES:
 :ID: org:01a15547-8f6a-71c6-8fe9-47c3f3e5fcdc
 :ADDED: [2026-10-19 Mon 10:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:49] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 
 Add conservative query refinement with differential subset properties and fixed widening counterexamples.
 
 
+
+The shared parsed proof now guards both line-search reuse sites. It rejects
+unproved relationships and changed options. Directory content identity
+remains a separate guard for later integration. Generated insertion and
+deletion checks cover all option combinations against the matcher; fixed
+widening witnesses and separator checks cover the unsafe cases.
+
+Formatting, workspace clippy and the full workspace tests passed on
+=9c32060c3=. The fast instruction guard passed against its parent with
+an A/A null; its motion workload does not measure query typing.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19918-2c1e-75c8-b2bd-bf981c91aac2
+:ADDED: [2026-11-01 Sun 14:51]
+:END:
+Land =9c32060c3=: no defects found in the parsed-proof slice.
+
+[[file-rev:9c32060c3:src/search_pattern/syntax.rs][Query::refines]]
+is the one implication owner. For each old AND group it requires a new
+AND group whose every OR alternative implies some old alternative. That is
+the correct sufficient direction; failing to prove a relationship returns
+false. Equal options are mandatory. Equality and Ignore, annotation
+recursion, literal/fuzzy/initialism prefix extension and restricted bare
+extension are conservative. Uppercase appended to a prefix can only tighten
+per-term smart case; changing an earlier character does not pass the prefix
+rule. Bare extensions reject regex/escape punctuation. Changed negations,
+anchors, boundary predicates and arbitrary style conversions are unproved;
+explicit regex and invalid terms reject the whole proof conservatively.
+
+Both existing line-search reuse sites still call
+[[file-rev:9c32060c3:src/tui/search_ui.rs::1043][narrows_query]],
+which keeps the former ordinary-typing eligibility gate and delegates the
+actual implication to the shared parsed grammar. There is no second
+implication implementation. The gate still excludes operators and widening
+edits; candidate identity, cancellation, worker admission and selection are
+unchanged. Parsing adds temporary query allocations per eligible reuse
+check, outside candidate loops; this slice introduces no per-row allocation,
+retained cache, listing, worker or preparation path. The matcher remains the
+existing Orderless compiler.
+
+The fixed cases cover the supported style extensions, AND addition, OR
+restriction and annotation recursion, and reject negation extension,
+alternative addition, regex changes, anchors, escaping and annotation/text
+substitution. Actual matcher witnesses establish the widening failures.
+Generated insertion/deletion tests visit every character boundary and all
+four option combinations, testing accepted implications against real
+Orderless matching with candidate annotations. Existing line-search subset
+and candidate-reuse assertions remain. Together these detect false-positive
+implications as well as disabling the intended positive rules; no assertion
+was weakened.
+
+The directory content fixture deliberately demonstrates that equal/refining
+file predicates do not identify the content query. This is a future caller
+guard, not a claim that lexical implication proves content scope. There is
+no directory narrowing integration yet, so changed separators/content queries
+still take today's full-query path. The one-completed-base memory decision,
+listing lifetime, sparse projection and preview reuse remain later tasks.
+
+The navigation context documents the shared owner and the separate content
+identity obligation. Diff whitespace checks passed. The worker records
+formatting, clippy, full workspace tests on this exact tip and an accepted
+fast instruction guard with A/A null. That motion workload does not establish
+query-typing cost; no typing performance claim is made. No build, test
+rerun, measurement or terminal session was needed for this proof-only review.
+
+Clock-in was refused because another session owns this card's clock; that
+clock was not overridden or stopped.
 
 ** Plan
 :PROPERTIES:
@@ -462,20 +555,66 @@ Add conservative query refinement with differential subset properties and fixed 
   boundary; do not infer safety from a raw query prefix.
 - Extend the existing Orderless property tests with generated edits at every
   cursor position and candidate text and annotations. Check every accepted
-  implication against actual matchers, both option sets, and fixed widening
+  implication against actual matchers, all option combinations, and widening
   cases including negation, alternatives, regex, anchors and escapes.
 - Existing owners: Query parses operators; Orderless compiles and matches;
   QueryFacts and CachedPlan own directory projection; EntryWindow's QueryKey
   and OwnedQuery own query identity and completed work; SpeculativeOpen owns
   opening prefetch. Directory content search owns its existing listing and
   evaluation. This task adds no cache, preparation, admission or worker.
-  The existing search_ui narrows_query is a separate conservative string
-  check for line search; assess its shared semantics and scope with review
-  before introducing any overlapping proof, since that file is outside the
-  allowed paths.
+  Replace the existing line-search implication check with this shared proof;
+  retain its candidate ownership, reuse regressions and subset assertions.
+  The supervisor extended scope to search_ui and its tests for this merge.
 - Run focused matcher tests, formatting, workspace clippy, and the required
   workspace gate before the implementation handoff. Stop on a counterexample
   or if merging an existing owner requires an out-of-scope path.
+
+
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19907-d0b3-7250-a279-d7b64f269dad
+:ADDED: [2026-11-01 Sun 14:33]
+:END:
+Fix first: one owner/scope change before the parsed-proof slice starts.
+
+1. Medium: merge the existing implication proof rather than leaving it
+   beside the new one.
+   [[file-rev:407ea8898fc4:src/tui/search_ui.rs::1045][narrows_query]]
+   proves the same subset relation for the same Orderless matcher; its
+   restricted alphanumeric-prefix syntax is not a separate matching
+   contract. Both line-search candidate reuse sites call it, and its
+   existing fixture checks implication against actual matchers. Grant the
+   small additional scope for this function, its callers and existing
+   tests, then delegate its proof to the shared parsed owner with default
+   options. Keep candidate validity, cancellation and row ownership in
+   search_ui. A cheap conservative eligibility gate may stay there, but
+   must not remain an independent proof of matching implication. Retain
+   the existing candidate-reuse regressions and subset assertions. The
+   plan correctly asks about this overlap; resolve it before introducing
+   the overlapping implementation.
+
+The remaining first-task plan is sound: parsed AND/OR predicates, equal
+options, conservative failure, and generated edits checked against the real
+compiler extend existing owners and fixtures without another matcher.
+Exercise all supported option combinations, including fuzzy plus path
+prefixes, and candidate annotations. Directory separators and content scope
+remain consumer identity constraints; lexical implication alone cannot
+justify reuse across those changes.
+
+This review covers only the parsed-proof task. It adds no retained results,
+path arena, listing, preview or worker. Later tasks must follow
+[[file-rev:407ea8898fc4:docs/window-and-position-plan-2026-09-28.org::decision-entry-query-history][the history decision]]:
+one completed base first, no extra path arena, a compile-time history bound
+that can become 2 or 4, and about 2 MiB per live entry controller with an
+oversized-result fallback. Account for retained survivor/highlight and
+projection storage, not merely index lengths; do not introduce a second
+QueryFacts/CachedPlan or preview owner. The older arena/stack proposals and
+historical latency gate on this card do not override that decision or the
+new Done when. Content integration must retain its broader bounded listing
+once per search session, never run rg --files or ignore evaluation per key,
+and stop rather than silently substitute the smaller tree domain.
+
+Reading-only plan review; no build, test or measurement was run.
 
 ** Decision
 :PROPERTIES:
