@@ -78,6 +78,8 @@ import unittest
 import pyte
 from wcwidth import wcwidth
 
+from core_event_check import settle_activity
+
 ROOT = Path(__file__).resolve().parent.parent
 FRAME_BEGIN = b"\x1b[?2026h"
 FRAME_END = b"\x1b[?2026l"
@@ -351,23 +353,30 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
     keys: list[float] = []
     checkpoints: list[int] = []
 
-    def drain(until: float, quiet: float | None = None) -> None:
-        last = time.monotonic()
-        while True:
-            now = time.monotonic()
-            if now >= until or (quiet is not None and now - last >= quiet and output.endswith(FRAME_END)):
-                return
-            wait = until - now if quiet is None else min(until - now, quiet)
-            if select.select([master], [], [], wait)[0]:
-                try:
-                    chunk = os.read(master, 1 << 20)
-                except OSError:
-                    return
-                if not chunk:
-                    return
-                output.extend(chunk)
-                last = time.monotonic()
-                reads.append((len(output), last))
+    def read(until: float) -> bool:
+        if not select.select([master], [], [], max(0, until - time.monotonic()))[0]:
+            return False
+        chunk = os.read(master, 1 << 20)
+        if not chunk:
+            raise EOFError("frame capture terminal EOF")
+        output.extend(chunk)
+        reads.append((len(output), time.monotonic()))
+        return True
+
+    def observe(until: float) -> None:
+        # This is a fixed observation window, not a quiet wait.
+        try:
+            while time.monotonic() < until:
+                read(until)
+        except (EOFError, OSError):
+            return
+
+    def settle(timeout: float) -> None:
+        reason = settle_activity(read, process.poll, SETTLE_S, timeout,
+                                 eligible=lambda: output.endswith(FRAME_END))
+        if reason:
+            raise AssertionError(f"frame capture did not settle ({reason}); "
+                                 f"bytes={len(output)} process={process.poll()}")
 
     def write(key: str) -> None:
         keys.append(time.monotonic())
@@ -379,13 +388,13 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             os.write(master, KEYS.get(key) or key.encode())
 
     try:
-        drain(time.monotonic() + 30, quiet=SETTLE_S)
+        settle(30)
         for key, repeats, interval in runs:
             for _ in range(repeats):
                 for burst_key in key if isinstance(key, tuple) else (key,):
                     write(burst_key)
-                drain(time.monotonic() + interval)
-            drain(time.monotonic() + 10, quiet=SETTLE_S)
+                observe(time.monotonic() + interval)
+            settle(10)
             checkpoints.append(len(output))
     finally:
         process.send_signal(signal.SIGTERM)
@@ -1106,6 +1115,87 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
                 f"least coloured in frames {ranked[0][1][:6]}, most in {ranked[-1][1][:6]}: {text.strip()[:60]!r}"
             )
     return report
+
+
+class CaptureWaitTests(unittest.TestCase):
+    def run_capture(self, events, runs=()):
+        from unittest.mock import patch
+
+        clock = [0.0]
+        events = list(events)
+        writes = []
+
+        def select_ready(_read, _write, _error, wait):
+            end = clock[0] + wait
+            if events and events[0][0] <= end:
+                clock[0] = events[0][0]
+                return ([1], [], [])
+            clock[0] = end
+            return ([], [], [])
+
+        def read(_fd, _size):
+            _, data = events.pop(0)
+            if isinstance(data, Exception):
+                raise data
+            return data
+
+        class Process:
+            def poll(self):
+                return None
+
+            def send_signal(self, _signal):
+                pass
+
+            def wait(self, timeout):
+                pass
+
+        with patch(__name__ + '.pty.openpty', return_value=(1, 2)), \
+             patch(__name__ + '.fcntl.ioctl'), \
+             patch(__name__ + '.subprocess.Popen', return_value=Process()), \
+             patch(__name__ + '.os.close'), \
+             patch(__name__ + '.os.write', side_effect=lambda _fd, data: writes.append(data)), \
+             patch(__name__ + '.os.read', side_effect=read), \
+             patch(__name__ + '.select.select', side_effect=select_ready), \
+             patch(__name__ + '.time.monotonic', side_effect=lambda: clock[0]):
+            captured = capture(Path('pere'), Path('fixture.org'), 54, 30, runs)
+        return captured, writes, clock[0]
+
+    def test_late_bytes_cannot_satisfy_quiet_at_deadline(self):
+        with self.assertRaisesRegex(AssertionError, 'deadline'):
+            self.run_capture([(29.5, FRAME_BEGIN + b'last' + FRAME_END)])
+
+    def test_continuous_output_and_partial_frame_fail_at_bound(self):
+        continuous = [(i * 0.5, b'x') for i in range(1, 61)]
+        for events in (continuous, [(0.1, FRAME_BEGIN + b'partial')]):
+            with self.subTest(events=len(events)), self.assertRaisesRegex(AssertionError, 'deadline'):
+                self.run_capture(events)
+
+    def test_partial_frame_waits_for_end_then_full_silence(self):
+        captured, _, now = self.run_capture([(0.1, FRAME_BEGIN + b'part'),
+                                             (2.0, FRAME_END)])
+        self.assertEqual(captured.raw, FRAME_BEGIN + b'part' + FRAME_END)
+        self.assertEqual(captured.reads, [(len(FRAME_BEGIN) + 4, 0.1),
+                                           (len(captured.raw), 2.0)])
+        self.assertAlmostEqual(now, 3.2)
+
+    def test_fixed_window_keeps_receipts_and_key_order(self):
+        captured, writes, now = self.run_capture(
+            [(0.1, FRAME_BEGIN + FRAME_END),
+             (1.4, FRAME_BEGIN + b'next'), (1.6, FRAME_END)],
+            [(('held-down', 'held-up'), 1, .5)])
+        self.assertEqual(captured.raw, FRAME_BEGIN + FRAME_END + FRAME_BEGIN + b'next' + FRAME_END)
+        self.assertEqual(writes, [KEYS['held-down'], KEYS['held-up']])
+        self.assertEqual(captured.keys, [1.3, 1.3])
+        self.assertEqual(captured.reads, [(len(FRAME_BEGIN + FRAME_END), .1),
+            (len(FRAME_BEGIN + FRAME_END + FRAME_BEGIN + b'next'), 1.4),
+            (len(captured.raw), 1.6)])
+        self.assertEqual(captured.checkpoints, [len(captured.raw)])
+        self.assertAlmostEqual(now, 3.0)
+
+    def test_eof_and_read_errors_fail(self):
+        for data, exception in [(b'', EOFError), (OSError('broken'), OSError)]:
+            with self.subTest(data=data), self.assertRaises(exception):
+                self.run_capture([(0.1, data)])
 
 
 class CaptureDumpTests(unittest.TestCase):

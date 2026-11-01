@@ -36,23 +36,30 @@ WIDTHS = (100, 54)
 HEIGHT = 30
 
 
-def settle_activity(read, poll, quiet: float, timeout: float) -> str | None:
-    """Bound silence after the last activity; the reader uses an absolute deadline."""
+def settle_activity(read, poll, quiet: float, timeout: float, *, eligible=lambda: True) -> str | None:
+    """Bound silence after the last activity; the reader uses an absolute deadline.
+
+    Ineligible silence waits for further activity within the same overall bound.
+    """
     now = time.monotonic()
     deadline = now + timeout
     quiet_until = now + quiet
+    waiting_for_eligibility = False
     while True:
-        read_until = min(deadline, quiet_until)
+        read_until = deadline if waiting_for_eligibility else min(deadline, quiet_until)
         activity = read(read_until)
         now = time.monotonic()
         if poll() is not None:
             return "viewer exited"
         if activity:
             quiet_until = now + quiet
-        elif now >= quiet_until:
-            return None
+            waiting_for_eligibility = False
         elif now < read_until:
             return "terminal reader closed"
+        elif now >= quiet_until:
+            if eligible():
+                return None
+            waiting_for_eligibility = True
         if now >= deadline:
             return "quiet interval exceeded deadline"
 

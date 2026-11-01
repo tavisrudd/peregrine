@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from core_event_check import Viewer
+from core_event_check import Viewer, settle_activity
 
 
 class ClockedViewer:
@@ -72,6 +72,39 @@ class SettleTests(unittest.TestCase):
     def test_closed_reader_does_not_count_as_quiet(self):
         with self.assertRaises(AssertionError):
             self.run_settle(ClockedViewer(closed_at=0.5))
+
+
+class EligibilityTests(unittest.TestCase):
+    def test_ineligible_silence_waits_for_frame_and_full_quiet(self):
+        view = ClockedViewer([1.5])
+        complete = False
+
+        def read(deadline):
+            nonlocal complete
+            if view._read_frame(deadline):
+                complete = True
+                return True
+            return False
+
+        with patch('core_event_check.time.monotonic', side_effect=lambda: view.now):
+            self.assertIsNone(settle_activity(read, view.poll, 1.0, 3.0,
+                                              eligible=lambda: complete))
+        self.assertEqual(view.now, 2.5)
+
+    def test_closed_reader_after_ineligible_silence_fails(self):
+        view = ClockedViewer(closed_at=1.5)
+        with patch('core_event_check.time.monotonic', side_effect=lambda: view.now):
+            reason = settle_activity(view._read_frame, view.poll, 1.0, 3.0,
+                                     eligible=lambda: False)
+        self.assertEqual(reason, 'terminal reader closed')
+
+    def test_ineligible_silence_fails_at_overall_bound(self):
+        view = ClockedViewer()
+        with patch('core_event_check.time.monotonic', side_effect=lambda: view.now):
+            reason = settle_activity(view._read_frame, view.poll, 1.0, 3.0,
+                                     eligible=lambda: False)
+        self.assertEqual(reason, 'quiet interval exceeded deadline')
+        self.assertEqual(view.now, 3.0)
 
 
 if __name__ == '__main__':

@@ -164,8 +164,11 @@ activity: every received fragment resets its quiet interval, while EOF, read
 errors and client exit fail. The interaction-statistics observer retains its
 fixed observation window. Cursor sampling also retains its fixed window;
 picker no-output assertions, process-exit waits and restoration drains retain
-their protocol boundaries. Raw frame capture and the zoxide quiet wrapper are
-follow-up migrations in C805. It needs Python with =pyte=:
+their protocol boundaries. The frame capture uses the shared policy for its
+quiet waits, requiring a completed synchronized frame as well as silence; its
+fixed observation windows and raw receipt timestamps remain separate. The
+zoxide and other wrapper waits are follow-up work in C805. The core event
+checker needs Python with =pyte=:
 
 #+begin_src sh
 python3 scripts/core_event_check.py --binary target/debug/pere
