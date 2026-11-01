@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C793
 :LANE:     peregrine
-:TODO_STATE: NEXT
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Split from C775 refinement (2026-10-21): agent-proposed architecture, parked until the user promotes it
 :CREATED_BY: opus-5.5-medium
@@ -40,6 +40,9 @@
   Note: Tavis 2026-10-28: per-interpretation spawn_service threads; cooperative owner parked as C968
   Agent: opus-5.5-medium
   Session-ID: 0285ec3f-d93a-4d9c-a4e8-7cb300e9ecfd
+- Card state NEXT → STARTED [2026-11-01 Sun 09:28]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:45]--[2026-10-21 Wed 19:48] => 0:03

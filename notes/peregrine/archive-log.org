@@ -879,6 +879,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 06:32] [[file:../C726/index.org][C726]] — CANCELLED: Stale: zoxide preview is async and not an interaction barrier (decision-zoxide-async-preview)
 - [2026-11-01 Sun 06:35] [[file:../C485/index.org][C485]] — Landed 6c805a700 on supervisor diff check (scripts and fixture only)
 - [2026-11-01 Sun 06:44] [[file:../C538/index.org][C538]] — Landed 1720840d7 on supervisor diff check (scripts only); watchdog flake filed as C1041
+- [2026-11-01 Sun 09:28] [[file:../C1040/index.org][C1040]] — Landed ac36afc3e ac7a43058 cb18ca8cf (cherry-pick); review codex-3 land; early diagnostics opt-in
 * meta
 :PROPERTIES:
 :LANE:     peregrine

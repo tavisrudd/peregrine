@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1040
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C102 campaign by codex-4, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,6 @@
 :ID: org:01a19774-16db-72db-b190-ca08b1dfd494
 :ADDED: [2026-11-01 Sun 06:12]
 :DEPENDS_ON: C102
-:CLOCK_SESSION_ID: 01a19736-bad5-7b63-832a-a0df0880670b
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 06:22]--[2026-11-01 Sun 06:25] => 0:03
@@ -18,7 +17,10 @@ CLOCK: [2026-11-01 Sun 06:26]--[2026-11-01 Sun 07:42] => 1:16
 CLOCK: [2026-11-01 Sun 07:47]--[2026-11-01 Sun 07:53] => 0:06
 CLOCK: [2026-11-01 Sun 07:53]--[2026-11-01 Sun 08:00] => 0:07
 CLOCK: [2026-11-01 Sun 08:01]--[2026-11-01 Sun 08:04] => 0:03
-CLOCK: [2026-11-01 Sun 08:58]
+CLOCK: [2026-11-01 Sun 08:58]--[2026-11-01 Sun 09:02] => 0:04
+CLOCK: [2026-11-01 Sun 09:03]--[2026-11-01 Sun 09:24] => 0:21
+CLOCK: [2026-11-01 Sun 09:25]--[2026-11-01 Sun 09:26] => 0:01
+CLOCK: [2026-11-01 Sun 09:26]--[2026-11-01 Sun 09:28] => 0:02
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C102 [2026-11-01 Sun 06:12]
@@ -60,6 +62,31 @@ CLOCK: [2026-11-01 Sun 08:58]
 - Clock-in [2026-11-01 Sun 08:58]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-out [2026-11-01 Sun 09:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-in [2026-11-01 Sun 09:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-out [2026-11-01 Sun 09:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-in [2026-11-01 Sun 09:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-out [2026-11-01 Sun 09:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
+- Clock-in [2026-11-01 Sun 09:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 09:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 09:28]
+  Note: Landed ac36afc3e ac7a43058 cb18ca8cf (cherry-pick); review codex-3 land; early diagnostics opt-in
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1040 — Attribute document startup time before the first frame
 #+date: 2026-11-01
@@ -124,33 +151,33 @@ dependencies and speculative fixes. A runtime improvement gets a separate
 card. Preserve noninteractive CLI behaviour, cancellation and worker ownership.
 
 Done when:
-- [ ] The existing startup request and recorder are established early enough
+- [X] The existing startup request and recorder are established early enough
   for the initial resource and document jobs, and passed once into session
   startup. Named, bounded aggregate stages cover the actual separable resource,
   parse/projection, structural, styling and link/file-check work. Do not claim
   separate parse and projection timings where the lazy parser interleaves them.
-- [ ] Tests prove startup context and successful frame identity across the
+- [X] Tests prove startup context and successful frame identity across the
   existing worker handoff for Org and Markdown, including missing, stale,
   failed and later/background evidence; source startup, noninteractive output,
   cancellation and output parity retain their existing behaviour. Stage
   recording adds no per-row allocation or global side channel.
-- [ ] The existing explicit-file observer correlates the first complete frame,
+- [X] The existing explicit-file observer correlates the first complete frame,
   first usable styled frame and successful flush with the correct startup
   stages. The syscall diagnostic identifies the relevant thread and time
   boundary, and distinguishes a proven phase association from unknown work.
   Counts or traced durations alone do not prove a latency cause.
-- [ ] One authorized quiet-host campaign uses retained release control,
+- [X] One authorized quiet-host campaign uses retained release control,
   candidate and control-null, six interleaved rounds on core 20, at 100 and 54
   columns for C102's pinned synthetic Org and README fixtures. Its separate
   syscall diagnostic records whether the Markdown =statx= calls belong to the
   pre-first-frame document path. Preserve fixture location and cache policy;
   C102 copied the README outside a Git checkout, so do not generalize its
   filesystem probes to a checkout without evidence.
-- [ ] Record the named stage or bounded attribution gap, first and usable
+- [X] Record the named stage or bounded attribution gap, first and usable
   receipt, successful flush, same-binary variation, 16 ms budget outcome and
   instrumentation overhead. A stage spanning later work is not wholly charged
   to first paint. Recommend the smallest justified follow-up, without a fix.
-- [ ] Focused observer and trace tests, formatting, clippy and full workspace
+- [X] Focused observer and trace tests, formatting, clippy and full workspace
   tests pass with default =TMPDIR=. Run the standing pinned instruction-count
   and output-parity comparison using the existing measurement recipe; keep it
   separate from the one wall-time campaign. Document current behaviour and
@@ -164,10 +191,15 @@ trace loss or instrumentation overhead prevents attribution; the quiet host is
 unavailable; or the two-approach/two-hour budget is spent. Record the minimal
 gap and do not infer a cause or add an optimization.
 
-* TODO Document startup stages
+* DONE Document startup stages
 :PROPERTIES:
 :ID: org:01a19774-16db-72db-b190-ca05d977c5b7
 :ADDED: [2026-11-01 Sun 06:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 09:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
 :END:
 
 Add the missing aggregate stages to the existing startup trace and prove their
@@ -241,10 +273,53 @@ the card excludes runtime optimization. Should codex-3 review this result
 with a separate follow-up for the per-key finding, or is another disposition
 required before review?
 
-* TODO Startup attribution
+** Review fix
+:PROPERTIES:
+:ID: org:01a1980f-6c2a-720b-95a1-17b9c8fc6d72
+:ADDED: [2026-11-01 Sun 09:01]
+:END:
+Full-usage diagnostics install the recorder before initial file work and admit
+the new preparation stages. Ordinary launches retain their existing recorder
+ordering. Focused tests cover both policies, the complete preparation stages,
+the environment-read boundary and the disabled path's syscall/allocation
+gate. The short follow-up compares ordinary control,
+candidate and control at both widths over three rounds; it needs a quiet-host
+GO.
+
+The revised fast instruction guard, focused tests, clippy and full workspace
+tests pass on =cb18ca8cf= with the default temporary directory. The retained
+release candidate was built at =d1eb9ce3152c=; subsequent changes were tests,
+card and lane files only. The retained control's source matches current main.
+
+The authorized ordinary-launch check used three interleaved control,
+candidate and control launches per case. Values below are first-receipt
+medians in milliseconds; paired differences compare each candidate and null
+with the first control of its round.
+
+| Fixture       | Width | Control | Candidate | Null | Candidate difference | Null difference |
+|---------------+-------+---------+-----------+------+----------------------+-----------------|
+| Synthetic Org |   100 |   25.90 |     25.90 | 26.70 |                -1.00 |           +0.80 |
+| Synthetic Org |    54 |   23.40 |     23.60 | 26.20 |                +0.20 |           +0.10 |
+| README copy   |   100 |   22.60 |     22.70 | 22.30 |                -0.50 |           -0.10 |
+| README copy   |    54 |   22.70 |     25.00 | 22.50 |                +0.40 |           -0.60 |
+
+The earlier +3 ms Org paired median did not recur. The first Org run at 100
+columns was 88.4/79.2/25.4 ms across the three arms, and other paired
+differences varied by several milliseconds. Three rounds do not establish a
+precise overhead bound. No new preparation stage appeared in any ordinary
+candidate launch. The earlier release motion regressions remain observations;
+the revised fast instruction guard passes and the review found no new per-key
+operation.
+
+* DONE Startup attribution
 :PROPERTIES:
 :ID: org:01a1977f-c2d8-71e7-8b8a-fe2eb6ed92fd
 :ADDED: [2026-11-01 Sun 06:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 09:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19736-bad5-7b63-832a-a0df0880670b
 :END:
 Run the single authorized campaign and record the bounded cost, syscall
 ownership, observer limits and next scoped follow-up.
@@ -370,3 +445,51 @@ and reviewed source/scripts are identical; the later rebase is notes-only.
 The worker's exact-tip full-workspace, clippy and formatting results and
 100/54 print parity are recorded above and were not repeated. No source
 edits, builds, new wall-time runs or runtime optimization were performed.
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19827-d826-75c6-9918-9df450b02b2e
+:ADDED: [2026-11-01 Sun 09:28]
+:END:
+Verdict: =ac7a43058= and =cb18ca8cf= land. Finding 1 is resolved;
+no new finding in this narrow re-review.
+
+The CLI reads =PERE_INTERACTION_USAGE=full= once for an interactive file
+launch, retains the boolean in =FileStartup=, and passes it into the existing
+telemetry owner without another environment read. =EarlyStartup::start_if_requested=
+returns before constructing the request or telemetry when false. Ordinary
+Org/Markdown resource and document preparation therefore precede recorder
+installation again. Ordinary source startup retains main's request, geometry
+and target-resolution work before telemetry and its existing source job.
+
+All new preparation markers now use the existing recorder's
+=startup_diagnostics= policy through =startup_stage=. With ordinary telemetry
+active, the false policy returns before clocks, capture, allocation or
+formatting. The identity syscalls still require the diagnostic stage and
+full-usage setting. No new input or presentation-path work was introduced.
+
+The isolated ordinary-startup fixture explicitly checks both initial workers
+before recorder installation, then exercises preparation after installing an
+ordinary recorder. The companion capture test rejects any new preparation
+stage. The instrumented fixture records every listed preparation stage,
+including validation, both Markdown phases and the Linux worker identity
+marker. The existing context-handoff test also uses the diagnostic gate.
+These assertions reject unconditional early installation or ungated stage
+recording. Inspection confirms the CLI uses the same tested policy boundary.
+The observer now explicitly enables full usage for its instrumented arm;
+ordinary comparison arms do not request it.
+
+I recomputed the short check's 36 retained records. Org's paired receipt
+medians are -1.00/+0.20 ms at 100/54 columns; Markdown's are -0.50/+0.40 ms.
+No new preparation stage appears in any ordinary candidate launch. The prior
++3 ms Org median did not recur. Three fixed-order rounds with large outliers
+(including 88.4/79.2/25.4 ms in one control/candidate/null round) cannot prove
+a precise overhead bound or timing equivalence. They are sufficient as a
+sanity check alongside the removed default-path cause and policy regressions,
+not as an independent zero-overhead claim. No further campaign is needed to
+close this finding; the original attribution remains instrumented evidence.
+
+The retained ordinary-check candidate and reviewed production source match;
+later changes add test assertions only. The worker records exact-tip focused,
+full-workspace, clippy and formatting passes. This re-review inspected code,
+tests and retained evidence only: no source edits, builds, test reruns or
+measurements. The worktree remains clean.
