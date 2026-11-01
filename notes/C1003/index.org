@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1003
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis request 2026-10-31: x d modeline shows a folder icon for a collapsed single-file directory match
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a62b5eb3bb6d4cb6b
 :ID: org:01a1934a-9750-7634-8590-1f4a0f9ed3d8
 :ADDED: [2026-10-31 Sat 11:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-31 Sat 20:51]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
 #+title: C1003 — x d modeline shows folder icon for a selected file
 #+date: 2026-10-31
