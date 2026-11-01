@@ -1167,7 +1167,7 @@ pub(crate) fn append_content_excerpt(
     );
     let styled = if syntax_bytes.saturating_add(hit.extract.len()) <= 64 * 1024 {
         *syntax_bytes += hit.extract.len();
-        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, permit)
+        crate::tui::highlight_excerpt(&hit.extract, &hit.path, syntax, None, permit)
     } else {
         None
     };

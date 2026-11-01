@@ -531,9 +531,11 @@ separate allocation cost. Source-worker lifecycle regressions live in
   information in the echo area after 500 ms at point. Whitespace, native
   queries, tree focus, historical snapshots and unsupported modes supply no
   fact. The generic frame controller owns requests and echo publication.
-  Compact signatures reuse the bounded source excerpt highlighter and current
-  syntax theme on that controller's worker. Theme changes restyle retained plain
-  text; a grammar or normalization failure retains exact uncolored text.
+  Compact signatures reuse the bounded source excerpt highlighter on that
+  controller's worker. The captured source mode and complete syntax appearance
+  select the same tree-sitter row visitor as source printing; other modes use
+  syntect. Theme and face changes restyle retained plain text; grammar or
+  normalization failure retains exact uncolored text.
 
 - Source layout requests use the frame's =ResponsivePolicy=, with an explicit
   zero-body minimum for contents and one for tree focus. Native outline capacity
@@ -1003,8 +1005,8 @@ grammars; configuration coverage introduces no parser dependency or drawing path
 :ID: org:01a119a8-3dd6-751f-bea1-67d5bfc057a6
 :ADDED: [2026-10-07 Wed 20:56]
 :END:
-Directory content excerpts reuse the source grammar and theme assets on their
-projection worker. Only visible excerpts are coloured, with a maximum of 1024
+Directory content excerpts use filename-selected syntect and theme assets through
+the shared excerpt owner on their projection worker. Only visible excerpts are coloured, with a maximum of 1024
 bytes per excerpt and 64 KiB per projection. Theme changes reproject colours
 without rerunning content search. Each snippet starts a fresh parser, so preceding
 multiline syntax context is unavailable. Normalization or grammar failure falls

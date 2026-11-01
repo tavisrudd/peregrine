@@ -41,6 +41,78 @@ fn ready(controller: &mut Controller, value: Option<&str>) {
 }
 
 #[test]
+fn cached_signature_uses_the_actual_mode_and_named_syntax_faces() {
+    let navigation = navigation();
+    let resource = ResourceData::new(b"fn answer()".to_vec(), None);
+    let position = LiteralPosition::new(&resource, 3, Affinity::Before).unwrap();
+    let target = || {
+        let mut target = at(&navigation, &position);
+        target.source.path = Path::new("misleading.txt");
+        target
+    };
+    let signature = "fn answer() -> usize";
+    let mut controller = Controller::default();
+    let now = Instant::now();
+    controller.poll(Some(target()), now);
+    ready(&mut controller, Some(signature));
+    controller.poll(Some(target()), now);
+
+    let (file, problems) = super::super::faces::parse_faces_file(
+        "[faces]\nsyntax-keyword-storage = { fg = \"#ff0000\", bold = true }\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    super::super::faces::activate(&[&file.faces]);
+    let colours = super::super::faces::syntax_colours();
+    controller.poll(Some(target()), now);
+    controller.job.as_mut().unwrap().wait_ready();
+    controller.poll(Some(target()), now);
+    let actual = controller.echo(Some(target())).unwrap();
+    assert_eq!(actual.plain, signature);
+    let actual = actual.styled.unwrap().to_owned();
+
+    let mode = &crate::mode::RUST_MODE;
+    let mut expected = String::new();
+    super::super::visit_tree_rows(
+        signature.as_bytes(),
+        mode,
+        mode.highlight().tree_sitter().unwrap(),
+        colours,
+        &crate::worker::WorkerPermit::for_test(),
+        |row, ending| {
+            expected.push_str(row);
+            assert!(ending.is_empty());
+            Ok(())
+        },
+    )
+    .unwrap();
+    let mut baseline = String::new();
+    super::super::visit_tree_rows(
+        signature.as_bytes(),
+        mode,
+        mode.highlight().tree_sitter().unwrap(),
+        Default::default(),
+        &crate::worker::WorkerPermit::for_test(),
+        |row, _| {
+            baseline.push_str(row);
+            Ok(())
+        },
+    )
+    .unwrap();
+    super::super::faces::activate(&[]);
+    assert_eq!(pere_text::strip_ansi(&actual), signature);
+    let mut canvas = super::super::canvas::Canvas::new(100, 3);
+    canvas.text(0, 0, &actual, 100);
+    canvas.text(1, 0, &expected, 100);
+    canvas.text(2, 0, &baseline, 100);
+    assert_ne!(
+        canvas.row(1),
+        canvas.row(2),
+        "the named face changes the visitor output"
+    );
+    assert_eq!(canvas.row(0), canvas.row(1));
+}
+
+#[test]
 fn a_theme_change_keeps_the_plain_reply_of_a_completed_hover() {
     let navigation = navigation();
     let resource = ResourceData::new(b"let index: usize".to_vec(), None);
@@ -152,6 +224,26 @@ fn replaced_snapshots_and_windows_revoke_queued_hover_answers() {
     controller.poll(None, now);
     assert_eq!(controller.due(), None);
     assert!(controller.capture.is_none());
+}
+
+#[test]
+fn replacing_the_mode_revokes_a_cached_result() {
+    let navigation = navigation();
+    let resource = ResourceData::new(b"alpha".to_vec(), None);
+    let position = LiteralPosition::new(&resource, 0, Affinity::Before).unwrap();
+    let mut controller = Controller::default();
+    let now = Instant::now();
+    controller.poll(Some(at(&navigation, &position)), now);
+    ready(&mut controller, Some("old type"));
+    controller.poll(Some(at(&navigation, &position)), now);
+    let mut replacement = at(&navigation, &position);
+    replacement.source.mode = &crate::mode::PYTHON_MODE;
+    assert!(controller.echo(Some(replacement)).is_none());
+    let mut replacement = at(&navigation, &position);
+    replacement.source.mode = &crate::mode::PYTHON_MODE;
+    controller.poll(Some(replacement), now);
+    assert!(controller.value.is_none());
+    assert_eq!(controller.due(), Some(now + IDLE_DELAY));
 }
 
 #[test]

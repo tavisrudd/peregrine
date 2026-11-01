@@ -43,6 +43,7 @@ struct Capture {
     window: WindowRef,
     runtime: RuntimeId,
     position: LiteralPosition,
+    mode: &'static MajorMode,
 }
 
 impl Capture {
@@ -50,6 +51,7 @@ impl Capture {
         self.window == target.window
             && self.runtime == target.runtime
             && self.position == *target.source.position
+            && std::ptr::eq(self.mode, target.source.mode)
     }
 }
 
@@ -88,6 +90,7 @@ impl Controller {
                 window: target.window,
                 runtime: target.runtime,
                 position: target.source.position.clone(),
+                mode: target.source.mode,
             });
             self.due = target.as_ref().map(|_| now + IDLE_DELAY);
         }
@@ -119,7 +122,7 @@ impl Controller {
                 let path = target.source.path.to_owned();
                 let position = target.source.position.clone();
                 let cached = self.value.as_ref().map(|value| value.plain.clone());
-                let syntax = super::faces::settings().syntax_theme;
+                let syntax = super::faces::syntax_colours();
                 self.job = Some(WorkerJob::spawn_waking(
                     "Point type information",
                     move |permit| {
@@ -142,7 +145,13 @@ impl Controller {
                             }
                         };
                         Ok(plain.map(|plain| Value {
-                            styled: super::highlight_excerpt(&plain, &path, syntax, permit),
+                            styled: super::highlight_excerpt(
+                                &plain,
+                                &path,
+                                syntax.theme,
+                                Some((mode, syntax)),
+                                permit,
+                            ),
                             plain,
                             generation,
                         }))

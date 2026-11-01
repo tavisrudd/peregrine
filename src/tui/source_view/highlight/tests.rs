@@ -90,6 +90,7 @@ fn generic_config_fallback_colors_tokens_and_preserves_exact_preview_text() {
         "name = \"quoted value\"",
         path,
         None,
+        None,
         &crate::worker::WorkerPermit::for_test(),
     )
     .unwrap();
@@ -139,6 +140,7 @@ fn normalized_excerpt_text_falls_back_without_shifting_match_offsets() {
         text,
         Path::new("example.rs"),
         None,
+        None,
         &crate::worker::WorkerPermit::for_test(),
     );
     assert!(styled
@@ -151,7 +153,7 @@ fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
     let source = "let needle = 123;";
     let path = Path::new("source.rs");
     let permit = crate::worker::WorkerPermit::for_test();
-    let default = highlight_excerpt(source, path, None, &permit).unwrap();
+    let default = highlight_excerpt(source, path, None, None, &permit).unwrap();
     let (themes, problems) =
         crate::tui::faces::parse_faces_file("[themes.nord]\nsyntax-theme = \"Nord\"\n");
     assert!(problems.is_empty());
@@ -159,14 +161,50 @@ fn bounded_excerpts_keep_text_and_use_the_requested_syntax_theme() {
         source,
         path,
         themes.themes["nord"].settings.syntax_theme,
+        None,
         &permit,
     )
     .unwrap();
     assert_eq!(pere_text::strip_ansi(&default), source);
     assert_eq!(pere_text::strip_ansi(&nord), source);
     assert_ne!(default, nord);
-    assert!(highlight_excerpt(&"x".repeat(1025), path, None, &permit).is_none());
-    assert!(highlight_excerpt("first\nsecond", path, None, &permit).is_none());
+    assert!(highlight_excerpt(&"x".repeat(1025), path, None, None, &permit).is_none());
+    assert!(highlight_excerpt("first\nsecond", path, None, None, &permit).is_none());
+}
+
+#[test]
+fn tree_excerpts_obey_admission_and_cancellation() {
+    let path = Path::new("misleading.txt");
+    let mode = Some((&crate::mode::RUST_MODE, SyntaxColours::default()));
+    let permit = crate::worker::WorkerPermit::for_test();
+    for text in [
+        "",
+        "first\nsecond",
+        "first\rsecond",
+        "\x1b[31mtext",
+        &"x".repeat(1025),
+    ] {
+        assert!(highlight_excerpt(text, path, None, mode, &permit).is_none());
+    }
+    let text = "x".repeat(1024);
+    let styled = highlight_excerpt(&text, path, None, mode, &permit).unwrap();
+    assert_eq!(pere_text::strip_ansi(&styled), text);
+    let normalized = "\u{feff}fn answer()";
+    assert!(highlight_excerpt(normalized, path, None, mode, &permit)
+        .as_ref()
+        .is_none_or(|styled| pere_text::strip_ansi(styled) == normalized));
+
+    let (started, ready) = std::sync::mpsc::channel();
+    let (release, wait) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("cancel excerpt", move |permit| {
+        started.send(()).unwrap();
+        wait.recv().unwrap();
+        Ok(highlight_excerpt("fn answer()", path, None, mode, permit))
+    });
+    ready.recv().unwrap();
+    job.cancel();
+    release.send(()).unwrap();
+    assert_eq!(job.wait_result().unwrap(), None);
 }
 
 fn bat_rows(source: &[u8], path: &Path) -> Vec<String> {
