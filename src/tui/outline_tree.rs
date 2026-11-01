@@ -49,6 +49,9 @@ pub(super) trait TreeEntries: OutlineLevels {
     fn match_face(&self) -> faces::FaceId {
         faces::SEARCH_MATCH
     }
+    fn hovered_link(&self, _entry: usize) -> Option<(usize, usize)> {
+        None
+    }
     fn gutter(&self, _entry: usize) -> TreeGutter {
         TreeGutter::default()
     }
@@ -633,6 +636,10 @@ pub(super) struct OutlineTree {
     pub range_end: usize,
     pub recenter: RecenterCycle,
     pub last_click: Option<((usize, usize), usize, Instant)>,
+    staged_paint: Option<(usize, usize)>,
+    accepted_paint: Option<(usize, usize)>,
+    staged_extents: Vec<(usize, usize)>,
+    accepted_extents: Vec<(usize, usize)>,
 }
 impl OutlineTree {
     pub fn new(count: usize) -> Self {
@@ -643,7 +650,48 @@ impl OutlineTree {
             range_end: count,
             recenter: RecenterCycle::default(),
             last_click: None,
+            staged_paint: None,
+            accepted_paint: None,
+            staged_extents: Vec::new(),
+            accepted_extents: Vec::new(),
         }
+    }
+    pub fn transfer_paint_from(&mut self, old: &mut Self) {
+        std::mem::swap(&mut self.staged_paint, &mut old.staged_paint);
+        std::mem::swap(&mut self.accepted_paint, &mut old.accepted_paint);
+        std::mem::swap(&mut self.staged_extents, &mut old.staged_extents);
+        std::mem::swap(&mut self.accepted_extents, &mut old.accepted_extents);
+    }
+    pub fn discard_staged_paint(&mut self) {
+        self.staged_paint = None;
+    }
+    /// Record the existing painter's extents for link-bearing rows only.
+    pub fn take_paint_extents(&mut self) -> Vec<(usize, usize)> {
+        let mut extents = std::mem::take(&mut self.staged_extents);
+        extents.clear();
+        extents
+    }
+    pub fn stage_paint_extents(&mut self, width: usize, extents: Vec<(usize, usize)>) {
+        self.staged_paint = Some((self.top, width));
+        self.staged_extents = extents;
+    }
+    pub fn commit_paint_extents(&mut self, presented: bool) {
+        if !presented {
+            self.accepted_paint = None;
+            self.staged_paint = None;
+            return;
+        }
+        if let Some(paint) = self.staged_paint.take() {
+            self.accepted_paint = Some(paint);
+            std::mem::swap(&mut self.staged_extents, &mut self.accepted_extents);
+        }
+    }
+    #[cfg(test)]
+    pub fn painted_end(&self, row: usize, width: usize) -> Option<usize> {
+        (self.accepted_paint == Some((self.top, width))).then_some(())?;
+        self.accepted_extents
+            .iter()
+            .find_map(|&(entry, end)| (entry == row).then_some(end))
     }
     /// The entry painted at a viewport row, excluding chrome and empty rows.
     pub fn row_at(&self, screen_row: usize, viewport: TreeViewport, end: usize) -> Option<usize> {
@@ -799,6 +847,14 @@ impl OutlineTree {
             };
             if let Some(face) = face {
                 canvas.patch(y, 0, painted, Patch::face(face));
+            }
+            if let Some((start, end)) = entries.hovered_link(row) {
+                canvas.patch(
+                    y,
+                    start.min(painted),
+                    end.min(painted),
+                    Patch::face(&faces::LINK_HOVER),
+                );
             }
             if let Some(background) = gutter.background {
                 canvas.patch(

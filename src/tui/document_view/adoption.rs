@@ -58,6 +58,7 @@ impl App {
             {
                 if old.folded.same_snapshot(&previous.folded) {
                     next.lines = std::mem::take(&mut old.lines);
+                    next.transfer_links_from(old);
                     // Keep worker-prepared labels when the old cache is empty;
                     // otherwise retire the worker cache with the displaced view.
                     if next.transfer_labels_from(old) {
@@ -88,7 +89,19 @@ impl App {
         self.echo_message = previous.echo_message.clone();
         self.hovered_link = previous.hovered_link;
         self.hover_pointer = previous.hover_pointer;
-        self.header.set_hover(previous.header.hover());
+        if self
+            .buffer
+            .prepared_document()
+            .shares_prepared(previous.buffer.prepared_document())
+            && previous
+                .header
+                .hovered_link(&previous.buffer.prepared_document().revision())
+                .is_some()
+        {
+            std::mem::swap(&mut self.header, &mut previous.header);
+        } else {
+            self.header.set_hover(previous.header.hover());
+        }
         previous.carry_current_line(&mut self);
         if self
             .buffer

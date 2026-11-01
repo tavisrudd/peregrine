@@ -2706,6 +2706,7 @@ impl FrameRuntime {
             let Ok(peer) = navigation.attached_window_mut(reference) else {
                 continue;
             };
+            peer.view.view_mut().commit_tree_paint(serial.is_some());
             // A covered companion still has an owner: committing without a
             // staged paint revokes its old hits through the ordinary path.
             if peer.view.view().has_auxiliary_paint() {

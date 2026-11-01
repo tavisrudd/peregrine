@@ -176,7 +176,8 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
             let desktop =
                 !window::ResponsivePolicy::phone_width(runtime.frame.display.surface.width);
             let followed = runtime.navigation.app.follow_action_point(covered, desktop);
-            if followed | std::mem::take(&mut replayed) {
+            let hover = runtime.navigation.app.take_hover_preview_pending();
+            if followed | std::mem::take(&mut replayed) | hover {
                 runtime
                     .navigation
                     .app
@@ -626,9 +627,11 @@ fn commit_preview_paints(
         menu.entries_mut().commit_preview_paint_at(serial, at);
     }
     entry_pointer::commit(navigation, host_serial);
-    navigation
-        .window_mut()
-        .commit_auxiliary_paint(host_serial, host_at);
+    let window = navigation.window_mut();
+    window.commit_tree_paint(
+        host_serial.is_some() && frame.display.canvas.positions.buffer.is_some(),
+    );
+    window.commit_auxiliary_paint(host_serial, host_at);
     frame.commit_other_entry_rows(navigation, host_serial, host_at);
 }
 

@@ -1156,6 +1156,25 @@ fn phone_companion_yields_to_cover_and_search_then_restores() {
 }
 
 #[test]
+fn unrelated_frames_do_not_admit_hover_preview_work() {
+    let mut app = linked();
+    app.toggle_link_preview();
+    app.poll_link_preview(false, Duration::ZERO);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..64 {
+            assert!(!app.take_hover_preview_pending());
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(app.reflow_pending());
+    app.arm_hover_preview();
+    assert!(!app.take_hover_preview_pending());
+    app.reflow(100, 30);
+    assert!(app.take_hover_preview_pending());
+    assert!(!app.take_hover_preview_pending());
+}
+
+#[test]
 fn point_precedes_first_displayed_link_without_hover() {
     let mut app = linked();
     let row = app.link_hits()[0].row;

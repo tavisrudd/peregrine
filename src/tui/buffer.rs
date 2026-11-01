@@ -120,11 +120,16 @@ pub(super) trait LinkHover {
     ) -> bool;
     /// The fields the hover lives in, which every view keeps alike.
     fn hover_state(&mut self) -> HoverState<'_>;
+    /// Drop any additional surface's hover, returning whether it changed.
+    fn clear_additional_link_hover(&mut self) -> bool {
+        false
+    }
     /// Drop the hover (the link's and a header segment's) and its echoed
     /// target; true when either hover was shown.
     fn clear_link_hover(&mut self) -> bool {
+        let additional = self.clear_additional_link_hover();
         let HoverState { link, header, echo } = self.hover_state();
-        if link.is_none() && header.hover().is_none() {
+        if !additional && link.is_none() && !header.has_hover() {
             return false;
         }
         *link = None;

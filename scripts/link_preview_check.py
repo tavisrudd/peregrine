@@ -184,7 +184,9 @@ def check(binary: Path, root: Path, width: int, *, with_hover: bool = False,
         viewer.wait_text("External links have no")
         assert "BETA BODY" not in viewer.text(), "failure retained old provider rows"
         viewer.send(b"\x1b[A" * 4)
-        viewer.wait_text("BETA BODY")
+        viewer.wait_for(lambda screen: "BETA BODY" in screen and
+                        "alpha then beta" in viewer.rows()[viewer.screen.cursor.y],
+                        "return to the linked row")
         if with_top:
             # The short selected link stays eligible in either pane placement.
             viewer.resize(100, lambda screen: "BETA BODY" in screen)

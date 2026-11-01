@@ -2878,10 +2878,10 @@ buffers. It is off by default.
 | `M-x org-link-preview-mode`      | Toggle in Org and Markdown buffers |
 | Left click in preview           | Open at the clicked source point   |
 
-The preview follows the link under the mouse, then the link at point, then the
-first link on the current visual row. It does not look across other wrapped rows
-of the same source line. Enabled mode is window-local and survives buffer reloads
-and live provider refreshes.
+The preview follows the link under the mouse, including links in the header,
+then the link at point, then the first link on the current visual row. It does
+not look across other wrapped rows of the same source line. Enabled mode is
+window-local and survives buffer reloads and live provider refreshes.
 
 If the preview already has a cursor-selected target when you hover a link, the
 last hovered preview stays visible when the pointer leaves. This also applies

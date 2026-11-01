@@ -1308,6 +1308,8 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    /// Publish the shared tree painter's staged cell extents.
+    fn commit_tree_paint(&mut self, _presented: bool) {}
     /// View-local cached link geometry, if the producer keeps it between paints.
     fn retained_link_hits(&mut self) -> Option<&mut Vec<super::LinkHit>> {
         None

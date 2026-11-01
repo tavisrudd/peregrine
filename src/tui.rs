@@ -457,6 +457,35 @@ impl buffer::LineLinks for App {
         self.preview_link_fact(hit)
     }
     fn hovered_preview_link(&self) -> Option<buffer::PreviewLink<'_>> {
+        if let Some(tree) = self.tree_cache.as_ref() {
+            if let Some((row, start, end)) = tree.hovered {
+                if let Some((_, link)) = tree
+                    .row_links(row)
+                    .iter()
+                    .find(|(_, link)| link.start == start && link.end == end)
+                {
+                    return Some(buffer::PreviewLink {
+                        target: &link.target,
+                        anchor: link.anchor,
+                        owned: true,
+                        minimum_columns: 0,
+                        prepared_offset: self.source_byte_base.checked_add(link.offset)?,
+                    });
+                }
+            }
+        }
+        if let Some(link) = self
+            .header
+            .hovered_link(&self.buffer.prepared_document().revision())
+        {
+            return Some(buffer::PreviewLink {
+                target: &link.target,
+                anchor: false,
+                owned: true,
+                minimum_columns: 0,
+                prepared_offset: link.offset,
+            });
+        }
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
         }
@@ -569,6 +598,11 @@ impl window::WindowInput for App {
 }
 
 impl window::WindowPaint for App {
+    fn commit_tree_paint(&mut self, presented: bool) {
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.state.commit_paint_extents(presented);
+        }
+    }
     fn has_auxiliary_paint(&self) -> bool {
         self.link_preview.is_some()
     }
@@ -822,6 +856,18 @@ impl App {
         let column = region
             .and_then(|region| region.content_offset(mouse.column as usize, mouse.row as usize))
             .map(|(column, _)| column);
+        let tree_changed = mouse.kind == MouseEventKind::Moved
+            && column.is_some()
+            && self
+                .tree_cache
+                .as_mut()
+                .is_some_and(document_outline::TreeOutline::clear_hover);
+        let body_changed = mouse.kind == MouseEventKind::Moved
+            && column.is_some()
+            && self.hovered_link.take().is_some();
+        if tree_changed || body_changed {
+            self.echo_message = None;
+        }
         let hit = if let Some(column) = column {
             if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                 && self.header.embedded_at(column)
@@ -835,7 +881,10 @@ impl App {
         match mouse.kind {
             MouseEventKind::Moved => {
                 let had_hover = self.header.has_hover();
-                let changed = self.header.set_pointer_hover(column);
+                let changed = self.header.set_pointer_hover(column) | tree_changed | body_changed;
+                if changed {
+                    self.arm_hover_preview();
+                }
                 let left = had_hover && !self.header.has_hover();
                 if left {
                     // The breadcrumb path shown on hover leaves with the pointer.
@@ -2407,6 +2456,13 @@ impl App {
     /// Returns true when the highlight or the echo changed.
     fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
         self.hover_pointer = Some(mouse);
+        if self
+            .tree_cache
+            .as_mut()
+            .is_some_and(document_outline::TreeOutline::clear_hover)
+        {
+            self.arm_hover_preview();
+        }
         let previous_hover = self.hovered_link;
         let fact = self
             .link_span_at_in(mouse, body)
@@ -2453,7 +2509,12 @@ impl App {
     }
 
     fn hovering_link(&self) -> bool {
-        self.hovered_link.is_some() || self.header.has_hover()
+        self.hovered_link.is_some()
+            || self.header.has_hover()
+            || self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.hovered.is_some())
     }
 
     fn header_link_hit_at_in(

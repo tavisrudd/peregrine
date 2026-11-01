@@ -140,6 +140,11 @@ fn warm_document_tree_redraw_does_not_allocate() {
         for (path, text) in [
             ("tree.org", "* Parent\n** Child\n* Other\n"),
             ("tree.md", "# Parent\n## Child\n# Other\n"),
+            (
+                "links.org",
+                "* [[file:target.org][Link]]\n** Child\n* Other\n",
+            ),
+            ("links.md", "# [Link](target.org)\n## Child\n# Other\n"),
         ] {
             let mut app = App::new(text, Path::new(path), width, 30);
             app.enter_tree();
@@ -317,4 +322,22 @@ fn double_click_retains_first_row_after_viewport_moves() {
         tree.click((4, 5), moved, 8, now + Duration::from_millis(100), true),
         None
     );
+}
+
+#[test]
+fn link_extents_require_successful_presentation_and_matching_geometry() {
+    let mut tree = OutlineTree::new(4);
+    let mut staged = tree.take_paint_extents();
+    staged.push((1, 8));
+    tree.stage_paint_extents(20, staged);
+    assert_eq!(tree.painted_end(1, 20), None);
+    tree.commit_paint_extents(true);
+    assert_eq!(tree.painted_end(1, 20), Some(8));
+    assert_eq!(tree.painted_end(2, 20), None);
+    assert_eq!(tree.painted_end(1, 19), None);
+    tree.top = 1;
+    assert_eq!(tree.painted_end(1, 20), None);
+    tree.top = 0;
+    tree.commit_paint_extents(false);
+    assert_eq!(tree.painted_end(1, 20), None);
 }

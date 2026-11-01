@@ -68,6 +68,103 @@ def check(binary: Path, root: Path, width: int) -> None:
     print(f"width {width}: separate header targets and prefix landing passed", flush=True)
 
 
+def check_fresh_hover_preview(binary: Path, root: Path, width: int, suffix: str = "org") -> None:
+    host = root / f"preview-host.{suffix}"
+    heading = ("* Prefix [[file:preview-target.org][HEADERLINK]] [[file:second-target.org][NEXTLINK]]"
+               if suffix == "org" else
+               "# Prefix [HEADERLINK](preview-target.org) [NEXTLINK](second-target.org)")
+    host.write_text(heading + "\n" +
+                    "".join(f"BODY_{line:03d}\n\n" for line in range(1, 81)))
+    (root / "preview-target.org").write_text("* PREVIEW_DESTINATION\nPREVIEW_BODY\n")
+    (root / "second-target.org").write_text("* SECOND_DESTINATION\nSECOND_BODY\n")
+    with Viewer(binary, [], width, root, arguments=[str(host), "--jump", "line:20"]) as viewer:
+        viewer.wait_for(lambda _: "HEADERLINK" in viewer.rows()[0], "linked header")
+        viewer.execute("org-link-preview-mode")
+        viewer.wait_for(lambda _: "M-x:" not in viewer.text() and
+                        any("HEADERLINK" in line for line in viewer.rows()) and
+                        (width != 54 or "HEADERLINK" not in viewer.rows()[0]),
+                        "preview enabled and header placed")
+        def hover_header(label: str) -> None:
+            row = next(i for i, line in enumerate(viewer.rows()) if label in line)
+            column = viewer.rows()[row].index(label)
+            viewer.send(f"\x1b[<35;{column + 1};{row + 1}M".encode())
+        hover_header("HEADERLINK")
+        viewer.wait_text("PREVIEW_BODY")
+        hover_header("NEXTLINK")
+        viewer.wait_text("SECOND_BODY")
+        row = next(i for i, line in enumerate(viewer.rows()) if "NEXTLINK" in line)
+        viewer.send(f"\x1b[<35;1;{row + 2}M".encode())
+        viewer.wait_for(lambda _: "second-target.org" not in viewer.rows()[-1], "header hover departure")
+
+
+def check_tree_pointer(binary: Path, root: Path, width: int, suffix: str, *, follow: bool) -> None:
+    host = root / f"tree-host.{suffix}"
+    if suffix == "org":
+        host.write_text("* First\nfirst body\n* Prefix [[file:tree-target.org][TREELINK]]\nlinked body\n* PLAINROW\nplain body\n")
+    else:
+        host.write_text("# First\nfirst body\n# Prefix [TREELINK](tree-target.org)\nlinked body\n# PLAINROW\nplain body\n")
+    (root / "tree-target.org").write_text("* TREE_DESTINATION\nTREE_BODY\n")
+    with Viewer(binary, [], width, root, arguments=[str(host)]) as viewer:
+        viewer.wait_text("first body")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        viewer.wait_text("TREELINK")
+        viewer.click("PLAINROW", max_column=28 if width == 100 else None)
+        viewer.send(b"\r")
+        viewer.wait_for(lambda _: "PLAINROW" in viewer.rows()[viewer.screen.cursor.y],
+                        "nonlink tree cell selects heading")
+        if follow:
+            viewer.send(b"t")
+            viewer.wait_text("Outline")
+            viewer.wait_text("TREELINK")
+            viewer.click("TREELINK", max_column=28 if width == 100 else None)
+            viewer.wait_text("TREE_DESTINATION")
+
+
+def check_tree_hover_preview(binary: Path, root: Path, width: int, suffix: str) -> None:
+    host = root / f"hover-tree.{suffix}"
+    heading = "* Prefix [[file:tree-target.org][TREELINK]]" if suffix == "org" else "# Prefix [TREELINK](tree-target.org)"
+    host.write_text(f"* First\nplain\n{heading}\nbody\n" if suffix == "org" else f"# First\nplain\n{heading}\nbody\n")
+    (root / "tree-target.org").write_text("* TREE_DESTINATION\nTREE_BODY\n")
+    with Viewer(binary, [], width, root, arguments=[str(host)]) as viewer:
+        viewer.wait_text("plain")
+        viewer.execute("org-link-preview-mode")
+        viewer.wait_for(lambda _: "M-x:" not in viewer.text(), "preview enabled")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        row = next(i for i, line in enumerate(viewer.rows()) if "TREELINK" in line)
+        column = viewer.rows()[row].index("TREELINK")
+        before = viewer.screen.buffer[row][column].bg
+        viewer.send(f"\x1b[<35;{column + 1};{row + 1}M".encode())
+        viewer.wait_for(lambda screen: "file:tree-target.org" in screen, "tree link hover")
+        assert viewer.screen.buffer[row][column].bg != before, viewer.text()
+        if width == 100:
+            viewer.wait_text("TREE_BODY")
+        viewer.send(f"\x1b[<35;1;{row + 1}M".encode())
+        viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
+                        "nonlink tree cell clears link hover")
+        assert viewer.screen.buffer[row][column].bg == before, viewer.text()
+
+
+def check_tree_clipped_link(binary: Path, root: Path, width: int) -> None:
+    tree_width = 30 if width == 100 else width
+    label = "A" * (tree_width - 4) + "界"
+    host = root / "clipped-tree.org"
+    host.write_text(f"* [[file:tree-target.org][VISIBLE]]\n* [[file:tree-target.org][{label}]]\nbody\n")
+    with Viewer(binary, [], width, root, arguments=[str(host)]) as viewer:
+        viewer.wait_text("body")
+        viewer.send(b"t")
+        viewer.wait_text("Outline")
+        row = next(i for i, line in enumerate(viewer.rows()) if "VISIBLE" in line[:tree_width])
+        column = viewer.rows()[row].index("VISIBLE")
+        viewer.send(f"\x1b[<35;{column + 1};{row + 1}M".encode())
+        viewer.wait_for(lambda screen: "file:tree-target.org" in screen, "visible link cell")
+        viewer.settle()
+        viewer.send(f"\x1b[<35;{column + 1};{row + 2}M".encode())
+        viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
+                        "unpainted wrapped tree link has no target")
+
+
 def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
     from provider_navigation_check import Terminal
     command = [shutil.which("c"), "--root", str(root), "--lane", "peregrine", "list"]
@@ -124,6 +221,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--provider-root", type=Path, help="also test live c list header links")
+    parser.add_argument("--tree-hover", action="store_true", help="check tree link hover")
+    parser.add_argument("--tree-follow", action="store_true", help="check tree link activation")
     args = parser.parse_args()
     scratch = Path.home() / ".cache/peregrine/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
@@ -131,6 +230,13 @@ def main() -> None:
         for width in [100, 54]:
             root = Path(temp) / str(width)
             root.mkdir()
+            for suffix in ("org", "md"):
+                check_fresh_hover_preview(args.binary.resolve(), root, width, suffix)
+                if args.tree_hover:
+                    check_tree_hover_preview(args.binary.resolve(), root, width, suffix)
+                check_tree_pointer(args.binary.resolve(), root, width, suffix, follow=args.tree_follow)
+            if args.tree_hover:
+                check_tree_clipped_link(args.binary.resolve(), root, width)
             check(args.binary.resolve(), root, width)
             if args.provider_root:
                 provider_scratch = Path(temp) / f"provider-{width}"

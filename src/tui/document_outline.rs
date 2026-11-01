@@ -92,6 +92,10 @@ fn short_path(
 pub(super) struct TreeOutline {
     pub(super) projection: outline_tree::TreeProjection,
     pub(super) lines: TreeRows,
+    pub(super) links: Vec<(usize, crate::render::OutlineLink)>,
+    link_key: Option<outline_tree::TreeRowsKey>,
+    pub(super) hovered: Option<(usize, usize, usize)>,
+    pub(super) hover_epoch: u64,
     /// Plain search labels by outline node, without fold markers, so they
     /// survive fold changes; filled for every projected heading at once.
     pub(super) labels: TreeRows,
@@ -130,6 +134,30 @@ impl std::ops::DerefMut for TreeOutline {
 }
 
 impl TreeOutline {
+    pub(super) fn clear_hover(&mut self) -> bool {
+        if self.hovered.take().is_none() {
+            return false;
+        }
+        self.hover_epoch = self.hover_epoch.wrapping_add(1);
+        true
+    }
+    fn row_link_range(&self, row: usize) -> std::ops::Range<usize> {
+        let first = self.links.partition_point(|(entry, _)| *entry < row);
+        let last = first + self.links[first..].partition_point(|(entry, _)| *entry == row);
+        first..last
+    }
+    pub(super) fn row_links(&self, row: usize) -> &[(usize, crate::render::OutlineLink)] {
+        &self.links[self.row_link_range(row)]
+    }
+    pub(super) fn transfer_links_from(&mut self, old: &mut Self) {
+        std::mem::swap(&mut self.links, &mut old.links);
+        std::mem::swap(&mut self.link_key, &mut old.link_key);
+        if self.state.top == old.state.top {
+            self.hovered = old.hovered.take();
+            self.hover_epoch = old.hover_epoch;
+        }
+        self.state.transfer_paint_from(&mut old.state);
+    }
     pub(super) fn transfer_labels_from(&mut self, old: &mut Self) -> bool {
         if !old.labels.is_empty() {
             std::mem::swap(&mut self.labels, &mut old.labels);
@@ -175,6 +203,10 @@ impl TreeEntries for TreeOutline {
     }
     fn styled_row(&self, entry: usize) -> &str {
         &self.lines[entry]
+    }
+    fn hovered_link(&self, entry: usize) -> Option<(usize, usize)> {
+        let (row, start, end) = self.hovered?;
+        (row == entry).then_some((start, end))
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
         pere_text::strip_ansi(&self.lines[entry]).into()
@@ -363,6 +395,13 @@ impl HeadingLabels<'_> {
         &self,
         items: impl Iterator<Item = &'b OutlineItem> + Clone,
     ) -> Vec<String> {
+        self.render_with_links(items).lines
+    }
+
+    fn render_with_links<'b>(
+        &self,
+        items: impl Iterator<Item = &'b OutlineItem> + Clone,
+    ) -> crate::render::OutlineRows {
         #[cfg(test)]
         if let Some(gate) = &self.gate {
             if !self.gated.replace(true) {
@@ -372,16 +411,23 @@ impl HeadingLabels<'_> {
         let count = items.clone().count();
         let rows = self.rows(items.clone());
         if rows.lines.len() == count {
-            return rows.lines;
+            return rows;
         }
-        // A heading that renders no row would shift every later label onto
-        // the wrong heading; render each alone, as a lone render leaves it.
-        items
-            .map(|item| {
-                let mut rows = self.rows(std::iter::once(item));
-                rows.lines.pop().unwrap_or_default()
-            })
-            .collect()
+        let mut result = crate::render::OutlineRows {
+            lines: Vec::with_capacity(count),
+            offsets: Vec::new(),
+            levels: Vec::new(),
+            links: Vec::new(),
+        };
+        for item in items {
+            let mut row = self.rows(std::iter::once(item));
+            let index = result.lines.len();
+            result.lines.push(row.lines.pop().unwrap_or_default());
+            result
+                .links
+                .extend(row.links.into_iter().map(|(_, link)| (index, link)));
+        }
+        result
     }
 }
 
@@ -417,7 +463,9 @@ impl window::CompanionView for App {
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
-        tree == Some(true) && buffer::LinkHover::clear_link_hover(self)
+        tree == Some(true)
+            && (self.hovered_link.is_some() || self.header.has_hover())
+            && buffer::LinkHover::clear_link_hover(self)
     }
     fn can_summon(&mut self) -> bool {
         if self.outline.is_empty() {
@@ -660,6 +708,11 @@ impl buffer::LinkHover for App {
         }
         self.update_hover_in(mouse, layout.body_input(target))
     }
+    fn clear_additional_link_hover(&mut self) -> bool {
+        self.tree_cache
+            .as_mut()
+            .is_some_and(TreeOutline::clear_hover)
+    }
     fn hover_state(&mut self) -> buffer::HoverState<'_> {
         buffer::HoverState {
             link: &mut self.hovered_link,
@@ -668,7 +721,13 @@ impl buffer::LinkHover for App {
         }
     }
     fn link_hover_echo(&self) -> Option<&str> {
-        self.hovered_link.and(self.echo_message.as_deref())
+        (self.hovered_link.is_some()
+            || self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.hovered.is_some()))
+        .then_some(self.echo_message.as_deref())
+        .flatten()
     }
     fn auxiliary_hover_title(&self) -> Option<super::hover_title::Source<'_>> {
         self.link_preview
@@ -898,6 +957,7 @@ pub(super) fn build_tree_outline(
     );
     let crate::render::OutlineRows {
         lines,
+        links,
         offsets,
         levels,
     } = rendered;
@@ -905,6 +965,10 @@ pub(super) fn build_tree_outline(
     TreeOutline {
         projection: outline_tree::TreeProjection::default(),
         lines: TreeRows::from_lines(lines),
+        links,
+        link_key: None,
+        hovered: None,
+        hover_epoch: 0,
         labels: TreeRows::default(),
         label_work: outline_tree::TreeLabelWork::default(),
         label_identity: None,
@@ -997,6 +1061,10 @@ impl App {
         TreeOutline {
             projection,
             lines: TreeRows::default(),
+            links: Vec::new(),
+            link_key: None,
+            hovered: None,
+            hover_epoch: 0,
             labels: TreeRows::default(),
             label_work: outline_tree::TreeLabelWork::default(),
             label_identity: None,
@@ -1078,6 +1146,18 @@ impl App {
         let Some(tree) = &mut self.tree_cache else {
             return;
         };
+        let link_key = (
+            self.outline_generation,
+            width,
+            faces::generation(),
+            Some(self.paragraph_layout.headings()),
+        );
+        if tree.link_key != Some(link_key) {
+            tree.links.clear();
+            tree.clear_hover();
+            tree.state.commit_paint_extents(false);
+            tree.link_key = Some(link_key);
+        }
         tree.lines.configure(
             tree.projection.count(self.outline.len()),
             self.outline_generation,
@@ -1092,9 +1172,11 @@ impl App {
         }
         let projection = &tree.projection;
         let item = |row: &usize| &self.outline[projection.node(*row).unwrap()];
-        let mut rendered = labels
-            .render(missing.iter().map(item).filter(|item| !item.preamble))
-            .into_iter();
+        let rows = labels.render_with_links(missing.iter().map(item).filter(|item| !item.preamble));
+        let mut rendered = rows.lines.into_iter();
+        let mut row_links = rows.links.into_iter().peekable();
+        let mut rendered_row = 0;
+        let mut links = Vec::new();
         let texts = missing.iter().map(|row| {
             let item = item(row);
             if item.preamble {
@@ -1103,6 +1185,13 @@ impl App {
                 return text;
             }
             let mut text = rendered.next().unwrap_or_default();
+            while row_links
+                .peek()
+                .is_some_and(|(index, _)| *index == rendered_row)
+            {
+                links.push((*row, row_links.next().unwrap().1));
+            }
+            rendered_row += 1;
             if !text.is_empty() {
                 if let Some(fold) = tree.folded.get(item.offset) {
                     text.push_str(faces::FOLD_MARKER.ansi);
@@ -1114,6 +1203,8 @@ impl App {
         });
         let texts: Vec<String> = texts.collect();
         tree.lines.fill(&missing, texts);
+        tree.links.extend(links);
+        tree.links.sort_unstable_by_key(|(row, _)| *row);
     }
 
     /// Fill the plain search label of every heading in the tree's range that

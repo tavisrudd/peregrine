@@ -5367,3 +5367,38 @@ fn ascii_prefix_remainder_handles_case_and_boundaries() {
     assert_eq!(strip_prefix_ascii_ci("λtext", "x"), None);
     assert_eq!(strip_prefix_ascii_ci("ABC", "abc"), Some(""));
 }
+
+#[test]
+fn outline_rows_keep_link_cells_and_original_targets() {
+    use super::{outline_rows, Decorations, KeywordMarkers, OutlineRow, TodoKeywords};
+    let source = "* Plain\n* Linked CUT [[file:target.org][Link]]\n";
+    let second = source.find("* Linked").unwrap();
+    let cut = source.find("CUT ").unwrap() - second;
+    let rows = outline_rows(
+        source,
+        crate::document::LiteralView::NONE,
+        &TodoKeywords::scan(source),
+        [0, second].into_iter().map(|offset| OutlineRow {
+            offset,
+            level: 1,
+            id: None,
+            title_cut: (offset == second).then_some((cut, cut + 4)),
+        }),
+        80,
+        false,
+        Decorations::Terminal,
+        KeywordMarkers::Off,
+        None,
+    );
+    assert_eq!(rows.links.len(), 1);
+    let (row, link) = &rows.links[0];
+    assert_eq!(*row, 1);
+    assert_eq!(link.target, "file:target.org");
+    assert_eq!(
+        &source[link.offset..link.offset + link.target.len()],
+        link.target
+    );
+    let plain = pere_text::strip_ansi(&rows.lines[1]);
+    assert!(plain.contains("Link"));
+    assert!(link.end > link.start);
+}

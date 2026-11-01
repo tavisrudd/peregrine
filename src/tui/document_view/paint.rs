@@ -28,6 +28,9 @@ impl App {
         canvas: &mut Canvas,
         layout: window::FrameLayout,
     ) -> io::Result<()> {
+        if let Some(tree) = self.tree_cache.as_mut() {
+            tree.state.discard_staged_paint();
+        }
         if let Some(entries) = &mut self.entries {
             if layout.active {
                 // Entries bypass draw_windows, so clear any protected body
@@ -101,20 +104,41 @@ impl App {
             let canvas = &mut body;
             if layout.tree {
                 self.prepare_tree_rows();
-                if let Some(tree) = self.tree_cache.as_ref() {
-                    let tree_search = self.tree_search().filter(|_| !external_menu);
-                    tree.draw(
-                        tree,
-                        canvas,
-                        TreeViewport {
-                            body_start,
-                            height: viewport,
-                            width: content_width,
-                        },
-                        tree_search,
-                        self.tree_visible,
-                        layout.active,
-                    );
+                if let Some(tree) = self.tree_cache.as_mut() {
+                    let mut extents = tree.state.take_paint_extents();
+                    let tree_search = tree.state.search.as_ref().filter(|_| !external_menu);
+                    let area = TreeViewport {
+                        body_start,
+                        height: viewport,
+                        width: content_width,
+                    };
+                    let drawing = super::super::outline_tree::TreeDrawing {
+                        focused: self.tree_visible,
+                        active: layout.active,
+                        selection: super::super::outline_tree::TreeSelection::CurrentLine,
+                    };
+                    let first = tree.links.partition_point(|(row, _)| *row < tree.top);
+                    let has_links = tree.links.get(first).is_some_and(|(row, _)| {
+                        *row < tree.top.saturating_add(viewport).min(tree.range_end)
+                    });
+                    if has_links {
+                        tree.state.draw_recording(
+                            tree,
+                            canvas,
+                            area,
+                            tree_search,
+                            drawing,
+                            |row, end| {
+                                if end > 0 && !tree.row_links(row).is_empty() {
+                                    extents.push((row, end));
+                                }
+                            },
+                        );
+                    } else {
+                        tree.state
+                            .draw_with_selection(tree, canvas, area, tree_search, drawing);
+                    }
+                    tree.state.stage_paint_extents(content_width, extents);
                 }
             } else {
                 let hovered = self

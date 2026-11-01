@@ -54,6 +54,10 @@ consumes placement only if that origin is still selected and no overlay has
 replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
+Header hover feeds the same passive link-preview selector as body hover. The
+hover mutation arms its existing frame preparation boundary; repeated motion
+over the same link does not repeat target preparation.
+
 Document following and passive preview obtain one typed =file_link::LinkTarget=
 from the prepared document. It retains authored text, parsed filename, revision,
 selector and an optional shared directory recipe. The mode supplies prepared

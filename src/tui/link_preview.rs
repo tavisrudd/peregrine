@@ -31,6 +31,7 @@ pub(super) struct Companion {
     surface: (usize, usize),
     layout_epoch: Option<LayoutEpoch>,
     hover: Option<(usize, usize, usize)>,
+    hover_pending: bool,
     retained_hover: Option<RetainedLink>,
     hover_owner: Option<(
         PreparedRevision,
@@ -196,6 +197,7 @@ impl Companion {
             surface: (0, 0),
             layout_epoch: None,
             hover: None,
+            hover_pending: false,
             retained_hover: None,
             hover_owner: None,
             cursor_selected: false,
@@ -496,6 +498,29 @@ impl Navigation {
     }
 }
 impl App {
+    pub(super) fn arm_hover_preview(&mut self) {
+        if let Some(companion) = self.link_preview.as_mut() {
+            companion.hover_pending = true;
+            companion.owner = Some(crate::event_trace::DeferredOwner::current());
+        }
+    }
+
+    pub(super) fn take_hover_preview_pending(&mut self) -> bool {
+        if !self
+            .link_preview
+            .as_ref()
+            .is_some_and(|companion| companion.hover_pending)
+        {
+            return false;
+        }
+        if self.reflow_pending() || self.viewport_preview.is_some() {
+            return false;
+        }
+        self.link_preview
+            .as_mut()
+            .is_some_and(|companion| std::mem::take(&mut companion.hover_pending))
+    }
+
     pub(super) fn toggle_link_preview(&mut self) {
         if !self.supports_link_preview() {
             return;
@@ -679,6 +704,7 @@ impl App {
             self.link_preview = Some(companion);
             return covered_changed | changed;
         }
+        companion.hover_pending = false;
         let previous_minimum = self.link_preview_min_columns;
         let layout_epoch = LayoutEpoch {
             folds: self.buffer.shared_state().layout_generation(),

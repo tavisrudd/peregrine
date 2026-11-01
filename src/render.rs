@@ -73,7 +73,16 @@ pub(crate) struct OutlineRow<'a> {
 }
 
 /// Formatted tree rows and the source facts used by the companion controller.
+pub(crate) struct OutlineLink {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) target: String,
+    pub(crate) offset: usize,
+    pub(crate) anchor: bool,
+}
+
 pub(crate) struct OutlineRows {
+    pub(crate) links: Vec<(usize, OutlineLink)>,
     pub(crate) lines: Vec<String>,
     pub(crate) offsets: Vec<usize>,
     pub(crate) levels: Vec<usize>,
@@ -127,7 +136,7 @@ pub(crate) fn outline_rows<'a>(
     }
     let heading_literals = crate::document::Literals::new(heading_literals);
     let layout = ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
-    let rendered = render_view_with_source_highlighting(
+    let mut rendered = render_view_with_source_highlighting(
         &headings_only,
         render_columns,
         true,
@@ -138,9 +147,13 @@ pub(crate) fn outline_rows<'a>(
         heading_literals.view(0..headings_only.len()),
         Some(todo),
     );
+    if !rendered.drawn.is_empty() {
+        rendered.index_rows_in(faces::current());
+    }
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
     let capacity = rows.size_hint().1.unwrap_or_else(|| rows.size_hint().0);
     let mut result = OutlineRows {
+        links: Vec::new(),
         lines: Vec::with_capacity(capacity),
         offsets: Vec::with_capacity(capacity),
         levels: Vec::with_capacity(capacity),
@@ -159,6 +172,33 @@ pub(crate) fn outline_rows<'a>(
                 if id_ansi.is_some() {
                     line.push_str("\x1b[0m");
                 }
+            }
+            for hit in rendered.links_on(heading.row) {
+                let relative = hit.drawn.target.0.saturating_sub(heading.offset);
+                let removed =
+                    row.title_cut.map_or(
+                        0,
+                        |(start, end)| {
+                            if relative >= start {
+                                end - start
+                            } else {
+                                0
+                            }
+                        },
+                    );
+                result.links.push((
+                    result.lines.len(),
+                    OutlineLink {
+                        start: hit.start,
+                        end: hit.end,
+                        target: rendered
+                            .drawn_target_str(hit.drawn, &headings_only)
+                            .unwrap_or("")
+                            .to_owned(),
+                        offset: row.offset + relative + removed,
+                        anchor: hit.drawn.anchor,
+                    },
+                ));
             }
             result.lines.push(line);
             result.offsets.push(row.offset);

@@ -138,3 +138,84 @@ fn layout_transfer_stage_observes_movement_before_draw() {
     app.adopt_stage(stage);
     assert!(app.current_line_frame().background().is_some());
 }
+
+#[test]
+fn header_link_hover_survives_same_document_adoption() {
+    let path = Path::new("header-adoption.org");
+    let source = format!(
+        "* Prefix [[file:target.org][Header link]]\n{}",
+        "body\n".repeat(50)
+    );
+    let mut app = App::new(&source, path, 100, 30);
+    app.cursor = 10;
+    app.top = 10;
+    app.set_point_row(10);
+    let mut canvas = Canvas::new(100, 30);
+    app.draw(&mut canvas).unwrap();
+    let column = (0..100)
+        .find(|&column| app.header.embedded_at(column))
+        .expect("header link");
+    let header = app.frame_layout().rects.header;
+    let event = MouseEvent {
+        kind: MouseEventKind::Moved,
+        column: (header.x + column) as u16,
+        row: header.y as u16,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert!(app.header_mouse(event).0);
+    assert_eq!(
+        app.hovered_preview_link().unwrap().target,
+        "file:target.org"
+    );
+    let stage = App::from_document_with_runtime(
+        app.buffer.prepared_document(),
+        path,
+        100,
+        30,
+        app.buffer.runtime().clone(),
+    );
+    app.adopt_stage(stage);
+    assert_eq!(
+        app.hovered_preview_link().unwrap().target,
+        "file:target.org"
+    );
+}
+
+#[test]
+fn adopted_tree_rows_keep_their_link_facts_and_paint_authority() {
+    let path = Path::new("tree-adoption.org");
+    let mut app = App::new("* Prefix [[file:target.org][Link]]\n", path, 100, 30);
+    app.enter_tree();
+    let mut canvas = Canvas::new(100, 30);
+    app.draw(&mut canvas).unwrap();
+    window::WindowPaint::commit_tree_paint(&mut app, true);
+    let tree = app.tree_cache.as_mut().unwrap();
+    let (row, link) = tree.links.first().unwrap();
+    let row = *row;
+    let span = (row, link.start, link.end);
+    let (width, painted) = (0..=100)
+        .find_map(|width| tree.state.painted_end(row, width).map(|end| (width, end)))
+        .expect("painted tree link");
+    tree.hovered = Some(span);
+    let mut stage = App::from_document_with_runtime(
+        app.buffer.prepared_document(),
+        path,
+        100,
+        30,
+        app.buffer.runtime().clone(),
+    );
+    stage.enter_tree();
+    app.adopt_stage(stage);
+    assert_eq!(
+        app.hovered_preview_link().unwrap().target,
+        "file:target.org"
+    );
+    assert_eq!(
+        app.tree_cache
+            .as_ref()
+            .unwrap()
+            .state
+            .painted_end(row, width),
+        Some(painted)
+    );
+}
