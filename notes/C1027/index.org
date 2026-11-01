@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1027
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C805 remainder 2026-10-31: frame capture moved to settle_activity; zoxide and picker-wrapper waits remain
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+:ID: org:01a19589-97e0-7785-897e-8c19cbad2307
+:ADDED: [2026-10-31 Sat 22:16]
+:END:
+#+title: C1027 — Zoxide and picker-wrapper quiet waits on the shared settle
+#+date: 2026-10-31
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19589-97e0-7785-897e-8c18f1608dfc
+:ADDED: [2026-10-31 Sat 22:16]
+:END:
+
+Where: the developer checker scripts that drive the zoxide menu and other
+picker wrappers on a private tmux server (under =scripts/=).
+
+Today: the shared bounded settle helper =settle_activity= in
+[[file-rev:7cc1f504:scripts/core_event_check.py][the core event checker]]
+is used by the viewer observer, the raw-client and pick checkers (C711,
+C804) and the frame capture (C805, with a quiet-eligibility callback for
+partial frames). The zoxide checker and the remaining picker-wrapper checks
+still run their own fixed-deadline quiet loops, so they can pass on a frame
+that is still settling or time out for the wrong reason, and their failure
+messages do not say why the wait ended.
+
+Target: those waits use =settle_activity= through explicit adapters (with
+the eligibility callback where completeness matters), keeping their
+no-output and terminal-restoration protocols intact; a caller migrates only
+when its per-case result matches main at 100 and 54 columns, otherwise it
+keeps its window and the reason is recorded (the rule from C711).
+
+Origin: C805 remainder, 2026-10-31.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19589-97e0-7785-897e-8c17d492b385
+:ADDED: [2026-10-31 Sat 22:16]
+:END:
+
+Allowed paths: the zoxide and picker-wrapper checker scripts under
+=scripts/=, their tests, and =docs/context/ui-testing.org=. No viewer
+changes. Gate: each remaining quiet wait either uses the shared helper or is
+recorded as a deliberate measurement window or protocol wait; checker
+results unchanged at 100 and 54 columns; each migrated wait still fails on a
+deliberate break.
+
+* TODO Zoxide and picker-wrapper quiet waits on the shared settle
+:PROPERTIES:
+:ID: org:01a19589-97e0-7785-897e-8c16ba8b359f
+:ADDED: [2026-10-31 Sat 22:16]
+:END:
+
+Migrate the remaining quiet waits one checker at a time under the C711 rule.
+Gate in Scope and gate.

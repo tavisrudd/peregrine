@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C805
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C804 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-10-21 Wed 18:29]
 :DEPENDS_ON: C804
 :END:
+:CLOCK:
+CLOCK: [2026-10-31 Sat 21:01]--[2026-10-31 Sat 21:02] => 0:01
+CLOCK: [2026-10-31 Sat 21:02]--[2026-10-31 Sat 22:16] => 1:14
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C804 [2026-10-21 Wed 18:29]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-10-31 Sat 21:01]
+  Agent: opus-5.5-medium
+  Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-10-31 Sat 21:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 21:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-in [2026-10-31 Sat 21:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Clock-out [2026-10-31 Sat 22:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
+- Card state STARTED → DONE [2026-10-31 Sat 22:16]
+  Note: 7cc1f504; frame capture on settle_activity with eligibility; wrapper waits moved to C1027
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :END:
@@ -81,24 +101,24 @@ receipt/key clocks, C614 body-origin changes, viewer pacing, process protocol
 waits and longer sleeps/timeouts.
 
 Done when:
-- [ ] C804's shared deadline/reader policy is landed. Accept frame_check as the
+- [X] C804's shared deadline/reader policy is landed. Accept frame_check as the
   bounded first slice; leave the wrapper inventory for subsequent dispatch
   rather than claiming every remaining wait is migrated.
-- [ ] A deterministic fake-clock/raw-input regression fails on main: bytes
+- [X] A deterministic fake-clock/raw-input regression fails on main: bytes
   ending near the overall deadline cannot turn an incomplete quiet interval into
   success. Cover a partial frame at quiet expiry, continuously arriving output,
   EOF and read errors without sleeping.
-- [ ] Quiet waits delegate to the shared policy through an explicit raw adapter
+- [X] Quiet waits delegate to the shared policy through an explicit raw adapter
   that reports byte activity and complete-frame eligibility. A quiet success
   still requires a completed synchronized frame; arbitrary raw-byte silence
   cannot satisfy it.
-- [ ] Fixed observation mode retains its exact absolute end and never returns
+- [X] Fixed observation mode retains its exact absolute end and never returns
   early because the screen is quiet. Keep it distinct from settling; its
   duration is evidence, not a timeout to tune.
-- [ ] For a scripted input/output schedule, captured bytes, receipt offsets and
+- [X] For a scripted input/output schedule, captured bytes, receipt offsets and
   key order remain identical. Receipt timestamps remain at raw arrival before
   decoding, not at the final settled time.
-- [ ] The frame checker runs at 100 and 54 columns with unchanged
+- [X] The frame checker runs at 100 and 54 columns with unchanged
   frame/scroll/colour assertions; open representative private-terminal
   screenshots. Record pre-existing checker failures separately rather than
   weakening them. No performance measurement is needed.
@@ -108,42 +128,124 @@ deadline logic; preserving capture receipts requires replacing the observer; a
 fixed sampling interval changes; or validation reveals C614's independent issue.
 Do not hide these changes inside consolidation.
 
-* TODO Contract fixtures
+* DONE Contract fixtures
 :PROPERTIES:
 :ID: org:01a1613a-5170-72ea-8af3-561f688dfeb1
 :ADDED: [2026-10-21 Wed 18:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Separate virtual fixed-window and quiet-after-complete-frame schedules,
 preserving raw capture evidence.
 
-* TODO Shared quiet adapter
+A fake terminal drives the actual capture: a frame arriving at 29.5 seconds
+fails on main because its 30-second bound returns success without a full
+quiet interval. The candidate rejects it, continuous output and an unfinished
+frame at the bound. Fragment completion after an ineligible quiet interval
+restarts silence. EOF and read errors remain distinct failures.
+
+The shared owner is =settle_activity= in
+[[file-rev:35d1a8be6:scripts/core_event_check.py][the core event observer]].
+The frame capture owns raw receipts and a fixed-end observation loop in
+[[file-rev:35d1a8be6:scripts/frame_check.py][the frame checker]].
+The zoxide wrapper and nested-drag checker use fixed
+frame-read windows; picker no-output and restoration are protocol boundaries.
+The first slice permits only the frame checker and UI context document.
+
+** Resolved question for supervisor
+:PROPERTIES:
+:ID: org:01a19545-947b-7568-8bc5-f63676b30d60
+:ADDED: [2026-10-31 Sat 21:02]
+:END:
+The shared policy cannot represent the frame checker's eligibility condition.
+It returns success immediately at a quiet deadline even if the last bytes are
+only a partial synchronized frame. The current capture instead waits for
+more bytes until its overall bound. For example, if a partial frame falls quiet
+and its ending arrives later within the bound, rejecting the first quiet
+period changes the capture result; accepting it violates the complete-frame
+gate. Continuing a separate deadline loop in the adapter would duplicate the
+shared policy, which the stop rule prohibits.
+
+Resolved: the user approved extending =settle_activity= in
+[[file-rev:35d1a8be6:scripts/core_event_check.py][the shared observer]]
+and its deterministic tests with an optional
+quiet-eligibility callback. The policy keeps waiting within its original
+overall bound when silence is ineligible; the frame adapter supplies the
+complete-frame predicate. Fixed observation and receipts remain unchanged.
+
+* DONE Shared quiet adapter
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f550a929bb
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Route only quiet mode through C804's public policy, preserving explicit
 EOF/error/partial-frame outcomes.
 
-* TODO Fixed-mode parity
+The shared policy now accepts an optional eligibility callback, defaulting to
+true for existing callers. The raw adapter records each receipt on arrival and
+requires the output to end in a synchronized-frame marker before success.
+
+* DONE Fixed-mode parity
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f4f6f1bf0f
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Assert exact observation end, raw bytes, receipt offsets and key ordering
 against the existing capture contract.
 
-* TODO Acceptance and next dispatch
+The same scripted capture passes on main and the candidate, checking the
+fixed window's end, raw fragments, receipt offsets and timestamps, key
+order and checkpoint. Fixed mode retains its absolute deadline and existing
+EOF/error behavior.
+
+* DONE Acceptance and next dispatch
 :PROPERTIES:
 :ID: org:01a16167-82c3-72e6-b2d2-98f3e1f95a3f
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-31 Sat 21:36] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1951e-2676-7af1-9e72-a361cddc00f9
 :END:
 
 Run checker/unit scenarios and document the first slice; refine
 zoxide/picker-wrapper quiet waits next, keeping no-output and restoration
 protocols intact.
+
+The main and candidate checker scripts used the same viewer binary. Every
+reachable default case in Org, Markdown and Rust has zero findings at 100
+and 54 columns on both versions, including scroll, fold and jump, and the
+narrow and stage cases for documents. A final run after separating the fixed
+window from the quiet timeout also reports zero findings in every case. The
+real private-terminal screenshots
+show the fixture's table, source colouring and modeline at both widths;
+the phone layout wraps the table and source rows.
+
+The checker reports its known C614 limitation at phone width: wrapped Rust
+rows lack a matching source reference, so scroll offset, header and colour
+checks are skipped for those frames while current-line checks run. This is
+the explicit unsupported outcome recorded on C614, not a new body-origin
+finding. The zoxide and other wrapper waits remain for the next dispatch.
+
+Commit =c70031438= passes formatting, clippy, the focused Python tests and
+the full workspace suite on the rebased tip.
 
 * COMMENT grooming
 :PROPERTIES:
