@@ -16,6 +16,34 @@ from interaction_latency_check import TimingViewer, drain_until
 from interaction_stats_check import wait_dump
 
 
+def startup_attribution(report: dict, target: str) -> tuple[dict, list[dict]]:
+    """Validate the retained startup event through its successful flush."""
+    samples = report["recent_samples"]
+    launches = [sample for sample in samples if sample["kind"] == "startup"]
+    assert len(launches) == 1, launches
+    sample = launches[0]
+    assert sample["outcome"] == "presented", sample
+    assert not [sample for sample in samples if sample["kind"] == "worker"], samples
+    event_id = sample["event_id"]
+    records = [record for record in report["trace"]["records"]
+               if record.get("event_id") == event_id]
+    started = [record for record in records if record["type"] == "event_started"]
+    ended = [record for record in records if record["type"] == "event_ended"]
+    assert len(started) == len(ended) == 1, (started, ended)
+    assert started[0]["origin"] == "startup" and started[0]["at_ns"] == 0, started
+    end = ended[0]
+    assert end["start_ns"] == 0, end
+    assert end["end_ns"] // 1000 == sample["completed_result_us"], (end, sample)
+    presentations = [record for record in records if record["type"] == "presentation"]
+    assert presentations and presentations[-1]["at_ns"] == end["end_ns"], presentations
+    requests = [record for record in records if record["type"] == "startup_request"]
+    assert len(requests) == 1 and requests[0]["query"] == target, requests
+    resources = [record for record in records if record["type"] == "resource"]
+    assert any(record["role"] == "destination" for record in resources), resources
+    assert any(record["type"] == "owner_mode" for record in records), records
+    return sample, records
+
+
 def run(binary: Path, root: Path, width: int, suffix: str) -> dict:
     root.mkdir(parents=True)
     state = root / "state"
@@ -47,29 +75,8 @@ def run(binary: Path, root: Path, width: int, suffix: str) -> dict:
         view.execute("interaction-stats-dump")
         _, report = wait_dump(view, state, set())
         (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-        samples = report["recent_samples"]
-        launches = [sample for sample in samples if sample["kind"] == "startup"]
-        assert len(launches) == 1, launches
-        sample = launches[0]
-        assert sample["outcome"] == "presented", sample
-        assert not [sample for sample in samples if sample["kind"] == "worker"], samples
-        event_id = sample["event_id"]
-        records = [record for record in report["trace"]["records"]
-                   if record.get("event_id") == event_id]
-        started = [record for record in records if record["type"] == "event_started"]
-        ended = [record for record in records if record["type"] == "event_ended"]
-        assert len(started) == len(ended) == 1, (started, ended)
-        assert started[0]["origin"] == "startup" and started[0]["at_ns"] == 0, started
-        end = ended[0]
-        assert end["start_ns"] == 0, end
-        assert end["end_ns"] // 1000 == sample["completed_result_us"], (end, sample)
+        sample, records = startup_attribution(report, target)
         presentations = [record for record in records if record["type"] == "presentation"]
-        assert presentations and presentations[-1]["at_ns"] == end["end_ns"], presentations
-        requests = [record for record in records if record["type"] == "startup_request"]
-        assert len(requests) == 1 and requests[0]["query"] == target, requests
-        resources = [record for record in records if record["type"] == "resource"]
-        assert any(record["role"] == "destination" for record in resources), resources
-        assert any(record["type"] == "owner_mode" for record in records), records
         assert view.process.poll() is None
         return {"width": width, "mode": suffix,
                 "main_to_usable_flush_ms": sample["completed_result_us"] / 1000,

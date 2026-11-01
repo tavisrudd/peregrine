@@ -116,11 +116,30 @@ arms interleave round by round, each launch with a fresh state directory under
 =tmp/= in the churn cache (=PERE_PERF_CACHE=), removed after the run. It prints per-run JSON and a
 median table. =--stages= asks each run for an interaction statistics dump after
 the styled frame and adds the startup's named stage spans and worker tasks, in
-milliseconds from launch, to its JSON. =--settle-ms N= then reads frames for N
-milliseconds and adds the peak resident memory after them (=settled_rss_kb=,
+milliseconds from application main entry, to its JSON. =--settle-ms N= then
+reads frames for N milliseconds and adds the peak resident memory after them (=settled_rss_kb=,
 which includes background parsing) and the count of screen lines whose text
 stayed but whose colours changed (=recoloured_lines=: provisional rows that
 their exact rows recoloured).
+
+=deep_open_timing.py --startup-campaign= uses the same frame recorder and
+startup attribution checks for pinned explicit-file Org, Markdown and Rust
+fixtures at 100 and 54 columns. It distinguishes first synchronized-frame
+receipt, fixture content and styling readiness, and main-entry-to-successful
+flush. The source-heavy generated Org file uses 380 blocks from the pinned
+benchmark generator; it does not reconstruct the historical C90 fixture.
+Each case requires its own body markers, styling, visible cursor, matching
+startup request, destination and mode, expected cursor position, and a
+successful startup event and flush. Named stages share that startup trace and
+start before its successful flush; an overlapping stage may end later. Missing
+roots or stages fail the run. The observer settles for 250 ms after recording
+the usable receipt before asking for the startup statistics, as the startup
+interaction checker does; startup completion can follow that receipt. Repeat
+=--binary= to interleave arms, including the same binary for a null comparison. =--syscall-diagnostic= additionally traces one
+launch per case and counts syscall entries through the usable-frame receipt;
+those traced timings are discarded and the counts include observer and tracer
+boundary effects. Parent receipt includes process creation and terminal
+transport but not physical display or SSH delivery.
 
 Interaction telemetry measures application-observed event ingress through the
 completed-result frame flush. Startup begins at main entry, before CLI processing,
