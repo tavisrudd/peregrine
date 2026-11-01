@@ -11,7 +11,8 @@ struct File {
 }
 impl File {
     fn new(name: &str, text: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("pere-reload-{name}-{}", std::process::id()));
+        let root = crate::test_fixtures::fixture_temp_root()
+            .join(format!("pere-reload-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let path = root.join(name);
         fs::write(&path, text).unwrap();
