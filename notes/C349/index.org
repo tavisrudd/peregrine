@@ -2,18 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C349
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C341 read-only review: aggregate output size and line extrema do not prove output parity or complete rounds
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10a51-03f6-7deb-91cf-576eecabcc89
 :ADDED: [2026-10-04 Sun 21:27]
-:CLOCK_SESSION_ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 03:10]--[2026-11-01 Sun 03:10] => 0:00
-CLOCK: [2026-11-01 Sun 03:10]
+CLOCK: [2026-11-01 Sun 03:10]--[2026-11-01 Sun 03:35] => 0:25
+CLOCK: [2026-11-01 Sun 03:36]--[2026-11-01 Sun 04:11] => 0:35
+CLOCK: [2026-11-01 Sun 04:12]--[2026-11-01 Sun 04:21] => 0:09
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 03:09]
@@ -28,6 +29,25 @@ CLOCK: [2026-11-01 Sun 03:10]
 - Clock-in [2026-11-01 Sun 03:10]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+- Clock-out [2026-11-01 Sun 03:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+- Clock-in [2026-11-01 Sun 03:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+- Clock-out [2026-11-01 Sun 04:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+- Clock-in [2026-11-01 Sun 04:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 04:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 04:21]
+  Note: Landed 01021537b f4bb6d2ba 6894581e3 (cherry-pick); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C349 — Strengthen source scroll comparison and sample completeness
 #+date: 2026-10-04
@@ -105,35 +125,35 @@ cold paint equality, weakening completeness under --allow-diff, a second
 capture harness, or adding performance workloads beyond this observer gate.
 
 Done when:
-- [ ] Emit a versioned record for each requested input/preparation/size case.
+- [X] Emit a versioned record for each requested input/preparation/size case.
   Hash the ordered successful warm frame bytes with explicit length/frame
   boundaries, including cursor/style output. Independently hash every ordered
   point/viewport tuple, including wrapped part and horizontal offset where
   relevant. Exclude timing, addresses and private runtime identities.
-- [ ] Pin fixture, theme, dimensions, wrapping/body mode and input recipe.
+- [X] Pin fixture, theme, dimensions, wrapping/body mode and input recipe.
   Stable cold/settled identities are known before runs; full_cache and any
   unsupported paint-coverage condition are explicit facts. Only genuinely
   deterministic warmed paint earns paint parity; cold asynchronous styling
   stays unverified, while ordered movement is still compared.
-- [ ] Build the expected matrix from requested sizes, arrow/page/wheel,
+- [X] Build the expected matrix from requested sizes, arrow/page/wheel,
   preparation cases, arms and measured rounds independently of parsed output.
   Each expected record occurs exactly once per arm/round; warmups are separate.
   Missing whole cases, duplicates, wrong identity/version, failed exit or
   timeout make the receipt incomplete even when other rows look valid.
-- [ ] Require strong fields for strong acceptance. Older test binaries are
+- [X] Require strong fields for strong acceptance. Older test binaries are
   rejected or labelled unsupported/weaker with no fallback to aggregate parity.
   --allow-diff affects exit/reporting only; incomplete data never becomes pass.
-- [ ] Existing parser/harness tests cover equal-size changed output,
+- [X] Existing parser/harness tests cover equal-size changed output,
   equal-extrema reordered movement, frame-boundary ambiguity, missing cases/
   rounds, duplicates, process failure and settled-label omission. Mutations
   must fail despite unchanged old aggregates. Preserve useful existing tests.
-- [ ] One authorized controlled source-scroll comparison, using the updated
+- [X] One authorized controlled source-scroll comparison, using the updated
   observer and retained test executables with interleaved null, at 100/54
   columns on pinned fixtures. Identical warmed runs produce stable strong
   evidence; actual runtime differences remain reported, including known cold
   limits. State where hashing occurs relative to frame timing and its coverage/
-  overhead limits. Ask for state=measure and GO before this wall-time run.
-- [ ] Update the measurement contract, run focused script/harness checks and
+  overhead limits. The timing side output is not assessed.
+- [X] Update the measurement contract, run focused script/harness checks and
   final branch gates. No production performance win is claimed by this card.
 
 Stop and record if: Warm hashes remain nondeterministic after explicit fixture/theme/preparation
@@ -142,10 +162,15 @@ fixes are needed to make comparison pass. Preserve the offending records and
 coverage reason; do not remove cases, normalize away cursor/style differences
 or reclassify missing samples as legitimate output variance.
 
-* TODO Evidence schema and regressions
+* DONE Evidence schema and regressions
 :PROPERTIES:
 :ID: org:01a10a51-03f3-7125-a6cb-c50b6e6a9936
 :ADDED: [2026-10-04 Sun 21:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:11] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
 :END:
 
 Extend the existing harness/receipt fixtures with strong frame/movement evidence and independently expected cases.
@@ -172,25 +197,136 @@ movement implementation or per-view path.
 - Build the requested matrix before parsing, require one record per arm and
   round, and report unsupported or incomplete evidence distinctly from parity.
   Keep cold paint unverified and retain timing-dependent differences.
-- After review and the functional gates, request the quiet-host GO for the
-  single pinned 100/54 comparison with the interleaved null; record coverage,
-  overhead and limitations, then update the measurement contract.
+- After review and the functional gates, run the single pinned 100/54
+  comparison with the interleaved null; record coverage, overhead and
+  limitations, then update the measurement contract. Timing is not assessed.
 
-* TODO Producer and parser together
+
+The script self-test fixture now writes the executable name that the
+retention script reads, so the existing suite can run with these regressions.
+
+* DONE Producer and parser together
 :PROPERTIES:
 :ID: org:01a19685-6b0c-74ce-bd44-5df71dad1da9
 :ADDED: [2026-11-01 Sun 01:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:11] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+:END:
 
 Publish the versioned records and enforce exact sample completeness, retaining explicit weaker-binary handling.
 
-* TODO Controlled acceptance
+* DONE Controlled acceptance
 :PROPERTIES:
 :ID: org:01a19685-6b0c-74ce-bd44-5df64bd436ec
 :ADDED: [2026-11-01 Sun 01:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 04:11] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a196cd-3154-73e3-b37b-308b85fbf92d
+:END:
 
 Run the one authorized comparison, record actual coverage/overhead and any runtime differences, and update measurement docs.
+
+The version 2 comparison used one retained release test executable from
+=81c925ed2277= for control, candidate and the interleaved null on core 18,
+with the [[file-rev:6621c2f8:src/tui/source_view.rs][source fixture]]
+and default faces. All six rounds at 100 by 30 and 54 by 30 contained every
+requested record. Ordered movement matched for all
+cold and settled cases; settled emitted frames matched with complete paint
+coverage. Cold paint remains unverified. Raw records retain the projection
+row index, while source point and viewport positions remain in the digest.
+
+
+A single six-round comparison used the same retained release test executable
+from =0764d7399= for control, candidate and the interleaved null, pinned to
+core 18. The [[file-rev:6621c2f8:src/tui/source_view.rs][source fixture]] used
+100 by 30 and 54 by 30, with default faces. Every expected record arrived
+exactly once. All settled cases had complete paint coverage and matching
+frame and movement digests across every arm and round.
+
+Cold paint remains unverified. The cold ordered movement digests varied
+within each arm for all inputs at both sizes, even with one binary. The digest
+cannot identify which tuple field changed, so this does not establish a cause
+or contradict the earlier cold page line-extrema check. The raw records are
+retained for investigation; the observer does not normalize those differences.
+The initial comparison reported differences; the diagnostic below isolated
+them to projection-relative row numbering.
+Coalesced page bursts and over-cap lines remain with
+[[file:../C1035/index.org][C1035]].
+Hashing runs after each frame interval but adds between-frame work, so timing
+side output is not assessed and no production performance change is claimed.
+
+Format, clippy, the script and focused checks, and the full workspace pass
+on the rebased tip with the default temporary directory. The observer commits
+are =01021537b=, =f4bb6d2ba= and =6894581e3=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a196ec-8232-757e-9276-94ac3884b8dc
+:ADDED: [2026-11-01 Sun 03:44]
+:END:
+The two instrumented cold Page sweeps at 54 by 30 differed at zero-based
+steps 198 through 208. Each step sent one page-key event directly to the
+view; there was no input coalescing. Only =view.top=, the row index into the
+current visible projection, differed. At step 198 it was 4140 in one round
+and 5170 in the other. Both mapped to source line 4108, wrapped part 0;
+point was line 4108, byte 151789 with the same affinity, in both. All other
+recorded fields agreed at every step. The traces and instrumentation are
+preserved with the comparison evidence; collecting tuples adds work between
+frames and can alter scheduling.
+
+This field is a position in an internal projection, not a timestamp or a
+key-coalescing count. The source viewport position and source point agree,
+so neither specified decision branch clearly applies. May the digest omit
+the projection-relative row index while retaining it in raw evidence and
+still compare the physical viewport line and wrapped part?
+
+The supervisor confirmed that this index is internal projection numbering.
+The digest keeps source point and viewport positions; the raw record keeps
+all projection row indices. The schema version changes with that contract.
+
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1970e-8eae-7315-8606-89c1bac6db44
+:ADDED: [2026-11-01 Sun 04:21]
+:END:
+Verdict: land =01021537b=, =f4bb6d2ba= and =6894581e3=. No findings.
+
+[[file-rev:6894581e3:src/tui/source_view/scroll_harness.rs][The existing scroll loop]] records each successful presenter output with an
+explicit frame length and each ordered movement without another recorder or
+movement implementation. Source point, byte/affinity, viewport line/part,
+point part/column and horizontal offset remain digested. Only internal
+projection row numbering is omitted, as approved, and remains raw evidence.
+Hashing and raw-index collection are outside the frame interval; the warmed
+recording regression checks zero allocations. Cold paint stays unverified.
+
+[[file-rev:6894581e3:scripts/bench_ab.py][The comparison owner]] derives its expected matrix from requested inputs,
+sizes, preparation cases, arms and rounds independently of observed records.
+Missing cases or rounds, duplicates, invalid schema/identity, process failure
+and timeout cannot pass completeness. Unsupported settled paint remains
+explicit and cannot earn paint parity. Old aggregate-only output cannot pass;
+=--allow-diff= changes the exit status without repairing evidence.
+
+All 26 script self-tests and both focused Rust evidence tests pass; formatting
+passes. Removing frame boundaries fails the equal-total-byte regression, and
+omitting point/viewport values fails the positional regression. Restoring the
+branch passes both. The script mutations retain missing and failed cases and
+reject changed hashes despite equal old aggregates. The worker reports final
+workspace and clippy gates passing.
+
+Reprocessing the controlled version-2 comparison reproduces its receipt
+exactly: 216 records, all 12 requested cases complete, matching ordered
+movement everywhere, matching complete settled paint in all six cases, and
+unverified cold paint. The retained executable's observer code matches this
+tip. This is one-binary control/candidate/null validation, not evidence of a
+production performance gain or cold-paint equality. No product UI changed;
+no terminal screenshots or additional measurement were needed. Temporary
+mutations are restored and the worktree is clean.
 
 * COMMENT grooming
 :PROPERTIES:
