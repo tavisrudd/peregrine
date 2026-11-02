@@ -161,6 +161,40 @@ cleanup without presenting the bootstrap. Accepted shutdown cancels initial
 loading and drains its reply before exit. Subscriptions are not advertised or
 implemented in this slice.
 
+An interactive controller that declares =owns_pty_input= can use
+=ui.frame_barrier= when the ordered input listener is active. The request names
+the session, connection, frame, input epoch and exact cumulative byte prefix,
+a 1–30000 ms timeout and optional terminal dimensions. Byte positions are
+decimal strings. The observer stops writing while the request is outstanding.
+The listener receipt precedes decoder admission and the completed input turn;
+shared foreground readiness and the accepted output witness then gate the reply.
+The result extends the ordinary snapshot with the input prefix, presentation
+serial, output epoch and flushed output byte position. It distinguishes a new
+presentation from a retained image after an unchanged result. Later input
+supersedes the observation. Cancellation, stale owners, input loss, failed
+presentation and deadlines fail the observation; none grants cursor authority or
+requests a redraw. Terminal handoff invalidates output certification. Direct
+input, print connections and controllers that do not own the input stream do
+not advertise the capability.
+
+The initialized controller uses the returned session, connection, frame and
+input epoch in a JSON-RPC request. This example asserts a 54 by 30 frame after
+six terminal bytes:
+
+#+begin_src json
+{"jsonrpc":"2.0","id":"controller:b1","method":"ui.frame_barrier",
+ "params":{"session":"s1","connection":"e1","frame":"f0",
+           "input":{"epoch":"i1","through_byte":"6"},
+           "timeout_ms":10000,"geometry":{"columns":54,"rows":30}}}
+#+end_src
+
+The byte counter starts with the listener epoch. The controller includes
+terminal-query replies in its count and sends no input before the epoch is
+established. The output position counts all successful terminal writes through
+the shared output transport; the controller reads through that position before
+capturing. A changed image needs its accepted presentation; an unchanged result
+can retain the still-valid accepted image.
+
 Known action support comes from immutable resource facts.
 =ResourceData::can_reload= distinguishes a retained provider authority or current
 local backing from immutable memory and pinned local snapshots; the actual reload

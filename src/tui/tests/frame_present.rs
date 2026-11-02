@@ -3088,6 +3088,7 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     let shared = std::rc::Rc::new(std::cell::RefCell::new(TestOutput::new()));
     let mut output = super::super::presenter::UiOutput::memory(std::rc::Rc::clone(&shared));
     present(&mut session, &mut output).unwrap();
+    assert!(output.output_witness().is_some());
     let before = shared.borrow().frames.last().unwrap().rows.clone();
     session.frame.echo.notice = Some(("Captured notice".to_owned(), None));
     present(&mut session, &mut output).unwrap();
@@ -3104,6 +3105,7 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     shared.borrow_mut().fail_flush = true;
     assert!(present(&mut session, &mut output).is_err());
     assert_eq!(shared.borrow().frames.len(), completed);
+    assert!(output.output_witness().is_none());
 }
 
 #[test]

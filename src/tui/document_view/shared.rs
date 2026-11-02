@@ -5,6 +5,12 @@ use std::sync::{
     Mutex,
 };
 
+impl super::super::buffer::SharedFreshness for App {
+    fn shared_fresh(&self) -> bool {
+        self.fold_generation == self.buffer.shared_state().layout_generation()
+    }
+}
+
 pub(in crate::tui) struct SharedDocumentState {
     generation: AtomicU64,
     state: Mutex<FoldState>,

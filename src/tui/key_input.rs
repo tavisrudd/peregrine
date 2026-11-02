@@ -143,10 +143,12 @@ impl Session {
                 *slot.borrow_mut() = listener.clone();
             });
             let source = listener.as_ref().map(|listener| {
-                ingress::install(
+                let (source, progress) = ingress::install(
                     Box::new(listener::Input(std::rc::Rc::clone(listener))),
                     escape_window,
-                )
+                );
+                *listener.ingress_progress.borrow_mut() = Some(progress);
+                source
             });
             Ok(Self { listener, source })
         }
@@ -551,6 +553,81 @@ fn listener_enabled() -> bool {
     {
         false
     }
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(super) fn barrier_epoch() -> Option<std::rc::Rc<str>> {
+    LISTENER.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|listener| listener.epoch.borrow().clone())
+    })
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(super) fn barrier_stream_live() -> bool {
+    LISTENER.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(|listener| listener.live())
+    })
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(super) fn barrier_fence(through: u64) -> Option<u64> {
+    LISTENER.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|listener| listener.fence(through))
+    })
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(super) fn barrier_progress(generation: u64) -> Option<(u64, u64, ingress::Progress, bool)> {
+    LISTENER.with(|slot| {
+        let slot = slot.borrow();
+        let listener = slot.as_ref()?;
+        let receipt = listener.fence_receipt(generation)?;
+        let progress = listener.ingress_progress.borrow().as_ref()?.get();
+        let decoder_empty = with_decoder(|decoder| {
+            decoder.pending.is_empty() && decoder.deferred_escape_until.is_none()
+        });
+        Some((receipt, listener.published_bytes(), progress, decoder_empty))
+    })
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(super) fn input_progress() -> Option<(u64, ingress::Progress, bool)> {
+    LISTENER.with(|slot| {
+        let slot = slot.borrow();
+        let listener = slot.as_ref()?;
+        let progress = listener.ingress_progress.borrow().as_ref()?.get();
+        let decoder_empty = with_decoder(|decoder| {
+            decoder.pending.is_empty() && decoder.deferred_escape_until.is_none()
+        });
+        Some((listener.published_bytes(), progress, decoder_empty))
+    })
+}
+
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn barrier_epoch() -> Option<std::rc::Rc<str>> {
+    None
+}
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn barrier_stream_live() -> bool {
+    false
+}
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn barrier_fence(_: u64) -> Option<u64> {
+    None
+}
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn barrier_progress(_: u64) -> Option<(u64, u64, ingress::Progress, bool)> {
+    None
+}
+#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
+pub(super) fn input_progress() -> Option<(u64, ingress::Progress, bool)> {
+    None
 }
 
 /// Startup-only description of the actual input wait capability.

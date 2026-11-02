@@ -1,11 +1,40 @@
-//! Read-only completion barriers for observed interaction latency.
-//! These questions do not schedule work, hold presentation or dispatch commands.
+//! Shared completion facts for interaction timing and frame observation.
 use super::{frame_state::SessionRuntime, overlay::Overlay};
+
+/// Timing retains the loop's ordinary peer refresh before its geometry check.
+pub(super) fn phases(runtime: &mut SessionRuntime, external_pending: bool) -> (bool, bool) {
+    let (task_ready, render_ready) = base_phases(runtime, external_pending, false);
+    let render_ready = render_ready && !runtime.other_window_geometry_pending();
+    (task_ready, render_ready)
+}
+
+fn base_phases(runtime: &SessionRuntime, external_pending: bool, frame: bool) -> (bool, bool) {
+    let task_ready = !external_pending
+        && !(if frame {
+            task_pending_for(runtime, true)
+        } else {
+            task_pending(runtime)
+        });
+    (task_ready, task_ready && !pending_for(runtime, frame))
+}
+
+/// Frame-wide completion adds queued input and visible peer readiness to the
+/// same foreground predicates used by interaction timing.
+pub(super) fn frame_complete(runtime: &SessionRuntime, external_pending: bool) -> bool {
+    if !base_phases(runtime, external_pending, true).1 {
+        return false;
+    }
+    runtime.accepted_peers_ready()
+}
 
 /// The pending interaction may close only after its foreground result exists.
 /// Detached discovery, syntax prefetch, fades and idle metadata are not barriers.
 pub(super) fn pending(runtime: &SessionRuntime) -> bool {
-    task_pending(runtime)
+    pending_for(runtime, false)
+}
+
+fn pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
+    task_pending_for(runtime, frame)
         || runtime.navigation.staging()
         || runtime.navigation.window().interaction_pending()
         || overlay_pending(&runtime.frame.input.overlay)
@@ -17,18 +46,31 @@ pub(super) fn pending(runtime: &SessionRuntime) -> bool {
 /// The intentional which-key delay is not task work: map activation settles
 /// with its own frame; the deadline starts an independent help-setup event.
 pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
+    task_pending_for(runtime, false)
+}
+
+fn task_pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
     let navigation = &runtime.navigation;
     let input = &runtime.frame.input;
     navigation.stage_wait.is_some()
-        || runtime
-            .editor
-            .holds_event(input.interaction_timing.current_context())
+        || if frame {
+            runtime.editor.pending()
+        } else {
+            runtime
+                .editor
+                .holds_event(input.interaction_timing.current_context())
+        }
         || navigation.pending_initial_source.is_some()
         || navigation.pending_source_open.is_some()
         || runtime.frame.display.initial_resource.pending()
         || input.window_wait.is_some()
         || input.pending_cursor.is_some()
         || input.pending_search_command.is_some()
+        || (frame
+            && (!input.typeahead.is_empty()
+                || !input.pending_search_commands.is_empty()
+                || input.executing_search_command.is_some()
+                || input.snapshot_refresh_pending))
         || input.has_deferred_input()
         || input.replay_after_present.is_some()
         || input

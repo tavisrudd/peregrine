@@ -27,15 +27,30 @@ class Provider:
         self.uri = "test:initial.org"
         self.cancellations = []
         self.target = target or {}
+        self.pending_output = None
 
     def send(self, message):
-        self.peer.sendall(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
+        data = json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n"
+        if self.pending_output is not None:
+            self.pending_output.extend(data)
+        else:
+            self.peer.sendall(data)
 
-    def initialize(self):
+    def nonblocking(self):
+        self.pending_output = bytearray()
+        self.peer.setblocking(False)
+
+    def flush_pending(self):
+        if self.pending_output:
+            sent = self.peer.send(self.pending_output)
+            del self.pending_output[:sent]
+
+    def initialize(self, owns_pty_input=False):
         self.send({"id": "controller:init", "method": "session.initialize", "params": {
             "version": 1, "providers": [{"id": "test", "schemes": ["test"],
                 "scopes": ["test:"], "capabilities": ["read", "resolve"]}],
-            "limits": {"record_bytes": 2097152, "pending_requests": 32}}})
+            "limits": {"record_bytes": 2097152, "pending_requests": 32},
+            "owns_pty_input": owns_pty_input}})
 
     def receive(self, predicate):
         while True:
@@ -51,14 +66,15 @@ class Provider:
             else:
                 raise AssertionError(f"unexpected message: {message}")
 
-    def read_result(self, request, mime, *, revision="v1", text=None):
+    def read_result(self, request, mime, *, revision="v1", text=None,
+                    name="STARTUP_RESOURCE"):
         if text is None:
             text = ("fn startup_marker() {}\n" if mime == "text/x-rust"
                     else "* Startup\nSTARTUP_BODY\n" if mime == "text/org"
                     else "# Startup\nSTARTUP_BODY\n")
         self.send({"id": request["id"], "result": {"uri": self.uri,
             "canonical_uri": self.uri, "revision": revision, "text": text,
-            "name": "STARTUP_RESOURCE", "mime": mime}})
+            "name": name, "mime": mime}})
 
     def close(self):
         self.reader.close()
@@ -190,6 +206,85 @@ def exercise_refresh(binary, root, width):
             view.send(b"\x1b-")
             wait_exit(view, True)
             print(f"frontend refresh {width}: v1/open, v2/reload, v3/watch passed")
+    finally:
+        provider.close()
+
+
+def exercise_barrier(binary, root, width):
+    """Exercise unread input, cancellation and no-op on the real loop."""
+    root.mkdir()
+    provider = Provider()
+    try:
+        with StartupViewer(binary, [], width, root,
+                           arguments=["--frontend-fd", str(provider.child.fileno()), provider.uri],
+                           pass_fds=(provider.child.fileno(),)) as view:
+            provider.child.close()
+            provider.initialize(owns_pty_input=True)
+            initialized = provider.receive(lambda message: message.get("id") == "controller:init")["result"]
+            assert "frame-barrier" in initialized["capabilities"]
+            read = provider.receive(lambda message: message.get("method") == "fs.read")
+            params = {"session": initialized["session"], "connection": initialized["connection"],
+                      "frame": initialized["frames"][0]["id"],
+                      "input": {"epoch": initialized["input_epoch"], "through_byte": "6"},
+                      "timeout_ms": 10000, "geometry": {"columns": width, "rows": 30}}
+            view.send(b"\x1b[B\x1b[B")
+            provider.send({"id": "controller:held", "method": "ui.frame_barrier", "params": params})
+            provider.send({"id": "controller:held-probe", "method": "session.snapshot", "params": {}})
+            provider.receive(lambda message: message.get("id") == "controller:held-probe")
+            provider.read_result(read, "text/org", text="* Startup\nSTARTUP_BODY\nline 2\nline 3\nline 4\n")
+            view.wait_text("STARTUP_BODY")
+            held = provider.receive(lambda message: message.get("id") == "controller:held")["result"]["barrier"]
+            assert held["through_byte"] == held["admitted_through_byte"] == "6"
+            params["input"]["through_byte"] = "7"
+            provider.send({"id": "controller:unread", "method": "ui.frame_barrier", "params": params})
+            provider.send({"id": "controller:probe", "method": "session.snapshot", "params": {}})
+            provider.receive(lambda message: message.get("id") == "controller:probe")
+            view.send(b"\x00")
+            done = provider.receive(lambda message: message.get("id") == "controller:unread")["result"]["barrier"]
+            assert done["through_byte"] == done["admitted_through_byte"] == "7"
+            assert done["image"] == "retained"
+
+            view.send(b"\x00\x00")
+            params["input"]["through_byte"] = "9"
+            provider.send({"id": "controller:newer", "method": "ui.frame_barrier", "params": params})
+            provider.receive(lambda message: message.get("id") == "controller:newer")
+            params["input"]["through_byte"] = "8"
+            provider.send({"id": "controller:old-prefix", "method": "ui.frame_barrier", "params": params})
+            old = provider.receive(lambda message: message.get("id") == "controller:old-prefix")
+            assert "superseded" in old["error"]["message"]
+
+            params["input"]["through_byte"] = "10"
+            provider.send({"id": "controller:cancelled", "method": "ui.frame_barrier", "params": params})
+            provider.send({"id": "controller:busy", "method": "ui.frame_barrier", "params": params})
+            busy = provider.receive(lambda message: message.get("id") == "controller:busy")
+            assert "busy" in busy["error"]["message"]
+            provider.send({"id": "controller:cancel", "method": "request.cancel",
+                           "params": {"id": "controller:cancelled"}})
+            cancelled = provider.receive(lambda message: message.get("id") == "controller:cancelled")
+            assert "cancelled" in cancelled["error"]["message"]
+            provider.receive(lambda message: message.get("id") == "controller:cancel")
+            params["session"] = "stale-session"
+            provider.send({"id": "controller:stale", "method": "ui.frame_barrier", "params": params})
+            stale = provider.receive(lambda message: message.get("id") == "controller:stale")
+            assert "stale-owner" in stale["error"]["message"]
+            params["session"] = initialized["session"]
+            params["input"]["epoch"] = "stale-epoch"
+            provider.send({"id": "controller:stale-epoch", "method": "ui.frame_barrier", "params": params})
+            stale_epoch = provider.receive(lambda message: message.get("id") == "controller:stale-epoch")
+            assert "stale-owner" in stale_epoch["error"]["message"]
+            params["input"]["epoch"] = initialized["input_epoch"]
+            params["timeout_ms"] = 1
+            provider.send({"id": "controller:timeout", "method": "ui.frame_barrier", "params": params})
+            timed_out = provider.receive(lambda message: message.get("id") == "controller:timeout")
+            assert "timeout" in timed_out["error"]["message"]
+            params["timeout_ms"] = 10000
+            provider.send({"id": "controller:disconnect", "method": "ui.frame_barrier", "params": params})
+            provider.send({"id": "controller:disconnect-probe", "method": "session.snapshot", "params": {}})
+            provider.receive(lambda message: message.get("id") == "controller:disconnect-probe")
+            provider.reader.close()
+            provider.peer.close()
+            view.send(b"\x1b-")
+            wait_exit(view, True)
     finally:
         provider.close()
 

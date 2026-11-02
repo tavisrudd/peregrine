@@ -133,6 +133,14 @@ frame-local causal lifecycles through queueing, dispatch, replay and completion.
 =src/tui/interaction_readiness.rs= asks existing owners separately about task
 completion and render readiness. Layout and visible styling can outlive the task;
 existing combined preview readiness remains a conservative task boundary.
+The frame barrier uses those same task and render facts with frame-wide input
+queues and visible peers. It observes peer freshness without refreshing them;
+the shared fold generation and the existing accepted position witness cover
+shared state and the last painted interpretation and geometry. Ordinary loop
+admission retains the existing peer refresh. The terminal listener publishes a
+byte-prefix fence only after its ring publication; the existing reader and
+decoder separately establish admission and drain. A successful presentation
+records the output transport's flushed byte position and accepted serial.
 The generic cursor boundary no-op closes explicitly before unrelated animation
 painting. This does not establish general per-cell causal attribution for every
 simultaneous input and autonomous update.

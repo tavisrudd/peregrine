@@ -259,7 +259,9 @@ pub(crate) struct QueuedControl {
 impl QueuedControl {
     fn new(request: Request) -> Self {
         let started = Instant::now();
-        let context = crate::event_trace::enabled().then(|| {
+        let context = (crate::event_trace::enabled()
+            && !matches!(&request.control, protocol::Control::FrameBarrier { .. }))
+        .then(|| {
             let id = crate::event_trace::new_event_id();
             crate::event_trace::emit(crate::event_trace::Record::EventStarted {
                 id,
@@ -313,6 +315,7 @@ pub(crate) struct Client {
     resources: Mutex<HashMap<Key, Slot>>,
     next: AtomicU64,
     connected: AtomicBool,
+    print_mode: AtomicBool,
 }
 
 pub(crate) struct Connection {
@@ -377,6 +380,7 @@ impl Connection {
             resources: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
             connected: AtomicBool::new(true),
+            print_mode: AtomicBool::new(false),
         });
         let service = client.clone();
         let pump = WorkerJob::spawn_service("Frontend socket", move |permit| {
@@ -544,6 +548,8 @@ impl Client {
         self.registration
             .set(configuration.clone())
             .map_err(|_| "frontend already initialized")?;
+        self.print_mode
+            .store(result["mode"].as_str() == Some("print"), Ordering::Release);
         *current = Some(configuration);
         drop(current);
         self.reply(id, Ok(result))
@@ -659,6 +665,11 @@ impl Client {
                     };
                 }
             };
+            if matches!(&control, protocol::Control::FrameBarrier { .. })
+                && self.print_mode.load(Ordering::Acquire)
+            {
+                return self.error(&json!(id), -32004, "barrier:unsupported");
+            }
             if !id.is_empty() {
                 let mut admitted = self.admitted.lock().unwrap();
                 if admitted.contains(&id) {

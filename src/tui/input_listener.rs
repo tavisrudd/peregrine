@@ -17,7 +17,7 @@ use std::{
     },
     rc::Rc,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::{Duration, Instant},
@@ -38,6 +38,11 @@ struct Control {
     notifier: Arc<UiNotifier>,
     writer: UnixStream,
     stopped: AtomicBool,
+    fence_target: AtomicU64,
+    fence_request: AtomicU64,
+    fence_receipt: AtomicU64,
+    fence_published: AtomicU64,
+    published_bytes: AtomicU64,
     #[cfg(test)]
     allocations: std::sync::atomic::AtomicU64,
 }
@@ -130,6 +135,8 @@ pub(super) struct Listener {
     collected_generation: Cell<u64>,
     publication_generation: Cell<u64>,
     failure: RefCell<Option<io::Error>>,
+    pub(super) ingress_progress: RefCell<Option<Rc<Cell<super::ingress::Progress>>>>,
+    pub(super) epoch: RefCell<Rc<str>>,
 }
 impl Listener {
     pub(super) fn start(hint: Option<u32>) -> io::Result<Self> {
@@ -155,6 +162,11 @@ impl Listener {
             notifier: Arc::clone(&wake.notifier),
             writer: control_writer,
             stopped: AtomicBool::new(false),
+            fence_target: AtomicU64::new(0),
+            fence_request: AtomicU64::new(0),
+            fence_receipt: AtomicU64::new(0),
+            fence_published: AtomicU64::new(0),
+            published_bytes: AtomicU64::new(0),
             #[cfg(test)]
             allocations: std::sync::atomic::AtomicU64::new(u64::MAX),
         });
@@ -219,6 +231,8 @@ impl Listener {
             collected_generation: Cell::new(0),
             publication_generation: Cell::new(0),
             failure: RefCell::new(None),
+            ingress_progress: RefCell::new(None),
+            epoch: RefCell::new(crate::frontend::discriminator("i").into()),
         };
         listener.wait_ack(RUN);
         Ok(listener)
@@ -279,6 +293,31 @@ impl Listener {
         crate::platform::notify_socket(&self.control.writer);
         self.wait_ack(command);
     }
+    /// Request publication through a terminal byte prefix without waiting on UI.
+    pub(super) fn fence(&self, through: u64) -> Option<u64> {
+        let generation = self
+            .control
+            .fence_request
+            .load(Ordering::Relaxed)
+            .checked_add(1)?;
+        self.control.fence_target.store(through, Ordering::Relaxed);
+        self.control
+            .fence_request
+            .store(generation, Ordering::Release);
+        crate::platform::notify_socket(&self.control.writer);
+        Some(generation)
+    }
+
+    pub(super) fn fence_receipt(&self, generation: u64) -> Option<u64> {
+        (self.control.fence_receipt.load(Ordering::Acquire) == generation)
+            .then(|| self.control.fence_published.load(Ordering::Relaxed))
+    }
+    pub(super) fn published_bytes(&self) -> u64 {
+        self.control.published_bytes.load(Ordering::Acquire)
+    }
+    pub(super) fn live(&self) -> bool {
+        !self.control.stopped.load(Ordering::Acquire) && !self.job.result_ready()
+    }
     pub(super) fn active(&self, active: bool) {
         if active {
             if self.holds.get() == 0 {
@@ -291,6 +330,7 @@ impl Listener {
         } else {
             self.holds.set(self.holds.get() + 1);
             if self.holds.get() == 1 {
+                *self.epoch.borrow_mut() = crate::frontend::discriminator("i").into();
                 self.command(PAUSE);
             }
         }
@@ -571,6 +611,7 @@ fn run(
     let lines = &control.notifier.lines;
     let mut acknowledged = u64::MAX;
     let mut resize = None;
+    let mut byte_position = 0u64;
     loop {
         let command = lines.control.command.load(Ordering::Acquire);
         if command != acknowledged {
@@ -602,8 +643,14 @@ fn run(
                         flush(producer, &control.notifier, clock);
                         return Ok(());
                     }
-                    Ok(Some(len)) if len < ring::READ_SIZE => break,
-                    Ok(Some(_)) => (),
+                    Ok(Some(len)) => {
+                        byte_position = byte_position
+                            .checked_add(len as u64)
+                            .ok_or("terminal input byte position overflow")?;
+                        if len < ring::READ_SIZE {
+                            break;
+                        }
+                    }
                     Ok(None) => break,
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => break,
@@ -620,7 +667,22 @@ fn run(
                 }
             }
         }
+        control
+            .published_bytes
+            .store(byte_position, Ordering::Release);
         flush(producer, &control.notifier, clock);
+        let request = control.fence_request.load(Ordering::Acquire);
+        if request != 0
+            && request != control.fence_receipt.load(Ordering::Relaxed)
+            && active
+            && byte_position >= control.fence_target.load(Ordering::Relaxed)
+        {
+            control
+                .fence_published
+                .store(byte_position, Ordering::Relaxed);
+            control.fence_receipt.store(request, Ordering::Release);
+            control.notifier.notify_input();
+        }
         if lines.control.command.load(Ordering::Acquire) != command {
             continue;
         }

@@ -568,6 +568,17 @@ Provider refreshes use the shared [reload behavior](#reloading-files). Retained
 snapshots remain readable after the controller disconnects, but fresh requests
 require a live provider.
 
+A controller that exclusively owns and counts the terminal input stream can
+declare `owns_pty_input` during initialization and use `ui.frame_barrier` to
+observe completion of an exact byte prefix. The request names the session,
+connection, frame, input epoch and byte position, with a timeout and optional
+terminal dimensions. It succeeds only after foreground work and an accepted
+terminal image are ready. The reply identifies that image and its output byte
+position. Later input supersedes the request; cancellation, loss of terminal
+ownership, output failure and timeouts do not produce a completion result.
+Controllers must count every terminal input byte and wait for the reply before
+writing more. Sessions without the ordered listener do not offer this capability.
+
 #### Jump targets
 
 Open a physical source location with `pere FILE:LINE` or `pere FILE:LINE:COLUMN`,

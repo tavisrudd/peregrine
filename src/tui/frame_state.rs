@@ -1067,10 +1067,8 @@ impl SessionRuntime {
         external_pending: bool,
         diagnostic_pending: bool,
     ) {
-        let task_ready = !external_pending && !super::interaction_readiness::task_pending(self);
-        let render_ready = task_ready
-            && !super::interaction_readiness::pending(self)
-            && !self.other_window_geometry_pending();
+        let (task_ready, render_ready) =
+            super::interaction_readiness::phases(self, external_pending);
         self.frame.input.interaction_timing.ready(
             now,
             task_ready,
@@ -2164,6 +2162,20 @@ impl SessionRuntime {
                     .navigation
                     .parked_view_mut(self.reference(id))
                     .is_some_and(|view| view.geometry_pending())
+        })
+    }
+
+    /// Check accepted peers without refreshing their shared state.
+    pub(super) fn accepted_peers_ready(&self) -> bool {
+        self.frame.display.others.iter().all(|layout| {
+            let reference = self.reference(layout.window);
+            let Some(view) = self.navigation.parked_view(reference) else {
+                return false;
+            };
+            !view.geometry_pending()
+                && view.view().shared_fresh()
+                && !view.view().interaction_pending()
+                && self.link_witness_current(*layout)
         })
     }
 

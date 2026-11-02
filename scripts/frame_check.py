@@ -34,8 +34,8 @@ a virtual screen (pyte), and every frame is checked:
   `--print --pretty --jump line:N --zoom` lacks);
 - no frame echoes a key turned away ("Still loading");
 - the stage run ends on the same screen as its keys given one at a time,
-  each after the one before settled, so no key given during a stage is
-  lost or runs out of order;
+  each after an input and accepted-frame barrier, so no key given during a
+  stage is lost or runs out of order;
 - in the folds, narrow and stage runs, a key pressed alone moves point at most
   once: from the frame it lands on to the next key, the current line leaves
   its text at most once (a fold mark at the end of a heading aside), so a
@@ -62,6 +62,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import pty
@@ -79,8 +80,6 @@ import unittest
 import pyte
 from wcwidth import wcwidth
 
-from core_event_check import settle_activity
-
 ROOT = Path(__file__).resolve().parent.parent
 FRAME_BEGIN = b"\x1b[?2026h"
 FRAME_END = b"\x1b[?2026l"
@@ -95,10 +94,6 @@ REFUSED = "Still loading"
 # The mark a folded heading's row ends with (src/render.rs): a fold change
 # redraws it without moving point.
 FOLD_MARK = re.compile(r" [⤷…↴]$")
-# Named fold replay opens a command palette before staging. A shorter quiet
-# interval can end capture while its queued resize/fold commands still run.
-# This remains an observation heuristic, not a worker-completion barrier.
-SETTLE_S = 1.2
 # HEADER_HOLD and FAST_SCROLL_GAP in src/tui/header_line.rs, and how late the
 # checker may see a frame or a key against the viewer's clock.
 HOLD_S = 0.25
@@ -322,11 +317,49 @@ class Capture:
     # when each key was written
     keys: list[float]
     checkpoints: list[int] = field(default_factory=list)
+    input_raw: bytes = b""
+    barriers: list[dict] = field(default_factory=list)
+
+
+def validate_barrier(result: dict, frame: str, epoch: str, through: int,
+                     previous: dict | None) -> int:
+    if (result.get("frame") != frame or result.get("input_epoch") != epoch
+            or result.get("through_byte") != str(through)
+            or result.get("admitted_through_byte") != str(through)
+            or result.get("image") not in ("presented", "retained")):
+        raise AssertionError(f"invalid barrier identity: {result}")
+    try:
+        serial = int(result["presentation_serial"])
+        output = int(result["output_through_byte"])
+        output_epoch = result["output_epoch"]
+        if serial < 0 or output < 0 or not isinstance(output_epoch, str) or not output_epoch:
+            raise ValueError("invalid output witness")
+    except (KeyError, ValueError, TypeError) as error:
+        raise AssertionError(f"invalid output witness: {result}") from error
+    if previous:
+        if (output_epoch != previous["output_epoch"]
+                or output < int(previous["output_through_byte"])
+                or serial < int(previous["presentation_serial"])):
+            raise AssertionError(f"stale barrier witness: {result}")
+        if (through > int(previous["through_byte"]) and result["image"] == "presented"
+                and serial == int(previous["presentation_serial"])):
+            raise AssertionError(f"changed result has stale presentation: {result}")
+    return output
+
+
+def wait_for_output(through: int, size, read, poll, deadline: float, now=time.monotonic) -> None:
+    while size() < through:
+        if poll() is not None or now() >= deadline:
+            raise AssertionError("accepted output prefix did not arrive")
+        read(deadline)
 
 
 def capture(binary: Path, document: Path, width: int, height: int, runs: list,
-            args: list[str] = (), env_override: dict[str, str | None] | None = None) -> Capture:
+            args: list[str] = (), env_override: dict[str, str | None] | None = None,
+            failure_dump: tuple[Path, str] | None = None) -> Capture:
     """Run the viewer through every scroll run and return the bytes it wrote, with times."""
+    from frontend_startup_check import Provider
+
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
 
@@ -334,69 +367,150 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
         os.setsid()
         fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
-    env = {**os.environ, "TERM": "xterm-256color"}
+    env = {key: value for key, value in os.environ.items() if key not in ("TMUX", "TMUX_PANE")}
+    env["TERM"] = "xterm-256color"
     for name, value in (env_override or {}).items():
         if value is None:
             env.pop(name, None)
         else:
             env[name] = value
+    provider = Provider()
+    provider.uri = "test:observer" + document.suffix
+    if args:
+        if len(args) != 2 or args[0] != "--jump" or not args[1].startswith("line:"):
+            raise ValueError(f"unsupported observer startup arguments: {args}")
+        provider.target = {"line": int(args[1][5:])}
     process = subprocess.Popen(
-        [str(binary), "--tui", *args, str(document)],
+        [str(binary), "--tui", "--frontend-fd", str(provider.child.fileno()), provider.uri],
         stdin=slave,
         stdout=slave,
         stderr=slave,
         env=env,
         preexec_fn=child,
+        pass_fds=(provider.child.fileno(),),
     )
     os.close(slave)
+    provider.child.close()
+    provider.initialize(owns_pty_input=True)
+    provider.nonblocking()
     output = bytearray()
+    raw_input = bytearray()
+    control_bytes = bytearray()
+    replies: dict[str, dict] = {}
+    seen_replies: set[str] = set()
+    barriers: list[dict] = []
     reads: list[tuple[int, float]] = []
     keys: list[float] = []
     checkpoints: list[int] = []
 
     def read(until: float) -> bool:
-        if not select.select([master], [], [], max(0, until - time.monotonic()))[0]:
+        ready, writable, _ = select.select([master, provider.peer],
+            [provider.peer] if provider.pending_output else [], [], max(0, until - time.monotonic()))
+        if not ready and not writable:
             return False
-        chunk = os.read(master, 1 << 20)
-        if not chunk:
-            raise EOFError("frame capture terminal EOF")
-        output.extend(chunk)
-        reads.append((len(output), time.monotonic()))
+        if writable:
+            provider.flush_pending()
+        if master in ready:
+            chunk = os.read(master, 1 << 20)
+            if not chunk:
+                raise EOFError("frame capture terminal EOF")
+            output.extend(chunk)
+            reads.append((len(output), time.monotonic()))
+        if provider.peer in ready:
+            chunk = provider.peer.recv(1 << 20)
+            if not chunk:
+                raise EOFError("frame capture controller EOF")
+            control_bytes.extend(chunk)
+            while b"\n" in control_bytes:
+                line, _, remainder = control_bytes.partition(b"\n")
+                control_bytes[:] = remainder
+                message = json.loads(line)
+                if message.get("method") == "fs.resolve":
+                    provider.send({"id": message["id"], "result": {"uri": provider.uri, "target": provider.target}})
+                elif message.get("method") == "fs.read":
+                    mime = {".org": "text/org", ".md": "text/markdown", ".rs": "text/x-rust"}.get(document.suffix, "text/plain")
+                    provider.read_result(message, mime, text=document.read_text(), name=document.name)
+                elif "id" in message:
+                    if message["id"] in seen_replies:
+                        raise AssertionError("duplicate controller reply")
+                    seen_replies.add(message["id"])
+                    replies[message["id"]] = message
+                else:
+                    raise AssertionError(f"unexpected controller message: {message}")
         return True
 
     def observe(until: float) -> None:
         # This is a fixed observation window, not a quiet wait.
-        try:
-            while time.monotonic() < until:
-                read(until)
-        except (EOFError, OSError):
-            return
+        while time.monotonic() < until:
+            read(until)
 
-    def settle(timeout: float) -> None:
-        reason = settle_activity(read, process.poll, SETTLE_S, timeout,
-                                 eligible=lambda: output.endswith(FRAME_END))
-        if reason:
-            raise AssertionError(f"frame capture did not settle ({reason}); "
-                                 f"bytes={len(output)} process={process.poll()}")
+    def wait_reply(request_id: str, deadline: float) -> dict:
+        while request_id not in replies:
+            if process.poll() is not None or time.monotonic() >= deadline:
+                raise AssertionError(f"controller request {request_id} timed out or viewer exited")
+            read(deadline)
+        reply = replies.pop(request_id)
+        if "error" in reply:
+            raise AssertionError(f"controller request {request_id} failed: {reply['error']}")
+        return reply["result"]
+
+    def barrier(timeout: float) -> None:
+        request_id = f"controller:barrier{len(barriers)}"
+        expected = len(raw_input)
+        barriers.append({"request": request_id, "requested_input": str(expected),
+                         "requested_geometry": {"columns": columns, "rows": height}})
+        provider.send({"id": request_id, "method": "ui.frame_barrier", "params": {
+            "session": session, "connection": connection, "frame": frame_id,
+            "input": {"epoch": input_epoch, "through_byte": str(expected)},
+            "timeout_ms": min(30000, int(timeout * 1000)),
+            "geometry": {"columns": columns, "rows": height}}})
+        deadline = time.monotonic() + timeout
+        result = wait_reply(request_id, deadline)["barrier"]
+        through = validate_barrier(result, frame_id, input_epoch, expected,
+                                   barriers[-2] if len(barriers) > 1 else None)
+        wait_for_output(through, lambda: len(output), read, process.poll, deadline)
+        barriers[-1].update(result)
+        checkpoints.append(through)
 
     def write(key: str) -> None:
+        nonlocal columns
         keys.append(time.monotonic())
         if key in RESIZES:
             # Sets the terminal's size; the kernel signals the viewer.
             columns = width - NARROWER if key == "narrower" else width
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", height, columns, 0, 0))
         else:
-            os.write(master, KEYS.get(key) or key.encode())
+            remaining = KEYS.get(key) or key.encode()
+            while remaining:
+                count = os.write(master, remaining)
+                if count <= 0:
+                    raise EOFError("frame capture input write failed")
+                raw_input.extend(remaining[:count])
+                remaining = remaining[count:]
 
     try:
-        settle(30)
+        initialized = wait_reply("controller:init", time.monotonic() + 30)
+        if "frame-barrier" not in initialized["capabilities"]:
+            raise AssertionError("controller does not support frame barrier")
+        session, connection = initialized["session"], initialized["connection"]
+        frame_id = initialized["frames"][0]["id"]
+        input_epoch = initialized["input_epoch"]
+        columns = width
+        barrier(30)
+        checkpoints.clear()
         for key, repeats, interval in runs:
             for _ in range(repeats):
                 for burst_key in key if isinstance(key, tuple) else (key,):
                     write(burst_key)
                 observe(time.monotonic() + interval)
-            settle(10)
-            checkpoints.append(len(output))
+            barrier(10)
+    except Exception as error:
+        if failure_dump:
+            directory, name = failure_dump
+            partial = Capture(bytes(output), reads, keys, checkpoints, bytes(raw_input), barriers)
+            dump_capture(directory, name, partial, [])
+            (directory / f"{name}.failure.txt").write_text(f"{type(error).__name__}: {error}\n")
+        raise
     finally:
         process.send_signal(signal.SIGTERM)
         try:
@@ -405,7 +519,8 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             process.kill()
             process.wait()
         os.close(master)
-    return Capture(bytes(output), reads, keys, checkpoints)
+        provider.close()
+    return Capture(bytes(output), reads, keys, checkpoints, bytes(raw_input), barriers)
 
 
 def frames(captured: Capture, width: int, height: int, report: Report,
@@ -1052,11 +1167,23 @@ def dump_capture(dump: Path | None, name: str, captured: Capture, shown: list[Fr
     if dump is not None:
         dump.mkdir(parents=True, exist_ok=True)
         (dump / f"{name}.raw").write_bytes(captured.raw)
+        (dump / f"{name}.input").write_bytes(captured.input_raw)
+        (dump / f"{name}.barriers.json").write_text(json.dumps(captured.barriers, indent=2) + "\n")
         with (dump / f"{name}.frames").open("w") as out:
             for frame in shown:
                 first, last = layout(frame)
                 out.write(f"=== frame {frame.index} at {frame.at:.3f} current {current_rows(frame, first, last)}\n")
                 out.write("\n".join(f"{y:2} {row}" for y, row in enumerate(frame.rows)) + "\n")
+
+
+def checkpoint_frame(captured: Capture, shown: list[Frame]) -> Frame:
+    if not captured.checkpoints:
+        raise AssertionError("capture has no accepted output checkpoint")
+    through = captured.checkpoints[-1]
+    for frame in reversed(shown):
+        if frame.end <= through:
+            return frame
+    raise AssertionError("accepted output checkpoint has no complete frame")
 
 
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
@@ -1079,7 +1206,8 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         print(f"{name}: provider-proved Repeated at line {target}; "
               "scope ends before Following at line 23")
     jump = ["--jump", f"line:{target}"] if narrow else []
-    captured = capture(binary, document, width, height, runs, jump)
+    captured = capture(binary, document, width, height, runs, jump,
+                       failure_dump=(dump, name) if dump else None)
     shown = frames(captured, width, height, report)
     dump_capture(dump, name, captured, shown)
     report.frames = len(shown)
@@ -1175,12 +1303,14 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
             report.add(frame, "key refused", frame.rows[-1].strip()[:60])
     if staged and shown:
         # The keys given one at a time, each after the one before settled.
-        settled_capture = capture(binary, document, width, height, one_at_a_time(runs))
         settled_name = f"{name}-settled"
+        settled_capture = capture(binary, document, width, height, one_at_a_time(runs),
+                                  failure_dump=(dump, settled_name) if dump else None)
         settled = frames(settled_capture, width, height, Report(settled_name))
         dump_capture(dump, settled_name, settled_capture, settled)
         # The echo row aside, which only the burst's last key names.
-        fast, slow = shown[-1], settled[-1]
+        fast = checkpoint_frame(captured, shown)
+        slow = checkpoint_frame(settled_capture, settled)
         for y in range(height - 1):
             if fast.rows[y] != slow.rows[y] or (fast.bg[y] != slow.bg[y]):
                 report.add(fast, "burst ends elsewhere than the keys one at a time",
@@ -1204,87 +1334,51 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
 
 
 class CaptureWaitTests(unittest.TestCase):
-    def run_capture(self, events, runs=()):
-        from unittest.mock import patch
+    def witness(self, **changes):
+        result = {"frame": "f0", "input_epoch": "i1", "through_byte": "3",
+                  "admitted_through_byte": "3", "presentation_serial": "2",
+                  "image": "presented", "output_epoch": "o1",
+                  "output_through_byte": "100"}
+        result.update(changes)
+        return result
 
+    def test_barrier_checks_input_and_accepted_output_identities(self):
+        result = self.witness()
+        self.assertEqual(validate_barrier(result, "f0", "i1", 3, None), 100)
+        for changes in ({"frame": "f1"}, {"input_epoch": "old"},
+                        {"admitted_through_byte": "2"}, {"through_byte": "2"},
+                        {"output_epoch": ""}, {"output_through_byte": "-1"},
+                        {"image": "timeout"}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                validate_barrier(self.witness(**changes), "f0", "i1", 3, None)
+
+    def test_changed_result_needs_new_serial_and_monotone_output(self):
+        previous = self.witness(through_byte="0", admitted_through_byte="0",
+                                presentation_serial="1", output_through_byte="50")
+        for changes in ({"presentation_serial": "1"}, {"output_through_byte": "49"},
+                        {"output_epoch": "other"}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                validate_barrier(self.witness(**changes), "f0", "i1", 3, previous)
+        retained = self.witness(image="retained", presentation_serial="1",
+                                output_through_byte="50")
+        self.assertEqual(validate_barrier(retained, "f0", "i1", 3, previous), 50)
+
+    def test_missing_output_bytes_do_not_complete_the_capture(self):
         clock = [0.0]
-        events = list(events)
-        writes = []
-
-        def select_ready(_read, _write, _error, wait):
-            end = clock[0] + wait
-            if events and events[0][0] <= end:
-                clock[0] = events[0][0]
-                return ([1], [], [])
-            clock[0] = end
-            return ([], [], [])
-
-        def read(_fd, _size):
-            _, data = events.pop(0)
-            if isinstance(data, Exception):
-                raise data
-            return data
-
-        class Process:
-            def poll(self):
-                return None
-
-            def send_signal(self, _signal):
-                pass
-
-            def wait(self, timeout):
-                pass
-
-        with patch(__name__ + '.pty.openpty', return_value=(1, 2)), \
-             patch(__name__ + '.fcntl.ioctl'), \
-             patch(__name__ + '.subprocess.Popen', return_value=Process()), \
-             patch(__name__ + '.os.close'), \
-             patch(__name__ + '.os.write', side_effect=lambda _fd, data: writes.append(data)), \
-             patch(__name__ + '.os.read', side_effect=read), \
-             patch(__name__ + '.select.select', side_effect=select_ready), \
-             patch(__name__ + '.time.monotonic', side_effect=lambda: clock[0]):
-            captured = capture(Path('pere'), Path('fixture.org'), 54, 30, runs)
-        return captured, writes, clock[0]
-
-    def test_late_bytes_cannot_satisfy_quiet_at_deadline(self):
-        with self.assertRaisesRegex(AssertionError, 'deadline'):
-            self.run_capture([(29.5, FRAME_BEGIN + b'last' + FRAME_END)])
-
-    def test_continuous_output_and_partial_frame_fail_at_bound(self):
-        continuous = [(i * 0.5, b'x') for i in range(1, 61)]
-        for events in (continuous, [(0.1, FRAME_BEGIN + b'partial')]):
-            with self.subTest(events=len(events)), self.assertRaisesRegex(AssertionError, 'deadline'):
-                self.run_capture(events)
-
-    def test_partial_frame_waits_for_end_then_full_silence(self):
-        captured, _, now = self.run_capture([(0.1, FRAME_BEGIN + b'part'),
-                                             (2.0, FRAME_END)])
-        self.assertEqual(captured.raw, FRAME_BEGIN + b'part' + FRAME_END)
-        self.assertEqual(captured.reads, [(len(FRAME_BEGIN) + 4, 0.1),
-                                           (len(captured.raw), 2.0)])
-        self.assertAlmostEqual(now, 3.2)
-
-    def test_fixed_window_keeps_receipts_and_key_order(self):
-        captured, writes, now = self.run_capture(
-            [(0.1, FRAME_BEGIN + FRAME_END),
-             (1.4, FRAME_BEGIN + b'next'), (1.6, FRAME_END)],
-            [(('held-down', 'held-up'), 1, .5)])
-        self.assertEqual(captured.raw, FRAME_BEGIN + FRAME_END + FRAME_BEGIN + b'next' + FRAME_END)
-        self.assertEqual(writes, [KEYS['held-down'], KEYS['held-up']])
-        self.assertEqual(captured.keys, [1.3, 1.3])
-        self.assertEqual(captured.reads, [(len(FRAME_BEGIN + FRAME_END), .1),
-            (len(FRAME_BEGIN + FRAME_END + FRAME_BEGIN + b'next'), 1.4),
-            (len(captured.raw), 1.6)])
-        self.assertEqual(captured.checkpoints, [len(captured.raw)])
-        self.assertAlmostEqual(now, 3.0)
-
-    def test_eof_and_read_errors_fail(self):
-        for data, exception in [(b'', EOFError), (OSError('broken'), OSError)]:
-            with self.subTest(data=data), self.assertRaises(exception):
-                self.run_capture([(0.1, data)])
+        with self.assertRaisesRegex(AssertionError, "output prefix"):
+            wait_for_output(10, lambda: 9, lambda _: clock.__setitem__(0, 1.0),
+                            lambda: None, 1.0, lambda: clock[0])
 
 
 class CaptureDumpTests(unittest.TestCase):
+    def test_checkpoint_uses_certified_prefix_when_later_output_arrived(self):
+        first = FRAME_BEGIN + b"first" + FRAME_END
+        raw = first + FRAME_BEGIN + b"later" + FRAME_END
+        captured = Capture(raw, [(len(raw), 0.0)], [], [len(first)])
+        shown = frames(captured, 20, 5, Report("prefix"))
+        self.assertEqual(len(shown), 2)
+        self.assertIn("first", "\n".join(checkpoint_frame(captured, shown).rows))
+
     def test_scroll_snapshot_retains_cell_style_and_cursor(self):
         raw = (FRAME_BEGIN + b"\x1b[31mA\x1b[0m\x1b[2;3H" + FRAME_END +
                FRAME_BEGIN + b"\x1b[1;1H\x1b[32mA\x1b[0m\x1b[2;4H" + FRAME_END)
@@ -1300,7 +1394,7 @@ class CaptureDumpTests(unittest.TestCase):
 
         def terminal_capture(text):
             raw = FRAME_BEGIN + b"\x1b[Hheader\r\n" + text.encode() + FRAME_END
-            return Capture(raw, [(len(raw), 0.125)], [])
+            return Capture(raw, [(len(raw), 0.125)], [], [len(raw)])
 
         burst = terminal_capture("burst final")
         settled = terminal_capture("settled final")
@@ -1318,7 +1412,9 @@ class CaptureDumpTests(unittest.TestCase):
                 self.assertTrue(any("burst ends elsewhere" in item for item in report.findings))
                 if save:
                     self.assertEqual(sorted(path.name for path in dump.iterdir()), [
-                        "stage-settled.frames", "stage-settled.raw", "stage.frames", "stage.raw",
+                        "stage-settled.barriers.json", "stage-settled.frames",
+                        "stage-settled.input", "stage-settled.raw", "stage.barriers.json",
+                        "stage.frames", "stage.input", "stage.raw",
                     ])
                     for name, captured, final, other in [
                         ("stage", burst, "burst final", "settled final"),
@@ -1391,13 +1487,14 @@ def check_staged_preview(binary: Path, document: Path, width: int, height: int,
     before = [frame for frame in shown if frame.at <= captured.keys[0]]
     after = [frame for frame in shown if frame.at > captured.keys[0]]
     assert before and after, f"{report.name}: no before/after frame evidence"
-    assert needle in "\n".join(after[-1].rows), after[-1].rows
+    final = checkpoint_frame(captured, shown)
+    assert needle in "\n".join(final.rows), final.rows
 
     def body(frame):
         _, modeline = layout(frame)
         return tuple(frame.rows[:modeline])
 
-    accepted = (body(before[-1]), body(after[-1]))
+    accepted = (body(before[-1]), body(final))
     for frame in after:
         _, modeline = layout(frame)
         if not command_palette_active(frame, modeline) and body(frame) not in accepted:

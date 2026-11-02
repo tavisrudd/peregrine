@@ -242,9 +242,25 @@ pub(super) struct UiOutput {
     pub(super) tmux: bool,
     transport: Transport,
     presentation: Rc<RefCell<super::terminal_region::Presentation>>,
+    output_position: Rc<RefCell<OutputPosition>>,
     // PTY writability can change asynchronously between test observations.
     #[cfg(test)]
     decoration_ready_override: Option<bool>,
+}
+
+struct OutputPosition {
+    epoch: Rc<str>,
+    written: u64,
+    flushed: Option<u64>,
+}
+impl Default for OutputPosition {
+    fn default() -> Self {
+        Self {
+            epoch: crate::frontend::discriminator("o").into(),
+            written: 0,
+            flushed: None,
+        }
+    }
 }
 
 impl UiOutput {
@@ -265,6 +281,7 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Memory(output),
             presentation: Rc::default(),
+            output_position: Rc::default(),
             decoration_ready_override: Some(true),
         }
     }
@@ -278,6 +295,7 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Stdout(io::stdout()),
             presentation: Rc::default(),
+            output_position: Rc::default(),
             #[cfg(test)]
             decoration_ready_override: None,
         }
@@ -304,6 +322,7 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))),
             presentation: Rc::default(),
+            output_position: Rc::default(),
             #[cfg(test)]
             decoration_ready_override: None,
         }
@@ -320,6 +339,7 @@ impl UiOutput {
             tmux: self.tmux,
             transport,
             presentation: Rc::clone(&self.presentation),
+            output_position: Rc::clone(&self.output_position),
             #[cfg(test)]
             decoration_ready_override: self.decoration_ready_override,
         }
@@ -351,6 +371,13 @@ impl UiOutput {
 
     pub(super) fn region_changed(&self) -> bool {
         self.presentation.borrow().changed
+    }
+
+    pub(super) fn output_witness(&self) -> Option<(Rc<str>, u64)> {
+        let position = self.output_position.borrow();
+        position
+            .flushed
+            .map(|through| (position.epoch.clone(), through))
     }
 
     /// Diagnostics may wait; ordinary frame publication keeps its I/O policy.
@@ -435,21 +462,38 @@ impl UiOutput {
 
 impl Write for UiOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        match &mut self.transport {
+        let result = match &mut self.transport {
             #[cfg(test)]
             Transport::Memory(output) => output.borrow_mut().write(bytes),
             Transport::Stdout(output) => output.write(bytes),
             Transport::Tty(output) => output.borrow_mut().write(bytes),
+        };
+        let mut position = self.output_position.borrow_mut();
+        match result {
+            Ok(n) => {
+                position.written = position
+                    .written
+                    .checked_add(n as u64)
+                    .ok_or_else(|| io::Error::other("terminal output position overflow"))?;
+                Ok(n)
+            }
+            Err(error) => {
+                position.flushed = None;
+                Err(error)
+            }
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        match &mut self.transport {
+        let result = match &mut self.transport {
             #[cfg(test)]
             Transport::Memory(output) => output.borrow_mut().flush(),
             Transport::Stdout(output) => output.flush(),
             Transport::Tty(output) => output.borrow_mut().flush(),
-        }
+        };
+        let mut position = self.output_position.borrow_mut();
+        position.flushed = result.as_ref().ok().map(|_| position.written);
+        result
     }
 }
 
@@ -460,11 +504,17 @@ pub(super) trait FrameOutput: Write {
     fn inline(&self) -> bool;
     fn region_changed(&self) -> bool;
     fn mark_presented(&mut self, cursor: Option<(usize, usize)>);
+    fn output_witness(&self) -> Option<(Rc<str>, u64)> {
+        None
+    }
     #[cfg(test)]
     fn capture_frame(&mut self, _canvas: &Canvas) {}
 }
 
 impl FrameOutput for UiOutput {
+    fn output_witness(&self) -> Option<(Rc<str>, u64)> {
+        UiOutput::output_witness(self)
+    }
     fn origin(&self) -> usize {
         UiOutput::origin(self)
     }

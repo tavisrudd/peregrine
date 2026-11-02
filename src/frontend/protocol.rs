@@ -21,6 +21,7 @@ pub(crate) struct Configuration {
     pub(crate) record_bytes: usize,
     pub(crate) pending: usize,
     pub(crate) initial_resource: Option<Arc<InitialResource>>,
+    pub(crate) owns_pty_input: bool,
 }
 /// One bounded launch envelope, decoded by the socket worker and consumed by
 /// ordinary resource loading. Configuration clones share ownership of its bytes.
@@ -40,6 +41,15 @@ pub(crate) struct Target {
 pub(crate) enum Control {
     Initialize(Configuration),
     Snapshot,
+    FrameBarrier {
+        session: String,
+        connection: String,
+        frame: String,
+        input_epoch: String,
+        through_byte: u64,
+        timeout_ms: u64,
+        geometry: Option<(u16, u16)>,
+    },
     Subscribe(Vec<String>),
     Open {
         target: Target,
@@ -61,6 +71,7 @@ impl Control {
         match self {
             Self::Initialize(_) => "session.initialize",
             Self::Snapshot => "session.snapshot",
+            Self::FrameBarrier { .. } => "ui.frame_barrier",
             Self::Subscribe(_) => "session.subscribe",
             Self::Open { uri, .. } if uri.is_empty() => "ui.jump",
             Self::Open { .. } => "ui.open",
@@ -241,6 +252,11 @@ fn configuration(params: &Value) -> Result<Configuration, String> {
         record_bytes,
         pending: limit("pending_requests", MAX_PENDING, 1)?,
         initial_resource,
+        owns_pty_input: params
+            .get("owns_pty_input")
+            .map(|value| value.as_bool().ok_or("invalid owns_pty_input"))
+            .transpose()?
+            .unwrap_or(false),
     })
 }
 
@@ -248,6 +264,40 @@ pub(crate) fn decode_control(method: &str, params: &Value) -> Result<Control, St
     match method {
         "session.initialize" => configuration(params).map(Control::Initialize),
         "session.snapshot" => Ok(Control::Snapshot),
+        "ui.frame_barrier" => {
+            let input = &params["input"];
+            let bytes = field(input, "through_byte", 20)?;
+            if !bytes.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("invalid through_byte".into());
+            }
+            let through_byte = bytes.parse().map_err(|_| "invalid through_byte")?;
+            let timeout_ms = params["timeout_ms"]
+                .as_u64()
+                .filter(|n| (1..=30_000).contains(n))
+                .ok_or("invalid timeout_ms")?;
+            let geometry = params
+                .get("geometry")
+                .map(|value| {
+                    let dimension = |name: &str| {
+                        value[name]
+                            .as_u64()
+                            .and_then(|n| u16::try_from(n).ok())
+                            .filter(|n| *n > 0)
+                            .ok_or("invalid geometry")
+                    };
+                    Ok::<_, &str>((dimension("columns")?, dimension("rows")?))
+                })
+                .transpose()?;
+            Ok(Control::FrameBarrier {
+                session: field(params, "session", 64)?,
+                connection: field(params, "connection", 64)?,
+                frame: field(params, "frame", 64)?,
+                input_epoch: field(input, "epoch", 64)?,
+                through_byte,
+                timeout_ms,
+                geometry,
+            })
+        }
         "session.shutdown" => Ok(Control::Shutdown),
         "session.subscribe" => {
             let names = params["events"]

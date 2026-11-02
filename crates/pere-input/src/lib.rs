@@ -69,6 +69,11 @@ impl<E: Grammar> Parser<E> {
             .then(|| self.first.unwrap() + self.escape_window)
     }
 
+    /// Whether the consumed prefix ends between terminal sequences.
+    pub fn at_boundary(&self) -> bool {
+        self.len == 0 && !self.discard && self.paste.is_none()
+    }
+
     /// Never finalizes a recognized partial CSI, SS3, UTF-8 or paste.
     pub fn finalize_bare_esc(&mut self, now: Instant) -> Option<Stamped<E>> {
         let deadline = self.bare_esc_deadline()?;

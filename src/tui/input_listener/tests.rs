@@ -3,6 +3,100 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, Mou
 fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }
+
+#[test]
+fn fence_waits_for_the_whole_published_prefix() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::fence_waits_for_the_whole_published_prefix",
+        |_| {},
+    ) {
+        return;
+    }
+    let (listener, mut writer) = socket_listener();
+    let ticket = listener.fence(3).unwrap();
+    writer.write_all(b"ab").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while listener.published_bytes() < 2 {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert_eq!(listener.fence_receipt(ticket), None);
+    writer.write_all(b"c").unwrap();
+    while listener.fence_receipt(ticket).is_none() {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert_eq!(listener.fence_receipt(ticket), Some(3));
+    let mut bytes = [0; 1024];
+    let mut received = Vec::new();
+    while received.len() < 3 {
+        if let Some(Chunk::Data { len, .. }) = listener
+            .chunk(&mut bytes, Some(Duration::ZERO), false)
+            .unwrap()
+        {
+            received.extend_from_slice(&bytes[..len]);
+        }
+    }
+    assert_eq!(received, b"abc");
+}
+
+#[test]
+fn fence_receipt_does_not_hide_an_incomplete_decoder_prefix() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::fence_receipt_does_not_hide_an_incomplete_decoder_prefix",
+        |_| {},
+    ) {
+        return;
+    }
+    let (listener, mut writer) = socket_listener();
+    let listener = Rc::new(listener);
+    let (_guard, progress) = super::super::ingress::install(
+        Box::new(Input(Rc::clone(&listener))),
+        super::super::ESC_WINDOW,
+    );
+    *listener.ingress_progress.borrow_mut() = Some(Rc::clone(&progress));
+    super::super::LISTENER.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&listener)));
+    let ticket = listener.fence(2).unwrap();
+    writer.write_all(b"\x1b[").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while listener.fence_receipt(ticket).is_none() {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(!crossterm::event::poll(Duration::ZERO).unwrap());
+    assert_eq!(progress.get().consumed, 2);
+    assert!(
+        !progress.get().boundary,
+        "the decoder cannot certify a partial CSI"
+    );
+    writer.write_all(b"A").unwrap();
+    while listener.published_bytes() < 3 || !listener.consumer.borrow_mut().ready() {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(crossterm::event::poll(Duration::ZERO).unwrap());
+    assert!(progress.get().retained);
+    assert!(progress.get().boundary);
+    crossterm::event::read().unwrap();
+    assert!(!progress.get().retained);
+    let complete = listener.fence(3).unwrap();
+    while listener.fence_receipt(complete).is_none() {
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(super::super::barrier_progress(complete).is_some());
+            assert!(super::super::input_progress().is_some());
+        }
+    });
+    assert_eq!(allocations, 0);
+    super::super::LISTENER.with(|slot| {
+        slot.borrow_mut().take();
+    });
+}
 #[test]
 fn publication_generation_survives_hint_clears_and_bounded_drains() {
     if !crate::test_fixtures::run_isolated(
@@ -270,6 +364,7 @@ fn raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops() {
         }
     }
     assert!(sent > ring::CAPACITY);
+    let pending_fence = listener.fence(sent as u64).unwrap();
     // HUP while full must not bypass backpressure or starve cold control.
     drop(writer);
     let until = Instant::now() + Duration::from_secs(5);
@@ -277,6 +372,10 @@ fn raw_listener_batches_input_and_recovers_full_capacity_without_ui_hops() {
         assert!(Instant::now() < until);
         std::thread::yield_now();
     }
+    assert!(
+        listener.fence_receipt(pending_fence).is_none(),
+        "a full ring cannot acknowledge the unread tail"
+    );
     // Ack cannot depend on free ring space or on another tty event.
     listener.active(false);
     let paused_tail = listener.wake.notifier.tail();

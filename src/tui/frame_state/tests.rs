@@ -6272,6 +6272,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
             session.commit_parked_link_witnesses();
             let layout = session.frame.display.others[0];
             assert!(session.link_witness_current(layout));
+            assert!(session.accepted_peers_ready());
             match changed {
                 "viewport" => parked_app(&mut session, selected).top += 1,
                 "projection" => parked_app(&mut session, selected).reflow(width / 2 - 2, 30),
@@ -6291,6 +6292,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
                 _ => unreachable!(),
             }
             assert!(!session.link_witness_current(layout), "{width}: {changed}");
+            assert!(!session.accepted_peers_ready(), "{width}: {changed}");
             let press = MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
                 column: left as u16,
@@ -6304,6 +6306,85 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
             assert_eq!(session.frame.selection.selected(), other);
         }
     }
+}
+
+#[test]
+fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
+    let LinkSplit {
+        mut session,
+        selected,
+        other,
+        _fixture,
+        ..
+    } = link_split("barrier-peer");
+    assert!(session.select_window(other));
+    session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+    session.frame.display.canvas.positions.completed();
+    session.commit_parked_link_witnesses();
+    let layout = session.frame.display.others[0];
+    assert!(session.accepted_peers_ready());
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert!(session.accepted_peers_ready());
+        }
+    });
+    assert_eq!(allocations, 0);
+    let reference = session.reference(selected);
+    let before = session
+        .navigation
+        .parked_view(reference)
+        .unwrap()
+        .position_witness(
+            session.navigation.parked_runtime(reference).unwrap().buffer,
+            layout,
+        );
+    parked_app(&mut session, selected)
+        .buffer
+        .shared_state()
+        .set_fill_column(Some(37));
+    assert!(!session.accepted_peers_ready());
+    let after = session
+        .navigation
+        .parked_view(reference)
+        .unwrap()
+        .position_witness(
+            session.navigation.parked_runtime(reference).unwrap().buffer,
+            layout,
+        );
+    assert!(before == after, "observation must not refresh or reflow");
+    session.other_window_geometry_pending();
+    assert!(
+        !session.accepted_peers_ready(),
+        "refreshed rows were not presented"
+    );
+    session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+    session.commit_parked_link_witnesses();
+    assert!(session.accepted_peers_ready());
+}
+
+#[test]
+fn unarmed_and_completed_barrier_observation_allocate_nothing() {
+    let fixture = Fixture::new("barrier-warm");
+    let mut runtime = session(&fixture, 100);
+    let (connection, _peer) = crate::frontend::test_connection(None);
+    runtime.frontend = Some(super::super::frontend::Service::new(
+        connection.client.clone(),
+    ));
+    runtime.frontend.as_mut().unwrap().owns_pty_input = true;
+    super::super::observe_frame_barrier(&mut runtime, false);
+    let (_, unarmed) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            super::super::observe_frame_barrier(&mut runtime, false);
+        }
+    });
+    assert_eq!(unarmed, 0);
+    runtime.frontend.as_mut().unwrap().completed_input = Some((std::rc::Rc::from("i"), 1, 1, true));
+    let (_, completed) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            super::super::observe_frame_barrier(&mut runtime, false);
+        }
+    });
+    assert_eq!(completed, 0);
 }
 
 #[test]

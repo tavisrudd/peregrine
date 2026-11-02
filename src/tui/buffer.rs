@@ -454,6 +454,13 @@ pub(super) trait InteractionReadiness {
     }
 }
 
+/// Shared state must still match the view used by an accepted frame.
+pub(super) trait SharedFreshness {
+    fn shared_fresh(&self) -> bool {
+        true
+    }
+}
+
 /// Capture a worker-built facade of the same buffer interpretation.
 pub(super) trait WindowRestore {
     fn capture_return_window(&mut self) -> super::navigation::WindowPreparation;
@@ -476,6 +483,7 @@ pub(super) trait PreviewView:
     + LinkHover
     + StyledRows
     + InteractionReadiness
+    + SharedFreshness
     + super::modeline::ModelineData
     + super::point_information::PointInformation
     + PickerPanel
@@ -494,6 +502,7 @@ impl<
             + LinkHover
             + StyledRows
             + InteractionReadiness
+            + SharedFreshness
             + super::modeline::ModelineData
             + super::point_information::PointInformation
             + PickerPanel

@@ -1,7 +1,9 @@
 //! UI-owned lazy input decoding and bounded retention for filtered queries.
 use crossterm::event::{ingress as bridge, Event, InternalEvent};
 use std::{
+    cell::Cell,
     io,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -9,8 +11,26 @@ pub(super) use crossterm::event::ingress::{SourceGuard, Stamped};
 pub(super) type Parser = pere_input::Parser<InternalEvent>;
 const RETAINED: usize = 128;
 
-pub(super) fn install(source: Box<dyn RawSource>, escape_window: Duration) -> SourceGuard {
-    crossterm::event::ingress::install(Box::new(Reader::new(source, escape_window)))
+#[derive(Clone, Copy, Default)]
+pub(in crate::tui) struct Progress {
+    pub consumed: u64,
+    pub boundary: bool,
+    pub retained: bool,
+}
+pub(super) fn install(
+    source: Box<dyn RawSource>,
+    escape_window: Duration,
+) -> (SourceGuard, Rc<Cell<Progress>>) {
+    let progress = Rc::new(Cell::new(Progress {
+        boundary: true,
+        ..Progress::default()
+    }));
+    let mut reader = Reader::new(source, escape_window);
+    reader.progress = Some(Rc::clone(&progress));
+    (
+        crossterm::event::ingress::install(Box::new(reader)),
+        progress,
+    )
 }
 
 /// One physical read, or a terminal status record. Data is in the supplied slice.
@@ -48,6 +68,9 @@ struct Reader {
     more: bool,
     retained: [Option<Stamped>; RETAINED],
     count: usize,
+    consumed: u64,
+    overflowed: bool,
+    progress: Option<Rc<Cell<Progress>>>,
 }
 impl Reader {
     fn new(source: Box<dyn RawSource>, escape_window: Duration) -> Self {
@@ -61,6 +84,18 @@ impl Reader {
             more: false,
             retained: std::array::from_fn(|_| None),
             count: 0,
+            consumed: 0,
+            overflowed: false,
+            progress: None,
+        }
+    }
+    fn update_progress(&self) {
+        if let Some(progress) = &self.progress {
+            progress.set(Progress {
+                consumed: self.consumed,
+                boundary: !self.overflowed && self.parser.at_boundary(),
+                retained: self.count != 0,
+            });
         }
     }
     fn find<F: Fn(&InternalEvent) -> bool + ?Sized>(&self, filter: &F) -> Option<usize> {
@@ -89,6 +124,12 @@ impl Reader {
                     self.parser
                         .advance(&self.bytes[self.cursor..self.len], self.at, self.more);
                 self.cursor += used;
+                if let Some(consumed) = self.consumed.checked_add(used as u64) {
+                    self.consumed = consumed;
+                } else {
+                    self.overflowed = true;
+                }
+                self.update_progress();
                 event
             } else {
                 None
@@ -97,6 +138,7 @@ impl Reader {
                 let matched = filter(&event.event);
                 self.retained[self.count] = Some(event);
                 self.count += 1;
+                self.update_progress();
                 if matched {
                     return Ok(true);
                 }
@@ -128,6 +170,7 @@ impl Reader {
                         at,
                     ));
                     self.count += 1;
+                    self.update_progress();
                     if self.find(filter).is_some() {
                         return Ok(true);
                     }
@@ -137,6 +180,7 @@ impl Reader {
                         let matched = filter(&event.event);
                         self.retained[self.count] = Some(event);
                         self.count += 1;
+                        self.update_progress();
                         if matched {
                             return Ok(true);
                         }
@@ -162,6 +206,7 @@ impl Reader {
                     self.retained[next - 1] = self.retained[next].take();
                 }
                 self.count -= 1;
+                self.update_progress();
                 return Ok(event);
             }
             if !self.poll_matching(None, filter, query)? {

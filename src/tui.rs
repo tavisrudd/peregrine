@@ -4759,6 +4759,129 @@ fn search_command_needs_results(command: Option<ViewCommand>, key: Option<KeyEve
 
 /// Handle the same bounded controller transaction after publication, or while
 /// an external process owns the terminal and no publication is permitted.
+fn observe_frame_barrier(runtime: &mut frame_state::SessionRuntime, external_pending: bool) {
+    if runtime
+        .frontend
+        .as_ref()
+        .is_none_or(|service| !service.owns_pty_input)
+    {
+        return;
+    }
+    let controller_pending = runtime
+        .frontend
+        .as_ref()
+        .is_some_and(|service| service.pending.is_some());
+    let complete = !runtime.frame.display.redraw
+        && interaction_readiness::frame_complete(runtime, external_pending || controller_pending);
+    let epoch = key_input::barrier_epoch();
+    let ingress = key_input::input_progress();
+    let serial = runtime.frame.display.presenter.presented_serial();
+    let service = runtime.frontend.as_mut().unwrap();
+    if let (Some(original), Some(current)) = (&service.output_input_epoch, &epoch) {
+        if original != current {
+            service.output_certifiable = false;
+            service.completed_input = None;
+        }
+    }
+    if complete {
+        if let (Some(epoch), Some((published, progress, true)), Some(serial), Some(output)) = (
+            epoch.as_ref(),
+            ingress,
+            serial,
+            service.accepted_output.as_ref(),
+        ) {
+            if progress.boundary
+                && !progress.retained
+                && published == progress.consumed
+                && output.0 == serial
+            {
+                let previous = service.completed_input.as_ref();
+                if !previous.is_some_and(|(old_epoch, old_through, old_serial, _)| {
+                    old_epoch == epoch && *old_through == progress.consumed && *old_serial == serial
+                }) {
+                    let presented = service.input_serial != Some(serial)
+                        && previous.is_none_or(|(_, _, old_serial, _)| *old_serial != serial);
+                    service.completed_input = Some((
+                        std::rc::Rc::clone(epoch),
+                        progress.consumed,
+                        serial,
+                        presented,
+                    ));
+                }
+            }
+        }
+    }
+    let Some(barrier) = service.barrier.as_ref() else {
+        return;
+    };
+    let receipt = key_input::barrier_progress(barrier.generation);
+    let error = if !key_input::barrier_stream_live() {
+        Some("barrier:input-lost")
+    } else if !service.output_certifiable
+        || epoch.as_deref() != Some(barrier.epoch.as_str())
+        || barrier.frame != format!("f{}", runtime.frame.selection.id().0)
+    {
+        Some("barrier:stale-owner")
+    } else if Instant::now() >= barrier.deadline {
+        Some(match receipt {
+            None => "barrier:timeout:listener",
+            Some((_, _, progress, _)) if !progress.boundary => "barrier:incomplete-input",
+            Some((_, _, progress, decoder_empty))
+                if !decoder_empty || progress.retained || progress.consumed < barrier.through =>
+            {
+                "barrier:timeout:ingress"
+            }
+            Some(_) if !complete => "barrier:timeout:foreground",
+            Some(_) => "barrier:timeout:accepted-output",
+        })
+    } else if receipt.is_some_and(|(receipt, published, _, _)| {
+        receipt > barrier.through || published > barrier.through
+    }) {
+        Some("barrier:superseded")
+    } else {
+        None
+    };
+    if let Some(error) = error {
+        let pending = service.barrier.take().unwrap();
+        service.reply(&pending.id, Err(error.into()));
+        return;
+    }
+    let Some((_, _, progress, true)) = receipt else {
+        return;
+    };
+    let Some((completed_epoch, through, completed_serial, presented)) =
+        service.completed_input.as_ref()
+    else {
+        return;
+    };
+    let Some((output_serial, size, output_epoch, output_through)) =
+        service.accepted_output.as_ref()
+    else {
+        return;
+    };
+    if !complete
+        || !progress.boundary
+        || progress.retained
+        || progress.consumed != barrier.through
+        || *through != barrier.through
+        || completed_epoch.as_ref() != barrier.epoch
+        || Some(*completed_serial) != serial
+        || output_serial != completed_serial
+        || barrier
+            .geometry
+            .is_some_and(|geometry| geometry != (size.width as u16, size.height as u16))
+    {
+        return;
+    }
+    let mut snapshot = service.snapshot(&runtime.navigation, &runtime.frame.selection);
+    snapshot["barrier"] = serde_json::json!({"frame":barrier.frame, "input_epoch":barrier.epoch,
+        "through_byte":barrier.through.to_string(), "admitted_through_byte":through.to_string(),
+        "presentation_serial":completed_serial.to_string(), "image":if *presented { "presented" } else { "retained" },
+        "output_epoch":output_epoch.as_ref(), "output_through_byte":output_through.to_string()});
+    let pending = service.barrier.take().unwrap();
+    service.reply(&pending.id, Ok(snapshot));
+}
+
 fn poll_frontend_requests(
     runtime: &mut frame_state::SessionRuntime,
     pending_visit: &mut Option<PendingVisit>,
@@ -4775,6 +4898,9 @@ fn poll_frontend_requests(
             runtime.frame.input.deferred_event = None;
             service.cancel();
         }
+        if !service.client.connected() {
+            service.barrier = None;
+        }
         if service.pending.is_some()
             && runtime.navigation.pending_source_open.is_none()
             && pending_visit.is_none()
@@ -4788,20 +4914,32 @@ fn poll_frontend_requests(
                 crate::event_trace::WorkKind::Collected,
                 crate::wake::CONTROLLER_RESULTS,
             );
-            runtime.frame.input.admit_controller();
-            if let Some(context) = queued.context {
+            let observing = matches!(
+                &queued.request.control,
+                crate::frontend::Control::FrameBarrier { .. }
+            );
+            let cancel_observation = matches!(&queued.request.control,
+                crate::frontend::Control::Cancel(id) if service.barrier.as_ref().is_some_and(|barrier| barrier.id == *id));
+            if !observing && !cancel_observation {
+                runtime.frame.input.admit_controller();
+            }
+            if let Some(context) = queued.context.filter(|_| !observing) {
                 runtime
                     .frame
                     .input
                     .interaction_timing
                     .external_command(context.event_id, queued.started);
             }
-            let _controller_context = queued.context.map(crate::event_trace::context_guard);
+            let _controller_context = queued
+                .context
+                .filter(|_| !observing)
+                .map(crate::event_trace::context_guard);
             let request = queued.request;
             let mut completed = Some(InteractionOutcome::NoChange);
             use crate::frontend::Control;
             match request.control {
                 Control::Initialize(config) => {
+                    let owns_pty_input = config.owns_pty_input;
                     let mut snapshot =
                         service.snapshot(&runtime.navigation, &runtime.frame.selection);
                     snapshot["version"] = serde_json::json!(1);
@@ -4809,10 +4947,18 @@ fn poll_frontend_requests(
                     snapshot["capabilities"] = serde_json::json!([
                         "snapshot", "open", "jump", "execute", "cancel", "shutdown"
                     ]);
+                    if let Some(epoch) = key_input::barrier_epoch().filter(|_| owns_pty_input) {
+                        snapshot["capabilities"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(serde_json::json!("frame-barrier"));
+                        snapshot["input_epoch"] = serde_json::json!(epoch.as_ref());
+                    }
                     match service.client.initialize(config, &request.id, snapshot) {
                         Ok(()) => {
                             completed = None;
                             service.initialized = true;
+                            service.owns_pty_input = owns_pty_input;
                             runtime.frame.display.initial_resource.initialized();
                         }
                         Err(error) => {
@@ -4852,6 +4998,14 @@ fn poll_frontend_requests(
                 }
                 Control::Cancel(id) => {
                     if service
+                        .barrier
+                        .as_ref()
+                        .is_some_and(|barrier| barrier.id == id)
+                    {
+                        let barrier = service.barrier.take().unwrap();
+                        service.reply(&barrier.id, Err("barrier:cancelled".into()));
+                    }
+                    if service
                         .pending
                         .as_ref()
                         .is_some_and(|pending| pending.id == id)
@@ -4864,6 +5018,38 @@ fn poll_frontend_requests(
                         service.cancel();
                     }
                     service.reply(&request.id, Ok(serde_json::json!({"status":"cancelled"})));
+                }
+                Control::FrameBarrier {
+                    session,
+                    connection,
+                    frame,
+                    input_epoch,
+                    through_byte,
+                    timeout_ms,
+                    geometry,
+                } => {
+                    if !service.valid_frame(&session, &connection, &frame, &runtime.frame.selection)
+                    {
+                        service.reply(&request.id, Err("barrier:stale-owner".into()));
+                    } else if service.barrier.is_some() {
+                        service.reply(&request.id, Err("barrier:busy".into()));
+                    } else if !service.owns_pty_input || key_input::barrier_epoch().is_none() {
+                        service.reply(&request.id, Err("barrier:unsupported".into()));
+                    } else if key_input::barrier_epoch().as_deref() != Some(input_epoch.as_str()) {
+                        service.reply(&request.id, Err("barrier:stale-owner".into()));
+                    } else if let Some(generation) = key_input::barrier_fence(through_byte) {
+                        service.barrier = Some(frontend::Barrier {
+                            id: request.id,
+                            frame,
+                            epoch: input_epoch,
+                            through: through_byte,
+                            generation,
+                            deadline: Instant::now() + Duration::from_millis(timeout_ms),
+                            geometry,
+                        });
+                    } else {
+                        service.reply(&request.id, Err("barrier:unsupported".into()));
+                    }
                 }
                 Control::Open {
                     target,
@@ -4946,7 +5132,9 @@ fn poll_frontend_requests(
                     }
                 }
             }
-            if let (Some(context), Some(outcome)) = (queued.context, completed) {
+            if let (Some(context), Some(outcome)) =
+                (queued.context.filter(|_| !observing), completed)
+            {
                 runtime.frame.input.interaction_timing.complete_event(
                     context.event_id,
                     outcome,
@@ -6145,7 +6333,7 @@ fn run_core_loop(
                             pending_visit.is_some() || pending_entries.is_some(),
                             diagnostic_pending,
                         );
-                        let presented = try_io!('turn, frame_present::publish(
+                        let presented = frame_present::publish(
                             frame_present::PresentFacets {
                                 navigation: &mut runtime.navigation,
                                 frame: &mut runtime.frame,
@@ -6157,7 +6345,37 @@ fn run_core_loop(
                                 extras: &mut extras,
                                 path: start_path,
                             }),
-                        ));
+                        );
+                        if presented.is_err() {
+                            if let Some(service) = runtime.frontend.as_mut() {
+                                service.accepted_output = None;
+                                service.completed_input = None;
+                                if let Some(pending) = service.barrier.take() {
+                                    service.reply(
+                                        &pending.id,
+                                        Err("barrier:presentation-failed".into()),
+                                    );
+                                }
+                            }
+                        }
+                        let presented = try_io!('turn, presented);
+                        if runtime
+                            .frontend
+                            .as_ref()
+                            .is_some_and(|service| service.owns_pty_input)
+                        {
+                            if let (Some(service), Some(serial), Some((epoch, through))) = (
+                                runtime.frontend.as_mut(),
+                                runtime.frame.display.presenter.presented_serial(),
+                                presenter::FrameOutput::output_witness(output),
+                            ) {
+                                if service.output_input_epoch.is_none() {
+                                    service.output_input_epoch = key_input::barrier_epoch();
+                                }
+                                service.accepted_output =
+                                    Some((serial, runtime.frame.display.surface, epoch, through));
+                            }
+                        }
                         if let Some(loading) = presented.startup_buffers {
                             runtime.navigation.startup_buffers = Some(loading);
                         }
@@ -6257,6 +6475,12 @@ fn run_core_loop(
                 .frontend
                 .as_ref()
                 .is_some_and(|service| service.needs_poll());
+            if early_event.is_none() && !runtime.frame.input.has_deferred_input() {
+                observe_frame_barrier(
+                    runtime,
+                    pending_visit.is_some() || pending_entries.is_some(),
+                );
+            }
             let mut deadline_frame = false;
             if early_event.is_none()
                 && !runtime.frame.input.has_deferred_input()
@@ -6863,6 +7087,15 @@ fn run_core_loop(
                         (Some(event), false, None, false)
                     }
                 };
+            if event.is_some() {
+                if let Some(service) = runtime
+                    .frontend
+                    .as_mut()
+                    .filter(|service| service.owns_pty_input)
+                {
+                    service.input_serial = runtime.frame.display.presenter.presented_serial();
+                }
+            }
             let mut event_input = if let Some(event) = event {
                 if runtime.frame.admit_terminal_wake(
                     frame_state::WakeInput::BeforeSnapshot(&event),
@@ -9704,6 +9937,10 @@ fn run_core_loop(
         if let Some(outcome) = turn?.apply(&mut runtime.frame.display.redraw) {
             return Ok(outcome);
         }
+        observe_frame_barrier(
+            runtime,
+            pending_visit.is_some() || pending_entries.is_some(),
+        );
     }
 }
 

@@ -380,14 +380,15 @@ outside the warm compositing claim.
   (=d=), narrowing (=z=), element cycling (TAB), global cycling (S-TAB), and
   child folding (M-Right/M-Left) retain their direct bindings. Stage replay
   keeps resize and command bursts and compares them with settled commands.
-  With =--dump=, the burst keeps its =<name>.raw= and =<name>.frames= files;
-  the one-key-at-a-time comparison writes =<name>-settled.raw= and
-  =<name>-settled.frames= through the same dump writer.
+  With =--dump=, each burst and one-key-at-a-time comparison keeps its raw
+  output, raw input, barrier identities and replayed frames separately.
   Command-palette focus exempts only the missing contents-highlight check;
   duplicate highlights and other consistency checks remain enabled. Capture
-  waits for 1.2 seconds of quiet after named-command staging. A 0.4-second
-  capture ended before queued commands settled in the C307 acceptance run;
-  this quiet interval remains an observer heuristic, not a completion barrier.
+  fences each sequential step and each complete burst through the controller,
+  then reads through the accepted output position. A timeout is a failure.
+  Screen-quiet waits remain bounded I/O diagnostics rather than completion.
+  The controller supplies a virtual snapshot of the fixture; host paths,
+  filesystem metadata and physical-file identity are outside this check.
   Historical streams recorded before C313 used RET for the action named
   =fold=; they remain historical reproductions and do not prove entry folding.
   Run cross-layer action-binding and reference regressions with

@@ -4,6 +4,12 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Mutex,
 };
+
+impl super::super::buffer::SharedFreshness for SourceView {
+    fn shared_fresh(&self) -> bool {
+        self.fold_generation == self.buffer.visibility.version()
+    }
+}
 pub(super) struct SourceVisibility {
     generation: AtomicU64,
     folded: Mutex<Arc<HashSet<usize>>>,

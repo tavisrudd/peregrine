@@ -721,6 +721,24 @@ fn unsupported_requests_report_errors_without_disconnect_or_admission() {
 }
 
 #[test]
+fn print_connection_rejects_frame_barrier_without_queueing_it() {
+    let (connection, controller) = connection();
+    connection.client.print_mode.store(true, Ordering::Release);
+    let mut reader = io::BufReader::new(controller);
+    connection
+        .client
+        .message(json!({"jsonrpc":"2.0", "id":"controller:barrier",
+        "method":"ui.frame_barrier", "params":{"session":"s", "connection":"c", "frame":"f",
+        "input":{"epoch":"i", "through_byte":"0"}, "timeout_ms":1000}}))
+        .unwrap();
+    assert_eq!(
+        request(&mut reader)["error"]["message"],
+        "barrier:unsupported"
+    );
+    assert!(!connection.client.needs_poll());
+}
+
+#[test]
 fn outstanding_commands_remain_bounded_after_the_queue_is_drained() {
     let (connection, controller) = connection();
     let mut reader = io::BufReader::new(controller);

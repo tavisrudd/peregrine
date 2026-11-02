@@ -36,7 +36,24 @@ pub(super) struct Service {
     pub pending: Option<Pending>,
     pub shutdown_deadline: Option<Instant>,
     pub initialized: bool,
+    pub owns_pty_input: bool,
     session: String,
+    pub barrier: Option<Barrier>,
+    pub accepted_output: Option<(u64, ScreenSize, std::rc::Rc<str>, u64)>,
+    pub input_serial: Option<u64>,
+    pub completed_input: Option<(std::rc::Rc<str>, u64, u64, bool)>,
+    pub output_input_epoch: Option<std::rc::Rc<str>>,
+    pub output_certifiable: bool,
+}
+
+pub(super) struct Barrier {
+    pub id: String,
+    pub frame: String,
+    pub epoch: String,
+    pub through: u64,
+    pub generation: u64,
+    pub deadline: Instant,
+    pub geometry: Option<(u16, u16)>,
 }
 impl Service {
     /// Shutdown keeps its bounded drain and disconnect policy on the adapter.
@@ -52,8 +69,13 @@ impl Service {
 
     /// A pending drain is observed at most every twenty milliseconds.
     pub(super) fn readiness_deadline(&self) -> Option<Instant> {
-        self.shutdown_deadline
-            .map(|deadline| deadline.min(Instant::now() + Duration::from_millis(20)))
+        let shutdown = self
+            .shutdown_deadline
+            .map(|deadline| deadline.min(Instant::now() + Duration::from_millis(20)));
+        shutdown
+            .into_iter()
+            .chain(self.barrier.as_ref().map(|b| b.deadline))
+            .min()
     }
 
     pub fn new(client: Arc<Client>) -> Self {
@@ -62,7 +84,14 @@ impl Service {
             pending: None,
             shutdown_deadline: None,
             initialized: false,
+            owns_pty_input: false,
             session: crate::frontend::discriminator("s"),
+            barrier: None,
+            accepted_output: None,
+            input_serial: None,
+            completed_input: None,
+            output_input_epoch: None,
+            output_certifiable: true,
         }
     }
     pub fn snapshot(&self, nav: &Navigation, frame: &window::Frame) -> Value {
@@ -70,14 +99,18 @@ impl Service {
         let buffers: Vec<_> = nav.store.entries().map(|(id, key)| {
             json!({"id":id.wire(),"uri":crate::frontend::label(&key.0).unwrap_or_else(|| format!("file:{}", key.0.display())),"revision":key.1,"version":nav.store.resource_data(id).and_then(|resource|resource.version.as_deref().map(str::to_owned))})
         }).collect();
-        json!({"session":self.session,"connection":self.client.epoch,"frames":[{"id":format!("f{}",frame.id().0),
+        let mut result = json!({"session":self.session,"connection":self.client.epoch,"frames":[{"id":format!("f{}",frame.id().0),
             "windows":[{"id":frame.selected().wire(),"buffer":selected,
-                "position":{"line":nav.location().mark.source_line,"tree":nav.source_view.as_ref().map_or(nav.app.tree_focused(), |view| view.tree_focused())}}]}],"buffers":buffers})
+                "position":{"line":nav.location().mark.source_line,"tree":nav.source_view.as_ref().map_or(nav.app.tree_focused(), |view| view.tree_focused())}}]}],"buffers":buffers});
+        if self.owns_pty_input {
+            if let Some(epoch) = key_input::barrier_epoch() {
+                result["input_epoch"] = json!(epoch.as_ref());
+            }
+        }
+        result
     }
     pub fn valid(&self, target: &Target, nav: &Navigation, frame: &window::Frame) -> bool {
-        target.session == self.session
-            && target.connection == self.client.epoch
-            && target.frame == format!("f{}", frame.id().0)
+        self.valid_frame(&target.session, &target.connection, &target.frame, frame)
             && target.window == frame.selected().wire()
             && target
                 .buffer
@@ -90,6 +123,17 @@ impl Service {
                 .is_some_and(|runtime| {
                     nav.selected_id == Some(runtime.buffer) && nav.store.is_active(runtime)
                 })
+    }
+    pub fn valid_frame(
+        &self,
+        session: &str,
+        connection: &str,
+        frame_id: &str,
+        frame: &window::Frame,
+    ) -> bool {
+        session == self.session
+            && connection == self.client.epoch
+            && frame_id == format!("f{}", frame.id().0)
     }
     pub fn reply(&self, id: &str, result: Result<Value, String>) {
         let _ = self.client.reply(id, result);

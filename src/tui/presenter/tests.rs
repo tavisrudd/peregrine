@@ -19,11 +19,28 @@ fn ui_transport_uses_its_terminal_for_size_and_cloned_writes() {
         let mut cleanup_output = output.clone_transport();
         output.write_all(b"frame").unwrap();
         cleanup_output.write_all(b"cleanup").unwrap();
+        assert!(output.output_witness().is_none());
         cleanup_output.flush().unwrap();
+        let (epoch, through) = output.output_witness().unwrap();
+        assert_eq!(through, 12);
+        assert_eq!(cleanup_output.output_witness(), Some((epoch, through)));
         let mut bytes = [0; 12];
         master.read_exact(&mut bytes).unwrap();
         assert_eq!(&bytes, b"framecleanup");
     }
+}
+
+#[test]
+fn failed_partial_transport_write_revokes_the_flushed_position() {
+    let shared = Rc::new(RefCell::new(super::super::tests::support::TestOutput::new()));
+    let mut output = UiOutput::memory(Rc::clone(&shared));
+    output.write_all(b"ok").unwrap();
+    output.flush().unwrap();
+    assert_eq!(output.output_witness().unwrap().1, 2);
+    shared.borrow_mut().fail_at = Some(4);
+    assert!(output.write_all(b"fail").is_err());
+    assert!(output.output_witness().is_none());
+    assert_eq!(shared.borrow().bytes, b"okfa");
 }
 
 #[test]

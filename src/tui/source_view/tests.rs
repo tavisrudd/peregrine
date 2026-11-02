@@ -3662,6 +3662,7 @@ fn attached_source_folds_merge_stale_edits_without_sharing_zoom() {
         .position(|s| s.label.contains("beta"))
         .unwrap();
     first.set_fold(alpha, Some(true));
+    assert!(!buffer::SharedFreshness::shared_fresh(&stale));
     // A different edit before refreshing must not erase the first fold.
     stale.folded.insert(beta);
     stale.rebuild_visibility(0);

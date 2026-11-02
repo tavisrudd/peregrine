@@ -1,6 +1,30 @@
 use super::*;
 use serde_json::json;
 
+#[test]
+fn frame_barrier_rejects_unbounded_and_malformed_prefixes() {
+    let good = json!({"session":"s1", "connection":"c1", "frame":"f0",
+        "input":{"epoch":"i1", "through_byte":"18446744073709551615"},
+        "timeout_ms":30000, "geometry":{"columns":54,"rows":30}});
+    assert!(matches!(
+        decode_control("ui.frame_barrier", &good),
+        Ok(Control::FrameBarrier {
+            through_byte: u64::MAX,
+            ..
+        })
+    ));
+    for bad in ["-1", "1.0", "18446744073709551616", ""] {
+        let mut params = good.clone();
+        params["input"]["through_byte"] = json!(bad);
+        assert!(decode_control("ui.frame_barrier", &params).is_err());
+    }
+    for bad in [0, 30001] {
+        let mut params = good.clone();
+        params["timeout_ms"] = json!(bad);
+        assert!(decode_control("ui.frame_barrier", &params).is_err());
+    }
+}
+
 fn initial_parameters() -> Value {
     json!({
         "version":1,

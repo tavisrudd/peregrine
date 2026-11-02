@@ -29,3 +29,18 @@ fn parser_constructors_apply_the_configured_bare_escape_window() {
     batch.finalize(at);
     assert!(batch.next().is_some());
 }
+
+#[test]
+fn boundary_waits_for_partial_sequences_and_paste() {
+    let at = Instant::now();
+    let mut parser = Parser::<Event>::with_escape_window(Duration::ZERO);
+    assert!(parser.at_boundary());
+    parser.advance(b"\x1b", at, false);
+    assert!(!parser.at_boundary());
+    parser.finalize_bare_esc(at);
+    assert!(parser.at_boundary());
+    parser.advance(b"\x1b[200~payload", at, false);
+    assert!(!parser.at_boundary());
+    parser.advance(b"\x1b[201~", at, false);
+    assert!(parser.at_boundary());
+}
