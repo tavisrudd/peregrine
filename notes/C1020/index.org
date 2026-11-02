@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1020
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 11, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,10 @@
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 - Card state TODO → STARTED [2026-11-02 Mon 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 16:09]
+  Note: Landed cd9c2c488..b00f81e00 (rebased); option A (ctrl-click on plain text consumed in documents) pending Tavis confirmation
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
@@ -143,10 +147,15 @@ implementation of a behaviour would appear (a copy of logic that already
 exists, or a per-view body where a shared one exists); or the move needs a
 design decision that this card does not state.
 
-* TODO One body mouse path
+* DONE One body mouse path
 :PROPERTIES:
 :ID: org:01a193b7-df16-7518-86a9-57366a53628d
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 16:09] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 Merge the two mouse regions over =SelectedView= and =PresentedLinks= with
 capabilities for the document-only parts, and move pointer capture into
