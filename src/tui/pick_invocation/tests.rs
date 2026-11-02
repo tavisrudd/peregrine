@@ -121,3 +121,56 @@ fn ready_validation_is_rejected_after_query_collection_or_runtime_changes() {
         assert!(!nav.primary.pick_invocation.as_ref().unwrap().pending());
     }
 }
+
+#[test]
+fn input_cancels_pending_accept_only_for_actionable_events() {
+    use crossterm::event::{KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
+    let fixture = FixtureDir::new(&[fixture!("tests/corpus/agents-guide.md")]);
+    let mut nav = navigation(fixture.path());
+    let invocation = nav.primary.pick_invocation.as_mut().unwrap();
+    let mouse = |kind| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    for (event, cancels) in [
+        (
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Char('x'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            )),
+            false,
+        ),
+        (
+            Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
+            false,
+        ),
+        (mouse(MouseEventKind::Moved), false),
+        (
+            Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+            true,
+        ),
+        (Event::Paste("x".into()), true),
+        (mouse(MouseEventKind::Down(MouseButton::Left)), true),
+        (mouse(MouseEventKind::Drag(MouseButton::Left)), true),
+        (mouse(MouseEventKind::ScrollUp), true),
+        (mouse(MouseEventKind::ScrollDown), true),
+    ] {
+        invocation.pending_explicit = true;
+        invocation.on_input(&event, nav.app.entries.as_mut());
+        assert_eq!(!invocation.pending_explicit, cancels, "{event:?}");
+    }
+}
+
+#[test]
+fn pick_eligibility_keeps_hosted_help_exception() {
+    assert!(!Invocation::eligible(Command::Help, true, false));
+    assert!(Invocation::eligible(Command::Help, true, true));
+    assert!(!Invocation::eligible(Command::OpenProjectFile, true, true));
+    assert!(Invocation::eligible(Command::OpenProjectFile, false, false));
+    assert!(Invocation::eligible(Command::InputSelfInsert, true, false));
+}

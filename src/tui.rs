@@ -6973,29 +6973,8 @@ fn run_core_loop(
                             .cancel_current(InteractionOutcome::NoChange, Instant::now());
                         break 'turn Ok(Continue);
                     }
-                    let changes_pick_request = match &input {
-                        Event::Key(key) => {
-                            key.kind != KeyEventKind::Release && key.code != KeyCode::Null
-                        }
-                        Event::Mouse(mouse) => matches!(
-                            mouse.kind,
-                            MouseEventKind::Down(_)
-                                | MouseEventKind::Drag(_)
-                                | MouseEventKind::ScrollUp
-                                | MouseEventKind::ScrollDown
-                        ),
-                        Event::Paste(_) => true,
-                        _ => false,
-                    };
-                    if changes_pick_request {
-                        if let Some(invocation) =
-                            runtime.navigation.primary.pick_invocation.as_mut()
-                        {
-                            invocation.cancel_request();
-                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                                entries.cancel_pick_notice();
-                            }
-                        }
+                    if let Some(invocation) = runtime.navigation.primary.pick_invocation.as_mut() {
+                        invocation.on_input(&input, runtime.navigation.app.entries.as_mut());
                     }
                     if runtime.navigation.app.entries.is_some()
                         && runtime
@@ -7974,10 +7953,11 @@ fn run_core_loop(
                     };
                     if runtime.navigation.primary.pick_invocation.is_some() {
                         if let KeyResolution::Command(command) = resolution {
-                            if !command.standalone_pick_allowed()
-                                && !(command == ViewCommand::Help
-                                    && runtime.frame.input.overlay.entry_capabilities().is_some())
-                            {
+                            if !pick_invocation::Invocation::eligible(
+                                command,
+                                true,
+                                runtime.frame.input.overlay.entry_capabilities().is_some(),
+                            ) {
                                 runtime
                                     .navigation
                                     .echo("This command is unavailable during picking".to_owned());

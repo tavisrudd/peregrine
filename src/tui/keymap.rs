@@ -2499,7 +2499,7 @@ impl Command {
     /// Help may describe supported pointer bindings without offering them in M-x.
     pub(super) fn available_binding(self, context: &CommandContext) -> bool {
         self.available(context)
-            || (!context.pick_invocation || self.standalone_pick_allowed())
+            || super::pick_invocation::Invocation::eligible(self, context.pick_invocation, false)
                 && context
                     .hosted_entries
                     .is_some_and(|entries| entries.supports_hosted(self))
@@ -2509,10 +2509,11 @@ impl Command {
     /// Exhaustive command metadata keeps new commands from inheriting a blanket
     /// global permission. This asks pure facts, independently of key bindings.
     pub(super) fn available(self, context: &CommandContext) -> bool {
-        if context.pick_invocation
-            && !self.standalone_pick_allowed()
-            && !(self == Self::Help && context.hosted_entries.is_some())
-        {
+        if !super::pick_invocation::Invocation::eligible(
+            self,
+            context.pick_invocation,
+            context.hosted_entries.is_some(),
+        ) {
             return false;
         }
         let mode = context.mode;

@@ -5,6 +5,7 @@ use super::selection::SelectionSession;
 use super::window::WindowRef;
 use crate::pick::{self, Options, Outcome};
 use crate::worker::WorkerJob;
+use crossterm::event::{Event, KeyCode, KeyEventKind, MouseEventKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Authority {
@@ -61,6 +62,38 @@ impl Invocation {
     pub(in crate::tui) fn cancel_request(&mut self) {
         self.acceptance = None;
         self.pending_explicit = false;
+    }
+    pub(in crate::tui) fn eligible(
+        command: super::keymap::Command,
+        active: bool,
+        hosted: bool,
+    ) -> bool {
+        !active
+            || command.standalone_pick_allowed()
+            || (hosted && command == super::keymap::Command::Help)
+    }
+    fn cancel_input(&mut self, entries: Option<&mut EntryWindow>) {
+        self.cancel_request();
+        if let Some(entries) = entries {
+            entries.cancel_pick_notice();
+        }
+    }
+    pub(in crate::tui) fn on_input(&mut self, input: &Event, entries: Option<&mut EntryWindow>) {
+        let changes_request = match input {
+            Event::Key(key) => key.kind != KeyEventKind::Release && key.code != KeyCode::Null,
+            Event::Mouse(mouse) => matches!(
+                mouse.kind,
+                MouseEventKind::Down(_)
+                    | MouseEventKind::Drag(_)
+                    | MouseEventKind::ScrollUp
+                    | MouseEventKind::ScrollDown
+            ),
+            Event::Paste(_) => true,
+            _ => false,
+        };
+        if changes_request {
+            self.cancel_input(entries);
+        }
     }
     pub(in crate::tui) fn pending_command(&mut self) -> super::keymap::Command {
         if std::mem::take(&mut self.pending_explicit) {
@@ -176,8 +209,7 @@ pub(in crate::tui) fn poll(nav: &mut Navigation, may_finish: bool) -> Option<Out
     let session = nav.primary.selection_session.as_ref();
     let acceptance = invocation.acceptance.as_ref()?;
     if acceptance.authority != Invocation::authority(owner, runtime, entries, session) {
-        invocation.cancel_request();
-        entries.cancel_pick_notice();
+        invocation.cancel_input(Some(entries));
         return None;
     }
     if !may_finish {
