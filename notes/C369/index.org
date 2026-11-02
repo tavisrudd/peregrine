@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C369
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User-approved in the backlog survey, 2026-10-05; agent proposal from grooming: observer settles on screen quiet only
 :CREATED_BY: opus-5.5-medium
@@ -20,9 +20,132 @@
 - Card state TODO → STARTED [2026-11-01 Sun 20:34]
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 20:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 20:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 20:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 20:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 20:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 21:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 21:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 21:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 21:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 21:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 21:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 22:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 22:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 22:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 22:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 22:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 22:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 23:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 23:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 23:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 23:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 23:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 23:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 23:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 23:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-out [2026-11-01 Sun 23:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+- Clock-in [2026-11-01 Sun 23:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-02 Mon 00:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-02 Mon 00:03]
+  Note: Landed 7766eca3c..9b25e0e92; review codex-3 land after three fix rounds; guard improved vs main; production about +677 net (decided design)
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:28]--[2026-11-01 Sun 13:35] => 0:07
+CLOCK: [2026-11-01 Sun 20:35]--[2026-11-01 Sun 20:35] => 0:00
+CLOCK: [2026-11-01 Sun 20:36]--[2026-11-01 Sun 20:40] => 0:04
+CLOCK: [2026-11-01 Sun 20:40]--[2026-11-01 Sun 20:52] => 0:12
+CLOCK: [2026-11-01 Sun 20:53]--[2026-11-01 Sun 20:54] => 0:01
+CLOCK: [2026-11-01 Sun 20:54]--[2026-11-01 Sun 21:15] => 0:21
+CLOCK: [2026-11-01 Sun 21:18]--[2026-11-01 Sun 21:37] => 0:19
+CLOCK: [2026-11-01 Sun 21:37]--[2026-11-01 Sun 21:49] => 0:12
+CLOCK: [2026-11-01 Sun 21:49]--[2026-11-01 Sun 21:53] => 0:04
+CLOCK: [2026-11-01 Sun 21:54]--[2026-11-01 Sun 22:09] => 0:15
+CLOCK: [2026-11-01 Sun 22:10]--[2026-11-01 Sun 22:43] => 0:33
+CLOCK: [2026-11-01 Sun 22:44]--[2026-11-01 Sun 22:56] => 0:12
+CLOCK: [2026-11-01 Sun 22:57]--[2026-11-01 Sun 23:05] => 0:08
+CLOCK: [2026-11-01 Sun 23:05]--[2026-11-01 Sun 23:26] => 0:21
+CLOCK: [2026-11-01 Sun 23:26]--[2026-11-01 Sun 23:33] => 0:07
+CLOCK: [2026-11-01 Sun 23:33]--[2026-11-01 Sun 23:36] => 0:03
+CLOCK: [2026-11-01 Sun 23:37]--[2026-11-01 Sun 23:54] => 0:17
+CLOCK: [2026-11-01 Sun 23:55]--[2026-11-02 Mon 00:02] => 0:07
 :END:
 #+title: C369 — Frame observer stage-completion barrier
 #+date: 2026-10-05
@@ -100,31 +223,31 @@ order or staging policy; repairing historical runtime/checker discrepancies
 before classifying them; global idle polling or new ordinary-key allocations.
 
 Done when:
-- [ ] A reviewed contract proves the requested terminal-input prefix reached
+- [X] A reviewed contract proves the requested terminal-input prefix reached
   existing ingress before completion is evaluated. The witness identifies
   request/session/frame ownership and is invalidated on cancellation, owner
   replacement, disconnect or failed output; timeouts are failures, not settle.
-- [ ] The shared predicate covers foreground stage/wait/cursor/search work,
+- [X] The shared predicate covers foreground stage/wait/cursor/search work,
   typeahead, deferred/replay slots and visible render readiness through their
   existing owners. Detached prefetch/fades do not block forever. It reports
   existing outcomes, including failure/no-op, without granting cursor permits
   or causing a redraw solely to acknowledge observation.
-- [ ] Reply/capture names an actually accepted presentation after the relevant
+- [X] Reply/capture names an actually accepted presentation after the relevant
   result, or the still-valid accepted image for a proved no-op. Domain-idle
   state before a successful changed frame cannot count as visual completion.
-- [ ] Extend existing Source/Decoder loop and controller fixtures with held
+- [X] Extend existing Source/Decoder loop and controller fixtures with held
   producers, unread input, queued followers, reorder/cancel races, no-op,
   stale session, disconnect and failed presentation. A quiet interval alone
   must fail the new tests; no sleeps establish their correctness.
-- [ ] The checker awaits the fence for each sequential step and once after
+- [X] The checker awaits the fence for each sequential step and once after
   the complete burst, preserving raw-input replay and intermediate frames.
   Save both streams, actual input/fence/frame identities and failure reasons.
   Existing screen-quiet helpers remain only bounded I/O diagnostics.
-- [ ] Replay pinned C311/C352 recipes at 100/54 columns through that observer
+- [X] Replay pinned C311/C352 recipes at 100/54 columns through that observer
   and classify reproduces, not reproduced or checker limitation. Current point-
   anchored header policy and known checker limits are explicit; do not call
   an old discrepancy fixed solely because one replay passes. Open screenshots.
-- [ ] One measurement: the existing fast instruction guard and null for the
+- [X] One measurement: the existing fast instruction guard and null for the
   input/readiness change; warm unarmed and completed-barrier allocation tests
   stay at zero. Historical replay is functional evidence, not a latency claim;
   obtain GO if collecting wall-time comparisons. Run final branch checks and
@@ -136,13 +259,123 @@ block the UI or require presenter internals. Record the missing witness before
 coding. Keep historical findings provisional if the barrier is unavailable;
 never replace it with a longer quiet delay.
 
-* TODO Completion and ingress contract
+* DONE Completion and ingress contract
 :PROPERTIES:
 :ID: org:01a10f10-26d4-7268-9059-51878614c53a
 :ADDED: [2026-10-05 Mon 19:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 22:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+:END:
 
 Resolve the interface question and specify the accepted-input prefix, foreground readiness and accepted-frame witness using existing owners, after C1012 overlap is cleared.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19a53-cdbc-756f-95ce-5058b6bbe756
+:ADDED: [2026-11-01 Sun 20:35]
+:END:
+The shared owners found are
+[[file-rev:4a5f450d5:src/tui/interaction_readiness.rs][interaction readiness]]
+for foreground task and render readiness, =SessionRuntime::observe_readiness=
+for its existing observation, and =FrameInput= for deferred and replayed input.
+The existing =Service= owns controller admission and snapshots; =Control= and
+=Client= own protocol and transport. Extend these owners and factor one shared
+readiness query for timing and the barrier. Retained rows and preparation stay
+with their existing window and stage owners; detached prefetch and fades remain
+excluded. =frame_check.py= currently uses screen quiet, while =Service::finish=
+acknowledges commands with a narrower condition; neither becomes a second
+readiness predicate.
+
+The PTY-owning observer counts successful input writes and requests an exact
+prefix in the advertised listener epoch. The existing listener counts and
+publishes physical bytes through that prefix before asynchronously acknowledging
+its fence, even if the socket request arrives first. The existing Reader,
+parser and Decoder then prove admission and a complete turn drains =FrameInput=;
+incomplete sequences wait under existing policy. Later input supersedes the
+request. Cancellation, disconnect and owner or stream replacement revoke it.
+The existing successful frame publication and presenter serial witness the
+accepted image; the granted output transport counter lets the checker read
+through the corresponding output prefix. A proved no-op may retain a valid
+image; failed output never certifies one. No redraw or cursor permit is issued.
+
+Extend existing listener, decoder, controller and loop fixtures with controlled
+unread bytes, held producers and queued followers: a quiet screen must not
+complete any of them. Exercise reordering, incomplete input, cancellation,
+stale owners, disconnect, failed presentation and retained no-op without sleeps.
+The checker fences each sequential step and the whole burst. It retains
+intermediate frames and records identities and failure reasons. Run the card's
+allocation checks and fast instruction guard with its null. Classify both
+historical replays at both widths and inspect screenshots; update the named contract documentation.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a63-08a3-75e4-993f-a7cbb33e3a0d
+:ADDED: [2026-11-01 Sun 20:52]
+:END:
+The approved shared query is not read-only for a frame with parked windows.
+=SessionRuntime::observe_readiness= calls =other_window_geometry_pending=,
+which calls =parked_view_mut=. That refreshes shared buffer state and can
+reflow a document or rebuild source visibility. Calling the fact for a barrier
+can therefore do work solely because observation was requested.
+
+The immutable parked view exposes its own existing readiness and the accepted
+paint witness, but its fold generation can be behind shared buffer state. The
+accepted witness records that old generation; it does not prove that the
+current shared generation still matches. Replacing the refresh with an
+immutable geometry query would therefore leave the visible peer's readiness
+unproved. The current shared owners are
+[[file-rev:4a5f450d5:src/tui/buffer.rs][buffer capabilities]],
+[[file-rev:4a5f450d5:src/tui/document_view/shared.rs][document shared state]]
+and [[file-rev:4a5f450d5:src/tui/source_view/visibility.rs][source visibility]].
+Those files are outside the allowed paths. A generic read-only freshness
+capability on those owners appears needed unless an existing publication
+invariant can prove freshness without it. May the scope be extended for that
+shared capability and its tests, or is there an existing proof to reuse?
+
+Supervisor decision, 2026-11-01: extend the shared capability with one
+read-only freshness query. A stale or unproved parked view waits for the
+existing refresh path; observation must not refresh or rebuild it. Split the
+existing geometry check into its read-only fact and refresh step where possible,
+sharing the fact with timing. Stop if more than a generation comparison is
+needed. Added paths:
+[[file-rev:4a5f450d5:src/tui/buffer.rs][buffer capabilities]],
+[[file-rev:4a5f450d5:src/tui/document_view/shared.rs][document shared state]],
+[[file-rev:4a5f450d5:src/tui/source_view/visibility.rs][source visibility]], and
+[[file-rev:4a5f450d5:src/tui/source_view/tests.rs][source view tests]].
+
+The generation-only stop applies to the accepted-image side of this proof.
+The existing [[file-rev:4a5f450d5:src/tui/frame_state.rs][link_witness_current]]
+compares the parked runtime and its whole accepted position witness. That
+witness includes the interpretation's immutable snapshot identity, body
+rectangle, viewport top and narrowing scope, as well as layout and fold
+generations. The prepared revision is an Arc identity; source snapshot identity
+is also pointer-based. A fold-generation comparison alone can say the view is
+fresh while a different snapshot or geometry is the one on screen. The existing
+witness comparison proves those additional facts without mutation, but it is
+more than a generation comparison. No new source changes were made after the
+scope decision. Does the stop permit reusing this existing full witness as the
+accepted-image proof alongside the new fold-generation query, or should this
+card stop here?
+
+Supervisor decision, 2026-11-01: reuse the existing accepted position
+witness comparison, including snapshot identity and geometry, for both link
+hits and the barrier. Shared owners may add the read-only accessors it needs.
+A stale or unproved witness does not complete; observation never refreshes.
+Stop if the witness cannot be read without a mutating call.
+
+The frame-check description in
+[[file-rev:4a5f450d5:docs/context/ui-testing.org][UI testing]] still describes a
+quiet wait. That context file is outside the card's allowed documentation
+paths; reconcile it when the supervisor lands this change.
+
+The historical replay wrapper
+[[file-rev:4a5f450d5:scripts/reproduce_stage_point.py][stage replay]]
+still describes quiet capture in its docstring. It uses the shared capture
+function, so its description becomes stale with this change; the wrapper is
+outside the allowed paths and needs a follow-up by the supervisor.
 
 ** Barrier design 2026-11-01
 :PROPERTIES:
@@ -440,21 +673,666 @@ Supervisor, 2026-11-01, on codex-3's barrier design above:
   in =crates/pere-input/src/lib.rs= with its existing tests (no parser or key
   interpretation changes).
 
-* TODO Shared barrier and observer
+** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a57-eeaf-7539-970e-d58dd324e560
+:ADDED: [2026-11-01 Sun 20:40]
+:END:
+
+Approve the newest Plan together with the wire/ingress design and the recorded
+Design decisions. No numbered changes are required. Reviewed against main
+=4a5f450d545b=; no code, builds or measurements were made.
+
+The owner split is appropriate. Factor the task/render query from
+SessionRuntime::observe_readiness into the existing interaction_readiness
+boundary, retaining its current callers and phase semantics. FrameInput
+supplies queue/deferred/replay facts rather than another pending-state list.
+Service owns the bounded observational request and reuses its snapshot and
+reply scheme; ordinary command acknowledgement remains unchanged. Accepted
+presentation serial/layout and the shared transport's successful-flush byte
+position supply the image witness. No new tracer or execution path is needed.
+
+The fence does not assume ordering between the PTY and socket. Listener
+publication through the exact epoch/byte prefix is followed by Reader/parser
+and Decoder admission, then completed-turn drain of the existing input owners.
+The explicit treatment of buffered/filtered events, Alt lookahead, incomplete
+sequences, ring backpressure and later-input supersession closes the empty-
+queue shortcut. Cancellation/replacement revokes observation, not input or
+foreground work. A retained no-op image requires valid accepted output and
+completed-turn readiness; changed results require their ordinary successful
+frame. No sleep, forced frame, second decoder or synthetic key establishes
+completion.
+
+The proposed gated tests distinguish this contract from today's quiet-screen
+heuristic: N-1/unread bytes, a held producer or queued follower must prevent
+reply despite unchanged output. Add the planned mutation assertions against
+early replies, stale serials, missing output bytes and timeout-as-success in
+the existing fixtures. Those are the relevant negative oracles, alongside
+failed-output, cancellation and retained no-op cases. Checker capture remains
+the existing recorder and reads through the certified output prefix while
+preserving intermediate-frame checks.
+
+The plan stays within the allowed protocol, ingress, readiness, frame-state,
+loop and checker seams. The UiOutput/Transport counter and read-only
+FrameOutput fact, and the parser-boundary query in pere-input, use the two
+explicit grants; they do not authorize presenter algorithms or parser/key
+policy changes. The earlier design's questions are answered by the recorded
+exact-prefix/superseded and PTY-owning-controller decisions, not reopened by
+this approval. Implementation must stop under the card's existing rules if
+those witnesses cannot be established through these owners.
+
+* DONE Shared barrier and observer
 :PROPERTIES:
 :ID: org:01a19689-3106-777c-b3e8-2a36f5a74453
 :ADDED: [2026-11-01 Sun 01:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 22:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+:END:
 
 Extend existing protocol/listener/loop fixtures and implement the reviewed read-only witness and checker wait.
 
-* TODO Historical replay classification
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19aa9-ad2a-7287-91c1-c3fe94669b76
+:ADDED: [2026-11-01 Sun 22:09]
+:END:
+Fix first: =f324aca65= has two medium findings below. The follow-ups
+=9655cf07e= and =c42665a6b= introduce no further correctness defect found
+here; the complete branch at =c42665a6b= still needs those fixes. Reviewed
+against merge-base =ba6db7602=. The fast-guard exception remains with Tavis;
+this review neither reruns nor grants it.
+
+1. Medium: the selected window lacks the accepted-image correspondence gate.
+   [[file-rev:c42665a6b:src/tui/interaction_readiness.rs][frame_complete, lines 24-30]] adds accepted_peers_ready for parked windows only.
+   [[file-rev:c42665a6b:src/tui.rs][observe_attached_frame_barrier, lines 4755-4855]] then treats no redraw and matching cached serials as sufficient for
+   the selected window. Neither checks its SharedFreshness, full geometry
+   readiness or accepted position witness. An existing-frame fixture proves
+   the hole: draw and complete the selected window, advance its viewport top
+   without presenting, then compare. link_witness_current rejects the old
+   image, but frame_complete still returns true. The temporary regression
+   requiring false fails with "barrier completion ignores stale selected-window
+   viewport". The subsequent certificate checks do not add the missing
+   selected-state comparison, so an obsolete accepted image remains eligible
+   when that state is reached with redraw clear. This is a controlled proof
+   gap, not a newly reproduced physical-key navigation defect.
+   Smallest fix: include the selected window in the same read-only accepted
+   window fact as the peers, reusing link_witness_current and freshness/geometry
+   capabilities. Do not refresh from observation or copy the witness logic.
+   Extend the existing fixture across selected viewport, snapshot and shared
+   generation changes, plus successful re-presentation and retained no-op.
+
+2. Medium: the real controller regression is not in the runnable checker.
+   [[file-rev:c42665a6b:scripts/frontend_startup_check.py][exercise_barrier, line 213]] has no caller in main, lines 292-315, or another committed test.
+   Running the documented checker therefore omits its held producer, unread
+   prefix, no-op, busy, supersession, cancellation, stale-owner, timeout and
+   disconnect assertions. Calling it directly passes at both widths, but
+   manual import is not a retained regression entry point. Wire it into the
+   existing width loop. Also retain the previous capture test's still-valid
+   raw-key order and receipt assertions in the new controller-backed fixture:
+   CaptureWaitTests now tests validators, not capture's actual input/output
+   multiplexing. Quiet-delay-specific expectations may be replaced; the
+   ordering assertions remain relevant. Add the failed-presentation observer
+   assertion to the existing presentation fixture, beyond merely checking
+   that the transport counter becomes absent.
+
+Duplication and ordering: one const-parameterized task/render predicate extends
+interaction_readiness; timing retains its previous mutating peer-refresh call,
+while the new observer path does not refresh. The listener publishes raw bytes
+before acknowledging a generation-tagged exact-prefix fence. Reader accounts
+for parser consumption and retained events; Decoder's existing pending and
+escape state supply admission. No new terminal decoder or synthetic key was
+added. Later published input rejects the exact checkpoint. The common completed
+turn and successful publication sites supply the remaining boundaries; the
+barrier does not acquire cursor authority or force a redraw. Transport clones
+share the flushed output counter, including startup/framing writes. Request
+bounds, cancellation and failure envelopes reuse the controller scheme.
+
+Growth and concrete shrink candidates:
+- The physical delta in Rust production files is +695: protocol/transport
+  +61; loop/frontend/frame-state +300; ingress/listener/key_input +203;
+  output transport +60; readiness/capability adapters +66; parser boundary +5.
+  These file deltas include the few test-gated additions inside those files;
+  test modules, Python and documentation are separate. Much of the ingress
+  and output witness is required by the approved contract. It is not a new
+  renderer or service model, but the full growth should not be accepted as
+  irreducible.
+- In key_input.rs, input_progress and barrier_progress repeat the listener,
+  progress and decoder-state acquisition. Return one typed read-only progress
+  snapshot, with an optional fence receipt, rather than reading those owners
+  twice in observe_attached_frame_barrier. This removes a concrete accessor
+  copy and its duplicate WASIX surface without adding another input owner.
+- The loop handler computes readiness/progress for every turn of an owning
+  controller before discovering that no barrier is pending. Separate bounded
+  input/presentation bookkeeping from requested completion evaluation. Arm
+  the full owner query only for a live barrier, and simplify the duplicated
+  ingress/serial checks used to update completed_input and then validate it.
+  Preserve the completed-turn/no-op proof; simply moving the handler into
+  Service would not shrink total production. Share the repeated barrier
+  take-and-error-reply tail across cancellation, output failure and completion.
+- Protocol bounds are mostly necessary cold code. Reuse the frame-target
+  identity fields/decoding shared with Target; retain a typed FrameId after
+  admission instead of formatting its wire string on every pending poll.
+  Avoid a new generic RPC layer. In readiness, base_phases evaluates task
+  readiness and pending_for immediately evaluates it again. Factor the
+  render-only tail once and compose it with the already-computed task fact.
+  This repeated walk predates the branch; removing it is a possible saving,
+  not evidence of a newly introduced cost.
+- frame_check now owns a second controller JSONL pump and resolve/reply routing
+  alongside Provider.receive. Put the nonblocking receive/dispatch capability
+  on the existing Provider and keep capture responsible for multiplexing PTY
+  reads, input accounting and certified prefixes. This can shrink the observer
+  plumbing and retain its ordering tests without a second capture harness.
+
+Ordinary input with no controller does not increment the new byte counters,
+format barrier identities, allocate progress records or add a system call per
+key. It still pays run-constant checks: Reader's progress option per parsed
+segment and retained-event update, Listener's observe flag per physical read
+and publication loop, UiOutput's option per write/flush, plus the loop's
+frontend checks at input, publication and observation. Selecting tracked/untracked
+Reader and listener implementations once at installation, from one generic
+implementation, can compile those inner checks out without another decoder.
+A startup-selected output counting adapter is another option; it needs a
+measured small implementation, not a new transport model. The unconditional
+listener epoch allocation is also unnecessary for an unattached launch, though
+it is startup work rather than per-key work. These are specific removable
+checks; no claim is made that they explain every measured instruction delta.
+
+Verification: guarded debug and focused Rust checks pass, including the fence,
+partial decoder, immutable peer, failed output, warm transport and allocation
+fixtures. The selected-image probe fails as above and was restored. Six Python
+capture tests pass. Direct controller fixtures at 100/54 pass; additional actual
+captures certify prefixes 0, 6, 9 and 10, with serials 1, 3, 4 and retained 4.
+Their output boundaries end at FRAME_END. The certified prefixes were replayed
+on private tmux; live debug movement was also checked there at 100/54. All
+four screenshots were opened and show the expected point, wrapping and modeline.
+The worktree is clean. The worker records full workspace checks on this tip.
+
+The historical classification is appropriately limited: Markdown agreement in
+one certified replay does not prove C311 fixed. The unresolved Org repeated-row
+colour report prevents a clean consistency verdict; point-anchored header policy
+also differs from the old expectation. The known out-of-scope descriptions in
+ui-testing.org and reproduce_stage_point.py remain the recorded supervisor
+follow-up. No historical campaign or instruction guard was repeated here.
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19ad4-0c49-73b6-9212-80142d22db68
+:ADDED: [2026-11-01 Sun 22:55]
+:END:
+Fix first: =9c86afc51= fixes the stale-selected proof gap but introduces
+one medium regression below. The cleanup commits =9e757b7d4= and
+=3fdb9f319=, checker wiring =8b812c6c6=, documentation =a36ac618c= and
+fixture correction =1313994dd= have no separate defect found. Reviewed
+=1313994dd= against =c42665a6b=, accounting for the intervening main rebase.
+
+1. Medium: accepted-window readiness requires a document position witness
+   even when another provider painted the selected surface.
+   [[file-rev:1313994dd:src/tui/frame_state.rs][accepted_windows_ready, lines 2155-2159]] unconditionally calls link_witness_current for the selected window.
+   [[file-rev:1313994dd:src/tui/frame_present.rs][composition, lines 413-459]] deliberately omits that document position map for the zoxide menu;
+   its accepted image belongs to the existing entry-pointer presentation
+   owner. Reproduction: open an Org document through the controller-backed
+   capture, certify prefix zero, send M-z (bytes ESC z), then request a
+   barrier for prefix two. The complete menu and preview paint, but the
+   barrier never certifies them and capture times out. The identical route
+   succeeds on =c42665a6b= at 100 and 54 columns; =1313994dd= times out
+   at both. Both complete menu screenshots were opened after replaying the
+   captured final frame on private tmux. This is a regression in observation,
+   not a failure to open or paint the menu. Source inspection shows the same
+   document-only assumption also needs auditing for entry views and the
+   full-cover file-info surface; those routes were not separately reproduced.
+   Smallest fix: the shared read-only accepted-window fact must ask the
+   provider that actually painted that surface for its accepted image proof.
+   Retain link_witness_current for document/source correspondence and reuse
+   the existing entry presentation witness for entry surfaces. Do not bypass
+   freshness for overlays, force a frame, copy witness comparisons into the
+   observer or introduce a mode-specific pending predicate. Extend the real
+   capture fixture with M-z completion at both widths. Record any additional
+   read-only accessor scope needed before editing outside Allowed paths.
+
+The original two findings are otherwise addressed. The new selected-window
+fixture rejects changed viewport, snapshot and shared generation, restores
+completion only after accepted presentation, and retains a valid no-op image.
+Transplanting it onto =c42665a6b= fails at the stale viewport assertion; it
+passes on =1313994dd=. The failed-flush certificate fixture also passes.
+The ordinary frontend checker now calls both exercise_barrier and
+exercise_capture inside its 100/54 width loop. Running that entry point passes,
+including raw input order, admitted prefixes, successful FRAME_END boundaries,
+retained no-op serial and failure/cancellation checks. Its current routes
+simply do not exercise the active-provider mismatch above.
+
+Applied shrink candidates: one typed ingress snapshot replaces the repeated
+listener/decoder reads and duplicate WASIX accessor; foreground readiness is
+queried only for a pending barrier; completion uses one serial rather than a
+second cached input tuple; Service shares the take-and-reply tail; FrameId
+stays typed; readiness composes its render tail with the already-computed task
+fact; Provider owns JSONL receiving and dispatch instead of a second checker
+pump. The changed-image-then-no-op serial classification is covered explicitly.
+These changes preserve viewer event order and do not add a decoder or tracer.
+
+The physical Rust production-file delta is +691 against =7dc4e2e4d=, including
+its test-gated lines: four fewer than the reviewed implementation. This is a
+small reduction, not a claim that the protocol and ingress witness are cheap.
+The remaining cold target-identity decoding is too small to justify another
+abstraction or a shrink-only card. Optional progress/observe/output checks
+still exist without a controller; startup-selected tracked/untracked
+specialization remains a concrete performance follow-up only if profiling
+justifies it, sharing one decoder and transport implementation. The current
+passing guard does not establish a need to commission that work. No further
+shrink-only follow-up is recommended from this narrow review.
+
+The guard was not repeated. Its recorded improvement applies to the measured
+pre-rebase tip, not proof of the final rebased combination. The worker records
+full workspace, clippy and formatting success on =1313994dd=.
+
+Round-two scope: the provider-owned, read-only accepted-image capability needs
+access to the existing overlay dispatcher, entry pointer presentation, entry
+window, zoxide host and file-information render cache. The additional accessor
+files are =src/tui/overlay.rs=, =src/tui/entry_pointer.rs=,
+=src/tui/entry_view.rs=, =src/tui/zoxide.rs= and =src/tui/file_info/view.rs=,
+with their existing test modules. The shared capability remains in the
+approved =src/tui/buffer.rs= owner. No new provider, decoder or renderer is
+introduced.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19adc-d173-7537-a3dd-eabf4f424b9b
+:ADDED: [2026-11-01 Sun 23:05]
+:END:
+The provider-capability work in progress fixes the reproduced =M-z= barrier:
+the existing real capture passes at 100 and 54 columns, and selected entry,
+file-info and shared-freshness fixtures pass. The worktree remains uncommitted.
+The original stale-selected regression still passes. No full workspace run or
+new guard has been started.
+
+The same root issue also affects the ordinary =M-x= command palette: with
+this work in progress, the real controller capture paints the palette but its
+barrier for the two input bytes times out. A menu deliberately suppresses the
+selected window's source-position authority during composition; the accepted
+position-owner list therefore cannot prove the underlying selected image.
+Entry pointer authority is also cleared under a covering overlay. The existing
+body-paint records are conditional on retention eligibility and cannot prove
+every menu and preview state. Treating a valid presenter serial as proof of a
+current selected viewport would reopen the stale-selected regression.
+
+May the scope include the existing composition and accepted-paint owners in
+=src/tui/frame_present.rs= and =src/tui/cell_map.rs=, with their existing test
+modules, to retain a generic, non-authorizing accepted-image witness across
+covered frames and compare it through the existing witness equality? That
+would need a successfully published image witness, without restoring source or
+pointer input authority. Alternatively, is there an existing read-only witness
+that proves the covered selected image in all these states? The card prohibits
+another owner list and presenter internals, so this needs a scope and design
+decision before continuing.
+
+Supervisor decision: extend the scope to =src/tui/frame_present.rs= and
+=src/tui/cell_map.rs= and their test modules. Retain one generic,
+non-authorizing selected-window accepted-image witness on every successfully
+published frame, including covers, and compare it with the existing witness
+equality. It never restores source-position or pointer authority. All covered
+surfaces share that one witness; no owner list or overlay-kind branching is
+allowed. Extend the real capture fixture with =M-x= at both widths. Stop if
+more than this one witness is needed. Commit the validated =M-z= work first.
+
+Round-two commits are =4ba0d5086= and =80ec41d44= after rebasing onto
+=279833c17=. Formatting, clippy and the full workspace passed on =80ec41d44=;
+the runnable controller checker passed at both widths. The two commits add
+122 and 19 physical lines in Rust production files, respectively.
+The branch total is 832 physical lines in Rust production files against
+=279833c17=; the line classifier reports 784 production and 437 test lines.
+
+The one fast instruction guard on =80ec41d44= against =279833c17= was
+inconclusive. The 170-column Org, source and statistics changes were -0.054%,
+-0.080% and -0.179%; the 54-column changes were -0.056%, +0.015% and
+-0.048%, respectively. The 170-column statistics case was inconclusive
+because its A/A maximum deviation was 0.311%; the other five cases passed or
+improved. The measurement does not establish that the new per-presentation
+witness is free of a regression. The user requested one guard run, so it was
+not repeated.
+
+Round two adds one selected-image witness after each successful flush. It
+uses the existing position-witness equality and is independent of the cleared
+source and pointer authority under a cover. The accepted-window query still
+requires the selected buffer's shared freshness and geometry. Document and
+source windows use the generic selected witness; ordinary entry windows and
+the zoxide cover additionally compare the existing entry-pointer presentation
+witness. The file-information cover checks its current size, skin and theme
+render cache against the successfully accepted canvas. Other covers use the
+same generic selected witness. Failed output revokes it.
+
+The real controller capture opens =M-z= and =M-x= at 100 and 54 columns.
+Both certify their actual input and accepted output. Without the new selected
+image witness, the =M-x= capture timed out at both widths. The stale selected
+viewport, snapshot and shared-generation tests remain effective, and a covered
+viewport change without a new presentation stays incomplete. The covered test
+also confirms source input authority remains cleared and a failed flush leaves
+no accepted image proof. The existing entry and file-info fixtures check their
+own stale-state rejection.
+
+** Re-review 2 2026-11-01
+:PROPERTIES:
+:ID: org:01a19af6-33e3-75d8-b586-2df2e7468c74
+:ADDED: [2026-11-01 Sun 23:33]
+:END:
+Fix first: =4ba0d5086= still has one medium finding below. The generic
+publication witness in =80ec41d44= is the approved direction, but does not
+remove that finding from the complete tip. Reviewed against =1313994dd=;
+its rebased counterpart is =f8df066bb=.
+
+1. Medium: the query still requires a second, provider-selected proof after
+   the generic accepted image, so a palette over an entry view cannot complete.
+   [[file-rev:80ec41d44:src/tui/frame_state.rs][accepted_windows_ready, lines 2194-2200]] follows image_current with overlay.accepted_image or selected.accepted_image.
+   [[file-rev:80ec41d44:src/tui/overlay.rs][AcceptedImage dispatch, lines 132-139]] explicitly distinguishes Zoxide and FileInfo, while the App adapter asks
+   entry_pointer for its accepted pointer presentation. This is the extra
+   overlay-kind/owner path forbidden by the recorded one-witness decision.
+   It also causes a concrete failure: extend the existing accepted-surface
+   fixture immediately after its successful entry publication, install
+   CommandPalette using that entry's mode/keymap, publish successfully, then
+   require accepted_windows_ready. The assertion fails at 100 columns with
+   "palette covering entry". Composition correctly retires entry pointer
+   authority under the cover; the supplementary gate then demands it again.
+   The ordinary M-x capture uses an Org host without entries, so it misses
+   this route. Smallest fix: complete the shared non-authorizing image proof
+   and remove the supplementary owner-kind/pointer-authorization gate. Keep
+   shared freshness, geometry and stale-image equality. Preserve entry and
+   file-info stale-state coverage through the approved image identity; stop
+   for a revised contract if more than that one witness is necessary. Add the
+   covered-entry case to the existing presentation fixture at both widths.
+
+The generic part is sound in isolation: publication records the selected
+witness only after the successful presenter flush; equality reuses Witness;
+failed output clears it; image_current neither populates source-cell owners
+nor restores pointer authority. The covered-image regression passes, rejects
+an unpresented viewport change and leaves link_witness_current false. The
+selected viewport/snapshot/shared-generation regression also passes. Both
+focused checks ran with the temporary entry-cover probe present; the probe
+was then restored without changing production.
+
+Real controller captures on =80ec41d44= certify both M-z and ordinary M-x at
+100 and 54 columns, including admitted prefix two and the accepted output
+boundary. M-x fails on =1313994dd= at both widths in this review; M-z failed
+on that exact revision at both widths in the preceding review. All four
+candidate final frames were replayed on private tmux and their screenshots
+opened. These successes do not prove the missing covered-entry route above.
+
+The two commits add 122 and 19 physical production-file lines, respectively;
+the branch total is +832 against =279833c17=. Removing the supplementary
+capability, facts bundle and provider dispatch would also address avoidable
+growth. The recorded instruction guard has five passing/improved cases and
+one inconclusive case due to A/A spread; it was not repeated. The worker
+records full workspace, formatting and clippy success on =80ec41d44=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19af9-437f-73f6-bebf-a2aa531d9818
+:ADDED: [2026-11-01 Sun 23:36]
+:END:
+The palette-over-entry regression fails on =80ec41d44= as reviewed. Removing
+only the supplementary image gates lets that palette check pass, but the same
+existing fixture then fails at the changed entry projection: the accepted
+image query returns ready after =MenuNext= without a new presentation.
+The exploratory removal and regression fixture are uncommitted; the rest of
+the now-unused capability has not been deleted. No full workspace run or
+new measurement was started.
+
+The one selected-image =Witness= currently contains the window and buffer,
+source snapshot, body rectangle, viewport, layout and fold generations and
+narrowing scope. It contains no entry selection/projection generation. The
+existing =EntryWindow= owns that generation separately. File information also
+owns its own render-dirty, skin and theme state, none of which is reachable
+from =Navigation::position_witness=. Removing the supplementary capability
+therefore leaves neither state represented in the accepted image identity.
+The direct file-information mutation was not separately rerun; the source
+shows the missing state.
+
+A single enriched image witness could include a generic content revision, but
+the current owners do not expose one shared revision for entry and overlay
+changes. Getting those facts from the existing enum by owner kind would
+recreate the dispatch just forbidden; wiring one frame-owned revision into
+both mutators would change entry and file-information production paths beyond
+their read-only accessor grants. Keeping the existing pointer proof would be
+the second gate forbidden by this decision. Which single-owner revision or
+existing generic image identity should supply both facts, and may its mutating
+ownership paths be brought into scope? I stopped before introducing another
+witness or weakening the stale-state assertions.
+
+Supervisor decision: use the frame's existing repaint request path as the
+single owner. Each redraw or damage request advances a frame presentation
+generation; the accepted image records it and must match it alongside the
+existing geometry, freshness and position-witness equality. There are no
+per-owner revisions, owner-kind dispatch or second gate. Fixture-only direct
+mutations must use the real redraw path; if real mutations fail to request a
+redraw, record that repaint bug and stop.
+
+Supervisor decision: the one redraw/damage request owner is =FrameDisplay=
+in =src/tui/frame_state.rs=. Its current redraw flag is assigned directly by
+the frame loop and several existing input/monitor owners, rather than through
+a method. The frame-owned generation must cover those call sites as well as
+successful publication; the pending image witness and readiness comparison
+remain shared. The authorized scope is that owner and its request callers,
+alongside deletion of the supplementary provider-specific image gates.
+The request field is initialized by =src/tui/bootstrap.rs= and also written
+by =src/tui/cursor_dispatch.rs= and the existing cursor-publication tests;
+those request call sites need conversion to the same owner.
+
+The entry fixture had bypassed the actual turn dispatcher: =MenuNext= returns
+=Handled=, and the loop applies =Turn::Redraw=. File information input and
+its asynchronous poll also request redraw. The fixture now follows that same
+turn path. Screen changes invalidate position proofs and request a redraw.
+Presenter damage-fade ticks affect terminal decoration only, not the composed
+image or its interaction proof.
+
+The resulting single image identity pairs the existing position witness with
+the frame redraw generation; there is no provider-kind or pointer-authority
+gate. The palette-over-entry case passes at both widths; the same fixture
+rejects unpresented entry and file-information changes. The covered witness
+continues to reject an unpresented viewport and failed publication, without
+granting pointer authority. The focused checks and controller startup/capture
+fixtures pass at both widths. After rebasing onto =56c9529b0=, formatting,
+clippy and the full workspace pass on =9b25e0e92=. The follow-up removes 52
+production code lines and the rebased branch adds 729 relative to main, per
+=scripts/loc_split.py=. The fast instruction guard on the rebased tip
+against =56c9529b0= passed with an improved overall verdict. The six paired
+geometric ratios were 0.999469, 0.999519, 0.999327, 0.999772, 0.999841
+and 0.999834; the largest A/A deviation was 0.164%. This passing comparison
+supersedes the prior guard exception. The run measures instructions, not
+wall-time latency.
+
+** Re-review 3 2026-11-02
+:PROPERTIES:
+:ID: org:01a19b11-3e26-7346-8df8-c6cf5d5cb339
+:ADDED: [2026-11-02 Mon 00:02]
+:END:
+Land =9b25e0e92=. The round-two finding is fixed; no defects found in
+this narrow re-review against =80ec41d44=, accounting for the main rebase.
+
+[[file-rev:9b25e0e92:src/tui/frame_state.rs][Repaint and accepted_windows_ready]] give the frame one request generation. True requests, including repeated
+requests while already pending and |= true, advance it. Clearing the pending
+flag leaves the generation intact; overflow becomes unprovable rather than
+wrapping into an old image. Publication records that generation only after a
+successful flush. Completion requires its equality and the existing selected
+witness, shared freshness and geometry. Parked windows retain their existing
+immutable witness checks. The supplementary AcceptedImage trait, facts,
+provider implementations and overlay-kind dispatch are deleted. Neither source
+position ownership nor entry pointer authority is restored by image acceptance.
+
+The redraw-write conversion preserves the original request sites and boolean
+semantics. Entry command Handled returns Turn::Redraw; entry/background and
+preview publication propagate their changed results through the same request.
+File-info input returns Redraw and its asynchronous poll requests repaint.
+Theme, resize/focus/layout, cursor, hover and window changes retain their
+existing request or image-invalidation boundaries. Input's saved pending_redraw
+still survives its local set/clear branches and is restored at the turn tail.
+No painted-state mutation bypass was found in those routes. Fixture-only
+mutations now use their real turn request instead of expecting a provider's
+pointer witness to detect them. Damage-fade terminal decoration retains its
+separate existing presenter policy, without granting composed-image authority.
+
+The existing entry fixture passes at 100/54, including palette coverage and
+rejection of unpresented MenuNext and file-info skin changes. Extending the
+same fixture on =80ec41d44= reports "palette over entry unproved at [100, 54]".
+The covered-image, stale selected viewport/snapshot/shared state, failed-flush,
+repeated-request and zero-allocation turn checks pass on the candidate. The
+runnable frontend checker also passes at both widths, including real M-x/M-z
+captures, barrier ordering and no-op retention. Private debug entry views show
+the palette at both widths and cancel back to their listings; both screenshots
+were opened. Entry barrier completion itself is proved by the presentation
+fixture, rather than a new native-directory controller harness.
+
+This commit removes 62 physical lines from production files; the worker's
+code-line classifier reports -52 and a remaining branch production-code delta
+of +729. The worker records full workspace, clippy and formatting success on
+=9b25e0e92=. Its one recorded fast guard passes with an improved overall
+verdict; it was not repeated. The temporary old-tip probe was restored, the
+worktree is clean and private viewers were stopped.
+
+** Implementation and validation
+:PROPERTIES:
+:ID: org:01a19a80-0a69-7244-a57f-cae731b9ead1
+:ADDED: [2026-11-01 Sun 21:24]
+:END:
+The review fixes now prove the selected window as well as parked windows
+against their accepted position witnesses, without refreshing during the
+query. The selected viewport regression failed on =c42665a6b= and passes
+with viewport, snapshot and shared-generation coverage after the fix.
+Re-presentation restores completion; a retained no-op reuses the accepted
+serial. Failed presentation revokes the certificate and replies with an
+error. The normal startup checker runs the real barrier and capture-order
+fixtures at both widths.
+
+The review follow-up commits after rebase are =9c86afc51=, =9e757b7d4=,
+=8b812c6c6= and =3fdb9f319=. Their Rust production-file physical deltas are
+respectively +4, +1, 0 and -9 lines; the Python checker commit adds 32 lines
+including its regression fixture. =a36ac618c= updates the drawing context and
+adds no production lines. =1313994dd= adds two test lines and no production
+lines, presenting the accepted image before the held-search readiness check. The final serial-classification fix removes
+unneeded input bookkeeping and covers an unchanged certificate as well as a
+changed image followed by a no-op. The review refactor uses one typed ingress
+snapshot, evaluates foreground owners only for a pending barrier, shares the
+reply tail, retains the typed frame identity and factors the render-only
+readiness tail. The existing Provider owns controller decoding and dispatch.
+
+The earlier round at =1313994dd= added 691 physical lines in Rust production
+files relative to =7dc4e2e4d=, including test-gated code in those files, and
+657 Rust production code lines by the line classifier; the latter excludes
+comments, tests and Python.
+
+On final tip =1313994dd=, formatting, clippy and the full workspace passed
+after rebasing; the first workspace attempt exposed a held-search fixture
+that had not presented its image, and that fixture was corrected. The runnable
+frontend checker passed at 100 and 54 columns, including real barrier and
+capture-order fixtures.
+
+The review-tip fast instruction guard passed against =a20606741=. Geometric
+changes at 170 columns were -0.234% for Org, -0.225% for source and -0.203%
+for statistics; at 54 columns they were -0.174%, -0.146% and -0.160%,
+respectively. The largest A/A deviation was 0.189%. The overall guard verdict
+was improved; the prior failing guard and pending exception are superseded by
+this comparison. The guard measured =a5087a177= before the final rebase.
+Main advanced afterwards with changes to picker input dispatch; the final tip
+includes those changes, so the one guard result does not measure that rebased
+combination.
+
+The branch implements the reviewed input-prefix and accepted-output barrier.
+The observer uses the existing provider and capture path, retaining both raw
+streams and each request and accepted-frame identity. The foreground query
+shares timing readiness and the parked-view position witness; stale peers do
+not refresh during observation. Terminal handoff invalidates certification.
+
+Focused listener, parser, protocol, peer-freshness and output-failure checks
+passed, including zero-allocation warm observations. The real controller fixture
+passed at desktop and phone widths with a held producer, unread input, queued
+followers, no-op, supersession, cancellation, stale owners, timeout and
+disconnect. Python observer checks passed. The earlier full workspace gate passed on =c42665a6b=, including the Org
+corpus tests. Final-branch verification is recorded below.
+
+The fast instruction guard did not pass. The original implementation increased
+ordinary input instructions by about 0.2–0.3% with a stable A/A null. The
+follow-up =9655cf07e= leaves counters unarmed without a controller, but still
+regressed all six cases by 0.18–0.27%; the largest A/A deviation was 0.19%.
+Both the always-tracked and unarmed variants have therefore spent the two
+approaches. That earlier branch was not ready to land; the later review-tip
+guard result is recorded above.
+
+A bounded attribution pass used baseline, non-native release builds of
+=ba6db76024fa= and =9655cf07ec41= on the 170-column Org left/right case,
+with 16 movements and no controller. The main UI-thread Callgrind profiles
+counted 1,729,158 and 1,704,594 instructions respectively. The individual
+runs performed different background and paint work, so their total difference
+does not isolate the fast-guard regression. The instruction count in
+=Canvas::write_text_in= fell by 23,698, while the input listener read path
+rose by 6,525.
+The identifiable added sites included =observe_frame_barrier= (578), decoder
+=Reader::poll_matching= (+1,109), =UiOutput::flush= (336) and =write_all=
+(+80); readiness work moved from =task_pending= (6,664) to
+=task_pending_for= (7,684) and =phases= (3,408), so those moved symbols cannot
+be treated as an independent sum. Input and presentation timing still vary.
+Callgrind required blocking the kernel's =PR_GET_AUXV= request in the scratch
+launcher: this Valgrind version otherwise passes through the host auxiliary
+vector and crashes while Rust initializes the vDSO.
+
+=c42665a6b= puts the observer's attachment test in its small inline entry,
+so an unattached loop no longer calls the transaction handler. It also
+specializes the shared readiness predicate at compile time for timing and frame
+observation, removing its runtime frame-mode branches without copying the
+predicate. The input listener's ordered byte prefix is necessary for an
+attached controller, but it is unarmed without one. Optional decoder progress,
+output-witness and attachment checks still have branches on the ordinary path;
+zero cost without a controller is therefore not established.
+
+The one post-attribution fast guard still failed. Compared with =main=, the
+geometric instruction changes were +0.111% for Org at 170 columns (pass),
++0.102% for source at 170 (pass), +0.128% for statistics at 170 (regress),
++0.110% for Org at 54 (pass), +0.203% for source at 54 (regress), and +0.166%
+for statistics at 54 (regress). The largest A/A deviation was 0.147%. The
+change reduced the earlier regression but did not pass the gate. The
+supervisor accepted the attribution as the finite result and referred the
+open guard exception to Tavis. The review-tip comparison above supersedes it.
+
+Before review fixes, =c42665a6b= added 666 Rust production code lines by
+=scripts/loc_split.py= relative to =ba6db76024fa=; that earlier measurement
+excludes comments, blank lines, Python and documentation. The review changes
+and rebased totals are recorded above.
+
+* DONE Historical replay classification
 :PROPERTIES:
 :ID: org:01a19689-3106-777c-b3e8-2a35ff255b7f
 :ADDED: [2026-11-01 Sun 01:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 21:52] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a53-1614-78f3-a840-db6fe54a8828
+:END:
 
 Revisit both recipes with complete streams, verify warm costs and record precise runtime/observer conclusions.
+
+** Replay observations
+:PROPERTIES:
+:ID: org:01a19a76-95e3-719b-8349-d8ae64414484
+:ADDED: [2026-11-01 Sun 21:13]
+:END:
+On =c42665a6b=, the frozen Markdown RET recipe compared accepted output for
+burst and sequential schedules at 100 and 54 columns. At both widths the
+final text, foregrounds, backgrounds, echo and cursor agreed. The historical
+point divergence was not reproduced in these runs; one replay does not prove
+a fix. The controller supplies a virtual resource snapshot, so physical-file
+identity and metadata are outside this comparison.
+
+The Org scroll recipe reported no historical header mismatch at either width.
+It reported one repeated-row colour-consistency finding at each width: the
+initial heading was observed with multiple colourings. Its cause is unresolved,
+so this is a checker limitation, not a clean frame-consistency pass or proof
+of a runtime defect. The current header policy is point-anchored, while the
+historical report used an earlier header expectation. The old discrepancy
+remains provisional.
+
+The four certified final output prefixes were replayed in a private terminal
+and their screenshots opened. The Markdown views showed the expected headings,
+wrapped paragraphs and modelines; the Org views showed the source blocks,
+tables, wrapped phone layout and modelines without visible corruption.
 
 * COMMENT grooming
 :PROPERTIES:
