@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C933
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C158 review 2026-10-26: clicking a heading link in the outline tree selects the heading instead of following it (Org and Markdown alike; LinkHover and LineLinks exclude tree focus), and header-row hover previews stay empty on a fresh view because the shared hovered-preview path reads only body row links
 :CREATED_BY: opus-5.5-medium
@@ -22,6 +22,12 @@ CLOCK: [2026-11-01 Sun 13:50]--[2026-11-01 Sun 13:59] => 0:09
 CLOCK: [2026-11-01 Sun 13:59]--[2026-11-01 Sun 14:26] => 0:27
 CLOCK: [2026-11-01 Sun 14:26]--[2026-11-01 Sun 15:14] => 0:48
 CLOCK: [2026-11-01 Sun 15:14]--[2026-11-01 Sun 15:25] => 0:11
+CLOCK: [2026-11-01 Sun 19:39]--[2026-11-01 Sun 19:39] => 0:00
+CLOCK: [2026-11-01 Sun 19:40]--[2026-11-01 Sun 19:40] => 0:00
+CLOCK: [2026-11-01 Sun 19:41]--[2026-11-01 Sun 20:50] => 1:09
+CLOCK: [2026-11-01 Sun 21:07]--[2026-11-01 Sun 21:16] => 0:09
+CLOCK: [2026-11-01 Sun 21:17]--[2026-11-01 Sun 21:47] => 0:30
+CLOCK: [2026-11-01 Sun 21:47]--[2026-11-01 Sun 21:52] => 0:05
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 13:21]
@@ -93,6 +99,46 @@ CLOCK: [2026-11-01 Sun 15:14]--[2026-11-01 Sun 15:25] => 0:11
 - Clock-out [2026-11-01 Sun 15:25]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 19:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-out [2026-11-01 Sun 19:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-in [2026-11-01 Sun 19:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-out [2026-11-01 Sun 19:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-in [2026-11-01 Sun 19:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-out [2026-11-01 Sun 20:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-in [2026-11-01 Sun 21:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 21:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 21:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-out [2026-11-01 Sun 21:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+- Clock-in [2026-11-01 Sun 21:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 21:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 21:52]
+  Note: Landed a867a144e cbf5eef27 (plus partial 30fb7038d); review codex-3 land after one fix round
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C933 — Links in the tree and header row: hover, follow and preview
 #+date: 2026-10-26
@@ -158,15 +204,15 @@ new preview engines, event-loop changes under C1014 and unrelated cleanup.
 :ID: org:01a198c6-d028-7357-89e3-2257b7101c90
 :ADDED: [2026-11-01 Sun 13:22]
 :END:
-- [ ] Org and Markdown tree heading links hover, follow and preview using
+- [X] Org and Markdown tree heading links hover, follow and preview using
   painted link cells; nonlinks retain tree selection and clipped, stale,
   padding and unpainted cells cannot activate a target.
 - [X] Fresh header-link hover selects its actual preview, including transitions
   between links and departure; existing header follow and body preview remain.
-- [ ] Real pointer-route regressions cover both widths 100 and 54, Org and
+- [X] Real pointer-route regressions cover both widths 100 and 54, Org and
   Markdown, tree focus and responsive layout, plus adjacent nonlink and clipped
   cells. Exercise real terminal screens and inspect screenshots at both widths.
-- [ ] Relevant automated regressions, workspace checks, docs check and the
+- [X] Relevant automated regressions, workspace checks, docs check and the
   affected-path fast instruction guard pass; record meaningful limitations.
 
 At 54 columns, check tree hover and follow; tree preview is checked at 100 only.
@@ -181,18 +227,222 @@ second implementation, a merge outside allowed paths, changes in C1014's loop
 regions, or a change to link policy. Record any other blocker or budget limit
 under the task.
 
-* TODO Tree and header link interaction
+* DONE Tree and header link interaction
 :PROPERTIES:
 :ID: org:01a17af1-c73d-7703-b5fd-55622e9da340
 :ADDED: [2026-10-26 Mon 18:20]
 :END:
-
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 20:49] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a1f-eeef-7a43-80f6-935816a91cfe
+:END:
 On main at =9844f633=, code-path inspection confirms both defects: the
 presented-link capability rejects tree focus and only queries header and body;
 tree mouse presses enter the selection controller. Link hover also rejects
 tree focus. The hovered-preview capability reads only body-row links, while
 header hover has a separate prepared link fact. This confirms the routing and
 missing data path; real pointer regressions remain required at the gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19a20-a9f6-71c2-8de8-e97e1b7e9852
+:ADDED: [2026-11-01 Sun 19:39]
+:END:
+The existing [[file-rev:01f07c13f:src/tui/navigation.rs][Navigation selected-view accessor]] admits the
+shared hover and presented-link capabilities; [[file-rev:01f07c13f:src/tui/frame_state.rs][frame input]] owns their
+pointer routing. [[file-rev:01f07c13f:src/tui/document_outline.rs][TreeOutline]] retains prepared row links and hover,
+while [[file-rev:01f07c13f:src/tui/outline_tree.rs][the shared tree painter]] owns accepted extents and
+[[file-rev:01f07c13f:src/tui/segment_targets.rs][segment targets]] admits painted cells. The existing
+[[file-rev:01f07c13f:src/tui/link_preview.rs][link companion]] and shared preview engine own selection, retained work,
+prefetch and worker admission. No separate preparation or thread owner is needed.
+
+1. Extend the existing document link capabilities with one tree-cell lookup
+   using accepted painter extents and segment targets for hover and presses.
+   Reuse the selected-view admission and companion; preserve nonlink selection.
+2. Cover repeated hover allocations and painted, clipped, stale and nonlink
+   cells in existing fixtures; exercise real pointer routes for both formats
+   and widths, including screenshots and responsive tree focus.
+3. Update affected current-state docs, run workspace checks and the fast
+   instruction guard, and record the result and any measurement limitations.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a21-635d-7353-9741-5ac858d2ce7f
+:ADDED: [2026-11-01 Sun 19:40]
+:END:
+The approved condition requires a named hover command shared with body and
+header, but the current keymap has no document link-hover command. Body hover
+enters through raw motion in [[file-rev:01f07c13f:src/tui.rs][the event loop and document mouse handler]];
+other-window hover also enters directly through
+[[file-rev:01f07c13f:src/tui/frame_state.rs][frame input]]. The loop admits an inactive tree press to the companion
+controller before presented-link lookup, so the selected-view accessor alone
+does not route that press to =core/mouse-follow-link=.
+
+Adding and binding one shared hover command and routing body, header and tree
+through it, and letting painted tree links reach the existing follow command,
+requires changes to the C1014 loop regions and frame input outside the allowed
+paths. The stop rule forbids those changes. May this task extend its allowed
+paths and change those admission points, or should that shared routing land
+first under another card? No source changes have been made.
+
+Supervisor decision: use the existing =LinkHover= and link companion route;
+a named hover command belongs to C365. The inactive-tree press admission in
+[[file-rev:01f07c13f:src/tui.rs][src/tui.rs]] and matching pointer routing in
+[[file-rev:01f07c13f:src/tui/frame_state.rs][src/tui/frame_state.rs]] are allowed only as needed to send painted tree
+links to the existing follow command before companion selection. Body and
+other-window hover routing remain outside scope.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a78-ce2c-702d-945b-0574676f18e0
+:ADDED: [2026-11-01 Sun 21:16]
+:END:
+Fix first: =bf4f5a089=, one medium defect. The shared lookup and link
+activation ownership are sound; the new tree hover is not retired on every
+existing departure or scroll route.
+
+1. Medium: stale tree hover after departure or wheel movement.
+   [[file-rev:bf4f5a089:src/tui/document_outline.rs][pointer_window, lines 493-497]] only admits body/header hover to clearing;
+   [[file-rev:bf4f5a089:src/tui/frame_state.rs][pointer_left, lines 2014-2020]] uses that admission when moving onto a divider or
+   another window. The newly populated =tree.hovered= therefore survives.
+   At 100 columns, open an Org file with First, a heading containing
+   =[[file:target.org][TREELINK]]=, PLAINROW and enough further headings to
+   scroll. Enable org-link-preview-mode, press t and hover TREELINK at
+   column 10, row 3. Move onto the divider at column 31, row 8: TREELINK
+   stays highlighted and =file:target.org= remains in the echo area.
+   Separately, send one wheel-down event over the link. The tree moves up
+   one row, so the pointer is now over PLAINROW, but TREELINK remains
+   highlighted at its new row. This also reproduces with Markdown at 54.
+   The shared [[file-rev:bf4f5a089:src/tui/input_orchestration.rs][wheel_pane, lines 320-331]] updates the tree without retiring its hover fact.
+   Smallest fix: extend the existing departure and scroll hover handoffs
+   to clear or revalidate the additional tree surface through LinkHover.
+   Keep one hover owner and the shared painted-cell lookup. Do not clear
+   tree hover on every pointer_window(Some(true)) call: repeated motion
+   over the same link must retain its zero-allocation fast path. Extend
+   the existing pointer/companion fixtures for departure and wheel motion.
+
+Duplication check: TreeOutline::link_at is the one cell lookup used by
+hover and presses; preview consumes its retained hover identity. It checks
+accepted painter extents, top, width and visible row range, then delegates
+cell admission to segment_targets::hit_painted. There is no second link
+parser, row renderer, preview loader or activation path. The early tree
+press admission retains the accepted target through focus routing, then
+uses the existing keymap and core/mouse-follow-link activation. Nonlink
+cells keep companion selection. The original prepared/adoption facts remain
+unchanged by this commit.
+
+A guarded debug build passed. The existing completed-frame observer passes
+Org and Markdown hover, follow, fresh header preview and adjacent nonlink
+selection at both 100 and 54, plus clipped-cell rejection. Private tmux
+checks show the correct destination on tree-link presses, desktop hover
+preview and nonlink acceptance under the actual cursor. Phone layout keeps
+the tree alone. All eight screenshots were opened, including the stale
+hover after divider departure and wheel movement. The worker records full
+workspace checks. Its exact-tip fast guard passes all six cohorts with an
+A/A null; that keyboard guard does not measure tree-hover latency. The new
+repeated-hover allocation assertion covers unchanged link motion, while
+existing linked/unlinked paint fixtures cover shared warm painting.
+A temporary extension of the existing companion test calls wheel_pane after
+hover, then requires hovered_preview_link to be absent. It fails on this tip
+with "wheel retained the old tree hover". The probe was restored after the
+run. No further build or test was started after the supervisor's HOLD.
+
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a99-6595-736b-bf4e-1eb55584a6b2
+:ADDED: [2026-11-01 Sun 21:51]
+:END:
+Land =cbf5eef27=: the medium hover-retirement finding is resolved, with no
+new defect found in this fix round. Comparison is against =bf4f5a089=;
+=a867a144e= carries the same reviewed production code after rebase.
+
+[[file-rev:cbf5eef27:src/tui/frame_state.rs][pointer_left]] now calls LinkHover::clear_link_hover, which retires body,
+header and additional tree hover through the existing owner. The shared
+[[file-rev:cbf5eef27:src/tui/input_orchestration.rs][wheel handoff]] and [[file-rev:cbf5eef27:src/tui/window.rs][companion synchronization]] invoke LinkHover revalidation.
+Call sites neither inspect nor clear tree fields. The document adapter retains
+pointer/surface facts and reuses TreeOutline::link_at and its accepted painted
+extent. Changed top invalidates the old paint witness; hidden or suspended
+surfaces retire hover. Unchanged motion retains the fact and echo without
+formatting or allocation. The synchronized companion tail also covers wheel
+handling while tree search owns input, without another tree-hover route.
+
+Both new tests fail when transplanted onto =bf4f5a089=. Only the new
+revalidation-method assertion is omitted for old-trait compilation; every
+wheel/departure outcome assertion remains. Departure reports retained hover
+for Org 100 and Markdown 54. The wheel test observes the stale fact after
+scroll, then fails at the next hover assertion because the same old hover
+never ended. This is consistent with the direct wheel assertion from the
+original review and the terminal reproduction, rather than a compile failure.
+
+Both regressions pass on =cbf5eef27= through guarded cargo, including all
+four format/width combinations in the wheel test and its zero-allocation
+unchanged-motion/revalidation loop. The worktree is restored and clean.
+
+A guarded debug build passed. In private tmux, the original 100-column Org
+case clears highlight and target echo on divider departure; both it and the
+54-column Markdown case clear stale hover after wheel movement. Hovering the
+link at its new row works again. The tree-search wheel handoff also clears at
+both widths while retaining its prompt. All seven screenshots were opened.
+The desktop preview retains its previous complete content after departure,
+which is the existing preview retention policy, rather than a loading state.
+
+The worker records full workspace checks on this tip. The exact-tip fast
+guard passes against =a867a144e= with its A/A null; it measures keyboard
+motion, not pointer latency. No measurement campaign was repeated here.
+
+** Hover retirement regression
+:PROPERTIES:
+:ID: org:01a19a7d-6a51-76cf-a334-51daaedfc095
+:ADDED: [2026-11-01 Sun 21:21]
+:END:
+On =bf4f5a089=, the departure and wheel regressions both fail for the Org
+100-column and Markdown 54-column cases: the old tree hover and echo survive.
+The tests also retain the unchanged-hover allocation check.
+
+The shared scroll handoff in
+[[file-rev:bf4f5a089:src/tui/input_orchestration.rs][input orchestration]] and the companion capability in
+[[file-rev:bf4f5a089:src/tui/window.rs][window]] are part of this root fix. =LinkHover= retires all surfaces on
+departure and rechecks the retained tree pointer through the existing painted
+lookup after scrolling. Repeated unchanged hover and revalidation allocate
+nothing. The pointer observer passes the divider, wheel and subsequent hover
+cases at both widths; core event routes pass for documents and source views.
+Private terminal screens showed the highlight and target echo cleared after
+departure and wheel movement. All four Org and Markdown screenshots were opened.
+
+The scroll regression also covers the tree-search handoff: it failed on the
+first fix and passes after companion synchronization revalidates the same
+pointer witness. Private terminal screens at both widths showed the stale
+highlight and echo clear while tree search remained open. The core pointer
+observer also passed for source views.
+
+The fix is committed as =cbf5eef27=. Formatting, clippy and the full workspace
+suite pass on its rebased tip. The fast instruction guard passed against
+=a867a144e= with its interleaved A/A null; it covers keyboard motion rather
+than pointer-hover latency.
+
+** Tree interaction validation
+:PROPERTIES:
+:ID: org:01a19a39-86cf-70b7-9c24-ceb7964e4cef
+:ADDED: [2026-11-01 Sun 20:07]
+:END:
+The completed-frame pointer check passed for Org and Markdown at 100 and 54
+columns, including focused and inactive tree presses, hover, desktop preview,
+adjacent nonlinks and an unpainted wrapped cell. Header follow and preview,
+nonlink tree selection and source tree acceptance also passed. Private terminal
+screens at both widths showed only the hovered tree link highlighted and its
+target echoed; all four Org and Markdown screenshots were opened. The narrow
+layout shows the tree alone, as intended.
+
+The initial fast instruction guard passed against =4a5f450d5= with its
+interleaved A/A null at both widths. It covers keyboard motion, not tree-hover latency.
+Repeated hover on the same painted link allocates nothing in the focused
+regression. The implementation is committed as =a867a144e=.
+
+On the rebased tip, formatting, clippy with warnings denied, the full workspace
+suite and the documentation check passed. The UI observer and screenshot
+inspection also passed after the preceding code-bearing rebase.
 
 ** Partial validation
 :PROPERTIES:
