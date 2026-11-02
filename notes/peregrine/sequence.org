@@ -92,7 +92,6 @@ lowest risk to highest.
 :END:
 
 - [[file:../C1015/index.org][C1015]] — Command executor table outside the event loop.
-- [[file:../C1017/index.org][C1017]] — Owner readiness collection with one deadline.
 - [[file:../C1044/index.org][C1044]] — Mark labels job wakes the loop instead of a 16 ms retry.
 - [[file:../C1046/index.org][C1046]] — Symlinked and canonical spellings of one file share a resource identity.
 - [[file:../C1019/index.org][C1019]] — Survey and controller frontend observers.
