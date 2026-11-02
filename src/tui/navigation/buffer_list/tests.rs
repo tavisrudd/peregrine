@@ -270,9 +270,15 @@ fn shared_kill_waits_without_warm_allocations_and_failure_uses_emergency() {
     assert_eq!(allocations, 0);
     assert_eq!(nav.selected_id, Some(killed));
     assert_eq!(nav.attached_windows[&RIGHT].state.selected_id, Some(killed));
+    let before = nav.key();
+    assert_eq!(nav.store.resource_snapshot(killed).unwrap().0, before.0);
     nav.app.reflow(WIDTH, HEIGHT);
     release.send(()).unwrap();
     assert!(finish_kill(&mut nav, visit).is_empty());
+    assert!(nav.store.resource_snapshot(killed).is_none());
+    assert_ne!(nav.key(), before);
+    assert!(nav.select_parked(RIGHT));
+    assert_ne!(nav.key(), before);
 
     let (mut nav, left_line, _) = shared_kill_fixture(&files, false);
     let killed = nav.selected_id.unwrap();

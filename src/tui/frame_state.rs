@@ -1130,6 +1130,20 @@ impl SessionRuntime {
         }
     }
 
+    pub(super) fn replay_window_change(&mut self, change: WindowChange) {
+        if change == WindowChange::Refit {
+            self.frame.input.deferred_event =
+                Some(InputEvent::synthetic(self.frame.display.refit_event()));
+        }
+    }
+
+    pub(super) fn finish_open_effects(&mut self) {
+        if let Some(job) = &self.navigation.pending_source_open {
+            self.messages.push(job.opening_status());
+        }
+        self.frame.echo.clear_notice();
+    }
+
     /// `q` on a window's last buffer in a split: delete the window and kill
     /// its buffer unless another window shows it.
     pub(super) fn quit_window(&mut self) -> WindowChange {

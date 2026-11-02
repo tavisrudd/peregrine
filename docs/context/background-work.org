@@ -442,6 +442,9 @@ Completion witnesses and a cached earliest deadline gate result collection.
 Buried source receipt preparation borrows the recoverable provider rather than
 consuming it, so cancelling the visit leaves the original receipt recoverable.
 Frame and controller effects remain at the same runner phase.
+SessionRuntime logs any chained open job and clears the frame notice at the
+shared open-completion boundary; destination placement, frontend bookkeeping
+and xref notes stay at their respective runner phases.
 
 Followed file resolution and editor-link evaluation use the existing owned
 OpenJob completion path. Workers retain immutable origins and target intent,

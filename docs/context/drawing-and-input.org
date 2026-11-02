@@ -114,6 +114,9 @@ after the turn's existing phase and bookkeeping boundaries. I/O errors pass
 through the same boundary. =SessionRuntime::request_quit= delegates survey
 policy according to user or external origin; unchanged external waits fall
 through, while completed survey and forced-signal exits are already decisions.
+SessionRuntime also schedules the synthetic resize for a window change needing
+refit; visit completion, window commands and buffer kill retain their own turn
+results and use that one deferred-input effect.
 
 =SessionRuntime::session_data= lends generated-buffer data alongside the
 mutable navigation, overlay and display facets. FrameEcho advances each echo

@@ -6385,10 +6385,7 @@ fn run_core_loop(
                                         )
                                     },
                                 );
-                            if let Some(job) = &runtime.navigation.pending_source_open {
-                                runtime.messages.push(job.opening_status());
-                            }
-                            runtime.frame.echo.clear_notice();
+                            runtime.finish_open_effects();
                             break 'turn Ok(Redraw);
                         }
                         Ok(opened) => {
@@ -6429,10 +6426,7 @@ fn run_core_loop(
                                     None
                                 }
                             };
-                            if let Some(job) = &runtime.navigation.pending_source_open {
-                                runtime.messages.push(job.opening_status());
-                            }
-                            runtime.frame.echo.clear_notice();
+                            runtime.finish_open_effects();
                             // The note waits for a chained open to land and
                             // is dropped with a failure.
                             match (note, runtime.navigation.pending_source_open.take()) {
@@ -6477,12 +6471,8 @@ fn run_core_loop(
                             }
                             if empty {
                                 if runtime.frame.selection.windows().len() > 1 {
-                                    if runtime.quit_window() == frame_state::WindowChange::Refit {
-                                        runtime.frame.input.deferred_event =
-                                            Some(InputEvent::synthetic(
-                                                runtime.frame.display.refit_event(),
-                                            ));
-                                    }
+                                    let change = runtime.quit_window();
+                                    runtime.replay_window_change(change);
                                 } else if let Exit(outcome) =
                                     runtime.request_quit(Instant::now(), User).user_turn()
                                 {
@@ -8251,12 +8241,9 @@ fn run_core_loop(
                             } else if runtime.navigation.staging() {
                                 // The window's stage lands first; later input waits.
                                 runtime.navigation.wait_for_stage(command, original_key);
-                            } else if runtime.run_window_command(command)
-                                == frame_state::WindowChange::Refit
-                            {
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    runtime.frame.display.refit_event(),
-                                ));
+                            } else {
+                                let change = runtime.run_window_command(command);
+                                runtime.replay_window_change(change);
                             }
                             break 'turn Ok(Redraw);
                         }
@@ -8794,11 +8781,8 @@ fn run_core_loop(
                                 && runtime.frame.selection.windows().len() > 1
                                 && !runtime.navigation.has_kill_replacement()
                             {
-                                if runtime.quit_window() == frame_state::WindowChange::Refit {
-                                    runtime.frame.input.deferred_event = Some(
-                                        InputEvent::synthetic(runtime.frame.display.refit_event()),
-                                    );
-                                }
+                                let change = runtime.quit_window();
+                                runtime.replay_window_change(change);
                                 break 'turn Ok(Continue);
                             }
                             let visit = if command == ViewCommand::KillBuffer {

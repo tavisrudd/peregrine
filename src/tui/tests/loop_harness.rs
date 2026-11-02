@@ -1010,6 +1010,20 @@ fn source_loop_opens_fixture_and_quits() {
             Step::Frame("sample_function"),
             Step::Input(
                 Duration::from_millis(2),
+                key(KeyCode::Char('x'), KeyModifiers::CONTROL),
+            ),
+            Step::Input(
+                Duration::from_millis(2),
+                key(KeyCode::Char('3'), KeyModifiers::NONE),
+            ),
+            Step::Frame("sample_function"),
+            Step::Input(
+                Duration::from_millis(3),
+                key(KeyCode::Char('q'), KeyModifiers::NONE),
+            ),
+            Step::Frame("sample_function"),
+            Step::Input(
+                Duration::from_millis(4),
                 key(KeyCode::Char('-'), KeyModifiers::ALT),
             ),
         ],
@@ -1040,6 +1054,15 @@ fn source_loop_opens_fixture_and_quits() {
         "    let number = 42;",
         ' ',
     );
+    assert_eq!(checkpoints.len(), 4);
+    assert!(output.frames[checkpoints[2]]
+        .rows
+        .iter()
+        .any(|row| row.matches("sample_function").count() >= 2));
+    assert!(output.frames[checkpoints[3]]
+        .rows
+        .iter()
+        .any(|row| row.contains("sample_function")));
     assert!(output.frames.len() >= 2);
     assert!(output
         .frames
