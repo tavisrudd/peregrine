@@ -2,13 +2,25 @@
 :PROPERTIES:
 :CARD_ID:  C1030
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C719 investigation 2026-10-31: after search, M-x core/end-of-line reports cursor movement unavailable (point_unproved_after_refresh); direct C-e works
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a195da-3a7b-7459-bc67-c8964d838ce3
 :ADDED: [2026-10-31 Sat 23:44]
+:CLOCK_SESSION_ID: 01a1998e-74e2-7172-913d-80354a81983f
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 17:00]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 16:59]
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Clock-in [2026-11-01 Sun 17:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
 :END:
 #+title: C1030 — Cursor commands run from M-x refuse to move after the palette closes
 #+date: 2026-10-31
@@ -205,6 +217,39 @@ replay or add an intermediate publication). Condition: the plan first
 identifies, through the real =M-x= path, the precise request or capture that
 is missing, since the existing retry is meant to re-prove the point already.
 If that shows the owner is wrong, stop and report =question=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1998f-0941-75b5-9ad2-f56e83a63f0d
+:ADDED: [2026-11-01 Sun 17:00]
+:END:
+First extend the existing run_core loop fixture to reproduce the search and
+actual palette acceptance at 100 and 54 columns, without injecting a cursor.
+Observe the installed hit, current and staged witnesses, projected request,
+retained-body decision, captured cursor and exact lookup before refusal. The
+precise missing request or capture remains unverified; if this evidence puts
+ownership outside the chosen transaction, stop for a decision.
+
+The duplicate search found one shared movement route in cursor_dispatch,
+private composition and bounded replay in frame_present::prepare, projected
+cursor requests in window::draw_windows, producer capture and retained-body
+planning in Canvas, and accepted/staged cell proofs in cell_map. Presenter
+records the cursor only after successful output. C719's direct fixture requests
+a cursor itself; it does not establish the palette transition. C702's completed
+presenter work concerns style encoding, not cursor proof. No second movement,
+proof cache, prefetch or thread owner is planned.
+
+Extend frame_present::prepare as the single shared transaction owner, subject
+to the real-path evidence. Re-prove the content point through the existing
+WindowPaint request and Canvas producer capture before replay; retain accepted
+evidence only when its owner, projection and geometry witness still applies.
+Draft proof is for keyboard replay alone; final authority follows successful
+publication. Keep retries bounded and do not publish an intermediate frame.
+
+Cover retained and repainted bodies, invalidation and output failure, other
+motions and overlays, and the palette prompt cursor in the existing fixtures.
+Run allocation and fast instruction guards, full checks, and private terminal
+checks with opened screenshots at both widths. Update the drawing context.
 
 * TODO Real palette regression
 :PROPERTIES:

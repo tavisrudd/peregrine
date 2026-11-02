@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1016
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 7, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,10 @@
 :CLOCK:
 CLOCK: [2026-11-01 Sun 09:58]--[2026-11-01 Sun 09:59] => 0:01
 CLOCK: [2026-11-01 Sun 14:05]--[2026-11-01 Sun 14:05] => 0:00
+CLOCK: [2026-11-01 Sun 14:10]--[2026-11-01 Sun 14:11] => 0:01
+CLOCK: [2026-11-01 Sun 14:36]--[2026-11-01 Sun 14:40] => 0:04
+CLOCK: [2026-11-01 Sun 15:09]--[2026-11-01 Sun 15:13] => 0:04
+CLOCK: [2026-11-01 Sun 15:44]--[2026-11-01 Sun 16:59] => 1:15
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -44,6 +48,34 @@ CLOCK: [2026-11-01 Sun 14:05]--[2026-11-01 Sun 14:05] => 0:00
 - Clock-out [2026-11-01 Sun 14:05]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 14:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 14:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 14:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 15:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 15:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 15:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 16:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Card state STARTED → WAITING [2026-11-01 Sun 16:59]
+  Note: Both approaches grew production ~+570; archived as archive/C1016-overlay-owner; group re-plan by codex-3
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C1016 — Overlay owner trait
 #+date: 2026-10-31
@@ -238,10 +270,15 @@ implementation, another admission queue/clock, moved result eligibility,
 a general menu stack or unrelated owner edits. Stop if the borrowed effect
 boundary needs cloned session state. Keep the two-approach/two-hour bound.
 
-* TODO Post-C890 phase ledger
+* DONE Post-C890 phase ledger
 :PROPERTIES:
 :ID: org:01a193b7-ddd8-723c-a833-38f2828d624f
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 15:44] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
 :END:
 
 Inventory existing capabilities, consume phases, recent-files exceptions and timer/poll effects; extend shared fixtures.
@@ -252,7 +289,7 @@ Inventory existing capabilities, consume phases, recent-files exceptions and tim
 :ADDED: [2026-11-01 Sun 14:05]
 :END:
 The shared owner is =Overlay= in
-[[file-rev:0a917781:src/tui/overlay.rs][overlay.rs]]. Its existing =BackgroundWork= and =EntryHost=
+[[file-rev:9f968bb3:src/tui/overlay.rs][overlay.rs]]. Its existing =BackgroundWork= and =EntryHost=
 capabilities already separate work from input; =key_mode=, =due=,
 =preview_mut= and =draw= already dispatch there. Extend that owner with small
 lifecycle and input capabilities, delegating to each existing controller.
@@ -278,6 +315,103 @@ second implementation. Finally check the existing harness, allocation and
 motion/key-repeat guard with A/A, production and test-gated line changes,
 context docs, and private terminal coverage at both widths.
 
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198f4-5aaf-7779-9b89-9723a307b262
+:ADDED: [2026-11-01 Sun 14:11]
+:END:
+Approve against the refined contract. No new product or architecture decision
+is required. This is a plan-only review; no code, build, test or measurement
+was run for it.
+
+Start from landed C890, including its two review fixes. Extend Overlay's one
+owner boundary with one OverlayOwner trait and default no-op/pass methods;
+the plan's lifecycle/input capabilities must not become parallel per-picker
+traits or another work collector. BackgroundWork and EntryHost remain the
+existing optional capabilities. Delegate to existing picker controllers,
+finish_overlay_work and the current typed effects; Overlay alone selects its
+variant. Convert every relevant loop match/take/restore site, including cold
+construction/availability adapters, rather than moving a second per-overlay
+match into a helper in src/tui.rs. Update the plan's old code link to the
+landed C890 owner when recording the phase ledger.
+
+The named phase inventory is correct: FileInfo/Confirmation consume before
+routing; palette and hosted commands retain their earlier command boundary;
+xref, prompt, choice, file and mark handlers retain their later boundaries.
+Preserve timer and collection eligibility at each existing site, including
+confirmation timeout before file-info polling, separate scan/label/preview/xref
+barriers and deadline-frame bypasses. Do not collapse those sites into one
+unconditional tick/poll just because they share an owner interface. Work-only
+capability must pass input. Typed effects preserve error, Continue, Redraw,
+quit and ordinary fall-through, using C1011/C1012/C1013's existing owners and
+pre-mutation admission facts. Borrow session facets; cloning session state
+or giving each overlay another dispatcher would violate the contract.
+
+Recent-files retention is specifically FilePicker, MarkPicker, CommandPalette,
+Choice and the hosted entry capability. Xref and TextPrompt remain exceptions;
+FileInfo and Confirmation also do not acquire menu retention. Reuse
+retains_menu_context's facts rather than substituting is_menu or a copied
+variant set. This policy belongs to the owner ledger and fixtures.
+
+Preserve C890's pure supported-binding versus named-invocation distinction:
+pointer bindings remain in help and actual mouse routing, but pointer-only
+commands stay out of M-x. Reuse the one suspended-menu slot and each palette's
+suspended_host fact. A palette opened inside help must leave the help-return
+slot intact on both cancel and execution; q returns through the existing
+origin/runtime check. No generic overlay stack, weaker stale-owner check or
+second entry/preview path is needed. AuxiliaryPreview remains its own existing
+provider capability rather than a copied Preview wrapper.
+
+The proposed fixture reuse is appropriate. Extend the existing overlay and
+Source/Decoder loop harness, retain the real hosted-discovery script, and gate
+result publication instead of sleeping. The first ledger should map each
+applicable overlay path to open, result, accept, cancel, resize and consume
+phase coverage; tests should fail for reordered consumption, swallowed pass,
+duplicate admission and lost return state. Preserve existing pointer/paste
+witness tests and all unrelated expectations. Use the private-terminal gate
+at 100/54 after implementation.
+
+Keep C1014's selected-view/companion/wheel accessor sites out of this move and
+integrate against its landed owner if they become adjacent. Shared completion
+list/map-stack work stays deferred. Both the loop and whole physical production
+diff must shrink, with test-gated lines counted separately; merely reporting
+growth does not meet this card. Use the existing fast motion/key-repeat guard
+and A/A null, plus warm component/motion allocation regressions. The inherited
+idle-cohort wording is superseded by the refined gate: no idle cohort exists,
+and C1031 owns complete idle-turn allocation coverage.
+
+** Phase ledger
+:PROPERTIES:
+:ID: org:01a1990b-4855-76be-9769-40197f9bfa2b
+:ADDED: [2026-11-01 Sun 14:36]
+:END:
+[[file-rev:9f968bb3:src/tui/overlay.rs][Overlay]] owns the active value and the shared work, entry, preview,
+key-mode and drawing capabilities. The entry event adapter and
+=finish_overlay_work= already own hosted non-key input and completion;
+=suspend_hosted_menu= and =restore_hosted_menu= own the bounded return.
+
+| Overlay          | Input phase             | Work and presentation boundary                 | Existing fixture route                         |
+|------------------+-------------------------+------------------------------------------------+------------------------------------------------|
+| File info        | Before routing          | Poll after confirmation tick                   | Controller tests; loop coverage needed          |
+| Confirmation     | Before routing          | Countdown tick and expiry before file info      | Controller tests; loop coverage needed          |
+| Command palette  | Early command           | No result poll                                 | Hosted discovery; cancellation and execution   |
+| Zoxide           | Hosted entry dispatch   | Existing work admission and completion         | Hosted discovery; work-only pass test           |
+| Xref             | Later, before body      | Xref poll after shared preview and pending xref | Controller tests; gated loop coverage needed    |
+| Text prompt      | Later, key or mouse     | No result poll                                 | Survey loop fixture; resize/pass witness needed |
+| Choice           | Later                   | Preview delivery dirtied before handling        | Controller tests; loop coverage needed          |
+| File picker      | Later                   | Scan, then shared preview                       | Standalone accept/cancel; gated resize needed   |
+| Mark picker      | Later                   | Labels, shared preview, label wait              | Controller tests; loop coverage needed          |
+
+The recent-files guard retains FilePicker, MarkPicker, CommandPalette,
+Choice and hosted entry context. Xref, TextPrompt, FileInfo and Confirmation
+are exceptions. Pending visit, preview and xref waits have distinct barriers;
+deadline frames bypass their waits. Confirmation expiry carries its answer to
+=settle_confirmation=, while file-info poll can produce an echo and redraw.
+The scripted loop already exercises hosted M-x/help return, including a palette
+inside help, and pointer ownership; existing entry tests cover work-only
+pass-through. Extend those owners' fixtures for the missing gated results,
+resize, ordering and admission witnesses before moving the corresponding sites.
+
 * TODO Overlay capability delegation
 :PROPERTIES:
 :ID: org:01a19844-a8a5-777d-b607-cc717a11e235
@@ -285,6 +419,31 @@ context docs, and private terminal coverage at both widths.
 :END:
 
 Adapt types and typed effects using the existing owners and bounded return boundary, without new control policies.
+
+** Budget result
+:PROPERTIES:
+:ID: org:01a1998c-ae54-760a-8b26-a47d8ddfc9eb
+:ADDED: [2026-11-01 Sun 16:58]
+:END:
+Two approaches did not meet the physical production shrink gate. The
+phase-specific owner dispatch removes the loop's variant and take dispatch
+while keeping separate collection and input barriers. The shared owner is
+[[file-rev:2760f3b77:src/tui/overlay.rs][overlay.rs]]. A
+second approach combines the input phases into one request and dispatch.
+The first approach changes =src/tui.rs= by -205 physical lines and the two
+production source files together by +578; the second saves only eight
+physical lines across those files.
+
+Against 74d321eca, the second approach changes =src/tui.rs= by -195 physical
+lines and the two production source files together by +570 physical lines,
+including a small number of test-gated lines in those files. Separate test
+files grow by 244 physical lines; the context doc grows by 17. Thus the
+whole-production shrink gate remains unmet even before the test-gated lines
+are separated. Focused overlay tests and the hosted discovery return test pass
+for the second approach. Its WIP commit is =0f9aba0c2=; clippy was queued
+behind the host build lock when the budget ended. The full scripted overlay
+matrix, private-terminal checks, fast instruction guard and full rebased
+workspace gate remain outstanding.
 
 * TODO Loop consolidation
 :PROPERTIES:
