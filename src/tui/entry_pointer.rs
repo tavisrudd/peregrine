@@ -79,18 +79,6 @@ fn entry_witness(
     }
 }
 
-/// Compare the current entry projection with the same accepted pointer witness.
-pub(super) fn current_window(
-    entries: &super::entry_view::EntryWindow,
-    runtime: RuntimeId,
-    layout: FrameLayout,
-    serial: Option<u64>,
-) -> bool {
-    entries
-        .accepted_pointer_presentation()
-        .current(entry_witness(entries, runtime, layout), serial)
-}
-
 /// Stage a painted entry window, whether focused or parked.
 pub(super) fn stage_window(
     entries: &mut super::entry_view::EntryWindow,

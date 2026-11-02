@@ -10,8 +10,6 @@ impl super::super::buffer::SharedFreshness for SourceView {
         self.fold_generation == self.buffer.visibility.version()
     }
 }
-impl super::super::buffer::AcceptedImage for SourceView {}
-
 pub(super) struct SourceVisibility {
     generation: AtomicU64,
     folded: Mutex<Arc<HashSet<usize>>>,

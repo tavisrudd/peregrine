@@ -15,11 +15,11 @@ pub(super) enum Turn {
 }
 
 impl Turn {
-    pub(super) fn apply(self, redraw: &mut bool) -> Option<crate::pick::Outcome> {
+    pub(super) fn apply(self, redraw: &mut Repaint) -> Option<crate::pick::Outcome> {
         match self {
             Self::Continue => None,
             Self::Redraw => {
-                *redraw = true;
+                redraw.request();
                 None
             }
             Self::Exit(outcome) => Some(outcome),
@@ -119,7 +119,7 @@ impl FrameRuntime {
             if let Some(cause) = cause {
                 self.input.animation(observed, cause);
             }
-            self.display.redraw = true;
+            self.display.redraw.request();
         }
     }
 }
@@ -785,6 +785,52 @@ impl InitialResource {
     }
 }
 
+/// One frame-owned redraw request and its presentation generation.
+#[derive(Clone, Copy)]
+pub(super) struct Repaint {
+    pending: bool,
+    generation: Option<u64>,
+}
+impl Default for Repaint {
+    fn default() -> Self {
+        Self {
+            pending: false,
+            generation: Some(0),
+        }
+    }
+}
+impl Repaint {
+    pub(super) fn request(&mut self) {
+        self.pending = true;
+        self.generation = self
+            .generation
+            .and_then(|generation| generation.checked_add(1));
+    }
+    pub(super) fn clear(&mut self) {
+        self.pending = false;
+    }
+    pub(super) fn set(&mut self, pending: bool) {
+        if pending {
+            self.request();
+        } else {
+            self.clear();
+        }
+    }
+    pub(super) fn pending(&self) -> bool {
+        self.pending
+    }
+    pub(super) fn generation(&self) -> Option<u64> {
+        self.generation
+    }
+}
+impl std::ops::BitOrAssign<bool> for Repaint {
+    fn bitor_assign(&mut self, requested: bool) {
+        if requested {
+            self.request();
+        }
+    }
+}
+
 pub(super) struct FrameDisplay {
     pub initial_resource: InitialResource,
     /// When a visible window first needed styling. The frame publishes all
@@ -811,7 +857,7 @@ pub(super) struct FrameDisplay {
     pub last_frame: Option<Instant>,
     pub frame_rate: super::frame_rate::FrameRate,
     pub timer: FrameTimer,
-    pub redraw: bool,
+    pub redraw: Repaint,
     /// A divider drag moved the windows and one still waits for rows laid
     /// out for its new width: frames show its old rows, clipped into its new
     /// rectangle in their own faces, instead of being held (window plan,
@@ -1045,7 +1091,7 @@ impl SessionRuntime {
                 self.navigation
                     .app
                     .record_resize(width as usize, height as usize);
-                self.frame.display.redraw = true;
+                self.frame.display.redraw.request();
                 Turn::Continue
             }
             HoldEffect::Quit => {
@@ -1146,7 +1192,7 @@ impl SessionRuntime {
     /// its buffer unless another window shows it.
     pub(super) fn quit_window(&mut self) -> WindowChange {
         let deleted = self.delete_selected_window(true);
-        self.frame.display.redraw = true;
+        self.frame.display.redraw.request();
         if deleted && self.selected_needs_fit() {
             WindowChange::Refit
         } else {
@@ -1193,7 +1239,7 @@ impl SessionRuntime {
         ) {
             self.frame.input.divider_drag = None;
             if self.frame.input.divider_hover.take().is_some() {
-                self.frame.display.redraw = true;
+                self.frame.display.redraw.request();
             }
             return false;
         }
@@ -1217,7 +1263,7 @@ impl SessionRuntime {
                         window::MouseTarget::HorizontalLine(_) => mouse.row as usize,
                         _ => column,
                     });
-                    self.frame.display.redraw = true;
+                    self.frame.display.redraw.request();
                     return true;
                 }
                 MouseEventKind::Up(MouseButton::Left) => {
@@ -1228,7 +1274,7 @@ impl SessionRuntime {
                     self.apply_divider_drag();
                     self.frame.input.divider_drag = None;
                     self.frame.input.divider_hover = None;
-                    self.frame.display.redraw = true;
+                    self.frame.display.redraw.request();
                     return true;
                 }
                 MouseEventKind::ScrollUp
@@ -1240,13 +1286,13 @@ impl SessionRuntime {
                 _ => {
                     self.apply_divider_drag();
                     self.frame.input.divider_drag = None;
-                    self.frame.display.redraw = true;
+                    self.frame.display.redraw.request();
                 }
             }
         }
         let Some(line) = self.divider_at(column, mouse.row as usize) else {
             if self.frame.input.divider_hover.take().is_some() {
-                self.frame.display.redraw = true;
+                self.frame.display.redraw.request();
             }
             return false;
         };
@@ -1325,7 +1371,7 @@ impl SessionRuntime {
             MouseEventKind::Moved => {
                 self.pointer_off_links();
                 if self.frame.input.divider_hover.replace(line) != Some(line) {
-                    self.frame.display.redraw = true;
+                    self.frame.display.redraw.request();
                 }
                 true
             }
@@ -1386,7 +1432,7 @@ impl SessionRuntime {
         self.frame.display.ghost = true;
         self.lay_out_windows(surface);
         self.frame.display.canvas.positions.failed();
-        self.frame.display.redraw = true;
+        self.frame.display.redraw.request();
         true
     }
 
@@ -1741,7 +1787,7 @@ impl SessionRuntime {
                     )?
                 {
                     self.admit_command(ViewCommand::InspectAction);
-                    self.frame.display.redraw = true;
+                    self.frame.display.redraw.request();
                     return Ok(true);
                 }
                 self.navigation.open_link_preview_point(
@@ -1753,7 +1799,7 @@ impl SessionRuntime {
                     size,
                 )?;
             }
-            self.frame.display.redraw = true;
+            self.frame.display.redraw.request();
             return Ok(true);
         }
         let serial = self.frame.display.presenter.presented_serial();
@@ -1774,7 +1820,7 @@ impl SessionRuntime {
                 serial,
             )?;
         }
-        self.frame.display.redraw = true;
+        self.frame.display.redraw.request();
         Ok(true)
     }
 
@@ -1913,7 +1959,7 @@ impl SessionRuntime {
                 if let Some(Err(error)) = result {
                     self.navigation.app.echo_message = Some(error.to_string().into());
                 }
-                self.frame.display.redraw = true;
+                self.frame.display.redraw.request();
                 return OtherWindowInput::Consumed;
             }
             if let Some((runtime, mode, entries)) = self.navigation.parked_entry_window(reference) {
@@ -1955,7 +2001,7 @@ impl SessionRuntime {
         {
             // Reject an unproved tree visit before selecting its window. A
             // valid press still uses the ordinary focus-and-replay transition.
-            if self.frame.display.redraw {
+            if self.frame.display.redraw.pending() {
                 return OtherWindowInput::Consumed;
             }
             let reference = self.reference(other.window);
@@ -2102,7 +2148,7 @@ impl SessionRuntime {
         let reference = self.reference(window);
         if let Some(view) = self.navigation.parked_view_mut(reference) {
             wheel_pane(view.companion_view(), tree, amount);
-            self.frame.display.redraw = true;
+            self.frame.display.redraw.request();
         }
     }
 
@@ -2167,54 +2213,29 @@ impl SessionRuntime {
 
     /// Check every accepted window without refreshing shared state.
     pub(super) fn accepted_windows_ready(&self) -> bool {
-        use buffer::AcceptedImage;
         let selected = self.navigation.window();
         let layout = self.frame.display.presented;
-        let facts = buffer::AcceptedImageFacts {
-            runtime: self
-                .navigation
-                .displayed_identity
-                .as_ref()
-                .and_then(|identity| identity.runtime()),
-            layout,
-            serial: self.frame.display.presenter.presented_serial(),
-            surface: self.frame.display.surface,
-            canvas_accepted: self
-                .frame
-                .display
-                .presenter
-                .keeps_image(&self.frame.display.canvas),
-        };
         !selected.geometry_pending()
             && selected.shared_fresh()
             && self
                 .navigation
                 .position_witness(layout)
-                .is_some_and(|witness| self.frame.display.canvas.positions.image_current(&witness))
-            && self
-                .frame
-                .input
-                .overlay
-                .accepted_image(facts)
-                .or_else(|| selected.accepted_image(facts))
-                .unwrap_or(true)
+                .is_some_and(|witness| {
+                    self.frame
+                        .display
+                        .canvas
+                        .positions
+                        .image_current(&witness, self.frame.display.redraw.generation())
+                })
             && self.frame.display.others.iter().all(|layout| {
                 let reference = self.reference(layout.window);
                 let Some(view) = self.navigation.parked_view(reference) else {
                     return false;
                 };
-                let facts = buffer::AcceptedImageFacts {
-                    runtime: self.navigation.parked_runtime(reference),
-                    layout: *layout,
-                    ..facts
-                };
                 !view.geometry_pending()
                     && view.view().shared_fresh()
                     && !view.view().interaction_pending()
-                    && view
-                        .view()
-                        .accepted_image(facts)
-                        .unwrap_or_else(|| self.link_witness_current(*layout))
+                    && self.link_witness_current(*layout)
             })
     }
 
@@ -2377,7 +2398,7 @@ impl SessionRuntime {
         if bottom != Some(expected) {
             self.lay_out_windows(display.surface);
             self.frame.display.canvas.positions.failed();
-            self.frame.display.redraw = true;
+            self.frame.display.redraw.request();
         }
     }
 
@@ -2433,7 +2454,7 @@ impl SessionRuntime {
         // Selecting a window is not opening its file.
         self.frame.echo.last_path = Some(self.navigation.current_path.clone());
         self.lay_out_windows(self.frame.display.surface);
-        self.frame.display.redraw = true;
+        self.frame.display.redraw.request();
         true
     }
 
@@ -2489,7 +2510,7 @@ impl SessionRuntime {
             }
             _ => false,
         };
-        self.frame.display.redraw = true;
+        self.frame.display.redraw.request();
         if changed && self.selected_needs_fit() {
             WindowChange::Refit
         } else {

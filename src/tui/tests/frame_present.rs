@@ -2395,7 +2395,18 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         assert!(!entry.accepted_windows_ready());
         present(&mut entry, &mut output).unwrap();
         assert!(entry.accepted_windows_ready(), "entry @{width}");
-        entry.navigation.app.entries.as_mut().unwrap().named_command(ViewCommand::MenuNext);
+        entry.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+            &entry.frame.input.keymap, entry.navigation.major_mode(),
+        ));
+        assert!(super::Turn::Redraw.apply(&mut entry.frame.display.redraw).is_none());
+        publish_checked(&mut entry, "palette covering entry");
+        assert!(entry.accepted_windows_ready(), "palette covering entry @{width}");
+        entry.frame.input.overlay = Overlay::None;
+        assert!(super::Turn::Redraw.apply(&mut entry.frame.display.redraw).is_none());
+        present(&mut entry, &mut output).unwrap();
+        let action = entry.navigation.app.entries.as_mut().unwrap().named_command(ViewCommand::MenuNext);
+        assert!(matches!(action, entry_view::Action::Handled));
+        assert!(super::Turn::Redraw.apply(&mut entry.frame.display.redraw).is_none());
         assert!(!entry.accepted_windows_ready(), "changed entry projection @{width}");
         present(&mut entry, &mut output).unwrap();
         assert!(entry.accepted_windows_ready());
@@ -2404,11 +2415,14 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         let mut output = TestOutput::new();
         present(&mut file_session, &mut output).unwrap();
         file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+        assert!(super::Turn::Redraw.apply(&mut file_session.frame.display.redraw).is_none());
         assert!(!file_session.accepted_windows_ready());
         present(&mut file_session, &mut output).unwrap();
         assert!(file_session.accepted_windows_ready(), "file info @{width}");
         let Overlay::FileInfo(info) = &mut file_session.frame.input.overlay else { unreachable!() };
-        info.cycle_skin();
+        let input = Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
+        assert!(matches!(info.handle(&input), file_info::Action::Skin(_)));
+        assert!(super::Turn::Redraw.apply(&mut file_session.frame.display.redraw).is_none());
         assert!(!file_session.accepted_windows_ready(), "stale file info @{width}");
         present(&mut file_session, &mut output).unwrap();
         assert!(file_session.accepted_windows_ready());
@@ -2419,6 +2433,7 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         let mut output = TestOutput::new();
         present(&mut session, &mut output).unwrap();
         session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
+        assert!(super::Turn::Redraw.apply(&mut session.frame.display.redraw).is_none());
         assert!(!session.accepted_windows_ready());
         present(&mut session, &mut output).unwrap();
         assert!(session.accepted_windows_ready(), "zoxide @{width}");
@@ -2439,8 +2454,13 @@ fn covered_selected_image_does_not_restore_input_authority() {
         publish_checked(&mut runtime, "covered selected image");
         let layout = runtime.frame.display.presented;
         let witness = runtime.navigation.position_witness(layout).unwrap();
-        assert!(runtime.frame.display.canvas.positions.image_current(&witness));
+        assert!(runtime.frame.display.canvas.positions.image_current(&witness, runtime.frame.display.redraw.generation()));
         assert!(!runtime.link_witness_current(layout), "cover must not grant input authority");
+        assert!(super::super::interaction_readiness::frame_complete(&runtime, false));
+        runtime.frame.display.redraw.request();
+        assert!(!super::super::interaction_readiness::frame_complete(&runtime, false),
+                "a requested repaint must be presented");
+        publish_checked(&mut runtime, "covered repaint");
         assert!(super::super::interaction_readiness::frame_complete(&runtime, false));
         runtime.navigation.app.top += 1;
         assert!(!super::super::interaction_readiness::frame_complete(&runtime, false),
@@ -2455,7 +2475,7 @@ fn covered_selected_image_does_not_restore_input_authority() {
                             messages: &mut runtime.messages },
             &mut failed, draft, None,
         ).is_err());
-        assert!(!runtime.frame.display.canvas.positions.image_current(&witness));
+        assert!(!runtime.frame.display.canvas.positions.image_current(&witness, runtime.frame.display.redraw.generation()));
     }
 }
 

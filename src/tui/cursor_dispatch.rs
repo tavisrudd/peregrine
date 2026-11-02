@@ -288,7 +288,7 @@ pub(super) fn cancel_pending(runtime: &mut SessionRuntime) -> bool {
         std::time::Instant::now(),
     );
     runtime.frame.input.cursor_publication.cancel_cursor();
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
     true
 }
 

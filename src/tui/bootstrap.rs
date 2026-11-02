@@ -906,7 +906,8 @@ pub(super) fn initialize<'a>(
     } else {
         None
     };
-    let redraw = true;
+    let mut redraw = frame_state::Repaint::default();
+    redraw.request();
     let input_burst = 0;
     let frame = Canvas::default();
     let presenter = ScreenPresenter::with_capabilities(environment.terminal);

@@ -461,23 +461,6 @@ pub(super) trait SharedFreshness {
     }
 }
 
-/// A surface may supply its own accepted image witness. `None` delegates to
-/// the selected document or source position witness.
-pub(super) trait AcceptedImage {
-    fn accepted_image(&self, _facts: AcceptedImageFacts) -> Option<bool> {
-        None
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct AcceptedImageFacts {
-    pub runtime: Option<super::buffer_store::RuntimeId>,
-    pub layout: super::window::FrameLayout,
-    pub serial: Option<u64>,
-    pub surface: super::ScreenSize,
-    pub canvas_accepted: bool,
-}
-
 /// Capture a worker-built facade of the same buffer interpretation.
 pub(super) trait WindowRestore {
     fn capture_return_window(&mut self) -> super::navigation::WindowPreparation;
@@ -501,7 +484,6 @@ pub(super) trait PreviewView:
     + StyledRows
     + InteractionReadiness
     + SharedFreshness
-    + AcceptedImage
     + super::modeline::ModelineData
     + super::point_information::PointInformation
     + PickerPanel
@@ -521,7 +503,6 @@ impl<
             + StyledRows
             + InteractionReadiness
             + SharedFreshness
-            + AcceptedImage
             + super::modeline::ModelineData
             + super::point_information::PointInformation
             + PickerPanel

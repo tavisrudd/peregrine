@@ -3336,7 +3336,7 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
                 runtime.navigation.source_view.as_mut(),
                 Some(status),
             );
-            runtime.frame.display.redraw = true;
+            runtime.frame.display.redraw.request();
         }
         for notice in panic_report::take_background_notices()
             .into_iter()
@@ -3344,7 +3344,7 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
         {
             runtime.messages.push_error(notice.clone());
             runtime.frame.echo.notice(notice, Duration::from_secs(5));
-            runtime.frame.display.redraw = true;
+            runtime.frame.display.redraw.request();
         }
     }
     if dirty & frame_state::DISK_FAILURE_DIRTY != 0 {
@@ -4234,7 +4234,7 @@ fn entry_preview_pointer(
             serial,
         )?;
         runtime.navigation.app.entries = Some(entries);
-        runtime.frame.display.redraw = true;
+        runtime.frame.display.redraw.request();
         return Ok(true);
     }
     let opened = entries.preview_pointer(
@@ -4252,7 +4252,7 @@ fn entry_preview_pointer(
     if let Some((key, buffer)) = opened {
         runtime.navigation.accept_picked(key, buffer);
     }
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
     Ok(true)
 }
 
@@ -4482,7 +4482,7 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
         runtime
             .navigation
             .echo("Close the current menu before jumping to a directory".to_owned());
-        runtime.frame.display.redraw = true;
+        runtime.frame.display.redraw.request();
         return;
     }
     runtime.cancel_entry_acceptance();
@@ -4515,7 +4515,7 @@ fn open_zoxide_menu(runtime: &mut frame_state::SessionRuntime, query: String, ca
     menu.capture_origin(&runtime.navigation);
     menu.cancel_pick = cancel_pick;
     runtime.frame.input.overlay = Overlay::Zoxide(Box::new(menu));
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
 }
 
 /// Overlay consumers keep the original event and editing payload. Admit the
@@ -4587,7 +4587,7 @@ fn restore_hosted_menu(runtime: &mut frame_state::SessionRuntime) -> bool {
         runtime
             .navigation
             .echo("Menu is no longer available here".to_owned());
-        runtime.frame.display.redraw = true;
+        runtime.frame.display.redraw.request();
         return false;
     }
     runtime.frame.input.overlay = suspended.overlay;
@@ -4597,7 +4597,7 @@ fn restore_hosted_menu(runtime: &mut frame_state::SessionRuntime) -> bool {
         }
     }
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
     true
 }
 
@@ -4616,7 +4616,7 @@ fn finish_overlay_work(
         return false;
     };
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
     match completion {
         overlay::Completion::Cancel => {
             runtime.frame.input.overlay = previous.map_or(Overlay::None, Overlay::FilePicker);
@@ -4785,7 +4785,7 @@ fn observe_attached_frame_barrier(
         .frontend
         .as_ref()
         .is_some_and(|service| service.pending.is_some());
-    let complete = !runtime.frame.display.redraw
+    let complete = !runtime.frame.display.redraw.pending()
         && interaction_readiness::frame_complete(runtime, external_pending || controller_pending);
     let epoch = key_input::barrier_epoch();
     let ingress = key_input::barrier_progress(generation);
@@ -5265,7 +5265,7 @@ fn poll_entry_early(
             }
         } else {
             runtime.frame.input.overlay = Overlay::None;
-            runtime.frame.display.redraw = true;
+            runtime.frame.display.redraw.request();
         }
     }
     if let Some(entries) = &mut runtime.navigation.app.entries {
@@ -5296,10 +5296,11 @@ fn poll_entry_early(
             runtime.frame.display.requested.height,
         ) {
             runtime.navigation.accept_picked(key, buffer);
-            runtime.frame.display.redraw = true;
+            runtime.frame.display.redraw.request();
         }
     }
-    runtime.frame.display.redraw |= poll_parked_entry_work(runtime);
+    let parked_changed = poll_parked_entry_work(runtime);
+    runtime.frame.display.redraw |= parked_changed;
     preview::retain_frame_work(runtime);
     None
 }
@@ -5412,7 +5413,7 @@ fn dispatch_shared_paste(runtime: &mut frame_state::SessionRuntime, text: &str) 
         | keymap::Resolution::Unbound
         | keymap::Resolution::Undefined => {}
     }
-    runtime.frame.display.redraw = true;
+    runtime.frame.display.redraw.request();
 }
 
 fn dispatch_paste_if_unowned(
@@ -5562,7 +5563,7 @@ fn run_core_loop(
                         runtime.navigation.echo(error);
                     }
                 }
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if let Some(result) = runtime.frame.interaction_dump.poll() {
                 crate::event_trace::record_work(
@@ -5576,7 +5577,7 @@ fn run_core_loop(
                     )),
                     Err(error) => runtime.navigation.echo(error),
                 }
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             let exiting = fatal_signal::received().is_some()
                 || runtime
@@ -5613,7 +5614,7 @@ fn run_core_loop(
                     runtime.navigation.source_view.as_mut(),
                     Some(status),
                 );
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if runtime.editor.terminal_owned() {
                 if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
@@ -5632,7 +5633,7 @@ fn run_core_loop(
                 }
                 match runtime.request_quit(Instant::now(), External) {
                     QuitDecision::Turn(Exit(outcome)) => break 'turn Ok(Exit(outcome)),
-                    QuitDecision::Turn(Redraw) => runtime.frame.display.redraw = true,
+                    QuitDecision::Turn(Redraw) => runtime.frame.display.redraw.request(),
                     _ => {}
                 }
             }
@@ -5672,7 +5673,7 @@ fn run_core_loop(
                 let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
                 runtime.messages.push_error(notice.clone());
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             // A survey answer's own write is not news: its reload follows.
             if freshness.notify
@@ -5700,7 +5701,7 @@ fn run_core_loop(
                 .to_owned();
                 runtime.messages.push(notice.clone());
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
                 if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
@@ -5721,7 +5722,7 @@ fn run_core_loop(
                 (false, false)
             };
             if survey_redraw {
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
                 runtime.frame.echo.clear_notice();
             }
             if survey_quit {
@@ -5741,7 +5742,7 @@ fn run_core_loop(
                 !runtime.frame.input.overlay.is_none(),
             ) {
                 runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if runtime.navigation.primary.pick_invocation.is_some() {
                 pick_invocation::configure(&mut runtime.navigation);
@@ -5787,7 +5788,7 @@ fn run_core_loop(
                     .as_ref()
                     .is_some_and(|invocation| !invocation.pending())
                 {
-                    runtime.frame.display.redraw = true;
+                    runtime.frame.display.redraw.request();
                 }
             }
             if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
@@ -5902,7 +5903,7 @@ fn run_core_loop(
                 &mut runtime.navigation.stage_rx,
             ) {
                 runtime.frame.input.burst = 0;
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if runtime
                 .navigation
@@ -5956,10 +5957,10 @@ fn run_core_loop(
                 .any(|(id, _)| *id != runtime.frame.selection.selected())
                 && runtime.poll_other_window_geometry()
             {
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if runtime.poll_hover_title() {
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             let point_target = point_information::target(&runtime.navigation);
             if runtime
@@ -5967,7 +5968,7 @@ fn run_core_loop(
                 .point_information
                 .poll(point_target, Instant::now())
             {
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             let diagnostics = runtime.navigation.selected_view().claim_diagnostics();
             if let Some(diagnostics) = diagnostics {
@@ -5982,7 +5983,7 @@ fn run_core_loop(
                         runtime.navigation.source_view.as_mut(),
                         Some(first),
                     );
-                    runtime.frame.display.redraw = true;
+                    runtime.frame.display.redraw.request();
                 }
                 break 'turn Ok(Continue);
             }
@@ -6000,7 +6001,7 @@ fn run_core_loop(
                     navigation::StartupUpdate::Failed(error) => {
                         runtime.messages.push_error(error.clone());
                         runtime.frame.echo.notice(error, Duration::from_secs(5));
-                        runtime.frame.display.redraw = true;
+                        runtime.frame.display.redraw.request();
                     }
                     navigation::StartupUpdate::Finished(paths) => {
                         if !paths.is_empty() {
@@ -6012,7 +6013,7 @@ fn run_core_loop(
                             runtime.messages.mark_echo_logged(&message);
                             runtime.frame.echo.pulse = Some(LinkPulse::echo(&message));
                             runtime.frame.echo.notice(message, Duration::from_secs(5));
-                            runtime.frame.display.redraw = true;
+                            runtime.frame.display.redraw.request();
                         }
                     }
                 }
@@ -6025,7 +6026,7 @@ fn run_core_loop(
                     if let Overlay::FilePicker(picker) = overlay {
                         if picker.refresh_buffers(&buffers) {
                             picker.show_selection(navigation, &session, display.requested.height);
-                            display.redraw = true;
+                            display.redraw.request();
                         }
                     }
                 }
@@ -6042,7 +6043,7 @@ fn run_core_loop(
                 );
                 runtime.frame.input.which_key_due = None;
                 runtime.frame.input.which_key_visible = true;
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if runtime
                 .navigation
@@ -6050,14 +6051,14 @@ fn run_core_loop(
                 .expire_link_flash(now)
             {
                 runtime.frame.input.animation(now, "link-pulse-expired");
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             // These independent deadline events do not become additional user input.
             // Their observation begins when the UI notices the due transition.
             // A held header ends at its hold or with the fast scrolling.
             if runtime.navigation.header_mut().expire(now) {
                 runtime.frame.input.animation(now, "header-hold-expired");
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             runtime.frame.tick_echo(frame_echo::EchoPhase::Pulse, now);
             if let Some(amount) = runtime
@@ -6084,14 +6085,14 @@ fn run_core_loop(
                     break 'turn Ok(Continue);
                 }
                 wheel_pane(runtime.navigation.selected_view_mut(), tree, amount);
-                runtime.frame.display.redraw = true;
+                runtime.frame.display.redraw.request();
             }
             if let Overlay::Confirm(confirmation) = &mut runtime.frame.input.overlay {
                 match confirmation.tick(now) {
                     Tick::Unchanged => {}
                     Tick::Changed => {
                         runtime.frame.input.animation(now, "confirmation-tick");
-                        runtime.frame.display.redraw = true;
+                        runtime.frame.display.redraw.request();
                     }
                     Tick::Expired => {
                         runtime.frame.input.timer(now, "confirmation-expired");
@@ -6105,7 +6106,7 @@ fn run_core_loop(
                                 Answer::TimedOut,
                             );
                         }
-                        runtime.frame.display.redraw = true;
+                        runtime.frame.display.redraw.request();
                     }
                 }
             }
@@ -6117,7 +6118,7 @@ fn run_core_loop(
                             .echo
                             .notice(format!("File info: {error}"), Duration::from_secs(5));
                     }
-                    runtime.frame.display.redraw = true;
+                    runtime.frame.display.redraw.request();
                 }
             }
             runtime.frame.tick_echo(frame_echo::EchoPhase::Mtime, now);
@@ -6193,7 +6194,7 @@ fn run_core_loop(
                 let (session, navigation, _, display) = runtime.session_data();
                 if refresh_loop_generated(&session, navigation) {
                     display.timer.log_refreshed();
-                    display.redraw = true;
+                    display.redraw.request();
                 }
             }
             if !runtime.frame.input.overlay.retains_menu_context() {
@@ -6214,7 +6215,7 @@ fn run_core_loop(
             // A source startup draws nothing until its view is ready: the empty
             // stand-in buffer has no rows and the wrong mode, and the alternate
             // screen is already blank.
-            if runtime.frame.display.redraw
+            if runtime.frame.display.redraw.pending()
                 && !runtime.frame.display.initial_resource.pending()
                 && runtime.navigation.pending_initial_source.is_none()
             {
@@ -6377,7 +6378,7 @@ fn run_core_loop(
                                 runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
-                            runtime.frame.display.redraw = true;
+                            runtime.frame.display.redraw.request();
                         }
                         let written = runtime.frame.display.presenter.last_written();
                         if !ghosting
@@ -6417,7 +6418,7 @@ fn run_core_loop(
                         }
                     }
                 }
-            } else if !runtime.frame.display.redraw {
+            } else if !runtime.frame.display.redraw.pending() {
                 // Nothing to draw: an input that changed nothing ends here.
                 runtime.frame.display.timer = FrameTimer::default();
                 if pending_visit.is_none()
@@ -6894,7 +6895,7 @@ fn run_core_loop(
                         &runtime.navigation.pace,
                     ))
                 {
-                    runtime.frame.display.redraw = false;
+                    runtime.frame.display.redraw.clear();
                     break 'turn Ok(Continue);
                 }
                 if runtime
@@ -7306,7 +7307,7 @@ fn run_core_loop(
                             frame_state::ScreenChange::Layout
                         };
                         runtime.frame.display.screen_changed(change);
-                        runtime.frame.display.redraw = true;
+                        runtime.frame.display.redraw.request();
                     }
                     if matches!(input, Event::Paste(_)) {
                         runtime.activate_key_modes();
@@ -7418,7 +7419,7 @@ fn run_core_loop(
                                 runtime.frame.display.presenter.presented_serial(),
                             )
                         {
-                            runtime.frame.display.redraw = true;
+                            runtime.frame.display.redraw.request();
                         }
                         if runtime.divider_input(mouse) {
                             break 'turn Ok(Continue);
@@ -7592,7 +7593,7 @@ fn run_core_loop(
                             if let Some((root, enter_directory)) = root {
                                 pending_entries =
                                     start_entry_directory(runtime, root, enter_directory);
-                                runtime.frame.display.redraw = true;
+                                runtime.frame.display.redraw.request();
                             }
                             break 'turn Ok(Continue);
                         }
@@ -7604,7 +7605,7 @@ fn run_core_loop(
                                 runtime.frame.display.presented,
                                 routed.target,
                             );
-                            if tree_link.is_some() && runtime.frame.display.redraw {
+                            if tree_link.is_some() && runtime.frame.display.redraw.pending() {
                                 break 'turn Ok(Continue);
                             }
                         }
@@ -7618,7 +7619,7 @@ fn run_core_loop(
                             // longer identify the tree rows the user saw. Consume the
                             // gesture before focus or selection changes, then present the
                             // current tree before accepting another click.
-                            if runtime.frame.display.redraw {
+                            if runtime.frame.display.redraw.pending() {
                                 break 'turn Ok(Continue);
                             }
                             let command = runtime.frame.input.keymap.mouse_command_for(
@@ -7651,7 +7652,7 @@ fn run_core_loop(
                                     runtime.navigation.selected_view_mut(),
                                     binding,
                                 );
-                                runtime.frame.display.redraw = true;
+                                runtime.frame.display.redraw.request();
                             }
                             // An empty or stale Ctrl-click must not become an ordinary
                             // companion click that focuses or toggles the tree.
@@ -7812,7 +7813,7 @@ fn run_core_loop(
                         ScrollBurst::motion,
                     );
                     runtime.navigation.pace.motion(motion, Instant::now());
-                    let pending_redraw = runtime.frame.display.redraw;
+                    let pending_redraw = runtime.frame.display.redraw.pending();
                     if runtime
                         .frame
                         .echo
@@ -8007,7 +8008,7 @@ fn run_core_loop(
                         pending_redraw,
                     )
                 } else {
-                    (None, None, false, runtime.frame.display.redraw)
+                    (None, None, false, runtime.frame.display.redraw.pending())
                 };
             // Some overlays consume the event before ordinary command execution.
             // Resolve once while their maps and pre-mutation owner are still active;
@@ -8510,7 +8511,7 @@ fn run_core_loop(
                                         &mut pending_visit,
                                     );
                                 }
-                                runtime.frame.display.redraw = true;
+                                runtime.frame.display.redraw.request();
                             }
                             break 'turn Ok(Continue);
                         }
@@ -9344,7 +9345,7 @@ fn run_core_loop(
                                 runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
-                            runtime.frame.display.redraw = true;
+                            runtime.frame.display.redraw.request();
                         }
                         break 'turn Ok(Continue);
                     }
@@ -9806,7 +9807,7 @@ fn run_core_loop(
                             runtime.frame.display.presented.header_input(target),
                         )
                     };
-                    runtime.frame.display.redraw = if handled {
+                    let redraw = if handled {
                         header_redraw
                     } else if panel_input {
                         runtime.navigation.app.mouse_in_with_position(
@@ -9835,6 +9836,7 @@ fn run_core_loop(
                             hit,
                         ) || header_redraw
                     };
+                    runtime.frame.display.redraw.set(redraw);
                     if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                         && !handled
                         && !panel_input
@@ -9898,9 +9900,9 @@ fn run_core_loop(
                     {
                         runtime.frame.input.burst = 0;
                     }
-                    runtime.frame.display.redraw = true;
+                    runtime.frame.display.redraw.request();
                 }
-                _ => runtime.frame.display.redraw = false,
+                _ => runtime.frame.display.redraw.clear(),
             }
             if let Some(previous_fold) = previous_fold {
                 previous_fold.finish(&mut runtime.navigation);

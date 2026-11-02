@@ -740,11 +740,10 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
         written,
         kept_body_rows,
     );
-    frame
-        .display
-        .canvas
-        .positions
-        .accept_image(navigation.position_witness(layout));
+    frame.display.canvas.positions.accept_image(
+        navigation.position_witness(layout),
+        frame.display.redraw.generation(),
+    );
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());
     output.mark_presented(frame.display.canvas.cursor());
@@ -785,7 +784,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     }
     let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
     super::preparation::prepare_tree_width(navigation, !frame.input.overlay.is_none());
-    frame.display.redraw = false;
+    frame.display.redraw.clear();
     let link = frame.take_presented_link(navigation, layout);
     Ok(PresentedOutcome {
         link,

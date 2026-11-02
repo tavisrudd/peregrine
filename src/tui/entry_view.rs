@@ -4416,9 +4416,6 @@ impl EntryWindow {
     pub(super) fn tree_top(&self) -> usize {
         self.tree.top
     }
-    pub(super) fn accepted_pointer_presentation(&self) -> &super::entry_pointer::Presentation {
-        &self.pointer_presentation
-    }
     pub(super) fn pointer_presentation(&mut self) -> &mut super::entry_pointer::Presentation {
         &mut self.pointer_presentation
     }

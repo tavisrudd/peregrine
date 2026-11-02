@@ -678,7 +678,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             last_frame: None,
             frame_rate: super::frame_rate::FrameRate::Fps60,
             timer: FrameTimer::default(),
-            redraw: false,
+            redraw: super::Repaint::default(),
             ghost: false,
         },
         echo: FrameEcho {
@@ -1155,11 +1155,11 @@ fn entry_unrelated_turns_skip_both_admissions_and_allocate_nothing() {
     for width in [100, 54] {
         let mut runtime = entry_session(&fixture, width);
         let mut opening = None;
-        runtime.frame.display.redraw = false;
+        runtime.frame.display.redraw.clear();
         runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
         let _ = super::super::poll_entry_early(&mut runtime, &mut opening);
         assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
-        assert!(!runtime.frame.display.redraw);
+        assert!(!runtime.frame.display.redraw.pending());
         let before = runtime
             .navigation
             .app
@@ -1331,11 +1331,11 @@ fn parked_entry_guard_skips_clean_layout_and_delivers_resize_once() {
         refit(&mut runtime);
         settle_entry_frame(&mut runtime);
         let interval = runtime.frame.display.frame_rate.interval();
-        runtime.frame.display.redraw = false;
+        runtime.frame.display.redraw.clear();
         runtime.frame.optional_dirty |= PREVIEW_READY_DIRTY;
         let _ = super::super::poll_entry_early(&mut runtime, &mut None);
         assert_eq!(runtime.frame.optional_dirty & PREVIEW_READY_DIRTY, 0);
-        assert!(!runtime.frame.display.redraw);
+        assert!(!runtime.frame.display.redraw.pending());
         let peer = runtime.navigation.attached_window_mut(owner).unwrap();
         let before = peer.view.entry_window().unwrap().admissions_for_test();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -2456,7 +2456,7 @@ fn present_cursor_frame(session: &mut SessionRuntime, width: usize) {
         .display
         .canvas
         .positions
-        .accept_image(Some(witness));
+        .accept_image(Some(witness), session.frame.display.redraw.generation());
 }
 
 #[test]
@@ -4795,9 +4795,9 @@ fn the_divider_is_highlighted_while_hovered_and_dragged() {
         canvas.palette.rgb_of(canvas.row(5)[x].fg)
     };
     let plain = divider(&mut session, 60);
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     assert!(session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
-    assert!(session.frame.display.redraw);
+    assert!(session.frame.display.redraw.pending());
     let hot = divider(&mut session, 60);
     assert_ne!(hot, plain);
     assert!(!session.divider_input(mouse(MouseEventKind::Moved, 20, 5)));
@@ -6087,7 +6087,7 @@ fn inactive_control_link_press_selects_before_replay() {
     session.frame.display.presented = current;
     session.frame.display.canvas.positions.completed();
     session.commit_parked_link_witnesses();
-    session.frame.display.redraw = true; // An echo repaint does not move the link.
+    session.frame.display.redraw.request(); // An echo repaint does not move the link.
     let press = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: left as u16,
@@ -6279,7 +6279,12 @@ fn accept_selected_image(session: &mut SessionRuntime) {
     let witness = session
         .navigation
         .position_witness(session.frame.display.presented);
-    session.frame.display.canvas.positions.accept_image(witness);
+    session
+        .frame
+        .display
+        .canvas
+        .positions
+        .accept_image(witness, session.frame.display.redraw.generation());
 }
 
 #[test]
@@ -6588,9 +6593,9 @@ fn tree_link_hover_ends_when_pointer_leaves_the_window() {
         let pointer = moved(body.origin.0 + link.start, body.origin.1 + row - tree.top);
         assert!(app.hover_link(pointer, layout, target));
         assert!(app.hovered_preview_link().is_some());
-        session.frame.display.redraw = false;
+        session.frame.display.redraw.clear();
         session.pointer_left();
-        if !session.frame.display.redraw
+        if !session.frame.display.redraw.pending()
             || session.navigation.app.hovered_preview_link().is_some()
             || session.navigation.app.echo_message.is_some()
         {
@@ -6639,10 +6644,10 @@ fn a_divider_press_ends_link_hover_in_both_windows() {
         .update_hover_in(moved(left, row), body);
     assert!(session.navigation.app.hovered_link.is_some());
     // A press on the divider, with no motion before it, then a drag.
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5)));
     assert!(session.frame.input.divider_drag.is_some());
-    assert!(session.frame.display.redraw);
+    assert!(session.frame.display.redraw.pending());
     assert!(session.navigation.app.hovered_link.is_none());
     assert!(session.navigation.app.echo_message.is_none());
     assert_eq!(session.frame.input.hover_window, None);
@@ -6717,11 +6722,11 @@ fn link_hover_stays_live_under_a_picker_and_ends_under_a_confirmation() {
         ConfirmAction::OpenUrl("https://example.com".into()),
         Instant::now(),
     ));
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     pointer(&mut session, right + 1, row);
     assert!(!hovered(&mut session));
     assert!(session.navigation.app.hovered_link.is_none());
-    assert!(session.frame.display.redraw);
+    assert!(session.frame.display.redraw.pending());
     pointer(&mut session, right, row);
     assert!(!hovered(&mut session));
     // The selected window's hover ends there too.
@@ -6754,14 +6759,14 @@ fn link_hover_follows_the_pointer_into_any_window_and_ends_on_focus_change() {
         .update_hover_in(moved(left, row), body));
     // Onto the other window's link: the selected window's hover ends and
     // the other window's link is highlighted and echoed.
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     session.pointer_at(moved(right, row));
     assert!(matches!(
         session.other_window_input(moved(right, row)),
         OtherWindowInput::Consumed
     ));
     assert!(session.navigation.app.hovered_link.is_none());
-    assert!(session.frame.display.redraw);
+    assert!(session.frame.display.redraw.pending());
     assert_eq!(session.frame.input.hover_window, Some(other));
     assert_eq!(
         other_hover_echo(&session.navigation, &session.frame),
@@ -6853,7 +6858,7 @@ fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
                 &crate::mode::ORG_MODE,
             ));
         }
-        session.frame.display.redraw = false;
+        session.frame.display.redraw.clear();
         session.pointer_at(motion);
         assert!(matches!(
             session.other_window_input(motion),
@@ -6864,7 +6869,7 @@ fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
         assert_eq!(session.frame.input.hover_window, None);
         assert_eq!(session.frame.selection.selected(), selected);
         assert_eq!(session.navigation.app.source_point(), point.as_ref());
-        assert!(session.frame.display.redraw);
+        assert!(session.frame.display.redraw.pending());
     }
 }
 
@@ -6885,7 +6890,7 @@ fn moving_onto_the_other_window_ends_the_selected_window_hover() {
     session.frame.display.canvas = Canvas::new(101, 30);
     session.draw_other_windows(layout).unwrap();
     session.navigation.app.hovered_link = Some((0, 0, 1));
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     let moved = MouseEvent {
         kind: MouseEventKind::Moved,
         column: 70,
@@ -6898,7 +6903,7 @@ fn moving_onto_the_other_window_ends_the_selected_window_hover() {
     ));
     assert!(session.navigation.app.hovered_link.is_none());
     assert!(
-        session.frame.display.redraw,
+        session.frame.display.redraw.pending(),
         "the cleared hover is repainted"
     );
 }
@@ -6931,7 +6936,7 @@ fn ctrl_click_on_another_trees_chrome_or_dirty_frame_keeps_focus() {
         row: (tree.body.y + 1) as u16,
         modifiers: KeyModifiers::CONTROL,
     };
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     for invalid in [
         MouseEvent {
             row: tree.header.y as u16,
@@ -6949,13 +6954,13 @@ fn ctrl_click_on_another_trees_chrome_or_dirty_frame_keeps_focus() {
         assert_eq!(session.frame.selection.selected(), origin);
         assert!(session.frame.input.replay_after_present.is_none());
     }
-    session.frame.display.redraw = true;
+    session.frame.display.redraw.request();
     assert!(matches!(
         session.other_window_input(click),
         OtherWindowInput::Consumed
     ));
     assert_eq!(session.frame.selection.selected(), origin);
-    session.frame.display.redraw = false;
+    session.frame.display.redraw.clear();
     assert!(matches!(
         session.other_window_input(click),
         OtherWindowInput::Selected
@@ -8504,7 +8509,7 @@ fn screen_changes_preserve_their_image_policies_and_clear_position_proofs() {
         let serial = runtime.frame.display.presenter.presented_serial();
         let display = &mut runtime.frame.display;
         display.last_frame = Some(Instant::now());
-        display.redraw = false;
+        display.redraw.clear();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             display.screen_changed(change);
             display.restart_cadence();
@@ -8516,18 +8521,35 @@ fn screen_changes_preserve_their_image_policies_and_clear_position_proofs() {
         );
         assert!(!display.canvas.positions.current(&witness));
         assert!(display.last_frame.is_none());
-        assert!(!display.redraw);
+        assert!(!display.redraw.pending());
     }
 }
 
 #[test]
+fn repaint_generation_tracks_each_request_even_when_pending() {
+    let mut repaint = super::Repaint::default();
+    let initial = repaint.generation();
+    repaint.request();
+    let first = repaint.generation();
+    assert_ne!(initial, first);
+    repaint |= false;
+    assert_eq!(repaint.generation(), first);
+    repaint |= true;
+    let second = repaint.generation();
+    assert_ne!(first, second);
+    repaint.clear();
+    assert!(!repaint.pending());
+    assert_eq!(repaint.generation(), second);
+}
+
+#[test]
 fn repeated_turn_dispatch_does_not_allocate() {
-    let mut redraw = false;
+    let mut redraw = super::Repaint::default();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1000 {
             assert!(super::Turn::Continue.apply(&mut redraw).is_none());
             assert!(super::Turn::Redraw.apply(&mut redraw).is_none());
-            redraw = false;
+            redraw.clear();
         }
     });
     assert_eq!(allocations, 0);

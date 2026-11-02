@@ -129,16 +129,6 @@ impl crate::mode::HostedHelp for Overlay {
     }
 }
 
-impl super::buffer::AcceptedImage for Overlay {
-    fn accepted_image(&self, facts: super::buffer::AcceptedImageFacts) -> Option<bool> {
-        match self {
-            Self::Zoxide(menu) => menu.accepted_image(facts),
-            Self::FileInfo(info) => info.accepted_image(facts),
-            _ => None,
-        }
-    }
-}
-
 impl Overlay {
     pub(super) fn background_work_mut(&mut self) -> Option<&mut dyn BackgroundWork> {
         match self {

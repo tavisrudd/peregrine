@@ -70,7 +70,7 @@ fn consumed_cursor_authority_does_not_block_an_independent_async_result() {
         // Model a worker publishing a result through the existing selected
         // window owner. No input, timer or telemetry wake grants admission.
         runtime.navigation.echo("ASYNC_RESULT_READY".into());
-        runtime.frame.display.redraw = true;
+        runtime.frame.display.redraw.request();
         output.0.clear();
         let echo = publish(&mut runtime, &mut output);
         assert_eq!(cursor_hit(&runtime), point);
