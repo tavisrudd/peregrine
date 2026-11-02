@@ -6285,7 +6285,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
             session.commit_parked_link_witnesses();
             let layout = session.frame.display.others[0];
             assert!(session.link_witness_current(layout));
-            assert!(session.accepted_peers_ready());
+            assert!(session.accepted_windows_ready());
             match changed {
                 "viewport" => parked_app(&mut session, selected).top += 1,
                 "projection" => parked_app(&mut session, selected).reflow(width / 2 - 2, 30),
@@ -6305,7 +6305,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
                 _ => unreachable!(),
             }
             assert!(!session.link_witness_current(layout), "{width}: {changed}");
-            assert!(!session.accepted_peers_ready(), "{width}: {changed}");
+            assert!(!session.accepted_windows_ready(), "{width}: {changed}");
             let press = MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
                 column: left as u16,
@@ -6318,6 +6318,57 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
             ));
             assert_eq!(session.frame.selection.selected(), other);
         }
+    }
+}
+
+#[test]
+fn selected_barrier_requires_accepted_viewport_snapshot_and_shared_state() {
+    for changed in ["viewport", "snapshot", "shared"] {
+        let fixture = Fixture::new(&format!("barrier-selected-{changed}"));
+        let mut session = session(&fixture, 100);
+        session.frame.display.presented = draw_frame(&mut session, 100);
+        session.frame.display.canvas.positions.completed();
+        assert!(super::super::interaction_readiness::frame_complete(
+            &session, false
+        ));
+        match changed {
+            "viewport" => session.navigation.app.top += 1,
+            "snapshot" => {
+                let path = fixture.path("replacement.org");
+                let replacement = OutlineDocument::from_source(
+                    &crate::mode::ORG_MODE,
+                    "* Replacement\nAnother document\n",
+                    &path,
+                );
+                session.navigation.app = App::from_document(&replacement, &path, 100, 30);
+            }
+            "shared" => session
+                .navigation
+                .app
+                .buffer
+                .shared_state()
+                .set_fill_column(Some(37)),
+            _ => unreachable!(),
+        }
+        assert!(
+            !super::super::interaction_readiness::frame_complete(&session, false),
+            "barrier completion ignores stale selected-window {changed}"
+        );
+        if changed == "shared" {
+            session.navigation.refresh_buffer_state();
+            assert!(!super::super::interaction_readiness::frame_complete(
+                &session, false
+            ));
+        }
+        session.frame.display.presented = draw_frame(&mut session, 100);
+        session.frame.display.canvas.positions.completed();
+        assert!(super::super::interaction_readiness::frame_complete(
+            &session, false
+        ));
+        // An unchanged accepted image stays eligible for a retained no-op.
+        assert!(super::super::interaction_readiness::frame_complete(
+            &session, false
+        ));
     }
 }
 
@@ -6335,10 +6386,10 @@ fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
     session.frame.display.canvas.positions.completed();
     session.commit_parked_link_witnesses();
     let layout = session.frame.display.others[0];
-    assert!(session.accepted_peers_ready());
+    assert!(session.accepted_windows_ready());
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(session.accepted_peers_ready());
+            assert!(session.accepted_windows_ready());
         }
     });
     assert_eq!(allocations, 0);
@@ -6355,7 +6406,7 @@ fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
         .buffer
         .shared_state()
         .set_fill_column(Some(37));
-    assert!(!session.accepted_peers_ready());
+    assert!(!session.accepted_windows_ready());
     let after = session
         .navigation
         .parked_view(reference)
@@ -6367,12 +6418,14 @@ fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
     assert!(before == after, "observation must not refresh or reflow");
     session.other_window_geometry_pending();
     assert!(
-        !session.accepted_peers_ready(),
+        !session.accepted_windows_ready(),
         "refreshed rows were not presented"
     );
+    session.navigation.refresh_buffer_state();
     session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
+    session.frame.display.canvas.positions.completed();
     session.commit_parked_link_witnesses();
-    assert!(session.accepted_peers_ready());
+    assert!(session.accepted_windows_ready());
 }
 
 #[test]

@@ -27,7 +27,7 @@ pub(super) fn frame_complete(runtime: &SessionRuntime, external_pending: bool) -
     if !base_phases::<true>(runtime, external_pending).1 {
         return false;
     }
-    runtime.accepted_peers_ready()
+    runtime.accepted_windows_ready()
 }
 
 /// The pending interaction may close only after its foreground result exists.

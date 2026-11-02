@@ -2165,18 +2165,22 @@ impl SessionRuntime {
         })
     }
 
-    /// Check accepted peers without refreshing their shared state.
-    pub(super) fn accepted_peers_ready(&self) -> bool {
-        self.frame.display.others.iter().all(|layout| {
-            let reference = self.reference(layout.window);
-            let Some(view) = self.navigation.parked_view(reference) else {
-                return false;
-            };
-            !view.geometry_pending()
-                && view.view().shared_fresh()
-                && !view.view().interaction_pending()
-                && self.link_witness_current(*layout)
-        })
+    /// Check every accepted window without refreshing shared state.
+    pub(super) fn accepted_windows_ready(&self) -> bool {
+        let selected = self.navigation.window();
+        !selected.geometry_pending()
+            && selected.shared_fresh()
+            && self.link_witness_current(self.frame.display.presented)
+            && self.frame.display.others.iter().all(|layout| {
+                let reference = self.reference(layout.window);
+                let Some(view) = self.navigation.parked_view(reference) else {
+                    return false;
+                };
+                !view.geometry_pending()
+                    && view.view().shared_fresh()
+                    && !view.view().interaction_pending()
+                    && self.link_witness_current(*layout)
+            })
     }
 
     /// Whether the selected window waits for rows laid out for its size.
