@@ -328,6 +328,9 @@ pub(super) fn wheel_pane(view: &mut dyn window::CompanionView, tree: Option<bool
         }
     }
     window::synchronize_companion(view);
+    if amount != 0 {
+        view.revalidate_link_hover(tree);
+    }
     view.pointer_window(None);
 }
 

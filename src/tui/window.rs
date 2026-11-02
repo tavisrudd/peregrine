@@ -1869,7 +1869,9 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
 
 /// The mode answers where an outline entry lands. Movement, synchronization,
 /// preview origins and focus transitions are shared window behaviours.
-pub(super) trait CompanionView: OutlineMotion + super::buffer::Fit {
+pub(super) trait CompanionView:
+    OutlineMotion + super::buffer::Fit + super::buffer::LinkHover
+{
     fn tree_motion(&mut self) -> Option<super::outline_tree::TreeWindow<'_>> {
         None
     }
@@ -2268,47 +2270,46 @@ pub(super) fn reflect_contents_point(view: &mut dyn CompanionView) {
 }
 
 pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
-    if view.companion_suspended() || !view.companion().is_some_and(|tree| tree.shown) {
-        return;
-    }
-    if view.tree_focused() || view.companion().is_some_and(|tree| tree.accepting) {
-        let height = view.companion_height();
-        let tree = view.companion_mut().unwrap();
-        tree.top = tree
-            .top
-            .min(tree.cursor)
-            .max(tree.cursor.saturating_sub(height.saturating_sub(1)));
-        let entry = tree.cursor;
-        if tree.previewed == Some(entry) {
-            return;
-        }
-        if let Some(row) = view.selected_row(entry) {
-            view.point_to_row(row);
-            view.place_jump();
-            view.companion_mut().unwrap().previewed = Some(entry);
-            if view.companion().unwrap().accepting {
-                if view.tree_focused() {
-                    focus_companion(view, false, false);
-                } else {
-                    let tree = view.companion_mut().unwrap();
-                    tree.accepting = false;
-                    let origin = tree.origin.take();
-                    if let Some(origin) = origin {
-                        record_companion_jump(view, origin);
+    if !view.companion_suspended() && view.companion().is_some_and(|tree| tree.shown) {
+        if view.tree_focused() || view.companion().is_some_and(|tree| tree.accepting) {
+            let height = view.companion_height();
+            let tree = view.companion_mut().unwrap();
+            tree.top = tree
+                .top
+                .min(tree.cursor)
+                .max(tree.cursor.saturating_sub(height.saturating_sub(1)));
+            let entry = tree.cursor;
+            if tree.previewed != Some(entry) {
+                if let Some(row) = view.selected_row(entry) {
+                    view.point_to_row(row);
+                    view.place_jump();
+                    view.companion_mut().unwrap().previewed = Some(entry);
+                    if view.companion().unwrap().accepting {
+                        if view.tree_focused() {
+                            focus_companion(view, false, false);
+                        } else {
+                            let tree = view.companion_mut().unwrap();
+                            tree.accepting = false;
+                            let origin = tree.origin.take();
+                            if let Some(origin) = origin {
+                                record_companion_jump(view, origin);
+                            }
+                        }
                     }
                 }
             }
+        } else if let Some(entry) = view.contents_entry_or_first() {
+            let height = view.companion_height();
+            let tree = view.companion_mut().unwrap();
+            tree.cursor = entry;
+            tree.top = tree
+                .top
+                .min(entry)
+                .max(entry.saturating_sub(height.saturating_sub(1)));
+            tree.previewed = Some(entry);
         }
-    } else if let Some(entry) = view.contents_entry_or_first() {
-        let height = view.companion_height();
-        let tree = view.companion_mut().unwrap();
-        tree.cursor = entry;
-        tree.top = tree
-            .top
-            .min(entry)
-            .max(entry.saturating_sub(height.saturating_sub(1)));
-        tree.previewed = Some(entry);
     }
+    view.revalidate_link_hover(Some(true));
 }
 
 #[cfg(test)]

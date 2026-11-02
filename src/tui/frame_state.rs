@@ -2016,7 +2016,7 @@ impl SessionRuntime {
             self.frame.display.redraw |= cache.hover_at(None);
         }
         let view = self.navigation.selected_view_mut();
-        self.frame.display.redraw |= view.pointer_window(Some(true));
+        self.frame.display.redraw |= view.clear_link_hover();
         view.pointer_window(None);
     }
 

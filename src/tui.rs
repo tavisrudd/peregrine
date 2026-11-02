@@ -8963,7 +8963,10 @@ fn run_core_loop(
                     .filter(|burst| admitted_scroll || burst.wheel_direction().is_some())
                 {
                     let view = runtime.navigation.selected_view();
-                    let body = view.scroll_body_enabled()
+                    let tree_wheel = burst.wheel_direction().is_some()
+                        && matches!(mouse_target, Some(window::MouseTarget::Companion(_)))
+                        && view.selected_input_mode().is_none();
+                    let body = (view.scroll_body_enabled() || tree_wheel)
                         && match burst {
                             ScrollBurst::Wheel(_, row) => mouse_target
                                 .and_then(|target| {
@@ -9019,11 +9022,20 @@ fn run_core_loop(
                                 ),
                                 _ => burst.amount(count, page),
                             };
-                            runtime
-                                .navigation
-                                .selected_view_mut()
-                                .apply_scroll_burst(burst, amount);
-                            window::synchronize_companion(runtime.navigation.selected_view_mut());
+                            if burst.wheel_direction().is_some() {
+                                let tree = mouse_target.map(|target| {
+                                    matches!(target, window::MouseTarget::Companion(_))
+                                });
+                                wheel_pane(runtime.navigation.selected_view_mut(), tree, amount);
+                            } else {
+                                runtime
+                                    .navigation
+                                    .selected_view_mut()
+                                    .apply_scroll_burst(burst, amount);
+                                window::synchronize_companion(
+                                    runtime.navigation.selected_view_mut(),
+                                );
+                            }
                             break 'turn Ok(Redraw);
                         }
                     }

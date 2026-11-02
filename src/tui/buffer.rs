@@ -142,6 +142,11 @@ pub(super) trait LinkHover {
         }
         true
     }
+    /// Revalidate the hovered surface after scrolling; views without a
+    /// retained pointer witness retire the hover instead.
+    fn revalidate_link_hover(&mut self, tree: Option<bool>) -> bool {
+        tree != Some(true) && self.clear_link_hover()
+    }
     /// The hovered link's target while it is echoed.
     fn link_hover_echo(&self) -> Option<&str>;
     /// The hovered link in an accepted auxiliary provider, if any.

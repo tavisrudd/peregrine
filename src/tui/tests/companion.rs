@@ -10,12 +10,16 @@ use std::path::Path;
 fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_repeat() {
     use crate::tui::buffer::{LineLinks, LinkHover, PresentedLinks};
     use crate::tui::window::{self, WindowPaint};
+    let mut stale_wheels = Vec::new();
     for width in [54, 100] {
         for (name, source) in [
             ("tree.org", "* Prefix [[file:target.org][Link]]\n"),
             ("tree.md", "# Prefix [Link](target.org)\n"),
         ] {
-            let mut app = App::new(source, Path::new(name), width, 30);
+            let marker = if name.ends_with(".org") { "*" } else { "#" };
+            let heading = format!("{marker} Plain\n");
+            let source = format!("{source}{}", heading.repeat(80));
+            let mut app = App::new(&source, Path::new(name), width, 30);
             app.enter_tree();
             let mut canvas = Canvas::new(width, 30);
             app.draw(&mut canvas).unwrap();
@@ -45,6 +49,7 @@ fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_re
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..100 {
                     assert!(!app.hover_link(mouse, layout, target));
+                    assert!(!app.revalidate_link_hover(Some(true)));
                 }
             });
             assert_eq!(allocations, 0);
@@ -60,8 +65,47 @@ fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_re
             assert!(app.presented_link(mouse, layout, target).is_none());
             assert!(app.hover_link(mouse, layout, target));
             assert!(app.hovered_preview_link().is_none());
+            app.draw(&mut canvas).unwrap();
+            app.commit_tree_paint(true);
+            assert!(app.hover_link(mouse, layout, target));
+            let top = app.tree_cache.as_ref().unwrap().top;
+            super::super::wheel_pane(&mut app, Some(true), 1);
+            assert!(app.tree_cache.as_ref().unwrap().top > top);
+            if app.hovered_preview_link().is_some() || app.echo_message.is_some() {
+                stale_wheels.push((width, name));
+            }
+            app.tree_cache.as_mut().unwrap().top = top;
+            app.start_tree_search(false);
+            app.draw(&mut canvas).unwrap();
+            app.commit_tree_paint(true);
+            let layout = app.frame_layout();
+            let body = layout.body_input(target).unwrap();
+            let tree = app.tree_cache.as_ref().unwrap();
+            let (row, link) = &tree.links[0];
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: (body.origin.0 + link.start) as u16,
+                row: (body.origin.1 + row - tree.top) as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            assert!(app.hover_link(mouse, layout, target));
+            app.tree_mouse_in(
+                MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    ..mouse
+                },
+                Some(body),
+            );
+            window::synchronize_companion(&mut app);
+            if app.hovered_preview_link().is_some() || app.echo_message.is_some() {
+                stale_wheels.push((width, name));
+            }
         }
     }
+    assert!(
+        stale_wheels.is_empty(),
+        "wheel retained tree hover: {stale_wheels:?}"
+    );
 }
 
 #[test]

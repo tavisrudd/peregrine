@@ -1099,7 +1099,7 @@ Tree-only views and viewport previews answer with their selected position.
   Link hover follows the pointer into any window, as Emacs's =mouse-face=
   does: motion over another window clears the selected window's hover
   (=pointer_left=) and asks that window's view to hover the link under the
-  pointer (=buffer::LinkHover=, through which =pointer_window= clears). Both views
+  pointer through =buffer::LinkHover=. Both views
   lend existing window fields to one =HoverState= reducer. Borrowed =HoverFact=
   spans and target fragments supply the update; unchanged transient target echo
   returns before allocation, including anchors. Explicit miss options preserve
@@ -1529,6 +1529,9 @@ Tree-only views and viewport previews answer with their selected position.
   presentation hand-off accepts it only after a successful frame. One lookup
   admits tree hover and link presses against cached spans and the visible
   allocation. Hovered tree rows repaint through the shared paint owner.
+  Wheel bursts and their tails use the shared pane scroll handoff; companion
+  synchronization revalidates tree hover through =LinkHover=, including while
+  tree search owns the wheel.
   Optional =HeaderOutline::entry_links= facts share immutable prepared target spans
   with each retained label. The held breadcrumb keeps its prepared revision and
   global link offsets; replacement rejects its embedded hits. Layout maps surviving

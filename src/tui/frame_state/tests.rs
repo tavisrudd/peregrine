@@ -6393,6 +6393,46 @@ fn a_document_view_clears_its_link_and_header_hover() {
 }
 
 #[test]
+fn tree_link_hover_ends_when_pointer_leaves_the_window() {
+    use super::super::buffer::{LineLinks, LinkHover};
+    use super::super::window::WindowPaint;
+    let fixture = Fixture::new("tree-hover-departure");
+    let mut stale_departures = Vec::new();
+    for (width, name, text) in [
+        (100, "tree.org", "* Prefix [[file:target.org][Link]]\n"),
+        (54, "tree.md", "# Prefix [Link](target.org)\n"),
+    ] {
+        let mut session = session(&fixture, width);
+        session.navigation.app = App::new(text, &fixture.path(name), width, 30);
+        let app = &mut session.navigation.app;
+        app.enter_tree();
+        let mut canvas = Canvas::new(width, 30);
+        app.draw(&mut canvas).unwrap();
+        app.commit_tree_paint(true);
+        let layout = app.frame_layout();
+        let target = window::MouseTarget::Companion(layout.window);
+        let body = layout.body_input(target).unwrap();
+        let tree = app.tree_cache.as_ref().unwrap();
+        let (row, link) = &tree.links[0];
+        let pointer = moved(body.origin.0 + link.start, body.origin.1 + row - tree.top);
+        assert!(app.hover_link(pointer, layout, target));
+        assert!(app.hovered_preview_link().is_some());
+        session.frame.display.redraw = false;
+        session.pointer_left();
+        if !session.frame.display.redraw
+            || session.navigation.app.hovered_preview_link().is_some()
+            || session.navigation.app.echo_message.is_some()
+        {
+            stale_departures.push((width, name));
+        }
+    }
+    assert!(
+        stale_departures.is_empty(),
+        "departure retained tree hover: {stale_departures:?}"
+    );
+}
+
+#[test]
 fn a_divider_press_ends_link_hover_in_both_windows() {
     use crossterm::event::MouseButton::Left;
     let LinkSplit {

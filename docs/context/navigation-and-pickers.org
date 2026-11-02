@@ -65,6 +65,9 @@ as body hover. Tree links use the existing presented-link capability and the
 same mouse commands as body links; other tree cells retain selection. The
 hover mutation arms its existing frame preparation boundary; repeated motion
 over the same link does not repeat target preparation.
+Pointer departure retires hover through =LinkHover= for every surface. After
+wheel scrolling, the same owner rechecks a tree hover against its painted-cell
+witness; an obsolete witness retires the highlight and echo.
 
 Document following and passive preview obtain one typed =file_link::LinkTarget=
 from the prepared document. It retains authored text, parsed filename, revision,

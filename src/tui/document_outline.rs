@@ -95,6 +95,7 @@ pub(super) struct TreeOutline {
     pub(super) links: Vec<(usize, crate::render::OutlineLink)>,
     link_key: Option<outline_tree::TreeRowsKey>,
     pub(super) hovered: Option<(usize, usize, usize)>,
+    hover_surface: Option<(window::FrameLayout, window::MouseTarget)>,
     pub(super) hover_epoch: u64,
     /// Plain search labels by outline node, without fold markers, so they
     /// survive fold changes; filled for every projected heading at once.
@@ -164,6 +165,7 @@ impl TreeOutline {
         Some((row, index))
     }
     pub(super) fn clear_hover(&mut self) -> bool {
+        self.hover_surface = None;
         if self.hovered.take().is_none() {
             return false;
         }
@@ -183,6 +185,7 @@ impl TreeOutline {
         std::mem::swap(&mut self.link_key, &mut old.link_key);
         if self.state.top == old.state.top {
             self.hovered = old.hovered.take();
+            self.hover_surface = old.hover_surface.take();
             self.hover_epoch = old.hover_epoch;
         }
         self.state.transfer_paint_from(&mut old.state);
@@ -729,6 +732,7 @@ impl buffer::LinkHover for App {
         if matches!(target, window::MouseTarget::Companion(id) if id == layout.window)
             && self.viewport_preview.is_none()
         {
+            self.hover_pointer = Some(mouse);
             let left_other = self.hovered_link.is_some() || self.header.has_hover();
             if left_other {
                 self.clear_link_hover();
@@ -739,6 +743,7 @@ impl buffer::LinkHover for App {
                 None => return left_other,
             };
             let hit = tree.link_at(mouse, layout, target);
+            tree.hover_surface = hit.map(|_| (layout, target));
             let fact = hit.map(|(row, index)| {
                 let link = &tree.links[index].1;
                 buffer::HoverFact {
@@ -771,6 +776,33 @@ impl buffer::LinkHover for App {
             return self.clear_link_hover();
         }
         self.update_hover_in(mouse, layout.body_input(target))
+    }
+    fn revalidate_link_hover(&mut self, tree: Option<bool>) -> bool {
+        if tree == Some(true)
+            && self
+                .tree_cache
+                .as_ref()
+                .is_none_or(|tree| tree.hovered.is_none())
+        {
+            return false;
+        }
+        if tree == Some(true)
+            && (window::CompanionView::companion_suspended(self)
+                || !self
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.shown))
+        {
+            return self.clear_link_hover();
+        }
+        let witness = (tree == Some(true))
+            .then(|| self.tree_cache.as_ref()?.hover_surface)
+            .flatten()
+            .and_then(|(layout, target)| Some((self.hover_pointer?, layout, target)));
+        match witness {
+            Some((mouse, layout, target)) => self.hover_link(mouse, layout, target),
+            None => self.clear_link_hover(),
+        }
     }
     fn clear_additional_link_hover(&mut self) -> bool {
         self.tree_cache
@@ -1032,6 +1064,7 @@ pub(super) fn build_tree_outline(
         links,
         link_key: None,
         hovered: None,
+        hover_surface: None,
         hover_epoch: 0,
         labels: TreeRows::default(),
         label_work: outline_tree::TreeLabelWork::default(),
@@ -1128,6 +1161,7 @@ impl App {
             links: Vec::new(),
             link_key: None,
             hovered: None,
+            hover_surface: None,
             hover_epoch: 0,
             labels: TreeRows::default(),
             label_work: outline_tree::TreeLabelWork::default(),

@@ -183,7 +183,9 @@ def check_tree_accept_source(binary: Path, root: Path, width: int) -> None:
 def check_tree_hover_preview(binary: Path, root: Path, width: int, suffix: str) -> None:
     host = root / f"hover-tree.{suffix}"
     heading = "* Prefix [[file:tree-target.org][TREELINK]]" if suffix == "org" else "# Prefix [TREELINK](tree-target.org)"
-    host.write_text(f"* First\nplain\n{heading}\nbody\n" if suffix == "org" else f"# First\nplain\n{heading}\nbody\n")
+    first = "*" if suffix == "org" else "#"
+    host.write_text(f"{first} First\nplain\n{heading}\nbody\n" +
+                    "".join(f"{first} Plain {i}\nbody\n" for i in range(60)))
     (root / "tree-target.org").write_text("* TREE_DESTINATION\nTREE_BODY\n")
     with Viewer(binary, [], width, root, arguments=[str(host)]) as viewer:
         viewer.wait_text("plain")
@@ -199,10 +201,26 @@ def check_tree_hover_preview(binary: Path, root: Path, width: int, suffix: str) 
         assert viewer.screen.buffer[row][column].bg != before, viewer.text()
         if width == 100:
             viewer.wait_text("TREE_BODY")
+            viewer.send(b"\x1b[<35;31;8M")
+            viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
+                            "divider departure clears tree hover")
+            viewer.send(f"\x1b[<35;{column + 1};{row + 1}M".encode())
+            viewer.wait_for(lambda screen: "file:tree-target.org" in screen,
+                            "tree hover returns after divider departure")
+        viewer.settle()
+        viewer.send(f"\x1b[<65;{column + 1};{row + 1}M".encode())
+        viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
+                        "tree wheel clears hover after rows move")
+        tree_width = 30 if width == 100 else width
+        assert "TREELINK" not in viewer.rows()[row][:tree_width], viewer.text()
+        viewer.send(f"\x1b[<35;{column + 1};{row}M".encode())
+        viewer.wait_for(lambda screen: "file:tree-target.org" in screen,
+                        "tree hover follows the link after scrolling")
+        row -= 1
         viewer.send(f"\x1b[<35;1;{row + 1}M".encode())
         viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
                         "nonlink tree cell clears link hover")
-        assert viewer.screen.buffer[row][column].bg == before, viewer.text()
+        assert viewer.screen.buffer[row][column].bg == viewer.screen.buffer[row][column - 1].bg, viewer.text()
 
 
 def check_tree_clipped_link(binary: Path, root: Path, width: int) -> None:
