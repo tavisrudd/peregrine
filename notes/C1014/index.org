@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1014
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 5, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -25,6 +25,7 @@ CLOCK: [2026-11-01 Sun 13:44]--[2026-11-01 Sun 14:06] => 0:22
 CLOCK: [2026-11-01 Sun 14:06]--[2026-11-01 Sun 14:21] => 0:15
 CLOCK: [2026-11-01 Sun 14:21]--[2026-11-01 Sun 14:29] => 0:08
 CLOCK: [2026-11-01 Sun 18:39]--[2026-11-01 Sun 19:04] => 0:25
+CLOCK: [2026-11-01 Sun 19:06]--[2026-11-01 Sun 19:25] => 0:19
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -108,6 +109,16 @@ CLOCK: [2026-11-01 Sun 18:39]--[2026-11-01 Sun 19:04] => 0:25
 - Clock-out [2026-11-01 Sun 19:04]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 19:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 19:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Card state STARTED → DONE [2026-11-01 Sun 19:25]
+  Note: Landed 1fcbef99d; review codex-3 land (e48fe9614, production unchanged by rebase); Tavis accepted +76 lines and +0.13-0.29% motion instructions
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C1014 — Selected view accessor for the event loop
 #+date: 2026-10-31
@@ -778,6 +789,20 @@ no-outline notices and split focus. All twelve captured search/tree/split
 screenshots were opened; text, highlights, wrapped source and modelines stayed
 inside their allocations. No behaviour discrepancy was found in those checks.
 The owning context docs describe the new capability boundary and work phases.
+
+** Final rebase validation
+:PROPERTIES:
+:ID: org:01a19a13-4763-7681-a64d-e370fcd26317
+:ADDED: [2026-11-01 Sun 19:25]
+:END:
+Commit =1fcbef99d= rebases cleanly on =70359c2bb=; the previously reviewed
+change is preserved alongside the intervening owners. Formatting, focused
+provider and loop checks, clippy and full workspace tests pass. The single
+instruction comparison with an interleaved null found all six cases equivalent
+within one percent, with geometric ratios of 1.00133 to 1.00232; its overall
+verdict remains =regress=. This is within Tavis's recorded exception and is
+instruction evidence, not latency. The first launch stopped before measurement
+because its Python lacked =pyte=; the completed run used the documented Python.
 
 * Decision
 :PROPERTIES:
