@@ -539,6 +539,22 @@ commit card notes only when no worker's fast-forward is pending.
 - Browser checks need `playwright-core` at the README path
   (`~/.cache/peregrine/browser-automation`); the supervisor installs it with
   the README's pinned `npm install` command when missing (workers may not).
+- Gate exceptions go to Tavis with numbers (2026-11-01): C1014 (+76
+  production lines, +0.13-0.29% motion instructions, bridge for the refactor
+  group) and C54 (~6% render cost on list-heavy Org, list-free flat) were
+  accepted; C637's transient +140 MiB Python parse peak was accepted for now
+  (ratio revisit parked as C1052). Before asking, have the worker attribute the
+  cost once (callgrind on baseline, non-native builds) and remove avoidable
+  work; split inherent from overhead with a fixture that lacks the feature.
+- Mixed cleanup-plus-feature cards apply the shrink gate per part: the
+  cleanup commits must shrink; the user-decided feature commits may grow with
+  the delta recorded (C890).
+- A worker's own plan can be stricter than its card ("stop on any gate
+  mismatch"); a first failing attempt at the card's defect is not a stop.
+- Refactor group C1009 re-plan (codex-3, 2026-11-01, recorded on C1009):
+  cancel the universal C1016 trait (archived as archive/C1016-overlay-owner,
+  +570 lines), narrow C1017 to completion-effect merges, do C1018's policy and
+  dispatch merges first; awaiting Tavis's approval.
 - Refactor guard exception (Tavis, 2026-11-01, C1013): a refactor that
   shrinks production code, with behaviour and trace counts identical, was
   accepted at +0.05% to +0.12% motion instructions when profiling found no
