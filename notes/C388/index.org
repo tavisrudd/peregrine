@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C388
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a11262-9694-7333-b347-910194dba867
 :ADDED: [2026-10-06 Tue 11:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-01 Sun 22:08]
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C388 — Window switching while a picker or isearch is open
 #+date: 2026-10-06

@@ -83,7 +83,6 @@ lowest risk to highest.
 
 
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
-- [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 
 ** 3. User requests and decided designs
