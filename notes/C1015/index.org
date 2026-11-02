@@ -128,56 +128,8 @@ Origin: the approved executor step in the C1009 event-loop review.
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Allowed paths:
-- =src/tui.rs= (the command region of =run_core_loop=)
-- new =src/tui/commands.rs= and =src/tui/commands/= with their tests
-- =src/tui/keymap.rs= (classifiers only), =src/tui/frame_state.rs= (=Turn=
-  handling)
-- =src/tui/source_view.rs= and =src/tui/document_view.rs= (=editor_location=
-  only)
-- the scripted loop harness scripts under =src/tui/tests/=
-- =docs/context/drawing-and-input.org=,
-  =docs/context/navigation-and-pickers.org=,
-  =docs/context/file-info-and-external.org= (editor handoff)
-
-Out of scope: moving commands to modes (C424); the pointer half of the
-dispatcher (C569); directory mode's command block
-([[file:../C1018/index.org][C1018]]); changing any command's behaviour, name
-or binding.
-
-Done when:
-- [ ] The loop's command region is resolve, admit and one =commands::execute=
-  call; no per-command arm remains in =run_core_loop=.
-- [ ] A table test asserts every command reaches an executor (no silent
-  fallthrough) and that =M-x= and its key run the same body for each command.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
-  untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
-  [[file:../C1010/index.org][C1010]]) covers one command from each group, run
-  by key and by =M-x=, including editor handoff, kill buffer with window quit,
-  and a window split and resize.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
-  change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
-  regression (=count_allocations= over repeated idle turns) stays at its
-  recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
-  =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
-  tests pass on each commit; the guarded full workspace tests pass on the
-  finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
-  screenshots per =docs/context/ui-testing.org=, cover a window split, buffer
-  kill, editor handoff with a logging =emacsclient= stub, and =M-x= runs of
-  the same commands.
-
-Stop and record if: preserving the code needs a behaviour change; a second
-implementation of a behaviour would appear (a copy of logic that already
-exists, or a per-view body where a shared one exists); or the move needs a
-design decision that this card does not state.
-
-Allowed paths: src/tui.rs at command execution, module declaration and directly moved
+Allowed paths: src/tui.rs at command execution, module declaration and directly
+moved
 helpers; new src/tui/commands.rs and commands/ external test modules;
 src/tui/keymap.rs classifiers only; frame_state.rs for existing Turn/borrow
 integration; buffer.rs/navigation.rs at C1014's editor-location capability;
@@ -185,7 +137,8 @@ source_view.rs and document_view.rs for that implementation only; existing
 scripted-loop/command fixtures; docs/context/drawing-and-input.org,
 navigation-and-pickers.org and file-info-and-external.org.
 
-Out of scope: C424's mode registry changes, C569's pointer-dispatch merge, C1018 directory
+Out of scope: C424's mode registry changes, C569's pointer-dispatch merge, C1018
+directory
 policy, new bindings/commands, C890 return policy changes, or rewriting the
 existing command dispatchers, editor handoff, quit or session-data owners.
 
@@ -214,15 +167,23 @@ Done when:
   wrong fall-through, skipped effects or duplicated admission. Keep assertions.
 - [ ] Open private-tmux screenshots at 100/54 columns for split, buffer kill,
   editor handoff and matching M-x commands, including a hosted menu if moved.
-- [ ] Both run_core_loop and total physical production lines shrink; report
-  both deltas and test-gated lines separately. Preserve component/real-motion
-  allocation guards and count_allocations for new repeat-path work. C1031
-  owns full idle-turn allocation coverage, not this card.
+- [ ] Record physical production deltas for =run_core_loop= and the whole
+  diff; count explicitly test-gated lines separately. Temporary growth needs
+  a clear later shrink plan, progress toward the loop that waits, routes,
+  dispatches and presents, and clearer code and refactor boundaries. Before
+  a growing slice proceeds, name its later payback card and the concrete
+  code it removes. Review gives growth and that plan special attention.
+  Wrappers duplicating an existing capability do not qualify. Apply
+  [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][Tavis's loop-refactor growth rule]]
+  .
+- [ ] Preserve component/real-motion allocation guards and count_allocations
+  for new repeat-path work. C1031 owns full idle-turn allocation coverage.
 - [ ] Run the existing fast motion/key-repeat instruction guard with A/A null,
   not an invented idle cohort. Formatting, focused tests and clippy pass per
   commit; full workspace passes on the final rebased tip. Update owner docs.
 
-Stop and record if: An existing fall-through/effect cannot fit a small borrowed boundary, a move
+Stop and record if: An existing fall-through/effect cannot fit a small borrowed
+boundary, a move
 needs a second Turn/quit/admission or dispatcher, requires a new product
 policy, or reaches an unapproved owner. Stop after two approaches/about two
 hours without a coherent slice; record the minimum missing seam rather than
@@ -234,7 +195,8 @@ expand the executor into another runtime container.
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Inventory current command groups, owner calls, errors, fall-through and loop-local effects after C1014/C890; extend fixtures.
+Inventory current command groups, owner calls, errors, fall-through and
+loop-local effects after C1014/C890; extend fixtures.
 
 * TODO Borrowed execution boundary
 :PROPERTIES:
@@ -242,7 +204,8 @@ Inventory current command groups, owner calls, errors, fall-through and loop-loc
 :ADDED: [2026-11-01 Sun 09:58]
 :END:
 
-Add one executor entry and selected-view editor-location seam, then route coherent groups to existing owners.
+Add one executor entry and selected-view editor-location seam, then route
+coherent groups to existing owners.
 
 * TODO Loop consolidation
 :PROPERTIES:
@@ -250,7 +213,8 @@ Add one executor entry and selected-view editor-location seam, then route cohere
 :ADDED: [2026-11-01 Sun 09:58]
 :END:
 
-Remove the old bodies/special-case copies, prove state/attribution parity and shrink/allocation gates, and complete checks.
+Remove the old bodies/special-case copies, prove state/attribution parity and
+growth/allocation gates, and complete checks.
 
 * TODO Move command groups
 :PROPERTIES:

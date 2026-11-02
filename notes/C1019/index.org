@@ -33,53 +33,31 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Where: survey mode (a survey file whose answers peregrine writes back to the
-file) and the controller frontend (=frontend::Service= in
-[[file-rev:0a917781:src/tui/frontend.rs][frontend.rs]], the dispatcher for
-open and shutdown requests that arrive from an external controller client over
-its socket). The card concerns how the viewer's event loop, =run_core_loop= in
-[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], observes both.
+Global survey mode writes answers back to the surveyed file; the controller
+frontend accepts external open and shutdown requests. The event loop still
+coordinates survey polling, reload callbacks and quit deadlines and reads
+frontend pending-request fields around open/visit completion, terminal input
+and deferred dispatch. Loop-owned state transitions risk inconsistent replies
+or changed survey/save order when a route moves. The target is small observers
+on existing owners, invoked at today's phases.
 
-Today:
-- Survey is called from many places in the loop for its polls, deadlines,
-  prompts and reload results: =survey::poll=, =survey::reload_again= and
-  =survey::refresh_lighter= after the file monitor
-  ([[file-rev:0a917781:src/tui.rs][lines 5237 to 5309]]), the quit deadline
-  merged into the readiness deadline, and visit results applied inline.
-- The loop reads and writes the frontend's internals by hand: it tests
-  =service.pending= and calls =resolved=, =fail= or =visit_failed= after an
-  open or a visit ([[file-rev:0a917781:src/tui.rs][line 6219]] and
-  [[file-rev:0a917781:src/tui.rs][line 6337]]), fails a pending request when
-  terminal input arrives ([[file-rev:0a917781:src/tui.rs][line 6871]]), marks
-  a deferred command dispatched ([[file-rev:0a917781:src/tui.rs][line 7802]]),
-  and checks =needs_poll= and =shutdown_ready= for its waits.
+Extend
+[[file-rev:1c73de84c235:src/tui/frontend.rs][frontend::Service]]
+with open, visit, terminal-input and deferred-dispatch observations using
+resolved/fail/visit_failed/needs_poll/shutdown_ready. Extend
+[[file-rev:1c73de84c235:src/tui/survey.rs][survey's poll, reload and deadline owner]]
+and Navigation's existing visit completion for survey callbacks. SessionRuntime
+keeps the shared completion effects narrowed by
+[[file:../C1017/index.org][C1017]], the existing readiness deadline and C1011's
+request_quit/Turn boundary. Admission and echo transitions keep their landed
+FrameInput/SessionRuntime and FrameEcho owners.
 
-Why it matters: the loop carries survey's and the frontend's state machines:
-when a pending controller request resolves or fails, and when survey work is
-due. Each owner's rules live in the loop instead of with the owner, against
-the =AGENTS.md= rule that behaviour is written once on its owner and the loop
-only asks.
-
-Target:
-- Survey's polls and deadlines go through the =ReadyOwner= collection from
-  [[file:../C1017/index.org][C1017]] (collect results, report the next
-  deadline), and its reload results through =Navigation::settle_visit=.
-- =frontend::Service= gains event observers:
-  =observe_open(&Result<Opened, String>)=, =observe_visit(&VisitUpdate)=,
-  =on_terminal_input()= and =on_deferred_dispatched()=. The loop calls one
-  method at each event and no longer reads =service.pending=.
-- Quitting stays on the one quit entry =SessionRuntime::request_quit= from
-  [[file:../C1011/index.org][C1011]].
-
-Pieces to reuse: =survey::poll=, =reload_again=, =refresh_lighter= and
-=request_quit= in [[file-rev:0a917781:src/tui/survey.rs][survey.rs]];
-=Service::resolved=, =fail=, =visit_failed=, =needs_poll=, =shutdown_ready=
-and =readiness_deadline=, called from inside the new observers.
-
-Origin:
-[[id:org:01a193a6-8b90-7727-8f9b-1d6e0ecff87a][the survey and frontend step]]
-of the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved
-by Tavis 2026-10-31.
+C1017 supplies a completion-effect seam, not a ReadyOwner trait or a new
+settle_visit requirement. No readiness/overlay trait is needed. Keep collection
+order, stop frontiers, waits and save/quit policy; the single-sleep question
+remains parked behind C1044 and a separate decision. Origin: the survey and
+frontend step as narrowed by Tavis's approved
+[[file:../C1009/index.org][event-loop re-plan]], 2026-11-01.
 
 * Scope and gate
 :PROPERTIES:
@@ -88,58 +66,66 @@ by Tavis 2026-10-31.
 :END:
 
 Allowed paths:
-- =src/tui.rs= (survey and frontend sites in =run_core_loop=)
-- =src/tui/survey.rs=, =src/tui/frontend.rs=, =src/tui/navigation.rs=,
-  =src/tui/frame_state.rs=
-- their tests, the existing frontend tests and the scripted loop harness
-  scripts
-- =docs/context/resource-providers.org= and
-  =docs/context/navigation-and-pickers.org=
+- =src/tui.rs= only at survey/frontend observation sites.
+- =src/tui/survey.rs=, =src/tui/frontend.rs=, =src/tui/navigation.rs= and
+  =src/tui/frame_state.rs= for existing observer/completion boundaries.
+- Existing external survey/frontend and Source/Decoder fixtures;
+  =docs/context/resource-providers.org= and
+  =docs/context/navigation-and-pickers.org=.
 
-Out of scope: survey write policy and wording; the controller protocol;
-frontend startup and shutdown outside the loop body.
+Out of scope: ReadyOwner/OverlayOwner abstractions, wait consolidation,
+controller protocol changes, survey write policy/wording, frontend startup
+or shutdown outside the loop and new quit/admission/echo owners.
 
 Done when:
-- [ ] The loop reads no =frontend::Service= field and calls survey only
-  through =ReadyOwner=, =settle_visit= and =request_quit=.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
-  untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
-  [[file:../C1010/index.org][C1010]]) covers a controller open that resolves,
-  one that fails, terminal input during a pending request, a survey answer
-  written and a survey reload.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
-  change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
-  regression (=count_allocations= over repeated idle turns) stays at its
-  recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
-  =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
-  tests pass on each commit; the guarded full workspace tests pass on the
-  finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
-  screenshots per =docs/context/ui-testing.org=, cover a survey answered and
-  quit while saving, and a controller-driven open.
+- [ ] After C1017's completion-effect merge, frontend observers own pending
+  transitions; the loop no longer reads Service fields. Survey polls, reload
+  effects and deadlines delegate to survey, Navigation and SessionRuntime
+  at current phases without a second state machine.
+- [ ] Keep open/visit acknowledgment and failure order, terminal-input
+  cancellation, deferred-command notification, survey answer/save/reload
+  order, quit deadlines, stop frontiers and existing waits unchanged.
+- [ ] Extend gated Source/Decoder and frontend/survey fixtures for controller
+  open success/failure, terminal input during a pending request, deferred
+  dispatch, survey answer writing, reload and quit while saving. Assert
+  effects and frames; reject stale/doubled replies without sleeps.
+- [ ] Inspect text and opened private-tmux screenshots at 100/54 columns for
+  a survey answered and quit while saving, and a controller-driven open.
+- [ ] Record physical production deltas for =run_core_loop= and the whole
+  diff; count explicitly test-gated lines separately. Temporary growth needs
+  a clear later shrink plan, progress toward the loop that waits, routes,
+  dispatches and presents, and clearer code and refactor boundaries. Before
+  a growing slice proceeds, name its later payback card and the concrete
+  code it removes. Review gives growth and that plan special attention.
+  Wrappers duplicating an existing capability do not qualify. Apply
+  [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][Tavis's loop-refactor growth rule]]
+  .
+- [ ] Preserve component and real-motion allocation guards; use
+  =count_allocations= for new repeat-path work. C1031 owns complete idle-turn
+  allocation coverage. Run the existing fast motion/key-repeat instruction
+  guard with its A/A null, not an idle cohort. Formatting, focused tests and
+  guarded clippy pass per commit; full workspace passes on the final rebased
+  tip. Update the routed owner context documents.
 
-Stop and record if: preserving the code needs a behaviour change; a second
-implementation of a behaviour would appear (a copy of logic that already
-exists, or a per-view body where a shared one exists); or the move needs a
-design decision that this card does not state.
+Stop and record if: observers require another state machine, changed protocol
+or save policy, a readiness trait or a universal effects bundle. Keep the
+ordinary two-approach/about-two-hour bound and name the missing owner fact.
 
-* TODO Survey through ReadyOwner
+* TODO Survey observers
 :PROPERTIES:
 :ID: org:01a193b7-dec6-73d2-87c6-d21befcaf241
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Route survey's polls, deadlines and reload results through =ReadyOwner= and
-=settle_visit=.
+
+Route survey polling, deadlines and reload callbacks through survey,
+Navigation visit completion and C1017 shared session effects. Keep phase,
+save and quit order unchanged.
 
 * TODO Frontend observers
 :PROPERTIES:
 :ID: org:01a193be-1671-735c-97de-57733d85f9c8
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
-Add the observer methods to =frontend::Service= and replace the loop's reads
-of its fields.
+
+Add small observers to frontend::Service, remove loop field reads, and
+complete gated behaviour, attribution, terminal and final validation.

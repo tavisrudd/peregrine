@@ -9,12 +9,16 @@
 :SESSION_ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 :ID: org:01a16167-3cda-720c-8d4d-ba074add7013
 :ADDED: [2026-10-21 Wed 19:18]
-:DEPENDS_ON: C546
+:DEPENDS_ON: C546 C890
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C546 [2026-10-21 Wed 19:18]
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
+- DEPENDS_ON C546 → C546 C890 [2026-11-01 Sun 18:53]
+  Note: Tavis approved landed C890 capabilities; retain the C546 controller prerequisite
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C810 — Overlay map stack, vertico mode and directory binding layers on the shared completion list
 #+date: 2026-10-21
@@ -26,11 +30,25 @@
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-[[file:../C546/index.org][C546]] extracts the shared palette and theme
-completion controller using the existing named menu and edit operations and
-maps. Exposing the overlay map stack, a =core/vertico-mode= minor mode and
-migrating the directory binding layers onto it change dispatch and help
-precedence, so they were split out rather than bundled with that extraction.
+Completion overlays need one ordered map stack so dispatch, help and M-x
+agree on the winning command. The resolver accepts ordered minor maps, but
+overlay/input code reconstructs provider/minibuffer layers and common menu
+bindings repeat across maps. The target is capability-owned layers consumed
+by the existing resolver, preserving every effective key. C546 supplies the
+shared palette/theme controller; this card adds stack exposure and a
+core/vertico-mode layer, then a bounded directory-binding slice. Provider
+effects and native search remain their existing owners.
+
+Proceed on landed
+[[file:../C890/index.org][shared overlay capabilities and hosted return]]
+and the shared controller from [[file:../C546/index.org][C546]]. Reuse C890's
+hosted command facts and bounded palette/help return, Keymap::set_modes and
+the inline MinorModes representation. No OverlayOwner prerequisite or second
+precedence engine is needed. The maps design comes from
+[[file:../C255/index.org][the shared completion design]]; changed effective
+key winners still need Tavis's explicit decision. Origin: the accepted map
+follow-up and Tavis's approved
+[[file:../C1009/index.org][event-loop re-plan]], 2026-11-01.
 
 * Scope and gate
 :PROPERTIES:
@@ -38,7 +56,8 @@ precedence, so they were split out rather than bundled with that extraction.
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
 
-Depends on C546. Gate: overlay maps resolve through one ordered map stack
+Depends on landed C890 and C546, without an OverlayOwner step. Gate: overlay
+maps resolve through one ordered map stack
 that =*help*= and =M-x= list in precedence order; no binding changes meaning
 unless the card says so; regression tests on resolution order. Refine before
 dispatch; any change to which key wins needs the user's OK.
@@ -71,7 +90,8 @@ extraction, [[file:../C811/index.org][C811]] owns insertion metadata and
 [[file:../C547/index.org][C547]] owns later provider adapters; do not migrate
 their effects here.
 
-Allowed paths: =src/tui/overlay.rs=, =src/tui/input_orchestration.rs=, =src/tui/frame_state.rs=
+Allowed paths: =src/tui/overlay.rs=, =src/tui/input_orchestration.rs=,
+=src/tui/frame_state.rs=
 and =src/tui.rs= only for one retained stack and its existing consumers.
 =src/tui/keymap.rs= and =src/tui/help.rs= for layer declarations, existing
 command binding movement, inventory/evidence and tests.
@@ -80,12 +100,14 @@ layer facts.
 README.md, =docs/context/drawing-and-input.org= and
 =docs/context/navigation-and-pickers.org=.
 
-Out of scope: New completion displays, provider/job migration, changed key meanings,
+Out of scope: New completion displays, provider/job migration, changed key
+meanings,
 independent resolver/help stacks, raw-event fallback, changing native isearch
 bindings and adding deferred design bindings.
 
 Done when:
-- [ ] C546 is landed. Before code, inventory effective key-to-command winners
+- [ ] C890 and C546 are landed. Reuse their capabilities without a new
+  overlay trait. Before code, inventory effective key-to-command winners
   for affected overlays, including custom overrides, provider-specific C-l/M-h,
   prefixes, printable insertion and transients. Any changed effective command
   needs Tavis's explicit approval.
@@ -116,12 +138,15 @@ Done when:
   =bench_ab.py= affected-picker comparison with its A/A null verifies
   parity/cost.
 
-Stop and record if: C546 is unavailable; a key changes its effective command; the stack cannot
+Stop and record if: C546 is unavailable; a key changes its effective command;
+the stack cannot
 preserve an existing transient/owner; consumers need separate precedence lists;
 or directory layers require C547's provider migration. Record the conflict and
 obtain the required decision before implementing it.
 
-Decision (supervisor, 2026-10-21): keep existing command identities and every effective key command; where the approved order conflicts with a provider override, keep the current winner and ask the user before changing it.
+Decision (supervisor, 2026-10-21): keep existing command identities and every
+effective key command; where the approved order conflicts with a provider
+override, keep the current winner and ask the user before changing it.
 
 * TODO Winner inventory
 :PROPERTIES:

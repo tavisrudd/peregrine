@@ -116,13 +116,19 @@ Done when:
   [[file:../C1010/index.org][C1010]]) covers refreshing and dumping
   interaction statistics, memory sampling start and stop, store link, and
   opening =*log*= and =*help*=.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
-  change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
-  regression (=count_allocations= over repeated idle turns) stays at its
-  recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
+- [ ] Record physical production deltas for =run_core_loop= and the whole
+  diff; count explicitly test-gated lines separately. Temporary growth needs
+  a clear later shrink plan, progress toward the loop that waits, routes,
+  dispatches and presents, and clearer code and refactor boundaries. Before
+  a growing slice proceeds, name its later payback card and the concrete
+  code it removes. Review gives growth and that plan special attention.
+  Wrappers duplicating an existing capability do not qualify. Apply
+  [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][Tavis's loop-refactor growth rule]]
+  .
+- [ ] Preserve component and real-motion allocation guards; use
+  =count_allocations= for new repeat-path work. C1031 owns full idle-turn
+  allocation coverage. Run the existing fast motion/key-repeat instruction
+  guard with its A/A null, not an idle cohort, per
   =docs/context/measurement.org=.
 - [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
   tests pass on each commit; the guarded full workspace tests pass on the

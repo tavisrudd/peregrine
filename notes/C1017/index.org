@@ -9,7 +9,7 @@
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :ID: org:01a193b7-de29-713b-9186-642d6f005407
 :ADDED: [2026-10-31 Sat 13:47]
-:DEPENDS_ON: C1010 C1011 C1016
+:DEPENDS_ON: C890 C1010 C1011 C1012 C1013
 :GROUPS: C1009
 :END:
 :LOGBOOK:
@@ -22,8 +22,16 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 C1011 C1016 → C1010 C1011 [2026-11-01 Sun 18:49]
+  Note: C1016 cancelled by the C1009 re-plan
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- DEPENDS_ON C1010 C1011 → C890 C1010 C1011 C1012 C1013 [2026-11-01 Sun 18:53]
+  Note: Narrow completion effects extend landed session/echo/admission and overlay seams
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
-#+title: C1017 — Owner readiness collection with one deadline
+#+title: C1017 — Shared completion effects
 #+date: 2026-10-31
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -33,90 +41,35 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Where: global. The card concerns the viewer's event loop, =run_core_loop= in
-[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], in its result
-collection chain ([[file-rev:0a917781:src/tui.rs][lines 6082 to 6583]]): the
-part of each turn that, when no input is pending, sleeps until the next
-deadline and then collects results from asynchronous owners.
+Global completion effects in =run_core_loop= still repeat the conversion of
+=WindowChange::Refit= into a synthetic resize after visit completion, window
+commands and buffer kill. Two successful-open branches also repeat the same
+pending-job status log and echo clearing. These copies make a completion
+change easy to apply at only one route. The target is one shared refit replay
+in SessionRuntime and one identical successful-open tail, with today's order
+and behaviour preserved.
 
-Today the chain computes a readiness deadline, merges the presenter's damage
-pulse and the survey quit deadline, sleeps, and then collects in a fixed
-order, each owner with its own =continue= and its own =key_input::poll= wait
-of a literal 16, 30 or 40 milliseconds: the initial source, the open job,
-visit updates, the zoxide menu wait, the file picker scan, mark picker labels,
-the overlay preview, the pending source open, the pending xref search, the
-xref picker, source view optional work, search stages, code highlighting, code
-row prefetch, other windows and the file picker wait. The open job completion
-([[file-rev:0a917781:src/tui.rs][lines 6162 to 6285]]) and the visit update
-([[file-rev:0a917781:src/tui.rs][lines 6286 to 6369]]) each decode a result
-enum inline and apply effects to navigation, the message log, the controller
-frontend, the echo area, the window frame and survey. Each "input arrived,
-stop collecting" exit is written per owner.
+Extend
+[[file-rev:1c73de84c235:src/tui/frame_state.rs][SessionRuntime's existing window-change owner]]
+and
+[[file-rev:1c73de84c235:src/tui/navigation.rs][Navigation's finish_open and visit operations]]
+.
+Keep link-destination placement, frontend replies, survey callbacks, history,
+fatal initial-open errors and the landed Turn/quit protocol at their current
+boundaries. FrameInput and SessionRuntime already own admission; FrameEcho
+owns notice transitions. C890 already supplies shared overlay capabilities.
+This card adds no readiness trait, universal effect bundle or overlay owner.
 
-Why it matters: the owners expose poll methods but share no contract for
-"collect your results and tell me your next deadline", so the loop holds the
-order, the deadlines and each owner's effects. Every new asynchronous owner
-adds another block and another literal wait, and the per-owner short probes
-are polling rather than armed waits (the =performance.org= rule that idle work
-is armed by its trigger, not polled).
+The single-sleep question is parked behind
+[[file:../C1044/index.org][the producer-wake audit]]
+and a separate policy decision. Preserving today's first-pending-owner
+frontier and collecting later ready owners before sleeping are different
+behaviours. Retain the current collection order, eligibility guards, waits,
+animation-deadline bypass and Mark labels' explicit 16 ms retry. This card
+neither chooses that policy nor consolidates waits.
 
-Target:
-- A =ReadyOwner= trait: =collect(&mut self, now, &mut Effects) -> Collected=
-  and =next_due(&self) -> Option<Instant>=, implemented by the asynchronous
-  owners (open job, visits, startup buffers, the editor, the overlay through
-  =OverlayOwner= from [[file:../C1016/index.org][C1016]], entries, link
-  preview, pending xref, source view work, document stages and highlighting,
-  other windows, point information, hover title, echo timers, diagnostic
-  collectors). =Effects= bundles the message log, echo, frontend and window
-  frame borrows.
-- =SessionRuntime::ready_owners()= visits them as a literal ordered sequence
-  of method calls in today's order: no scheduler, no registry scan and no
-  per-turn =Vec=, by Tavis's decision of 2026-10-31. The loop sleeps once
-  until the minimum =next_due= or input; the literal per-owner waits
-  disappear; the "input arrived" exits stay.
-- =Navigation::settle_open(ready, &mut Effects) -> Turn= and
-  =settle_visit(update, &mut Effects) -> Turn= absorb the open and visit
-  completion chains (=Turn= is the loop's turn result from
-  [[file:../C1011/index.org][C1011]]).
-- An ordering regression records the collect sequence for a scripted worker
-  schedule and fails if it changes.
-
-Survey and the controller frontend join this trait in a later card
-([[file:../C1019/index.org][C1019]]).
-
-Pieces to reuse:
-- =FrameRuntime::readiness_deadline= in
-  [[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]], which already
-  merges deadlines for part of the set and has an allocation regression.
-- =Navigation::finish_open=, =finish_link_destination= and
-  =place_classified_link=, the already extracted parts of the open completion.
-- =frame_present::PresentFacets= in
-  [[file-rev:0a917781:src/tui/frame_present.rs][frame_present.rs]], the borrow
-  bundle =Effects= is modelled on.
-- =poll_loop_visit= in [[file-rev:0a917781:src/tui.rs][tui.rs (line 3257)]].
-
-Origin:
-[[id:org:01a193a6-8b91-751f-afda-87061b0928bb][the owner readiness step]] of
-the =run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
-Tavis 2026-10-31. The earlier TUI root audit (C530) warned that consolidating
-polls can change when an owner becomes eligible; the literal order and the
-ordering test answer that.
-
-Global result collection is still an ordered chain of owner-specific polls,
-completion effects and waits on main f6f59ee02. It mixes deadline selection
-with open/visit installation and repeats terminal probes. This makes owner
-eligibility and input interruption hard to audit. The target remains one
-literal ordered owner pass and one armed wait, with the same eligibility,
-completion effects, deadline causes and early exits as today's loop.
-
-Reuse FrameRuntime::readiness_deadline, input_orchestration::wait_for_input
-and poll_before_scroll_tail, the existing key_input monitored wait, owner
-poll methods, and Navigation's finish_open/link-destination/visit operations.
-FrameDisplay/presenter own damage timing; FrameEcho and PositionNotice own
-notice transitions after C1012; C1013 owns observe_readiness and input
-admission. C1011's Turn/error/quit boundary remains authoritative. C1016
-will supply the overlay owner; do not create another overlay collector.
-Origin: the approved owner-readiness step of the C1009 event-loop review.
+Origin: Tavis's approved
+[[file:../C1009/index.org][event-loop re-plan and growth rule]], 2026-11-01.
 
 * Scope and gate
 :PROPERTIES:
@@ -125,154 +78,85 @@ Origin: the approved owner-readiness step of the C1009 event-loop review.
 :END:
 
 Allowed paths:
-- =src/tui.rs= (the collection chain of =run_core_loop=)
-- =src/tui/frame_state.rs=, =src/tui/navigation.rs=, =src/tui/async_open.rs=,
-  =src/tui/overlay.rs=
-- the owners' modules where they implement =ReadyOwner=: =entry_view.rs=,
-  =link_preview.rs=, =xref.rs=, =source_view.rs=, =preparation.rs=,
-  =point_information.rs=, =hover_title.rs=, =frame_echo.rs=,
-  =interaction_diagnostics.rs=, =external/editor.rs=
-- their tests and the scripted loop harness scripts
-- =docs/context/background-work.org= and =docs/context/drawing-and-input.org=
+- =src/tui.rs= only for the repeated refit replay and identical successful-open
+  tail, their call sites and directly moved completion helpers.
+- =src/tui/frame_state.rs= for SessionRuntime's shared refit effect;
+  =src/tui/navigation.rs= and =src/tui/async_open.rs= only at the existing
+  completion boundary if required by that merge.
+- Existing external owner tests and Source/Decoder scripted-loop fixtures;
+  =docs/context/background-work.org= and =docs/context/drawing-and-input.org=.
 
-Out of scope: survey and frontend observers (C1019); changing an owner's
-eligibility, order or worker behaviour; a scheduler or dynamic registry; the
-presentation transaction.
-
-Done when:
-- [ ] The collection chain is one =ready_owners()= pass and one sleep until
-  the minimum deadline or input; no literal per-owner wait remains.
-- [ ] The ordering regression passes and fails when two owners are swapped.
-- [ ] Open and visit completion live in =settle_open= and =settle_visit=.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
-  untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
-  [[file:../C1010/index.org][C1010]]) covers scripted worker completions for
-  an open, a visit, a picker scan, highlighting and other windows, asserting
-  the collect order and frames.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
-  change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
-  regression (=count_allocations= over repeated idle turns) stays at its
-  recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
-  =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
-  tests pass on each commit; the guarded full workspace tests pass on the
-  finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
-  screenshots per =docs/context/ui-testing.org=, cover opening files and
-  links, a picker scan, a return with =q= to a re-read source file, and an
-  idle session; =scripts/frame_check.py= gives the same result on a real
-  terminal.
-
-Stop and record if: preserving the code needs a behaviour change; a second
-implementation of a behaviour would appear (a copy of logic that already
-exists, or a per-view body where a shared one exists); or the move needs a
-design decision that this card does not state. Also stop if keeping today's
-order needs a scheduler or a dynamic list.
-
-Allowed paths: src/tui.rs collection/wait chain and directly moved completion helpers;
-frame_state.rs, navigation.rs, async_open.rs, overlay.rs and
-input_orchestration.rs for the existing wait/effect boundary; the named
-owner modules entry_view.rs, link_preview.rs, xref.rs, source_view.rs,
-preparation.rs, point_information.rs, hover_title.rs, frame_echo.rs,
-interaction_diagnostics.rs and external/editor.rs only for thin readiness
-capabilities; existing external owner and Source/Decoder loop tests;
-docs/context/background-work.org and drawing-and-input.org. No collector
-implementation or source parser/projection change is granted.
-
-Out of scope: A scheduler, registry scan or per-turn owner Vec; changed result eligibility,
-priority or worker behaviour; new polling intervals, clock seam or input
-queue; presentation transaction, echo phase/animation admission, syntax-service
-lifetime, or survey/frontend policy (C1019).
+Out of scope: a ReadyOwner or OverlayOwner trait, general Effects container,
+whole-chain extraction, single-sleep implementation, new deadlines or waits,
+collection fairness, survey/frontend policy (C1019), presentation, echo
+animation admission and unrelated worker, syntax or projection internals.
 
 Done when:
-- [ ] One ReadyOwner capability extends existing owners; collect returns
-  typed progress/stop/effect facts and next_due retains deadline reason and
-  EventClass, not only Instant. SessionRuntime uses a literal call sequence
-  with no dynamic registration or allocation. No parallel poll owner remains.
-- [ ] A ledger records each current owner, eligibility guard, early-exit
-  frontier, input probe, publication and wait. Keep input/deferred-work
-  priority, selected-before-peer collection and the animation-deadline bypass.
-  Pending work must not make later owners newly eligible or starve them on
-  the deadline path. Keep zero-duration input checks at their semantic barriers.
-- [ ] One existing monitored wait chooses the earliest applicable deadline
-  or terminal/worker wake; per-owner blocking waits disappear. Preserve wheel
-  tail minima, companion readiness-before-animation, damage/notice classes,
-  diagnostic and controller boundaries. Do not promote a retry timeout to an
-  animation/interaction cause or sample a second policy clock.
-- [ ] Open/visit settlement moves into Navigation's existing completion owner
-  with borrowed effects and io::Result/Turn. Preserve frontend acknowledgments,
-  survey callbacks, warnings, history, window refits, stale-result rejection
-  and quit cleanup in their current order; do not clone session state.
-- [ ] Extend existing owner and gated Source/Decoder fixtures with a collect
-  sequence oracle for open, visit, picker, syntax and peer completions. Assert
-  the stop frontier as well as order, input arriving between owners, deadline
-  bypass, stale/cancelled completions and final frames. Swapping two owners,
-  bypassing a guard, losing a wake or changing a deadline class must fail.
-- [ ] Keep component/real-motion allocation checks and count_allocations over
-  the new fixed pass/deadline merge and any repeat-path work. C1031 owns full
-  idle-turn allocation coverage. The loop and total physical production diff
-  shrink; report both deltas and test-gated lines separately.
-- [ ] Run the existing fast motion/key-repeat instruction guard with A/A null,
-  not an idle cohort. Complete formatting/focused/clippy checks per commit
-  and final full workspace on the rebased tip. Inspect opened 100/54-column
-  private-tmux screenshots for open/link/return, picker scan and parked frame;
-  preserve the existing frame_check result. Update both context owners.
+- [ ] Inventory the repeated refit and successful-open effects, including
+  errors, early exits and their position relative to frontend, survey,
+  history and echo calls. Merge only tails whose order is identical.
+- [ ] Visit completion, window commands and buffer kill use one existing
+  SessionRuntime refit replay. The identical successful-open tail has one
+  owner; keep distinct xref notes, acknowledgments and fatal-error paths
+  explicit. No session-data clone or second quit/Turn boundary is added.
+- [ ] Collection order, eligibility, input probes, stop frontiers and all
+  waits remain unchanged. Mark labels retain their explicit retry until
+  C1044; no indefinite wait substitutes for it.
+- [ ] Extend existing gated owner and Source/Decoder fixtures to reject lost
+  or duplicated refits, reordered frontend/survey effects, changed initial
+  open failure, history or quit cleanup. Assert final frames as well as
+  effects; use gates and bounded watchdogs, not sleeps or another harness.
+- [ ] Record the physical production deltas for =run_core_loop= and the whole
+  diff, counting explicitly test-gated lines separately. A slice may grow
+  temporarily only with a clear later shrink plan, progress toward the loop
+  that waits, routes, dispatches and presents, and clearer code and refactor
+  boundaries. Before a growing slice proceeds, name the later payback card
+  and the concrete code it will remove. Its review gives growth and that
+  plan special attention. Wrappers duplicating an existing capability do
+  not qualify. Apply Tavis's
+  [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][loop-refactor growth rule]]
+  .
+- [ ] Preserve existing component and real-motion allocation guards; use
+  =count_allocations= for new repeat-path work. C1031 owns complete idle-turn
+  allocation coverage. Run the existing fast motion/key-repeat instruction
+  guard with its A/A null, not an idle cohort. Formatting, focused tests and
+  guarded clippy pass per commit; full workspace passes on the final rebased
+  tip. Update the routed owner context documents.
+- [ ] Inspect screen text and opened private-tmux screenshots at 100 and 54
+  columns for file/link opening, return to a re-read source, window geometry
+  changes and buffer kill. Preserve existing frame-check expectations.
 
-Stop and record if: One wait cannot preserve the eligibility frontier or a necessary completion
-has no wake/deadline contract; a scheduler or new worker policy is required;
-borrowed effects need a second state owner; or scope reaches C729/C793/C1042
-internals. Stop at the choice below rather than silently changing completion
-latency. Keep the two-approach/two-hour bound for a coherent slice.
+Stop and record if: a useful merge needs changed completion or wait policy,
+a universal context or second state owner, or paths beyond the named
+completion sites. Land a refit-only slice if that is the coherent result;
+do not pad it with body moves. Keep the two-approach/about-two-hour bound.
 
-* TODO Collection ledger
+* TODO Completion ledger
 :PROPERTIES:
 :ID: org:01a193b7-de29-713b-9186-642acf9b9e9a
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Record current gates, frontiers, timer classes and producer wakes after C1016; extend the existing deterministic order fixture.
+Record the repeated completion effects and ordering; extend the existing
+gated fixtures before moving their owner calls.
 
-Decision (supervisor, 2026-11-01): keep the Mark labels job's explicit
-owner-local 16 ms retry deadline in this card (behaviour-preserving), and
-record that this remaining wait is polling, not producer-armed. Its conversion
-to the waking constructor, with an audit of other polling owners, is
-[[file:../C1044/index.org][C1044]]. Do not invent an indefinite wait.
-
-* TODO Owner effects
+* TODO Shared completion effects
 :PROPERTIES:
 :ID: org:01a19846-b0ee-739f-9edd-42446aeae2b7
 :ADDED: [2026-11-01 Sun 10:02]
 :END:
 
-Move open/visit settlement and delegate collection through the existing owners, retaining every early-exit and publication barrier.
+Merge refit replay in SessionRuntime and the identical successful-open tail,
+keeping distinct result effects and current eligibility/waits explicit.
 
-* TODO Wait consolidation
+* TODO Acceptance
 :PROPERTIES:
 :ID: org:01a19846-b0ee-739f-9edd-4243f91d4dcb
 :ADDED: [2026-11-01 Sun 10:02]
 :END:
 
-Implement the decided wake/deadline contract through the existing monitored wait, then complete parity, allocation and final gates.
-
-* TODO Settle open and visit
-:PROPERTIES:
-:ID: org:01a193be-165b-7659-aaca-695f9e2d41ef
-:ADDED: [2026-10-31 Sat 13:54]
-:END:
-Move the open and visit completion chains into =settle_open= and
-=settle_visit=.
-
-* TODO One sleep
-:PROPERTIES:
-:ID: org:01a193be-165b-7659-aaca-695ec003f6bb
-:ADDED: [2026-10-31 Sat 13:54]
-:END:
-Replace the deadline chain and per-owner waits with one sleep until the
-minimum =next_due= or input.
+Complete behaviour, allocation, instruction and terminal gates. Record the
+production delta and any approved payback plan; leave wait policy parked.
 
 * COMMENT grooming
 :PROPERTIES:

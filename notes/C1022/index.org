@@ -9,7 +9,7 @@
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 :ID: org:01a193b7-dfb1-75bf-9546-edc8235a33da
 :ADDED: [2026-10-31 Sat 13:47]
-:DEPENDS_ON: C1010 C1012 C1013 C1014 C1016 C1018 C1019
+:DEPENDS_ON: C890 C1010 C1012 C1013 C1014 C1018 C1019
 :GROUPS: C1009
 :END:
 :LOGBOOK:
@@ -22,6 +22,14 @@
 - GROUPS (none) → C1009 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1010 C1012 C1013 C1014 C1016 C1018 C1019 → C1010 C1012 C1013 C1014 C1018 C1019 [2026-11-01 Sun 18:49]
+  Note: C1016 cancelled by the C1009 re-plan
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- DEPENDS_ON C1010 C1012 C1013 C1014 C1018 C1019 → C890 C1010 C1012 C1013 C1014 C1018 C1019 [2026-11-01 Sun 18:53]
+  Note: Use landed overlay capabilities, not the cancelled OverlayOwner
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C1022 — Input normalisation outside the event loop
 #+date: 2026-10-31
@@ -33,52 +41,32 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
 
-Where: global. The card concerns the viewer's event loop, =run_core_loop= in
-[[file-rev:0a917781:src/tui.rs][src/tui.rs (line 5032)]], in its pre-dispatch
-normalisation region ([[file-rev:0a917781:src/tui.rs][lines 6781 to 7190]]):
-the code between taking one input and routing it to a window or a command.
+Global terminal input still passes through ordered normalisation rules in
+run_core_loop before routing and dispatch: terminal-region updates, ignored
+input, controller/pick cancellation, override quit, refresh/resize/focus
+resets, pacing, paste ownership and launcher/typeahead holds. Order controls
+which owner sees an event and whether the turn ends. The target is a small
+input_orchestration boundary calling existing owners in the same order,
+leaving the loop to route and dispatch.
 
-Today that region handles, inline and in order: an inline terminal region
-change (when peregrine runs inside part of the terminal), ignored input,
-cancelling a standalone pick request, interrupting entry acceptance, failing a
-pending controller request on terminal input, the =M--= override quit, the
-launcher root, =C-l= semantics chosen by minibuffer state (computed from
-whether a source view is shown and from the document's searches,
-[[file-rev:0a917781:src/tui.rs][line 6899]]), resize when the size changed,
-tmux refresh, frame pacing, window layout on resize, presenter invalidation on
-resize or focus, paste ownership, the zoxide menu as an early consumer of
-paste and mouse, the launcher-opening hold, pending cursor cancellation, and
-the general typeahead hold.
+Reuse
+[[file-rev:1c73de84c235:src/tui/input_orchestration.rs][input waiting and arbitration]]
+,
+C1013's FrameInput admission and SessionRuntime hold/quit/Turn application,
+C1012's distinct screen resets and C1014's selected-view facts for C-l.
+[[file:../C1018/index.org][C1018]] supplies directory/pick policy and entry
+command boundaries; pending frontend requests use
+[[file:../C1019/index.org][C1019's frontend observer]].
 
-Why it matters: the loop body mixes input preparation with dispatch, so the
-order of these rules, which matters, is visible only by reading the whole
-region, and each rule reaches into the frame display, navigation and frontend
-directly. The =AGENTS.md= rules put input arbitration with its owner, and the
-loop should keep only the order of phases.
-
-Target: =normalise(input, ctx) -> Normalised= in =input_orchestration= (the
-module that already holds input waiting and arbitration,
-[[file-rev:0a917781:src/tui/input_orchestration.rs][input_orchestration.rs]])
-together with =FrameInput= (the frame's input admission owner in
-[[file-rev:0a917781:src/tui/frame_state.rs][frame_state.rs]]), keeping today's
-order; the loop is left with route and dispatch. By the time this card runs,
-earlier cards have moved the pieces it calls: terminal event admission and the
-typeahead hold ([[file:../C1013/index.org][C1013]]), the selected view
-accessor used for =C-l= state ([[file:../C1014/index.org][C1014]]), the
-screen-change reset ([[file:../C1012/index.org][C1012]]), overlay early
-consumers such as zoxide ([[file:../C1016/index.org][C1016]]), the launcher
-hold and pick cancellation ([[file:../C1018/index.org][C1018]]) and the
-frontend's terminal-input observer ([[file:../C1019/index.org][C1019]]). This
-card moves what remains and the sequence that calls them.
-
-Pieces to reuse: =input_orchestration::wait_for_input=, the existing
-arbitration helper beside which =normalise= sits;
-=FrameDisplay::screen_changed= and the methods named above.
-
-Origin:
-[[id:org:01a193a6-8b90-7727-8f9b-1d6b769ed2d2][the normalisation step]] of the
-=run_core_loop= review on [[file:../C1009/index.org][C1009]], approved by
-Tavis 2026-10-31.
+Overlay early consumers already use landed
+[[file:../C890/index.org][C890's shared capabilities]]:
+EntryHost, dispatch_entry_event, finish_overlay_work, hosted command facts
+and bounded suspend-and-return. Keep those phase-specific calls; no
+OverlayOwner prerequisite or replacement stack exists. C1017 supplies shared
+completion effects, not a readiness trait. This card changes neither waits
+nor collection fairness; single-sleep policy remains parked. Origin: the
+normalisation step updated by Tavis's approved
+[[file:../C1009/index.org][event-loop re-plan]], 2026-11-01.
 
 * Scope and gate
 :PROPERTIES:
@@ -87,49 +75,57 @@ Tavis 2026-10-31.
 :END:
 
 Allowed paths:
-- =src/tui.rs= (the normalisation region of =run_core_loop=)
+- =src/tui.rs= only at input normalisation and owner calls.
 - =src/tui/input_orchestration.rs=, =src/tui/frame_state.rs=,
-  =src/tui/terminal_region.rs=, =src/tui/resize_events.rs=,
-  =src/tui/input_pace.rs=
-- their tests, the =meta_minus_quits= test and the scripted loop harness
-  scripts
-- =docs/context/drawing-and-input.org=
+  =src/tui/terminal_region.rs=, =src/tui/resize_events.rs= and
+  =src/tui/input_pace.rs= for the existing normalisation boundary.
+- Existing external tests, meta_minus_quits and Source/Decoder fixtures;
+  =docs/context/drawing-and-input.org=.
 
-Out of scope: changing pacing, resize coalescing or =C-l= behaviour; the
-redraw protocol (C569).
+Out of scope: new overlay/readiness traits, dispatch implementations or
+stacks; changed pacing, resize coalescing, C-l, pick/host return, waits or
+redraw protocol; duplicate admission, decoder, clock, queue or quit owner.
 
 Done when:
-- [ ] The loop calls =normalise= once per input and holds no normalisation
-  rule inline; the order of rules is unchanged and covered by a test.
-- [ ] Behaviour is unchanged: existing tests pass with their expectations
-  untouched, and the harness scripts pass before and after the move.
-- [ ] A script in the scripted loop harness (built by
-  [[file:../C1010/index.org][C1010]]) covers resize bursts, focus gain, =C-l=
-  with no minibuffer, during a search and in a picker, =M--= quit, and paste.
-- [ ] =run_core_loop= shrinks; the card note records the net production line
-  change in =src/tui.rs= and across the whole diff.
-- [ ] No new allocation on the idle or key-repeat paths: the idle allocation
-  regression (=count_allocations= over repeated idle turns) stays at its
-  recorded ceiling, and a new per-turn path gets its own allocation test.
-- [ ] The fast guard =scripts/bench_fast.py= passes on the idle and key-repeat
-  paths with its interleaved A/A null (instruction counts), per
-  =docs/context/measurement.org=.
-- [ ] =cargo fmt --check=, guarded clippy with =-D warnings= and the focused
-  tests pass on each commit; the guarded full workspace tests pass on the
-  finished branch tip.
-- [ ] Private-tmux checks at 100 and 54 columns, with screen text and opened
-  screenshots per =docs/context/ui-testing.org=, cover resize bursts at both
-  widths, =C-l= in each context, and paste into a picker.
+- [ ] Build on C1018 directory/pick, C1019 frontend, C1014 selected-view and
+  landed C890/C1012/C1013 boundaries. One normalisation entry invokes those
+  real seams without recreating their policies.
+- [ ] Preserve ordered region/input handling, pick/controller cancellation,
+  override quit, C-l context, resize/focus/reset/pacing, paste ownership,
+  early overlay consumption and holds. Keep pre-mutation owner facts,
+  C1011 Turn/error/fall-through and early-exit bookkeeping unchanged.
+- [ ] Extend gated Source/Decoder scripts with an order oracle for resize
+  bursts, focus, C-l with no minibuffer, search and hosted picker, M-- quit,
+  paste, pending acceptance and held input. Reject reordered or duplicated
+  admission/effects; no sleeps or new capture harness.
+- [ ] Inspect text and opened private-tmux screenshots at 100/54 columns for
+  resize, C-l in each context, picker paste and hosted return.
+- [ ] Record physical production deltas for =run_core_loop= and the whole
+  diff; count explicitly test-gated lines separately. Temporary growth needs
+  a clear later shrink plan, progress toward the loop that waits, routes,
+  dispatches and presents, and clearer code and refactor boundaries. Before
+  a growing slice proceeds, name its later payback card and the concrete
+  code it removes. Review gives growth and that plan special attention.
+  Wrappers duplicating an existing capability do not qualify. Apply
+  [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][Tavis's loop-refactor growth rule]]
+  .
+- [ ] Preserve component and real-motion allocation guards; use
+  =count_allocations= for new repeat-path work. C1031 owns complete idle-turn
+  allocation coverage. Run the existing fast motion/key-repeat instruction
+  guard with its A/A null, not an idle cohort. Formatting, focused tests and
+  guarded clippy pass per commit; full workspace passes on the final rebased
+  tip. Update the routed owner context documents.
 
-Stop and record if: preserving the code needs a behaviour change; a second
-implementation of a behaviour would appear (a copy of logic that already
-exists, or a per-view body where a shared one exists); or the move needs a
-design decision that this card does not state.
+Stop and record if: preserving a phase needs changed input/hold/return
+policy, a second owner or unapproved paths. Keep the two-approach/about-two-hour
+bound; name the missing fact rather than adding a runtime wrapper.
 
 * TODO Normalise in input orchestration
 :PROPERTIES:
 :ID: org:01a193b7-dfb1-75bf-9546-edc5996377b4
 :ADDED: [2026-10-31 Sat 13:47]
 :END:
-Move the remaining normalisation rules and their order into =normalise=, with
-an order test and harness scripts.
+
+Inventory remaining rules after directory/pick and frontend observers land.
+Move their sequence through existing owners into the small normalisation
+entry, preserving phase order and completing all gates.

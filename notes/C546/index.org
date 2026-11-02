@@ -9,7 +9,7 @@
 :SESSION_ID: 01a12c5e-373c-7011-8f2b-3d4925500260
 :ID: org:01a137f0-efcf-74c5-a19e-8dd7a0d440d0
 :ADDED: [2026-10-13 Tue 18:04]
-:DEPENDS_ON: C1016
+:DEPENDS_ON: C890
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
@@ -28,6 +28,14 @@ CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
 - DEPENDS_ON (none) → C1016 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- DEPENDS_ON C1016 → (none) [2026-11-01 Sun 18:49]
+  Note: C1016 cancelled by the C1009 re-plan
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- DEPENDS_ON (none) → C890 [2026-11-01 Sun 18:53]
+  Note: Tavis approved proceeding on landed C890 without OverlayOwner
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C546 — Shared completion list and layered maps
 #+date: 2026-10-13
@@ -38,10 +46,28 @@ CLOCK: [2026-10-21 Wed 19:16]--[2026-10-21 Wed 19:18] => 0:02
 :ID: org:01a137f0-efcf-74c5-a19e-8dd671b26161
 :ADDED: [2026-10-13 Tue 18:04]
 :END:
-Implements [[id:org:01a137f3-7cae-768d-ab91-0a3912175d7f][the shared controller]]
-and [[id:org:01a137f3-7cae-768d-ab91-0a3720691c67][map layering]] from
-[[file:../C255/index.org][C255]], including absorbed C166. Starts after
-[[file:../C172/index.org][matcher caching]] supplies a reusable retained matcher.
+
+The command palette and theme menus each edit a query, match choices, retain
+selection and paint a completion list. Duplicated state and input logic make
+behaviour diverge. The target is one list controller with provider-owned
+candidate facts and acceptance/preview effects. ChoiceList already supplies
+the core for theme/frame-rate choices; CommandPalette keeps command identity
+and CommandOwner validation. Reuse C172's retained matcher/prompt interfaces
+rather than adding another matcher or list beside ChoiceList.
+
+Build on landed
+[[file:../C890/index.org][shared overlay capabilities and hosted return]]
+for work/input/completion, supported versus named command facts and bounded
+palette/help return. No OverlayOwner step is required. Shared completion
+should make controller APIs converge before any later overlay trait is
+considered; do not wrap distinct controllers behind another facade.
+
+The controller and layered-map designs are recorded in
+[[file:../C255/index.org][the shared completion design]]. This card owns the
+palette/theme controller and absorbed C166; map-stack, Vertico and directory
+precedence integration remain separately bounded on
+[[file:../C810/index.org][C810]]. Origin: the accepted completion split and
+Tavis's approved [[file:../C1009/index.org][event-loop re-plan]], 2026-11-01.
 
 * Scope and gate
 :PROPERTIES:
@@ -52,7 +78,8 @@ Allowed paths: src/tui/completion.rs and focused child modules, src/tui.rs
 only for registration/orchestration, src/tui/command_palette.rs,
 src/tui/theme_picker.rs, src/tui/search_ui.rs, src/tui/overlay.rs,
 src/tui/keymap.rs, src/tui/help.rs, affected tests, README and routed context.
-Gate: palette and theme share query, cursor, matching, selection, viewport and
+Gate: use landed C890 capabilities; palette and theme share query, cursor,
+matching, selection, viewport and
 row painting. Provider entries, theme stack effects and palette CommandOwner
 validation retain their current owners. One completion capability supplies
 identity, borrowed match/annotation facts and row presentation; no source-kind
@@ -68,7 +95,8 @@ control/candidate comparison with an A/A null, appropriate picker/scroll cases
 and output parity. New warm row/frame loops get allocation regressions;
 controlled producer barriers prove stale-result and cancellation behavior.
 
-Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, a shared controller already exists:
+Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, a shared
+controller already exists:
 [[file-rev:42a8c136:src/tui/choice_list.rs][ChoiceList]]
 (45-135) owns query, cursor, matches and selection; ChoiceClient supplies
 selection/cancel/accept effects. Theme choices (114-149) in
@@ -116,7 +144,8 @@ Allowed paths: - =src/tui/completion.rs= and focused children for the shared
 - Existing focused tests, README.md, =docs/context/navigation-and-pickers.org=
   and =docs/context/drawing-and-input.org=.
 
-Out of scope: Other picker adapters, directory/Vertico maps and new bindings, new
+Out of scope: Other picker adapters, directory/Vertico maps and new bindings,
+new
 previews/schedulers, narrowing/display variants, theme persistence redesign,
 input synthesis, or combining SearchSession with the completion list.
 
@@ -151,12 +180,17 @@ Done when:
   zero, and a held owner-replacement fixture proves stale
   acceptance/cancellation without sleeps.
 
-Stop and record if: Sharing requires another preview scheduler, provider-kind branches, raw-key
+Stop and record if: Sharing requires another preview scheduler, provider-kind
+branches, raw-key
 copies, changed command ownership, or full map-stack migration in the same
 patch. If row facts cannot express both existing presentations, extend the
 shared capability or ask before a private painter.
 
-Decisions (supervisor, 2026-10-21): split approved. This card is the shared palette and theme controller; =src/tui/choice_list.rs= and the frame-rate adapter are added to the allowed paths. Effects keep their current owners; the controller passes validated intents. Overlay map stack, vertico mode and directory binding layers moved to [[file:../C810/index.org][C810]].
+Decisions (supervisor, 2026-10-21): split approved. This card is the shared
+palette and theme controller; =src/tui/choice_list.rs= and the frame-rate
+adapter are added to the allowed paths. Effects keep their current owners; the
+controller passes validated intents. Overlay map stack, vertico mode and
+directory binding layers moved to [[file:../C810/index.org][C810]] .
 
 * TODO Owner and parity contract
 :PROPERTIES:
