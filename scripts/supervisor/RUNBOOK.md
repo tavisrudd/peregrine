@@ -493,6 +493,8 @@ commit card notes only when no worker's fast-forward is pending.
 - Pointer targets come only from painted cells, through the shared painted
   extent and `src/tui/segment_targets.rs`; a target over a clipped blank cell
   is the defect class C1004 and C1025 both hit (root-cause rule applied).
+- `c set <ID> done` and `c set <ID> cancelled` append the card's
+  `archive-log.org` line themselves; never add one by hand.
 - `c` mechanics: cards made with `c new` keep a placeholder in the task body,
   and `c set done` refuses until it is replaced, so fill the task body when
   filing. A group card cannot close while members are open: return it to
