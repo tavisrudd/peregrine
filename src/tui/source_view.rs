@@ -6760,10 +6760,32 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        self.search_work_pending()
+        self.waiting_with_provisional(false)
+    }
+
+    /// A preview can retain covered window rows while exact refinement waits.
+    pub(super) fn waiting_with_provisional(&self, accept_provisional: bool) -> bool {
+        let publication_pending = accept_provisional && {
+            let (committed, consumed) = self.source_result_readiness();
+            committed != consumed
+        };
+        publication_pending
+            || self.search_work_pending()
             || self.projection_job.is_some()
             || self.literal_style_job.is_some()
-            || !self.pending.is_empty()
+            || self.pending.iter().any(|chunk| {
+                if !accept_provisional || !self.approximate.contains(chunk) {
+                    return true;
+                }
+                self.pending_visible.get(chunk).map_or_else(
+                    || !self.chunk_styled(*chunk),
+                    |wanted| {
+                        wanted
+                            .iter()
+                            .any(|offset| !self.row_styled(chunk * CHUNK + offset + 1))
+                    },
+                )
+            })
             || self.results_backlog
             || self.full_pending
     }

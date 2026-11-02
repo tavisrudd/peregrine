@@ -2725,8 +2725,10 @@ settling. Unchanged candidates skip fitting, geometry collection and styling
 admission. A changed geometry, picker policy or theme starts a fresh styling
 hold once; further polls preserve that hold's start. Retained candidates with
 compatible proofs keep them. Proofs belong to individual candidates because several preview
-owners can coexist. The frame's preview-ready bit enters the existing ordered
-updater after pacing, before frame composition, and re-arms while its owners
+owners can coexist. A source candidate may retain a ready proof from fully
+covered provisional syntax rows without waiting for the deferred whole parse;
+new source publications rearm its normal preparation. The frame's preview-ready
+bit enters the existing ordered updater after pacing, before frame composition, and re-arms while its owners
 remain pending. Fitting and frame admission still collect results that arrived
 during the FPS wait. Source deadline ownership and preview timers are unchanged.
 

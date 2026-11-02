@@ -503,6 +503,11 @@ impl Buffer {
 
     /// Whether background styling for the view is still on its way.
     pub(super) fn waiting_background(&self) -> bool {
+        self.waiting_background_with_provisional(false)
+    }
+
+    /// A preview may retain fully covered provisional source rows.
+    pub(super) fn waiting_background_with_provisional(&self, accept_provisional: bool) -> bool {
         match self {
             Buffer::Document(document) => {
                 (document.app.partial_render && document.stage_rx.is_some())
@@ -514,7 +519,13 @@ impl Buffer {
                         .as_ref()
                         .is_some_and(super::entry_view::EntryWindow::waiting)
             }
-            Buffer::Source(view) => view.waiting(),
+            Buffer::Source(view) => {
+                if accept_provisional {
+                    view.waiting_with_provisional(true)
+                } else {
+                    view.waiting()
+                }
+            }
         }
     }
 

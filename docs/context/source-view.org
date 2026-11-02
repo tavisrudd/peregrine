@@ -689,7 +689,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   follow and replace them. SourceService forwards approximate rows only to
   windows still waiting for the chunk and never records them as readiness; a
   window draws them (they satisfy first-viewport readiness) but keeps the
-  chunk in its requests until exact rows arrive. A deep open therefore paints
+  chunk in its requests until exact rows arrive. A speculative preview can
+  retain a candidate once provisional rows cover its requested viewport;
+  unconsumed publications rearm preparation, and exact results still replace
+  those rows. A deep open therefore paints
   styled rows without parsing the file above them; inside a long multiline
   construct, such as a block comment opened far above, the first colours can
   be wrong until the exact rows land.

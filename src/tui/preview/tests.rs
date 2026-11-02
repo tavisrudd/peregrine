@@ -1240,6 +1240,14 @@ fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
     assert_eq!(preview.engine.kept.len(), 1);
     let preparation_entries = match &**preview.engine.kept[0].payload() {
         RetainedPreview::Prepared(candidate, _) => {
+            let super::super::navigation::Buffer::Source(view) = candidate.buffer.payload() else {
+                panic!("source preview expected");
+            };
+            let height = super::super::buffer::Fit::frame_layout(&**view)
+                .rects
+                .body
+                .height;
+            view.assert_preview_syntax_bounds_for_test(height, false);
             assert!(candidate.configured.unwrap().picker.current_line);
             assert!(
                 candidate.configured.unwrap().picker == preview.engine.picker_for(Some(&neighbour))
@@ -1259,6 +1267,38 @@ fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
     assert_eq!(
         preview.engine.auxiliary_shown().unwrap().readiness_entries,
         preparation_entries
+    );
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            assert!(!preview.poll());
+        }
+    });
+    assert_eq!(allocations, 0, "warm provisional preview polling allocates");
+    // A later exact publication must rearm a retained provisional proof.
+    let publication = {
+        let shown = preview.engine.auxiliary_shown().unwrap();
+        let super::super::navigation::Buffer::Source(view) = shown.buffer.payload() else {
+            panic!("source preview expected");
+        };
+        view.gate_syntax_publication_for_test()
+    };
+    drop(publication);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let shown = preview.engine.auxiliary_shown().unwrap();
+        let super::super::navigation::Buffer::Source(view) = shown.buffer.payload() else {
+            panic!("source preview expected");
+        };
+        if view.waiting_with_provisional(true) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "publication did not arrive");
+        std::thread::yield_now();
+    }
+    preview.poll();
+    assert!(
+        preview.engine.auxiliary_shown().unwrap().readiness_entries > preparation_entries,
+        "a new publication did not rearm the retained proof"
     );
     let owner = nav
         .displayed_identity

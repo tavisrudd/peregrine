@@ -2747,6 +2747,22 @@ fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
         "preview rows were not provisional"
     );
     assert!(!view.row_exact(1));
+    assert!(!view.request.outline_started(), "whole parse is deferred");
+    assert!(view.pending.contains(&0), "exact colour remains requested");
+    assert!(view.waiting(), "exact refinement keeps background pending");
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            assert!(!view.waiting_with_provisional(true));
+        }
+    });
+    assert_eq!(allocations, 0, "provisional readiness allocates nothing");
+    // An arriving refinement invalidates a previously retained ready proof.
+    let publication = view.gate_syntax_publication_for_test();
+    drop(publication);
+    view.request.wait_fixture_idle(|| {});
+    assert!(view.waiting_with_provisional(true));
+    view.poll();
+    assert!(view.row_exact(1), "the refinement is adopted");
     view.set_picker(None);
     assert!(view.request.outline_started());
     view.wait_for_outline();

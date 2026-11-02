@@ -445,6 +445,7 @@ struct Pending {
     search_error: Option<String>,
     configured: Option<ReadyKey>,
     ready_proof: Option<ReadyKey>,
+    provisional_proof: bool,
     clock: PreviewClock,
     suspended: bool,
     #[cfg(test)]
@@ -453,6 +454,7 @@ struct Pending {
 impl Pending {
     fn invalidate_readiness(&mut self) {
         self.ready_proof = None;
+        self.provisional_proof = false;
     }
 
     fn suspend(&mut self) {
@@ -622,6 +624,7 @@ fn prepare_candidate(
         search_error: None,
         configured: None,
         ready_proof: None,
+        provisional_proof: false,
         clock: clock.clone(),
         suspended: false,
         #[cfg(test)]
@@ -641,7 +644,9 @@ fn ready_candidate(
         picker,
         theme: super::faces::generation(),
     };
-    if pending.ready_proof == Some(key) {
+    if pending.ready_proof == Some(key)
+        && (!pending.provisional_proof || !pending.buffer.waiting_background_with_provisional(true))
+    {
         return (true, false);
     }
     #[cfg(test)]
@@ -676,7 +681,8 @@ fn ready_candidate(
         && !pending.buffer.geometry_pending()
         && (pending.buffer.view_mut().visible_rows_styled()
             || pending.clock.now().saturating_duration_since(pending.since) >= STYLE_HOLD_LIMIT);
-    if ready && !pending.buffer.waiting_background() {
+    if ready && !pending.buffer.waiting_background_with_provisional(true) {
+        pending.provisional_proof = pending.buffer.waiting_background();
         pending.ready_proof = Some(key);
     } else {
         pending.invalidate_readiness();
@@ -837,7 +843,9 @@ impl AuxiliaryPreview {
             ),
             (
                 "background_waiting",
-                shown.is_some_and(|candidate| candidate.buffer.waiting_background()),
+                shown.is_some_and(|candidate| {
+                    candidate.buffer.waiting_background_with_provisional(true)
+                }),
             ),
         ]
     }
