@@ -10,10 +10,54 @@
 :ID: org:01a11262-9694-7333-b347-910194dba867
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 22:08]--[2026-11-01 Sun 22:09] => 0:01
+CLOCK: [2026-11-01 Sun 22:09]--[2026-11-01 Sun 22:10] => 0:01
+CLOCK: [2026-11-01 Sun 22:10]--[2026-11-01 Sun 22:11] => 0:01
+CLOCK: [2026-11-01 Sun 22:12]--[2026-11-01 Sun 22:12] => 0:00
+CLOCK: [2026-11-01 Sun 22:12]--[2026-11-01 Sun 22:14] => 0:02
+CLOCK: [2026-11-01 Sun 22:15]--[2026-11-01 Sun 22:15] => 0:00
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 22:08]
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 22:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-in [2026-11-01 Sun 22:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-in [2026-11-01 Sun 22:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-in [2026-11-01 Sun 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-in [2026-11-01 Sun 22:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-in [2026-11-01 Sun 22:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Clock-out [2026-11-01 Sun 22:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
 :END:
 #+title: C388 — Window switching while a picker or isearch is open
 #+date: 2026-10-06
@@ -107,6 +151,34 @@ Isearch decision (supervisor, 2026-11-01, from the Emacs-style UX rule in
 match, as Emacs does, then selects the proved clicked window through the
 existing commands.
 
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19aa9-6ae3-71bc-8518-98310eed67bb
+:ADDED: [2026-11-01 Sun 22:09]
+:END:
+The shared owners already exist: [[file-rev:a20606741:src/tui/frame_state.rs][SessionRuntime]]
+admits commands, proves painted pointer targets and selects windows;
+[[file-rev:a20606741:src/tui/navigation/windows.rs][Navigation]] parks and selects window views.
+[[file-rev:a20606741:src/tui/overlay.rs][Overlay]] owns the frame interaction;
+[[file-rev:a20606741:src/tui/preview.rs][Preview]] owns picker restore,
+acceptance and worker results, with a timing owner that is not a landing
+witness. The existing overlay host has its own applicability check. Extend
+these owners with one validated interaction origin, using the existing
+window search command capability for termination. Preserve the hosted
+palette suspend-and-return boundary. Do not add a second controller or copy
+picker-specific navigation; stop if the existing origin cannot prove both
+window and resource identity without an out-of-scope merge.
+
+Extend the existing origin-lock fixture: a proved other-window click or
+window command moves focus while picker input remains live; acceptance lands
+in and focuses the origin, cancellation restores it without stealing focus,
+and a replaced or deleted origin cannot receive a result. Today the fixture
+explicitly expects the click and window keys to be blocked. Extend existing
+search, preview and successful-frame fixtures for isearch acceptance, pending
+work, stale hits, nested splits and resize. Check warm allocations, both
+terminal widths and the card's fast motion/key-repeat guard with its null.
+
 ** Decision
 :PROPERTIES:
 :ID: org:01a198be-c6ea-712b-8846-660317a5e69d
@@ -118,6 +190,199 @@ selected, input stays on the minibuffer; accept lands in and focuses the
 captured origin window; cancel restores that origin's preview without taking
 focus from the selected window; if the origin window was deleted or replaced,
 the interaction is cancelled.
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19aaa-1605-754f-8491-911e2924a178
+:ADDED: [2026-11-01 Sun 22:10]
+:END:
+The shared frame presenter is outside the allowed paths. In
+[[file-rev:a20606741:src/tui/frame_present.rs][frame_present.rs]], composition
+unconditionally applies the overlay preview's search highlights to the
+selected view, stages its paint against the selected navigation and layout,
+and then draws parked windows separately. Once focus leaves the picker
+origin, this can paint the selected window with the origin preview's
+highlights and cannot stage the origin preview's painted witness. Guarding
+only Preview would suppress the wrong witness but would not paint or prove the
+origin preview. The existing parked-window drawing owner needs to route the
+same preview highlights and paint witness to the validated origin.
+
+May the shared frame presenter and its existing tests be added to the allowed
+paths for that routing? No implementation or fixture expectation has been
+changed. The origin-lock regression still asserts the current lock.
+
+Supervisor approved =src/tui/frame_present.rs= and its tests for routing
+preview highlights and painted-witness staging through the existing
+per-window paint path. Stop if this needs composition restructuring.
+
+
+** Window transfer question
+:PROPERTIES:
+:ID: org:01a19aab-cb92-7529-891d-add1e82e378a
+:ADDED: [2026-11-01 Sun 22:11]
+:END:
+The flipped origin-lock fixture now fails at the picker click on the current
+tip, as expected. A further ownership boundary blocks the shared routing:
+[[file-rev:a20606741:src/tui/navigation/windows.rs][select_parked]] transfers
+the selected view using =take_shown_with_runtime= in
+[[file-rev:a20606741:src/tui/navigation.rs][navigation.rs]], which clears
+picker rows during transfer. It also uses the origin's selected resource key
+while the displayed provider may be a different preview resource; the
+same-buffer shortcut swaps views without exchanging that displayed provider.
+The preview has to remain attached to the origin with the correct runtime and
+rows before the parked paint path can stage its witness. Reimplementing that
+transfer beside the existing one would duplicate navigation ownership.
+
+May the existing transfer owner in =src/tui/navigation.rs= be included for
+the smallest shared capability to park and reselect a preview-bearing window?
+No implementation has been changed; the failing fixture remains in the
+worktree for review.
+
+Supervisor approved the existing transfer owner in =src/tui/navigation.rs=
+and its tests for this shared preview-bearing window capability.
+
+
+** Hosted menu boundary
+:PROPERTIES:
+:ID: org:01a19aac-730f-74bc-a4ad-9c99e0f77758
+:ADDED: [2026-11-01 Sun 22:12]
+:END:
+The hosted =M-z= menu has another owner outside the approved paths:
+[[file-rev:a20606741:src/tui/zoxide.rs][zoxide.rs]] captures its own origin
+and requires that origin to remain the selected window in both background
+and input admission. The shared presenter also treats that menu as a
+full-frame surface and hides every other window. Its hosted palette return
+checks the selected owner before restoring it. Consequently a focus change
+cannot retain this menu's admission and expose an accepted peer through the
+existing parked-window paint path. This also needs the hosted-menu owner and
+its full-frame composition policy considered; a picker-specific bypass would
+duplicate origin validation.
+
+The approved scope says to stop if another owner is needed. Should this menu
+remain focus-locked for this card, or should the shared hosted-menu contract
+and its composition be included? The latter would exceed the approved narrow
+presenter routing. The failing origin-lock fixture remains uncommitted.
+
+Supervisor decision: =M-z= remains focus-locked on this card. It covers
+the frame, hides peers and continues to block =C-x o=.
+
+
+** Parked preview mutation boundary
+:PROPERTIES:
+:ID: org:01a19aae-76db-76fe-858e-ee88ea197e5b
+:ADDED: [2026-11-01 Sun 22:14]
+:END:
+The existing window-preview operations in
+[[file-rev:a20606741:src/tui/preview.rs][Preview]] use Navigation's live
+selected view for selection, worker publication, restore and acceptance.
+The existing parked entry lease in
+[[file-rev:a20606741:src/tui/navigation/windows.rs][windows.rs]] lends an
+entry host, but the Navigation it passes still addresses the selected view;
+it cannot apply =replace_display=, =window_mut= or history to a parked
+preview origin. Temporarily selecting the origin only in Navigation would
+make its selected window disagree with the frame's selected window, creating
+the second selected-window state excluded by the card. Merely guarding the
+worker result would leave preview selection and cancellation unable to act
+on the origin.
+
+The smallest missing capability is an addressed, validated window mutation
+boundary shared by preview selection, completion, restore and acceptance,
+while frame focus stays on the peer. The existing Navigation operations
+beyond the approved transfer methods currently assume the selected window.
+Please decide whether that broader shared owner is in scope; the card says to
+stop if more owners are needed. The worktree contains the flipped fixture,
+the explicit =M-z= lock check and provisional key bindings; the focused test
+still fails at the blocked picker click. No commit has been made.
+
+
+** Complete origin-owner audit
+:PROPERTIES:
+:ID: org:01a19aaf-3c4d-7172-909f-d92a3942ac33
+:ADDED: [2026-11-01 Sun 22:15]
+:END:
+Nine existing ownership boundaries need coordinated changes. The picker
+adapters below are call sites of the shared owner, not a proposal for
+per-picker implementations. =M-z= remains locked by supervisor decision.
+
+1. Interaction lifetime: [[file-rev:a20606741:src/tui/overlay.rs][Overlay]]
+   and =FrameInput= in
+   [[file-rev:a20606741:src/tui/frame_state.rs][frame_state.rs]] need one
+   captured frame/window and runtime/resource witness, validated on every
+   mutation and completion. Its lifetime must include palette handling and
+   cancellation after deletion or replacement. Preview's timing owner and
+   its retained =DisplayedParts= are not that authorization.
+2. Focus and admission: =SessionRuntime::other_window_input=,
+   =select_other_press=, =select_window= and =run_window_command= in
+   [[file-rev:a20606741:src/tui/frame_state.rs][frame_state.rs]] need the
+   same admitted, painted target proof for clicks and the named keyboard
+   transition. Reject stale and blank hits before search or focus changes;
+   retain overlay input and the selected frame window. Cover deferred and
+   resize paths without changing C1013's admission contract.
+3. Window transfer: =Navigation::select_parked= and =parked_key= in
+   [[file-rev:a20606741:src/tui/navigation/windows.rs][windows.rs]], plus
+   =take_shown_with_runtime= and =show= in
+   [[file-rev:a20606741:src/tui/navigation.rs][navigation.rs]], must preserve
+   picker rows and move the displayed preview provider with its own runtime,
+   while preserving the origin's selected resource and window history.
+   Same-buffer selection must not exchange a preview with its peer.
+4. Addressed mutation: =Navigation::window_mut=, =replace_display=,
+   =location= and the existing park access in
+   [[file-rev:a20606741:src/tui/navigation.rs][navigation.rs]] and
+   [[file-rev:a20606741:src/tui/navigation/windows.rs][windows.rs]] currently
+   operate on the live selected view. A shared validated origin capability
+   must address its parked view and provider without changing frame focus or
+   adding a second navigation snapshot. It must cover dimensions, runtime,
+   marks, folds, echo and history, not merely return a view pointer.
+5. Preview lifecycle: =Preview::select_inner=, =install=, =restore_local=,
+   =show_origin=, =restore=, =accept=, =resize=, =pointer_inner= and
+   =accept_point= in [[file-rev:a20606741:src/tui/preview.rs][preview.rs]]
+   all use selected Navigation. Route selection, picker rows, checkpoint undo,
+   fit, painted pointer and accept through the same origin capability. Cancel
+   restores without stealing focus; accept focuses the validated origin.
+6. Worker and deferred results: =Preview::poll_inner= and
+   =poll_frame_boundary= in [[file-rev:a20606741:src/tui/preview.rs][preview.rs]],
+   and the preview, file-scan, mark-label and xref polling sites in
+   [[file-rev:a20606741:src/tui.rs][src/tui.rs]], must validate the same
+   origin before installing, restoring, reporting failure or replaying a
+   pending accept. The xref unique-result path and its open job must retain
+   origin authority. Stale work cannot land in the current selection.
+7. Picker command adapters: =FilePicker::handle_command=/=show_selection=,
+   =MarkPicker::handle_command_in=/=show_selection= and
+   =XrefPicker::show_selection=/=resize=/=close= in
+   [[file-rev:a20606741:src/tui/file_picker.rs][file_picker.rs]],
+   [[file-rev:a20606741:src/tui/mark_picker.rs][mark_picker.rs]] and
+   [[file-rev:a20606741:src/tui/xref.rs][xref.rs]] pass selected Navigation
+   to Preview and perform accept, visit, wheel and resize effects. Their
+   loop dispatch in [[file-rev:a20606741:src/tui.rs][src/tui.rs]] needs to
+   route through the shared origin capability, not duplicate the policy.
+   Palette command eligibility and execution must likewise use the approved
+   origin/focus rule; hosted =M-z= suspend-and-return remains unchanged.
+8. Paint and pointer proof: the selected draw and =stage_window_paint= call
+   in [[file-rev:a20606741:src/tui/frame_present.rs][frame_present.rs]],
+   =draw_planned_other_windows= in
+   [[file-rev:a20606741:src/tui/frame_state.rs][frame_state.rs]], and
+   =Preview::window_highlights=/=stage_window_paint= in
+   [[file-rev:a20606741:src/tui/preview.rs][preview.rs]] must apply search
+   highlights and stage the matching runtime, geometry and presented serial
+   for the actual origin through the existing per-window draw. A hidden or
+   replaced origin cannot authorize a pointer or a successful preview paint.
+9. Input maps and search: =Keymap::document_defaults= in
+   [[file-rev:a20606741:src/tui/keymap.rs][keymap.rs]], the overlay dispatch
+   and =command_context= in [[file-rev:a20606741:src/tui.rs][src/tui.rs]],
+   and =selected_search_command= in
+   [[file-rev:a20606741:src/tui/buffer.rs][buffer.rs]] need shared routing
+   for =C-x o= and accepted clicks. Isearch accepts its current match through
+   the existing search owner before selection; picker input remains active.
+   The =M-z= map stays locked. No pick eligibility policy changes.
+
+Estimate: roughly +250 to +450 net production lines across the whole card,
+plus substantial regression and documentation changes. This is a design
+estimate, not a measured diff; a shared addressed mutation boundary or
+composition change may force a larger merge. The WIP commit =ceeb690= adds
+provisional map bindings and the flipped fixture, including the =M-z= check.
+The focused test reaches and fails the picker click, as intended; the branch
+is not ready and no full gate or terminal checks have run.
 
 * TODO Shared focus routing
 :PROPERTIES:

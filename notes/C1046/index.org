@@ -13,6 +13,9 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:58]--[2026-11-01 Sun 14:03] => 0:05
+CLOCK: [2026-11-01 Sun 23:45]--[2026-11-01 Sun 23:46] => 0:01
+CLOCK: [2026-11-01 Sun 23:47]--[2026-11-01 Sun 23:55] => 0:08
+CLOCK: [2026-11-02 Mon 00:02]--[2026-11-02 Mon 00:06] => 0:04
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C890 [2026-11-01 Sun 11:12]
@@ -27,6 +30,24 @@ CLOCK: [2026-11-01 Sun 13:58]--[2026-11-01 Sun 14:03] => 0:05
 - Card state TODO → STARTED [2026-11-01 Sun 23:45]
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 23:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19b01-a8be-7271-a30b-badd07651439
+- Clock-out [2026-11-01 Sun 23:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19b01-a8be-7271-a30b-badd07651439
+- Clock-in [2026-11-01 Sun 23:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 23:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-02 Mon 00:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-02 Mon 00:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C1046 — Symlinked and canonical spellings of one file share a resource identity
 #+date: 2026-11-01
@@ -78,6 +99,163 @@ Design proposal first; refine allowed paths and Done when items before code.
 
 Propose a shared resource identity for aliased spellings and the owners that
 compare it.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19b02-70df-7308-943e-d96edfdca867
+:ADDED: [2026-11-01 Sun 23:46]
+:END:
+Extend [[file-rev:56c9529b0:src/loading.rs][the existing snapshot transaction]]
+on its =WorkerJob= worker to resolve the canonical logical path and verify
+that both raw and canonical paths still name the descriptor's stamped
+snapshot. Carry the proof in [[file-rev:56c9529b0:src/resource.rs][ResourceData]];
+keep freshness and resource identity separate. Failure or retarget must not
+produce a guessed identity. Reopening revalidates; replacement at the same
+address retains logical identity, while moves and hard links do not unify.
+
+The search found existing owners and overlapping comparisons: the loader
+canonicalizes mounted origins; =StartupBuffers= and bootstrap independently
+canonicalize startup paths; =retained_file_is_usable= checks backing and
+stamp; =link_resolution::local_target= and =target_selection::internal_link=
+each compare canonical paths. Preparation and retained admission already run
+through the navigation, async-open and preview workers. Extend the loader's
+single worker resolution/proof and pass its facts through those existing
+owners; consolidate the startup and same-file comparisons onto that proof,
+without a new alias cache or a second preparation pipeline.
+
+Extend [[file-rev:56c9529b0:src/tui/buffer_store.rs][BufferStore]] as the one
+live registry: look up proved local identity plus revision/provider namespace
+before provisional admission, then reuse a compatible live interpretation
+without merging already-live buffers. Keep lease, runtime, epoch and snapshot
+checks. Route navigation origin and buffer-list comparisons through that
+registry. Keep raw visits per window for relative links, display, history and
+reopening; leave tree selection and ranking raw. Reuse the existing buffer
+fold and mark owners and window point, rather than copy their state. Preserve
+explicit mode incompatibility and reuse an already-open compatible mode even
+when the alias has a different extension.
+
+Add regressions that currently fail: alias and canonical visits share a
+buffer, folds and marks but retain independent window point and link bases;
+=M-z= survives help and =q= across spellings; a different-extension alias
+reuses the compatible mode; startup and buffer-list avoid duplicate buffers.
+Cover retarget and replacement races, stale runtime rejection, broken links,
+revision/provider and mode boundaries, and raw tree choices. Extend existing
+fixtures and exercise the hosted return in a private terminal at both widths.
+Check warm comparisons allocate nothing and perform no filesystem I/O; run the
+usual affected-path instruction guard on core 20 with its A/A null.
+
+Expected production delta: roughly +200 to +400 net lines across loading,
+registry and navigation, before removing redundant startup and same-file
+comparison code; this is an estimate, not a target. Confirm exact allowed paths,
+stop conditions and acceptance gates with the supervisor before implementation,
+as the current scope explicitly requires their refinement. The design above
+contains the detailed lifecycle and test boundaries.
+
+** Plan review 2026-11-02
+:PROPERTIES:
+:ID: org:01a19b13-fa12-7164-8bcd-04c482735272
+:ADDED: [2026-11-02 Mon 00:05]
+:END:
+Revise before implementation with the five refinements below. The canonical
+logical-path policy and the proposed loading/BufferStore owners follow Tavis's
+[[file-rev:56c9529b0:docs/window-and-position-plan-2026-09-28.org::decision-resource-alias-identity][resource-alias decision]]; do not reopen inode identity, hard-link/rename unification, shared compatible
+buffer state or visit-relative links. Reviewed the newest Plan against
+=56c9529b0=. No builds, tests, source edits or measurements were performed.
+
+1. Specify the resolve/admit/mode transaction before coding. The loader is the
+   right owner for one descriptor-validated canonical identity, separate from
+   FileStamp and the raw visit. BufferStore is the right live registry; its
+   canonical map currently means a selected BufferId for a raw key, not a
+   filesystem canonicalization. Name the record/index key and what a cold
+   unresolved candidate carries. [[file-rev:56c9529b0:src/tui/navigation.rs][admit_provider and show]] currently register before resource admission and assert that the stored key
+   equals the raw visit. [[file-rev:56c9529b0:src/tui/async_open.rs][OpenJob::start]] can prepare a source mode before UI admission. Explain when the proved
+   identity selects an existing compatible interpretation, how an automatic
+   differently suffixed alias inherits that mode, and how an explicit
+   incompatible mode retains existing interpretation policy. Reuse the
+   resolved-envelope/chained-open boundary if another preparation step is
+   needed; do not add another resolver job model or merge two live leases.
+   Preserve Arc/resource-epoch proof for snapshot reuse, including races with
+   replacement and cancellation. Canonical path equality alone cannot bless
+   new bytes as the retained snapshot.
+
+2. Name one visit-context binding for shared link resolution. Keeping a raw
+   label/current_path is insufficient: [[file-rev:56c9529b0:src/document/origins.rs][prepared origin snapshots]] and [[file-rev:56c9529b0:src/document/structure.rs][authored directory recipes]] retain context from preparation, while [[file-rev:56c9529b0:src/tui/link_preview/target.rs][preview resolution]] can prefer ResourceData.backing_path. Follow and preview must consume the
+   same captured visit base without rewriting the shared resource, origins or
+   folds when another window changes spelling. Cover ordinary relative links
+   and relative BASE-DIRECTORY declarations with distinct destination
+   sentinels in the alias and canonical directories. Explicit included-member,
+   provider and physical editor origins remain their existing authorities;
+   do not globally substitute the visit path into every origin. Keep the
+   mounted-origin namespace fixture's physical-authority assertions. If the
+   implementation needs to change that separate namespace policy, stop and
+   ask rather than silently changing its existing contract.
+
+3. Replace the design-only Scope and gate before implementation. Proposed
+   allowed production paths, restricted to identity/admission or visit-context
+   hunks: =src/loading.rs=, =src/resource.rs=, =src/tui/buffer_store.rs=,
+   =src/tui/navigation.rs=, =src/tui/navigation/windows.rs=,
+   =src/tui/navigation/buffer_list.rs=, =src/tui/bootstrap.rs=,
+   =src/tui/async_open.rs=, =src/tui/zoxide.rs=, =src/tui/mark_ring.rs=,
+   =src/tui/link_activation.rs=, =src/tui/link_transaction.rs=,
+   =src/tui/link_resolution.rs=, =src/tui/link_preview/target.rs=,
+   =src/target_selection.rs= and =src/file_link.rs=. Permit only the necessary
+   shared visit-base representation/accessors in =src/document.rs= and
+   =src/document/origins.rs= or =src/document/structure.rs= after the binding
+   in item 2 is named. Include their existing external test modules and the
+   existing hosted-discovery loop fixture. Documentation: README and resource,
+   navigation, render and drawing context docs for affected contracts.
+   No broad src/tui.rs dispatch extraction, tree/ranking change, new alias
+   cache, fold/mark engine, source service, provider protocol, polling loop or
+   independent preparation pipeline. Request further exact path grants if
+   an existing receipt or refresh adapter needs changes; do not grant whole
+   source/preview/monitor subsystems in advance.
+
+4. Make the duplication inventory and deltas executable-sized. Consolidate
+   the mounted loader identity, bootstrap's two startup canonicalizations,
+   StartupBuffers' resolver/deduplicator and the two same-file comparisons
+   through the same proof operation. Startup already has alias deduplication
+   coverage: retain its order, focus, first usable frame and buffer limit
+   assertions while preserving raw arguments. Registry lookup replaces raw
+   resource comparisons; raw tree choices and saved reopen addresses stay raw.
+   Buffer-list order keeps its existing invoking/peer/registry precedence.
+   Unrelated project-root, survey-write, help-path and test-root normalization
+   is not part of this merge. Order the slices: immutable proof and races;
+   registry/admission plus startup; shared visit context and consumers;
+   hosted-return acceptance. Break the +200-400 estimate into those owners,
+   counting deleted copies and test-gated code separately. That range is not
+   yet substantiated for the complete multi-window/base-binding scope. Feature
+   growth is allowed, but record a revised estimate before widening it.
+
+5. Replace the broad test paragraph with explicit acceptance and stop gates.
+   Loader fixtures must reject mismatched descriptor/raw/canonical stamps
+   after controlled retarget/replacement, preserve canonical identity through
+   atomic replacement, keep hard links/renames distinct, and fail cleanly on
+   resolution errors or cancellation. Reuse the existing after-read/race
+   fixtures; no guessed lexical identity or UI-thread filesystem probe.
+   Navigation fixtures must prove one compatible BufferId and shared folds
+   and mark storage across aliases, independent window point/viewport and
+   raw visits, different-extension mode reuse, and separate revision/provider
+   or explicit-incompatible interpretations. Exercise kill, stale jobs,
+   slot reuse, reopen, refresh and replacement without resurrecting an old
+   runtime. Two-window link follow and preview must choose each spelling's
+   sentinel, including after back/mark return. The real M-z/help/q path must
+   restore its query and nonfirst selection at 100/54, and reject a replaced
+   origin runtime; open screenshots. Keep C889's raw-choice/rank fixtures.
+   Warm borrowed equality/lookups must allocate nothing and do no filesystem
+   work; record the bounded identity storage per live resource without a
+   growing alias arena. Run one ordinary fast affected-path guard with A/A
+   null, plus the standard focused/final checks. Stop for changed origin or
+   mark policy, ambiguous compatibility, synchronous resolution, live-buffer
+   merging, extra owner/cache/pipeline or scope beyond the granted hunks.
+   Retain the two-approach/about-two-hour limit for each assigned slice.
+
+Question: once no live buffer remains, should a saved resource mark whose raw
+symlink now resolves to a different canonical identity fail as stale, or open
+the new target using fallback coordinates? Recommend refusing replay into the
+different identity; a fresh explicit open may admit that new target. Retained
+BufferId returns and fresh opens already have distinct owners. Tavis's three
+recorded choices do not settle this resource-only saved-mark case. Name the
+chosen policy in its acceptance test before changing mark equivalence.
 
 ** Identity design 2026-11-01
 :PROPERTIES:
@@ -335,3 +513,38 @@ compatible same-mode spellings share one buffer, folds and marks with
 window-local point; relative links resolve from the visited spelling, and an
 alias with another extension reuses the open compatible buffer.
 
+
+** Plan review progress 2026-11-01
+:PROPERTIES:
+:ID: org:01a19b0a-3539-7023-8e58-b5fa546ddd27
+:ADDED: [2026-11-01 Sun 23:54]
+:END:
+Paused for the priority frame-barrier re-review. Read the newest Plan and
+Tavis's resource-alias decision against =56c9529b0=; no builds, tests or source
+edits. The identity choice is settled and the proposed loading/registry owners
+are the right starting point. The review verdict and scope/gate refinements
+are not yet complete.
+
+Continuation: specify the resolve-before-admission and mode-precedence ledger;
+Navigation::show currently requires the registered raw key to equal the visit
+key, while SourceView preparation selects its mode before UI admission. Name
+how the existing resolved-envelope/chained-open boundary reuses a compatible
+open interpretation for a differently suffixed alias without merging live
+leases. Separate the existing per-window visit from registry identity.
+
+Check the common visited-base binding for both follow and preview: prepared
+document origins/BASE-DIRECTORY recipes and ResourceData.backing_path currently
+retain the first preparation's address. A current_path update alone does not
+prove two shared windows resolve links from their respective spellings.
+Preserve explicit member/provider origins and authored base overrides; inspect
+the existing mounted-alias namespace fixture before changing that policy.
+
+Finish an exact Allowed paths list, ordered implementation slices, regression
+and allocation gates, stop rules, and an owner-by-owner estimate. The +200-400
+aggregate is not yet substantiated across startup, admission, marks/history,
+shared link bases and hosted return. Consider clarifying a resource-only saved
+mark whose raw symlink is retargeted after its live buffer is gone; retained
+BufferId and ordinary fresh-open cases are distinct. Do not reopen the three
+resource-identity choices Tavis already made.
+
+Review completed in [[id:org:01a19b13-fa12-7164-8bcd-04c482735272][Plan review 2026-11-02]].
