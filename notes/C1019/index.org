@@ -136,9 +136,8 @@ may exit, then ask again for a cancelled reload and refresh the lighter. The
 file-change notice asks one survey query, =file_change_is_news=, which
 replaces the two helpers the loop combined. The sleep deadline needs no new
 method: =FrameRuntime::readiness_deadline= already composes owner deadlines,
-so the survey's save-and-quit deadline joins its list last (ties keep the
-earlier owner, as the strict comparison did) and the socket entry carries
-the survey shutdown filter. =survey::quit_deadline= remains a direct owner
+so it now ends with the survey's strict save-and-quit comparison and its
+socket entry carries the survey shutdown filter. =survey::quit_deadline= remains a direct owner
 query at the terminal read.
 
 Visit completion is left as it was. =after_reload= and =reload_failed= are

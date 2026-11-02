@@ -2745,7 +2745,7 @@ impl FrameRuntime {
         mode_updates_allowed: bool,
     ) -> Option<(Instant, &'static str, crate::event_trace::EventClass)> {
         use crate::event_trace::EventClass::{Animation, Interaction};
-        [
+        let due = [
             (self.optional_deadline, "optional-work", Interaction),
             (navigation.landing_deadline(), "landing-pulse", Animation),
             (
@@ -2783,16 +2783,17 @@ impl FrameRuntime {
                 "point-information",
                 Interaction,
             ),
-            // Last, so an equal earlier owner keeps its reason.
-            (
-                survey::quit_deadline(navigation),
-                "survey-save-quit",
-                Interaction,
-            ),
         ]
         .into_iter()
         .filter_map(|(at, reason, class)| at.map(|at| (at, reason, class)))
-        .min_by_key(|(at, _, _)| *at)
+        .min_by_key(|(at, _, _)| *at);
+        // Only a strictly earlier survey quit replaces another owner's reason.
+        match survey::quit_deadline(navigation) {
+            Some(quit) if due.is_none_or(|(current, _, _)| quit < current) => {
+                Some((quit, "survey-save-quit", Interaction))
+            }
+            _ => due,
+        }
     }
 
     #[cfg(test)]
