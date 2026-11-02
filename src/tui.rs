@@ -49,6 +49,7 @@ mod buffer_store;
 mod canvas;
 mod cell_map;
 mod command_palette;
+mod commands;
 mod config;
 mod confirm;
 mod current_line;
@@ -8712,28 +8713,6 @@ fn run_core_loop(
                             );
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(ViewCommand::ClosePreview) => {
-                            runtime.frame.display.redraw |=
-                                runtime.navigation.app.close_explicit_preview();
-                            break 'turn Ok(Continue);
-                        }
-                        KeyResolution::Command(ViewCommand::InspectAction) => {
-                            if let Some(command) = runtime.navigation.app.prepared_button_at_point()
-                            {
-                                runtime.frame.input.deferred_command = Some(command);
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                                ));
-                                break 'turn Ok(Continue);
-                            }
-                            runtime.frame.display.redraw |=
-                                runtime.navigation.app.inspect_action_at_point();
-                            break 'turn Ok(Continue);
-                        }
-                        KeyResolution::Command(ViewCommand::OrgLinkPreviewMode) => {
-                            runtime.navigation.app.toggle_link_preview();
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(ViewCommand::OrgEnter) => {
                             if let Some(job) = run_org_enter(
                                 &mut runtime.navigation,
@@ -8752,82 +8731,6 @@ fn run_core_loop(
                                 runtime.frame.echo.clear_notice();
                                 runtime.navigation.pending_source_open = Some(job);
                             }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command) if command.companion_action() => {
-                            if !try_io!('turn, run_companion_command(
-                                &mut runtime.navigation,
-                                source,
-                                target.as_ref(),
-                                command,
-                                runtime.frame.display.requested,
-                                original_key,
-                            )) && original_key.is_none()
-                            {
-                                runtime
-                                    .navigation
-                                    .echo("This command works only in core/tree-mode".to_owned());
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        // Cursor admission retains the original key for held input.
-                        KeyResolution::Command(
-                            command @ (ViewCommand::ForwardChar
-                            | ViewCommand::BackwardChar
-                            | ViewCommand::BeginningOfLine
-                            | ViewCommand::EndOfLine
-                            | ViewCommand::ForwardWord
-                            | ViewCommand::BackwardWord
-                            | ViewCommand::LineDown
-                            | ViewCommand::LineUp),
-                        ) => {
-                            cursor_dispatch::run(runtime, command, original_key);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command)
-                            if command.changes_visibility()
-                                && (command != ViewCommand::PopMark
-                                    || !matches!(
-                                        runtime.frame.input.overlay,
-                                        Overlay::MarkPicker(_)
-                                    ))
-                                && runtime.frame.input.overlay.is_none()
-                                && runtime
-                                    .navigation
-                                    .input_mode()
-                                    .is_none_or(|mode| mode == KeyMode::Tree) =>
-                        {
-                            let remainder = run_visibility_command(
-                                &mut runtime.navigation,
-                                source,
-                                target.as_ref(),
-                                command,
-                                runtime.frame.display.requested,
-                                original_key,
-                            );
-                            if remainder == Some(ViewCommand::PopMark) {
-                                run_pop_mark(
-                                    &mut runtime.navigation,
-                                    &mut pending_visit,
-                                    runtime.frame.display.requested,
-                                );
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command) if command.changes_heading_display() => {
-                            run_heading_display_command(&mut runtime.navigation, command);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command) if command.changes_line_wrap() => {
-                            line_wrap::dispatch(&mut runtime.navigation, command);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command) if command.changes_fill_column() => {
-                            fill_column::dispatch(
-                                &mut runtime.navigation,
-                                &mut runtime.frame.input.overlay,
-                                command,
-                            );
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(ViewCommand::ShowFileMarks) => {
@@ -9144,64 +9047,21 @@ fn run_core_loop(
                             }
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::Start | ViewCommand::End),
-                        ) => {
-                            runtime
-                                .navigation
-                                .selected_view_mut()
-                                .selected_named_command(command);
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(command) => {
-                            let owner_input = runtime.frame.input.overlay.is_none()
-                                && runtime
-                                    .navigation
-                                    .input_mode()
-                                    .is_none_or(|mode| mode == KeyMode::Tree)
-                                || runtime.frame.input.overlay.is_none()
-                                    && command == ViewCommand::SearchHeadings;
-                            if owner_input
-                                && command == ViewCommand::UpHeading
-                                && try_io!('turn, widen_partial_zoom_command(
-                                    &mut runtime.navigation,
+                            let invocation = commands::Invocation { key: original_key };
+                            let executed = commands::execute(
+                                command,
+                                invocation,
+                                &mut commands::Executor {
+                                    runtime,
                                     source,
-                                    target.as_ref(),
-                                    command,
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                ))
-                            {
-                                break 'turn Ok(Redraw);
-                            }
-                            let physical_page = original_key.is_some_and(|key| {
-                                runtime.frame.input.keymap.scroll_burst_command(key)
-                                    == Some(command)
-                            }) && runtime.navigation.input_mode().is_none();
-                            if physical_page {
-                                admitted_scroll = true;
-                            }
-                            if owner_input && !physical_page {
-                                let handled = runtime
-                                    .navigation
-                                    .selected_view_mut()
-                                    .selected_named_command(command);
-                                if handled {
-                                    break 'turn Ok(Redraw);
-                                }
-                            }
-                            if original_key.is_none() {
-                                if command.identity().mode.is_some() {
-                                    let name = command.identity().render(NameDisplay::Qualified);
-                                    let mode = command.identity().mode.map_or_else(
-                                        || "its mode".to_owned(),
-                                        |mode| mode.name().render(NameDisplay::Qualified),
-                                    );
-                                    runtime
-                                        .navigation
-                                        .echo(format!("{name} works only in {mode}"));
-                                }
-                                break 'turn Ok(Redraw);
+                                    target: target.as_ref(),
+                                    pending_visit: &mut pending_visit,
+                                    admitted_scroll: &mut admitted_scroll,
+                                },
+                            );
+                            if let Some(turn) = try_io!('turn, executed) {
+                                break 'turn Ok(turn);
                             }
                         }
                         KeyResolution::Unbound if runtime.frame.input.overlay.is_none() => {
