@@ -346,7 +346,7 @@ fn document_script_fixture() -> (
     (fixture, path, source)
 }
 
-fn initialize_document_script(
+pub(in crate::tui) fn initialize_document_script(
     source: &crate::document::OutlineDocument,
     path: &std::path::Path,
     transport: &mut tui::presenter::UiOutput,
@@ -1244,17 +1244,29 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
     );
 }
 
-struct SourceScriptFixture {
-    _fixture: crate::test_fixtures::FixtureDir,
-    path: std::path::PathBuf,
-    source: crate::document::OutlineDocument,
-    job: crate::worker::WorkerJob<tui::SourceView>,
+pub(in crate::tui) struct SourceScriptFixture {
+    pub(in crate::tui) _fixture: crate::test_fixtures::FixtureDir,
+    pub(in crate::tui) path: std::path::PathBuf,
+    pub(in crate::tui) source: crate::document::OutlineDocument,
+    pub(in crate::tui) job: crate::worker::WorkerJob<tui::SourceView>,
     release: Option<std::sync::mpsc::Sender<()>>,
 }
 
-fn source_script_fixture(name: &str, contents: &[u8], gated: bool) -> SourceScriptFixture {
-    let fixture = crate::test_fixtures::FixtureDir::new(&[(name, contents)]);
-    let path = fixture.path().join(name);
+pub(in crate::tui) fn source_script_fixture(
+    name: &str,
+    contents: &[u8],
+    gated: bool,
+) -> SourceScriptFixture {
+    source_files_fixture(&[(name, contents)], gated)
+}
+
+/// The first file opens as the source view; the others sit beside it.
+pub(in crate::tui) fn source_files_fixture(
+    files: &[(&str, &[u8])],
+    gated: bool,
+) -> SourceScriptFixture {
+    let fixture = crate::test_fixtures::FixtureDir::new(files);
+    let path = fixture.path().join(files[0].0);
     let source = crate::document::OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),

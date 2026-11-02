@@ -1,0 +1,459 @@
+//! Body mouse input through the real loop, in a document and a source view.
+
+use super::loop_harness::{
+    initialize_document_script, key, source_files_fixture, Script, SourceScriptFixture, Step,
+};
+use super::support::TestOutput;
+use crate::tui;
+use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+// Set PERE_DUMP_DIR to write each script's ANSI-stripped frames to that directory.
+fn dump(name: &str, output: &TestOutput, checkpoints: &[usize]) {
+    let Some(dir) = std::env::var_os("PERE_DUMP_DIR") else {
+        return;
+    };
+    let mut text = String::new();
+    for (index, frame) in output.frames.iter().enumerate() {
+        let mark = if checkpoints.contains(&index) {
+            "*"
+        } else {
+            " "
+        };
+        text.push_str(&format!(
+            "--- frame {index}{mark} cursor {:?}\n",
+            frame.cursor
+        ));
+        for row in &frame.rows {
+            text.push_str(&pere_text::strip_ansi(row));
+            text.push('\n');
+        }
+    }
+    std::fs::write(std::path::Path::new(&dir).join(name), text).unwrap();
+}
+
+fn press(ms: u64, column: u16, row: u16, modifiers: KeyModifiers) -> Step {
+    Step::Input(
+        Duration::from_millis(ms),
+        Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers,
+        }),
+    )
+}
+
+const OTHER: &[u8] = b"* Target heading\nTarget body\n";
+
+fn document_text() -> String {
+    let mut text = String::from("* First\nBody text [[file:other.org][Other link]] here\n\n");
+    for line in 0..40 {
+        text.push_str(&format!("Para {line}\n\n"));
+    }
+    text.push_str("** Child\nChild body\n* Second\nMore\n");
+    text
+}
+
+fn source_text() -> String {
+    let mut text =
+        String::from("// See [[file:other.org][Other link]] here\nfn sample_function() {\n");
+    for line in 0..40 {
+        text.push_str(&format!("    let value_{line} = {line};\n"));
+    }
+    text.push_str("}\n\nfn second() {}\n");
+    text
+}
+
+fn k(ms: u64, code: KeyCode, modifiers: KeyModifiers) -> Step {
+    Step::Input(Duration::from_millis(ms), key(code, modifiers))
+}
+
+/// Run `steps` on the Org fixture and return its frames and checkpoints.
+fn run_document(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>) {
+    let text = document_text();
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("doc.org", text.as_bytes()),
+        ("other.org", OTHER),
+    ]);
+    let path = fixture.path().join("doc.org");
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _session = tui::key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    dump(name, &output.borrow(), &checkpoints.borrow());
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let checkpoints = checkpoints.borrow().clone();
+    (output, checkpoints)
+}
+
+/// Run `steps` on the Rust fixture and return its frames and checkpoints.
+fn run_source(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>) {
+    let text = source_text();
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        ..
+    } = source_files_fixture(
+        &[("sample.rs", text.as_bytes()), ("other.org", OTHER)],
+        false,
+    );
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _session = tui::key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        false,
+    );
+    dump(name, &output.borrow(), &checkpoints.borrow());
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let checkpoints = checkpoints.borrow().clone();
+    (output, checkpoints)
+}
+
+fn isolated(name: &str) -> bool {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    crate::test_fixtures::run_isolated(&format!("tui::tests::body_mouse::{name}"), |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    })
+}
+
+/// The ANSI-stripped row under the frame's cursor and the cursor column.
+fn cursor_row(output: &TestOutput, frame: usize) -> (usize, String) {
+    let frame = &output.frames[frame];
+    let (column, row) = frame.cursor.expect("a visible cursor");
+    (column, pere_text::strip_ansi(&frame.rows[row]))
+}
+
+fn rows(output: &TestOutput, frame: usize) -> Vec<String> {
+    output.frames[frame]
+        .rows
+        .iter()
+        .map(|row| pere_text::strip_ansi(row))
+        .collect()
+}
+
+fn shows(output: &TestOutput, frame: usize, text: &str) -> bool {
+    rows(output, frame).iter().any(|row| row.contains(text))
+}
+
+#[test]
+fn document_body_link_and_point_clicks() {
+    if !isolated("document_body_link_and_point_clicks") {
+        return;
+    }
+    let (output, cp) = run_document(
+        "document-body.txt",
+        vec![
+            Step::Frame("First"),
+            Step::Click(Duration::from_millis(1), "Para 2", None),
+            Step::Frame("Para 2"),
+            Step::Click(Duration::from_millis(2), "Other link", None),
+            Step::Frame("Target heading"),
+            k(3, KeyCode::Char('b'), KeyModifiers::NONE),
+            Step::Frame("Para 2"),
+            // `C-down-mouse-1` on the link opens it in a new window beside.
+            press(4, 12, 1, KeyModifiers::CONTROL),
+            Step::Frame("Target heading"),
+            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert_eq!(output.frames[cp[0]].cursor, Some((0, 0)));
+    assert_eq!(
+        cursor_row(&output, cp[1]),
+        (2, cursor_row(&output, cp[1]).1)
+    );
+    assert_eq!(cursor_row(&output, cp[1]).1.trim(), "Para 2");
+    assert!(!shows(&output, cp[2], "Para 2"));
+    assert_eq!(cursor_row(&output, cp[3]).1.trim(), "Para 2");
+    assert!(rows(&output, cp[4])
+        .iter()
+        .any(|row| row.contains("First") && row.contains("Target heading")));
+}
+
+#[test]
+fn document_preview_and_tree_clicks() {
+    if !isolated("document_preview_and_tree_clicks") {
+        return;
+    }
+    let (output, cp) = run_document(
+        "document-regions.txt",
+        vec![
+            Step::Frame("First"),
+            Step::Click(Duration::from_millis(1), "Body text", None),
+            Step::Frame("Body text"),
+            k(2, KeyCode::Char('x'), KeyModifiers::NONE),
+            k(2, KeyCode::Char('p'), KeyModifiers::NONE),
+            Step::Frame("Target body"),
+            Step::Click(Duration::from_millis(3), "Para 3", None),
+            Step::Frame("Para 3"),
+            k(3, KeyCode::Char('x'), KeyModifiers::NONE),
+            k(3, KeyCode::Char('p'), KeyModifiers::NONE),
+            Step::FrameWithout("Target body"),
+            k(4, KeyCode::Char('t'), KeyModifiers::NONE),
+            Step::Frame("Outline"),
+            Step::Click(Duration::from_millis(5), "Second", None),
+            Step::Frame("More"),
+            k(7, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert_eq!(
+        cursor_row(&output, cp[1]).1.trim(),
+        "Body text Other link here"
+    );
+    assert!(shows(&output, cp[2], "Target body"));
+    assert_eq!(
+        cursor_row(&output, cp[3])
+            .1
+            .split('│')
+            .next()
+            .unwrap()
+            .trim(),
+        "Para 3"
+    );
+    assert!(shows(&output, cp[5], "Outline"));
+    let (column, row) = cursor_row(&output, cp[6]);
+    assert!(
+        column > 30 && row.trim_end().ends_with("● Second"),
+        "{column} {row:?}"
+    );
+}
+
+#[test]
+fn document_page_header_and_enter_keys() {
+    if !isolated("document_page_header_and_enter_keys") {
+        return;
+    }
+    let (output, cp) = run_document(
+        "document-keys.txt",
+        vec![
+            Step::Frame("First"),
+            // RET on a heading without a link changes nothing.
+            k(1, KeyCode::Enter, KeyModifiers::NONE),
+            Step::Frame("First"),
+            k(2, KeyCode::PageDown, KeyModifiers::NONE),
+            Step::Frame("Para"),
+            k(3, KeyCode::PageDown, KeyModifiers::NONE),
+            Step::Frame("Para"),
+            // The header row names the section; a press there lands on it.
+            press(4, 2, 0, KeyModifiers::NONE),
+            Step::Frame("Para"),
+            k(5, KeyCode::PageDown, KeyModifiers::NONE),
+            Step::Frame("Para"),
+            k(6, KeyCode::PageUp, KeyModifiers::NONE),
+            Step::Frame("Para"),
+            k(7, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert_eq!(output.frames[cp[1]].cursor, Some((0, 0)));
+    assert!(shows(&output, cp[1], "Body text"));
+    let first_page = output.frames[cp[2]].cursor.unwrap().1;
+    assert!(first_page > 0);
+    assert_eq!(rows(&output, cp[3])[0].trim(), "First");
+    assert_eq!(output.frames[cp[4]].cursor, Some((0, 0)));
+    assert_eq!(rows(&output, cp[4])[0].trim(), "● First");
+    assert_eq!(output.frames[cp[5]].cursor.unwrap().1, first_page);
+    assert_eq!(output.frames[cp[6]].cursor, Some((0, 0)));
+}
+
+#[test]
+fn document_without_outline_reports_it() {
+    if !isolated("document_without_outline_reports_it") {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("plain.org", b"plain paragraph\n")]);
+    let path = fixture.path().join("plain.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "plain paragraph\n",
+        &path,
+    );
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [
+            Step::Frame("plain paragraph"),
+            k(1, KeyCode::Char('t'), KeyModifiers::NONE),
+            Step::Frame("No outline for this file"),
+            k(2, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let _session = tui::key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+}
+
+#[test]
+fn source_body_link_and_point_clicks() {
+    if !isolated("source_body_link_and_point_clicks") {
+        return;
+    }
+    let (output, cp) = run_source(
+        "source-body.txt",
+        vec![
+            Step::Frame("sample_function"),
+            Step::Click(Duration::from_millis(1), "value_3", None),
+            Step::Frame("value_3"),
+            Step::Click(Duration::from_millis(2), "Other link", None),
+            Step::Frame("Target heading"),
+            k(3, KeyCode::Char('b'), KeyModifiers::NONE),
+            Step::Frame("value_3"),
+            press(4, 10, 0, KeyModifiers::CONTROL),
+            Step::Frame("Target heading"),
+            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert_eq!(output.frames[cp[0]].cursor, Some((0, 0)));
+    assert_eq!(
+        cursor_row(&output, cp[1]),
+        (8, "    let value_3 = 3;".to_owned() + &" ".repeat(80))
+    );
+    assert!(!shows(&output, cp[2], "value_3"));
+    assert_eq!(cursor_row(&output, cp[3]).1.trim(), "let value_3 = 3;");
+    assert!(rows(&output, cp[4])
+        .iter()
+        .any(|row| row.contains("Other link") && row.contains("Target heading")));
+}
+
+#[test]
+fn source_tree_and_header_clicks() {
+    if !isolated("source_tree_and_header_clicks") {
+        return;
+    }
+    let (output, cp) = run_source(
+        "source-tree.txt",
+        vec![
+            Step::Frame("sample_function"),
+            k(1, KeyCode::Char('t'), KeyModifiers::NONE),
+            Step::Frame("Outline"),
+            Step::Click(Duration::from_millis(2), "fn second", None),
+            Step::Frame("fn second"),
+            k(3, KeyCode::Char('T'), KeyModifiers::NONE),
+            Step::FrameWithout("Outline"),
+            Step::Click(Duration::from_millis(4), "value_30", None),
+            Step::Frame("value_30"),
+            k(5, KeyCode::Char('g'), KeyModifiers::NONE),
+            k(5, KeyCode::Char('s'), KeyModifiers::NONE),
+            Step::Frame("value"),
+            k(6, KeyCode::PageDown, KeyModifiers::NONE),
+            Step::Frame("value"),
+            k(7, KeyCode::PageDown, KeyModifiers::NONE),
+            Step::Frame("value"),
+            // The header row names the enclosing symbol; a press there lands on it.
+            press(8, 4, 0, KeyModifiers::NONE),
+            Step::Frame("value"),
+            k(9, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert!(shows(&output, cp[1], "Outline"));
+    let (column, _) = cursor_row(&output, cp[2]);
+    assert!(column > 30, "{column}");
+    assert_eq!(cursor_row(&output, cp[4]).1.trim(), "let value_30 = 30;");
+    assert_eq!(rows(&output, cp[7])[0].trim(), "fn sample_function() {");
+    assert_eq!(output.frames[cp[8]].cursor, Some((4, 0)));
+}
+
+/// Inspection rows whose first cell is an action; row 1's action is a button.
+struct Actions;
+impl crate::document::actions::ActionProvider for Actions {
+    fn button(&self, action: crate::document::actions::ActionId) -> Option<&str> {
+        (action.0 == 1).then_some("core/toggle-tree")
+    }
+    fn prepare(
+        &self,
+        action: crate::document::actions::ActionId,
+        _: &crate::worker::WorkerPermit,
+    ) -> Result<crate::document::actions::ActionDocument, String> {
+        Ok(crate::document::actions::ActionDocument {
+            label: "*detail*".into(),
+            projection: crate::document::Projection::plain(
+                format!("Detail of {}", action.0).into(),
+            ),
+        })
+    }
+}
+
+#[test]
+fn document_prepared_action_clicks() {
+    use crate::document::actions::{ActionId, SourceAction};
+    use crate::org_node::{OrgBlock, StyledLine};
+    if !isolated("document_prepared_action_clicks") {
+        return;
+    }
+    let mut projection = crate::org_node::write_blocks(
+        &[OrgBlock::StyledLiteral(
+            (0..4)
+                .map(|id| StyledLine {
+                    text: format!("# action row {id} with prose beside"),
+                    faces: Vec::new(),
+                    actions: vec![SourceAction {
+                        start: 0,
+                        end: 1,
+                        id: ActionId(id),
+                        hover: false,
+                    }],
+                })
+                .collect(),
+        )],
+        100,
+    );
+    projection.actions.provider = Some(std::sync::Arc::new(Actions));
+    let source = crate::mode::inspection_document(projection).unwrap();
+    let path = std::path::PathBuf::from("*actions*");
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("action row 0"),
+            // An inspection action opens its details beside the rows.
+            Step::Click(Duration::from_millis(1), "# action row 2", None),
+            Step::Frame("Detail of 2"),
+            // Another press in the body closes the explicit preview.
+            Step::Click(Duration::from_millis(2), "prose", None),
+            Step::FrameWithout("Detail of 2"),
+            // A button runs its named command as its key would.
+            Step::Click(Duration::from_millis(3), "# action row 1", None),
+            Step::Frame("No outline for this file"),
+            k(4, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let _session = tui::key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    dump(
+        "document-actions.txt",
+        &output.borrow(),
+        &checkpoints.borrow(),
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+}

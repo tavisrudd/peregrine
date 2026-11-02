@@ -1,6 +1,8 @@
 //! The TUI root's unit tests, one child module per suite.
 
 mod bench_harness;
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+mod body_mouse;
 mod chrome;
 mod companion;
 mod document_scan;
