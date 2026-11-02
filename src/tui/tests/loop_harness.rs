@@ -475,6 +475,8 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
             Step::Frame("Alpha 1"),
             Step::Click(Duration::ZERO, "Follow target", None),
             Step::Frame("Beta"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('b'), KeyModifiers::NONE)),
+            Step::Frame("Alpha"),
             Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
         ],
     );
@@ -493,6 +495,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         extras: Default::default(),
     };
     tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert_eq!(initialized.runtime.navigation.telemetry_path(), path);
     trace::flush();
     let mut records = Vec::new();
     while let Ok(batch) = reader.try_recv() {
@@ -542,6 +545,86 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     assert!(records.iter().any(|record| matches!(record,
         Record::PointerTarget { id, region: PointerRegion::Link, .. } if *id == link_id)));
     drop(reader);
+}
+
+#[test]
+fn frontend_open_reply_waits_for_chained_resource_installation() {
+    use crate::tui::frame_state::{session, Fixture};
+    use std::io::BufRead;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::frontend_open_reply_waits_for_chained_resource_installation",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("frontend-chained-open");
+    let path = fixture.path("a.org");
+    let target = fixture.path("b.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let mut runtime = session(&fixture, 100);
+    let (connection, peer) = crate::frontend::test_connection(None);
+    let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
+    service.begin("open-test".into(), true);
+    runtime.frontend = Some(service);
+    let (release, gate) = std::sync::mpsc::channel();
+    let link = tui::FileLink {
+        path: target.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::spawn(
+        "b.org".into(),
+        "test gated open",
+        move |permit| {
+            loop {
+                match gate.recv_timeout(Duration::from_millis(10)) {
+                    Ok(()) => break,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !permit.cancelled() => {}
+                    _ => return Err("open gate cancelled".into()),
+                }
+            }
+            let envelope =
+                tui::load_resource_envelope(&link, None, 100).map_err(|error| error.to_string())?;
+            Ok(tui::navigation::Opened::resolved(link, envelope))
+        },
+    ));
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("Alpha"),
+            Step::Release(release),
+            Step::Frame("Beta"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        ],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert_eq!(initialized.runtime.navigation.telemetry_path(), target);
+    assert_eq!(checkpoints.borrow().len(), 2);
+    let mut line = String::new();
+    std::io::BufReader::new(peer).read_line(&mut line).unwrap();
+    let response: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(response["id"], "open-test");
+    assert!(response.get("result").is_some(), "{response}");
 }
 
 #[test]

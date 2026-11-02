@@ -3616,6 +3616,46 @@ fn a_narrow_frame_shows_the_selected_window_and_restores_the_pair() {
 }
 
 #[test]
+fn open_completion_logs_the_chained_job_and_clears_the_notice() {
+    let fixture = Fixture::new("open-completion-effects");
+    let mut session = session(&fixture, 100);
+    session
+        .frame
+        .echo
+        .notice("previous notice".into(), Duration::from_secs(5));
+    let job =
+        async_open::OpenJob::spawn("next.org".into(), "test open", |_| Err("finished".into()))
+            .with_note(Some("xref note".into()));
+    session.navigation.pending_source_open = Some(job);
+    let before = session.messages.entry_count();
+    session.finish_open_effects();
+    assert_eq!(session.messages.entry_count(), before + 1);
+    assert!(session
+        .messages
+        .org_source()
+        .text
+        .contains("Opening next.org"));
+    assert!(session.frame.echo.notice.is_none());
+    assert_eq!(
+        session
+            .navigation
+            .pending_source_open
+            .as_ref()
+            .unwrap()
+            .note(),
+        Some("xref note")
+    );
+    session.navigation.pending_source_open = None;
+    session
+        .frame
+        .echo
+        .notice("another notice".into(), Duration::from_secs(5));
+    session.finish_open_effects();
+    assert_eq!(session.messages.entry_count(), before + 1);
+    assert!(session.frame.echo.notice.is_none());
+}
+
+#[test]
 fn window_change_replays_only_a_refit_and_replaces_the_deferred_slot() {
     let fixture = Fixture::new("window-change-replay");
     let mut session = session(&fixture, 101);
