@@ -38,6 +38,7 @@ struct Control {
     notifier: Arc<UiNotifier>,
     writer: UnixStream,
     stopped: AtomicBool,
+    observe: bool,
     fence_target: AtomicU64,
     fence_request: AtomicU64,
     fence_receipt: AtomicU64,
@@ -162,6 +163,7 @@ impl Listener {
             notifier: Arc::clone(&wake.notifier),
             writer: control_writer,
             stopped: AtomicBool::new(false),
+            observe: cfg!(test) || crate::frontend::active().is_some(),
             fence_target: AtomicU64::new(0),
             fence_request: AtomicU64::new(0),
             fence_receipt: AtomicU64::new(0),
@@ -295,6 +297,9 @@ impl Listener {
     }
     /// Request publication through a terminal byte prefix without waiting on UI.
     pub(super) fn fence(&self, through: u64) -> Option<u64> {
+        if !self.control.observe {
+            return None;
+        }
         let generation = self
             .control
             .fence_request
@@ -644,9 +649,11 @@ fn run(
                         return Ok(());
                     }
                     Ok(Some(len)) => {
-                        byte_position = byte_position
-                            .checked_add(len as u64)
-                            .ok_or("terminal input byte position overflow")?;
+                        if control.observe {
+                            byte_position = byte_position
+                                .checked_add(len as u64)
+                                .ok_or("terminal input byte position overflow")?;
+                        }
                         if len < ring::READ_SIZE {
                             break;
                         }
@@ -667,11 +674,17 @@ fn run(
                 }
             }
         }
-        control
-            .published_bytes
-            .store(byte_position, Ordering::Release);
+        if control.observe {
+            control
+                .published_bytes
+                .store(byte_position, Ordering::Release);
+        }
         flush(producer, &control.notifier, clock);
-        let request = control.fence_request.load(Ordering::Acquire);
+        let request = if control.observe {
+            control.fence_request.load(Ordering::Acquire)
+        } else {
+            0
+        };
         if request != 0
             && request != control.fence_receipt.load(Ordering::Relaxed)
             && active

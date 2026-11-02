@@ -20,13 +20,16 @@ pub(in crate::tui) struct Progress {
 pub(super) fn install(
     source: Box<dyn RawSource>,
     escape_window: Duration,
-) -> (SourceGuard, Rc<Cell<Progress>>) {
-    let progress = Rc::new(Cell::new(Progress {
-        boundary: true,
-        ..Progress::default()
-    }));
+    track: bool,
+) -> (SourceGuard, Option<Rc<Cell<Progress>>>) {
+    let progress = track.then(|| {
+        Rc::new(Cell::new(Progress {
+            boundary: true,
+            ..Progress::default()
+        }))
+    });
     let mut reader = Reader::new(source, escape_window);
-    reader.progress = Some(Rc::clone(&progress));
+    reader.progress = progress.clone();
     (
         crossterm::event::ingress::install(Box::new(reader)),
         progress,
@@ -124,12 +127,14 @@ impl Reader {
                     self.parser
                         .advance(&self.bytes[self.cursor..self.len], self.at, self.more);
                 self.cursor += used;
-                if let Some(consumed) = self.consumed.checked_add(used as u64) {
-                    self.consumed = consumed;
-                } else {
-                    self.overflowed = true;
+                if self.progress.is_some() {
+                    if let Some(consumed) = self.consumed.checked_add(used as u64) {
+                        self.consumed = consumed;
+                    } else {
+                        self.overflowed = true;
+                    }
+                    self.update_progress();
                 }
-                self.update_progress();
                 event
             } else {
                 None

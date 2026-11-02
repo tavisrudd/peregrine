@@ -242,7 +242,7 @@ pub(super) struct UiOutput {
     pub(super) tmux: bool,
     transport: Transport,
     presentation: Rc<RefCell<super::terminal_region::Presentation>>,
-    output_position: Rc<RefCell<OutputPosition>>,
+    output_position: Option<Rc<RefCell<OutputPosition>>>,
     // PTY writability can change asynchronously between test observations.
     #[cfg(test)]
     decoration_ready_override: Option<bool>,
@@ -281,7 +281,7 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Memory(output),
             presentation: Rc::default(),
-            output_position: Rc::default(),
+            output_position: Some(Rc::default()),
             decoration_ready_override: Some(true),
         }
     }
@@ -295,7 +295,7 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Stdout(io::stdout()),
             presentation: Rc::default(),
-            output_position: Rc::default(),
+            output_position: crate::frontend::active().map(|_| Rc::default()),
             #[cfg(test)]
             decoration_ready_override: None,
         }
@@ -322,7 +322,11 @@ impl UiOutput {
             tmux: false,
             transport: Transport::Tty(Rc::new(RefCell::new(BufWriter::new(tty)))),
             presentation: Rc::default(),
-            output_position: Rc::default(),
+            output_position: if cfg!(test) || crate::frontend::active().is_some() {
+                Some(Rc::default())
+            } else {
+                None
+            },
             #[cfg(test)]
             decoration_ready_override: None,
         }
@@ -339,7 +343,7 @@ impl UiOutput {
             tmux: self.tmux,
             transport,
             presentation: Rc::clone(&self.presentation),
-            output_position: Rc::clone(&self.output_position),
+            output_position: self.output_position.clone(),
             #[cfg(test)]
             decoration_ready_override: self.decoration_ready_override,
         }
@@ -374,7 +378,7 @@ impl UiOutput {
     }
 
     pub(super) fn output_witness(&self) -> Option<(Rc<str>, u64)> {
-        let position = self.output_position.borrow();
+        let position = self.output_position.as_ref()?.borrow();
         position
             .flushed
             .map(|through| (position.epoch.clone(), through))
@@ -468,7 +472,10 @@ impl Write for UiOutput {
             Transport::Stdout(output) => output.write(bytes),
             Transport::Tty(output) => output.borrow_mut().write(bytes),
         };
-        let mut position = self.output_position.borrow_mut();
+        let Some(position) = self.output_position.as_ref() else {
+            return result;
+        };
+        let mut position = position.borrow_mut();
         match result {
             Ok(n) => {
                 position.written = position
@@ -491,7 +498,10 @@ impl Write for UiOutput {
             Transport::Stdout(output) => output.flush(),
             Transport::Tty(output) => output.borrow_mut().flush(),
         };
-        let mut position = self.output_position.borrow_mut();
+        let Some(position) = self.output_position.as_ref() else {
+            return result;
+        };
+        let mut position = position.borrow_mut();
         position.flushed = result.as_ref().ok().map(|_| position.written);
         result
     }

@@ -57,20 +57,26 @@ fn terminal_transport_rejects_zero_dimensions() {
 #[test]
 fn warm_ui_transport_writes_allocate_nothing() {
     use std::io::Read;
-    let (mut master, mut output) = terminal_pair(54, 24);
-    output.write_all(b"a").unwrap();
-    let ((), allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..256 {
-            assert_eq!(output.physical_size().unwrap(), (54, 24));
-            output.write_all(b"x").unwrap();
+    for tracked in [false, true] {
+        let (mut master, mut output) = terminal_pair(54, 24);
+        if !tracked {
+            output.output_position = None;
         }
-    });
-    assert_eq!(allocations, 0);
-    output.flush().unwrap();
-    let mut bytes = [0; 257];
-    master.read_exact(&mut bytes).unwrap();
-    assert_eq!(bytes[0], b'a');
-    assert!(bytes[1..].iter().all(|byte| *byte == b'x'));
+        output.write_all(b"a").unwrap();
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..256 {
+                assert_eq!(output.physical_size().unwrap(), (54, 24));
+                output.write_all(b"x").unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
+        output.flush().unwrap();
+        assert_eq!(output.output_witness().is_some(), tracked);
+        let mut bytes = [0; 257];
+        master.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes[0], b'a');
+        assert!(bytes[1..].iter().all(|byte| *byte == b'x'));
+    }
 }
 
 #[test]

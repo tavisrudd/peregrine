@@ -141,6 +141,8 @@ admission retains the existing peer refresh. The terminal listener publishes a
 byte-prefix fence only after its ring publication; the existing reader and
 decoder separately establish admission and drain. A successful presentation
 records the output transport's flushed byte position and accepted serial.
+The input and output byte counters are enabled only for a connected controller;
+ordinary sessions retain the unarmed input and output paths.
 The generic cursor boundary no-op closes explicitly before unrelated animation
 painting. This does not establish general per-cell causal attribution for every
 simultaneous input and autonomous update.

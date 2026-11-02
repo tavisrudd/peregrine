@@ -146,8 +146,9 @@ impl Session {
                 let (source, progress) = ingress::install(
                     Box::new(listener::Input(std::rc::Rc::clone(listener))),
                     escape_window,
+                    crate::frontend::active().is_some(),
                 );
-                *listener.ingress_progress.borrow_mut() = Some(progress);
+                *listener.ingress_progress.borrow_mut() = progress;
                 source
             });
             Ok(Self { listener, source })

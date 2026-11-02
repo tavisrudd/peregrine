@@ -55,7 +55,9 @@ fn fence_receipt_does_not_hide_an_incomplete_decoder_prefix() {
     let (_guard, progress) = super::super::ingress::install(
         Box::new(Input(Rc::clone(&listener))),
         super::super::ESC_WINDOW,
+        true,
     );
+    let progress = progress.unwrap();
     *listener.ingress_progress.borrow_mut() = Some(Rc::clone(&progress));
     super::super::LISTENER.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&listener)));
     let ticket = listener.fence(2).unwrap();
@@ -479,6 +481,7 @@ fn raw_read_through_ui_decoding_and_observation_allocates_nothing() {
     let input = super::super::ingress::install(
         Box::new(Input(Rc::clone(&listener))),
         super::super::ESC_WINDOW,
+        false,
     );
     // Leave a recognized partial sequence in the UI parser, then force a
     // peer's transport wake before any completing bytes can arrive.

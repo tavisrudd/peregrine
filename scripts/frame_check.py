@@ -457,7 +457,8 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
     def barrier(timeout: float) -> None:
         request_id = f"controller:barrier{len(barriers)}"
         expected = len(raw_input)
-        barriers.append({"request": request_id, "requested_input": str(expected),
+        barriers.append({"request": request_id, "session": session, "connection": connection,
+                         "requested_input": str(expected),
                          "requested_geometry": {"columns": columns, "rows": height}})
         provider.send({"id": request_id, "method": "ui.frame_barrier", "params": {
             "session": session, "connection": connection, "frame": frame_id,
@@ -1394,7 +1395,8 @@ class CaptureDumpTests(unittest.TestCase):
 
         def terminal_capture(text):
             raw = FRAME_BEGIN + b"\x1b[Hheader\r\n" + text.encode() + FRAME_END
-            return Capture(raw, [(len(raw), 0.125)], [], [len(raw)])
+            return Capture(raw, [(len(raw), 0.125)], [], [len(raw)], b"keys",
+                           [{"request": "controller:b", "session": "s", "connection": "e"}])
 
         burst = terminal_capture("burst final")
         settled = terminal_capture("settled final")
@@ -1421,6 +1423,9 @@ class CaptureDumpTests(unittest.TestCase):
                         ("stage-settled", settled, "settled final", "burst final"),
                     ]:
                         self.assertEqual((dump / f"{name}.raw").read_bytes(), captured.raw)
+                        self.assertEqual((dump / f"{name}.input").read_bytes(), b"keys")
+                        self.assertEqual(json.loads((dump / f"{name}.barriers.json").read_text()),
+                                         captured.barriers)
                         replay = (dump / f"{name}.frames").read_text()
                         self.assertIn("=== frame 0 at 0.125", replay)
                         self.assertIn(final, replay)

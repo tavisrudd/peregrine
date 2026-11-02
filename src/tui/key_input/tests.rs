@@ -38,7 +38,7 @@ fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
         }
     }
     let at = Instant::now() - Duration::from_millis(20);
-    let _reader = ingress::install(Box::new(Bytes { at, sent: false }), ESC_WINDOW);
+    let _reader = ingress::install(Box::new(Bytes { at, sent: false }), ESC_WINDOW, false);
     let mut decoder = Decoder::default();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1024 {
@@ -98,7 +98,7 @@ fn delayed_ui_drain_reads_queued_chunks_before_expiring_escape() {
             at + window,
         ),
     ] {
-        let _reader = ingress::install(Box::new(Chunks(chunks.into())), window);
+        let _reader = ingress::install(Box::new(Chunks(chunks.into())), window, false);
         assert!(event::poll(Duration::ZERO).unwrap());
         let stamped = event::read_timed().unwrap();
         assert_eq!(
