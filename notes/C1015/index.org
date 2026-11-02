@@ -277,10 +277,12 @@ the unbound fall-through.
 comments and function signatures. Payback: C424 registers the Org- and
 document-only rows (=OrgEnter=, link preview, backlinks, prepared actions,
 the viewport preview's =source_view.is_none()= gate) with their modes and
-deletes their route rows; C1020's selected-entry conversion and C1021 move
-the remaining pre-call arms (entry window, hosted menu, zoxide,
-=RefreshInteractionStats=) behind the same entry, deleting their loop
-copies and the second command dispatch spelled there.
+deletes their route rows. C1020's selected-entry conversion takes the
+entry-window checks before the call. C1021 moves =RefreshInteractionStats=
+and the statistics rows to their mode. The hosted-menu and zoxide-jump
+checks that stay before the call have no owning card: C546 owns the
+palette/theme completion controller and C810 the overlay map stack, and
+neither covers hosted-menu command dispatch.
 
 Tests: [[file-rev:2c6dba8d1:src/tui/commands/tests.rs][executor tests]]
 drive the loop's own =execute= call (named route coverage over

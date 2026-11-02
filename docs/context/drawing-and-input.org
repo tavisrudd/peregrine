@@ -942,10 +942,12 @@ Tree-only views and viewport previews answer with their selected position.
   ends the turn with =Some=; =None= falls through to physical paging, the wheel
   and the open file picker, which only find-file commands and unhandled keys
   reach. Editor handoff asks the selected view's
-  =StorePoint::editor_location=. Remaining in the loop before the call: the which-key prefix menu, pick-invocation gating,
-  hosted-menu and zoxide commands, the entry-window arms (left for C1020's
-  selected-entry conversion), =RefreshInteractionStats= (it needs the
-  admission's repeat result before the search hold) and search-command holds.
+  =StorePoint::editor_location=.
+  Remaining in the loop before the call: the which-key prefix menu, the
+  frontend dispatch observer, pick-invocation gating, hosted-menu and zoxide
+  commands, the entry-window arms (left for C1020's selected-entry
+  conversion), =RefreshInteractionStats= (it needs the admission's repeat
+  result before the search hold) and search-command holds.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Qualified namespace and name values come from =src/command_name.rs=;
   command identities retain their mode association and dispatch here.
@@ -960,8 +962,9 @@ Tree-only views and viewport previews answer with their selected position.
   the preferred-key rule shared with help instead of rebuilding maps per entry.
   Keys and accepted M-x commands enter one command executor,
   =commands::execute=, after the loop resolves and admits them. Invocation
-  origin distinguishes a real key from palette or internal intent. The palette closes before acceptance is checked against the current
-  owner. Window, cursor, survey and entry operations stay with their existing
+  origin distinguishes a real key from palette or internal intent. The
+  palette closes before acceptance is checked against the current owner.
+  Window, cursor, survey and entry operations stay with their existing
   owners; named execution never invents a physical key. Buffer-boundary commands
   belong to the executable inventory and use the same document, source, tree
   and entry endpoint operations as their bindings. Real input needed by a
