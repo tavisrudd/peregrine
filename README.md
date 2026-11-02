@@ -2707,7 +2707,7 @@ LaTeX outlines include sections, labels, macros and environments. The new query-
 outlines support files up to 2 MiB. Other source files still open with bat highlighting.
 On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
 
-Rust is coloured by tree-sitter rather than bat: a file of up to 4 MiB is
+Rust and Python are coloured by tree-sitter: a file of up to 4 MiB is
 parsed once, in the background, for both its outline and its colours, and the
 colours are kept without the parse. Until that parse lands, and for larger
 files, rows on screen are coloured from a parse of the lines around them, so a
@@ -3367,7 +3367,7 @@ theme's faces still apply. `bat --list-themes` lists bat's themes, though the
 bat installed on your system may be another version than the one built into
 `pere`.
 
-In a source file coloured by tree-sitter (Rust today), each highlight capture
+In a source file coloured by tree-sitter (Rust and Python), each highlight capture
 also has a face over the syntax theme: `syntax-keyword`, `syntax-string`,
 `syntax-function` and the rest in the table below. These faces are empty by
 default, so a capture keeps the syntax theme's colour for it; a theme or your

@@ -145,6 +145,35 @@ pub(crate) fn parser(generated: &Generated) -> Parser {
 /// opened inside a block comment and a raw string; the crate's all-caps
 /// constant pattern, whose regex ends in a stray quote, cannot match.
 fn quick_sources(module: &str) -> (Vec<(String, Vec<u8>)>, &'static [usize]) {
+    if module == "python" {
+        let fixture = r#"@decorator
+class Café:
+    @classmethod
+    async def build(cls, value: int) -> str:
+        CONSTANT = None
+        ordinary = len(value)
+        len = "shadow"
+        number = 42.5
+        flag = True and False
+        text = f"value {ordinary!r}\n"
+        cls.member(value)
+        return str(text)  # comment
+broken = (
+"#;
+        let multiline = format!(
+            "{}\ntext = \"\"\"\n{}\"\"\"\n{}",
+            "def before():\n    return 1\n".repeat(20),
+            "def fake():\n    return f'{len(value)}'\n".repeat(75),
+            "def after():\n    return len('ok')\n".repeat(20),
+        );
+        return (
+            vec![
+                ("Python fixture".to_owned(), fixture.as_bytes().to_vec()),
+                ("Python multiline".to_owned(), multiline.into_bytes()),
+            ],
+            &[],
+        );
+    }
     assert_eq!(
         module, "rust",
         "the {module} matcher needs its own row oracle sources"

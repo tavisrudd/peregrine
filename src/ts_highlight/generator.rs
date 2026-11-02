@@ -45,18 +45,26 @@ pub(crate) struct Generated {
 
 /// Every generated matcher. A mode whose `Highlight::tree_sitter` names a
 /// capability must have its entry here (`every_tree_sitter_mode_is_generated`).
-pub(crate) const GENERATED: &[Generated] = &[Generated {
-    module: "rust",
-    query: || {
-        format!(
-            "{}\n{}",
-            include_str!("rust.scm"),
-            tree_sitter_rust::HIGHLIGHTS_QUERY
-        )
+pub(crate) const GENERATED: &[Generated] = &[
+    Generated {
+        module: "rust",
+        query: || {
+            format!(
+                "{}\n{}",
+                include_str!("rust.scm"),
+                tree_sitter_rust::HIGHLIGHTS_QUERY
+            )
+        },
+        colour: &crate::mode::RUST_COLOUR,
+        pattern_count: super::rust::PATTERN_COUNT,
     },
-    colour: &crate::mode::RUST_COLOUR,
-    pattern_count: super::rust::PATTERN_COUNT,
-}];
+    Generated {
+        module: "python",
+        query: || tree_sitter_python::HIGHLIGHTS_QUERY.to_owned(),
+        colour: &crate::mode::PYTHON_COLOUR,
+        pattern_count: super::python::PATTERN_COUNT,
+    },
+];
 
 /// The [`GENERATED`] entry of `module`.
 pub(crate) fn generated(module: &str) -> &'static Generated {

@@ -811,7 +811,12 @@ pub(crate) struct EmbeddedRegion {
 }
 
 struct DefaultHighlight;
-struct RustHighlight;
+struct TreeHighlight {
+    syntax: &'static str,
+    full_pass: bool,
+    typed_rows: bool,
+    colour: &'static TreeSitterColour,
+}
 struct ElispHighlight;
 struct ModuleHighlight;
 struct ConfigHighlight;
@@ -831,20 +836,18 @@ impl Highlight for ConfigHighlight {
     }
 }
 
-impl Highlight for RustHighlight {
+impl Highlight for TreeHighlight {
     fn syntax(&self) -> Option<&'static str> {
-        Some("Rust")
+        Some(self.syntax)
     }
     fn full_pass(&self) -> bool {
-        true
+        self.full_pass
     }
-
     fn typed_rows(&self) -> bool {
-        true
+        self.typed_rows
     }
-
     fn tree_sitter(&self) -> Option<&'static TreeSitterColour> {
-        Some(&RUST_COLOUR)
+        Some(self.colour)
     }
 }
 
@@ -854,6 +857,13 @@ pub(crate) static RUST_COLOUR: TreeSitterColour = TreeSitterColour {
     language: || tree_sitter_rust::LANGUAGE.into(),
     visit: crate::ts_highlight::rust::visit,
     capture_names: crate::ts_highlight::rust::CAPTURE_NAMES,
+};
+
+/// tree-sitter-python with the generated shipped highlight query.
+pub(crate) static PYTHON_COLOUR: TreeSitterColour = TreeSitterColour {
+    language: || tree_sitter_python::LANGUAGE.into(),
+    visit: crate::ts_highlight::python::visit,
+    capture_names: crate::ts_highlight::python::CAPTURE_NAMES,
 };
 
 impl Highlight for ElispHighlight {
@@ -1428,7 +1438,12 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     label: "Rust",
     doc: Some("Rust source with its symbol outline"),
     definition_rules: Some(&definition_rules::RUST),
-    highlight: Some(&RustHighlight),
+    highlight: Some(&TreeHighlight {
+        syntax: "Rust",
+        full_pass: true,
+        typed_rows: true,
+        colour: &RUST_COLOUR,
+    }),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
         outline: source_outline::rust_declarations,
@@ -1451,7 +1466,12 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
-    highlight: Some(&SyntaxHighlight("Python")),
+    highlight: Some(&TreeHighlight {
+        syntax: "Python",
+        full_pass: false,
+        typed_rows: false,
+        colour: &PYTHON_COLOUR,
+    }),
     doc: Some("Python source with its symbol outline"),
     definition_rules: Some(&definition_rules::PYTHON),
     symbols: Some(&Grammar {

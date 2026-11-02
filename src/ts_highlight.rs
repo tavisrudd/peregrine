@@ -13,7 +13,9 @@ use tree_sitter::{Language, Node};
 
 #[cfg(test)]
 pub(crate) mod generator;
-// Written by the generator; `generated_matchers_are_fresh` checks it.
+// Written by the generator; `generated_matchers_are_fresh` checks each module.
+#[rustfmt::skip]
+pub(crate) mod python;
 #[rustfmt::skip]
 pub(crate) mod rust;
 mod runtime;

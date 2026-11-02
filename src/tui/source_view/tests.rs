@@ -2332,6 +2332,28 @@ fn worker_setup(source: &str, name: &str) -> WorkerSetup {
     }
 }
 
+#[test]
+fn python_mode_uses_shared_tree_colours_without_changing_its_policy() {
+    let source =
+        "@decorator\nclass Café:\n    def answer(self) -> int:\n        return len('value')\n";
+    let setup = worker_setup(source, "fixture.py");
+    assert_eq!(
+        crate::mode::mode_for(Path::new("fixture.py")),
+        &crate::mode::PYTHON_MODE
+    );
+    assert!(!setup.highlight.full_pass());
+    assert!(!setup.highlight.typed_rows());
+    let rust = crate::mode::mode_for(Path::new("fixture.rs")).highlight();
+    assert!(rust.full_pass());
+    assert!(rust.typed_rows());
+    let colour = whole_parse(&setup).expect("Python supplies the shared tree colour capability");
+    assert_eq!((colour.language)(), tree_sitter_python::LANGUAGE.into());
+    let rows = far_rows("fixture.py", source, 2);
+    assert!(rows
+        .iter()
+        .all(|(_, row)| pere_text::strip_ansi(row) == "class Café:"));
+}
+
 fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
     let (request_tx, request_rx) = mpsc::channel();
     let (result_tx, result_rx) = crate::worker::ui_channel(crate::wake::SOURCE_RESULTS);

@@ -1057,28 +1057,39 @@ fn nord() -> Option<SyntaxTheme> {
 
 #[test]
 fn tree_sitter_retheme_restyles_rows_without_reparsing() {
-    let source = comment_closing_in_chunk();
-    let path = Path::new("deep.rs");
-    for whole in [false, true] {
-        let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
-        if whole {
-            highlighter.install(Some(whole_runs(source.as_bytes(), path)));
+    let sources = [
+        ("deep.rs", comment_closing_in_chunk()),
+        (
+            "deep.py",
+            "def example(value: int):\n    return len(value)\n".repeat(1500),
+        ),
+    ];
+    for (name, source) in &sources {
+        let path = Path::new(name);
+        for whole in [false, true] {
+            let mut highlighter = tree_highlighter(source.as_bytes(), path, true);
+            if whole {
+                highlighter.install(Some(whole_runs(source.as_bytes(), path)));
+            }
+            let before = highlighter.rows(22, true).unwrap();
+            highlighter.retheme(crate::tui::faces::SyntaxColours {
+                theme: nord(),
+                faces: Default::default(),
+            });
+            let after = highlighter.rows(22, true).unwrap();
+            assert_eq!(
+                highlighter.window_parses(),
+                usize::from(!whole),
+                "{name}: the covering window was parsed again"
+            );
+            for (old, new) in before.rows.iter().zip(&after.rows) {
+                assert_eq!(pere_text::strip_ansi(old), pere_text::strip_ansi(new));
+            }
+            assert_ne!(
+                before.rows, after.rows,
+                "{name}: the new theme changed no colour"
+            );
         }
-        let before = highlighter.rows(22, true).unwrap();
-        highlighter.retheme(crate::tui::faces::SyntaxColours {
-            theme: nord(),
-            faces: Default::default(),
-        });
-        let after = highlighter.rows(22, true).unwrap();
-        assert_eq!(
-            highlighter.window_parses(),
-            usize::from(!whole),
-            "the covering window was parsed again"
-        );
-        for (old, new) in before.rows.iter().zip(&after.rows) {
-            assert_eq!(pere_text::strip_ansi(old), pere_text::strip_ansi(new));
-        }
-        assert_ne!(before.rows, after.rows, "the new theme changed no colour");
     }
 }
 
@@ -1243,63 +1254,69 @@ fn source_print_matches_tree_sitter_viewer_colours() {
     use std::process::Command;
 
     let sandbox = tempfile::tempdir().unwrap();
-    let path = sandbox.path().join("fixture.rs");
-    let source = b"fn first() {\n    let text = \"hello\";\n}\n";
-    std::fs::write(&path, source).unwrap();
-    let face = "syntax-keyword-storage = { fg = \"#ff0000\", bold = true }";
+    let face = "syntax-keyword = { fg = \"#ff0000\", bold = true }";
     let face_path = sandbox.path().join("faces.toml");
     std::fs::write(
         &face_path,
         format!("[faces]\nsyntax-theme = \"Nord\"\n{face}\n"),
     )
     .unwrap();
-    // Run the existing CLI fixture in this very test executable: focused and
-    // retained test builds need no separately built or possibly stale binary.
-    let arguments = ["pere", path.to_str().unwrap(), "--print", "--pretty"];
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "cli::tests::non_tui_commands_never_start_listener_detect_wait_or_change_affinity",
-            "--nocapture",
-        ])
-        .env(
-            "PERE_TEST_NON_TUI_ARGUMENTS",
-            serde_json::to_string(&arguments).unwrap(),
-        )
-        .env("PERE_FACES", face_path)
-        .env("XDG_CONFIG_HOME", sandbox.path().join("config"))
-        .env("XDG_STATE_HOME", sandbox.path().join("state"))
-        .env("XDG_CACHE_HOME", sandbox.path().join("cache"))
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let printed = String::from_utf8(output.stdout).unwrap();
-    // The test harness prints its own prefix; the explicit face guarantees
-    // the first source cell starts with SGR, so retain it for Canvas decoding.
-    let printed = &printed[printed.find("\x1b[").expect("styled CLI output")..];
-    let mut viewer = tree_highlighter(source, &path, true);
-    viewer.retheme(crate::tui::faces::SyntaxColours {
-        theme: nord(),
-        faces: syntax_faces(face),
-    });
-    viewer.install(Some(whole_runs(source, &path)));
-    let rows = viewer.rows(0, false).unwrap().rows;
-    let printed: Vec<_> = printed.lines().take(rows.len()).collect();
-    assert_eq!(printed.len(), rows.len());
-    for width in [100, 54] {
-        for (actual, expected) in printed.iter().zip(&rows) {
-            let mut canvas = crate::tui::canvas::Canvas::new(width, 2);
-            canvas.text(0, 0, actual, width);
-            canvas.text(1, 0, expected, width);
-            assert_eq!(
-                canvas.row(0),
-                canvas.row(1),
-                "CLI differs from viewer at {width}"
+    for (name, source) in [
+        (
+            "fixture.rs",
+            &b"fn first() {\n    let text = \"hello\";\n}\n"[..],
+        ),
+        (
+            "fixture.py",
+            &b"def first():\n    text = \"hello\"\n    return len(text)\n"[..],
+        ),
+    ] {
+        let path = sandbox.path().join(name);
+        std::fs::write(&path, source).unwrap();
+        let mut viewer = tree_highlighter(source, &path, true);
+        viewer.retheme(crate::tui::faces::SyntaxColours {
+            theme: nord(),
+            faces: syntax_faces(face),
+        });
+        viewer.install(Some(whole_runs(source, &path)));
+        let rows = viewer.rows(0, false).unwrap().rows;
+        for flags in [&["--print", "--pretty"][..], &["--pretty"][..]] {
+            // Reuse the CLI fixture in this test executable, avoiding a stale binary.
+            let mut arguments = vec!["pere", path.to_str().unwrap()];
+            arguments.extend_from_slice(flags);
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "cli::tests::non_tui_commands_never_start_listener_detect_wait_or_change_affinity",
+                    "--nocapture",
+                ])
+                .env(
+                    "PERE_TEST_NON_TUI_ARGUMENTS",
+                    serde_json::to_string(&arguments).unwrap(),
+                )
+                .env("PERE_FACES", &face_path)
+                .env("XDG_CONFIG_HOME", sandbox.path().join("config"))
+                .env("XDG_STATE_HOME", sandbox.path().join("state"))
+                .env("XDG_CACHE_HOME", sandbox.path().join("cache"))
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
             );
+            let printed = String::from_utf8(output.stdout).unwrap();
+            let printed = &printed[printed.find("\x1b[").expect("styled CLI output")..];
+            let printed: Vec<_> = printed.lines().take(rows.len()).collect();
+            assert_eq!(printed.len(), rows.len());
+            for width in [100, 54] {
+                for (actual, expected) in printed.iter().zip(&rows) {
+                    let mut canvas = crate::tui::canvas::Canvas::new(width, 2);
+                    canvas.text(0, 0, actual, width);
+                    canvas.text(1, 0, expected, width);
+                    assert_eq!(canvas.row(0), canvas.row(1), "{name} {flags:?} at {width}");
+                }
+            }
         }
     }
 }
@@ -1450,12 +1467,12 @@ fn a_cancelled_whole_parse_stops_without_colours_or_outline() {
 /// The outline `parse_whole` walks from its tree, and the one
 /// `source_outline::parse` makes (by pieces above 256 KiB).
 fn outlines(
+    mode: &'static crate::mode::MajorMode,
     source: &[u8],
 ) -> (
     Vec<crate::source_outline::Symbol>,
     Vec<crate::source_outline::Symbol>,
 ) {
-    let mode = &crate::mode::RUST_MODE;
     let starts = crate::resource::line_starts(source);
     let mut shared = None;
     parse_whole(
@@ -1484,10 +1501,18 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
             .iter()
             .find(|(path, _)| *path == file)
             .expect("source is embedded");
-        let (shared, parsed) = outlines(text.as_bytes());
+        let (shared, parsed) = outlines(&crate::mode::RUST_MODE, text.as_bytes());
         assert!(!shared.is_empty());
         assert_eq!(shared, parsed, "{file}");
     }
+}
+
+#[test]
+fn python_shared_parse_keeps_the_mode_outline() {
+    let source = "@decorator\nclass Café:\n    def method(self):\n        def nested():\n            return len('x')\n        return nested()\n";
+    let (shared, parsed) = outlines(&crate::mode::PYTHON_MODE, source.as_bytes());
+    assert!(!shared.is_empty());
+    assert_eq!(shared, parsed);
 }
 
 /// The same over the deep-open fixtures (`crate::test_fixtures::deep_open_dir`).
@@ -1497,7 +1522,7 @@ fn the_shared_parse_outline_equals_the_outline_parse_on_fixtures() {
     let dir = crate::test_fixtures::deep_open_dir();
     for name in ["mode.rs", "big.rs", "huge.rs"] {
         let source = std::fs::read(dir.join(name)).unwrap();
-        let (shared, parsed) = outlines(&source);
+        let (shared, parsed) = outlines(&crate::mode::RUST_MODE, &source);
         assert_eq!(shared, parsed, "{name}");
         println!("outline file={name} symbols={}", shared.len());
     }
