@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1055
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C1019 agent during its controller-open terminal check, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e7a-b2d2-7237-86cb-fc35ec3b435a
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+#+title: C1055 — Controller open of a second URI in one c fs view times out
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e7a-b2d2-7237-86cb-fc34e04b479c
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Where: the controller frontend, which lets an external client (here the
+=c fs view= command of the card tool) ask a running viewer to open
+resources through [[file-rev:6b8656b0d:src/tui/frontend.rs][frontend::Service]].
+
+Today =c fs view cards:C1019 cards:C1017= fails with "viewer controller
+request timed out": the first URI opens, but the controller open of the
+second never completes. One debug-build run instead failed with "viewer
+initial resource did not become ready", so the failure looks timing
+dependent. A single URI works. The installed =pere= and the base revision
+before C1019 (=d5712ec7f=) fail the same way, so C1019's observer move did
+not cause it.
+
+Why it matters: asking the viewer for several cards or files at once is a
+normal controller use, and a timeout leaves the client with an error and no
+view.
+
+Target: every URI in one request opens in order and each gets its reply, or
+a clear per-URI failure, within the existing deadlines.
+
+Reuse: the frontend request/reply owner in =frontend.rs= and its gated loop
+tests in =src/tui/tests/loop_harness.rs= (C1019 added open success/failure
+and terminal-input cases there); =docs/context/resource-providers.org=
+describes the controller protocol.
+
+Origin: discovered by the C1019 agent during its controller-open terminal
+check, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e7a-b2d2-7237-86cb-fc33898b0f71
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Allowed paths: =src/tui/frontend.rs=, the controller client side the
+investigation points to, their tests and the loop harness;
+=docs/context/resource-providers.org=. Gate: a scripted loop test opening
+two URIs in one request passes, and a private-tmux run of =c fs view= with
+two card URIs opens both.
+
+* TODO Controller open of a second URI in one c fs view times out
+:PROPERTIES:
+:ID: org:01a19e7a-b2d2-7237-86cb-fc32838e17a8
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Reproduce with two URIs, find where the second open stalls (request
+queueing, the pending-request slot or the initial-resource wait), fix it,
+and add the two-URI loop test.

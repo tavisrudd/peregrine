@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1056
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C1019 agent running scripts/bench_fast.py, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e7a-b310-70d1-8e09-349225eed51f
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+#+title: C1056 — Ready nix command for the fast instruction guard's pyte dependency
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e7a-b310-70d1-8e09-3491a5a8d32f
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Where: the measurement tooling, =scripts/bench_fast.py=, the fast
+instruction guard every loop-refactor card runs per
+[[file-rev:6b8656b0d:docs/context/measurement.org][measurement.org]].
+
+Today the script needs a Python with =pyte=, which plain =python3= on this
+host lacks. =measurement.org= says several times to use "a Python with pyte"
+but gives no ready command for the fast tier, so each agent works one out;
+the C1019 agent used
+=nix shell --impure --expr '(builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux.python3.withPackages (p: [ p.pyte ])' --command ...=.
+
+Why it matters: every performance-gated card runs this guard, and a missing
+recipe costs each session time and invites ad hoc environments.
+
+Target: one documented command (or a flake app or dev shell entry) that runs
+=bench_fast.py= with pyte, named in the fast-tier section of
+=measurement.org=.
+
+Origin: discovered by the C1019 agent running the guard, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e7a-b310-70d1-8e09-3490c7d6eac3
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Allowed paths: =flake.nix= (a dev shell or app only), =scripts/=,
+=docs/context/measurement.org=. Gate: the documented command runs the guard
+from a clean shell.
+
+* TODO Ready nix command for the fast instruction guard's pyte dependency
+:PROPERTIES:
+:ID: org:01a19e7a-b310-70d1-8e09-348f850b439b
+:ADDED: [2026-11-02 Mon 15:56]
+:END:
+
+Add the pyte-enabled entry point and name it in the fast-tier recipe.

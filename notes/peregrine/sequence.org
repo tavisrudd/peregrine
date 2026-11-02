@@ -68,6 +68,7 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
+- [[file:../C1055/index.org][C1055]] — Controller open of a second URI in one c fs view times out.
 
 ** 2. Small fixes
 :PROPERTIES:
@@ -82,6 +83,7 @@ lowest risk to highest.
 
 
 
+- [[file:../C1056/index.org][C1056]] — Ready nix command for the fast instruction guard's pyte dependency.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 
