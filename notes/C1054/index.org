@@ -17,6 +17,7 @@
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
+#+filetags: :parked:
 #+title: C1054 — Other-window link splits reflow a clone on the UI thread
 #+date: 2026-11-01
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

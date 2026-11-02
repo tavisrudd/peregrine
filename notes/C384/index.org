@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C384
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C380 (two live windows), 2026-10-06
 :CREATED_BY: opus-5.5-medium
@@ -10,11 +10,95 @@
 :ID: org:01a11262-953d-7794-a5da-3e0955d9c6f2
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 20:51]--[2026-11-01 Sun 20:51] => 0:00
+CLOCK: [2026-11-01 Sun 20:52]--[2026-11-01 Sun 20:52] => 0:00
+CLOCK: [2026-11-01 Sun 20:53]--[2026-11-01 Sun 20:55] => 0:02
+CLOCK: [2026-11-01 Sun 20:56]--[2026-11-01 Sun 20:59] => 0:03
+CLOCK: [2026-11-01 Sun 20:59]--[2026-11-01 Sun 21:00] => 0:01
+CLOCK: [2026-11-01 Sun 21:12]--[2026-11-01 Sun 21:15] => 0:03
+CLOCK: [2026-11-01 Sun 21:16]--[2026-11-01 Sun 21:19] => 0:03
+CLOCK: [2026-11-01 Sun 21:42]--[2026-11-01 Sun 21:45] => 0:03
+CLOCK: [2026-11-01 Sun 21:45]--[2026-11-01 Sun 21:46] => 0:01
+CLOCK: [2026-11-01 Sun 21:46]--[2026-11-01 Sun 21:58] => 0:12
+CLOCK: [2026-11-01 Sun 21:58]--[2026-11-01 Sun 21:59] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 20:50]
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 20:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 20:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 20:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 20:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 20:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 20:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 21:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 21:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:19]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 21:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 21:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 21:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 21:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-in [2026-11-01 Sun 21:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Clock-out [2026-11-01 Sun 21:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a61-b898-7e32-81f4-b42b0bc1c5c6
+- Card state STARTED → TODO [2026-11-01 Sun 22:07]
+  Note: Parked by Tavis: fix projected +436-621 lines for a worst-case-only freeze; work on archive/C384-split-preparation
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
+#+filetags: :parked:
 #+title: C384 — Move the split window's first reflow off the UI thread
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -108,6 +192,194 @@ committed and shown when its preparation is ready. Retained rows are not
 exposed early at a new width, and no proof is invented for clipped
 old-width rows.
 
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19a62-66ae-70b2-8c9a-e4f0175293d6
+:ADDED: [2026-11-01 Sun 20:51]
+:END:
+
+- Existing owners: [[file-rev:6d0f2c126:src/tui/navigation/windows.rs][window attachment]] builds selected and parked
+  facades separately and currently reflows them synchronously. Extend the
+  shared =WindowRestore= / =WindowPreparation= and =PreparedBuffer= owner in
+  [[file-rev:6d0f2c126:src/tui/navigation.rs][Navigation]], reusing the guarded worker return and publication in
+  [[file-rev:6d0f2c126:src/tui/navigation/kill.rs][window return]]. Document capture and adoption already live in
+  [[file-rev:6d0f2c126:src/tui/document_view/shared.rs][document shared state]]; source capture and coverage live in
+  [[file-rev:6d0f2c126:src/tui/source_view.rs][source view]]. Consolidate attachment construction through that seam,
+  retaining each provider's existing geometry implementation and authorities.
+  The existing retained projection cache, staged geometry and source prefetch
+  remain their respective cache, reflow and syntax owners, not split owners.
+- In [[file-rev:6d0f2c126:src/tui/frame_state.rs][frame state]], derive the prospective split geometry without publishing
+  the split; capture the origin and start the shared cancellable worker. Keep
+  the existing complete frame and input policy while preparation runs. Admit
+  the prepared peer and split together only after validating the window,
+  runtime, interpretation, geometry, fold and theme witnesses and readiness of
+  all affected geometry. Close, resize, another split, failure or changed
+  witnesses discard the result without moving focus. If prospective layout or
+  atomic publication requires a broad transaction rewrite, or the existing
+  input/quit policy cannot support it, stop and record the constraint.
+- Extend the existing frame split and window-return fixtures with a held
+  preparation producer and thread assertion: split input must return while the
+  producer is held, and the old complete frame must remain usable until release.
+  Today's synchronous attachment fails this assertion. Exercise stale result,
+  cancellation, both axes, selected and parked attachments and Org, Markdown
+  and source identity; check no old-width proofs reach new geometry. Reuse the
+  successful-frame fixture and allocation checks. Run the card's single fast
+  guard on core 18 and the required checks and terminal inspections.
+
+
+** Split continuation constraint
+:PROPERTIES:
+:ID: org:01a19a63-0fd9-73b8-8786-4d8d417d685c
+:ADDED: [2026-11-01 Sun 20:52]
+:END:
+
+The approved delayed publication meets a synchronous caller outside the
+allowed paths. [[file-rev:6d0f2c126:src/tui/frame_state.rs][Frame state]] =select_other_for_link= splits and immediately
+selects the new peer. Both [[file-rev:6d0f2c126:src/tui/link_activation.rs][link activation]] and classified-link placement
+in [[file-rev:6d0f2c126:src/tui.rs][the event loop]] consume the link only after that selection succeeds.
+Returning before preparation completes therefore either drops the link or opens
+it in the origin; returning success cannot select an uncommitted peer. Retaining
+and resuming the link would change the existing link transaction across those
+callers, which are outside the allowed paths, and the card prohibits a new
+queue or navigation controller.
+
+Prospective geometry has a second boundary: [[file-rev:6d0f2c126:src/tui/window.rs][frame selection]] and its
+[[file-rev:6d0f2c126:src/tui/window/tree.rs][window tree]] do not expose a prospective split or a clone. Their ordinary
+split mutates the live tree and allocates a generational window identity.
+Deleting that temporary split changes the generation, so its captured peer
+reference is not the identity later admitted. Reimplementing the tree's split
+and layout arithmetic here would duplicate its authority; changing that owner
+is outside the allowed paths.
+
+These are concrete transaction boundaries, not a measured performance result.
+The requested held-producer regression has not been added or run: no existing
+split preparation producer is invoked before the synchronous attachment. No
+source changes were made. The card's stop rule for a broad transaction rewrite
+and the no-duplication and allowed-path rules require a scope decision before
+implementation.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a63-0fd9-73b8-8786-4d8c57b1ff84
+:ADDED: [2026-11-01 Sun 20:52]
+:END:
+
+Should this card be refined to include the existing window-tree prospective
+geometry owner and the existing other-window link continuation owners, with a
+single guarded continuation through their current transaction? Otherwise the
+synchronous other-window link contract and deferred split publication cannot
+both be preserved within the stated paths.
+
+
+** Scope decision
+:PROPERTIES:
+:ID: org:01a19a63-c378-76ba-806b-94b9c6104f26
+:ADDED: [2026-11-01 Sun 20:53]
+:END:
+
+The supervisor permits one non-mutating prospective-split geometry query in
+[[file-rev:6d0f2c126:src/tui/window/tree.rs][the window tree]] and [[file-rev:6d0f2c126:src/tui/window.rs][frame selection]], with their tests. It reuses the
+existing split and layout arithmetic without allocating a live identity; the
+actual split allocates the identity once at admission. Interactive splits use
+deferred admission. Other-window links use an explicit immediate option on the
+same admission owner, preserving their synchronous transaction. If that option
+still reflows a clone on the UI thread, record it for a follow-up card. Stop if
+either change requires a broad transaction rewrite.
+
+
+** Producer regression and collection boundary
+:PROPERTIES:
+:ID: org:01a19a66-2cce-7645-ad89-f35e7e2e0b34
+:ADDED: [2026-11-01 Sun 20:55]
+:END:
+
+The held document producer regression now fails on =6d0f2c126=: split input
+remains inside the existing document reflow until the gate is released. The
+test-only gate propagation and fixture are in WIP commit =49cff1999=. The
+regression does not yet assert the producer thread or cover source projection.
+The immediate link option will retain the current synchronous attachment and
+therefore still reflow a clone on the input thread; a follow-up card is needed.
+
+The first deferred split has no peer in the live tree while its worker runs.
+The existing geometry collector in [[file-rev:6d0f2c126:src/tui.rs][the event loop]] only calls
+=poll_other_window_geometry= when another live leaf exists. Consequently a
+worker wake cannot collect or publish the first split through that owner.
+Calling split admission from the unrelated panel reconciliation or hover poll
+would hide a new publication path in another behaviour. A bounded change at the
+existing geometry collection call site can poll the pending split alongside
+other window geometry, with no new queue or input policy, but that source path
+is not in the card's allowed paths.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a66-2cce-7645-ad89-f35dc90f6365
+:ADDED: [2026-11-01 Sun 20:55]
+:END:
+
+May the card include the existing geometry collection call site in
+[[file-rev:6d0f2c126:src/tui.rs][the event loop]], so the shared frame owner can collect a completed first
+split on its worker wake? The held regression is in place and fails before the
+fix; no implementation has been committed.
+
+
+** Collection scope
+:PROPERTIES:
+:ID: org:01a19a66-6d51-7626-9818-8e49ea3bd520
+:ADDED: [2026-11-01 Sun 20:56]
+:END:
+
+The supervisor permits the existing geometry collection call site in
+[[file-rev:6d0f2c126:src/tui.rs][the event loop]] to collect a completed first split on its worker wake. This
+adds no collection block or other loop edits. C933 changes a separate tree
+press admission region in that file; keep this hunk minimal.
+
+
+** Selected-window transaction
+:PROPERTIES:
+:ID: org:01a19a69-2495-767c-9949-9c98f188dfac
+:ADDED: [2026-11-01 Sun 20:59]
+:END:
+
+The peer alone cannot satisfy the agreed publication contract. A column
+split can give the original and new windows different widths: at 100 columns,
+the divider leaves 49 and 50. Once the tree commits, the normal selected-view
+fit calls source resize. In [[file-rev:6d0f2c126:src/tui/source_view.rs][source projection]], an uncached source at or below
+64 KiB prepares its complete projection synchronously. Preparing only the peer
+therefore leaves a first-width UI-thread projection in the original window.
+A retained peer projection does not prove the other width is prepared.
+
+The existing multi-window [[file-rev:6d0f2c126:src/tui/navigation/kill.rs][return transaction]] owns worker groups, result
+retirement, runtime/resource validation and atomic replacement for a kill. It
+is tied to kill targets and publication; using a separate pending split job
+would duplicate that owner, while replacing the live selected facade and peer
+together requires generalizing the transaction and its adoption/rollback
+contract. The current return factory also starts source projection work and
+waits for the first viewport; that does not prove the complete other-width
+projection is retained before publication. A prototype that launched only the
+peer was removed because it would violate both the no-duplication rule and the
+UI-thread bulk fallback stop rule. It did not pass compilation or provide a
+completed fix.
+
+The scope decision says to stop if the permitted changes still need a broad
+transaction rewrite. This is that boundary: both affected geometries and the
+live selected provider need one guarded admission, not just a prospective tree
+query and peer attachment. The failing held-producer test and its test-only
+gate propagation are in WIP commit =49cff1999=. No performance or UI
+gate has run.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a69-2495-767c-9949-9c9790249313
+:ADDED: [2026-11-01 Sun 20:59]
+:END:
+
+Should the card be refined around generalizing the existing multi-window return
+transaction to prepare and atomically admit the selected window and its peer,
+including source projection readiness, or should that broader transaction be
+planned separately? The immediate other-window link path still uses its
+synchronous clone reflow and needs the previously requested follow-up.
+
 * TODO Shared preparation
 :PROPERTIES:
 :ID: org:01a1977a-6e8e-72c4-b6c0-4a3e0743bad8
@@ -115,6 +387,378 @@ old-width rows.
 :END:
 
 Extend the existing capture/adoption seam for selected and parked peers, retaining buffer authorities and source coverage.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19a6a-4d3d-716a-baed-96cd72efc618
+:ADDED: [2026-11-01 Sun 21:00]
+:END:
+
+The supervisor directs one generalized multi-window preparation transaction
+for kill returns and split admission. The held-producer regression is in WIP
+commit =49cff1999=; it fails on the original synchronous split.
+
+- Generalize =Group=, its wake/armed/deadline and retired-result collection in
+  [[file-rev:6d0f2c126:src/tui/navigation/kill.rs][the existing return transaction]] into one transaction accepting a captured
+  origin and ordered window requests: existing window or prospective peer,
+  runtime/resource and interpretation witnesses, geometry, captured state,
+  and the existing =WindowPreparation= factory. It returns one complete set
+  of =PreparedBuffer= results or a failure; cancellation retires the entire
+  set through the existing owner. Keep kill-specific target discovery, fallback
+  selection and notices as policy around that shared collection, not another
+  worker, collector or publication implementation.
+- Keep kill's exact semantics: resource validation, shared target grouping,
+  fallback and deadline handling, resize retry, stale incarnation rejection,
+  history/mark and provider ownership, atomic commit, cancellation and
+  retirement. Extend the existing kill fixtures to compare those outcomes
+  before and after generalization, including held producers and fallback gaps.
+- The frame supplies prospective geometry from the window tree's own layout
+  and captures every affected visible window, including the selected window
+  and the peer. The transaction prepares all required geometry on its existing
+  worker path, including complete source projection and viewport styling.
+  Keep the current complete frame and live input while pending. At collection,
+  revalidate tree, frame/window identity, runtime, resource, interpretation,
+  folds, theme, dimensions and captured state; allocate the new window ID once
+  and publish the complete prepared set together. Failure, cancellation, close,
+  resize, another split or changed witnesses leave the old frame and focus.
+  Other-window links use the explicit immediate option already approved; record
+  their remaining synchronous clone reflow for a follow-up.
+- The source fast path currently builds a complete projection synchronously
+  for sources at or below 64 KiB. Keep that path only for preparation where no
+  old-width window is visible; an affected visible window must instead use the
+  shared transaction's worker and wait for complete matching projection before
+  admission. Preserve the source coverage owner and avoid nesting an untracked
+  worker or accepting first-viewport readiness as complete projection.
+- Anticipated production paths: [[file-rev:6d0f2c126:src/tui/navigation/kill.rs][return transaction]],
+  [[file-rev:6d0f2c126:src/tui/navigation.rs][Navigation]], [[file-rev:6d0f2c126:src/tui/navigation/windows.rs][window attachment]],
+  [[file-rev:6d0f2c126:src/tui/navigation/readiness.rs][navigation readiness]] and [[file-rev:6d0f2c126:src/tui/async_open.rs][open job adapter]] if its result type changes;
+  [[file-rev:6d0f2c126:src/tui/buffer.rs][buffer capability]], [[file-rev:6d0f2c126:src/tui/document_view/shared.rs][document capture]], and
+  [[file-rev:6d0f2c126:src/tui/source_view.rs][source preparation]] and its existing projection/visibility owner if needed;
+  [[file-rev:6d0f2c126:src/tui/frame_state.rs][frame admission]], [[file-rev:6d0f2c126:src/tui/bootstrap.rs][frame initialization]],
+  [[file-rev:6d0f2c126:src/tui/window.rs][frame geometry]], [[file-rev:6d0f2c126:src/tui/window/tree.rs][window tree]], and the approved geometry
+  collection call in [[file-rev:6d0f2c126:src/tui.rs][the event loop]]. Extend their existing tests and loop
+  fixtures, and update navigation, render, background, source and drawing
+  context where ownership changes. Optional paths are only for the shared
+  interface or its readiness, not a new queue or provider owner.
+- Estimate: approximately +450 to +700 net production lines, excluding tests
+  and documentation. This exceeds the +400-line review threshold: extracting
+  kill policy from the shared transaction, validating and publishing all
+  affected windows, and complete source readiness are the uncertain portions.
+  Measure actual net production delta per commit. Verify the held producer and
+  thread assertion for documents and source, stale/cancel/failure and odd-width
+  splits, kill parity, complete frames and allocations, then the specified fast
+  guard and terminal checks.
+
+
+*** Split latency
+:PROPERTIES:
+:ID: org:01a19a7b-b0e6-7564-b1af-30487d2faf6a
+:ADDED: [2026-11-01 Sun 21:19]
+:END:
+
+On native release =ba6db76024fa=, the 4.7 MB source-heavy Org benchmark is
+far over the 8 ms frame budget; the larger source crosses it at the tail, and
+the nearly 64 KiB source does so only at its 100-column maximum.
+
+| Fixture                  | Terminal | Median ms |   p95 ms |   Max ms |
+|--------------------------+----------+-----------+----------+----------|
+| Source-heavy Org, 4.7 MB | 200x50   |   820.188 |  865.113 |  880.296 |
+| Source-heavy Org, 4.7 MB | 100x30   |  1053.861 | 1135.318 | 1775.115 |
+| Rust, 65,505 bytes       | 200x50   |     0.464 |    0.656 |    7.858 |
+| Rust, 65,505 bytes       | 100x30   |     0.304 |    0.383 |    8.058 |
+| Rust, 358,839 bytes      | 200x50   |     7.370 |   10.433 |   19.481 |
+| Rust, 358,839 bytes      | 100x30   |     5.513 |    8.004 |    8.477 |
+
+Each row contains 20 presented =core/split-window-right= command samples,
+repeated with =C-x 0= between splits on core 18. The first split is included;
+later splits can reuse warmed state. Median is the average of the middle pair;
+p95 is nearest rank. The source fixtures are
+[[file-rev:ba6db7602:src/tui/search_ui.rs][search UI]] and [[file-rev:ba6db7602:src/tui/source_view.rs][source view]]. The Org fixture is the existing 400-block
+source-heavy corpus produced by [[file-rev:ba6db7602:bench.py][the benchmark generator]].
+
+Interaction statistics with =PERE_INTERACTION_USAGE=full= report terminal
+input to successful result flush for the =3= command, not physical display or
+SSH latency. No sample or trace transport loss was reported. The six inspected
+final split screenshots showed populated panes without placeholders. This
+snapshot check does not rule out a transient blank between frames, or prove
+that a source worker completed all off-screen projection work. The full-usage
+diagnostics may affect timing.
+
+** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a93-bed0-774c-8b3f-0af002c4c24e
+:ADDED: [2026-11-01 Sun 21:45]
+:END:
+Smaller alternative; revise before approving the +450 to +700 production-line
+estimate. Reviewed the newest Plan against WIP =49cff1999= and main
+=ba6db7602=. The relevant production owners are unchanged between them.
+The WIP contains the held document regression, not the proposed transaction.
+No builds, tests or measurements were run for this plan review.
+
+1. Reuse geometry preparation, rather than generalizing kill publication.
+   The shared =WindowPreparation= / =PreparedBuffer= seam is the right
+   provider boundary. Kill's =Group= job collection, completion arming,
+   deadline and retirement are suitable shared machinery. Its target
+   discovery, fallback rounds, provider replacement, canonical activation,
+   history pruning and resize retry are kill policy, not split policy.
+   Keep those in kill.rs. Extract only the common preparation batch and
+   result collection if split needs them; do not create a second worker
+   scheduler or collector, or a generic transaction that reproduces kill's
+   state machine behind operation variants. Split needs a small prospective
+   topology guard and admission of its private prepared results, not kill's
+   resource-replacement transaction. Prepare only geometries that change,
+   plus the peer; unchanged visible windows need validation, not rebuilding.
+
+2. Document the existing resize route and use it as the geometry owner.
+   [[file-rev:49cff1999:src/tui/preparation.rs][fit_document and spawn_view_update]] already record requested geometry,
+   reuse a matching retained render or prepare it through WorkerJob, and
+   retain the installed rows. [[file-rev:49cff1999:src/tui/preparation/geometry.rs][StageSlot and PreparedStage]] capture and validate
+   window state and perform worker-side restoration before installation.
+   [[file-rev:49cff1999:src/tui/navigation.rs][fit_parked and poll_geometry]] extend that path to parked documents;
+   [[file-rev:49cff1999:src/tui/frame_present.rs][frame preparation]] rejects publication while affected geometry is pending.
+   This answers the resize question: documents already re-lay off-thread
+   without publishing a mixed-width frame. No new geometry implementation
+   is needed. Merely committing a split and sending a resize is insufficient:
+   it changes live topology before success and cannot meet the agreed
+   failure/cancellation contract. Instead, prepare the peer and any changed
+   selected geometry privately through the existing preparation/capture
+   seams, keep the old topology live, then validate and install the results
+   with the prospective split at one admission point. Reuse existing
+   geometry restoration and readiness; do not add another copy of their
+   predicates or capture fields. If those helpers need exposure, name that
+   narrow scope extension before implementation.
+
+   There is also avoidable work in the current attachment factory:
+   [[file-rev:49cff1999:src/tui/document_view/shared.rs][capture_attached_view]] constructs a fully rendered App before sharing
+   the parent's retained renders, then calls reflow again. The existing
+   [[file-rev:49cff1999:src/tui/document_view.rs][retained_shell and with_retained_literals]] used by resize preparation
+   already construct against the shared render cache. Consolidate through
+   that owner rather than preserving the redundant initial render inside
+   a larger transaction. Do not assume warming the cache alone makes the
+   current synchronous attachment cheap.
+
+3. Define the source rule by preparation context, not visibility or bytes.
+   [[file-rev:49cff1999:src/tui/source_view.rs][prepare_complete_projection]] currently runs at most 64 KiB synchronously;
+   resize therefore does not make every source preparation asynchronous.
+   The card's 8.058 ms maximum already crosses the frame budget at this size.
+   "No old-width window is visible" is not a thread or cost proof. For
+   deferred split preparation, all uncached bulk projection, including that
+   small-file path, must run under the existing worker preparation permit.
+   Leave unrelated callers' threshold policy unchanged. Test both sides of
+   the threshold and odd-width selected/peer allocations, with thread gates.
+   Require exact accepted viewport coverage and retained projection demand
+   through the existing source owner. Its geometry_pending predicate is
+   based on viewport coverage, not completion of every offscreen row.
+   Waiting for a complete projection may be a conservative implementation
+   choice, but it is not required by the publication invariant. Explain why
+   it is necessary if retained in the plan; do not add a second full-ready
+   owner or synchronously project missing rows after admission.
+
+4. Itemize the growth before seeking approval. +450 to +700 is plausible
+   for the broad rewrite described, but is not yet evidence that this much
+   growth is necessary. Separate the small shared batch extraction, split
+   topology/identity guard, provider preparation changes and installation
+   delta; count code removed as well as added. The avoidable portions are
+   generic kill-policy plumbing, capture/readiness copies already owned by
+   geometry preparation, rebuilding unchanged leaves, duplicate initial
+   document rendering and a new whole-source completion protocol. Preserve
+   the accepted immediate other-window-link exception explicitly; it is a
+   follow-up, not a reason to generalize link continuation here. Return with
+   the smaller interface and revised component estimates before growing the
+   implementation. Tavis's growth approval remains pending.
+
+The latency conclusions are supported within the recorded observer's limits:
+820-1054 ms medians for the 4.7 MB Org fixture establish a serious blocking
+split path even with diagnostic overhead. They do not attribute all that time
+to reflow, prove absence of intermediate blank frames, or establish a universal
+source-size safety threshold. The held producer/thread and complete-frame
+regressions remain the mechanism and publication gates; no repeat latency
+campaign is needed to decide this ownership question.
+
+
+** Revised plan
+:PROPERTIES:
+:ID: org:01a19a94-8194-7387-810f-5d44833ccd57
+:ADDED: [2026-11-01 Sun 21:46]
+:END:
+
+This replaces the earlier generalized-transaction proposal. The existing
+[[file-rev:49cff1999:src/tui/navigation/kill.rs][kill return]] keeps target discovery, fallback, history, retries, provider
+replacement and its current publication policy. Only if needed by both callers,
+extract its =Group= preparation batch, armed completion, deadlines and retired
+result collection once for reuse; split supplies its own small admission guard.
+There is no operation-variant transaction or second worker scheduler.
+
+For geometry, use [[file-rev:49cff1999:src/tui/preparation.rs][fit_document and spawn_view_update]],
+[[file-rev:49cff1999:src/tui/preparation/geometry.rs][StageSlot and PreparedStage]], and the shared parked =fit_parked= /
+=poll_geometry= route. The frame's existing pending-geometry rejection remains
+its publication gate. A non-mutating prospective query uses the tree's own
+split/layout arithmetic without allocating a window identity. Capture and
+prepare the peer and only the selected or parked views whose geometry changes;
+validate unchanged leaves without rebuilding them. Keep the current frame and
+live topology while work is pending.
+
+At the single admission point, use the existing geometry capture and validity
+predicates to prevalidate the whole prepared set, including frame, window,
+resource, runtime, interpretation, folds, theme, dimensions and viewport.
+Preflight the fallible registry attachment before changing the tree; retire it
+on rejection. Allocate the new ID through the real split only after all guards
+succeed; install the prepared views and topology without an intervening input
+turn. If any validation, attachment or preparation fails, or input supersedes
+it, retain
+the previous topology, complete frame and focus. Reuse the stage's guarded
+installation and existing retirement: expose a narrow prevalidation/installation
+seam if needed rather than copying captures or predicates. Verify failure at
+all admission boundaries before relying on atomicity.
+
+Consolidate document attachment through =retained_shell= /
+=with_retained_literals=, sharing the parent's retained render authority before
+rendering. Remove the current initial fully rendered constructor and redundant
+reflow; preserve section offsets, fold/mark authorities, outline and labels.
+For deferred split preparation, uncached source bulk projection at every size
+runs under the existing worker permit. The 64 KiB fast path is not justified by
+visibility: unrelated callers retain their existing threshold policy, while the
+split's preparation context never invokes that synchronous UI-thread path. Reuse
+source =geometry_pending= and exact viewport coverage plus retained projection
+demand; do not require every offscreen row to be complete or add another
+readiness protocol. After admission, no missing rows may be bulk projected on
+the input thread. Test both sides of the threshold and odd-width allocations.
+
+Keep the approved immediate option for other-window links on the same split
+admission owner; it retains synchronous clone reflow and needs a follow-up.
+Extend the existing held-producer regression with a worker-thread assertion,
+source gates, complete-frame and stale/cancellation cases; preserve kill-return
+parity, mark/fold identity and history, and warm allocation checks. Use the
+existing fast guard and terminal checks named in the gate.
+
+Estimated net production growth, excluding tests and documentation:
+
+| Part                              | Added | Removed | Net |
+|-----------------------------------+-------+---------+-----|
+| Shared batch extraction if needed |    50 |      35 | +15 |
+| Prospective tree geometry         |    70 |      20 | +50 |
+| Split guard and admission         |   115 |      35 | +80 |
+| Document retained shell           |    55 |      35 | +20 |
+| Source worker preparation        |    60 |      20 | +40 |
+| Readiness and loop integration    |    30 |      15 | +15 |
+| Total                             |   380 |     160 | +220 |
+
+These are estimates, not measured diffs; the batch and stage seam may need
+less. Count production additions and removals per commit. Stop for review if
+sharing, atomicity or source coverage requires materially more scope or another
+owner.
+
+Scope extensions beyond the original card paths: the prospective query in
+[[file-rev:49cff1999:src/tui/window.rs][frame geometry]] and [[file-rev:49cff1999:src/tui/window/tree.rs][window tree]], and the existing geometry collection
+call site in [[file-rev:49cff1999:src/tui.rs][the event loop]] are already supervisor-approved. This plan also
+requests the narrow shared geometry seam in
+[[file-rev:49cff1999:src/tui/preparation.rs][preparation]] and [[file-rev:49cff1999:src/tui/preparation/geometry.rs][stage geometry]], the retained shell in
+[[file-rev:49cff1999:src/tui/document_view.rs][document view]],
+[[file-rev:49cff1999:src/tui/source_view/projection.rs][source projection]] and [[file-rev:49cff1999:src/tui/source_view/visibility.rs][source visibility]] only for the worker-context
+capability, and [[file-rev:49cff1999:src/tui/bootstrap.rs][frame initialization]] if a frame-local pending slot needs
+initialization. Extend existing tests for these owners; update the
+navigation, render, background, source and drawing context docs. Existing
+=kill.rs= and its tests are included for common batch extraction and kill
+parity, with kill policy retained there.
+
+
+** Attachment consolidation
+:PROPERTIES:
+:ID: org:01a19a97-7e2e-73cb-9b6f-5ccded870cd7
+:ADDED: [2026-11-01 Sun 21:49]
+:END:
+
+Commit =de931d7d5= constructs a document attachment through the retained
+shell and performs one initial render after sharing its buffer state. Shared
+render inputs now have one capture owner. Existing attached-window coverage
+passes, including shared folds and independent window state; the intentional
+held-split regression remains open until deferred admission is implemented.
+The production change adds 21 lines and removes 21, net zero. Formatting,
+focused attached-window tests and workspace clippy pass.
+
+
+** Production growth gate
+:PROPERTIES:
+:ID: org:01a19a9f-8291-77c0-93f6-1e4f7eb983a2
+:ADDED: [2026-11-01 Sun 21:58]
+:END:
+
+The revised implementation crossed the supervisor's +300 net production-line
+limit: WIP commit =a7606e51a= adds 374 and removes 63 production lines, net
++311, in addition to the net-zero attachment consolidation in =de931d7d5=.
+Work stopped at that point. The remaining admission, cancellation,
+complete-frame validation and source coverage work is not implemented, so this
+is not a working split fix.
+
+The WIP draft contains the prospective tree query, a private-size stage,
+the shared batch collection extraction, capture guards, source worker permit
+handling and incomplete frame admission scaffolding. The prospective tree and
+private-size stage tests each passed on earlier intermediate drafts. The current
+combined diff has not passed compilation, clippy, the held-split regression or
+the acceptance gates; unused scaffolding still produces warnings. The draft is
+committed for review and is not ready to land. No six-case comparison or fast
+guard has run on it.
+
+
+*** Continuation estimate
+:PROPERTIES:
+:ID: org:01a19aa0-2032-77d2-a7cc-9cd74d1f98fc
+:ADDED: [2026-11-01 Sun 21:59]
+:END:
+
+The remaining work is approximately +205 to +345 net production lines before
+reducing the draft. Tests and documentation are excluded from these estimates.
+
+| Remaining part   | Estimated net | Work                                                  |
+|------------------+---------------+-------------------------------------------------------|
+| Admission        |      +100–160 | Stage collection, peer attachment and one commit      |
+| Cancellation     |        +25–45 | Supersession, deadlines, wake and retirement          |
+| Frame validation |        +45–75 | Topology and complete-set guards, rollback preflight  |
+| Source coverage  |        +35–65 | Worker projection, viewport and post-admission demand |
+| Total            |      +205–345 |                                                       |
+
+Potential reductions in the existing +311 are approximately 35 to 80 lines.
+The pending-window and pending-split structs contain unconnected scaffolding
+that may collapse when the common batch is wired. The document guard currently
+captures geometry state separately from the stage's own capture; sharing that
+predicate and capture may remove duplication. The source guard must still
+validate its own authoritative snapshot, and any merge must preserve the guard
+from the instant the split starts, not only when a worker result arrives.
+The new attachment and identity plumbing also needs review against existing
+owners before retaining it. These are possible savings, not verified removals.
+
+Projected finished net growth is approximately +436 to +621 production lines:
++311 so far, plus +205 to +345 remaining, less 35 to 80 possible removals. This
+estimate is uncertain because atomic multi-window admission and source coverage
+have not yet been exercised together. The requested checks and latency runs
+remain outstanding.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19a9f-8291-77c0-93f6-1e4e940dd310
+:ADDED: [2026-11-01 Sun 21:58]
+:END:
+
+How should the growth gate proceed: review and reduce the WIP draft, or
+revise the permitted net production limit for completing the shared preparation
+and atomic admission? The +311 count excludes test and documentation lines.
+
+** Parked
+:PROPERTIES:
+:ID: org:01a19aa7-61b9-7385-8bc1-99b2627f5b70
+:ADDED: [2026-11-01 Sun 22:07]
+:END:
+Tavis parked this card on 2026-11-01. Measured cost: =C-x 3= on the 4.7 MB
+source-heavy Org benchmark blocks the UI thread for about 0.8 to 1.1 seconds,
+while sources stay mostly within the frame budget (Split latency above). The
+projected fix, following codex-3's smaller design (resize geometry route,
+common batch only, single admission), still came to about +436 to +621 net
+production lines, too much for a case measured only on the synthetic worst
+case. The work is kept on =archive/C384-split-preparation=: the net-zero
+attachment consolidation =de931d7d5=, the failing held-producer regression
+=49cff1999= and the deferred-admission draft =a7606e51a=. Resume when the
+freeze shows on real documents; time a realistic file first.
 
 * TODO Acceptance
 :PROPERTIES:

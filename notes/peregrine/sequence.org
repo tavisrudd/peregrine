@@ -84,7 +84,6 @@ lowest risk to highest.
 
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C388/index.org][C388]] — Window switching while a picker or isearch is open.
-- [[file:../C1054/index.org][C1054]] — Other-window link splits reflow a clone on the UI thread (after C384).
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 
 ** 3. User requests and decided designs
@@ -151,6 +150,8 @@ lowest risk to highest.
 - [[file:../C1041/index.org][C1041]] — Document loop harness test times out waiting for a worker wake (parked; diagnostics in place).
 - [[file:../C1047/index.org][C1047]] — Source views pulse and time the no-outline notice like document views (parked).
 - [[file:../C1052/index.org][C1052]] — Reduce tree-sitter tree size relative to source bytes (parked).
+- [[file:../C384/index.org][C384]] — Move the split window's first reflow off the UI thread (parked).
+- [[file:../C1054/index.org][C1054]] — Other-window link splits reflow a clone on the UI thread (parked, after C384).
 
 * meta
 :PROPERTIES:
