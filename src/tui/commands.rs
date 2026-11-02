@@ -51,6 +51,9 @@ pub(super) fn execute(
     ex: &mut Executor<'_>,
 ) -> Executed {
     use ViewCommand::*;
+    if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
+        return Ok(Some(turn));
+    }
     let runtime = &mut *ex.runtime;
     match command {
         Quit => Ok(Some(runtime.request_quit(Instant::now(), User).user_turn())),
@@ -582,6 +585,32 @@ mod diagnostics {
 /// prepared actions and the mode fall-through.
 mod view {
     use super::*;
+
+    /// A bounded viewport preview takes its menu and motion commands first.
+    pub(super) fn viewport_preview(
+        command: ViewCommand,
+        inv: Invocation<'_>,
+        runtime: &mut SessionRuntime,
+    ) -> Option<Turn> {
+        if !runtime.frame.input.overlay.is_none()
+            || runtime.navigation.source_view.is_some()
+            || runtime.navigation.app.viewport_preview.is_none()
+        {
+            return None;
+        }
+        if command == ViewCommand::MenuCancel {
+            runtime.navigation.app.viewport_preview = None;
+            return Some(Redraw);
+        }
+        if runtime.navigation.app.preview_command(command) {
+            return Some(Redraw);
+        }
+        if matches!(command, ViewCommand::NextItem | ViewCommand::PreviousItem) {
+            runtime.navigation.wait_for_stage(command, inv.key);
+            return Some(Continue);
+        }
+        None
+    }
 
     pub(super) fn inspect_action(runtime: &mut SessionRuntime) -> Executed {
         if let Some(command) = runtime.navigation.app.prepared_button_at_point() {

@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/pere-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
+#+routes: crates/pere-input/* src/tui/hover_title.rs src/tui/startup_timing.rs src/tui/interaction_event_context.rs src/tui/pointer_context.rs src/tui/segment_targets.rs src/tui/segment_targets/* src/tui/interaction_chart_selection.rs src/tui/interaction_context.rs src/tui/interaction_diagnostics.rs src/tui/frame_rate.rs src/tui/line_layout.rs src/tui/line_wrap.rs src/tui/frame_present.rs src/tui/bootstrap.rs src/tui/frame_echo.rs src/tui/pulse.rs src/tui/terminal_region.rs vendor/crossterm/src/cursor.rs vendor/crossterm/src/cursor/sys/unix.rs src/tui/entry_pointer.rs src/tui.rs src/tui/commands.rs src/tui/commands/* src/tui/tests.rs src/tui/tests/* src/tui/fill_column.rs src/tui/frame_state.rs src/tui/which_key.rs src/tui/config.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/preview_point.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/presenter/row_compare/tests.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/choice_list.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/pere-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/* src/tui/point_information.rs src/event_trace.rs src/tui/interaction_input.rs src/tui/interaction_timing.rs src/tui/interaction_readiness.rs src/tui/input_listener.rs src/tui/input_* src/tui/interaction_wait.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -926,6 +926,26 @@ Tree-only views and viewport previews answer with their selected position.
   selected source line. Mark and search landing share =reveal_line_ancestors=;
   its fold-only mutation permits one reflow after restoration and reveal.
 
+- =src/tui/commands.rs=: the command executor. =run_core_loop= resolves a
+  key, M-x choice or internal request, admits it, applies the pick, hosted-menu,
+  entry and search-hold policies that still precede execution, and calls
+  =execute= once. One =match= on the =Copy= command routes to the window,
+  buffer, link, overlay, diagnostics and view groups in the precedence of the
+  former loop arms; the groups call the existing owners (=cursor_dispatch=,
+  =run_visibility_command=, line wrap, fill column, heading display, survey,
+  =SessionRuntime= window and quit methods, =Navigation= returns). =Executor=
+  borrows the session runtime and the loop locals commands read or write
+  (startup document and target, output, pending visit and entry opening, root
+  and recent files, and the picker-command and physical-scroll outputs);
+  =Invocation= carries the physical key, its page mapping, the pointer column
+  and the cancelled step and mode toggle. The result =io::Result<Option<Turn>>=
+  ends the turn with =Some=; =None= falls through to physical paging, the wheel
+  and the open file picker, which only find-file commands and unhandled keys
+  reach. Editor handoff asks =SelectedView::editor_location=. Remaining in the
+  loop before the call: the which-key prefix menu, pick-invocation gating,
+  hosted-menu and zoxide commands, the entry-window arms (left for C1020's
+  selected-entry conversion), =RefreshInteractionStats= (it needs the
+  admission's repeat result before the search hold) and search-command holds.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Qualified namespace and name values come from =src/command_name.rs=;
   command identities retain their mode association and dispatch here.
@@ -938,9 +958,9 @@ Tree-only views and viewport previews answer with their selected position.
   their preview. Pointer or payload-dependent commands remain outside M-x.
   The palette shares one effective binding snapshot across its entries, using
   the preferred-key rule shared with help instead of rebuilding maps per entry.
-  Keys and accepted M-x commands enter one lexical command executor in
-  =run_core=. Invocation origin distinguishes a real key from palette or internal
-  intent. The palette closes before acceptance is checked against the current
+  Keys and accepted M-x commands enter one command executor,
+  =commands::execute=, after the loop resolves and admits them. Invocation
+  origin distinguishes a real key from palette or internal intent. The palette closes before acceptance is checked against the current
   owner. Window, cursor, survey and entry operations stay with their existing
   owners; named execution never invents a physical key. Buffer-boundary commands
   belong to the executable inventory and use the same document, source, tree

@@ -8560,25 +8560,6 @@ fn run_core_loop(
                             break 'turn Ok(Redraw);
                         }
                     }
-                    if runtime.frame.input.overlay.is_none()
-                        && runtime.navigation.source_view.is_none()
-                        && runtime.navigation.app.viewport_preview.is_some()
-                    {
-                        if let KeyResolution::Command(command) = resolution {
-                            if command == ViewCommand::MenuCancel {
-                                runtime.navigation.app.viewport_preview = None;
-                                break 'turn Ok(Redraw);
-                            }
-                            if runtime.navigation.app.preview_command(command) {
-                                break 'turn Ok(Redraw);
-                            }
-                            if matches!(command, ViewCommand::NextItem | ViewCommand::PreviousItem)
-                            {
-                                runtime.navigation.wait_for_stage(command, original_key);
-                                break 'turn Ok(Continue);
-                            }
-                        }
-                    }
                     match resolution {
                         KeyResolution::Prefix | KeyResolution::Undefined => {
                             break 'turn Ok(Redraw);

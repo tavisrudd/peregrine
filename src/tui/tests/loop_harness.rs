@@ -2698,3 +2698,108 @@ fn document_palette_cursor_matches_binding() {
         output.frames[checkpoints[8]].cursor
     );
 }
+
+// Each executor group runs by key and by M-x through the real loop, and each
+// command is admitted once with its own event.
+#[test]
+fn executor_groups_run_by_key_and_by_name() {
+    use crate::event_trace::{self as trace, Record};
+    use crate::tui::frame_state::{session, Fixture};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::executor_groups_run_by_key_and_by_name",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("executor-groups");
+    let runtime = session(&fixture, 100);
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
+    let named = |name: &str, frame: &'static str| {
+        let mut steps = vec![press(KeyCode::Char('x'), KeyModifiers::ALT)];
+        steps.extend(
+            name.chars()
+                .map(|ch| press(KeyCode::Char(ch), KeyModifiers::NONE)),
+        );
+        steps.push(Step::Frame("M-x"));
+        steps.push(press(KeyCode::Enter, KeyModifiers::NONE));
+        steps.push(Step::Frame(frame));
+        steps
+    };
+    let mut steps = vec![
+        Step::Frame("Alpha"),
+        // Window group by key, then by name.
+        press(KeyCode::Char('x'), KeyModifiers::CONTROL),
+        press(KeyCode::Char('3'), KeyModifiers::NONE),
+        Step::Frame("Alpha"),
+    ];
+    steps.extend(named("delete-other-windows", "Alpha"));
+    // Diagnostics and generated buffers by name; buffer kill by key.
+    steps.extend(named("toggle-damage-overlay", "Damage overlay: differ"));
+    steps.extend(named("describe-bindings", "*help*"));
+    steps.extend([
+        press(KeyCode::Char('q'), KeyModifiers::NONE),
+        Step::FrameWithout("*help*"),
+    ]);
+    // View group by name and by key.
+    steps.extend(named("next-line", "Alpha"));
+    steps.extend([
+        press(KeyCode::Down, KeyModifiers::NONE),
+        Step::Frame("Alpha"),
+        press(KeyCode::Char('-'), KeyModifiers::ALT),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: fixture.path(""),
+        recent_files: vec![path.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+    let runtime = &initialized.runtime;
+    assert_eq!(runtime.frame.selection.windows().len(), 1);
+    assert_eq!(runtime.navigation.telemetry_path(), path);
+    // Two line motions, by name and by key, moved point from the top.
+    assert_eq!(runtime.navigation.app.cursor, 2);
+    let mut records = Vec::new();
+    trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    for (command, admissions) in [
+        (tui::ViewCommand::SplitWindowRight, 1),
+        (tui::ViewCommand::DeleteOtherWindows, 1),
+        (tui::ViewCommand::ToggleDamageOverlay, 1),
+        (tui::ViewCommand::Help, 1),
+        (tui::ViewCommand::KillBuffer, 1),
+        (tui::ViewCommand::LineDown, 2),
+    ] {
+        let identity = command.identity();
+        let ids: Vec<_> = records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Command { context, name, .. } if *name == identity.short => {
+                    Some(context.event_id)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids.len(), admissions, "{command:?} admissions");
+        for id in ids {
+            super::support::assert_trace_command(&records, id, command);
+        }
+    }
+}
