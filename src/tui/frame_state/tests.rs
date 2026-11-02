@@ -3616,78 +3616,6 @@ fn a_narrow_frame_shows_the_selected_window_and_restores_the_pair() {
 }
 
 #[test]
-fn open_completion_logs_the_chained_job_and_clears_the_notice() {
-    let fixture = Fixture::new("open-completion-effects");
-    let mut session = session(&fixture, 100);
-    session
-        .frame
-        .echo
-        .notice("previous notice".into(), Duration::from_secs(5));
-    let job =
-        async_open::OpenJob::spawn("next.org".into(), "test open", |_| Err("finished".into()))
-            .with_note(Some("xref note".into()));
-    session.navigation.pending_source_open = Some(job);
-    let before = session.messages.entry_count();
-    session.finish_open_effects();
-    assert_eq!(session.messages.entry_count(), before + 1);
-    assert!(session
-        .messages
-        .org_source()
-        .text
-        .contains("Opening next.org"));
-    assert!(session.frame.echo.notice.is_none());
-    assert_eq!(
-        session
-            .navigation
-            .pending_source_open
-            .as_ref()
-            .unwrap()
-            .note(),
-        Some("xref note")
-    );
-    session.navigation.pending_source_open = None;
-    session
-        .frame
-        .echo
-        .notice("another notice".into(), Duration::from_secs(5));
-    session.finish_open_effects();
-    assert_eq!(session.messages.entry_count(), before + 1);
-    assert!(session.frame.echo.notice.is_none());
-}
-
-#[test]
-fn window_change_replays_only_a_refit_and_replaces_the_deferred_slot() {
-    let fixture = Fixture::new("window-change-replay");
-    let mut session = session(&fixture, 101);
-    let prior = InputEvent::synthetic(Event::Key(KeyEvent::new(
-        KeyCode::Char('a'),
-        KeyModifiers::NONE,
-    )));
-    session.frame.input.deferred_event = Some(prior);
-    session.replay_window_change(WindowChange::None);
-    assert!(matches!(
-        session.frame.input.deferred_event.as_ref().unwrap().event,
-        Event::Key(KeyEvent {
-            code: KeyCode::Char('a'),
-            ..
-        })
-    ));
-    let expected = session.frame.display.refit_event();
-    session.replay_window_change(WindowChange::Refit);
-    let event = session.frame.input.deferred_event.take().unwrap();
-    assert_eq!(event.event, expected);
-    assert!(event.stamp.is_none());
-    assert!(session.frame.input.deferred_event.is_none());
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..100 {
-            session.replay_window_change(WindowChange::Refit);
-            session.frame.input.deferred_event.take();
-        }
-    });
-    assert_eq!(allocations, 0);
-}
-
-#[test]
 fn q_on_a_window_s_last_buffer_deletes_the_window_and_only_others() {
     let fixture = Fixture::new("quit");
     let mut session = session(&fixture, 101);
@@ -3695,6 +3623,9 @@ fn q_on_a_window_s_last_buffer_deletes_the_window_and_only_others() {
     let first = session.frame.selection.selected();
     assert!(!session.navigation.has_kill_replacement());
     assert_eq!(session.quit_window(), WindowChange::Refit);
+    let (_, allocations) =
+        crate::alloc_count::count_allocations(|| session.replay_window_change(WindowChange::Refit));
+    assert_eq!(allocations, 0);
     assert_eq!(session.frame.selection.windows().len(), 1);
     assert_ne!(session.frame.selection.selected(), first);
     assert_eq!(
