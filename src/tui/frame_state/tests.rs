@@ -2340,7 +2340,7 @@ fn run_cursor_fixture(runtime: &mut SessionRuntime, command: ViewCommand, key: O
     super::super::cursor_dispatch::run(runtime, command, key);
 }
 
-fn rust_session(fixture: &Fixture, width: usize) -> SessionRuntime {
+pub(in crate::tui) fn rust_session(fixture: &Fixture, width: usize) -> SessionRuntime {
     rust_session_from_path(fixture, width, arrow_fixture(fixture))
 }
 

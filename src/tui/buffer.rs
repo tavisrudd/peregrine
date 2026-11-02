@@ -616,6 +616,9 @@ pub(super) trait SelectedView:
         target: super::window::MouseTarget,
         point: Option<super::motion::VisualPoint>,
     ) -> BodyMouse;
+    /// The physical file, line and column an external editor opens for
+    /// point; `None` when point has no source file position.
+    fn editor_location(&self) -> Option<super::external::editor::Request>;
     fn link_flash(&self) -> &Option<super::pulse::LinkPulse>;
     fn link_flash_mut(&mut self) -> &mut Option<super::pulse::LinkPulse>;
     fn link_flash_deadline(&self) -> Option<Instant> {

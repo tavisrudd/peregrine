@@ -3165,6 +3165,16 @@ impl buffer::SelectedView for App {
                 && self.search().is_none(),
         }
     }
+    /// The physical origin of point, through member and copied text.
+    fn editor_location(&self) -> Option<external::editor::Request> {
+        let origin = self.editor_origin()?;
+        let (line, column) = origin.line_column();
+        Some(external::editor::Request {
+            path: origin.source.path.clone(),
+            line,
+            column,
+        })
+    }
     fn link_flash(&self) -> &Option<LinkPulse> {
         &self.link_flash
     }
@@ -8858,73 +8868,18 @@ fn run_core_loop(
                             | ViewCommand::FindFileNextRoot),
                         ) => picker_command = Some(command),
                         KeyResolution::Command(ViewCommand::EditInEditor) => {
-                            let mut location = file_location(
-                                &runtime.navigation.app,
-                                runtime.navigation.source_view.as_ref(),
-                                &runtime.navigation.current_path,
-                                runtime.navigation.current_revision.as_deref(),
-                            );
-                            let editor_origin = runtime.navigation.app.editor_origin();
-                            let source_resource = runtime
-                                .navigation
-                                .source_view
-                                .as_ref()
-                                .map(|view| view.resource.clone());
-                            if let Some(origin) = source_resource
-                                .as_ref()
-                                .and_then(|resource| resource.origin.as_ref())
+                            let request = match runtime.navigation.selected_view().editor_location()
                             {
-                                location.path = origin.path.clone();
-                            }
-
-                            if runtime.navigation.source_view.is_none() {
-                                if let Some(origin) = &editor_origin {
-                                    location.path = origin.source.path.clone();
-                                    location.revision = origin.source.resource.revision.clone();
-                                    let (line, column) = origin.line_column();
-                                    location.mark.source_line = line;
-                                    location.mark.source_column = column;
+                                None => Err("This row has no source file position".to_owned()),
+                                Some(request) if crate::paths::is_stdin_buffer(&request.path) => {
+                                    Err("standard input has no file to edit".to_owned())
                                 }
-                            }
-                            let (line, column) =
-                                runtime.navigation.source_view.as_ref().map_or_else(
-                                    || {
-                                        if editor_origin.is_some() {
-                                            (location.mark.source_line, location.mark.source_column)
-                                        } else {
-                                            runtime
-                                                .navigation
-                                                .app
-                                                .editor_position(location.mark.source_line)
-                                        }
-                                    },
-                                    |view| (location.mark.source_line, view.editor_column()),
-                                );
-                            let request = if (runtime.navigation.source_view.is_none()
-                                && editor_origin.is_none())
-                                || source_resource
-                                    .as_ref()
-                                    .is_some_and(|resource| !resource.has_physical_origin())
-                            {
-                                Err("This row has no source file position".to_owned())
-                            } else if crate::paths::is_stdin_buffer(&location.path) {
-                                Err("standard input has no file to edit".to_owned())
-                            } else {
-                                runtime.editor.start(external::editor::Request {
-                                    path: location.path,
-                                    line,
-                                    column,
-                                })
+                                Some(request) => runtime.editor.start(request),
                             };
-                            let status = match request {
+                            runtime.navigation.echo(match request {
                                 Ok(()) => "Opening editor…".to_owned(),
                                 Err(error) => format!("Editor open failed: {error}"),
-                            };
-                            set_echo(
-                                &mut runtime.navigation.app,
-                                runtime.navigation.source_view.as_mut(),
-                                Some(status),
-                            );
+                            });
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(ViewCommand::Suspend) => {

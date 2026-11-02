@@ -8716,6 +8716,23 @@ impl buffer::SelectedView for SourceView {
             stop: !link && self.input_mode().is_none(),
         }
     }
+    /// Point's line and character column in the physical file behind this
+    /// resource; generated resources without one have no location.
+    fn editor_location(&self) -> Option<super::external::editor::Request> {
+        if !self.resource.has_physical_origin() {
+            return None;
+        }
+        let path = self
+            .resource
+            .origin
+            .as_ref()
+            .map_or(&self.buffer.path, |origin| &origin.path);
+        Some(super::external::editor::Request {
+            path: path.clone(),
+            line: self.point,
+            column: self.editor_column(),
+        })
+    }
     fn link_flash(&self) -> &Option<super::LinkPulse> {
         &self.link_flash
     }

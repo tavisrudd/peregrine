@@ -45,3 +45,42 @@ fn editor_location_on_a_reflowed_row_names_the_clicked_source_line() {
     view.set_editor_column_from_click(row, clicked);
     assert_eq!(view.editor_position(mark_line), (4, 12));
 }
+
+#[test]
+fn selected_document_editor_location_is_the_point_origin() {
+    use crate::tui::buffer::SelectedView;
+    let mut view = app();
+    let row = view
+        .view
+        .source_lines
+        .iter()
+        .position(|line| *line == Some(2))
+        .unwrap();
+    view.set_point_row(row);
+    let clicked = view.plain_rows()[row].find("banana").unwrap() + 3;
+    view.set_editor_column_from_click(row, clicked);
+    let location = view.editor_location().unwrap();
+    assert_eq!(
+        (location.path.as_path(), location.line, location.column),
+        (Path::new("x.org"), 2, 6)
+    );
+    // The location is point's resolved origin.
+    let origin = view.editor_origin().unwrap();
+    assert_eq!(origin.line_column(), (location.line, location.column));
+}
+
+#[test]
+fn selected_source_editor_location_is_the_point_line_and_column() {
+    use crate::tui::buffer::SelectedView;
+    use crate::tui::frame_state::{rust_session, Fixture};
+    let fixture = Fixture::new("editor-location-source");
+    let mut runtime = rust_session(&fixture, 100);
+    let view = runtime.navigation.source_view.as_mut().unwrap();
+    assert!(view.named_input_command(crate::tui::keymap::Command::LineDown));
+    runtime.frame.input.admit_controller();
+    crate::tui::cursor_dispatch::run(&mut runtime, crate::tui::keymap::Command::ForwardWord, None);
+    let view = runtime.navigation.source_view.as_ref().unwrap();
+    let location = view.editor_location().unwrap();
+    assert_eq!(location.path, fixture.path("arrows.rs"));
+    assert_eq!((location.line, location.column), (2, view.editor_column()));
+}
