@@ -898,6 +898,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 19:51] [[file:../C637/index.org][C637]] — Landed 37b9fdef2..5de49d3aa; review codex-3 land; Tavis accepted outline-job parse, +140 MiB transient peak and shipped colours; header-arrival row is decision-sticky-header
 - [2026-11-01 Sun 20:29] [[file:../C1030/index.org][C1030]] — Landed 8e406e21f 29e71274d; review codex-3 (fix first, test-only gap); test-only fix round landed on supervisor diff check
 - [2026-11-01 Sun 21:52] [[file:../C933/index.org][C933]] — Landed a867a144e cbf5eef27 (plus partial 30fb7038d); review codex-3 land after one fix round
+- [2026-11-01 Sun 22:36] [[file:../C1018/index.org][C1018]] — Landed 685bc4188 2d6881d5f b773e1cec (two slices, +2 production, loop -28); review codex-3 land; selected-entry slice moved to C1020
 * meta
 :PROPERTIES:
 :LANE:     peregrine

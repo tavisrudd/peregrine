@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1018
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 9, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,17 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :DEPENDS_ON: C890 C1010 C1013
 :GROUPS: C1009
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 21:55]--[2026-11-01 Sun 21:55] => 0:00
+CLOCK: [2026-11-01 Sun 22:10]--[2026-11-01 Sun 22:12] => 0:02
+CLOCK: [2026-11-01 Sun 22:13]--[2026-11-01 Sun 22:13] => 0:00
+CLOCK: [2026-11-01 Sun 22:13]--[2026-11-01 Sun 22:27] => 0:14
+CLOCK: [2026-11-01 Sun 22:27]--[2026-11-01 Sun 22:33] => 0:06
+CLOCK: [2026-11-01 Sun 22:34]--[2026-11-01 Sun 22:34] => 0:00
+CLOCK: [2026-11-01 Sun 22:34]--[2026-11-01 Sun 22:35] => 0:01
+CLOCK: [2026-11-01 Sun 22:36]--[2026-11-01 Sun 22:36] => 0:00
+CLOCK: [2026-11-01 Sun 22:36]--[2026-11-01 Sun 22:36] => 0:00
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -42,6 +53,64 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 - Card state TODO → STARTED [2026-11-01 Sun 21:54]
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 21:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 22:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 22:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 22:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-in [2026-11-01 Sun 22:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Clock-out [2026-11-01 Sun 22:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
+- Card state STARTED → DONE [2026-11-01 Sun 22:36]
+  Note: Landed 685bc4188 2d6881d5f b773e1cec (two slices, +2 production, loop -28); review codex-3 land; selected-entry slice moved to C1020
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
@@ -116,11 +185,11 @@ second pointer/selection/acceptance paths, loading states, hold queues,
 quit entries, decoders or copies of C890 capabilities.
 
 Done when:
-- [ ] One pick eligibility owner serves raw dispatch and Command::available,
+- [X] One pick eligibility owner serves raw dispatch and Command::available,
   including hosted help. Preserve notices, PickerCancel-to-bury and supported
   versus invocable-by-name facts without another command table. Invocation's
   on_input retains existing cancellation and notice semantics.
-- [ ] Ordinary windows and zoxide call EntryWindow's optional-key command
+- [X] Ordinary windows and zoxide call EntryWindow's optional-key command
   owner. Merge repeated work propagation/invalidation; preserve modeline
   painted actions and detached-root facts before mutation. Host acceptance
   policy remains with its existing owner.
@@ -160,38 +229,293 @@ controller, cloned session data, changed C890 return or C405 storage redesign.
 Do not move root/enter/retry bodies merely to wrap them. Keep the ordinary
 two-approach/about-two-hour bound for each coherent slice.
 
-* TODO Pick policy ledger
+* DONE Pick policy ledger
 :PROPERTIES:
 :ID: org:01a193b7-de74-7475-8593-a8f733547483
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 22:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
 :END:
 
 Inventory raw dispatch and Command::available eligibility, hosted help,
 input cancellation and entry work propagation after landed C890/C1013.
 Record the copies each slice removes and extend existing fixtures.
 
-* TODO Shared pick eligibility
+** Plan
+:PROPERTIES:
+:ID: org:01a19a9d-06fa-7503-bee1-a00879b54cc6
+:ADDED: [2026-11-01 Sun 21:55]
+:END:
+The inventory found the pick command table in
+[[file-rev:a0beb35a28ba:src/tui/keymap.rs][command metadata]], with separate
+hosted-help checks in =Command::available= and raw loop dispatch. Binding
+support has its own broader hosted-capability fallback. The loop classifies
+input and calls =Invocation::cancel_request= plus =cancel_pick_notice=;
+[[file-rev:a0beb35a28ba:src/tui/pick_invocation.rs][Invocation]] also cancels
+stale validation in its poll path. Extend Invocation with one pure eligibility
+policy using the existing command metadata and put input cancellation there.
+Delete both eligibility copies and the loop's event classification; retain
+binding versus named distinctions, cancellation timing and cancel-to-bury.
+Expected production delta: roughly -5 to -20 lines, including moved code.
+
+[[file-rev:a0beb35a28ba:src/tui/entry_view.rs][EntryWindow]] already owns
+=command_with_key= and =frame_work=; the loop and
+[[file-rev:a0beb35a28ba:src/tui/zoxide.rs][zoxide host]] each select between
+physical and named dispatch. Paste and selection also propagate entry work;
+the host independently revokes its validation before input and handles its
+own acceptance. Reuse the existing optional-key owner and merge only repeated
+entry work and invalidation where the same owner can serve both paths. Delete
+the two key-versus-name branches, preserving painted modeline actions,
+pre-mutation detached-root facts and hosted acceptance. Existing entry
+preparation, prefetch, admission and worker ownership remain in their current
+owners; this search found no reason to duplicate them. Expected production
+delta: roughly -5 to -20 lines; stop if a clean shared merge needs an
+out-of-scope owner.
+
+Extend existing entry, pick and scripted input fixtures for both key and
+named routes, hosted help, cancellation and work propagation. Run the card's
+focused checks, motion/key-repeat instruction guard and terminal checks; count
+loop and total production changes separately from test-gated lines per commit.
+Neither slice plans growth. If implementation grows, stop before proceeding
+until a concrete payback and named later card are recorded for review.
+
+** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19aac-c036-726e-bd0c-e82fd3682f5a
+:ADDED: [2026-11-01 Sun 22:12]
+:END:
+Approve the newest Plan for the first two slices. It follows the approved
+C1009 re-plan and Tavis's growth rule. No growth is proposed, so no payback
+card is required yet; the explicit stop before an actual growing slice is
+appropriate. This approves the policy and optional-key merges, not a new
+entry facade or a blanket extraction of the remaining command bodies.
+Reviewed the existing copies on main =a20606741= and the plan on branch
+=codex/codex-4/C1018= at =a0beb35a2=. No code or validation run was needed.
+
+The pick slice deletes real policy duplication:
+[[file-rev:a20606741:src/tui/keymap.rs][Command::available and available_binding]] combine standalone command metadata
+with invocation and hosted capabilities, while [[file-rev:a20606741:src/tui.rs][raw dispatch]] repeats the
+standalone/hosted-help admission. Invocation is the appropriate owner of that
+pure policy; retain standalone_pick_allowed as the one command table, with
+supported binding and invocable-by-name facts still distinct. PickerCancel's
+existing mapping to BuryBuffer remains a dispatch effect, not a second
+eligibility table. Moving the input classification and validation/notice
+cancellation into Invocation::on_input removes loop knowledge, but is largely
+relocation. Preserve its phase before override dispatch, the release/Null,
+paste and actionable-pointer distinctions, and the separate stale-authority
+poll check. Reuse their common cancellation operation where applicable.
+
+The optional-key slice also removes real copies. Both the ordinary loop and
+[[file-rev:a20606741:src/tui/zoxide.rs][EntryHost::command]] select physical versus named entry dispatch, while
+[[file-rev:a20606741:src/tui/entry_view.rs][EntryWindow::command_with_key]] already implements that distinction. Expose
+and call it; do not wrap it in another dispatcher or introduce a result enum.
+Keep modeline painted actions before ordinary command dispatch, and capture
+C1013's detached-root attribution before mutation. Work propagation should
+consume the existing frame_work fact. Zoxide's validation belongs to its
+host: unsupported/Pass commands, explicit cancellation and accepted entry
+commands currently revoke it at different points. They must not be normalized
+into unconditional EntryWindow invalidation or copied into a shared wrapper.
+Its acceptance and C890's suspended return remain unchanged.
+
+The -5 to -20 estimates are plausible small-slice targets, not established
+savings. The optional-key branches alone offer about eight deleted lines;
+new propagation adapters could erase that saving. The pick-policy estimate
+is more optimistic because moving event classification does not itself shrink
+total production. Record the deleted-copy inventory and actual whole-production
+and loop deltas separately from tests. If either slice grows, follow the
+plan's stop: name the later payback card and specific remaining copy it deletes,
+then seek review under decision-loop-refactor-growth. A wrapper around
+command_with_key, frame_work or C890 capabilities cannot earn that exception.
+Do not compress formatting or move unrelated code to reach the estimate.
+
+The proposed fixtures and gates are appropriate: existing pick/entry and typed
+loop fixtures must cover raw and M-x availability, hosted help/return, notice
+and validation cancellation, work propagation, acceptance identity and hold
+order, retaining pointer, query and preview assertions. Use the fast motion/
+key-repeat guard and A/A null; C1031 retains complete idle-turn allocation
+coverage. C1014 has now landed as =1fcbef99d=, so the later selected-entry
+task's dependency is satisfied. Its implementation must still use that accepted
+capability and stay within this card's existing slice and growth boundaries;
+it is not permission to recreate the cancelled overlay trait.
+
+* DONE Shared pick eligibility
 :PROPERTIES:
 :ID: org:01a19847-8a94-7190-9520-22b07fc1dfaa
 :ADDED: [2026-11-01 Sun 10:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 22:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
 :END:
 
 Make raw dispatch and Command::available use one policy; retain supported
 versus named facts and existing input cancellation in Invocation.
 
-* TODO Optional-key dispatch
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19aad-3665-77c5-b5ad-20c15750d0fc
+:ADDED: [2026-11-01 Sun 22:13]
+:END:
+The first pick-policy implementation grows production by 13 physical lines
+(47 added, 34 removed); =run_core_loop= shrinks by 20. No test-gated lines
+changed. It centralizes the hosted-help check and moves input cancellation to
+Invocation, including the stale-authority cancellation shared with polling.
+It is uncommitted and has not been validated; the optional-key slice has not
+started.
+
+Candidate payback: C1021's command-executor extraction could consolidate the
+raw dispatch and named-command admission sites and remove the raw loop's
+eligibility call and its surrounding conditional. That future merge has not
+been demonstrated to repay all 13 lines; merely moving that conditional
+would not pay it back. Should this growth proceed under C1021 with that
+specific consolidation as its gate, or should this slice be revised or
+stopped?
+
+** Growth decision
+:PROPERTIES:
+:ID: org:01a19aad-c425-7645-b81b-c4c4724e0a15
+:ADDED: [2026-11-01 Sun 22:14]
+:END:
+The supervisor approved the pick slice's growth on 2026-11-01 under Tavis's
+loop refactor growth rule. C1021 pays it back by
+consolidating raw dispatch and named-command admission so the loop's
+eligibility call and its conditional are deleted. If the two assigned slices
+together shrink production, that payback is already met.
+
+** Pick slice result
+:PROPERTIES:
+:ID: org:01a19ab2-f197-704c-aa66-71d3ee2f5fb5
+:ADDED: [2026-11-01 Sun 22:19]
+:END:
+Commit =685bc4188= centralizes the pick policy and actionable-input
+cancellation. The loop shrinks by 20 physical production lines; the whole
+production diff grows by 13, with 53 test lines added. The separate stale
+validation check shares the cancellation operation. Formatting, guarded
+clippy, pick invocation tests and standalone picker tests passed before rebase.
+
+* DONE Optional-key dispatch
 :PROPERTIES:
 :ID: org:01a19847-8a94-7190-9520-22b116e79690
 :ADDED: [2026-11-01 Sun 10:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 22:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19a9c-3fc3-73e1-8bd5-76f1899d84fa
 :END:
 
 Reuse EntryWindow::command_with_key from the ordinary window and zoxide
 host, merging only repeated work propagation and invalidation.
 
-* TODO Selected-entry integration
+** Optional-key slice result
+:PROPERTIES:
+:ID: org:01a19ab2-f196-71b1-b5aa-2b157f2aef15
+:ADDED: [2026-11-01 Sun 22:19]
+:END:
+Commit =2d6881d5f= routes ordinary windows and the hosted menu through the
+existing optional-key entry owner. The host retains its own validation and
+acceptance policy; ordinary dispatch retains the painted modeline action and
+propagates work from the same entry borrow. The loop shrinks by 8 physical
+production lines and the whole production diff shrinks by 11; 14 test lines
+were added. Formatting, guarded clippy and focused entry and host tests passed
+before rebase. Together these slices grow production by 2 lines and shrink
+the loop by 28; C1021's approved payback remains outstanding.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a19ab7-9d31-74cb-9573-073abc71f741
+:ADDED: [2026-11-01 Sun 22:24]
+:END:
+Commit =b773e1cec= extends the scripted picker fixture through a disallowed
+physical binding and a named directory command; it changes no production
+lines and adds 19 net test-gated lines. The full guarded workspace suite
+passed on that rebased tip. The prior focused tests and guarded clippy passed.
+
+The fast motion/key-repeat instruction guard compared the rebased base with
+=2d6881d5f= on core 20 and passed with its A/A null; its verdict was improved.
+The later fixture-only commit leaves the measured production code unchanged.
+
+Private terminal checks at 100 and 54 columns covered the launcher, =x d=,
+query, selection and preview. Opened screenshots showed the expected fitted
+panes and prompt at both widths. Standalone pick acceptance returned the file
+and cancellation returned no output at both widths. The completed-frame pick
+checker passed at both widths, including startup query frames and recovery;
+raw non-UTF-8 filename cases were skipped by the filesystem. Its fixture path
+needed canonicalization because the cache directory is a symlink; without it,
+the control and candidate both emitted absolute paths where the checker
+expected relative paths.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19abf-474d-7325-a3e6-8454e9ad4e5f
+:ADDED: [2026-11-01 Sun 22:33]
+:END:
+Land =685bc4188=, =2d6881d5f= and =b773e1cec=: no defects found in the two
+assigned slices. Reviewed tip =b773e1cec= against merge-base =a20606741=.
+This does not close the remaining selected-entry integration task.
+
+Duplication: [[file-rev:b773e1cec:src/tui/pick_invocation.rs][Invocation::eligible]] owns the combined pick/hosted-help policy and is
+called by raw dispatch, Command::available and the supported-binding fallback.
+It reuses the existing standalone_pick_allowed metadata table. The binding
+fallback still passes no hosted-help exception; named availability retains that
+exception. PickerCancel still maps to BuryBuffer at the same dispatch phase.
+Invocation::on_input preserves release/Null, actionable pointer and paste
+classification at its original pre-override boundary. cancel_input merges the
+previously repeated worker/notice cancellation pair with stale-authority
+polling; it adds behavior ownership rather than wrapping cancel_request alone.
+
+[[file-rev:b773e1cec:src/tui/entry_view.rs][EntryWindow::command_with_key]] is exposed, not reimplemented. The ordinary window
+and zoxide host call that existing owner. The ordinary route still asks the
+painted modeline action first and obtains frame_work from the same entry borrow;
+its closure does not allocate. Zoxide still leaves unsupported/Pass commands'
+validation untouched, revokes it after handled input, and owns acceptance.
+No root, opening, selection, hold, attribution, return or command table was
+copied. The existing key and named convenience methods still delegate to this
+one implementation for their other callers.
+
+Growth: the production changes are +13 for pick policy and -11 for optional-key
+dispatch, totaling +2; the loop is -28. The validation commit adds no
+production. Test modules add 86 physical lines and drawing context adds six; no changed
+production hunk is a test-gated fixture. The growth is within Tavis's recorded
+approval: the first slice removes actual admission/cancellation copies and the
+second deletes the two key-versus-name branches. It makes the owners clearer
+without another trait or effect layer. The combined diff still grows, so the
+approved C1021 payback remains due: consolidate command admission and delete the
+raw loop eligibility call/conditional. Merely moving it is not repayment.
+
+Verification: a temporary policy mutation permitting SplitWindowRight during
+picking makes the scripted acceptance regression fail waiting for its rejection
+notice. After restoration, guarded standalone acceptance/cancellation and named
+admission checks pass. The pick-policy, cancellation, stale-validation, hosted
+input and named-entry component checks pass too. The worker records formatting,
+clippy and full workspace success on this exact tip. The fast guard passes
+with its A/A null (improved verdict) on =2d6881d5f=; =b773e1cec= changes only
+the existing fixture. No measurement or full-suite rerun was added here.
+
+On private tmux at 100 and 54, M-z filters choices, opens hosted help through
+M-x describe-bindings, restores query/selection on q, accepts named refresh and
+cancels to its origin. From x d, M-z accepts the target directory; M-. toggles
+the project root and back, and a queried file opens its expected body. All six
+menu/help/directory screenshots were opened; desktop and phone previews and
+prompts fit their intended placement. The standalone checker also verifies
+typed path output/type exclusion and empty cancellation output at both widths,
+with terminal restoration. Disposable fixtures and private viewers are cleaned
+up; the worktree is restored and clean.
+
+* CANCELLED Selected-entry integration
 :PROPERTIES:
 :ID: org:01a193be-1665-7118-98fb-3f865139f136
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-01 Sun 22:36] \\
+  Stopped at +33 partial; resumes in C1020; WIP on archive/C1018-selected-entry
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 
 After C1014 lands, use its accepted selected-view capability for remaining
@@ -219,3 +543,111 @@ be implemented independently for directory windows and zoxide. C729's source
 opening geometry, C793's syntax services and C1042's collector tests have no
 required implementation overlap; their interfaces remain unchanged. Replace
 the inherited idle-cohort and full-idle-allocation gates when merging.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19ac0-ab23-736a-bdc7-0b1686043fc5
+:ADDED: [2026-11-01 Sun 22:34]
+:END:
+[[file-rev:b773e1cec:src/tui/navigation.rs][Navigation::selected_view and selected_view_mut]]
+already select the active provider without refreshing it. The retained
+=Buffer::entry_window= separately matches document versus source; the loop
+also combines =source_view= and =app.entries= to identify a live entry view.
+Extend the existing =SelectedView= capability with borrowed optional entry
+access, defaulting to none and implemented by the existing document view.
+Delegate the retained buffer selector to it and remove the duplicate provider
+match and selected-view presence checks that it replaces.
+
+Route selected-entry command dispatch, selection/hold and pick validation
+access through that capability where the existing semantics refer to the
+selected view. Reuse =EntryWindow= operations, =Invocation= authority and
+=Action= effects. Preserve the painted modeline action, pre-mutation owner,
+window/runtime/generation/session witnesses and the order of resize, hold and
+quit effects. Retained or temporarily detached entry storage, opening and
+cleanup may deliberately address a nonselected owner: keep those sites until
+their existing semantics prove they can use the selected view. If borrowing
+invocation or selection state requires a new facade or an out-of-scope merge,
+stop for review instead of cloning state or moving command bodies as wrappers.
+
+The existing pointer controller already owns painted witnesses and dispatch;
+reuse it rather than duplicate pointer, selection or acceptance behaviour.
+The searched preparation, prefetch, work propagation and cancellation owners
+remain in =EntryWindow=, =Invocation=, =FrameInput= and =SessionRuntime=.
+The slice adds no worker or per-turn loop. Expected physical production delta
+is approximately +5 to +25 lines, with a smaller loop; the actual count and
+all test-gated lines will be recorded. If it grows, proposed payback is C1020:
+merge the duplicated document/source body link activation and cursor-stop
+paths into its one selected-view pointer route. This concrete deletion must
+repay the measured growth and receive review before a growing slice proceeds;
+moving those bodies alone does not qualify.
+
+Extend the existing selected-provider and scripted entry/pick fixtures to
+cover both selected and nonselected providers, key and named dispatch,
+selection, stale authority, hold order and pointer witnesses. Retain all
+existing outcomes. Run the card's focused and full checks, allocation guards,
+fast motion/key-repeat comparison with A/A null, and opened terminal screens
+at 100 and 54 columns. Count loop, production and test-gated lines separately.
+
+** Question on selected view and window state
+:PROPERTIES:
+:ID: org:01a19ac1-ac5a-73b4-a33f-40a07b4b0ffd
+:ADDED: [2026-11-01 Sun 22:35]
+:END:
+The selected-view accessor borrows the whole =Navigation=. Selection dispatch
+and pick configuration, request, polling and input cancellation must also
+borrow =primary.selection_session= or =primary.pick_invocation= while the
+entry view is borrowed. The existing split field borrows work only because
+they access =app.entries= directly. The selected-view accessor cannot express
+that simultaneous borrow; the existing =session_data= does not supply it.
+
+A possible shared seam is to move the existing mutable provider choice into
+one accessor over borrowed =app= and =source_view= fields, have
+=Navigation::selected_view_mut= delegate to it, and use it with separately
+borrowed =primary= at these existing call sites. This would share the provider
+choice rather than add an entry facade, but adds another accessor to the
+selected-view boundary. Is that seam approved, or should these operations
+remain direct until a different owner merge? The approved plan says to stop
+when the shared borrow needs a new facade, so no such seam has been added.
+
+The partial uncommitted change adds optional immutable and mutable entry access,
+delegates the retained buffer selector, and converts command availability,
+selection hold and command dispatch. It is +10 production lines before the
+remaining conversions, with no tests or validation run. No source outside
+the allowed paths changed.
+
+** Question on growth limit
+:PROPERTIES:
+:ID: org:01a19ac2-4552-7494-ad5c-9a8005073acc
+:ADDED: [2026-11-01 Sun 22:36]
+:END:
+The approved split-borrow accessor shares the mutable provider choice and
+allows selected entry access alongside the primary window's pick and
+selection state. The partial, uncommitted implementation is +33 physical
+production lines (52 added, 19 removed), including +10 in =run_core_loop=;
+no test-gated lines have changed. It exceeds the supervisor's +25 stop.
+Remaining selected-entry sites and parity tests are not yet complete, so this
+is not a final delta. No builds or tests have been run on this attempt.
+
+C1020 remains the approved proposed payback: its body-pointer merge deletes
+the duplicated source/document link activation and cursor-stop paths. Should
+this larger partial slice proceed under that payback, or should the work be
+reduced or stopped? The worktree retains the reviewable changes.
+
+** Stopped selected-entry slice
+:PROPERTIES:
+:ID: org:01a19ac2-a132-7268-9b72-4e80511c6cf0
+:ADDED: [2026-11-01 Sun 22:36]
+:END:
+The supervisor stopped this slice because its partial access relocation did
+not yet delete enough copies to earn the boundary. WIP commit =b871913a4= is
+not for landing. It adds optional borrowed entry access to =SelectedView=,
+delegates the retained buffer selector, shares the mutable provider choice
+through the split-borrow accessor, and converts selected command availability,
+selection holds and dispatch, input cancellation, and pick configuration,
+request and polling. The remaining integration and parity checks are open.
+
+The WIP grows physical production by 33 lines (52 added, 19 removed), with
+=run_core_loop= growing by 10 lines and no test-gated changes. It has not been
+built or tested. Resume this work inside C1020's pointer merge, where deleting
+the duplicated document/source link activation and cursor-stop paths can pay
+for the boundary. The two earlier slices are the landed outcome of this card.

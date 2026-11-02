@@ -149,6 +149,18 @@ Merge the two mouse regions over =SelectedView= and =PresentedLinks= with
 capabilities for the document-only parts, and move pointer capture into
 routing.
 
+** Carried from C1018
+:PROPERTIES:
+:ID: org:01a19ac3-0de8-775b-b147-896e8f023433
+:ADDED: [2026-11-01 Sun 22:37]
+:END:
+C1018's selected-entry slice stopped at +33 production lines while partial: it
+added optional entry access to the selected-view capability, delegated the
+buffer's entry selector and converted command availability, selection hold
+and command dispatch. Its WIP is =b871913a4= on
+=archive/C1018-selected-entry=. Resume it here only where the pointer merge
+deletes copies that pay for it, under the loop refactor growth rule.
+
 * TODO Raw key bypasses
 :PROPERTIES:
 :ID: org:01a193be-167a-701a-92d8-e1f75e95dd60
