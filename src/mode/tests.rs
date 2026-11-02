@@ -632,7 +632,14 @@ fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         // A LaTeX command name can coincide with a filename extension.
         // This exact mathematical symbol mapping does not select a mode.
         let math_symbol = path == "src/latex.rs" && line == "\"nu\" => \"ν\",";
-        if (file_type.is_match(line) || suffix.is_match(line)) && !block_language && !math_symbol {
+        // Generated highlight predicates compare captured source text, not paths.
+        let capture_predicate =
+            path.starts_with("src/ts_highlight/") && line.starts_with("&& matches!(w.text(node),");
+        if (file_type.is_match(line) || suffix.is_match(line))
+            && !block_language
+            && !math_symbol
+            && !capture_predicate
+        {
             return Err(at("names a file type"));
         }
     }
@@ -688,6 +695,18 @@ fn the_loader_guard_catches_each_kind_of_violation() {
     assert!(!check(
         "src/render/code.rs",
         "fn syntax_extension(language: &str) -> &str {\n    match language {\n        \"md\" => \"md\",\n    }\n}"
+    ));
+    assert!(!check(
+        "src/ts_highlight/python.rs",
+        "&& matches!(w.text(node), b\"zip\" | b\"str\")"
+    ));
+    assert!(check(
+        "src/other.rs",
+        "&& matches!(w.text(node), b\"zip\" | b\"str\")"
+    ));
+    assert!(check(
+        "src/ts_highlight/python.rs",
+        "if matches!(extension, \"rs\") {"
     ));
     assert!(!check("src/cli.rs", "let label = format!(\"x\");"));
 }

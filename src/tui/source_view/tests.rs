@@ -3809,8 +3809,8 @@ fn a_change_of_syntax_theme_highlights_the_source_again() {
 fn syntax_faces_leave_syntect_sources_alone() {
     let path = std::env::temp_dir()
         .join(format!("pere-source-syntax-faces-{}", std::process::id()))
-        .with_extension("py");
-    std::fs::write(&path, "def main():\n    return 'forty-two'\n").unwrap();
+        .with_extension("el");
+    std::fs::write(&path, "(defun main () 'forty-two)\n").unwrap();
     let link = FileLink {
         path: path.clone(),
         revision: None,
