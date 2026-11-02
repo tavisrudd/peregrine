@@ -129,3 +129,33 @@ save and quit order unchanged.
 
 Add small observers to frontend::Service, remove loop field reads, and
 complete gated behaviour, attribution, terminal and final validation.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19e27-5751-7325-8560-5fb9ee80c173
+:ADDED: [2026-11-02 Mon 14:25]
+:END:
+2026-11-02, checked against main =caf8af3ad= by opus-5.5-medium.
+
+Status: the prerequisites (C1010, C1011, C1017) are done, so the card can
+start. C1017 delivered the seam this card names:
+=SessionRuntime::finish_open_effects= and =replay_window_change= in
+[[file-rev:caf8af3ad:src/tui/frame_state.rs][frame_state.rs]]. Build on
+those two and do not add another completion helper beside them.
+
+Current sites in [[file-rev:caf8af3ad:src/tui.rs][run_core_loop]]: the
+loop still reads =runtime.frontend= (the =frontend::Service=) at
+about twenty places. The densest cluster is the open and visit acknowledgment
+and failure replies, near lines 6342–6353 and 6602–6739, right next to
+C1017's =finish_open_effects= calls. Others are the exit check near line
+5584, the request-pending checks near 7003 and 7077, terminal-input
+cancellation near 7207 and the deferred-dispatch notification near 8147.
+Survey calls sit near 5680–5738 (poll, reload and lighter), 6482–6489
+(deadline), 6707–6727 (visit completion), 7051, 7093, 7894, 8569 and
+9429–9443. =poll_frontend_requests= is called at two phases, near lines
+5620 and 6438. Both calls are intentional, and both stay.
+
+Recommendation: do the frontend task first, starting with the
+acknowledgment cluster, because it shares C1017's completion seam. Then do
+the survey task, which has more scattered phases. The task order in the
+card body is the other way round; either order meets the gate.

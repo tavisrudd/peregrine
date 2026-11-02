@@ -168,3 +168,34 @@ deletes copies that pay for it, under the loop refactor growth rule.
 :END:
 Key fold-return capture off =changes_visibility()= and the physical page
 mapping off a binding flag.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19e27-575f-70cb-8c7e-7e50e3cfb608
+:ADDED: [2026-11-02 Mon 14:25]
+:END:
+2026-11-02, checked against main =caf8af3ad= by opus-5.5-medium.
+
+Status: the prerequisites (C1010, C1014) are done, and C1014's selected-view
+accessor was accepted. The card can start. The approved re-plan on C1009
+orders this card before C1015; =sequence.org= currently has it after. See
+the matching note on C1015.
+
+The two copies are still present in
+[[file-rev:caf8af3ad:src/tui.rs][run_core_loop]]. The source copy, gated on
+=source_view.is_some()=, runs from near line 9268 to the text-prompt handler
+near 9416. It calls =source_view.as_ref().unwrap()= and
+=source_view.as_mut().unwrap()=; the merge should remove those unwraps
+rather than carry them over. The document copy starts with fold capture near
+line 9574 and runs through =match input= from near 9602 to about 9907. The
+line numbers in the card body are from =0a917781= and are out of date.
+
+There is a third raw-key bypass beside the two the card lists: a bare =t=
+key test near line 9584 shows the outline frame notice. It breaks the same
+keymap rule, so treat it like fold capture (key it off the resolved command)
+or record it on a card. The physical PageUp/PageDown mapping now sits inside
+=match command_origin= near line 8116.
+
+The carried selected-entry work-in-progress is commit =b871913a4= on
+=archive/C1018-selected-entry=, which still exists. Its +33 production lines
+need the payback named under the growth rule before they are reused.

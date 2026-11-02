@@ -245,3 +245,45 @@ C1018 subsequently removes the directory block. C729 and C793 overlap only
 source_view.rs capability hunks: serialize those edits and leave header
 geometry/syntax lifetime unchanged. C1042 collector tests and protocols stay
 outside scope. Replace inherited idle validation with the wording below.
+
+** Grooming 2026-11-02
+:PROPERTIES:
+:ID: org:01a19e27-554d-70b5-a968-2fbbb2c79fcd
+:ADDED: [2026-11-02 Mon 14:25]
+:END:
+Checked against main =caf8af3ad= by opus-5.5-medium.
+
+Status: every prerequisite (C1010–C1014) is done, and Tavis accepted C1014's
+growth and instruction exceptions on 2026-11-01, so the card can start. The
+2026-11-01 refinement above is partly stale: it says C1016 will later adapt
+the hosted-menu suspend/return dispatcher, but C1016 is cancelled and that
+dispatcher stays as C890 landed it; and it says C1018 removes the directory
+block, but C1018 closed after its pick-eligibility and optional-key slices,
+carrying the selected-entry slice to C1020.
+
+Order: the approved re-plan on C1009 puts C1020's pointer merge (with the
+carried selected-entry slice) before this card, so that entry and pointer
+code does not move twice. =sequence.org= ranks this card ahead of C1020.
+Recommendation: swap them, or have this card leave the entry-command arms
+(=app.entries= and =pick_invocation= sites) where C1020 will convert them.
+
+Current shape in [[file-rev:caf8af3ad:src/tui.rs][run_core_loop]]: the
+=match command_origin= block starts near line 8109; physical PageUp/PageDown
+are mapped to half-page commands just inside it; search-command holds and
+selected-view named input come next; the per-command arms run from near
+line 8445 to the =Unbound= fall-through near line 9126.
+=RefreshInteractionStats= is still special-cased near line 8196. The line
+numbers in the card body are from =0a917781= and are out of date.
+
+The editor handoff arm (near line 8733) is still the clearest win: it checks
+=source_view.is_none()= three times to choose between document and source
+answers. The [[file-rev:caf8af3ad:src/tui/buffer.rs][SelectedView trait]]
+that C1014 landed has no editor-location method yet, so the card's
+=SelectedView::editor_location()= is still needed. When the arms move, the
+=set_echo(app, source_view)= pair should become a selected-view call rather
+than being carried across as it is.
+
+Growth: the =Executor= and =Invocation= types will add lines before anything
+is deleted. Under the growth rule, name the payback before the first commit:
+the editor arm's document-or-source branches, and the rows that C424 and
+C1021 later move out to their modes.

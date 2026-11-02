@@ -158,3 +158,26 @@ through C424's contract and remove them from the table.
 :END:
 Move the statistics collector reply handling out of the loop into the
 generator's refresh path.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19e27-576c-74cf-a4f2-ebe786f5df14
+:ADDED: [2026-11-02 Mon 14:25]
+:END:
+2026-11-02, checked against main =caf8af3ad= by opus-5.5-medium.
+
+Status: the card cannot start yet. The chain is C1015, then C424 (which
+waits on C1015), then this card. C424 is not in =sequence.org=, while this
+card is. Recommendation: rank C424 directly after C1015 so this card is not
+picked up while it is still blocked.
+
+Current sites in [[file-rev:caf8af3ad:src/tui.rs][run_core_loop]]: the
+collector reply is handled near the top of the loop (lines 5539–5567),
+=RefreshInteractionStats= is special-cased near 8196, store link sits near
+8822, memory sampling start and stop near 8885, the statistics dump near
+8920, and log, help and =InteractionStats= near 8989.
+
+The memory-sampling arm refreshes a visible statistics window by setting
+=deferred_command= and injecting a synthetic =Null= key event. The card's
+target (refresh through the generated-buffer path) should remove that
+injection; check it explicitly when the rows move.

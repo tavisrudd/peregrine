@@ -129,3 +129,21 @@ bound; name the missing fact rather than adding a runtime wrapper.
 Inventory remaining rules after directory/pick and frontend observers land.
 Move their sequence through existing owners into the small normalisation
 entry, preserving phase order and completing all gates.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19e27-5779-73cf-b615-245a81eb6c0d
+:ADDED: [2026-11-02 Mon 14:25]
+:END:
+2026-11-02, checked against main =caf8af3ad= by opus-5.5-medium.
+
+Status: the card is blocked on C1019, and all its other prerequisites are
+done. The normalisation rules are still inline in
+[[file-rev:caf8af3ad:src/tui.rs][run_core_loop]] from near line 7144 (the
+terminal-region update and wake admission) to the selection hold near line
+7409. In between, in order: xref cancellation, ignored input, pick
+cancellation, the directory controller check, override quit, the launcher
+root, resize and refresh, focus, paste, =dispatch_entry_event= and the
+launcher hold. C1018 already moved the pick cancellation rule into
+=pick_invocation::Invocation::on_input=, so that rule is now one owner call.
+There are no other changes since the card was refined on 2026-11-01.
