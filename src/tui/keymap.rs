@@ -630,6 +630,9 @@ struct KeyNode {
     /// Printable fallback belongs to a mode map, never a concrete key.
     typing_command: Option<Command>,
     command: Option<Command>,
+    /// The binding runs the frame's accelerating page burst; the same
+    /// command from `M-x` or another binding runs once, by name.
+    scroll_burst: bool,
     children: HashMap<KeyChord, KeyNode>,
 }
 
@@ -1063,6 +1066,11 @@ impl Keymap {
             for &(key, command) in mode.keys {
                 map.bind_kbd_in(Scope::Major(mode.name), key, command)
                     .unwrap();
+                // A mode's physical page keys run the frame's page burst;
+                // their commands from `M-x` move point by one half page.
+                if matches!(key, "<next>" | "<prior>") {
+                    map.mark_scroll_burst(Scope::Major(mode.name), key);
+                }
             }
         }
         // Leaving the tree takes these keys before a major mode's map sees
@@ -1201,6 +1209,16 @@ impl Keymap {
         }
         node.command = Some(command);
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Make an existing binding the physical key of the page burst.
+    fn mark_scroll_burst(&mut self, scope: Scope, spec: &str) {
+        let bindings = Arc::get_mut(&mut self.bindings).unwrap();
+        let mut node = bindings.maps.get_mut(&scope).unwrap();
+        for key in kbd(spec).unwrap() {
+            node = node.children.get_mut(&key).unwrap();
+        }
+        node.scroll_burst = true;
     }
 
     pub(super) fn bind_kbd(&mut self, spec: &str, command: Command) -> Result<(), String> {
@@ -1565,6 +1583,26 @@ impl Keymap {
         keys: impl Iterator<Item = KeyChord> + Clone,
     ) -> (Resolution, Option<ResolutionEvidence>) {
         let sequence_len = keys.clone().count();
+        match self.resolved_node(keys) {
+            Some((scope, node)) => match node.command {
+                Some(command) => (
+                    Resolution::Command(command),
+                    Some(ResolutionEvidence {
+                        map: ResolvedMap::Scope(scope),
+                        sequence_len,
+                    }),
+                ),
+                None => (Resolution::Prefix, None),
+            },
+            None => (Resolution::Unbound, None),
+        }
+    }
+
+    /// The first active binding or prefix for `keys`, in dispatch order.
+    fn resolved_node(
+        &self,
+        keys: impl Iterator<Item = KeyChord> + Clone,
+    ) -> Option<(Scope, &KeyNode)> {
         let scopes = if self.state.active.is_empty() {
             &[Scope::Global][..]
         } else {
@@ -1576,25 +1614,25 @@ impl Keymap {
                 .maps
                 .get(scope)
                 .and_then(|root| root.at_iter(keys.clone()))
+                .filter(|node| node.command.is_some() || !node.children.is_empty())
             {
-                if let Some(command) = node.command {
-                    return (
-                        Resolution::Command(command),
-                        Some(ResolutionEvidence {
-                            map: ResolvedMap::Scope(*scope),
-                            sequence_len,
-                        }),
-                    );
-                }
-                if !node.children.is_empty() {
-                    return (Resolution::Prefix, None);
-                }
+                return Some((*scope, node));
             }
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
         }
-        (Resolution::Unbound, None)
+        None
+    }
+
+    /// The command of a fresh key whose binding runs the page burst
+    /// ([`KeyNode::scroll_burst`]), resolved as dispatch resolves it.
+    pub(super) fn scroll_burst_command(&self, key: KeyEvent) -> Option<Command> {
+        if self.override_lookup(key.into()).is_some() {
+            return None;
+        }
+        let (_, node) = self.resolved_node(std::iter::once(key.into()))?;
+        node.command.filter(|_| node.scroll_burst)
     }
 
     pub(super) fn feed(&mut self, key: KeyEvent) -> Resolution {

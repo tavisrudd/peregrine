@@ -164,6 +164,67 @@ and command dispatch. Its WIP is =b871913a4= on
 =archive/C1018-selected-entry=. Resume it here only where the pointer merge
 deletes copies that pay for it, under the loop refactor growth rule.
 
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19e60-969a-74ac-b764-4e612bab7497
+:ADDED: [2026-11-02 Mon 15:28]
+:END:
+The two body mouse copies in =run_core_loop= (main =d5712ec7f=) differ in
+three places, so one shared path changes one view's behaviour whichever way
+it goes. Everything else in the merge preserves both views.
+
+1. A =C-down-mouse-1= press (the other-window link binding) on text that is
+   not a link. The source copy resolves the document-link binding before
+   hit-testing, finds no link and consumes the press: point stays. The
+   document copy hit-tests first, finds no link and passes the press on to
+   the body handler, which moves point.
+2. A left press that hits no link. The source copy resolves the
+   document-link binding on every press through =Keymap::mouse_command=,
+   which cancels a pending key prefix (its doc comment says "A press ends a
+   pending prefix, as in Emacs"). The document copy resolves only when a link
+   is hit, so =x=, a click, then =q= runs =x q= (quit) in a document but
+   plain =q= (kill buffer) in a source view.
+3. Event-trace only: the document copy computes the pointer point and records
+   a Contents pointer target for every mouse event (motion, release, wheel);
+   the source copy only for left presses. Neither view uses the point except
+   on a left press.
+
+Options for 1 and 2:
+- A. Source behaviour in both views: resolve the document-link binding on
+  every left press; with the other-window command, open a hit link and
+  otherwise consume the press. Documents change: =C-click= on plain text no
+  longer moves point, and a body press ends a pending prefix.
+- B. Document behaviour in both views: hit-test first, resolve only on a
+  link. Source views change: =C-click= on plain text moves point, and a press
+  keeps a pending prefix.
+- C. Keep both through a per-view capability flag. That is custom per-view
+  behaviour and needs Tavis's OK under =AGENTS.md=.
+
+For 3: compute the point on left presses only, in both views. That drops
+per-motion hit-testing work in documents; the trace loses Contents records
+for document events that are not left presses.
+
+Recommendation: A for 1 and 2 (it matches =mouse_command='s stated Emacs
+contract), press-only for 3. The merge commit would then record both as
+intended behaviour changes, with harness scripts asserting them in both
+views.
+
+Planned shape once decided: one function serves both views, called at the
+two current phases (the source call stays before the text-prompt handler,
+the document call after the mark picker), because a text prompt swallows
+mouse input in documents but not in source views today. Link detection uses
+=PresentedLinks::presented_link= for both views and activation goes through
+=link_activation= (a selected-view follow beside the existing
+=activate_selected_link_other=). Prepared-action buttons, explicit-preview
+closing and the click hover become =SelectedView= default methods that the
+source view leaves at their defaults; each view's remaining body handler
+(=App= header, panel, tree and preview chain; =SourceView::handle_in_with_position=)
+sits behind one capability returning its redraw and whether a cursor stop
+may be installed. The source copy's close branch is dead (only keys return
+close, and keys never reach it) and goes, with its two =unwrap()= calls. The
+carried C1018 selected-entry work is not needed: the body mouse path reads
+no entry state.
+
 * TODO Raw key bypasses
 :PROPERTIES:
 :ID: org:01a193be-167a-701a-92d8-e1f75e95dd60
@@ -171,6 +232,36 @@ deletes copies that pay for it, under the loop refactor growth rule.
 :END:
 Key fold-return capture off =changes_visibility()= and the physical page
 mapping off a binding flag.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a19e60-969a-74ac-b764-4e602d8f82fe
+:ADDED: [2026-11-02 Mon 15:28]
+:END:
+- The physical page mapping is a binding flag. A mode's own =<next>= and
+  =<prior>= bindings carry =scroll_burst= in
+  [[file-rev:d5712ec7f:src/tui/keymap.rs][keymap.rs]], and
+  =Keymap::scroll_burst_command= answers through the same scope walk as key
+  dispatch. The loop compares the resolved command with that answer instead
+  of matching =KeyCode::PageDown= and =KeyCode::PageUp=. Minibuffer and
+  which-key page bindings carry no flag; the loop's input-mode test still
+  limits the burst to ordinary windows, as before.
+- The loop's fold-return capture on raw =Enter=, =Left= and =Right= was dead
+  code: since C141 routed keys through the keymap, a key that reaches that
+  point has already been handled or falls through untouched, so the capture
+  and its finish compared identical states. It is removed. Fold-return
+  capture now runs only inside the resolved entry-fold commands
+  (=run_visibility_command=), which already captured it.
+- The bare =t= frame notice was equally unreachable: =t= always resolves to
+  =core/toggle-tree= or =core/tree-accept=, whose companion arm always ends
+  the turn and shows "No outline for this file" through the view's own
+  =can_summon=. The test, =SelectedView::outline_frame_notice= and the
+  =OutlineNotice::Frame= variant are removed with their unit assertions. The
+  remaining single-variant =OutlineNotice= could collapse into a plain echo
+  argument; that touches =document_outline.rs=, outside this card.
+- Harness scripts in =src/tui/tests/body_mouse.rs= pass on both the base and
+  the changed loop: =PageDown=, =PageUp= and =RET= on a heading, a header
+  press, and =t= in a file without an outline.
 
 * COMMENT grooming
 :PROPERTIES:

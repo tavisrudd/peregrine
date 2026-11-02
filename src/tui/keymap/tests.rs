@@ -3161,3 +3161,40 @@ fn pointer_labels_share_binding_modifiers_and_cover_all_gestures() {
         assert_eq!(mouse_label(mouse), format!("C-M-S-{expected}"));
     }
 }
+
+#[test]
+fn page_keys_mark_their_binding_as_the_page_burst() {
+    let mut map = Keymap::document_defaults();
+    let page = |code, modifiers| KeyEvent::new(code, modifiers);
+    for mode in [&ORG_MODE, &RUST_MODE] {
+        map.set_modes(mode, &[], &[]);
+        assert_eq!(
+            map.scroll_burst_command(page(KeyCode::PageDown, KeyModifiers::NONE)),
+            Some(Command::HalfPageDown)
+        );
+        assert_eq!(
+            map.scroll_burst_command(page(KeyCode::PageUp, KeyModifiers::NONE)),
+            Some(Command::HalfPageUp)
+        );
+        // Another key bound to a scroll command runs it by name.
+        assert_eq!(
+            map.scroll_burst_command(page(KeyCode::Char(' '), KeyModifiers::NONE)),
+            None
+        );
+        assert_eq!(
+            map.scroll_burst_command(page(KeyCode::PageDown, KeyModifiers::CONTROL)),
+            None
+        );
+    }
+    // The minibuffer's own page binding shadows the burst binding.
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer], &[]);
+    assert_eq!(
+        map.scroll_burst_command(page(KeyCode::PageDown, KeyModifiers::NONE)),
+        None
+    );
+    map.set_modes(&ORG_MODE, &[Mode::WhichKey], &[]);
+    assert_eq!(
+        map.scroll_burst_command(page(KeyCode::PageDown, KeyModifiers::NONE)),
+        None
+    );
+}

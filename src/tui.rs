@@ -255,9 +255,7 @@ use search_ui::{
 use source_view::{SourceMark, SourceView};
 #[cfg(test)]
 use visibility_dispatch::run_org_cycle;
-use visibility_dispatch::{
-    run_visibility_command, run_waiting_command, settle_fold_return, FoldCommandState,
-};
+use visibility_dispatch::{run_visibility_command, run_waiting_command, settle_fold_return};
 use xref::{Action as XrefAction, XrefPicker};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3076,12 +3074,6 @@ impl buffer::SelectedView for App {
     fn outline_unavailable(&self) -> Option<&str> {
         self.outline.is_empty().then_some(buffer::NO_OUTLINE)
     }
-    fn outline_frame_notice(&self) -> Option<&str> {
-        (!self.tree_only() && self.search().is_none())
-            .then(|| self.outline_unavailable())
-            .flatten()
-    }
-
     fn embedded_code_work(&mut self) -> Option<&mut dyn buffer::EmbeddedCodeWork> {
         Some(self)
     }
@@ -8026,16 +8018,6 @@ fn run_core_loop(
                         CommandOrigin::Key(key) => Some(key),
                         CommandOrigin::Palette | CommandOrigin::Internal => None,
                     };
-                    let physical_page_command = original_key.and_then(|key| {
-                        if !key.modifiers.is_empty() {
-                            return None;
-                        }
-                        match key.code {
-                            KeyCode::PageDown => Some(ViewCommand::HalfPageDown),
-                            KeyCode::PageUp => Some(ViewCommand::HalfPageUp),
-                            _ => None,
-                        }
-                    });
                     if !from_deferred
                         && runtime.frame.input.which_key_visible
                         && runtime.frame.input.overlay.is_none()
@@ -9005,8 +8987,10 @@ fn run_core_loop(
                             {
                                 break 'turn Ok(Redraw);
                             }
-                            let physical_page = physical_page_command == Some(command)
-                                && runtime.navigation.input_mode().is_none();
+                            let physical_page = original_key.is_some_and(|key| {
+                                runtime.frame.input.keymap.scroll_burst_command(key)
+                                    == Some(command)
+                            }) && runtime.navigation.input_mode().is_none();
                             if physical_page {
                                 admitted_scroll = true;
                             }
@@ -9485,33 +9469,7 @@ fn run_core_loop(
                 break 'turn Ok(Redraw);
             }
             let resizing = matches!(&input, Event::Resize(..));
-            let folding = matches!(
-                &input,
-                Event::Key(key)
-                    if key.kind != KeyEventKind::Release
-                        && key.modifiers.is_empty()
-                        && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
-            );
-            let previous_fold = folding.then(|| FoldCommandState::capture(&runtime.navigation.app));
             let previous_position = interaction_position(&runtime.navigation.app);
-            if let Event::Key(key) = input {
-                if key.kind != KeyEventKind::Release
-                    && key.modifiers.is_empty()
-                    && key.code == KeyCode::Char('t')
-                {
-                    let message = runtime
-                        .navigation
-                        .selected_view()
-                        .outline_frame_notice()
-                        .map(str::to_owned);
-                    if buffer::outline_notice(
-                        message,
-                        buffer::OutlineNotice::Frame(&mut runtime.frame.echo),
-                    ) {
-                        break 'turn Ok(Redraw);
-                    }
-                }
-            }
             match input {
                 Event::Key(_) => {}
                 Event::Mouse(mouse) => {
@@ -9817,11 +9775,7 @@ fn run_core_loop(
                 }
                 _ => runtime.frame.display.redraw.clear(),
             }
-            if let Some(previous_fold) = previous_fold {
-                previous_fold.finish(&mut runtime.navigation);
-            } else if !resizing
-                && interaction_position(&runtime.navigation.app) != previous_position
-            {
+            if !resizing && interaction_position(&runtime.navigation.app) != previous_position {
                 runtime.navigation.fold_return = None;
             }
             runtime.frame.display.redraw |= pending_redraw;

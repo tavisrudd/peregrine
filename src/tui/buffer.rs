@@ -524,7 +524,6 @@ pub(super) const NO_OUTLINE: &str = "No outline for this file";
 /// The existing echo destination chooses the outline notice's lifetime and effect.
 pub(super) enum OutlineNotice<'a> {
     Buffer(&'a mut Option<super::message_log::Echo>),
-    Frame(&'a mut super::frame_echo::FrameEcho),
 }
 
 pub(super) fn outline_notice(message: Option<String>, destination: OutlineNotice<'_>) -> bool {
@@ -533,10 +532,6 @@ pub(super) fn outline_notice(message: Option<String>, destination: OutlineNotice
     };
     match destination {
         OutlineNotice::Buffer(echo) => *echo = Some(message.into()),
-        OutlineNotice::Frame(echo) => {
-            echo.pulse = Some(super::pulse::LinkPulse::echo(&message));
-            echo.notice(message, Duration::from_secs(2));
-        }
     }
     true
 }
@@ -564,9 +559,6 @@ pub(super) trait SelectedView:
         None
     }
     fn outline_unavailable(&self) -> Option<&str>;
-    fn outline_frame_notice(&self) -> Option<&str> {
-        None
-    }
     fn claim_diagnostics(&self) -> Option<&[String]>;
     fn scroll_body_enabled(&self) -> bool;
     fn selected_input_mode(&self) -> Option<super::keymap::Mode>;

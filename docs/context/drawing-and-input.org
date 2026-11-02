@@ -968,8 +968,11 @@ Tree-only views and viewport previews answer with their selected position.
   The tree's TAB toggles its selected entry through the existing fold owner.
   Bounded previews use their own PointMotion adapter for named movement and
   cancellation; outline-item commands wait for full preparation. Legacy direct
-  document-key adapters remain test-only. Physical Page keys retain their ramp
-  only when the resolved command agrees with their direction.
+  document-key adapters remain test-only. A binding can carry the page-burst
+  flag (=KeyNode::scroll_burst=, queried by =Keymap::scroll_burst_command=):
+  a mode's own PageDown and PageUp bindings have it, so those keys keep
+  the accelerating page ramp while the same half-page commands from =M-x= or
+  another binding step once by name.
   Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
   PageDown and PageUp resolve to half-page commands in ordinary windows and
@@ -1503,7 +1506,8 @@ Tree-only views and viewport previews answer with their selected position.
   physical bindings. The named
   =PopMark= command resolves an eligible fold return to =UnfoldEntry= before a
   wait, so its replay uses the normal visibility action and restores point
-  after adoption. Navigation owns stage_wait and companion focus; the parent
+  after adoption. Fold-return capture runs only inside these resolved entry-fold
+  commands; the loop keeps no key-code capture. Navigation owns stage_wait and companion focus; the parent
   retains ScreenSize, FoldLanding, CycleAt, narrowing and heading-display
   dispatch. run_core retains the live polling, input, draw and present phases,
   queue and hold order. Named drawer and child-fold commands use the same

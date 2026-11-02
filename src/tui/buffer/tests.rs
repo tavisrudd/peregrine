@@ -67,10 +67,7 @@ fn a_frame_is_held_until_rows_are_styled_but_not_past_the_limit() {
 }
 
 #[test]
-fn outline_notice_preserves_buffer_and_frame_effects() {
-    use crate::tui::frame_state::{session, Fixture};
-    let fixture = Fixture::new("outline-notice-policy");
-    let mut runtime = session(&fixture, 100);
+fn outline_notice_writes_the_buffer_echo() {
     let mut echo = None;
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert!(!outline_notice(None, OutlineNotice::Buffer(&mut echo)));
@@ -82,12 +79,4 @@ fn outline_notice_preserves_buffer_and_frame_effects() {
         OutlineNotice::Buffer(&mut echo)
     ));
     assert_eq!(echo.unwrap().to_string(), NO_OUTLINE);
-    assert!(runtime.frame.echo.pulse.is_none());
-    assert!(outline_notice(
-        Some(NO_OUTLINE.to_owned()),
-        OutlineNotice::Frame(&mut runtime.frame.echo)
-    ));
-    assert_eq!(runtime.frame.echo.notice.as_ref().unwrap().0, NO_OUTLINE);
-    assert!(runtime.frame.echo.notice.as_ref().unwrap().1.is_some());
-    assert!(runtime.frame.echo.pulse.is_some());
 }

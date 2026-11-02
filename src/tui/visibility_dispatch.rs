@@ -4,9 +4,9 @@
 use super::*;
 use crate::navigation_target::InitialTarget;
 
-/// The point and fold state before an entry-fold command. Named dispatch and
-/// legacy window input share the same fold-return bookkeeping.
-pub(super) struct FoldCommandState {
+/// The point and fold state before an entry-fold command, for its fold-return
+/// bookkeeping. Keys reach it through their resolved visibility command.
+struct FoldCommandState {
     folds: Folds,
     mark: Option<Mark>,
     position: (Option<usize>, isize, bool),
@@ -14,7 +14,7 @@ pub(super) struct FoldCommandState {
 }
 
 impl FoldCommandState {
-    pub(super) fn capture(app: &App) -> Self {
+    fn capture(app: &App) -> Self {
         Self {
             folds: app.folded.clone(),
             mark: app.current_mark(),
@@ -26,7 +26,7 @@ impl FoldCommandState {
         }
     }
 
-    pub(super) fn finish(self, nav: &mut Navigation) {
+    fn finish(self, nav: &mut Navigation) {
         if let Some(offset) = nav.app.folded.newly_folded(&self.folds) {
             let heading_line = heading_source_line(&nav.app, offset);
             nav.fold_return = Some(FoldReturn {
