@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1054
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C384 split preparation (codex-2, 2026-11-01)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+:ID: org:01a19a69-8336-74d0-afee-4df1b2f6f64d
+:ADDED: [2026-11-01 Sun 20:59]
+:DEPENDS_ON: C384
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C384 [2026-11-01 Sun 20:59]
+  Note: Reuses C384's shared transaction
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+:END:
+#+title: C1054 — Other-window link splits reflow a clone on the UI thread
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19a69-8336-74d0-afee-4df03105782c
+:ADDED: [2026-11-01 Sun 20:59]
+:END:
+
+Where: global, opening a link in the other window from a document or source
+view when the frame has a single window (=select_other_for_link= in
+[[file-rev:6d0f2c126:src/tui/frame_state.rs][frame state]]). Today the split
+clones the current buffer into the new window and reflows that clone
+synchronously on the UI thread, then immediately replaces it with the link
+target. On a large document the user pays a full first reflow for content
+that is never shown, which delays the link opening. Target: the link split
+prepares only what is shown, with no UI-thread reflow of a discarded clone,
+keeping the link transaction synchronous from the caller's view and the
+no-loading-states rule (window plan =decision-no-loading-states=). Reuse the
+multi-window preparation transaction that C384 generalizes from the kill
+return transaction in
+[[file-rev:6d0f2c126:src/tui/navigation/kill.rs][window return]]. Origin:
+C384 split preparation (codex-2, 2026-11-01).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19a69-8336-74d0-afee-4def6e8a5c0f
+:ADDED: [2026-11-01 Sun 20:59]
+:END:
+
+Refined after C384 lands; allowed paths follow its shared transaction.
+
+* TODO Other-window link splits reflow a clone on the UI thread
+:PROPERTIES:
+:ID: org:01a19a69-8336-74d0-afee-4deedad84a63
+:ADDED: [2026-11-01 Sun 20:59]
+:END:
+
+Measure the clone reflow on a large Org document, then remove it through the
+shared transaction; regression asserts no UI-thread reflow of the clone.

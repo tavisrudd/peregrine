@@ -2,14 +2,13 @@
 :PROPERTIES:
 :CARD_ID:  C664
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
 :ADDED: [2026-10-19 Mon 10:48]
-:CLOCK_SESSION_ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
@@ -26,7 +25,12 @@ CLOCK: [2026-11-01 Sun 16:49]--[2026-11-01 Sun 16:51] => 0:02
 CLOCK: [2026-11-01 Sun 16:51]--[2026-11-01 Sun 17:47] => 0:56
 CLOCK: [2026-11-01 Sun 17:48]--[2026-11-01 Sun 18:00] => 0:12
 CLOCK: [2026-11-01 Sun 18:00]--[2026-11-01 Sun 18:17] => 0:17
-CLOCK: [2026-11-01 Sun 18:17]
+CLOCK: [2026-11-01 Sun 18:17]--[2026-11-01 Sun 18:24] => 0:07
+CLOCK: [2026-11-01 Sun 18:24]--[2026-11-01 Sun 18:39] => 0:15
+CLOCK: [2026-11-01 Sun 19:25]--[2026-11-01 Sun 20:37] => 1:12
+CLOCK: [2026-11-01 Sun 20:37]--[2026-11-01 Sun 20:38] => 0:01
+CLOCK: [2026-11-01 Sun 20:38]--[2026-11-01 Sun 20:49] => 0:11
+CLOCK: [2026-11-01 Sun 20:50]--[2026-11-01 Sun 21:04] => 0:14
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -130,6 +134,43 @@ CLOCK: [2026-11-01 Sun 18:17]
 - Clock-in [2026-11-01 Sun 18:17]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 18:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 18:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 18:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 19:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 20:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 20:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 20:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 20:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 20:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 20:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 21:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → WAITING [2026-11-01 Sun 21:05]
+  Note: Slice 5 landed 236e5ddba (cherry-pick of 7e85a87ed, review codex-3 land); typing-gain comparison waits on C369's completion barrier; WIP 0653fb115 on codex/codex-2/C664
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -1117,6 +1158,180 @@ existing fixtures for parity, mutation and candidate-work checks; stop
 if a clean shared owner or required identity needs paths outside scope.
 Run the single controlled comparison only after the supervisor grants the
 required quiet-host measurement window.
+
+** Adapter result
+:PROPERTIES:
+:ID: org:01a19a29-4ade-726b-80fb-b6de40a87e9c
+:ADDED: [2026-11-01 Sun 19:49]
+:END:
+Commit =7e85a87ed= extends the bounded query-history owner to the file,
+command and mark filters, and reuses the entry controller for zoxide and
+selection review. Review identity includes collection revision, and candidate
+retention uses the existing collection byte accounting. Tests compare fresh
+results, survivor visits, ordering, widened queries and same-size replacement;
+the shared narrowed loop's allocation count does not grow with candidates.
+
+Formatting, focused checks and clippy pass; the full workspace passed before
+the latest notes-only rebase. The fast motion guard passed before the landed
+C1030 change; it
+does not measure picker typing. Private terminal checks at 100 and 54 columns
+covered command, file, mark and zoxide filters and selection review; opened
+screens showed the expected results and responsive previews, except for the
+pre-existing review marker issue below. The controlled typing/content gate
+remains open.
+
+** Observation
+:PROPERTIES:
+:ID: org:01a199e8-c9f1-753e-8f21-2b8b410b536c
+:ADDED: [2026-11-01 Sun 18:38]
+:END:
+In selection review, the selection marker overwrites the first character of
+the selected label at desktop and phone widths. The pre-existing review row
+formatter supplies the label without a gutter prefix; this remains outside the
+query-history change.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a199db-990f-75ab-ac17-2edb226c055d
+:ADDED: [2026-11-01 Sun 18:24]
+:END:
+Review results retain =Candidate= references. Their existing byte-accounting
+owner is =Candidate::retained_bytes= in =src/tui/selection.rs=, outside the
+card's allowed paths. Bounded admission cannot charge retained review results
+through that owner while the method is private. May the scope extend to that
+file to expose its existing accounting to the shared query-history owner?
+The adapter changes remain uncommitted in the worker worktree.
+Approved: expose existing candidate byte accounting in =selection.rs= only.
+
+** Question on the comparison owner
+:PROPERTIES:
+:ID: org:01a19a54-edd9-764e-96ee-ea99cb03bc9f
+:ADDED: [2026-11-01 Sun 20:36]
+:END:
+The requested one comparison needs completed =produ= refinements, Backspace
+and a content query across the large tree and repository sizes, against current
+main with an interleaved null. The existing =bench_ab.py= picker query accepts
+only alphanumerics and requires every result to match; the existing
+=interaction_latency_check.py= directory query runs its fixed =aa/a/ab/a=
+fixture rather than arbitrary roots or content. =directory_phase_profile.py=
+profiles isolated full queries and cannot observe a retained session. None
+provides the requested combined comparison or session-retained byte result.
+
+The adapter commit is reviewable and the current rebase is clean. The full
+workspace passed before the latest notes-only rebase; C1030 landed after the
+last passing fast motion guard. Retained release pairs were prepared before
+main advanced and would need rebuilding for current main. Should the remaining
+comparison extend the existing interaction observer and comparison owner, or
+be separated into a specifically scoped measurement task? This also needs a
+quiet-host GO before any latency run.
+Decision: extend the existing picker comparison for edited and content queries;
+use pinned instruction counts and existing byte accounting (supervisor).
+
+** Question on instruction-counter ownership
+:PROPERTIES:
+:ID: org:01a19a56-0f00-70d0-afef-0ed55b2eb9d6
+:ADDED: [2026-11-01 Sun 20:38]
+:END:
+The existing picker comparison in =scripts/bench_ab.py= measures PTY frame
+arrival and has no per-key instruction counter. Its =perf_run= counts a whole
+process from launch to exit, so it cannot attribute individual query edits.
+The acknowledged per-key counter already exists in =scripts/bench_motion.py=,
+but it deliberately counts only the UI thread with inheritance disabled.
+Directory query matching runs on worker threads, so that counter would miss
+the work the comparison must measure.
+
+A correct per-key comparison needs that existing counter owner extended to
+count the relevant worker threads or inherited process work, with the same
+acknowledged boundaries and counter checks. That owner is outside the newly
+approved =bench_ab.py=-only script scope; copying its control protocol into
+the picker would violate the binding no-duplication rule. May the scope also
+include =scripts/bench_motion.py= and its tests for this shared extension?
+Supervisor: use the existing whole-process counter with scripted sessions and
+subtract each arm's open/quit control; no =bench_motion.py= change.
+The planned differential and typing-burst budget tests remain to be added
+once this owner is resolved.
+
+** Comparison stop
+:PROPERTIES:
+:ID: org:01a19a60-4af1-70d8-8b53-82e0dda56e0c
+:ADDED: [2026-11-01 Sun 20:49]
+:END:
+The comparison is not complete. The existing picker observer reports the
+new prompt before its query result is installed. In a real instruction-only
+smoke run, a 250 ms quiet wait accepted =p= with no result count; the later
+complete frame reported 801 matches. A second approach used a fresh startup
+query as a count oracle: it correctly fenced =p= and =pr= in that smoke, but
+cannot distinguish the old projection when two successive queries have the
+same count. Thus it cannot prove every retained base completed, or support the
+requested per-character gain claim. Neither approach is a valid comparison.
+
+The committed adapter slice is =7e85a87ed=; the full workspace passed before
+its last notes-only rebase, and the previous fast guard passed before C1030.
+The worktree also has uncommitted changes in the shared comparison script and
+its existing directory differential test. The script unit tests pass and the
+earlier sequential differential passed, but the final burst/content changes
+and the complete comparison have not passed their gates. The focused run was
+cancelled while waiting for the build lock at this stop. No conclusion about
+a typing gain or regression is supported.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a6e-1252-767a-8eef-c82ada241398
+:ADDED: [2026-11-01 Sun 21:04]
+:END:
+
+Land =7e85a87ed= against parent =4a5f450d545b=; no defects found. This
+adapter slice is safe to land before the typing-gain comparison. That gate
+remains open until C369 supplies completion evidence; this review makes no
+latency or per-character instruction-gain claim. Later WIP is not reviewed.
+
+[[file-rev:236e5ddba:src/tui/entry_view.rs][BoundedQueryHistory]]
+is the single completed-result admission/eviction owner. Synchronous file,
+command and mark filters lend their existing ordered result vector rather
+than keeping a second survivor copy. Their query/options/order key and
+explicit candidate/label/eligibility invalidation protect exact reuse; parsed
+implication alone permits narrowing, otherwise the full iterator is used.
+File scan/rank and root/hidden changes clear history, as do command-entry and
+mark-label publication. Existing ranking and annotation semantics are kept.
+
+Zoxide uses the same entry-controller history and
+[[file-rev:236e5ddba:src/tui/entry_view/path_tree.rs][PathTree's existing matching/layout owner]].
+Prepared identities replace repeated matching during geometry projection;
+there is no second path store, matcher or zoxide cache. Project-root targets
+retain ranked-first-descendant order, scope and duplicate suppression. Review
+queries use the same base selector and history, with collection session and
+revision included in the domain alongside snapshot identity and entry options.
+Same-size replacement cannot reuse old indices. Worker cancellation remains
+per-candidate, and only the matching revision/generation's successful
+projection admits a result; cancelled intermediate jobs keep the last
+completed base.
+
+The existing one-entry/about-2-MiB history policy is retained. Async query
+storage includes vector capacities and provider data; review adds retained
+Candidate references charged through the existing collection accounting
+method, exposed without another accounting implementation. Oversized results
+are not admitted. Synchronous filters retain only bounded metadata in addition
+to their existing display vector. Off-thread disposal of async OwnedQuery
+values remains with Retired. No new listing, path-probe or preview lifecycle
+runs for filter edits.
+
+A review mutation disabling shared-filter invalidation makes same-size buffer
+replacement incorrectly return beta instead of alpine; its new regression
+rejects that mutation. Restoring it passes the file, palette and mark parity
+checks. Zoxide/review full-result parity, domain/byte-bound eviction,
+same-size collection replacement, cancelled-intermediate-base retention and
+16-versus-4096-candidate allocation checks also pass. Probe changes are removed;
+the worktree is clean. The worker records a full workspace pass before a
+notes-only rebase. Its fast motion guard predates C1030 and is not evidence
+for picker typing; no comparison was repeated here.
+
+A guarded debug build and private-tmux checks at 100/54 columns exercised
+narrowing and Backspace in M-x, project files, marks, zoxide and selection
+review. Ordering, matches, highlights and previews were preserved; all
+screenshots were opened. Review's marker overwrites the first label character,
+as already recorded on the card; that formatter is unchanged by this commit.
+The controlled typing/content comparison and complete card closeout remain
+separate from accepting this bounded adapter change.
 
 * TODO Shared narrowing cache
 :PROPERTIES:

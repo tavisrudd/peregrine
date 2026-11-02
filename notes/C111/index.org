@@ -1057,7 +1057,7 @@ memory and latency trade remains for Tavis to decide.
 :ADDED: [2026-11-01 Sun 08:06]
 :END:
 Parked (Tavis, 2026-11-01): the packed-storage branch
-(=codex/codex-2/C111= at =a8d1a4c79=) is not landed, because it made queries
+(=archive/C111-listing-memory= at =a8d1a4c79=) is not landed, because it made queries
 1.5 to 2.5 times slower at 400,000 entries. Short-term picker memory must be
 reclaimed after use, never leaked. Memory reductions that cost no latency are
 welcome; a trade between latency and memory, or large memory use, is a
