@@ -1248,10 +1248,13 @@ and colour follow the source-view wrap sigil under card C895).
 
 - <<decision-ts-whole-parse-memory>> User direction, 2026-11-01: new
   tree-sitter languages reuse the existing 4 MiB whole-parse ceiling, with one
-  transient shared tree and no retained tree; the whole parse runs on the
-  syntax worker after window-parse rows have coloured the first frame. Measure
-  the real peak memory (Python first) before raising any limit. Work:
-  [[file:../notes/C637/index.org][C637]].
+  transient shared tree and no retained tree. The whole parse runs on the
+  background outline job, started alongside the first visible request; the
+  first frame never waits for it (window-parse rows). Accepted for now with
+  Python's measured transient peak (+140 MiB on a 3.55 MB file); revisit the
+  tree to source byte ratio later. Work:
+  [[file:../notes/C637/index.org][C637]],
+  [[file:../notes/C1052/index.org][C1052]].
 
 - <<decision-ts-injections-later>> User direction, 2026-11-01: each language's
   base tree-sitter colouring ships first with its injection limitation
@@ -1276,6 +1279,17 @@ and colour follow the source-view wrap sigil under card C895).
   extension reuses the open compatible buffer. Raw spellings stay for tree,
   ranking, display and reopening. Work:
   [[file:../notes/C1046/index.org][C1046]].
+
+- <<decision-loop-refactor-growth>> User direction, 2026-11-01: in the event
+  loop refactor group, a slice may grow production code for a while when a
+  clear plan shrinks it later, the slice moves toward the goal of a loop that
+  only waits, routes, dispatches and presents, and it makes the code and the
+  refactor clearer. Each such slice records its line delta and names the later
+  card that pays it back, and its review gives that growth special attention.
+  A wrapper layer that duplicates an existing
+  capability does not qualify; the universal overlay trait was cancelled on
+  that ground. The group follows the re-plan recorded on the group card. Work:
+  [[file:../notes/C1009/index.org][C1009]].
 
 
 ** Compiled startup image
