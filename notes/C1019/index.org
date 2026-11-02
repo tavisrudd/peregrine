@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1019
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 10, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,10 @@
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 - Card state TODO → STARTED [2026-11-02 Mon 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 15:56]
+  Note: Landed 46cec85b5..11963b987; +0.07% guard residual on one workload and +17 production (payback C1022) accepted by supervisor
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
@@ -114,10 +118,15 @@ Stop and record if: observers require another state machine, changed protocol
 or save policy, a readiness trait or a universal effects bundle. Keep the
 ordinary two-approach/about-two-hour bound and name the missing owner fact.
 
-* TODO Survey observers
+* DONE Survey observers
 :PROPERTIES:
 :ID: org:01a193b7-dec6-73d2-87c6-d21befcaf241
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 15:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 
 Route survey polling, deadlines and reload callbacks through survey,
@@ -158,10 +167,15 @@ fail if =poll_survey= stops reporting the waiting quit. Unit tests pin
 =file_change_is_news= during a write, after a failure notice and after input,
 and the composed deadline with and without a drained controller shutdown.
 
-* TODO Frontend observers
+* DONE Frontend observers
 :PROPERTIES:
 :ID: org:01a193be-1671-735c-97de-57733d85f9c8
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 15:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 
 Add small observers to frontend::Service, remove loop field reads, and
