@@ -3,25 +3,28 @@ use super::{frame_state::SessionRuntime, overlay::Overlay};
 
 /// Timing retains the loop's ordinary peer refresh before its geometry check.
 pub(super) fn phases(runtime: &mut SessionRuntime, external_pending: bool) -> (bool, bool) {
-    let (task_ready, render_ready) = base_phases(runtime, external_pending, false);
+    let (task_ready, render_ready) = base_phases::<false>(runtime, external_pending);
     let render_ready = render_ready && !runtime.other_window_geometry_pending();
     (task_ready, render_ready)
 }
 
-fn base_phases(runtime: &SessionRuntime, external_pending: bool, frame: bool) -> (bool, bool) {
+fn base_phases<const FRAME: bool>(
+    runtime: &SessionRuntime,
+    external_pending: bool,
+) -> (bool, bool) {
     let task_ready = !external_pending
-        && !(if frame {
-            task_pending_for(runtime, true)
+        && !(if FRAME {
+            task_pending_for::<true>(runtime)
         } else {
             task_pending(runtime)
         });
-    (task_ready, task_ready && !pending_for(runtime, frame))
+    (task_ready, task_ready && !pending_for::<FRAME>(runtime))
 }
 
 /// Frame-wide completion adds queued input and visible peer readiness to the
 /// same foreground predicates used by interaction timing.
 pub(super) fn frame_complete(runtime: &SessionRuntime, external_pending: bool) -> bool {
-    if !base_phases(runtime, external_pending, true).1 {
+    if !base_phases::<true>(runtime, external_pending).1 {
         return false;
     }
     runtime.accepted_peers_ready()
@@ -30,11 +33,11 @@ pub(super) fn frame_complete(runtime: &SessionRuntime, external_pending: bool) -
 /// The pending interaction may close only after its foreground result exists.
 /// Detached discovery, syntax prefetch, fades and idle metadata are not barriers.
 pub(super) fn pending(runtime: &SessionRuntime) -> bool {
-    pending_for(runtime, false)
+    pending_for::<false>(runtime)
 }
 
-fn pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
-    task_pending_for(runtime, frame)
+fn pending_for<const FRAME: bool>(runtime: &SessionRuntime) -> bool {
+    task_pending_for::<FRAME>(runtime)
         || runtime.navigation.staging()
         || runtime.navigation.window().interaction_pending()
         || overlay_pending(&runtime.frame.input.overlay)
@@ -46,14 +49,14 @@ fn pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
 /// The intentional which-key delay is not task work: map activation settles
 /// with its own frame; the deadline starts an independent help-setup event.
 pub(super) fn task_pending(runtime: &SessionRuntime) -> bool {
-    task_pending_for(runtime, false)
+    task_pending_for::<false>(runtime)
 }
 
-fn task_pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
+fn task_pending_for<const FRAME: bool>(runtime: &SessionRuntime) -> bool {
     let navigation = &runtime.navigation;
     let input = &runtime.frame.input;
     navigation.stage_wait.is_some()
-        || if frame {
+        || if FRAME {
             runtime.editor.pending()
         } else {
             runtime
@@ -66,7 +69,7 @@ fn task_pending_for(runtime: &SessionRuntime, frame: bool) -> bool {
         || input.window_wait.is_some()
         || input.pending_cursor.is_some()
         || input.pending_search_command.is_some()
-        || (frame
+        || (FRAME
             && (!input.typeahead.is_empty()
                 || !input.pending_search_commands.is_empty()
                 || input.executing_search_command.is_some()

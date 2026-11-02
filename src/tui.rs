@@ -4759,14 +4759,21 @@ fn search_command_needs_results(command: Option<ViewCommand>, key: Option<KeyEve
 
 /// Handle the same bounded controller transaction after publication, or while
 /// an external process owns the terminal and no publication is permitted.
+#[inline]
 fn observe_frame_barrier(runtime: &mut frame_state::SessionRuntime, external_pending: bool) {
     if runtime
         .frontend
         .as_ref()
-        .is_none_or(|service| !service.owns_pty_input)
+        .is_some_and(|service| service.owns_pty_input)
     {
-        return;
+        observe_attached_frame_barrier(runtime, external_pending);
     }
+}
+
+fn observe_attached_frame_barrier(
+    runtime: &mut frame_state::SessionRuntime,
+    external_pending: bool,
+) {
     let controller_pending = runtime
         .frontend
         .as_ref()
