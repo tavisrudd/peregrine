@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1044
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1017 refinement question, codex-3, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-11-01 Sun 10:01]
 :DEPENDS_ON: C1017
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 23:14]--[2026-11-01 Sun 23:15] => 0:01
+CLOCK: [2026-11-01 Sun 23:15]--[2026-11-01 Sun 23:22] => 0:07
+CLOCK: [2026-11-01 Sun 23:23]--[2026-11-01 Sun 23:28] => 0:05
+CLOCK: [2026-11-01 Sun 23:33]--[2026-11-01 Sun 23:39] => 0:06
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1017 [2026-11-01 Sun 10:02]
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 - Card state TODO → STARTED [2026-11-01 Sun 23:13]
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 23:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-out [2026-11-01 Sun 23:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-in [2026-11-01 Sun 23:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-out [2026-11-01 Sun 23:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-in [2026-11-01 Sun 23:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-out [2026-11-01 Sun 23:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+- Clock-in [2026-11-01 Sun 23:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 23:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 23:39]
+  Note: Landed 390e570b0; review codex-3 land
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
@@ -59,15 +93,125 @@ Allowed paths: =src/tui/mark_picker.rs= and its tests; the retry site in the
 event loop or C1017's owner ledger for removing the exception.
 
 Done when:
-- [ ] Audit lists every collected owner that relies on polling.
-- [ ] Mark labels completion wakes the loop; the 16 ms retry is gone.
-- [ ] A test proves no idle wake while the job is pending and prompt delivery
+- [X] Audit lists every collected owner that relies on polling.
+- [X] Mark labels completion wakes the loop; the 16 ms retry is gone.
+- [X] A test proves no idle wake while the job is pending and prompt delivery
   when it completes.
 
-* TODO Waking Mark labels
+* DONE Waking Mark labels
 :PROPERTIES:
 :ID: org:01a19846-747a-7571-b83c-c3f61fac9fbb
 :ADDED: [2026-11-01 Sun 10:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 23:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ae4-adff-7af1-9013-b463e0f7bc1a
+:END:
 
 Audit polling owners, then convert Mark labels to the waking constructor.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19ae5-4342-7189-99ed-70c1543bb9d2
+:ADDED: [2026-11-01 Sun 23:14]
+:END:
+Audit the ordered event-loop owner waits and record every polling owner.
+Mark labels use non-waking spawn; extend WorkerJob::spawn_waking and UiWake.
+Remove the retry; gate pending and completed work in existing picker tests.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19ae5-d7ba-74e1-9a0e-156c7a899f06
+:ADDED: [2026-11-01 Sun 23:15]
+:END:
+The existing scripted-loop fixture owns the real input listener, decoder and
+frame barriers, but its module is private to the TUI test suite. A test in the
+allowed Mark picker test path cannot reuse it. May the scope include
+=src/tui/tests/loop_harness.rs= for the gated real-loop regression? This avoids
+a second input fixture and directly checks the 16 ms retry and completion.
+
+The Mark labels producer uses =WorkerJob::spawn= and its retry is the single
+Mark picker wait in the loop. The worker result channel already notifies on
+success; =spawn_waking= also supplies the existing completion hook. Other
+collected owners still use bounded retries, including pending visits, source
+opening, source styling and xref work; they remain outside this change.
+
+The supervisor approved extending =src/tui/tests/loop_harness.rs= and its existing
+fixtures for the gated regression, without adding a new harness.
+
+** Deadline question
+:PROPERTIES:
+:ID: org:01a19aec-6dfe-73fc-83e5-d16a37ea9d71
+:ADDED: [2026-11-01 Sun 23:22]
+:END:
+Removing the retry reaches the existing terminal wait, bounded at 24 hours.
+A stalled worker's 15-second deadline plus one-second grace is checked only
+when =WorkerJob::poll= runs; no timer wakes the loop at that deadline. The
+result wake therefore cannot preserve timely timeout handling if the worker
+does not return. The job's deadline is private to =src/worker.rs=.
+
+May the scope include the shared worker deadline accessor and the existing
+event-loop deadline selection, so this job can sleep until its actual deadline
+or completion? This retains bounded timeout handling without periodic polls
+or a new wake mechanism. The regression fails on main at the 16 ms retry;
+the candidate fixture still needs to filter unrelated startup wakes.
+
+The supervisor approved =src/worker.rs= and the minimal deadline-selection
+hunk in =src/tui.rs=, using a generic read-only deadline including grace.
+The regression also covers a worker that does not return before its deadline.
+
+** Result
+:PROPERTIES:
+:ID: org:01a19af1-ec2a-77d6-a281-db66c1bc577b
+:ADDED: [2026-11-01 Sun 23:28]
+:END:
+Commit =390e570b0= routes Mark labels through the shared waking worker and
+removes their 16 ms retry. The existing loop deadline selection now includes
+the generic worker timeout, including its grace, so a stalled job is still
+collected at its deadline. Other owners' waits remain unchanged.
+
+The gated scripted loop rejected the old 16 ms wait on the base revision and
+passes for completion and a worker held beyond its deadline. Formatting,
+clippy and full workspace tests passed on the rebased commit. At 100 and 54
+columns, terminal text and opened screenshots showed both mark labels and
+their previews; filtering and accepting the origin mark returned to it.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19afb-b320-71e7-8f7c-05245a0b96ec
+:ADDED: [2026-11-01 Sun 23:39]
+:END:
+Land =390e570b0=. No defects found against merge-base =279833c17=.
+
+[[file-rev:390e570b0:src/tui/mark_picker.rs][Mark labels admission]] uses the existing waking WorkerJob constructor. The mandatory result-channel
+notification already existed; spawn_waking additionally retains the shared
+owner completion hook. No new notification, thread or channel mechanism was
+introduced. The Mark-specific 16 ms retry is removed; the unchanged collector
+still takes the result once and retires its job before refreshing selection.
+Other owners' bounded retries remain outside this slice.
+
+[[file-rev:390e570b0:src/worker.rs][WorkerJob::result_deadline]] is a generic, immutable Option<Instant> accessor including the existing grace.
+Both result_ready and poll use it, preserving their previous timeout arithmetic
+and error/cancellation policy. It does not sample a clock, allocate, lock or
+consume a result. The loop includes this absolute due time in its existing
+minimum deadline; expiry returns through ordinary owner collection. A stalled
+producer therefore cannot strand the UI in its long terminal-input wait.
+Completion, cancellation and shutdown retain their existing owners.
+
+The gated loop regression fails with main's loop restored: "pending labels
+scheduled a retry: 16ms". Restoring the candidate makes both the completion
+case and the stalled-producer case pass, along with external-file mark-label
+preparation and the existing generic worker deadline/readiness and publication
+checks. The test uses the existing listener/Source harness and channel gates;
+its bounded startup-wake drain is test synchronization, not a production poll.
+The stalled case reaches the unavailable-label frame without receiving a
+producer result, independently testing the timeout deadline.
+
+Physical production shrinks by two lines; the existing harness grows by 118
+test lines. The worker records formatting, clippy and full workspace success
+on this exact tip. Private debug-terminal checks at 100 and 54 columns showed
+both source and Org mark labels with the selected preview; filtering for the
+origin and accepting it closed the picker and returned to its document.
+Both screenshots were opened. The temporary old-loop probe was restored,
+the worktree is clean, and private viewers were stopped.
