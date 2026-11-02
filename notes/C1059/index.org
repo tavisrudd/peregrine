@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1059
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Payback gap found in the C1015 branch review, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e82-dd89-7031-a18a-d2dcea144a3e
+:ADDED: [2026-11-02 Mon 16:05]
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1009 [2026-11-02 Mon 16:05]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:END:
+#+title: C1059 — Hosted-menu and zoxide-jump command checks leave the event loop
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e82-dd89-7031-a18a-d2dbc623c42a
+:ADDED: [2026-11-02 Mon 16:05]
+:END:
+
+Where: global, the viewer's event loop =run_core_loop= in
+[[file-rev:e2c84cb95:src/tui.rs][src/tui.rs]], at the point where a
+resolved named command is admitted and handed to the command executor that
+C1015 adds in =src/tui/commands.rs=.
+
+Today, after C1015, every command arm runs through one =commands::execute=
+call, but a few checks still run in the loop before that call. Two of them
+have no card that removes them: the hosted-menu command dispatch (a command
+typed while a menu such as the zoxide directory jump is hosted inside
+another overlay, using C890's EntryHost and the bounded suspend-and-return)
+and the zoxide-jump special case. The others are owned elsewhere: entry
+window checks by C1020, =RefreshInteractionStats= and the statistics rows
+by C1021, Org-only rows by C424.
+
+Why it matters: the C1009 group's target is a loop that only waits, routes,
+dispatches and presents. Under Tavis's growth rule each growing slice names
+the card that pays it back; C1015's growth leaves these two checks without
+one.
+
+Target: the hosted-menu and zoxide-jump checks become calls on their
+existing owners (C890's EntryHost/EntryCapabilities in =overlay.rs=, the
+zoxide host in =zoxide.rs=) or rows of the executor, with phase order and
+the hosted return unchanged.
+
+Reuse: C890's EntryHost, =dispatch_entry_event= and hosted command facts;
+C1018's shared optional-key entry dispatch; the executor and its route
+tests from C1015.
+
+Origin: payback gap found in the review of the C1015 branch, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e82-dd89-7031-a18a-d2da247190a7
+:ADDED: [2026-11-02 Mon 16:05]
+:END:
+
+Start after C1015 lands. Allowed paths: =src/tui.rs= at the pre-execute
+checks, =src/tui/commands.rs=, =src/tui/overlay.rs=, =src/tui/zoxide.rs=,
+their tests and the loop harness; =docs/context/drawing-and-input.org= and
+=navigation-and-pickers.org=. Gate: the checks leave the loop, hosted menu
+and zoxide harness scripts pass unchanged, production deltas are recorded
+under the growth rule, and the fast instruction guard passes.
+
+* TODO Hosted-menu and zoxide-jump command checks leave the event loop
+:PROPERTIES:
+:ID: org:01a19e82-dd89-7031-a18a-d2d98b904a55
+:ADDED: [2026-11-02 Mon 16:05]
+:END:
+
+Inventory the remaining pre-execute checks after C1015 and C1020 land,
+then move the hosted-menu and zoxide ones to their owners.
