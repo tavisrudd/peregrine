@@ -8583,25 +8583,6 @@ fn run_core_loop(
                         KeyResolution::Prefix | KeyResolution::Undefined => {
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(ViewCommand::Quit) => {
-                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
-                        }
-                        KeyResolution::Command(command) if command.is_window_command() => {
-                            if runtime.navigation.pending_source_open.is_some()
-                                || pending_visit.is_some()
-                            {
-                                // The open lands in the window that asked for it.
-                                runtime.frame.input.window_wait =
-                                    Some(frame_state::WindowWait::Command(command, original_key));
-                            } else if runtime.navigation.staging() {
-                                // The window's stage lands first; later input waits.
-                                runtime.navigation.wait_for_stage(command, original_key);
-                            } else {
-                                let change = runtime.run_window_command(command);
-                                runtime.replay_window_change(change);
-                            }
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(
                             command @ (ViewCommand::OpenProjectFile
                             | ViewCommand::OpenMarkedBuffer
@@ -8783,25 +8764,6 @@ fn run_core_loop(
                                 Ok(()) => "Opening editor…".to_owned(),
                                 Err(error) => format!("Editor open failed: {error}"),
                             });
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::Suspend) => {
-                            let stopped =
-                                external::with_terminal_released(output, external::stop_self)
-                                    .and_then(|stopped| stopped);
-                            resume_screen(
-                                &mut runtime.frame.display.presenter,
-                                runtime.frame.display.surface,
-                                &mut runtime.frame.input.deferred_event,
-                                output,
-                            );
-                            if let Err(error) = stopped {
-                                set_echo(
-                                    &mut runtime.navigation.app,
-                                    runtime.navigation.source_view.as_mut(),
-                                    Some(format!("Suspend failed: {error}")),
-                                );
-                            }
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(ViewCommand::StoreLink) => {
@@ -9056,6 +9018,7 @@ fn run_core_loop(
                                     runtime,
                                     source,
                                     target: target.as_ref(),
+                                    output,
                                     pending_visit: &mut pending_visit,
                                     admitted_scroll: &mut admitted_scroll,
                                 },

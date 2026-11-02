@@ -7,6 +7,7 @@
 //! that several classifiers name still reaches the first one.
 
 use super::*;
+use frame_state::QuitOrigin::User;
 use frame_state::SessionRuntime;
 use frame_state::Turn::{self, Continue, Redraw};
 
@@ -15,6 +16,7 @@ pub(super) struct Executor<'a> {
     pub runtime: &'a mut SessionRuntime,
     pub source: &'a OutlineDocument,
     pub target: Option<&'a InitialTarget>,
+    pub output: &'a mut UiOutput,
     /// A return by `q` or `b` to a source file that is being read again.
     pub pending_visit: &'a mut Option<PendingVisit>,
     /// Output: a physical page key left for the scroll-burst path.
@@ -36,6 +38,10 @@ pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'
     use ViewCommand::*;
     let runtime = &mut *ex.runtime;
     match command {
+        Quit => Ok(Some(runtime.request_quit(Instant::now(), User).user_turn())),
+        command if command.is_window_command() => {
+            windows::run(runtime, command, inv.key, ex.pending_visit.is_some())
+        }
         ClosePreview => {
             runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
             Ok(Some(Continue))
@@ -71,6 +77,7 @@ pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'
             );
             Ok(Some(Redraw))
         }
+        Suspend => windows::suspend(runtime, ex.output),
         Start | End => {
             runtime
                 .navigation
@@ -79,6 +86,45 @@ pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'
             Ok(Some(Redraw))
         }
         command => view::named(command, inv, ex),
+    }
+}
+
+/// Frame, window and terminal lifetime.
+mod windows {
+    use super::*;
+
+    pub(super) fn run(
+        runtime: &mut SessionRuntime,
+        command: ViewCommand,
+        key: Option<KeyEvent>,
+        visit_pending: bool,
+    ) -> Executed {
+        if runtime.navigation.pending_source_open.is_some() || visit_pending {
+            // The open lands in the window that asked for it.
+            runtime.frame.input.window_wait = Some(frame_state::WindowWait::Command(command, key));
+        } else if runtime.navigation.staging() {
+            // The window's stage lands first; later input waits.
+            runtime.navigation.wait_for_stage(command, key);
+        } else {
+            let change = runtime.run_window_command(command);
+            runtime.replay_window_change(change);
+        }
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn suspend(runtime: &mut SessionRuntime, output: &mut UiOutput) -> Executed {
+        let stopped = external::with_terminal_released(output, external::stop_self)
+            .and_then(|stopped| stopped);
+        resume_screen(
+            &mut runtime.frame.display.presenter,
+            runtime.frame.display.surface,
+            &mut runtime.frame.input.deferred_event,
+            output,
+        );
+        if let Err(error) = stopped {
+            runtime.navigation.echo(format!("Suspend failed: {error}"));
+        }
+        Ok(Some(Redraw))
     }
 }
 
