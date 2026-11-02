@@ -234,8 +234,9 @@ coherent groups to existing owners.
 
 =commands::execute(command, Invocation, &mut Executor) -> io::Result<Option<Turn>>=
 in [[file-rev:2c6dba8d1:src/tui/commands.rs][src/tui/commands.rs]].
-=Invocation= is =Copy=: physical key, its page mapping (computed in the loop,
-C1020's region), pointer column, cancelled step (borrowed) and mode toggle.
+=Invocation= is =Copy=: physical key, pointer column, cancelled step
+(borrowed) and mode toggle. Physical paging asks C1020's
+=Keymap::scroll_burst_command= binding for the key.
 =Executor= borrows the runtime and the loop locals that bodies read or write:
 startup document and target, output, pending visit and entry opening, root
 path, recent files, and two outputs, the picker command and the physical
@@ -279,10 +280,8 @@ document-only rows (=OrgEnter=, link preview, backlinks, prepared actions,
 the viewport preview's =source_view.is_none()= gate) with their modes and
 deletes their route rows. C1020's selected-entry conversion takes the
 entry-window checks before the call. C1021 moves =RefreshInteractionStats=
-and the statistics rows to their mode. The hosted-menu and zoxide-jump
-checks that stay before the call have no owning card: C546 owns the
-palette/theme completion controller and C810 the overlay map stack, and
-neither covers hosted-menu command dispatch.
+and the statistics rows to their mode. C1059 moves the hosted-menu and
+zoxide-jump checks that stay before the call out of the loop.
 
 Tests: [[file-rev:2c6dba8d1:src/tui/commands/tests.rs][executor tests]]
 drive the loop's own =execute= call (named route coverage over

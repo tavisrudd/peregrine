@@ -937,8 +937,9 @@ Tree-only views and viewport previews answer with their selected position.
   borrows the session runtime and the loop locals commands read or write
   (startup document and target, output, pending visit and entry opening, root
   and recent files, and the picker-command and physical-scroll outputs);
-  =Invocation= carries the physical key, its page mapping, the pointer column
-  and the cancelled step and mode toggle. The result =io::Result<Option<Turn>>=
+  =Invocation= carries the physical key, the pointer column and the cancelled
+  step and mode toggle; the key's =Keymap::scroll_burst_command= binding marks
+  physical paging. The result =io::Result<Option<Turn>>=
   ends the turn with =Some=; =None= falls through to physical paging, the wheel
   and the open file picker, which only find-file commands and unhandled keys
   reach. Editor handoff asks the selected view's
