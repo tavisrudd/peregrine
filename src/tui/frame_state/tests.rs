@@ -8558,3 +8558,43 @@ fn repeated_turn_dispatch_does_not_allocate() {
         Some(crate::pick::Outcome::Cancelled)
     ));
 }
+
+#[test]
+fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
+    use crate::resource::ResourceData;
+    use crate::tui::survey::tests::{block_first, THREE};
+    let fixture = Fixture::new("survey-deadline");
+    let path = fixture.path("survey.org");
+    fs::write(&path, THREE).unwrap();
+    let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let mut runtime = session(&fixture, 100);
+    runtime.navigation = Navigation::new(
+        App::from_document(&document, &path, 100, 30),
+        None,
+        false,
+        path.clone(),
+    );
+    let deadline = |runtime: &mut SessionRuntime| {
+        runtime
+            .frame
+            .readiness_deadline(&mut runtime.navigation, runtime.frontend.as_ref(), false)
+            .map(|(due, reason, _)| (due, reason))
+    };
+    assert_eq!(deadline(&mut runtime), None);
+    let release = block_first(&mut runtime.navigation, false);
+    let now = Instant::now();
+    assert!(matches!(
+        runtime.request_quit(now, QuitOrigin::User),
+        QuitDecision::Turn(Turn::Redraw)
+    ));
+    let quit = survey::quit_deadline(&runtime.navigation).unwrap();
+    assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
+    // A drained controller shutdown would otherwise wake at once.
+    let (connection, _peer) = crate::frontend::test_connection(None);
+    let mut service = super::super::frontend::Service::new(connection.client.clone());
+    service.shutdown_deadline = Some(now - Duration::from_secs(1));
+    runtime.frontend = Some(service);
+    assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
+    release.send(()).unwrap();
+}

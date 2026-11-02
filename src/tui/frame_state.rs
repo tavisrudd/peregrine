@@ -1084,6 +1084,47 @@ impl SessionRuntime {
             QuitDecision::FallThrough
         }
     }
+    /// Collect survey write, replay and quit-wait progress at the early owner
+    /// phase, then ask again for a written answer's cancelled reload. True when
+    /// a quit that waited for the survey may now exit.
+    pub(super) fn poll_survey(
+        &mut self,
+        pending_visit: &mut Option<PendingVisit>,
+        now: Instant,
+    ) -> bool {
+        let size = self.frame.display.requested;
+        let (redraw, quit) = if survey::pending(&self.navigation) {
+            if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
+                self.messages.push_error(detail);
+            }
+            let result = survey::poll(
+                &mut self.navigation,
+                &mut self.frame.input.overlay,
+                size,
+                pending_visit,
+                now,
+            );
+            if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
+                self.messages.push_error(detail);
+            }
+            result
+        } else {
+            (false, false)
+        };
+        if redraw {
+            self.frame.display.redraw.request();
+            self.frame.echo.clear_notice();
+        }
+        if quit {
+            return true;
+        }
+        if pending_visit.is_none() && survey::reload_again(&mut self.navigation) {
+            survey::reload(&mut self.navigation, size, pending_visit);
+        }
+        survey::refresh_lighter(&mut self.navigation);
+        false
+    }
+
     pub(super) fn hold_input(&mut self, input: Event, reason: HoldReason) -> Turn {
         match self.frame.input.hold_or_drop(input, reason) {
             HoldEffect::None => Turn::Continue,
@@ -2710,8 +2751,14 @@ impl FrameRuntime {
                 "initial-resource",
                 Interaction,
             ),
+            // A shutdown whose quit waits for, or abandoned, a survey save
+            // leaves the survey's own quit deadline in charge.
             (
-                frontend.and_then(frontend::Service::readiness_deadline),
+                frontend
+                    .filter(|service| {
+                        !(service.shutdown_ready() && survey::exit_waiting_or_failed(navigation))
+                    })
+                    .and_then(frontend::Service::readiness_deadline),
                 "socket-readiness",
                 Interaction,
             ),
@@ -2732,6 +2779,12 @@ impl FrameRuntime {
             (
                 self.point_information.due(),
                 "point-information",
+                Interaction,
+            ),
+            // Last, so an equal earlier owner keeps its reason.
+            (
+                survey::quit_deadline(navigation),
+                "survey-save-quit",
                 Interaction,
             ),
         ]

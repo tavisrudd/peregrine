@@ -864,9 +864,6 @@ pub(super) fn exit_waiting_or_failed(nav: &Navigation) -> bool {
 pub(super) fn pending(nav: &Navigation) -> bool {
     nav.survey.origin.is_some() || nav.survey.quit_due.is_some()
 }
-pub(super) fn has_retained_notice(nav: &Navigation) -> bool {
-    nav.survey.retained_notice.is_some()
-}
 pub(super) fn take_diagnostic(nav: &mut Navigation) -> Option<String> {
     nav.survey.diagnostic.take()
 }
@@ -1019,9 +1016,10 @@ pub(super) fn reload_again(nav: &mut Navigation) -> bool {
     true
 }
 
-/// Whether a written answer still waits for its reload.
-pub(super) fn landing_pending(nav: &Navigation) -> bool {
-    busy(nav)
+/// A file change is news unless it is a survey answer's own write, whose
+/// reload follows, or a retained survey notice still owns the echo area.
+pub(super) fn file_change_is_news(nav: &Navigation) -> bool {
+    !busy(nav) && nav.survey.retained_notice.is_none()
 }
 
 #[cfg(test)]

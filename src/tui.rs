@@ -5675,11 +5675,7 @@ fn run_core_loop(
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw.request();
             }
-            // A survey answer's own write is not news: its reload follows.
-            if freshness.notify
-                && !survey::landing_pending(&runtime.navigation)
-                && !survey::has_retained_notice(&runtime.navigation)
-            {
+            if freshness.notify && survey::file_change_is_news(&runtime.navigation) {
                 let local_binding = runtime
                     .frame
                     .input
@@ -5703,39 +5699,9 @@ fn run_core_loop(
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw.request();
             }
-            let (survey_redraw, survey_quit) = if survey::pending(&runtime.navigation) {
-                if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
-                    runtime.messages.push_error(detail);
-                }
-                let result = survey::poll(
-                    &mut runtime.navigation,
-                    &mut runtime.frame.input.overlay,
-                    runtime.frame.display.requested,
-                    &mut pending_visit,
-                    Instant::now(),
-                );
-                if let Some(detail) = survey::take_diagnostic(&mut runtime.navigation) {
-                    runtime.messages.push_error(detail);
-                }
-                result
-            } else {
-                (false, false)
-            };
-            if survey_redraw {
-                runtime.frame.display.redraw.request();
-                runtime.frame.echo.clear_notice();
-            }
-            if survey_quit {
+            if runtime.poll_survey(&mut pending_visit, Instant::now()) {
                 break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
             }
-            if pending_visit.is_none() && survey::reload_again(&mut runtime.navigation) {
-                survey::reload(
-                    &mut runtime.navigation,
-                    runtime.frame.display.requested,
-                    &mut pending_visit,
-                );
-            }
-            survey::refresh_lighter(&mut runtime.navigation);
             if entry_view::Opening::poll_or_cancel(
                 &mut pending_entries,
                 &mut runtime.navigation,
@@ -6463,24 +6429,11 @@ fn run_core_loop(
                 if runtime.frame.early_work_pending() {
                     break 'turn Ok(Continue);
                 }
-                let frontend = runtime.frontend.as_ref().filter(|service| {
-                    !(service.shutdown_ready()
-                        && survey::exit_waiting_or_failed(&runtime.navigation))
-                });
                 let mut pulse_due = runtime.frame.readiness_deadline(
                     &mut runtime.navigation,
-                    frontend,
+                    runtime.frontend.as_ref(),
                     mode_updates_allowed,
                 );
-                if let Some(due) = survey::quit_deadline(&runtime.navigation) {
-                    if pulse_due.is_none_or(|(current, _, _)| due < current) {
-                        pulse_due = Some((
-                            due,
-                            "survey-save-quit",
-                            crate::event_trace::EventClass::Interaction,
-                        ));
-                    }
-                }
                 damage_pass.merge_pulse(&runtime.frame.display.presenter, &mut pulse_due);
                 // A visible preview still loading must reach result collection
                 // before a header hold or pulse deadline can put the loop to sleep.

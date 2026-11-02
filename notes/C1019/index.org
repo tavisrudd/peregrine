@@ -124,6 +124,42 @@ Route survey polling, deadlines and reload callbacks through survey,
 Navigation visit completion and C1017 shared session effects. Keep phase,
 save and quit order unchanged.
 
+** Implementation
+:PROPERTIES:
+:ID: org:01a19e59-99b3-7310-b4ea-e432bf270002
+:ADDED: [2026-11-02 Mon 15:20]
+:END:
+The early collection phase calls =SessionRuntime::poll_survey=, which keeps
+the old sequence: drain the survey diagnostic, poll the write/replay/quit
+owner, drain again, apply its redraw and notice clearing, report a quit that
+may exit, then ask again for a cancelled reload and refresh the lighter. The
+file-change notice asks one survey query, =file_change_is_news=, which
+replaces the two helpers the loop combined. The sleep deadline needs no new
+method: =FrameRuntime::readiness_deadline= already composes owner deadlines,
+so the survey's save-and-quit deadline joins its list last (ties keep the
+earlier owner, as the strict comparison did) and the socket entry carries
+the survey shutdown filter. =survey::quit_deadline= remains a direct owner
+query at the terminal read.
+
+Visit completion is left as it was. =after_reload= and =reload_failed= are
+already single survey calls placed after fitting the reloaded document;
+moving them into Navigation's reload completion would change that order and
+reach outside the allowed paths, with no copy to merge.
+
+The loop shrinks by 47 physical production lines, =frame_state.rs= grows by
+53 and =survey.rs= shrinks by 2: net production +4, no test-gated production
+lines. Across both tasks the loop is down 87 and production is up 14; the
+first commit's total is +283 lines including card notes. The growth is the
+signature and documentation cost of moving unique loop sequences into their
+owners; nothing wraps an existing capability.
+
+Tests: a typed survey answer in the scripted loop writes the file, reloads,
+updates the heading cookie and lands point on the next question before quit.
+The existing quit-while-saving fixtures cover success and failed writes and
+fail if =poll_survey= stops reporting the waiting quit. Unit tests pin
+=file_change_is_news= during a write, after a failure notice and after input,
+and the composed deadline with and without a drained controller shutdown.
+
 * TODO Frontend observers
 :PROPERTIES:
 :ID: org:01a193be-1671-735c-97de-57733d85f9c8

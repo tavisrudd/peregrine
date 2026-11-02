@@ -791,7 +791,10 @@ Tree-only views and viewport previews answer with their selected position.
   through one shared readiness aggregate. It keeps the existing timeout and
   covering-overlay policy, and resets once every visible window is ready.
   FrameRuntime composes existing owner deadlines at the runner's late-readiness
-  site; it does not own another timer or move polling or input order. Warm
+  site; it does not own another timer or move polling or input order. The
+  survey's save-and-quit deadline is the list's last entry, so it wins only
+  when strictly earlier, and a controller shutdown waiting on that survey quit
+  contributes no socket deadline. Warm
   composition and ready-frame hold checks allocate nothing. FrameEcho
   owns the composed echo line and notices. App/SourceView still provide their
   window-local search and message intents; those are not shared frame state.

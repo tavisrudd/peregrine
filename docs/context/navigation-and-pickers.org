@@ -992,7 +992,12 @@ without completing the request. A retry must stage the exact target again.
   the discarded answer count, including zero. A successful commit followed by
   reload failure is reported as saved with a stale display, never retried as
   another write. Cancelled reload preparation retains its bounded retries.
-  The file monitor's own-write notice remains suppressed during the pipeline.
+  The file monitor's own-write notice remains suppressed during the pipeline
+  (=file_change_is_news=). =SessionRuntime::poll_survey= runs the survey's
+  collection at the loop's early owner phase: it logs diagnostics, applies the
+  redraw, reports a quit that may now exit, and asks again for a cancelled
+  reload. Visit completion still calls =after_reload= and =reload_failed=
+  directly after fitting the reloaded document.
   Quit waits asynchronously for the pipeline with a two-second deadline;
   failure or timeout abandons the quit intent and keeps the viewer open.
   Timeout retains the write acknowledgement. A subsequent explicit quit is

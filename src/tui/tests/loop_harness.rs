@@ -1995,6 +1995,67 @@ fn survey_quit_case(failure: bool, name: &str) {
 }
 
 #[test]
+fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
+    use crate::resource::ResourceData;
+    use crate::tui::survey::{
+        tests::{answered, THREE},
+        Answer,
+    };
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::typed_survey_answer_writes_reloads_and_lands_before_quit",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
+    let path = fixture.path().join("survey.org");
+    let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+    let source =
+        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
+            .unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, _) = tui::run_core_with_setup(
+        &source,
+        &path,
+        &mut transport,
+        tui::bootstrap::Startup::default(),
+        true,
+        |_| {
+            let script = Script::new(
+                Rc::clone(&output),
+                Rc::clone(&checkpoints),
+                [
+                    Step::Frame("[0/3]"),
+                    Step::Input(Duration::ZERO, key(KeyCode::Char('N'), KeyModifiers::SHIFT)),
+                    Step::Input(Duration::ZERO, key(KeyCode::Char('y'), KeyModifiers::NONE)),
+                    Step::Frame("[1/3]"),
+                    quit_key(),
+                    Step::AwaitExit,
+                ],
+            );
+            key_input::ScriptSession::start(script).unwrap()
+        },
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        answered(THREE, 0, Some(Answer::Yes))
+    );
+    let output = output.borrow();
+    let landed = &output.frames[checkpoints.borrow()[1]];
+    assert!(landed.rows.iter().any(|row| row.contains("[X] one")));
+    let cursor = landed.cursor.expect("landed cursor");
+    assert!(landed.rows[cursor.1].contains("two"), "{:?}", landed.rows);
+}
+
+#[test]
 fn terminal_loss_reaches_runner_as_input_end() {
     input_error_case(
         0,

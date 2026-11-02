@@ -231,8 +231,18 @@ fn failed_write_counts_discarded_answers_and_does_not_move_point_or_exit() {
     land(&mut fixture.nav.app, THREE, next);
     let before = point_offset(&fixture.nav.app);
     assert!(!request_quit(&mut fixture.nav, Instant::now()));
+    assert!(
+        !file_change_is_news(&fixture.nav),
+        "the write in flight is ours"
+    );
     release.send(()).unwrap();
     assert!(!fixture.drive());
+    assert!(
+        !file_change_is_news(&fixture.nav),
+        "the failure notice stays"
+    );
+    input_started(&mut fixture.nav);
+    assert!(file_change_is_news(&fixture.nav));
     assert_eq!(fixture.text(), THREE);
     assert_eq!(point_offset(&fixture.nav.app), before);
     let message = fixture.nav.app.echo_message.as_deref().unwrap();
