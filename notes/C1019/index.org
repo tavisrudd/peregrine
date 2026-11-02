@@ -146,9 +146,8 @@ moving them into Navigation's reload completion would change that order and
 reach outside the allowed paths, with no copy to merge.
 
 The loop shrinks by 47 physical production lines, =frame_state.rs= grows by
-53 and =survey.rs= shrinks by 2: net production +4, no test-gated production
-lines. Across both tasks the loop is down 87 and production is up 14; the
-first commit's total is +283 lines including card notes. The growth is the
+56 (including the inlining and deadline-shape follow-ups below) and
+=survey.rs= shrinks by 2: net production +7, no test-gated production lines. The growth is the
 signature and documentation cost of moving unique loop sequences into their
 owners; nothing wraps an existing capability.
 
@@ -197,6 +196,60 @@ open), open failure with its echoed error, terminal input that cancels a
 held open's worker, and a deferred command acknowledged only after dispatch.
 Removing the =dispatched=, =input_supersedes= or open =fail= observation
 fails those fixtures.
+
+
+* Acceptance
+:PROPERTIES:
+:ID: org:01a19e76-de93-7329-b960-8efd2994c005
+:ADDED: [2026-11-02 Mon 15:52]
+:END:
+Current state: both tasks are implemented on the branch; full workspace
+tests pass on the final tip.
+
+** Size
+:PROPERTIES:
+:ID: org:01a19e76-de93-7329-b960-8efc11dfbb23
+:ADDED: [2026-11-02 Mon 15:52]
+:END:
+Against =d5712ec7f=, =run_core_loop= is 87 physical production lines
+shorter and production overall is 17 lines longer (=tui.rs= -87,
+=frontend.rs= +50, =frame_state.rs= +56, =survey.rs= -2). No production line
+is test-gated. Tests add 348 net lines, context documents 14. The growth is
+signatures and documentation of unique loop sequences moved into
+=frontend::Service=, =SessionRuntime= and =FrameRuntime=; no wrapper
+duplicates an existing capability. The later payback named for review:
+[[file:../C1022/index.org][C1022]] calls =input_supersedes= and =input_read=
+from its normalisation boundary instead of moving those blocks again.
+=poll_frontend_requests= and the frame-barrier observers still read
+=Service= fields from =tui.rs=, outside the loop; moving them behind the
+adapter is a possible later shrink, not claimed here.
+
+** Motion guard
+:PROPERTIES:
+:ID: org:01a19e76-de93-7329-b960-8efbb44860c3
+:ADDED: [2026-11-02 Mon 15:52]
+:END:
+The fast instruction guard (=bench_fast.py=, base =d5712ec7f=, core 17,
+kernel waits, A/A null) passes on the frontend commit alone. The first
+survey version regressed by a flat 0.13–0.19% of instructions per key on
+every workload, a per-turn cost: an out-of-line =poll_survey= call and an
+extra element in the deadline list. =poll_survey= is now =#[inline(always)]=
+like =observe_readiness=, and the survey deadline is compared after the
+list as the loop did. The final tip measures +0.00–0.07% per workload; five
+of six pass and =src/tui.rs= at 170x48 is flagged (+0.07%, null +0.03%).
+That residual is recorded, not claimed as noise, after two approaches.
+
+** Terminal checks
+:PROPERTIES:
+:ID: org:01a19e76-de93-7329-b960-8efa691790c0
+:ADDED: [2026-11-02 Mon 15:52]
+:END:
+Private tmux at 100 and 54 columns, debug build: a survey file answered
+with =N y=, then =n= at phone width, each landing on the next question with
+the cookie and "Saved; N of 3 answered" and no file-changed notice; an
+answer followed immediately by =M--= wrote the third answer and exited.
+=c fs view= with one card opened it through the controller at both widths
+and quit with status 0. Screenshots were opened and inspected; no defects.
 
 * COMMENT grooming
 :PROPERTIES:
