@@ -106,7 +106,6 @@ lowest risk to highest.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
-- [[file:../C637/index.org][C637]] — Tree-sitter colours for the remaining grammar languages.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
 - [[file:../C1050/index.org][C1050]] — Unified embedded-language injections for tree-sitter colouring.
 - [[file:../C1048/index.org][C1048]] — Generic tree-sitter query features required by locked grammar queries.
