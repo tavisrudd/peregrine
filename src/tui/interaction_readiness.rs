@@ -18,7 +18,7 @@ fn base_phases<const FRAME: bool>(
         } else {
             task_pending(runtime)
         });
-    (task_ready, task_ready && !pending_for::<FRAME>(runtime))
+    (task_ready, task_ready && !render_pending(runtime))
 }
 
 /// Frame-wide completion adds queued input and visible peer readiness to the
@@ -37,8 +37,11 @@ pub(super) fn pending(runtime: &SessionRuntime) -> bool {
 }
 
 fn pending_for<const FRAME: bool>(runtime: &SessionRuntime) -> bool {
-    task_pending_for::<FRAME>(runtime)
-        || runtime.navigation.staging()
+    task_pending_for::<FRAME>(runtime) || render_pending(runtime)
+}
+
+fn render_pending(runtime: &SessionRuntime) -> bool {
+    runtime.navigation.staging()
         || runtime.navigation.window().interaction_pending()
         || overlay_pending(&runtime.frame.input.overlay)
 }

@@ -583,30 +583,27 @@ pub(super) fn barrier_fence(through: u64) -> Option<u64> {
     })
 }
 
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-pub(super) fn barrier_progress(generation: u64) -> Option<(u64, u64, ingress::Progress, bool)> {
-    LISTENER.with(|slot| {
-        let slot = slot.borrow();
-        let listener = slot.as_ref()?;
-        let receipt = listener.fence_receipt(generation)?;
-        let progress = listener.ingress_progress.borrow().as_ref()?.get();
-        let decoder_empty = with_decoder(|decoder| {
-            decoder.pending.is_empty() && decoder.deferred_escape_until.is_none()
-        });
-        Some((receipt, listener.published_bytes(), progress, decoder_empty))
-    })
+pub(super) struct BarrierProgress {
+    pub receipt: Option<u64>,
+    pub published: u64,
+    pub reader: ingress::Progress,
+    pub decoder_empty: bool,
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-pub(super) fn input_progress() -> Option<(u64, ingress::Progress, bool)> {
+pub(super) fn barrier_progress(generation: u64) -> Option<BarrierProgress> {
     LISTENER.with(|slot| {
         let slot = slot.borrow();
         let listener = slot.as_ref()?;
-        let progress = listener.ingress_progress.borrow().as_ref()?.get();
-        let decoder_empty = with_decoder(|decoder| {
-            decoder.pending.is_empty() && decoder.deferred_escape_until.is_none()
-        });
-        Some((listener.published_bytes(), progress, decoder_empty))
+        let reader = listener.ingress_progress.borrow().as_ref()?.get();
+        Some(BarrierProgress {
+            receipt: listener.fence_receipt(generation),
+            published: listener.published_bytes(),
+            reader,
+            decoder_empty: with_decoder(|decoder| {
+                decoder.pending.is_empty() && decoder.deferred_escape_until.is_none()
+            }),
+        })
     })
 }
 
@@ -623,11 +620,7 @@ pub(super) fn barrier_fence(_: u64) -> Option<u64> {
     None
 }
 #[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-pub(super) fn barrier_progress(_: u64) -> Option<(u64, u64, ingress::Progress, bool)> {
-    None
-}
-#[cfg(all(target_os = "wasi", target_vendor = "wasmer"))]
-pub(super) fn input_progress() -> Option<(u64, ingress::Progress, bool)> {
+pub(super) fn barrier_progress(_: u64) -> Option<BarrierProgress> {
     None
 }
 

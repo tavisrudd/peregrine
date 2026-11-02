@@ -3101,11 +3101,33 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     assert!(before.iter().zip(after).any(|(a, b)| a != b));
     let completed = captured.frames.len();
     drop(captured);
+    let (connection, controller) = crate::frontend::test_connection(None);
+    let mut service = super::super::frontend::Service::new(connection.client.clone());
+    service.barrier = Some(super::super::frontend::Barrier {
+        id: "failed-frame".into(),
+        frame: session.frame.selection.id(),
+        epoch: "input".into(),
+        through: 0,
+        generation: 1,
+        deadline: Instant::now() + std::time::Duration::from_secs(1),
+        geometry: None,
+    });
+    service.accepted_output = Some((1, session.frame.display.surface, "output".into(), 1));
+    service.completed_input = Some(("input".into(), 0, 1, true));
     session.frame.echo.notice = Some(("Failed notice".to_owned(), None));
     shared.borrow_mut().fail_flush = true;
     assert!(present(&mut session, &mut output).is_err());
     assert_eq!(shared.borrow().frames.len(), completed);
     assert!(output.output_witness().is_none());
+    service.presentation_failed();
+    assert!(service.accepted_output.is_none());
+    assert!(service.completed_input.is_none());
+    assert!(service.barrier.is_none());
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(controller), &mut line).unwrap();
+    let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(reply["id"], "failed-frame");
+    assert_eq!(reply["error"]["message"], "barrier:presentation-failed");
 }
 
 #[test]

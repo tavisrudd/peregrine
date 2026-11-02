@@ -48,7 +48,7 @@ pub(super) struct Service {
 
 pub(super) struct Barrier {
     pub id: String,
-    pub frame: String,
+    pub frame: window::FrameId,
     pub epoch: String,
     pub through: u64,
     pub generation: u64,
@@ -138,6 +138,18 @@ impl Service {
     pub fn reply(&self, id: &str, result: Result<Value, String>) {
         let _ = self.client.reply(id, result);
     }
+    pub(super) fn finish_barrier(&mut self, result: Result<Value, String>) {
+        if let Some(pending) = self.barrier.take() {
+            self.reply(&pending.id, result);
+        }
+    }
+
+    pub(super) fn presentation_failed(&mut self) {
+        self.accepted_output = None;
+        self.completed_input = None;
+        self.finish_barrier(Err("barrier:presentation-failed".into()));
+    }
+
     pub fn begin(&mut self, id: String, is_open: bool) {
         self.pending = Some(Pending {
             id,

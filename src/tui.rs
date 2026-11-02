@@ -4774,6 +4774,13 @@ fn observe_attached_frame_barrier(
     runtime: &mut frame_state::SessionRuntime,
     external_pending: bool,
 ) {
+    let Some(generation) = runtime
+        .frontend
+        .as_ref()
+        .and_then(|service| service.barrier.as_ref().map(|barrier| barrier.generation))
+    else {
+        return;
+    };
     let controller_pending = runtime
         .frontend
         .as_ref()
@@ -4781,7 +4788,7 @@ fn observe_attached_frame_barrier(
     let complete = !runtime.frame.display.redraw
         && interaction_readiness::frame_complete(runtime, external_pending || controller_pending);
     let epoch = key_input::barrier_epoch();
-    let ingress = key_input::input_progress();
+    let ingress = key_input::barrier_progress(generation);
     let serial = runtime.frame.display.presenter.presented_serial();
     let service = runtime.frontend.as_mut().unwrap();
     if let (Some(original), Some(current)) = (&service.output_input_epoch, &epoch) {
@@ -4790,79 +4797,57 @@ fn observe_attached_frame_barrier(
             service.completed_input = None;
         }
     }
-    if complete {
-        if let (Some(epoch), Some((published, progress, true)), Some(serial), Some(output)) = (
-            epoch.as_ref(),
-            ingress,
-            serial,
-            service.accepted_output.as_ref(),
-        ) {
-            if progress.boundary
-                && !progress.retained
-                && published == progress.consumed
-                && output.0 == serial
-            {
-                let previous = service.completed_input.as_ref();
-                if !previous.is_some_and(|(old_epoch, old_through, old_serial, _)| {
-                    old_epoch == epoch && *old_through == progress.consumed && *old_serial == serial
-                }) {
-                    let presented = service.input_serial != Some(serial)
-                        && previous.is_none_or(|(_, _, old_serial, _)| *old_serial != serial);
-                    service.completed_input = Some((
-                        std::rc::Rc::clone(epoch),
-                        progress.consumed,
-                        serial,
-                        presented,
-                    ));
-                }
-            }
-        }
-    }
     let Some(barrier) = service.barrier.as_ref() else {
         return;
     };
-    let receipt = key_input::barrier_progress(barrier.generation);
     let error = if !key_input::barrier_stream_live() {
         Some("barrier:input-lost")
     } else if !service.output_certifiable
         || epoch.as_deref() != Some(barrier.epoch.as_str())
-        || barrier.frame != format!("f{}", runtime.frame.selection.id().0)
+        || barrier.frame != runtime.frame.selection.id()
     {
         Some("barrier:stale-owner")
     } else if Instant::now() >= barrier.deadline {
-        Some(match receipt {
-            None => "barrier:timeout:listener",
-            Some((_, _, progress, _)) if !progress.boundary => "barrier:incomplete-input",
-            Some((_, _, progress, decoder_empty))
-                if !decoder_empty || progress.retained || progress.consumed < barrier.through =>
+        Some(
+            match ingress
+                .as_ref()
+                .filter(|progress| progress.receipt.is_some())
             {
-                "barrier:timeout:ingress"
-            }
-            Some(_) if !complete => "barrier:timeout:foreground",
-            Some(_) => "barrier:timeout:accepted-output",
-        })
-    } else if receipt.is_some_and(|(receipt, published, _, _)| {
-        receipt > barrier.through || published > barrier.through
+                None => "barrier:timeout:listener",
+                Some(progress) if !progress.reader.boundary => "barrier:incomplete-input",
+                Some(progress)
+                    if !progress.decoder_empty
+                        || progress.reader.retained
+                        || progress.reader.consumed < barrier.through =>
+                {
+                    "barrier:timeout:ingress"
+                }
+                Some(_) if !complete => "barrier:timeout:foreground",
+                Some(_) => "barrier:timeout:accepted-output",
+            },
+        )
+    } else if ingress.as_ref().is_some_and(|progress| {
+        progress
+            .receipt
+            .is_some_and(|receipt| receipt > barrier.through)
+            || progress.published > barrier.through
     }) {
         Some("barrier:superseded")
     } else {
         None
     };
     if let Some(error) = error {
-        let pending = service.barrier.take().unwrap();
-        service.reply(&pending.id, Err(error.into()));
+        service.finish_barrier(Err(error.into()));
         return;
     }
-    let Some((_, _, progress, true)) = receipt else {
-        return;
-    };
-    let Some((completed_epoch, through, completed_serial, presented)) =
-        service.completed_input.as_ref()
+    let Some(ingress) =
+        ingress.filter(|progress| progress.receipt.is_some() && progress.decoder_empty)
     else {
         return;
     };
-    let Some((output_serial, size, output_epoch, output_through)) =
-        service.accepted_output.as_ref()
+    let progress = ingress.reader;
+    let (Some(epoch), Some(serial), Some((output_serial, size, output_epoch, output_through))) =
+        (epoch.as_ref(), serial, service.accepted_output.as_ref())
     else {
         return;
     };
@@ -4870,23 +4855,39 @@ fn observe_attached_frame_barrier(
         || !progress.boundary
         || progress.retained
         || progress.consumed != barrier.through
-        || *through != barrier.through
-        || completed_epoch.as_ref() != barrier.epoch
-        || Some(*completed_serial) != serial
-        || output_serial != completed_serial
+        || ingress.published != progress.consumed
+        || *output_serial != serial
         || barrier
             .geometry
             .is_some_and(|geometry| geometry != (size.width as u16, size.height as u16))
     {
         return;
     }
+    let previous = service.completed_input.as_ref();
+    let presented = match previous {
+        Some((old_epoch, old_through, old_serial, presented))
+            if old_epoch == epoch && *old_through == progress.consumed && *old_serial == serial =>
+        {
+            *presented
+        }
+        _ => {
+            service.input_serial != Some(serial)
+                && previous.is_none_or(|(_, _, old_serial, _)| *old_serial != serial)
+        }
+    };
+    service.completed_input = Some((
+        std::rc::Rc::clone(epoch),
+        progress.consumed,
+        serial,
+        presented,
+    ));
+
     let mut snapshot = service.snapshot(&runtime.navigation, &runtime.frame.selection);
-    snapshot["barrier"] = serde_json::json!({"frame":barrier.frame, "input_epoch":barrier.epoch,
-        "through_byte":barrier.through.to_string(), "admitted_through_byte":through.to_string(),
-        "presentation_serial":completed_serial.to_string(), "image":if *presented { "presented" } else { "retained" },
+    snapshot["barrier"] = serde_json::json!({"frame":format!("f{}", barrier.frame.0), "input_epoch":barrier.epoch,
+        "through_byte":barrier.through.to_string(), "admitted_through_byte":progress.consumed.to_string(),
+        "presentation_serial":serial.to_string(), "image":if presented { "presented" } else { "retained" },
         "output_epoch":output_epoch.as_ref(), "output_through_byte":output_through.to_string()});
-    let pending = service.barrier.take().unwrap();
-    service.reply(&pending.id, Ok(snapshot));
+    service.finish_barrier(Ok(snapshot));
 }
 
 fn poll_frontend_requests(
@@ -5009,8 +5010,7 @@ fn poll_frontend_requests(
                         .as_ref()
                         .is_some_and(|barrier| barrier.id == id)
                     {
-                        let barrier = service.barrier.take().unwrap();
-                        service.reply(&barrier.id, Err("barrier:cancelled".into()));
+                        service.finish_barrier(Err("barrier:cancelled".into()));
                     }
                     if service
                         .pending
@@ -5047,7 +5047,7 @@ fn poll_frontend_requests(
                     } else if let Some(generation) = key_input::barrier_fence(through_byte) {
                         service.barrier = Some(frontend::Barrier {
                             id: request.id,
-                            frame,
+                            frame: runtime.frame.selection.id(),
                             epoch: input_epoch,
                             through: through_byte,
                             generation,
@@ -6355,14 +6355,7 @@ fn run_core_loop(
                         );
                         if presented.is_err() {
                             if let Some(service) = runtime.frontend.as_mut() {
-                                service.accepted_output = None;
-                                service.completed_input = None;
-                                if let Some(pending) = service.barrier.take() {
-                                    service.reply(
-                                        &pending.id,
-                                        Err("barrier:presentation-failed".into()),
-                                    );
-                                }
+                                service.presentation_failed();
                             }
                         }
                         let presented = try_io!('turn, presented);

@@ -90,8 +90,8 @@ fn fence_receipt_does_not_hide_an_incomplete_decoder_prefix() {
     }
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(super::super::barrier_progress(complete).is_some());
-            assert!(super::super::input_progress().is_some());
+            assert!(super::super::barrier_progress(complete)
+                .is_some_and(|progress| progress.receipt.is_some()));
         }
     });
     assert_eq!(allocations, 0);
