@@ -1529,22 +1529,41 @@ fn standalone_picker_case(accept: bool, name: &str) {
         };
         let output = Rc::new(RefCell::new(TestOutput::new()));
         let checkpoints = Rc::new(RefCell::new(Vec::new()));
-        let script = Script::new(
-            Rc::clone(&output),
-            Rc::clone(&checkpoints),
-            [
-                Step::Frame("sample.org"),
+        let mut steps = vec![Step::Frame("sample.org")];
+        if accept {
+            steps.extend([
                 Step::Input(
-                    Duration::from_millis(1),
-                    if accept {
-                        key(KeyCode::Enter, KeyModifiers::NONE)
-                    } else {
-                        key(KeyCode::Char('-'), KeyModifiers::ALT)
-                    },
+                    Duration::ZERO,
+                    key(KeyCode::Char('x'), KeyModifiers::CONTROL),
                 ),
-                Step::AwaitExit,
-            ],
-        );
+                Step::Input(Duration::ZERO, key(KeyCode::Char('3'), KeyModifiers::NONE)),
+                Step::Frame("This command is unavailable during picking"),
+                Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+                Step::Frame("M-x:"),
+            ]);
+            steps.extend(
+                "directory-refresh".chars().map(|ch| {
+                    Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))
+                }),
+            );
+            steps.extend([
+                Step::Frame("directory-refresh"),
+                Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+                Step::Frame("sample.org"),
+            ]);
+        }
+        steps.extend([
+            Step::Input(
+                Duration::from_millis(1),
+                if accept {
+                    key(KeyCode::Enter, KeyModifiers::NONE)
+                } else {
+                    key(KeyCode::Char('-'), KeyModifiers::ALT)
+                },
+            ),
+            Step::AwaitExit,
+        ]);
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
         let _session = key_input::ScriptSession::start(script).unwrap();
         let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
         let (result, report) = tui::run_core_with_setup(
@@ -1568,7 +1587,7 @@ fn standalone_picker_case(accept: bool, name: &str) {
             }
             (_, result) => panic!("unexpected picker outcome: {result:?}"),
         }
-        assert_eq!(checkpoints.borrow().len(), 1);
+        assert_eq!(checkpoints.borrow().len(), if accept { 5 } else { 1 });
     }
 }
 
