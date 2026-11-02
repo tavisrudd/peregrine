@@ -894,7 +894,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 18:39] [[file:../C54/index.org][C54]] — Landed 3188aece9 4d56e8286 (cherry-pick); review codex-3; Tavis accepted ~6% list-heavy render cost
 - [2026-11-01 Sun 18:49] [[file:../C1016/index.org][C1016]] — CANCELLED: Cancelled by the C1009 re-plan (Tavis, 2026-11-01): wrapper duplicating C890 capabilities; kept as archive/C1016-overlay-owner
 - [2026-11-01 Sun 19:25] [[file:../C1014/index.org][C1014]] — Landed 1fcbef99d; review codex-3 land (e48fe9614, production unchanged by rebase); Tavis accepted +76 lines and +0.13-0.29% motion instructions
-- [2026-11-01 Sun 19:25] [[file:../C1014/index.org][C1014]] — Landed 1fcbef99d; review codex-3; Tavis accepted +76 lines and motion guard cost
+- [2026-11-01 Sun 19:38] [[file:../C1053/index.org][C1053]] — CANCELLED: Intended behaviour: decision-sticky-header
+- [2026-11-01 Sun 19:51] [[file:../C637/index.org][C637]] — Landed 37b9fdef2..5de49d3aa; review codex-3 land; Tavis accepted outline-job parse, +140 MiB transient peak and shipped colours; header-arrival row is decision-sticky-header
 * meta
 :PROPERTIES:
 :LANE:     peregrine

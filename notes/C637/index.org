@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C637
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C631 spike follow-up; user decision 2026-10-18: colour with tree-sitter whenever a grammar exists
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,13 @@ CLOCK: [2026-11-01 Sun 17:33]--[2026-11-01 Sun 18:11] => 0:38
 CLOCK: [2026-11-01 Sun 18:12]--[2026-11-01 Sun 18:38] => 0:26
 CLOCK: [2026-11-01 Sun 18:38]--[2026-11-01 Sun 18:43] => 0:05
 CLOCK: [2026-11-01 Sun 18:43]--[2026-11-01 Sun 19:03] => 0:20
+CLOCK: [2026-11-01 Sun 19:05]--[2026-11-01 Sun 19:06] => 0:01
+CLOCK: [2026-11-01 Sun 19:07]--[2026-11-01 Sun 19:07] => 0:00
+CLOCK: [2026-11-01 Sun 19:07]--[2026-11-01 Sun 19:07] => 0:00
+CLOCK: [2026-11-01 Sun 19:07]--[2026-11-01 Sun 19:17] => 0:10
+CLOCK: [2026-11-01 Sun 19:17]--[2026-11-01 Sun 19:20] => 0:03
+CLOCK: [2026-11-01 Sun 19:21]--[2026-11-01 Sun 19:38] => 0:17
+CLOCK: [2026-11-01 Sun 19:39]--[2026-11-01 Sun 19:51] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -76,6 +83,52 @@ CLOCK: [2026-11-01 Sun 18:43]--[2026-11-01 Sun 19:03] => 0:20
 - Clock-out [2026-11-01 Sun 19:03]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 19:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 19:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 19:51]
+  Note: Landed 37b9fdef2..5de49d3aa; review codex-3 land; Tavis accepted outline-job parse, +140 MiB transient peak and shipped colours; header-arrival row is decision-sticky-header
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C637 — Tree-sitter colours for the remaining grammar languages
 #+date: 2026-10-18
@@ -182,7 +235,7 @@ Done when:
   after side-by-side private-terminal screenshots at 100 and 54 columns. Check
   normal/deep opens, preview acceptance, theme changes and fold/navigation
   context; do not require exact bat colour equality.
-- [ ] Warm Python draw/allocation checks retain the existing shared-source
+- [X] Warm Python draw/allocation checks retain the existing shared-source
   bounds. One =bench_ab.py= comparison with its source-scroll workload and A/A
   null checks affected-path cost; declare the intended colour difference and
   verify stripped text/geometry parity.
@@ -234,7 +287,7 @@ Done when:
   per-cell query interpretation or per-frame parse appears. Report peak
   transient tree/run storage and retained memory on the bounded fixtures;
   do not silently retain a whole tree or duplicate run stores per split.
-- [ ] One retained source-scroll comparison against current main, with A/A
+- [X] One retained source-scroll comparison against current main, with A/A
   null, covers Python and unchanged Rust through the existing harness.
   Declare intended style differences, preserve decoded text/geometry and
   positional parity, and do not treat raw ANSI equality as the colour oracle.
@@ -249,10 +302,15 @@ query feature is unsupported, the outline grammar differs, existing source
 bounds must grow, or the memory trade-off below is not accepted. Keep the
 working syntect capability until the complete bounded slice is verified.
 
-* TODO Python oracle
+* DONE Python oracle
 :PROPERTIES:
 :ID: org:01a151a2-2375-7121-ac92-47e4cc3086bd
 :ADDED: [2026-10-18 Sun 17:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Add capability and generated capture/row regressions in the existing fixtures, including shared-parse and policy assertions.
@@ -367,6 +425,57 @@ shared Python outline agrees with the existing outline; Rust and Python retain
 their respective full-pass and typed-row policies. CLI pretty output matches
 source rows at both widths. Focused tests and clippy pass.
 
+** Source-scroll comparison
+:PROPERTIES:
+:ID: org:01a19a02-2712-73f3-9471-0c152dd9480b
+:ADDED: [2026-11-01 Sun 19:06]
+:END:
+The retained =e794b87c2= control and =283f69d54= candidate ran six
+interleaved rounds with the A/A null on core 20, at 100 and 54 columns.
+Rust movement and settled paint parity passed. Rust settled frame medians
+were within 1 microsecond for all three inputs. Python plain printed text
+matched byte for byte. Its settled movement hashes agreed in all cases,
+but full-cache paint parity was unavailable on both arms. Python cold
+movement hashes differed across arms in five of six cases and varied across
+candidate runs; they do not establish positional parity during cold work.
+
+For Python at 100 columns, settled arrow median was 15 / 18 / 15 µs and
+settled page p95 was 59.5 / 144 / 60 µs (control / candidate / null).
+At 54 columns, settled page median was 28.5 / 49 / 29 µs. No settled
+median run exceeded the 8 ms budget. The shipped Python style differs by
+user decision, so the Python run used =--allow-diff=; that option also masks
+other failures, and the cold movement mismatch above remains unresolved.
+
+** Header arrival classification
+:PROPERTIES:
+:ID: org:01a19a12-e156-7582-a63f-a445625b262f
+:ADDED: [2026-11-01 Sun 19:24]
+:END:
+The same deferred-outline fixture on the Rust source view reproduces the
+header-arrival difference at both widths. After the first Down key, Rust
+point is line 4717, wrapped part 0, column 1, byte 172906, Before affinity
+for all timings. At 100 columns the logical top projection row is 4701 in
+all cases; its first displayed line is 4703 with the outline ready and 4702
+while pending. At 54 columns the logical top projection row is 4730 in all
+cases, with the same 4703/4702 displayed-line difference.
+
+Python point is line 824, wrapped part 0, column 1, byte 42410, Before
+in every case. At 100 columns the logical top projection row is 829 with
+the outline ready and 813 while pending; at 54 columns it is 878 and 877.
+The first displayed line is 810 ready and 809 pending at both widths. At
+step 106 the ready and pending logical tops resolve to source lines 1376
+and 1377, with line 1377 displayed first in both. Projection row indices
+are internal and can change as geometry is refined.
+
+Supervisor accepted the existing shared header-arrival behaviour for this
+gate: point must match, and displayed text must match when header state is
+equal. Python and Rust pass that regression for outline admission before,
+during and after arrow and page keys at both widths. The retained Python
+cold movement hash includes logical top and cannot distinguish the accepted
+header transition from other position changes; full-cache Python paint
+parity was unavailable. The retained main test binary has no controlled
+fixture entry point for this comparison. No new timed campaign was run.
+
 ** Python peak memory
 :PROPERTIES:
 :ID: org:01a199cb-edd2-72cd-9657-6241fc4a9be1
@@ -386,12 +495,8 @@ exited normally. The 4 MiB whole-parse ceiling was unchanged.
 :ADDED: [2026-11-01 Sun 18:07]
 :END:
 Tavis accepted the colour, peak-memory and concurrent outline trade-offs
-above. The retained source-scroll comparison remains pending. The full
-workspace tests passed before the latest rebase; the rebased tip needs its
-final workspace gate. The planned
-source-scroll comparison uses the same retained main and candidate arms for
-Python and Rust fixtures on core 20, with an A/A null. Python colours differ
-intentionally; movement and decoded text remain parity requirements.
+above. The retained source-scroll comparison and its accepted header-arrival limit
+are recorded below. Full workspace tests passed on branch tip =5de49d3aa=.
 
 ** Question for supervisor
 :PROPERTIES:
@@ -443,48 +548,136 @@ The speculative preview regression and its allocation and publication
 checks pass, as do the corrected mode-guard and syntect-face fixtures. The
 full suite reaches this remaining integration-test failure.
 
-* TODO Shared descriptor
+* DONE Shared descriptor
 :PROPERTIES:
 :ID: org:01a198d9-aaad-77a2-9468-2f08e6c5c459
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+:END:
 
 Add one reusable Highlight adapter, register/generate Python and leave the generic pipeline/lifetime owners unchanged.
 
-* TODO Pipeline acceptance
+* DONE Pipeline acceptance
 :PROPERTIES:
 :ID: org:01a198d9-aaad-77a2-9468-2f079c604103
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+:END:
 
 Check windows, preview, restyle and stale rejection; run the one comparison and terminal/docs checks, recording memory limits.
 
-* TODO Generated capability
+* DONE Generated capability
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-561728476662
 :ADDED: [2026-10-21 Wed 18:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Register the generated Python matcher and supply it through a reusable Highlight
 descriptor, keeping behaviour in the shared pipeline.
 
-* TODO Integration parity
+* DONE Integration parity
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-56167fb0d0ac
 :ADDED: [2026-10-21 Wed 18:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Check whole/window publication, retained outline identity, restyling and
 stale/cancelled requests.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16145-d8c6-757b-ab68-5615d5d0fe02
 :ADDED: [2026-10-21 Wed 18:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 19:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+:END:
 
 Run the single comparison and side-by-side terminal checks, record accepted
 differences and update enabled-language docs.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a2a-75d5-7142-a593-8906d15c7460
+:ADDED: [2026-11-01 Sun 19:50]
+:END:
+
+Land: =37b9fdef2=, =7f4673069=, =86c5b5705=, =312795538= and
+=5de49d3aa= against merge base =01f07c13fbc5=. No defects found.
+
+[[file-rev:5de49d3aa:src/mode.rs][TreeHighlight]]
+is one data-driven Highlight implementation used by Rust and Python. Rust
+keeps full-pass/typed-row policy; Python keeps both false and its existing
+outline grammar/piece policy. The Python module is generated from the locked
+shipped query and participates in shared freshness, numbering, registration
+and capture/decoded-row oracles. There is no Python-only parser, service,
+writer, face mapping or per-cell Query pipeline. The icon/rule table is intact.
+The whole parse shares one transient tree with outline extraction and drops
+it after producing runs; the existing 4 MiB ceiling and large-source window
+path remain unchanged. C793 service lifetime and stale-result ownership are
+not replaced.
+
+[[file-rev:5de49d3aa:src/tui/preview.rs][The preview correction]]
+extends the existing candidate-ready proof with an explicit provisional flag.
+Only covered approximate rows can satisfy that policy; search, geometry,
+literal-style work, unconsumed publications and other pending work still
+prevent a reusable proof. Exact demand remains installed. Publication changes
+reenter normal polling and revoke/recompute the provisional proof; ordinary
+background waiting keeps its strict default. No second readiness cache or
+language-specific exception is added. Existing preview fixtures now cover
+retained speculative admission, zero warm polling allocations and subsequent
+publication adoption.
+
+The approved Emacs Lisp fixture retains the byte-identical syntect/bat
+assertion. Python and Rust share the CLI/viewer decoded-cell oracle, and
+framing/sanitization assertions remain for both. The generated-predicate
+exception in the mode guard is limited to captured-text matching and has
+negative coverage for real extension dispatch.
+
+A review mutation restoring strict background waiting makes speculative
+preview readiness time out. Restoring the fix passes that regression. Focused
+checks also pass for mode policy, generated freshness and rows, shared outline,
+retheming colours without parsing, CLI parity, the warm visitor allocation
+ceiling and the point-based outline-arrival fixture. The worker records the
+full workspace gate on =5de49d3aa=. Probe changes are removed; the worktree
+is clean.
+
+The retained comparison supports unchanged Rust and settled point behaviour;
+it does not prove full-cache Python paint parity, which was unavailable.
+Its cold movement hash includes changing internal projection geometry.
+The controlled Python/Rust fixture now verifies point and matching body text
+when header state is equal, using the supervisor's accepted criterion.
+No new timing campaign was run. The concurrent outline job, transient
+139.7 MiB peak increase and shipped colours are accepted decisions; this
+review does not reopen them or claim that RSS observation bounds all inputs.
+
+A guarded debug build and private-tmux checks at 100/54 columns covered normal
+and deep Python, the bat colour comparison, directory preview and acceptance,
+keyword-face theme changes, paging and outline acceptance. All screenshots
+were opened. Function/decorator, annotation, docstring and interpolation
+colours match the recorded accepted differences; preview and accepted source
+retain the same colours, and changing the keyword face restyles both.
+
 
 * COMMENT grooming
 :PROPERTIES:

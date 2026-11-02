@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1053
+:LANE:     peregrine
+:TODO_STATE: CANCELLED
+:MODE:     CONTRACT
+:ORIGIN:   C637 cold-position investigation (codex-4, 2026-11-01)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+:ID: org:01a19a1f-3530-7504-8a6a-1048b346c645
+:ADDED: [2026-11-01 Sun 19:38]
+:END:
+:LOGBOOK:
+- Card state TODO → CANCELLED [2026-11-01 Sun 19:38]
+  Note: Intended behaviour: decision-sticky-header
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+:END:
+#+title: C1053 — Source header arrival hides the top content line
+#+date: 2026-11-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19a1f-3530-7504-8a6a-1047d67949da
+:ADDED: [2026-11-01 Sun 19:38]
+:END:
+
+Where: source views (and every outlined view), the header row at the top of
+the window. While the background outline is pending deeper in a file, the
+window shows no header; when the outline lands, the header covers the body's
+top row, so the first displayed content line changes by one while point and
+the rows below stay put. C637's cold-position check found this on Python and
+confirmed it on Rust. It is the recorded user decision
+=decision-sticky-header= in the window plan (2026-10-05): the header covers
+the top row so the rows below do not move. Origin: C637 cold-position
+investigation (codex-4, 2026-11-01).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19a1f-3530-7504-8a6a-1046370177ec
+:ADDED: [2026-11-01 Sun 19:38]
+:END:
+
+None: cancelled as intended behaviour.
+
+* TODO Source header arrival hides the top content line
+:PROPERTIES:
+:ID: org:01a19a1f-3530-7504-8a6a-1045b785b4b1
+:ADDED: [2026-11-01 Sun 19:38]
+:END:
+
+No work: the behaviour follows =decision-sticky-header=.
