@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1058
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C1015 agent during its tmux checks, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e7c-968c-75d3-86cc-13bb706b58aa
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+#+title: C1058 — M-x does not list open-in-editor in Org buffers
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e7c-968c-75d3-86cc-13ba50c8090a
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Where: the =M-x= command palette in an Org document view.
+
+Today typing =open-in-editor= in =M-x= lists no candidates in an Org buffer,
+with the deployed main binary as well, while its key =M-RET= works there.
+The palette filters commands by their availability check; for the editor
+command that is =editor_supported= in
+[[file-rev:9c8f3749a:src/tui/store_link.rs][store_link.rs]], which asks
+whether the source origin at the cursor is a file the editor can open.
+
+Why it matters: =M-x= is meant to list every command usable in the current
+buffer (=AGENTS.md=: every interaction is a named command that =M-x= and
+=*help*= list), and here the palette and the key disagree.
+
+Target: =M-x= lists =open-in-editor= wherever =M-RET= would open the editor,
+and both share one availability answer.
+
+Reuse: =editor_supported= and the editor-location capability
+=StorePoint::editor_location= that C1015 adds; the palette's availability
+filter in =src/tui/keymap.rs= (=Command::available=).
+
+Origin: discovered by the C1015 agent during its tmux checks, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e7c-968c-75d3-86cc-13b9064d7eac
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Allowed paths: =src/tui/store_link.rs=, the availability filter in
+=src/tui/keymap.rs=, their tests. Start after C1015 lands. Gate: a test
+that the palette lists the command in an Org file with a source origin, and
+a private-tmux =M-x open-in-editor= at 100 columns.
+
+* TODO M-x does not list open-in-editor in Org buffers
+:PROPERTIES:
+:ID: org:01a19e7c-968c-75d3-86cc-13b858756e3f
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Find why the availability check fails in the palette's context while the
+key path succeeds, and make both use one answer.

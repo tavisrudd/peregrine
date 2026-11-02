@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1057
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered by the C1015 agent in a loop-harness test under parallel load, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e7c-9631-7582-8c60-272cb478fa4e
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+#+title: C1057 — q in *log* dropped when a slow-frame report lands
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e7c-9631-7582-8c60-272be502b4e8
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Where: the generated =*log*= buffer, reached by =C-h l= or =M-x
+show-log=, when =q= returns to the previous buffer.
+
+Today, if a slow frame's report is appended to =*log*= while =q= is pending
+there, the pending return is abandoned: the viewer stays in =*log*= and logs
+"Return superseded before installation". The C1015 agent hit this in a
+scripted loop-harness test under parallel test load, and it also happens on
+main without C1015's change.
+
+Why it matters: =q= is the ordinary way out of =*log*=, and the log grows
+exactly when the host is slow, so the key is dropped when the user is most
+likely to press it. A dropped key with no visible reason looks like a hang.
+
+Target: a refresh of the buffer being left never supersedes a pending
+return; =q= always lands on the previous buffer.
+
+Reuse: the generated-buffer refresh (=refresh_loop_generated= in
+[[file-rev:9c8f3749a:src/tui.rs][the event loop]]) and the visit/return
+completion in Navigation that reports the supersede; the scripted loop
+harness in =src/tui/tests/loop_harness.rs= can reproduce it by appending a
+log entry between the key and the return's installation.
+
+Origin: discovered by the C1015 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e7c-9631-7582-8c60-272ae78b1a48
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Allowed paths: the generated-buffer refresh and return-completion owners
+in =src/tui.rs=, =src/tui/navigation.rs= and their tests;
+=docs/context/navigation-and-pickers.org=. Gate: a harness script that
+appends to =*log*= during a pending =q= lands on the previous buffer.
+
+* TODO q in *log* dropped when a slow-frame report lands
+:PROPERTIES:
+:ID: org:01a19e7c-9631-7582-8c60-2729636d0f03
+:ADDED: [2026-11-02 Mon 15:58]
+:END:
+
+Reproduce deterministically in the harness, then make the log refresh
+leave a pending return alone.
