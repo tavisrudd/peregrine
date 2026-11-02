@@ -395,7 +395,6 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
     provider.nonblocking()
     output = bytearray()
     raw_input = bytearray()
-    control_bytes = bytearray()
     replies: dict[str, dict] = {}
     seen_replies: set[str] = set()
     barriers: list[dict] = []
@@ -417,17 +416,8 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             output.extend(chunk)
             reads.append((len(output), time.monotonic()))
         if provider.peer in ready:
-            chunk = provider.peer.recv(1 << 20)
-            if not chunk:
-                raise EOFError("frame capture controller EOF")
-            control_bytes.extend(chunk)
-            while b"\n" in control_bytes:
-                line, _, remainder = control_bytes.partition(b"\n")
-                control_bytes[:] = remainder
-                message = json.loads(line)
-                if message.get("method") == "fs.resolve":
-                    provider.send({"id": message["id"], "result": {"uri": provider.uri, "target": provider.target}})
-                elif message.get("method") == "fs.read":
+            for message in provider.receive_ready():
+                if message.get("method") == "fs.read":
                     mime = {".org": "text/org", ".md": "text/markdown", ".rs": "text/x-rust"}.get(document.suffix, "text/plain")
                     provider.read_result(message, mime, text=document.read_text(), name=document.name)
                 elif "id" in message:

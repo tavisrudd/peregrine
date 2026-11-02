@@ -28,6 +28,7 @@ class Provider:
         self.cancellations = []
         self.target = target or {}
         self.pending_output = None
+        self.pending_input = bytearray()
 
     def send(self, message):
         data = json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n"
@@ -45,6 +46,29 @@ class Provider:
             sent = self.peer.send(self.pending_output)
             del self.pending_output[:sent]
 
+    def dispatch(self, message):
+        if message.get("method") == "fs.resolve":
+            self.send({"id": message["id"], "result": {"uri": self.uri, "target": self.target}})
+            return True
+        if message.get("method") == "request.cancel":
+            self.cancellations.append(message["params"]["id"])
+            return True
+        return False
+
+    def receive_ready(self):
+        chunk = self.peer.recv(1 << 20)
+        if not chunk:
+            raise EOFError("frame capture controller EOF")
+        self.pending_input.extend(chunk)
+        messages = []
+        while b"\n" in self.pending_input:
+            line, _, remainder = self.pending_input.partition(b"\n")
+            self.pending_input[:] = remainder
+            message = json.loads(line)
+            if not self.dispatch(message):
+                messages.append(message)
+        return messages
+
     def initialize(self, owns_pty_input=False):
         self.send({"id": "controller:init", "method": "session.initialize", "params": {
             "version": 1, "providers": [{"id": "test", "schemes": ["test"],
@@ -57,14 +81,11 @@ class Provider:
             line = self.reader.readline()
             assert line, "viewer disconnected before expected reply"
             message = json.loads(line)
-            if message.get("method") == "fs.resolve":
-                self.send({"id": message["id"], "result": {"uri": self.uri, "target": self.target}})
-            elif message.get("method") == "request.cancel":
-                self.cancellations.append(message["params"]["id"])
-            elif predicate(message):
+            if self.dispatch(message):
+                continue
+            if predicate(message):
                 return message
-            else:
-                raise AssertionError(f"unexpected message: {message}")
+            raise AssertionError(f"unexpected message: {message}")
 
     def read_result(self, request, mime, *, revision="v1", text=None,
                     name="STARTUP_RESOURCE"):
@@ -289,6 +310,25 @@ def exercise_barrier(binary, root, width):
         provider.close()
 
 
+def exercise_capture(binary, root, width):
+    """Keep raw-key ordering and certified receipts on the real capture path."""
+    import frame_check as observer
+
+    root.mkdir()
+    document = root / "capture.org"
+    document.write_text("* Capture\n" + "".join(f"Line {n}\n" for n in range(40)))
+    runs = [(('held-down', 'held-up'), 1, 0), ('held-down', 1, 0)]
+    captured = observer.capture(binary, document, width, 30, runs)
+    down, up = observer.KEYS['held-down'], observer.KEYS['held-up']
+    assert captured.input_raw == down + up + down
+    assert [item['through_byte'] for item in captured.barriers] == [
+        '0', str(len(down) + len(up)), str(2 * len(down) + len(up))]
+    assert all(item['through_byte'] == item['admitted_through_byte']
+               for item in captured.barriers)
+    assert all(captured.raw[:int(item['output_through_byte'])].endswith(observer.FRAME_END)
+               for item in captured.barriers)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/pere"))
@@ -302,6 +342,8 @@ def main():
             exercise_refresh(args.binary.resolve(), root / f"{width}-refresh", width)
             if args.refresh_only:
                 continue
+            exercise_barrier(args.binary.resolve(), root / f"{width}-barrier", width)
+            exercise_capture(args.binary.resolve(), root / f"{width}-capture", width)
             for mime in ("text/org", "text/markdown", "text/x-rust"):
                 for case in ("immediate", "delayed"):
                     exercise(args.binary.resolve(), root / f"{width}-{mime.rsplit('/', 1)[1]}-{case}",
