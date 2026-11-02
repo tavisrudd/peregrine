@@ -58,8 +58,13 @@ CLOCK: [2026-11-01 Sun 22:15]--[2026-11-01 Sun 22:15] => 0:00
 - Clock-out [2026-11-01 Sun 22:15]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a19aa8-d50c-7cc0-819e-1e81dca1be1b
+- Card tag +parked [2026-11-02 Mon 13:55]
+  Note: Resume after C546 (shared completion list) and related picker work
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C388 — Window switching while a picker or isearch is open
+#+filetags: :parked:
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
