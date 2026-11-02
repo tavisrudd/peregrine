@@ -85,6 +85,7 @@ lowest risk to highest.
 
 
 
+- [[file:../C1060/index.org][C1060]] — Collapse the single-variant OutlineNotice.
 - [[file:../C1056/index.org][C1056]] — Ready nix command for the fast instruction guard's pyte dependency.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.

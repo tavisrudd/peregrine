@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1060
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1020 agent after removing OutlineNotice::Frame, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19e86-d949-756b-bd08-aa21d512f8b2
+:ADDED: [2026-11-02 Mon 16:10]
+:END:
+#+title: C1060 — Collapse the single-variant OutlineNotice
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19e86-d949-756b-bd08-aa206fa85a57
+:ADDED: [2026-11-02 Mon 16:10]
+:END:
+
+Where: global, the "No outline for this file" style notices that document
+and source views show when an outline command has nothing to act on.
+
+Today =outline_notice= in [[file-rev:a33637563:src/tui/buffer.rs][buffer.rs]]
+takes an =OutlineNotice= destination enum with a single variant, =Buffer=,
+wrapping the view's echo slot. C1020 deleted the other variant (=Frame=)
+along with the dead bare-=t= notice in the event loop, so the enum now only
+adds a wrapper at its two callers in
+[[file-rev:a33637563:src/tui/document_outline.rs][document_outline.rs]] and
+[[file-rev:a33637563:src/tui/source_view.rs][source_view.rs]].
+
+Why it matters: a one-variant enum suggests a choice that no longer exists
+and costs a match at each call; small, but it is leftover structure from a
+deleted path.
+
+Target: =outline_notice= takes the echo slot directly and the enum is
+removed; notice text and timing unchanged.
+
+Origin: found by the C1020 agent after removing =OutlineNotice::Frame=,
+2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19e86-d949-756b-bd08-aa1fac0e6033
+:ADDED: [2026-11-02 Mon 16:10]
+:END:
+
+Allowed paths: =src/tui/buffer.rs=, =src/tui/document_outline.rs=,
+=src/tui/source_view.rs= and their tests. Gate: the enum is gone, the
+existing outline-notice tests pass with the same text, production lines
+shrink.
+
+* TODO Collapse the single-variant OutlineNotice
+:PROPERTIES:
+:ID: org:01a19e86-d949-756b-bd08-aa1e39b24e6c
+:ADDED: [2026-11-02 Mon 16:10]
+:END:
+
+Replace the enum parameter with the echo slot and update both callers.
