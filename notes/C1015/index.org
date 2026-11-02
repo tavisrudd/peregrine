@@ -326,6 +326,9 @@ regression in two of six fast-guard cases. Options:
 3. Mark =execute= =#[inline]=, which risks returning the moved bodies to the
    loop's stack frame that the move shrank.
 
+Decision (supervisor, opus-5.5-medium, 2026-11-02): option 1, accepted as
+boundary cost; C1020/C1021 remove pre-call work on the same path.
+
 * TODO Move command groups
 :PROPERTIES:
 :ID: org:01a193be-1646-73df-9b0f-d867f90cebeb
