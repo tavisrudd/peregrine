@@ -3904,7 +3904,7 @@ impl EntryWindow {
         self.command_with_key(command, None)
     }
 
-    fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
+    pub(super) fn command_with_key(&mut self, command: Command, key: Option<KeyEvent>) -> Action {
         let owner = self.buffer.mode.name;
         let action = self.apply_command_with_key(command, key);
         if self.accepting || self.pending_accept {

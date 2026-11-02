@@ -242,9 +242,23 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
         true,
     );
     assert!(!picker_help.text.contains("core/consult-outline"));
+    menu.validation_error = Some("retained".to_owned());
     assert!(matches!(
         menu.command(Command::Help, Some(null_key())),
         entry_view::Action::Pass
+    ));
+    assert_eq!(menu.validation_error.as_deref(), Some("retained"));
+    assert!(matches!(
+        menu.command(
+            Command::InputSelfInsert,
+            Some(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE))
+        ),
+        entry_view::Action::Handled
+    ));
+    assert!(menu.validation_error.is_none());
+    assert!(matches!(
+        menu.command(Command::InputDeleteBackward, None),
+        entry_view::Action::Handled
     ));
     assert!(menu.take_completion().is_none());
     assert!(matches!(

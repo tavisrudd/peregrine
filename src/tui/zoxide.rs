@@ -460,10 +460,7 @@ impl EntryHost for Menu {
         {
             return entry_view::Action::Pass;
         }
-        let action = match key {
-            Some(key) => self.entries.command(command, key),
-            None => self.entries.named_command(command),
-        };
+        let action = self.entries.command_with_key(command, key);
         if matches!(action, entry_view::Action::Pass) {
             return entry_view::Action::Pass;
         }

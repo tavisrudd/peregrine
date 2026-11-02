@@ -2475,6 +2475,8 @@ Overlay work and entry input dispatch through separate capabilities at the
 existing polling and event boundaries. A work-only capability leaves input
 unconsumed; pointer and paste admission retain their original witnesses.
 Hosted command eligibility comes from the same entry facts used by dispatch.
+Ordinary entry windows and the zoxide host use the same optional-key command
+owner; the host keeps its own validation and acceptance effects.
 Standalone pick eligibility belongs to =Invocation= and is shared by raw
 command dispatch and named availability. Its input handler cancels pending
 validation and its notice on actionable input; stale authority is checked

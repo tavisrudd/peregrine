@@ -8110,28 +8110,20 @@ fn run_core_loop(
                                     break 'turn Ok(Redraw);
                                 }
                             }
-                            let action = runtime
-                                .navigation
-                                .app
-                                .entries
-                                .as_mut()
-                                .map(|entries| {
-                                    if let Some(Event::Mouse(mouse)) = event_input {
-                                        if let Some(action) = entries
-                                            .modeline_pointer_action(command, mouse.column as usize)
-                                        {
-                                            return action;
-                                        }
-                                    }
-                                    match original_key {
-                                        Some(key) => entries.command(command, key),
-                                        None => entries.named_command(command),
-                                    }
-                                })
-                                .unwrap_or(entry_view::Action::Pass);
-                            if let Some(entries) = runtime.navigation.app.entries.as_ref() {
+                            let action = if let Some(entries) =
+                                runtime.navigation.app.entries.as_mut()
+                            {
+                                let action = if let Some(Event::Mouse(mouse)) = event_input {
+                                    entries.modeline_pointer_action(command, mouse.column as usize)
+                                } else {
+                                    None
+                                }
+                                .unwrap_or_else(|| entries.command_with_key(command, original_key));
                                 runtime.frame.optional_dirty |= entries.frame_work();
-                            }
+                                action
+                            } else {
+                                entry_view::Action::Pass
+                            };
                             let enter_directory =
                                 matches!(action, entry_view::Action::EnterDirectory(_));
                             match action {
