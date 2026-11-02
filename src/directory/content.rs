@@ -65,6 +65,32 @@ pub(crate) struct ContentMatch {
     pub(crate) extract_highlights: Vec<(usize, usize)>,
 }
 
+/// The bounded raw listing, independent of any character query.
+pub(crate) struct Listing {
+    output: Vec<u8>,
+    partial: bool,
+}
+
+pub(crate) fn listing(
+    root: &Path,
+    policy: Policy,
+    permit: &WorkerPermit,
+) -> Result<Listing, String> {
+    listing_with_limit(root, policy, Limits::default().listing_bytes, permit)
+}
+
+fn listing_with_limit(
+    root: &Path,
+    policy: Policy,
+    limit: usize,
+    permit: &WorkerPermit,
+) -> Result<Listing, String> {
+    permit.check()?;
+    let mut command = crate::paths::file_listing_command(root, policy.no_ignore, policy.hidden);
+    let (output, partial) = bounded_output(&mut command, limit, permit)?;
+    Ok(Listing { output, partial })
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ContentFacts {
     pub(crate) matches: Vec<ContentMatch>,
@@ -122,6 +148,54 @@ fn search_with_limits(
     permit: &WorkerPermit,
     limits: Limits,
 ) -> Result<ContentFacts, String> {
+    search_listing(
+        root,
+        ListingInput::Fresh(policy),
+        file_query,
+        content_query,
+        scope,
+        permit,
+        limits,
+    )
+}
+
+pub(crate) fn search_retained(
+    root: &Path,
+    listing: &Listing,
+    file_query: &Query,
+    content_query: &Query,
+    scope: ContentScope,
+    occurrences: bool,
+    permit: &WorkerPermit,
+) -> Result<ContentFacts, String> {
+    search_listing(
+        root,
+        ListingInput::Retained(listing),
+        file_query,
+        content_query,
+        scope,
+        permit,
+        Limits {
+            occurrences,
+            ..Limits::default()
+        },
+    )
+}
+
+enum ListingInput<'a> {
+    Fresh(Policy),
+    Retained(&'a Listing),
+}
+
+fn search_listing(
+    root: &Path,
+    listing: ListingInput<'_>,
+    file_query: &Query,
+    content_query: &Query,
+    scope: ContentScope,
+    permit: &WorkerPermit,
+    limits: Limits,
+) -> Result<ContentFacts, String> {
     permit.check()?;
     let files = Orderless::from_query(file_query, QueryOptions::PATH);
     let contents = Orderless::from_query(content_query, QueryOptions::default());
@@ -130,9 +204,16 @@ fn search_with_limits(
             return Err(matcher.errors().join("; "));
         }
     }
-    let mut command = crate::paths::file_listing_command(root, policy.no_ignore, policy.hidden);
-    let (output, mut partial) = bounded_output(&mut command, limits.listing_bytes, permit)?;
-    let (mut paths, limited) = listing_paths(&output, &files, limits.files, permit)?;
+    let fresh;
+    let listing = match listing {
+        ListingInput::Fresh(policy) => {
+            fresh = listing_with_limit(root, policy, limits.listing_bytes, permit)?;
+            &fresh
+        }
+        ListingInput::Retained(listing) => listing,
+    };
+    let mut partial = listing.partial;
+    let (mut paths, limited) = listing_paths(&listing.output, &files, limits.files, permit)?;
     partial |= limited;
     paths.sort();
     paths.dedup();
@@ -708,6 +789,7 @@ fn prefilter(
             .current_dir(root)
             .args([
                 "--no-config",
+                "--no-ignore",
                 "--no-mmap",
                 "--files-with-matches",
                 "--null",

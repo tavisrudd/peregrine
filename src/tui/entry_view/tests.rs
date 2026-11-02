@@ -4650,6 +4650,10 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             preparation: Some(Arc::new(EntryPreparation {
                 source,
                 mode: &crate::mode::DIRECTORY_MODE,
+                snapshot: OwnedSnapshot::new(Arc::new(Snapshot {
+                    root: root.clone(),
+                    hidden: false,
+                })),
                 root,
                 policy: EntryPolicy::default(),
                 revision: 0,
@@ -5098,6 +5102,7 @@ impl EntrySnapshot for CountingSnapshot {
         options: EntrySearchOptions,
         _scope: Option<&Path>,
         bases: &[Option<(&str, &dyn EntryQuery)>],
+        _session: Option<&(dyn std::any::Any + Send + Sync)>,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         if bases.iter().any(Option::is_some) {
@@ -6348,4 +6353,131 @@ fn content_preview_locations_survive_mode_loading_and_phone_resize() {
         let (_, opened) = entries.take_accept(54, 30).unwrap();
         assert_eq!(opened_location(&opened).line, expected, "{extension}");
     }
+}
+
+#[test]
+fn content_query_edits_share_the_search_session_listing() {
+    let fixture = FileFixture::new("content-listing-session");
+    std::fs::write(fixture.0.join("another.org"), "Preview body\n").unwrap();
+    let mut entries = fixture.entries();
+    entries.previewing = false;
+    entries.size = (54, 15);
+    entries.query = "#Pre".to_owned();
+    entries.schedule();
+    let session = entries.query_session.as_ref().unwrap().data.clone();
+    let listing_runs = entries.query_session.as_ref().unwrap().listing_runs.clone();
+    entries.query = "#Prev".to_owned();
+    entries.schedule();
+    assert!(Arc::ptr_eq(
+        &session,
+        &entries.query_session.as_ref().unwrap().data
+    ));
+    settle(&mut entries);
+    assert_eq!(entries.projection.matched, 2);
+    assert_eq!(listing_runs.load(std::sync::atomic::Ordering::Relaxed), 1);
+    entries.query = "#Pre".to_owned();
+    entries.schedule();
+    settle(&mut entries);
+    assert!(Arc::ptr_eq(
+        &session,
+        &entries.query_session.as_ref().unwrap().data
+    ));
+    assert_eq!(listing_runs.load(std::sync::atomic::Ordering::Relaxed), 1);
+    entries.directory_scope = Some(fixture.0.join("scope"));
+    entries.schedule();
+    let scoped = entries.query_session.as_ref().unwrap().data.clone();
+    assert!(!Arc::ptr_eq(&session, &scoped));
+    entries.refresh_policy.hidden = true;
+    entries.schedule();
+    assert!(!Arc::ptr_eq(
+        &scoped,
+        &entries.query_session.as_ref().unwrap().data
+    ));
+    entries.query.clear();
+    entries.schedule();
+    assert!(entries.query_session.is_none());
+    entries.query = "#Preview".to_owned();
+    entries.schedule();
+    assert!(!Arc::ptr_eq(
+        &session,
+        &entries.query_session.as_ref().unwrap().data
+    ));
+    settle(&mut entries);
+}
+
+#[test]
+fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct CountSource(AtomicUsize);
+    impl EntrySource for CountSource {
+        fn reuse_preview_facts(&self) -> bool {
+            true
+        }
+        fn load(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            crate::directory::DirectorySource.load(root, policy, permit)
+        }
+        fn load_preview(
+            &self,
+            root: &Path,
+            policy: EntryPolicy,
+            rows: usize,
+            permit: &WorkerPermit,
+        ) -> Result<Arc<dyn EntrySnapshot>, String> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            crate::directory::DirectorySource.load_preview(root, policy, rows, permit)
+        }
+    }
+    let fixture = FileFixture::new("retained-preview-source");
+    std::fs::create_dir_all(fixture.0.join("child")).unwrap();
+    std::fs::write(fixture.0.join("child/file.org"), "body").unwrap();
+    for index in 0..12 {
+        let nested = fixture.0.join(format!("child/d{index:02}"));
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("file.org"), "body").unwrap();
+    }
+    let permit = WorkerPermit::for_test();
+    let source = Box::leak(Box::new(CountSource(AtomicUsize::new(0))));
+    let snapshot = source
+        .load(&fixture.0, EntryPolicy::default(), &permit)
+        .unwrap();
+    let root = fixture.0.join("child");
+    let request = Request {
+        target: fixture.target(),
+        width: 54,
+        height: 3,
+        picker: super::super::buffer::PickerRows {
+            rows: 3,
+            contents_only: true,
+            current_line: false,
+        },
+    };
+    let mut preparation = EntryPreparation {
+        source,
+        mode: &crate::mode::DIRECTORY_MODE,
+        root,
+        policy: EntryPolicy::default(),
+        revision: 0,
+        snapshot: OwnedSnapshot::new(snapshot),
+    };
+    let mut buffer = preparation.prepare(&permit, &request).unwrap();
+    assert_eq!(source.0.load(Ordering::Relaxed), 0);
+    let Buffer::Document(document) = &mut buffer else {
+        panic!("entry preview")
+    };
+    let entries = document.app.entries.as_mut().unwrap();
+    entries.size = (54, 30);
+    assert!(entries.load_preview_for_height());
+    settle(entries);
+    assert_eq!(source.0.load(Ordering::Relaxed), 0);
+    preparation.snapshot = OwnedSnapshot::new(Arc::new(Snapshot {
+        root: fixture.0.clone(),
+        hidden: false,
+    }));
+    preparation.prepare(&permit, &request).unwrap();
+    assert_eq!(source.0.load(Ordering::Relaxed), 1);
 }

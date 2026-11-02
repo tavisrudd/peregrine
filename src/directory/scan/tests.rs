@@ -675,3 +675,48 @@ fn capped_partial_scan_leaves_large_directories_unlisted_and_completes_identical
         .same_discovery(&full, &permit)
         .unwrap());
 }
+
+#[test]
+fn retained_preview_preserves_the_existing_node_and_byte_limits() {
+    let tree = super::super::tests::Tree::new();
+    for name in [
+        "z-first-long.org",
+        "a-second-long.org",
+        "b-third-long.org",
+        "x-fourth-long.org",
+        "c-fifth-long.org",
+    ] {
+        tree.file(name);
+    }
+    let permit = WorkerPermit::for_test();
+    let source = scan(&tree.0, Policy::default(), Limits::default(), &permit).unwrap();
+    let root_bytes =
+        Facts::seed(&tree.0, Policy::default()).labels.len() + std::mem::size_of::<Node>();
+    for limits in [
+        Limits {
+            nodes: 4,
+            ..super::super::PREVIEW_LIMITS
+        },
+        Limits {
+            bytes: root_bytes + 3 * (std::mem::size_of::<Node>() + 28),
+            ..super::super::PREVIEW_LIMITS
+        },
+    ] {
+        let mut retained = RetainedPreview {
+            source: &source,
+            facts: Facts::seed(&tree.0, Policy::default()),
+            queue: VecDeque::from([(0, 0)]),
+            limits,
+        };
+        assert!(plan_preview(&mut retained, limits, 20, &permit).unwrap());
+        let fresh = scan_preview(&tree.0, Policy::default(), limits, 20, &permit).unwrap();
+        assert_eq!(retained.facts.limit, fresh.limit);
+        let paths = |facts: &Facts| {
+            (1..facts.len())
+                .map(|entry| facts.path(entry))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(&retained.facts), paths(&fresh));
+        assert_eq!(retained.facts.partial(), fresh.partial());
+    }
+}

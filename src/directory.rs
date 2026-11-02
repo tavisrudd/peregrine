@@ -44,6 +44,9 @@ impl crate::tui::entry_view::EntrySource for DirectorySource {
             },
         )))
     }
+    fn reuse_preview_facts(&self) -> bool {
+        true
+    }
     fn selection_metadata(&self) -> bool {
         true
     }
@@ -378,6 +381,16 @@ impl Facts {
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
         scan::scan(root, policy, limits, permit)
+    }
+
+    /// Build the existing bounded preview from complete retained children.
+    pub(crate) fn retained_preview(
+        &self,
+        root: &Path,
+        rows: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Self>, String> {
+        scan::retained_preview(self, root, rows, permit)
     }
 
     /// [`Facts::scan`] with the preview limits, reading only what an

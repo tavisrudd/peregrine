@@ -411,6 +411,18 @@ impl Facts {
         candidates: Option<&[u32]>,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
+        self.prepare_query_using(query, scope, occurrences, candidates, None, permit)
+    }
+
+    pub(crate) fn prepare_query_using(
+        &self,
+        query: &DirectoryQuery,
+        scope: ContentScope,
+        occurrences: bool,
+        candidates: Option<&[u32]>,
+        listing: Option<&content::Listing>,
+        permit: &WorkerPermit,
+    ) -> Result<QueryFacts, String> {
         permit.check()?;
         let matcher = Orderless::from_query(&query.files, QueryOptions::PATH);
         if !matcher.errors().is_empty() {
@@ -419,19 +431,31 @@ impl Facts {
         let mut partial = self.partial();
         let content = match &query.content {
             ContentQuery::Active(predicate) => {
-                let search = if occurrences {
-                    content::search_occurrences
+                let hits = if let Some(listing) = listing {
+                    content::search_retained(
+                        &self.root,
+                        listing,
+                        &query.files,
+                        predicate,
+                        scope,
+                        occurrences,
+                        permit,
+                    )?
                 } else {
-                    content::search
+                    let search = if occurrences {
+                        content::search_occurrences
+                    } else {
+                        content::search
+                    };
+                    search(
+                        &self.root,
+                        self.policy,
+                        &query.files,
+                        predicate,
+                        scope,
+                        permit,
+                    )?
                 };
-                let hits = search(
-                    &self.root,
-                    self.policy,
-                    &query.files,
-                    predicate,
-                    scope,
-                    permit,
-                )?;
                 partial |= hits.partial;
                 Some(hits.matches)
             }

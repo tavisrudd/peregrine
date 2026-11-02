@@ -1634,6 +1634,26 @@ fn preview_scan_sized_to_its_rows_shows_the_complete_preview_rows() {
             );
         }
     }
+    // A subtree of the admitted discovery uses the identical row planner.
+    let retained = tree.facts();
+    for root in [&tree.0, &tree.0.join("alpha"), &tree.0.join("ignored-all")] {
+        for rows in [1, 6, 15, 30, 70] {
+            let reused = retained
+                .retained_preview(root, rows, &permit)
+                .unwrap()
+                .unwrap();
+            let fresh = Facts::scan_preview(root, Policy::default(), rows, &permit).unwrap();
+            assert_eq!(reused.limit, fresh.limit, "{} at {rows}", root.display());
+            for shown in rows.saturating_sub(super::scan::PREVIEW_ROW_SLACK).max(1)..=rows {
+                assert_eq!(
+                    shown_rows(&reused.summary("", shown, None, &permit).unwrap()),
+                    shown_rows(&fresh.summary("", shown, None, &permit).unwrap()),
+                    "{} at {rows}, showing {shown}",
+                    root.display(),
+                );
+            }
+        }
+    }
     // The root's entries fill a short preview: its directories are only
     // probed, so an empty one and one whose ignore file hides all it holds
     // are complete, and the others are folded without being listed.
@@ -2311,4 +2331,38 @@ fn matching_ancestor_already_retained_still_counts_as_match() {
         assert!(result.rows.iter().any(|row| row.entry == Some(0)));
         assert!(result.rows.iter().any(|row| row.entry == Some(last)));
     }
+}
+
+#[test]
+fn retained_preview_uses_completed_snapshot_and_pending_subtrees_fall_back() {
+    let tree = Tree::new();
+    tree.file("child/old.org");
+    let permit = WorkerPermit::for_test();
+    let retained = tree.facts();
+    tree.file("child/new.org");
+    let root = tree.0.join("child");
+    let reused = retained
+        .retained_preview(&root, 20, &permit)
+        .unwrap()
+        .unwrap();
+    let fresh = Facts::scan_preview(&root, Policy::default(), 20, &permit).unwrap();
+    assert!(shown_rows(&reused.summary("", 20, None, &permit).unwrap())
+        .iter()
+        .any(|row| row.0.contains("old.org")));
+    assert!(!shown_rows(&reused.summary("", 20, None, &permit).unwrap())
+        .iter()
+        .any(|row| row.0.contains("new.org")));
+    assert!(shown_rows(&fresh.summary("", 20, None, &permit).unwrap())
+        .iter()
+        .any(|row| row.0.contains("new.org")));
+    let mut incomplete = retained;
+    let child = incomplete
+        .find_path(&root, |_| true, &permit)
+        .unwrap()
+        .unwrap();
+    incomplete.nodes[child].state = Children::Pending;
+    assert!(incomplete
+        .retained_preview(&root, 20, &permit)
+        .unwrap()
+        .is_none());
 }

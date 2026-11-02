@@ -155,6 +155,30 @@ fn listing_policy_raw_names_and_binary_inputs_share_discovery_rules() {
         Err(error) => panic!("raw filename fixture: {error}"),
     };
     let facts = tree.search("needle");
+    let permit = WorkerPermit::for_test();
+    let retained = listing(&tree.0, Policy::default(), &permit).unwrap();
+    let retained = search_retained(
+        &tree.0,
+        &retained,
+        &Query::parse(""),
+        &Query::parse("needle"),
+        ContentScope::Line,
+        false,
+        &permit,
+    )
+    .unwrap();
+    assert_eq!(
+        retained
+            .matches
+            .iter()
+            .map(|hit| &hit.path)
+            .collect::<Vec<_>>(),
+        facts
+            .matches
+            .iter()
+            .map(|hit| &hit.path)
+            .collect::<Vec<_>>(),
+    );
     assert!(!facts.partial);
     assert_eq!(facts.matches.len(), 1 + usize::from(raw_supported));
     if raw_supported {
@@ -864,4 +888,98 @@ proptest! {
         prop_assert!(!facts.partial);
         prop_assert_eq!(facts.matches.into_iter().map(|hit| hit.path).collect::<Vec<_>>(), expected);
     }
+}
+
+#[test]
+fn retained_listing_reuses_the_broader_search_domain_across_edits() {
+    let tree = Tree::new();
+    tree.file(".gitignore", "ignored.rs\n");
+    tree.file("nested/alpha.rs", "needle here\nneedle again\n");
+    tree.file("beta.rs", "needle here\n");
+    tree.file("ignored.rs", "needle here\n");
+    let permit = WorkerPermit::for_test();
+    let listing = listing(&tree.0, Policy::default(), &permit).unwrap();
+    for (files, content, scope, occurrences) in [
+        ("", "need", ContentScope::Line, false),
+        ("alpha", "needle", ContentScope::Line, true),
+        ("", "needle !missing", ContentScope::File, false),
+    ] {
+        let files = Query::parse(files);
+        let content = Query::parse(content);
+        let retained = search_retained(
+            &tree.0,
+            &listing,
+            &files,
+            &content,
+            scope,
+            occurrences,
+            &permit,
+        )
+        .unwrap();
+        let fresh = search_with_limits(
+            &tree.0,
+            Policy::default(),
+            &files,
+            &content,
+            scope,
+            &permit,
+            Limits {
+                occurrences,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+        let identities = |facts: &ContentFacts| {
+            facts
+                .matches
+                .iter()
+                .map(|hit| {
+                    (
+                        hit.path.clone(),
+                        hit.byte,
+                        hit.line,
+                        hit.extract.clone(),
+                        hit.extract_highlights.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(identities(&retained), identities(&fresh));
+        assert_eq!(retained.partial, fresh.partial);
+    }
+    let truncated = listing_with_limit(&tree.0, Policy::default(), 8, &permit).unwrap();
+    let partial = search_retained(
+        &tree.0,
+        &truncated,
+        &Query::parse(""),
+        &Query::parse("!missing"),
+        ContentScope::Line,
+        false,
+        &permit,
+    )
+    .unwrap();
+    assert!(
+        partial.partial,
+        "a bounded listing stays partial across queries"
+    );
+    tree.file("new.rs", "needle here\n");
+    let retained = search_retained(
+        &tree.0,
+        &listing,
+        &Query::parse(""),
+        &Query::parse("needle"),
+        ContentScope::Line,
+        false,
+        &permit,
+    )
+    .unwrap();
+    assert!(!retained
+        .matches
+        .iter()
+        .any(|hit| hit.path.ends_with("new.rs")));
+    assert!(tree
+        .search("needle")
+        .matches
+        .iter()
+        .any(|hit| hit.path.ends_with("new.rs")));
 }

@@ -300,17 +300,7 @@ impl Scanner {
             return Ok(());
         };
         let shown = self.probe_read(&mut visit, permit)?;
-        let Self { facts, .. } = self;
-        let start = facts.nodes.len();
-        facts.nodes[directory].set_children(start..start);
-        facts.nodes[directory].state = if shown {
-            Children::Pending
-        } else if visit.unreadable {
-            facts.unreadable_directories += 1;
-            Children::Unreadable
-        } else {
-            Children::Complete
-        };
+        finish_probe(&mut self.facts, directory, shown, visit.unreadable);
         Ok(())
     }
 
@@ -387,19 +377,7 @@ impl Scanner {
             unreadable,
             ..
         } = visit;
-        let end = facts.nodes.len();
-        sort_children(&mut facts.nodes[start..end], &facts.names);
-        facts.nodes[parent].set_children(start..end);
-        if unreadable {
-            facts.unreadable_directories += 1;
-        }
-        facts.nodes[parent].state = if facts.limit.is_some() {
-            Children::Pending
-        } else if unreadable {
-            Children::Unreadable
-        } else {
-            Children::Complete
-        };
+        let end = finish_listing(facts, parent, start, unreadable);
         if facts.limit.is_some() {
             queue.clear();
             return;
@@ -417,6 +395,38 @@ impl Scanner {
         self.facts.discovery_complete = true;
         Ok(self.facts)
     }
+}
+
+/// Publish the folded marker proved by one bounded probe.
+fn finish_probe(facts: &mut Facts, directory: usize, shown: bool, unreadable: bool) {
+    let start = facts.nodes.len();
+    facts.nodes[directory].set_children(start..start);
+    facts.nodes[directory].state = if shown {
+        Children::Pending
+    } else if unreadable {
+        facts.unreadable_directories += 1;
+        Children::Unreadable
+    } else {
+        Children::Complete
+    };
+}
+
+/// Publish one bounded listing, regardless of where its entries came from.
+fn finish_listing(facts: &mut Facts, parent: usize, start: usize, unreadable: bool) -> usize {
+    let end = facts.nodes.len();
+    sort_children(&mut facts.nodes[start..end], &facts.names);
+    facts.nodes[parent].set_children(start..end);
+    if unreadable {
+        facts.unreadable_directories += 1;
+    }
+    facts.nodes[parent].state = if facts.limit.is_some() {
+        Children::Pending
+    } else if unreadable {
+        Children::Unreadable
+    } else {
+        Children::Complete
+    };
+    end
 }
 
 /// One directory entry's name and type.
@@ -524,6 +534,17 @@ fn accept(
     let Some(kind) = classify(facts.policy, rules, matcher, name, file_type) else {
         return true;
     };
+    push_accepted(facts, limits, parent, name, kind)
+}
+
+/// Pack one already classified identity under the same discovery bounds.
+fn push_accepted(
+    facts: &mut Facts,
+    limits: Limits,
+    parent: usize,
+    name: &OsStr,
+    kind: EntryKind,
+) -> bool {
     if facts.nodes.len() >= limits.nodes {
         facts.limit = Some(Limit::Nodes);
         return false;
@@ -580,52 +601,260 @@ pub(super) fn scan_preview(
     rows: usize,
     permit: &WorkerPermit,
 ) -> Result<Facts, String> {
-    use super::summary::{PreviewPlan, PreviewRead};
     let mut scanner = Scanner::new(root, policy, limits, permit)?;
-    scanner.visit_next(permit)?;
+    if !plan_preview(&mut scanner, limits, rows, permit)? {
+        unreachable!("filesystem scanner always handles its own reads");
+    }
+    Ok(scanner.facts)
+}
+
+/// A preview uses the same row plan whether its listings come from discovery
+/// or from a complete portion of an already admitted snapshot.
+trait PreviewScan {
+    type Frame;
+    fn facts(&self) -> &Facts;
+    fn facts_mut(&mut self) -> &mut Facts;
+    fn queue(&mut self) -> &mut VecDeque<(usize, Self::Frame)>;
+    fn list(
+        &mut self,
+        directory: usize,
+        frame: Self::Frame,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String>;
+    fn probe(
+        &mut self,
+        directory: usize,
+        frame: Self::Frame,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String>;
+    fn limit_depth(&mut self, permit: &WorkerPermit) -> Result<(), String>;
+}
+
+impl PreviewScan for Scanner {
+    type Frame = FrameRef;
+    fn facts(&self) -> &Facts {
+        &self.facts
+    }
+    fn facts_mut(&mut self) -> &mut Facts {
+        &mut self.facts
+    }
+    fn queue(&mut self) -> &mut VecDeque<(usize, FrameRef)> {
+        &mut self.queue
+    }
+    fn list(
+        &mut self,
+        directory: usize,
+        frame: FrameRef,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        self.queue.push_front((directory, frame));
+        self.visit_next(permit)?;
+        Ok(true)
+    }
+    fn probe(
+        &mut self,
+        directory: usize,
+        frame: FrameRef,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        Scanner::probe(self, directory, frame, permit)?;
+        Ok(true)
+    }
+    fn limit_depth(&mut self, permit: &WorkerPermit) -> Result<(), String> {
+        self.visit_next(permit)?;
+        Ok(())
+    }
+}
+
+fn plan_preview(
+    scanner: &mut impl PreviewScan,
+    limits: Limits,
+    rows: usize,
+    permit: &WorkerPermit,
+) -> Result<bool, String> {
+    use super::summary::{PreviewPlan, PreviewRead};
+    let Some((root, frame)) = scanner.queue().pop_front() else {
+        return Ok(false);
+    };
+    if !scanner.list(root, frame, permit)? {
+        return Ok(false);
+    }
     let rows = rows.max(1);
     let heights = rows.saturating_sub(PREVIEW_ROW_SLACK).max(1)..=rows;
     let mut bounded = false;
-    while let Some(&(first, _)) = scanner.queue.front() {
-        if scanner.facts.nodes[first].depth() >= limits.depth {
-            // The depth limit marks the whole frontier, as in a full scan.
-            scanner.visit_next(permit)?;
+    while let Some(first) = scanner.queue().front().map(|(entry, _)| *entry) {
+        if scanner.facts().nodes[first].depth() >= limits.depth {
+            scanner.limit_depth(permit)?;
             break;
         }
-        let mut plan = PreviewPlan::level(&scanner.facts, heights.clone(), permit)?;
-        let frontier = std::mem::take(&mut scanner.queue);
+        let mut plan = PreviewPlan::level(scanner.facts(), heights.clone(), permit)?;
+        let frontier = std::mem::take(scanner.queue());
         for (directory, frame) in frontier {
             match plan.decide(directory) {
                 PreviewRead::Skip => bounded = true,
                 PreviewRead::List => {
-                    // Listing queues the directory's own subdirectories
-                    // behind the rest of the frontier: the next depth.
-                    scanner.queue.push_front((directory, frame));
-                    scanner.visit_next(permit)?;
-                    if scanner.facts.limit.is_some() {
+                    if !scanner.list(directory, frame, permit)? {
+                        return Ok(false);
+                    }
+                    if scanner.facts().limit.is_some() {
                         break;
                     }
-                    plan.listed(&scanner.facts, directory);
+                    plan.listed(scanner.facts(), directory);
                 }
                 PreviewRead::Probe => {
                     bounded = true;
-                    scanner.probe(directory, frame, permit)?;
+                    if !scanner.probe(directory, frame, permit)? {
+                        return Ok(false);
+                    }
                 }
             }
         }
-        if scanner.facts.limit.is_some() {
+        if scanner.facts().limit.is_some() {
             break;
         }
     }
-    let mut facts = scanner.facts;
+    let facts = scanner.facts_mut();
     facts.discovery_complete = true;
-    // A node or byte limit stops wherever this height's reads reached it.
     bounded |= matches!(facts.limit, Some(Limit::Nodes | Limit::Bytes));
     if bounded {
         facts.rows = Some(heights);
         facts.limit.get_or_insert(Limit::Rows);
     }
-    Ok(facts)
+    Ok(true)
+}
+
+struct RetainedPreview<'a> {
+    source: &'a Facts,
+    facts: Facts,
+    queue: VecDeque<(usize, usize)>,
+    limits: Limits,
+}
+
+impl PreviewScan for RetainedPreview<'_> {
+    type Frame = usize;
+    fn facts(&self) -> &Facts {
+        &self.facts
+    }
+    fn facts_mut(&mut self) -> &mut Facts {
+        &mut self.facts
+    }
+    fn queue(&mut self) -> &mut VecDeque<(usize, usize)> {
+        &mut self.queue
+    }
+    fn list(
+        &mut self,
+        directory: usize,
+        source: usize,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        permit.check()?;
+        if self.source.nodes[source].state != Children::Complete {
+            return Ok(false);
+        }
+        let start = self.facts.nodes.len();
+        let children = self.source.nodes[source].children();
+        let mut bytes = self.facts.names.len()
+            + self.facts.labels.len()
+            + self.facts.nodes.len() * std::mem::size_of::<Node>();
+        let mut raw_bytes = 0usize;
+        let mut label_bytes = 0usize;
+        for child in children.clone() {
+            permit.check()?;
+            let node = &self.source.nodes[child];
+            raw_bytes = raw_bytes.saturating_add(node.name().len());
+            label_bytes = label_bytes.saturating_add(node.label().len());
+            bytes = bytes.saturating_add(
+                node.name().len() + node.label().len() + std::mem::size_of::<Node>(),
+            );
+        }
+        let capped =
+            start.saturating_add(children.len()) > self.limits.nodes || bytes > self.limits.bytes;
+        if !capped {
+            self.facts.nodes.reserve(children.len());
+            self.facts.names.reserve(raw_bytes);
+            self.facts.labels.reserve(label_bytes);
+        }
+        // Discovery packs names in enumeration order before sorting nodes.
+        // On a bound, restore that order so the same entries reach the cap.
+        let mut order = if capped {
+            children.clone().collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        if capped {
+            order.sort_unstable_by_key(|&child| self.source.nodes[child].name.start);
+        }
+        let ordered = if capped { 0..0 } else { children };
+        for child in ordered.chain(order) {
+            permit.check()?;
+            let original = &self.source.nodes[child];
+            let name = OsStr::from_bytes(&self.source.names[original.name()]);
+            let local = self.facts.nodes.len();
+            if !push_accepted(&mut self.facts, self.limits, directory, name, original.kind) {
+                break;
+            }
+            if original.kind == EntryKind::Directory {
+                self.queue.push_back((local, child));
+            }
+        }
+        finish_listing(&mut self.facts, directory, start, false);
+        if self.facts.limit.is_some() {
+            self.queue.clear();
+        }
+        Ok(true)
+    }
+    fn probe(
+        &mut self,
+        directory: usize,
+        source: usize,
+        permit: &WorkerPermit,
+    ) -> Result<bool, String> {
+        permit.check()?;
+        if self.source.nodes[source].state != Children::Complete {
+            return Ok(false);
+        }
+        finish_probe(
+            &mut self.facts,
+            directory,
+            !self.source.nodes[source].children().is_empty(),
+            false,
+        );
+        Ok(true)
+    }
+    fn limit_depth(&mut self, permit: &WorkerPermit) -> Result<(), String> {
+        for (entry, _) in self.queue.drain(..) {
+            permit.check()?;
+            self.facts.nodes[entry].state = Children::DepthLimited;
+        }
+        self.facts.limit = Some(Limit::Depth);
+        Ok(())
+    }
+}
+
+pub(super) fn retained_preview(
+    source: &Facts,
+    root: &Path,
+    rows: usize,
+    permit: &WorkerPermit,
+) -> Result<Option<Facts>, String> {
+    let Some(entry) = source.find_path(
+        root,
+        |entry| source.nodes[entry].kind == EntryKind::Directory,
+        permit,
+    )?
+    else {
+        return Ok(None);
+    };
+    let mut scanner = RetainedPreview {
+        source,
+        facts: Facts::seed(root, source.policy),
+        queue: VecDeque::from([(0, entry)]),
+        limits: super::PREVIEW_LIMITS,
+    };
+    if !plan_preview(&mut scanner, super::PREVIEW_LIMITS, rows, permit)? {
+        return Ok(None);
+    }
+    Ok(Some(scanner.facts))
 }
 
 /// Check once per scan that every value a [`Node`] narrows stays in range.

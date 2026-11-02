@@ -119,6 +119,10 @@ pub(crate) trait EntrySource: Sync {
     ) -> Result<Arc<dyn EntrySnapshot>, String> {
         self.load(root, policy, permit)
     }
+    /// Whether retained snapshot facts can supply this source's previews.
+    fn reuse_preview_facts(&self) -> bool {
+        false
+    }
     /// Whether selected entries have local filesystem metadata.
     fn selection_metadata(&self) -> bool {
         false
@@ -136,6 +140,14 @@ pub(crate) trait EntrySource: Sync {
         root.join("*directory*.org")
     }
 }
+/// The controller owns the job; workers borrow only its prepared capability.
+pub(crate) struct QuerySession {
+    _job: WorkerJob<()>,
+    data: Arc<dyn std::any::Any + Send + Sync>,
+    #[cfg(test)]
+    listing_runs: Arc<std::sync::atomic::AtomicUsize>,
+}
+
 pub(crate) struct EntryLoad {
     pub snapshot: Arc<dyn EntrySnapshot>,
     pub discovery: Option<WorkerJob<OwnedSnapshot>>,
@@ -162,6 +174,10 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         self.prepare_query(query, options, permit)
     }
+    /// Start one search-session preparation independent of character jobs.
+    fn start_query_session(&self, _policy: EntryPolicy) -> Option<QuerySession> {
+        None
+    }
     /// Prepare against a completed candidate set when the provider can prove
     /// the new query only narrows it. Other providers use the ordinary path.
     fn prepare_scoped_from(
@@ -170,9 +186,19 @@ pub(crate) trait EntrySnapshot: Send + Sync + std::any::Any {
         options: EntrySearchOptions,
         scope: Option<&Path>,
         _bases: &[Option<(&str, &dyn EntryQuery)>],
+        _session: Option<&(dyn std::any::Any + Send + Sync)>,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         self.prepare_scoped_query(query, options, scope, permit)
+    }
+    /// A provider may lend a complete subtree to its normal preview owner.
+    fn retained_preview(
+        self: Arc<Self>,
+        _root: &Path,
+        _rows: usize,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntrySnapshot>>, String> {
+        Ok(None)
     }
     fn discovery_complete(&self) -> bool {
         true
@@ -547,6 +573,17 @@ impl EntrySnapshot for crate::directory::Facts {
     fn root(&self) -> &Path {
         &self.root
     }
+    fn retained_preview(
+        self: Arc<Self>,
+        root: &Path,
+        rows: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntrySnapshot>>, String> {
+        Ok(
+            crate::directory::Facts::retained_preview(&self, root, rows, permit)?
+                .map(|facts| Arc::new(facts) as Arc<dyn EntrySnapshot>),
+        )
+    }
     fn discovery_complete(&self) -> bool {
         self.discovery_complete
     }
@@ -579,13 +616,41 @@ impl EntrySnapshot for crate::directory::Facts {
         let summary = self.summary(query, budget, selected, permit)?;
         project_directory(self, summary, None, false, permit)
     }
+    fn start_query_session(&self, policy: EntryPolicy) -> Option<QuerySession> {
+        use super::preparation::retained::RetainedCache;
+        let cache = RetainedCache::<(), crate::directory::content::Listing>::with_capacity(1);
+        let (producer, consumer) = RetainedCache::reserve(&cache, ())
+            .expect("a fresh search session has a free listing slot");
+        let root = self.root.clone();
+        let policy = crate::directory::Policy {
+            hidden: policy.hidden,
+            no_ignore: policy.no_ignore,
+        };
+        #[cfg(test)]
+        let listing_runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        #[cfg(test)]
+        let worker_runs = listing_runs.clone();
+        let job = WorkerJob::spawn_low_priority("directory listing", move |permit| {
+            #[cfg(test)]
+            worker_runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let result = crate::directory::content::listing(&root, policy, permit);
+            producer.finish(result);
+            Ok(())
+        });
+        Some(QuerySession {
+            _job: job,
+            data: Arc::new(consumer),
+            #[cfg(test)]
+            listing_runs,
+        })
+    }
     fn prepare_query(
         self: Arc<Self>,
         query: &str,
         options: EntrySearchOptions,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        self.prepare_scoped_from(query, options, None, &[], permit)
+        self.prepare_scoped_from(query, options, None, &[], None, permit)
     }
     fn prepare_scoped_from(
         self: Arc<Self>,
@@ -593,6 +658,7 @@ impl EntrySnapshot for crate::directory::Facts {
         options: EntrySearchOptions,
         _scope: Option<&Path>,
         bases: &[Option<(&str, &dyn EntryQuery)>],
+        session: Option<&(dyn std::any::Any + Send + Sync)>,
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         use crate::search_pattern::syntax::{ContentQuery, DirectoryQuery, QueryOptions};
@@ -607,12 +673,28 @@ impl EntrySnapshot for crate::directory::Facts {
             .then(|| base.candidate_indices())
             .flatten()
         });
-        let facts = crate::directory::Facts::prepare_query_from(
+        let listing = if matches!(parsed.content, ContentQuery::Active(_)) {
+            session
+                .map(|session| {
+                    session
+                        .downcast_ref::<super::preparation::retained::ReservedConsumer<
+                            (),
+                            crate::directory::content::Listing,
+                        >>()
+                        .ok_or_else(|| "Directory search session changed".to_owned())?
+                        .wait(permit)
+                })
+                .transpose()?
+        } else {
+            None
+        };
+        let facts = crate::directory::Facts::prepare_query_using(
             &self,
             &parsed,
             options.scope,
             options.occurrences,
             candidates,
+            listing.as_deref(),
             permit,
         )?;
         let search = match parsed.content {
@@ -1593,6 +1675,7 @@ struct EntryProviderOptions {
     host: Option<WindowRef>,
     presentation: EntryPresentation,
     picker: Option<super::buffer::PickerRows>,
+    preview_parent: Option<OwnedSnapshot>,
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
     pick_startup: Option<PickStartup>,
@@ -1643,6 +1726,7 @@ pub(super) struct EntryWindow {
     query_key: Option<QueryKey>,
     query_facts: Option<OwnedQuery>,
     query_history: std::cell::RefCell<QueryHistory>,
+    query_session: Option<QuerySession>,
     startup_query_error: Option<String>,
     query_generation: u64,
     projection_generation: u64,
@@ -1653,6 +1737,7 @@ pub(super) struct EntryWindow {
     /// The height of the last preview load started on the refresh slot;
     /// zero when none was.
     preview_rows_requested: usize,
+    preview_parent: Option<OwnedSnapshot>,
     previewing: bool,
     preview_placement: EntryPreviewPlacement,
     refresh_policy: EntryPolicy,
@@ -1852,6 +1937,7 @@ impl EntryWindow {
             query_key: None,
             query_facts: None,
             query_history: std::cell::RefCell::default(),
+            query_session: None,
             startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
@@ -1860,6 +1946,7 @@ impl EntryWindow {
             refresh_revision: 0,
             refresh_generation: 0,
             preview_rows_requested: 0,
+            preview_parent: None,
             previewing: true,
             preview_placement: EntryPreviewPlacement::Responsive,
             refresh_policy: policy,
@@ -1998,6 +2085,7 @@ impl EntryWindow {
         next.root_zoomed = self.root_zoomed;
         next.keep_initial_focus = self.keep_initial_focus;
         next.previewing = self.previewing;
+        next.preview_parent = self.preview_parent.clone();
         next.show_root_preview = self.show_root_preview;
         next.notice_is_error = self.notice_is_error;
         next.notice_is_match_count = self.notice_is_match_count;
@@ -2314,6 +2402,20 @@ impl EntryWindow {
             if definition_changed && self.snapshot.narrows_directories() {
                 self.reset_tree_focus = true;
             }
+            let session_domain_changed = self.query_key.as_ref().is_some_and(|previous| {
+                previous.policy != self.refresh_policy
+                    || previous.directory_scope.as_deref()
+                        != self.directory_scope.as_ref().map(|path| path.as_os_str())
+            });
+            if self.query.is_empty() || session_domain_changed {
+                self.query_session = None;
+            }
+            if !self.query.is_empty()
+                && self.query_session.is_none()
+                && self.review_origin.is_none()
+            {
+                self.query_session = self.snapshot.start_query_session(self.refresh_policy);
+            }
             let key = QueryKey {
                 directory_scope: self
                     .directory_scope
@@ -2382,6 +2484,10 @@ impl EntryWindow {
         bases: [Option<(Arc<QueryKey>, OwnedQuery)>; QUERY_HISTORY_ENTRIES],
     ) {
         let generation = self.query_generation;
+        let session = self
+            .query_session
+            .as_ref()
+            .map(|session| session.data.clone());
         let request = self.projection_request();
         self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
             // Reuse this replacement worker for superseded facts rather
@@ -2401,6 +2507,7 @@ impl EntryWindow {
                     key.options,
                     key.directory_scope.as_deref().map(Path::new),
                     &bases,
+                    session.as_deref(),
                     permit,
                 )? {
                     Some(facts) => facts,
@@ -2451,6 +2558,7 @@ impl EntryWindow {
                     root: path.clone(),
                     policy,
                     revision: self.revision,
+                    snapshot: self.snapshot.clone(),
                 })),
             })
         } else {
@@ -3119,6 +3227,9 @@ impl EntryWindow {
         drop(shared);
         if feedback_changed || refresh_changed {
             self.query_history.borrow_mut().clear();
+            if refresh_changed {
+                self.query_session = None;
+            }
         }
         let Some((revision, snapshot, policy, context, reason)) = update else {
             return feedback_changed;
@@ -3536,11 +3647,11 @@ impl EntryWindow {
         let root = self.root().to_owned();
         let source = self.buffer.source;
         let policy = self.refresh_policy;
+        let parent = self.preview_parent.clone();
         self.refresh = Some(WorkerJob::spawn_waking(
             "entry-preview-rows",
             move |permit| {
-                source
-                    .load_preview(&root, policy, rows, permit)
+                load_entry_preview(source, parent.as_ref(), &root, policy, rows, permit)
                     .map(OwnedSnapshot::new)
             },
         ));
@@ -3565,6 +3676,8 @@ impl EntryWindow {
         };
         self.refresh_ready = None;
         self.query_history.borrow_mut().clear();
+        self.query_session = None;
+        self.preview_parent = None;
         self.dirty |= ENTRY_REFRESH | ENTRY_BUFFER_REVISION;
         if self.collection.is_some() {
             self.dirty |= ENTRY_COLLECTION;
@@ -4609,9 +4722,12 @@ struct EntryPreparation {
     root: PathBuf,
     policy: EntryPolicy,
     revision: u64,
+    snapshot: OwnedSnapshot,
 }
 impl TargetPreparation for EntryPreparation {
     fn identity(&self) -> PreparationIdentity {
+        // This auxiliary preview belongs to one entry window: its shared
+        // buffer advances the revision whenever it publishes new facts.
         PreparationIdentity {
             producer: self.mode.name,
             revision: self.revision,
@@ -4619,12 +4735,13 @@ impl TargetPreparation for EntryPreparation {
         }
     }
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
-        prepare_entry_preview(
+        prepare_entry_preview_with_parent(
             self.source,
             self.mode,
             &self.root,
             self.policy,
             request,
+            Some(self.snapshot.clone()),
             permit,
         )
     }
@@ -4639,23 +4756,49 @@ pub(super) fn prepare_entry_preview(
     request: &Request,
     permit: &WorkerPermit,
 ) -> Result<Buffer, String> {
-    let (_, buffer) = prepare_entry_provider(
-        source,
-        mode,
-        root,
-        policy,
-        EntryProviderOptions {
-            presentation: EntryPresentation::Preview,
-            picker: Some(request.picker),
-            ..EntryProviderOptions::default()
-        },
-        ScreenSize {
-            width: request.width,
-            height: request.height,
-        },
-        permit,
-    )?;
+    prepare_entry_preview_with_parent(source, mode, root, policy, request, None, permit)
+}
+
+fn prepare_entry_preview_with_parent(
+    source: &'static dyn EntrySource,
+    mode: &'static MajorMode,
+    root: &Path,
+    policy: EntryPolicy,
+    request: &Request,
+    parent: Option<OwnedSnapshot>,
+    permit: &WorkerPermit,
+) -> Result<Buffer, String> {
+    let options = EntryProviderOptions {
+        presentation: EntryPresentation::Preview,
+        picker: Some(request.picker),
+        preview_parent: parent,
+        ..EntryProviderOptions::default()
+    };
+    let size = ScreenSize {
+        width: request.width,
+        height: request.height,
+    };
+    let (_, buffer) = prepare_entry_provider(source, mode, root, policy, options, size, permit)?;
     Ok(buffer)
+}
+
+/// One preview loader selects retained subtree facts or the normal bounded scan.
+fn load_entry_preview(
+    source: &'static dyn EntrySource,
+    parent: Option<&OwnedSnapshot>,
+    root: &Path,
+    policy: EntryPolicy,
+    rows: usize,
+    permit: &WorkerPermit,
+) -> Result<Arc<dyn EntrySnapshot>, String> {
+    if source.reuse_preview_facts() {
+        if let Some(parent) = parent {
+            if let Some(snapshot) = Arc::clone(parent).retained_preview(root, rows, permit)? {
+                return Ok(snapshot);
+            }
+        }
+    }
+    source.load_preview(root, policy, rows, permit)
 }
 
 /// Both ordinary entry opening and preview targets prepare the same provider.
@@ -4688,7 +4831,14 @@ fn prepare_started_entry_provider(
     let load = permit.trace_task("entry-load", || {
         if options.presentation == EntryPresentation::Preview {
             Ok(EntryLoad {
-                snapshot: source.load_preview(root, policy, budget, permit)?,
+                snapshot: load_entry_preview(
+                    source,
+                    options.preview_parent.as_ref(),
+                    root,
+                    policy,
+                    budget,
+                    permit,
+                )?,
                 discovery: None,
             })
         } else if let Some(started) = started {
@@ -4725,8 +4875,22 @@ fn prepare_loaded_entry_provider(
     let entries = app.entries.as_mut().expect("assembled entry window");
     let options = entries.search_options;
     let query_text = entries.query.clone();
+    if !query_text.is_empty() {
+        entries.query_session = entries.snapshot.start_query_session(entries.refresh_policy);
+    }
+    let session = entries
+        .query_session
+        .as_ref()
+        .map(|session| session.data.clone());
     let (query, query_error) = match permit.trace_task("entry-query-facts", || {
-        Arc::clone(&entries.snapshot).prepare_query(&query_text, options, permit)
+        Arc::clone(&entries.snapshot).prepare_scoped_from(
+            &query_text,
+            options,
+            entries.directory_scope.as_deref(),
+            &[],
+            session.as_deref(),
+            permit,
+        )
     }) {
         Ok(Some(query)) => (query, None),
         Ok(None) => (
@@ -5105,6 +5269,7 @@ fn assemble_entry_provider(
     let EntryProviderOptions {
         presentation,
         picker,
+        preview_parent,
         root_policy,
         invocation,
         pick_startup,
@@ -5131,6 +5296,7 @@ fn assemble_entry_provider(
         root_policy,
     );
     entries.invocation = invocation;
+    entries.preview_parent = preview_parent;
     entries.presentation = presentation;
     entries.previewing = presentation == EntryPresentation::Navigation;
     if let Some(startup) = pick_startup.as_ref() {

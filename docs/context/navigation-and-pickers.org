@@ -341,7 +341,12 @@ window owners.
 - [[file-rev:bc499f40:src/directory/query.rs][src/directory/query.rs]]: immutable file and content query facts, prepared
   independently of window geometry and selection.
 - [[file-rev:42da4454:src/directory/content.rs][src/directory/content.rs]]: bounded scoped ripgrep prefiltering, shared-predicate
-  verification, source locations and full-context extract highlighting.
+  verification, source locations and full-context extract highlighting. The entry
+  controller retains one bounded raw listing per search session independently
+  of character-query cancellation; content evaluation filters that broader
+  listing without repeating its filesystem walk or ignore evaluation. Clearing
+  the query, refreshing, or changing root, policy or scope ends the session;
+  ordinary discovery publication does not.
 - [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller.
   =src/tui/entry_view/speculative.rs= owns one optional session preparation ticket,
   cancellation and worker retirement before a foreground entry opening.
@@ -2011,8 +2016,9 @@ or block M-x, input or available-row navigation. Enter with no available target
 waits for discovery and the current query to settle. Refresh cancels it before changing
 policy. Failure is retained in shared buffer state with refresh guidance. The
 match-count notice remains blank for an empty or whitespace-only query and until
-completion. Navigation never displays a scroll notice. Preview loading keeps the shared factory
-with its own scan sized to the preview's rows, described with directory previews below.
+completion. Navigation never displays a scroll notice. Preview loading uses the
+shared factory and retains complete subtree facts when available, as described
+with directory previews below.
 
 Discovery is breadth first, preserves raw filename bytes independently of safe
 labels, includes empty directories and does not recursively follow symlinks.
@@ -2109,6 +2115,12 @@ row supplies its entry target through the shared painted-cell pointer interface,
 bounded by the tree painter’s clipped extent. Scrolling or replacing its rows
 clears the retained hover. The host selects the entry through its projection
 and clears an excluding query.
+
+A directory preview first asks the retained snapshot for the needed subtree
+when its source opts in. The shared preview plan consumes its complete children
+under the same bounds;
+missing or incomplete children fall back to the bounded filesystem scan. Both
+paths use the same breadth-first row decisions and partial notices.
 
 A directory preview reads only what its rows show (=Facts::scan_preview= in
 =src/directory/scan.rs=, planned by =PreviewPlan= in

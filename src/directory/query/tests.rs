@@ -90,7 +90,14 @@ fn entry_provider_narrows_only_proved_file_queries() {
         };
         let actual = facts
             .clone()
-            .prepare_scoped_from(new, options, None, &[Some((old, base.as_ref()))], &permit)
+            .prepare_scoped_from(
+                new,
+                options,
+                None,
+                &[Some((old, base.as_ref()))],
+                None,
+                &permit,
+            )
             .unwrap()
             .unwrap();
         let full = facts
@@ -158,6 +165,7 @@ fn entry_provider_narrows_only_proved_file_queries() {
                 Some(("other", newer.as_ref())),
                 Some(("00", older.as_ref())),
             ],
+            None,
             &permit,
         )
         .unwrap()
@@ -860,6 +868,20 @@ fn content_hit_without_snapshot_identity_marks_partial() {
     assert!(prepared.partial);
     assert_eq!(prepared.matches.iter().count(), 1);
     assert_eq!(prepared.content.len(), 1);
+    let listing = content::listing(&tree.0, super::super::Policy::default(), &permit).unwrap();
+    let retained = facts
+        .prepare_query_using(
+            &DirectoryQuery::parse("# needle"),
+            ContentScope::Line,
+            false,
+            None,
+            Some(&listing),
+            &permit,
+        )
+        .unwrap();
+    assert!(retained.partial);
+    assert_eq!(retained.matches, prepared.matches);
+    assert_eq!(retained.content.len(), prepared.content.len());
 }
 
 #[test]
@@ -925,4 +947,21 @@ fn lookup_spelling_preserves_aliases_and_parent_components() {
     assert_ne!(candidate.id, collapsed.id);
     let alias = candidate_for(PathBuf::from("/base/alias.rs"), None, "file.rs".to_owned());
     assert_ne!(candidate.id, alias.id);
+}
+
+#[test]
+fn retained_flat_preview_allocations_do_not_follow_entry_count() {
+    let permit = WorkerPermit::for_test();
+    let small = flat_facts(200);
+    let large = flat_facts(400);
+    let measure = |facts: &Facts| {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            facts
+                .retained_preview(&facts.root, 20, &permit)
+                .unwrap()
+                .unwrap()
+        });
+        allocations
+    };
+    assert_eq!(measure(&small), measure(&large));
 }
