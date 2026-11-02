@@ -1086,7 +1086,9 @@ impl SessionRuntime {
     }
     /// Collect survey write, replay and quit-wait progress at the early owner
     /// phase, then ask again for a written answer's cancelled reload. True when
-    /// a quit that waited for the survey may now exit.
+    /// a quit that waited for the survey may now exit. Inlined like the
+    /// readiness observations: it runs on every turn, at its old loop site.
+    #[inline(always)]
     pub(super) fn poll_survey(
         &mut self,
         pending_visit: &mut Option<PendingVisit>,
