@@ -234,6 +234,10 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
         canvas
             .positions
             .record_cursor(canvas.cursor(), canvas.cursor_point());
+        #[cfg(test)]
+        if canvas.keeps_body() {
+            canvas.replay_kept += 1;
+        }
         if !super::cursor_dispatch::resume_composed(
             runtime,
             scratch.0.as_ref().expect("composed frame metadata").layout,

@@ -3105,3 +3105,153 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     assert!(present(&mut session, &mut output).is_err());
     assert_eq!(shared.borrow().frames.len(), completed);
 }
+
+#[test]
+fn c1030_staged_search_cursor_replays_with_retained_body() {
+    let fixture = Fixture::new("staged-search-kept");
+    let path = fixture.path("horizontal.go");
+    let text = format!("\tprintln(\"horizontal_{}\") // END界\n", "x".repeat(180));
+    fs::write(&path, &text).unwrap();
+    for width in [100, 54] {
+        let mut session = rust_session_from_path(&fixture, width, path.clone());
+        session.frame.input.keymap.set_modes(&crate::mode::GO_MODE, &[], &[]);
+        super::super::line_wrap::dispatch(&mut session.navigation, ViewCommand::ToggleLineWrap);
+        settle_highlighting(&mut session);
+        let mut output = TestOutput::new();
+        present(&mut session, &mut output).unwrap();
+        let view = session.navigation.source_view.as_mut().unwrap();
+        view.handle(Event::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)));
+        for ch in "horizontal".chars() {
+            view.handle(Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)));
+            view.wait_for_search_work();
+        }
+        view.handle(Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)));
+        view.wait_for_search_work();
+        let before = cursor_hit(&session).unwrap();
+        run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
+        assert!(session.frame.input.pending_cursor.is_some(), "width {width}");
+        let serial = session.frame.display.presenter.presented_serial();
+        let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+        assert!(session.frame.display.canvas.replay_kept > 0, "replay keeps body at {width}");
+        assert_ne!(cursor_hit(&session), Some(before), "replay moves at {width}");
+        assert_eq!(session.frame.display.presenter.presented_serial(), serial);
+        output.capture_frames = true;
+        publish_draft(&mut session, &mut output, draft);
+        assert_eq!(session.frame.display.presenter.presented_serial(), serial.map(|n| n+1));
+        let frame = output.frames.last().unwrap();
+        assert!(frame.rows.iter().any(|row| row.contains("horizontal")));
+        assert_eq!(frame.cursor, session.frame.display.canvas.cursor());
+        assert!(frame.cursor.is_some(), "completed frame shows cursor at {width}");
+    }
+}
+
+/// Hold a document projection after its cursor has been proved in a draft.
+fn staged_document_cursor(fixture: &Fixture) -> (SessionRuntime, crate::worker::UiSender<App>, cell_map::Hit, cell_map::Witness) {
+    let mut session = session(fixture, 100);
+    settle_highlighting(&mut session);
+    let mut output = TestOutput::new();
+    present(&mut session, &mut output).unwrap();
+    session.navigation.app.start_search(1);
+    for ch in "Alpha".chars() {
+        session.navigation.app.edit_search(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+    }
+    session.navigation.app.wait_for_search_work();
+    session.navigation.app.edit_search(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    super::super::tests::support::settle_document_search(&mut session.navigation.app);
+    let hit = cursor_hit(&session).unwrap();
+    run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
+    assert!(session.frame.input.pending_cursor.is_some(), "search hit {hit:?} needs replay");
+    let (send, receive) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
+    session.navigation.stage_rx = Some(receive.into());
+    assert!(frame_present::prepare_owned(&mut session, false, false).unwrap().is_none());
+    let witness = session.navigation.position_witness(session.frame.display.presented).unwrap();
+    let canvas = &session.frame.display.canvas;
+    assert_eq!(canvas.cursor_point(), Some(hit));
+    assert!(canvas.positions.staged_keyboard().accepted_cursor(&witness, hit).is_some());
+    (session, send, hit, witness)
+}
+
+#[test]
+fn c1030_staged_cursor_rejects_replaced_witnesses_and_cancellation() {
+    let fixture = Fixture::new("staged-replacement-cancel");
+    let other = session(&fixture, 100);
+    let (mut session, _send, hit, witness) = staged_document_cursor(&fixture);
+    let other_witness = other.navigation.position_witness(other.frame.display.presented).unwrap();
+    let mut owner = witness.clone();
+    owner.window.window = window::WindowId::at(1);
+    let mut snapshot = witness.clone();
+    snapshot.snapshot = other_witness.snapshot;
+    let mut layout = witness.clone();
+    layout.layout += 1;
+    let mut folds = witness.clone();
+    folds.folds += 1;
+    let mut scope = witness.clone();
+    scope.scope = Some(1);
+    let mut geometry = witness.clone();
+    geometry.body.width -= 1;
+    let (x, y) = session.frame.display.canvas.cursor().unwrap();
+    for (name, stale) in [("owner", owner), ("snapshot", snapshot), ("layout", layout), ("folds", folds), ("scope", scope), ("geometry", geometry)] {
+        let cells = &session.frame.display.canvas.positions;
+        assert!(cells.staged_keyboard().accepted_cursor(&stale, hit).is_none(), "{name}");
+        assert!(cells.staged_keyboard().cell_for_hit(&stale, hit).is_none(), "{name}");
+        assert!(cells.pointer_cell(&stale, y, x).is_none(), "{name}");
+    }
+    assert!(session.frame.display.canvas.positions.keyboard().accepted_cursor(&witness, hit).is_none());
+    let before = cursor_hit(&session);
+    assert!(cursor_dispatch::cancel_pending(&mut session));
+    assert!(matches!(session.frame.input.cursor_publication, frame_present::CursorPublicationState::None));
+    session.navigation.stage_rx = None;
+    cursor_dispatch::run(&mut session, ViewCommand::ForwardChar, None);
+    assert_eq!(cursor_hit(&session), before);
+    assert!(session.frame.input.pending_cursor.is_none());
+
+    for change in ["owner", "snapshot", "projection"] {
+        let (mut session, _send, hit, old) = staged_document_cursor(&fixture);
+        let (x, y) = session.frame.display.canvas.cursor().unwrap();
+        session.navigation.stage_rx = None;
+        match change {
+            "owner" => {
+                let first = session.frame.selection.selected();
+                assert!(session.split_window(window::Axis::Columns));
+                let second = session.frame.selection.windows().next(first).unwrap();
+                assert!(session.select_window(second));
+            }
+            "snapshot" => show(&mut session, &fixture, "b.org"),
+            "projection" => session.navigation.app.reflow(54, 30),
+            _ => unreachable!(),
+        }
+        let layout = session.frame.place_selected_layout(session.navigation.window().frame_layout());
+        let current = session.navigation.position_witness(layout).unwrap();
+        assert!(old != current, "{change} changes the witness");
+        assert!(session.frame.display.canvas.positions.staged_keyboard().accepted_cursor(&current, hit).is_none(), "{change}: no old draft cursor");
+        assert!(session.frame.display.canvas.positions.pointer_cell(&current, y, x).is_none(), "{change}: no old pointer");
+        let before = cursor_hit(&session);
+        assert!(cursor_dispatch::resume_composed(&mut session, layout));
+        assert_eq!(cursor_hit(&session), before, "{change}: no stale replay");
+        if session.frame.input.pending_cursor.is_some() {
+            assert!(cursor_dispatch::cancel_pending(&mut session));
+        }
+        cursor_dispatch::run(&mut session, ViewCommand::ForwardChar, None);
+        assert_eq!(cursor_hit(&session), before, "{change}: no reused permit");
+    }
+}
+
+#[test]
+fn c1030_staged_cursor_failed_output_revokes_pointer_and_permit() {
+    let fixture = Fixture::new("staged-failed-output");
+    let (mut session, _send, _hit, witness) = staged_document_cursor(&fixture);
+    let (x, y) = session.frame.display.canvas.cursor().unwrap();
+    session.navigation.stage_rx = None;
+    let layout = session.frame.display.presented;
+    assert!(cursor_dispatch::resume_composed(&mut session, layout));
+    assert!(session.frame.input.pending_cursor.is_none());
+    let point = cursor_hit(&session);
+    let draft = frame_present::prepare_owned(&mut session, false, false).unwrap().unwrap();
+    let mut output = TestOutput::new();
+    output.fail_flush = true;
+    assert!(frame_present::publish(PresentFacets { navigation: &mut session.navigation, frame: &mut session.frame, messages: &mut session.messages }, &mut output, draft, None).is_err());
+    assert!(session.frame.display.canvas.positions.pointer_cell(&witness, y, x).is_none());
+    cursor_dispatch::run(&mut session, ViewCommand::ForwardChar, None);
+    assert_eq!(cursor_hit(&session), point);
+    assert!(session.frame.input.pending_cursor.is_none());
+}

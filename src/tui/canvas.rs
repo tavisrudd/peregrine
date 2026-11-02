@@ -308,6 +308,9 @@ pub(super) struct Canvas {
     /// Actual compose_once calls, without instrumenting release workloads.
     #[cfg(test)]
     pub(super) composition_passes: usize,
+    /// Private cursor replays that kept any accepted body rows.
+    #[cfg(test)]
+    pub(super) replay_kept: usize,
 }
 
 /// One composed frame, compared by tests of kept body rows.
@@ -830,6 +833,8 @@ impl Canvas {
             damage: Vec::new(),
             #[cfg(test)]
             composition_passes: 0,
+            #[cfg(test)]
+            replay_kept: 0,
         };
         canvas.begin_frame(width, height);
         canvas

@@ -1961,7 +1961,7 @@ fn palette_cursor_after_source_search_wide() {
         "tui::tests::loop_harness::palette_cursor_after_source_search_wide",
         |_| {},
     ) {
-        palette_cursor_after_source_search(100, "\n");
+        palette_cursor_after_source_search(100, "\n", None);
     }
 }
 
@@ -1971,7 +1971,7 @@ fn palette_cursor_after_source_search_phone() {
         "tui::tests::loop_harness::palette_cursor_after_source_search_phone",
         |_| {},
     ) {
-        palette_cursor_after_source_search(54, "\n");
+        palette_cursor_after_source_search(54, "\n", None);
     }
 }
 
@@ -1981,7 +1981,7 @@ fn palette_cursor_after_source_search_crlf_wide() {
         "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_wide",
         |_| {},
     ) {
-        palette_cursor_after_source_search(100, "\r\n");
+        palette_cursor_after_source_search(100, "\r\n", None);
     }
 }
 
@@ -1991,11 +1991,21 @@ fn palette_cursor_after_source_search_crlf_phone() {
         "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_phone",
         |_| {},
     ) {
-        palette_cursor_after_source_search(54, "\r\n");
+        palette_cursor_after_source_search(54, "\r\n", None);
     }
 }
 
-fn palette_cursor_after_source_search(width: u16, newline: &str) {
+#[test]
+fn c1030_palette_cursor_after_source_search_resized() {
+    if crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::c1030_palette_cursor_after_source_search_resized",
+        |_| {},
+    ) {
+        palette_cursor_after_source_search(100, "\n", Some(54));
+    }
+}
+
+fn palette_cursor_after_source_search(width: u16, newline: &str, resized: Option<u16>) {
     let text = format!(
         "\tprintln(\"horizontal_{}\") // END界{newline}",
         "x".repeat(180)
@@ -2044,8 +2054,12 @@ fn palette_cursor_after_source_search(width: u16, newline: &str) {
                 .chars()
                 .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
         );
+        steps.push(Step::Frame("end-of-line"));
+        if let Some(width) = resized {
+            steps.push(Step::Input(Duration::ZERO, Event::Resize(width, 30)));
+            steps.push(Step::Frame("end-of-line"));
+        }
         steps.extend([
-            Step::Frame("end-of-line"),
             Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
             Step::Frame("END界"),
             Step::Input(
@@ -2166,6 +2180,7 @@ fn palette_cursor_after_source_search(width: u16, newline: &str) {
             "no intermediate command frame at width {width}"
         );
         let palette = &captured.frames[palette_index];
+        assert_eq!(palette.size.0, usize::from(resized.unwrap_or(width)));
         let direct = &captured.frames[checkpoints[checkpoints.len() - 23]];
         assert_eq!(
             palette.cursor, direct.cursor,
