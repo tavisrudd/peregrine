@@ -5787,7 +5787,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
             .borrow()
             .entries
             .last()
-            .and_then(|entry| entry.facts.query().candidate_indices().map(<[u32]>::len));
+            .and_then(|entry| entry.value.query().candidate_indices().map(<[u32]>::len));
         window.query = query.to_owned();
         window.schedule();
         settle(&mut window);
@@ -6480,4 +6480,33 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
     }));
     preparation.prepare(&permit, &request).unwrap();
     assert_eq!(source.0.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn shared_filter_narrowing_allocations_do_not_grow_per_candidate() {
+    let run = |count| {
+        let mut history = FilterHistory::default();
+        let mut matches = Vec::with_capacity(count);
+        history.filter(
+            "a",
+            crate::search_pattern::QueryOptions::default(),
+            false,
+            &mut matches,
+            0..count,
+            |_, matcher| matcher.matches("abc"),
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            history.filter(
+                "ab",
+                crate::search_pattern::QueryOptions::default(),
+                false,
+                &mut matches,
+                0..count,
+                |_, matcher| matcher.matches("abc"),
+            );
+        });
+        assert_eq!(matches.len(), count);
+        allocations
+    };
+    assert_eq!(run(16), run(4096));
 }

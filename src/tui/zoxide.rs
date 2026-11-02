@@ -133,13 +133,30 @@ impl EntrySnapshot for Snapshot {
         query: &str,
         options: EntrySearchOptions,
         scope: Option<&Path>,
-        _permit: &WorkerPermit,
+        permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        self.prepare_scoped_from(query, options, scope, &[], None, permit)
+    }
+    fn prepare_scoped_from(
+        self: Arc<Self>,
+        query: &str,
+        options: EntrySearchOptions,
+        scope: Option<&Path>,
+        bases: &[Option<(&str, &dyn EntryQuery)>],
+        _session: Option<&(dyn std::any::Any + Send + Sync)>,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
+        let candidates = entry_view::refining_candidates(
+            query,
+            crate::search_pattern::QueryOptions::PATH,
+            bases,
+        );
+        let prepared =
+            self.tree
+                .prepare_query(query, scope, options.projects_only, candidates, permit)?;
         Ok(Some(Arc::new(Query {
             snapshot: self,
-            query: query.to_owned(),
-            scope: scope.map(Path::to_owned),
-            projects_only: options.projects_only,
+            prepared,
         })))
     }
     fn root(&self) -> &Path {
@@ -157,24 +174,27 @@ impl EntrySnapshot for Snapshot {
     fn prepare_query(
         self: Arc<Self>,
         query: &str,
-        _options: EntrySearchOptions,
-        _permit: &WorkerPermit,
+        options: EntrySearchOptions,
+        permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
-        Ok(Some(Arc::new(Query {
-            snapshot: self,
-            query: query.to_owned(),
-            scope: None,
-            projects_only: _options.projects_only,
-        })))
+        self.prepare_scoped_query(query, options, None, permit)
     }
 }
 struct Query {
-    scope: Option<PathBuf>,
-    projects_only: bool,
     snapshot: Arc<Snapshot>,
-    query: String,
+    prepared: entry_view::path_tree::PreparedPathQuery,
 }
 impl EntryQuery for Query {
+    fn cache_retained_bytes(&self) -> Option<usize> {
+        Some(self.prepared.retained_bytes() + std::mem::size_of::<Self>())
+    }
+    fn candidate_indices(&self) -> Option<&[u32]> {
+        Some(self.prepared.candidates())
+    }
+    #[cfg(test)]
+    fn candidate_visits(&self) -> Option<usize> {
+        Some(self.prepared.visits())
+    }
     fn project(
         &self,
         budget: usize,
@@ -182,14 +202,9 @@ impl EntryQuery for Query {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        self.snapshot.tree.project(
-            &self.query,
-            self.scope.as_deref(),
-            self.projects_only,
-            (budget, columns),
-            selected,
-            permit,
-        )
+        self.snapshot
+            .tree
+            .project_prepared(&self.prepared, (budget, columns), selected, permit)
     }
 }
 

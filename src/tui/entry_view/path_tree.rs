@@ -27,6 +27,36 @@ pub(crate) struct PathTree {
     nodes: Vec<Node>,
     ranked: Vec<usize>,
 }
+pub(crate) struct PreparedPathQuery {
+    query: String,
+    scope: Option<PathBuf>,
+    projects_only: bool,
+    targets: Vec<u32>,
+    #[cfg(test)]
+    visits: usize,
+}
+impl PreparedPathQuery {
+    pub(crate) fn candidates(&self) -> &[u32] {
+        &self.targets
+    }
+    #[cfg(test)]
+    pub(crate) fn visits(&self) -> usize {
+        self.visits
+    }
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.query.capacity()
+            + self.scope.as_ref().map_or(0, |path| path.capacity())
+            + self.targets.capacity() * std::mem::size_of::<u32>()
+            + std::mem::size_of::<Self>()
+    }
+}
+
+struct MatchedTargets {
+    targets: Vec<u32>,
+    #[cfg(test)]
+    visits: usize,
+}
+
 struct Node {
     path: PathBuf,
     label: String,
@@ -174,7 +204,110 @@ impl PathTree {
         selected: Option<&Path>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
+        let prepared = self.prepare_query(query, scope, projects_only, None, permit)?;
+        self.project_prepared(&prepared, geometry, selected, permit)
+    }
+
+    /// Match ranked target identities once, optionally against a proved base.
+    pub(crate) fn prepare_query(
+        &self,
+        query: &str,
+        scope: Option<&Path>,
+        projects_only: bool,
+        candidates: Option<&[u32]>,
+        permit: &WorkerPermit,
+    ) -> Result<PreparedPathQuery, String> {
+        let matched = self.match_targets(query, scope, projects_only, candidates, permit)?;
+        Ok(PreparedPathQuery {
+            query: query.to_owned(),
+            scope: scope.map(Path::to_owned),
+            projects_only,
+            targets: matched.targets,
+            #[cfg(test)]
+            visits: matched.visits,
+        })
+    }
+
+    fn match_targets(
+        &self,
+        query: &str,
+        scope: Option<&Path>,
+        projects_only: bool,
+        candidates: Option<&[u32]>,
+        permit: &WorkerPermit,
+    ) -> Result<MatchedTargets, String> {
+        let matcher = Orderless::with_options(query, QueryOptions::PATH);
+        if !matcher.errors().is_empty() {
+            return Err(matcher.errors().join("; "));
+        }
+        let scope_id = scope.and_then(|scope| {
+            self.nodes
+                .iter()
+                .position(|node| node.path.as_os_str() == scope.as_os_str())
+        });
+        let mut matched = vec![false; self.nodes.len()];
+        let mut targets = Vec::new();
+        #[cfg(test)]
+        let mut visits = 0;
+        let all = if candidates.is_some() {
+            &[][..]
+        } else {
+            self.ranked.as_slice()
+        };
+        let retained = candidates.unwrap_or(&[]);
+        for ranked in all
+            .iter()
+            .copied()
+            .chain(retained.iter().map(|&id| id as usize))
+        {
+            permit.check()?;
+            #[cfg(test)]
+            {
+                visits += 1;
+            }
+            let id = if projects_only {
+                let Some(project) = self.nodes[ranked].project_ancestor else {
+                    continue;
+                };
+                project
+            } else {
+                ranked
+            };
+            let node = &self.nodes[id];
+            if matched[id]
+                || (scope.is_some()
+                    && scope_id.is_none_or(|scope| self.common_ancestor(scope, id) != Some(scope)))
+            {
+                continue;
+            }
+            if !matcher.matches(&node.label)
+                && !matcher.matches(node.path.to_string_lossy().as_ref())
+            {
+                continue;
+            }
+            matched[id] = true;
+            targets.push(u32::try_from(id).expect("path-tree node limit fits u32"));
+        }
+        Ok(MatchedTargets {
+            targets,
+            #[cfg(test)]
+            visits,
+        })
+    }
+
+    /// Format one previously matched set using the existing tree layout.
+    pub(crate) fn project_prepared(
+        &self,
+        prepared: &PreparedPathQuery,
+        geometry: (usize, usize),
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<EntryProjection, String> {
         let (budget, columns) = geometry;
+        let query = prepared.query.as_str();
+        let scope = prepared.scope.as_deref();
+        let projects_only = prepared.projects_only;
+        let target_ids = &prepared.targets;
         let matcher = Orderless::with_options(query, QueryOptions::PATH);
         if !matcher.errors().is_empty() {
             return Err(matcher.errors().join("; "));
@@ -186,31 +319,10 @@ impl PathTree {
         });
         let mut matches = vec![false; self.nodes.len()];
         let mut retained = vec![false; self.nodes.len()];
-        let mut targets = Vec::new();
-        // Project roots may be ancestors absent from the zoxide database. Visit
-        // each once in the order of its first ranked descendant.
-        for &ranked in &self.ranked {
+        let mut targets = Vec::with_capacity(target_ids.len());
+        for &id in target_ids {
             permit.check()?;
-            let id = if projects_only {
-                let Some(project) = self.nodes[ranked].project_ancestor else {
-                    continue;
-                };
-                project
-            } else {
-                ranked
-            };
-            let node = &self.nodes[id];
-            if matches[id]
-                || (scope.is_some()
-                    && scope_id.is_none_or(|scope| self.common_ancestor(scope, id) != Some(scope)))
-            {
-                continue;
-            }
-            if !matcher.matches(&node.label)
-                && !matcher.matches(node.path.to_string_lossy().as_ref())
-            {
-                continue;
-            }
+            let id = id as usize;
             matches[id] = true;
             targets.push(id);
             let mut ancestor = Some(id);

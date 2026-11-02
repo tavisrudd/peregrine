@@ -1256,3 +1256,65 @@ fn refresh_tree_limit_retains_installed_choices_and_recovers() {
         assert_eq!(menu.entries.selected_target(), Some(&selected));
     }
 }
+
+#[test]
+fn completed_path_results_narrow_with_full_projection_parity() {
+    let permit = WorkerPermit::for_test();
+    let paths = (0..500)
+        .map(|n| format!("/workspace/entry-{n:04}\n"))
+        .collect::<String>();
+    let snapshot =
+        Arc::new(Snapshot::from_output(Path::new("/origin"), paths.as_bytes(), &permit).unwrap());
+    let options = EntrySearchOptions::default();
+    let base = snapshot
+        .clone()
+        .prepare_scoped_from("=entry-00", options, None, &[], None, &permit)
+        .unwrap()
+        .unwrap();
+    assert_eq!(base.candidate_visits(), Some(500));
+    for query in ["=entry-001", "entry-00 | entry-04", "!entry-001"] {
+        let narrowed = snapshot
+            .clone()
+            .prepare_scoped_from(
+                query,
+                options,
+                None,
+                &[Some(("=entry-00", base.as_ref()))],
+                None,
+                &permit,
+            )
+            .unwrap()
+            .unwrap();
+        let fresh = snapshot
+            .clone()
+            .prepare_scoped_from(query, options, None, &[], None, &permit)
+            .unwrap()
+            .unwrap();
+        assert_eq!(narrowed.candidate_indices(), fresh.candidate_indices());
+        assert_eq!(
+            narrowed.candidate_visits(),
+            Some(if query == "=entry-001" {
+                base.candidate_indices().unwrap().len()
+            } else {
+                500
+            })
+        );
+        for width in [54, 100] {
+            let left = narrowed.project(600, width, None, &permit).unwrap();
+            let right = fresh.project(600, width, None, &permit).unwrap();
+            assert_eq!(left.selected, right.selected);
+            assert_eq!(left.matched, right.matched);
+            assert_eq!(
+                left.rows
+                    .iter()
+                    .map(|r| (&r.target, &r.text, &r.highlights))
+                    .collect::<Vec<_>>(),
+                right
+                    .rows
+                    .iter()
+                    .map(|r| (&r.target, &r.text, &r.highlights))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}

@@ -58,7 +58,7 @@ impl Candidate {
             target: Target::File(path),
         })
     }
-    fn retained_bytes(&self) -> usize {
+    pub(in crate::tui) fn retained_bytes(&self) -> usize {
         // Count raw lookup spelling, never its lossy display representation.
         std::mem::size_of::<Self>()
             .saturating_add(self.id.key.len())

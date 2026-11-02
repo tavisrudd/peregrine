@@ -442,9 +442,12 @@ fn refresh_and_warm_draw_allocate_nothing_per_entry_or_row() {
         palette.query = query.to_owned();
         palette.refresh();
         let (_, refresh) = crate::alloc_count::count_allocations(|| palette.refresh());
-        // Only the matcher compiled from the query allocates (C172).
+        // An exact retained result needs no more allocations than a compiled matcher.
         let (_, matcher) = crate::alloc_count::count_allocations(|| super::Orderless::new(query));
-        assert_eq!(refresh, matcher, "refresh for {query:?}");
+        assert!(
+            refresh <= matcher,
+            "refresh for {query:?}: {refresh} > {matcher}"
+        );
     }
 
     // An empty query highlights nothing, so the rows draw without
@@ -877,5 +880,42 @@ fn m_x_runs_the_narrowing_commands_by_name() {
                 "{name}: {query}"
             );
         }
+    }
+}
+
+#[test]
+fn shared_history_preserves_palette_annotations_and_widening() {
+    let mut palette = palette_for(&ORG_MODE);
+    for query in [
+        "o",
+        "ou",
+        "out",
+        "ou",
+        "ou | mark",
+        "!mark",
+        "!marks",
+        "&heading",
+    ] {
+        let old_count = palette.matches.len();
+        palette.query = query.to_owned();
+        palette.refresh();
+        if query == "out" {
+            assert_eq!(palette.filter_history.visits(), old_count);
+        }
+        let matcher = crate::search_pattern::Orderless::new(query);
+        let expected = palette
+            .entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| {
+                matcher
+                    .matches(crate::search_pattern::Candidate {
+                        text: &entry.search_text,
+                        annotation: Some(entry.detail),
+                    })
+                    .then_some(index)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(palette.matches, expected, "{query}");
     }
 }

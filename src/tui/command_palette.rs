@@ -106,6 +106,7 @@ pub(super) struct CommandPalette {
     pub(super) query: String,
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
+    filter_history: super::entry_view::FilterHistory,
     pub(super) selected: usize,
 }
 
@@ -132,6 +133,7 @@ impl CommandPalette {
     pub(super) fn for_context(keymap: &Keymap, context: &CommandContext) -> Self {
         let mut palette = Self {
             matches: Vec::new(),
+            filter_history: Default::default(),
             entries: Vec::new(),
             key_width: 0,
             name_width: 0,
@@ -148,6 +150,7 @@ impl CommandPalette {
 
     /// Offer `entries`, all matching, and measure their columns once.
     fn set_entries(&mut self, entries: Vec<Entry>) {
+        self.filter_history.clear();
         self.key_width = entries
             .iter()
             .map(|entry| entry.binding.len())
@@ -182,21 +185,20 @@ impl CommandPalette {
     }
 
     pub(super) fn refresh(&mut self) {
-        let matcher = Orderless::new(&self.query);
-        self.matches.clear();
-        self.matches.extend(
-            self.entries
-                .iter()
-                .enumerate()
-                .filter_map(|(index, entry)| {
-                    // The doc string matches only for `&` components.
-                    matcher
-                        .matches(Candidate {
-                            text: &entry.search_text,
-                            annotation: Some(entry.detail),
-                        })
-                        .then_some(index)
-                }),
+        self.filter_history.filter(
+            &self.query,
+            crate::search_pattern::QueryOptions::default(),
+            false,
+            &mut self.matches,
+            0..self.entries.len(),
+            |index, matcher| {
+                let entry = &self.entries[index];
+                // The doc string matches only for `&` components.
+                matcher.matches(Candidate {
+                    text: &entry.search_text,
+                    annotation: Some(entry.detail),
+                })
+            },
         );
         self.selected = 0;
     }

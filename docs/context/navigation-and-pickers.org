@@ -799,6 +799,11 @@ retain kernel waiting; this fact does not change polling or adoption.
   Parsed query implication conservatively proves candidate reuse with equal
   options; contents search uses that same proof after its typing eligibility
   check. Directory separator and content scope remain separate reuse guards.
+  File, command and mark filters lend their current ordered match indices to
+  the same bounded history owner, clearing it when candidates, labels or order
+  change. Zoxide and selection review retain completed survivor identities in
+  the entry controller; review identity includes the collection revision and
+  charges retained candidates through the collection's existing accounting.
   Literal and simple-regex alternatives use per-term Unicode smart case; explicit
   regexes use their flags. =Candidate= supplies text and optional annotations.
   =src/tui/orderless.rs= only re-exports the engine for existing UI imports.

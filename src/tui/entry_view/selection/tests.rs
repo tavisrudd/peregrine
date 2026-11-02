@@ -45,6 +45,8 @@ impl EntrySnapshot for Snapshot {
     ) -> Result<EntryProjection, String> {
         Query(ReviewQuery {
             candidates: candidates(),
+            indices: Vec::new(),
+            visits: 0,
         })
         .project(budget, 54, selected, permit)
     }
@@ -61,6 +63,8 @@ impl EntrySnapshot for Snapshot {
                 .into_iter()
                 .filter(|candidate| matcher.matches(&candidate.label))
                 .collect(),
+            indices: Vec::new(),
+            visits: 0,
         }))))
     }
 }
@@ -179,7 +183,8 @@ fn review_can_collect_a_locations_containing_file_without_replacing_it() {
     });
     let mut session = SelectionSession::new(WindowRef::PRIMARY);
     session.collect(candidate.clone()).unwrap();
-    let query = ReviewQuery::prepare(session.snapshot(), "", &WorkerPermit::for_test()).unwrap();
+    let query =
+        ReviewQuery::prepare_from(session.snapshot(), "", &[], &WorkerPermit::for_test()).unwrap();
     let file = query.containing_file(&candidate).unwrap();
     assert_eq!(
         file.target,
@@ -209,9 +214,13 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             session.collect(candidate.clone()).unwrap();
         }
         let snapshot = session.snapshot();
-        let projection = ReviewQuery { candidates }
-            .project(count, 54, None, &WorkerPermit::for_test())
-            .unwrap();
+        let projection = ReviewQuery {
+            candidates,
+            indices: Vec::new(),
+            visits: 0,
+        }
+        .project(count, 54, None, &WorkerPermit::for_test())
+        .unwrap();
         let mut prepared = Prepared::new(0, projection);
         let original: Vec<_> = prepared
             .projection
@@ -297,4 +306,88 @@ fn warm_selection_poll_and_indicator_draw_allocate_nothing() {
             .row_text(layout.rects.modeline.y)
             .contains("3 selected"));
     }
+}
+
+#[test]
+fn review_narrows_completed_survivors_and_falls_back_for_widening() {
+    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    for index in 0..500 {
+        let label = format!("entry-{index:04}");
+        session
+            .collect(Arc::new(Candidate {
+                id: CandidateId {
+                    producer: "test/independent",
+                    key: Arc::from(label.as_bytes()),
+                },
+                target: SelectionTarget::File(PathBuf::from(format!("/candidate-fixture/{label}"))),
+                label,
+            }))
+            .unwrap();
+    }
+    let permit = WorkerPermit::for_test();
+    let base = ReviewQuery::prepare_from(session.snapshot(), "=entry-00", &[], &permit).unwrap();
+    assert_eq!(base.candidate_visits(), Some(500));
+    for query in ["=entry-001", "entry-00 | entry-04", "!entry-001"] {
+        let narrowed = ReviewQuery::prepare_from(
+            session.snapshot(),
+            query,
+            &[Some(("=entry-00", &base))],
+            &permit,
+        )
+        .unwrap();
+        let fresh = ReviewQuery::prepare_from(session.snapshot(), query, &[], &permit).unwrap();
+        assert_eq!(narrowed.indices, fresh.indices);
+        assert_eq!(
+            narrowed
+                .candidates
+                .iter()
+                .map(|v| &v.id)
+                .collect::<Vec<_>>(),
+            fresh.candidates.iter().map(|v| &v.id).collect::<Vec<_>>()
+        );
+        if query == "=entry-001" {
+            assert_eq!(narrowed.candidate_visits(), Some(base.indices.len()));
+        } else {
+            assert_eq!(narrowed.candidate_visits(), Some(500));
+        }
+    }
+}
+
+#[test]
+fn review_history_invalidates_on_same_size_collection_replacement() {
+    let mut window = window();
+    let mut session = SelectionSession::new(WindowRef::PRIMARY);
+    for candidate in candidates() {
+        session.collect(candidate).unwrap();
+    }
+    settle(&mut window, &mut session);
+    window.selection_command(Command::PickerReviewSelection, Some(&mut session));
+    settle(&mut window, &mut session);
+    window.query = "a".to_owned();
+    window.schedule();
+    settle(&mut window, &mut session);
+    assert_eq!(window.query_history.borrow().entries.len(), 1);
+    let previous = window.query_key.as_ref().unwrap().review;
+    session.clear();
+    for name in ["delta", "eta", "zeta"] {
+        session
+            .collect(Arc::new(Candidate {
+                id: CandidateId {
+                    producer: "test/independent",
+                    key: Arc::from(name.as_bytes()),
+                },
+                target: SelectionTarget::File(PathBuf::from(format!("/candidate-fixture/{name}"))),
+                label: name.to_owned(),
+            }))
+            .unwrap();
+    }
+    settle(&mut window, &mut session);
+    assert_ne!(window.query_key.as_ref().unwrap().review, previous);
+    let labels = window
+        .projection
+        .rows
+        .iter()
+        .map(|row| row.text.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["delta", "eta", "zeta"]);
 }

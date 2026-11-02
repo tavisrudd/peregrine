@@ -85,6 +85,7 @@ pub(super) struct MarkPicker {
     labels_theme: u64,
     pub(super) sources: HashMap<(PathBuf, Option<String>), MarkSource>,
     pub(super) matches: Vec<usize>,
+    filter_history: super::entry_view::FilterHistory,
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
@@ -1064,6 +1065,7 @@ impl MarkPicker {
             labels_theme: super::faces::generation(),
             sources,
             matches: Vec::new(),
+            filter_history: Default::default(),
             selected: 0,
             query: String::new(),
             input_cursor: 0,
@@ -1092,6 +1094,7 @@ impl MarkPicker {
             self.label_error = true;
             return true;
         };
+        self.filter_history.clear();
         for loaded in loaded_sources {
             for (index, eligible) in loaded.eligibility {
                 self.eligible[index] = Some(eligible);
@@ -1146,19 +1149,22 @@ impl MarkPicker {
     }
 
     pub(super) fn refresh(&mut self) {
-        let matcher = Orderless::new(&self.query);
-        self.matches = (0..self.candidates.len())
-            .rev()
-            .filter(|index| {
-                self.in_scope[*index] && self.eligible[*index] == Some(true) && {
-                    let label = &self.labels[*index];
+        self.filter_history.filter(
+            &self.query,
+            crate::search_pattern::QueryOptions::default(),
+            false,
+            &mut self.matches,
+            (0..self.candidates.len()).rev(),
+            |index, matcher| {
+                self.in_scope[index] && self.eligible[index] == Some(true) && {
+                    let label = &self.labels[index];
                     matcher.matches(Candidate {
                         text: &label.line,
                         annotation: Some(&label.annotation()),
                     })
                 }
-            })
-            .collect();
+            },
+        );
         let first = self.matches.first().copied();
         self.single_file = first.is_some_and(|first| {
             self.matches

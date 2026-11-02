@@ -448,6 +448,20 @@ pub(crate) struct EntrySearchOptions {
     pub(crate) collect: bool,
     pub(crate) projects_only: bool,
 }
+/// Choose the newest proved base using the shared parsed implication.
+pub(super) fn refining_candidates<'a>(
+    query: &str,
+    options: crate::search_pattern::QueryOptions,
+    bases: &'a [Option<(&str, &dyn EntryQuery)>],
+) -> Option<&'a [u32]> {
+    use crate::search_pattern::syntax::Query;
+    let parsed = Query::parse(query);
+    bases.iter().flatten().find_map(|(old, base)| {
+        (!old.is_empty() && parsed.refines(&Query::parse(old), options, options))
+            .then(|| base.candidate_indices())
+            .flatten()
+    })
+}
 pub(crate) trait EntryQuery: Send + Sync {
     fn cache_retained_bytes(&self) -> Option<usize> {
         None
@@ -1459,6 +1473,7 @@ impl Prepared {
 }
 #[derive(Clone, PartialEq, Eq)]
 struct QueryKey {
+    review: Option<(u64, u64)>,
     directory_scope: Option<std::ffi::OsString>,
     revision: u64,
     query: String,
@@ -1472,8 +1487,10 @@ impl QueryKey {
         policy: EntryPolicy,
         options: EntrySearchOptions,
         scope: Option<&std::ffi::OsStr>,
+        review: Option<(u64, u64)>,
     ) -> bool {
-        self.revision == revision
+        self.review == review
+            && self.revision == revision
             && self.policy == policy
             && self.options == options
             && self.directory_scope.as_deref() == scope
@@ -1542,31 +1559,68 @@ impl OwnedQuery {
 const QUERY_HISTORY_ENTRIES: usize = 1;
 const QUERY_HISTORY_BYTES: usize = 2 * 1024 * 1024;
 
-struct CompletedQuery {
-    key: Arc<QueryKey>,
-    snapshot: std::sync::Weak<Retired<SnapshotOwner>>,
-    facts: OwnedQuery,
+struct CompletedQuery<K, D, V> {
+    key: Arc<K>,
+    domain: D,
+    value: V,
     bytes: usize,
 }
 
-#[derive(Default)]
-struct QueryHistory {
-    entries: Vec<CompletedQuery>,
+/// The shared, bounded owner of completed query results and their identity.
+struct BoundedQueryHistory<K, D, V> {
+    entries: Vec<CompletedQuery<K, D, V>>,
     bytes: usize,
 }
-impl QueryHistory {
+impl<K, D, V> Default for BoundedQueryHistory<K, D, V> {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            bytes: 0,
+        }
+    }
+}
+impl<K: PartialEq, D, V> BoundedQueryHistory<K, D, V> {
     fn clear(&mut self) {
         self.entries.clear();
         self.bytes = 0;
     }
+    fn admit_value(&mut self, key: K, domain: D, value: V, bytes: usize) {
+        let bytes = bytes
+            // Include vector spare capacity, Arc headers and owner bookkeeping.
+            .saturating_add(4 * std::mem::size_of::<CompletedQuery<K, D, V>>())
+            .saturating_add(std::mem::size_of::<Self>() + 128);
+        if bytes > QUERY_HISTORY_BYTES || QUERY_HISTORY_ENTRIES == 0 {
+            self.clear();
+            return;
+        }
+        if let Some(index) = self.entries.iter().position(|entry| *entry.key == key) {
+            self.bytes -= self.entries.remove(index).bytes;
+        }
+        while !self.entries.is_empty()
+            && (self.entries.len() >= QUERY_HISTORY_ENTRIES
+                || self.bytes.saturating_add(bytes) > QUERY_HISTORY_BYTES)
+        {
+            self.bytes -= self.entries.remove(0).bytes;
+        }
+        self.entries.push(CompletedQuery {
+            key: Arc::new(key),
+            domain,
+            value,
+            bytes,
+        });
+        self.bytes += bytes;
+    }
+}
 
+type QueryHistory =
+    BoundedQueryHistory<QueryKey, std::sync::Weak<Retired<SnapshotOwner>>, OwnedQuery>;
+impl QueryHistory {
     fn exact(&self, key: &QueryKey, snapshot: &OwnedSnapshot) -> Option<OwnedQuery> {
         self.entries.iter().rev().find_map(|entry| {
-            (entry.key.as_ref() == key && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0)))
-                .then(|| entry.facts.clone())
+            (entry.key.as_ref() == key && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0)))
+                .then(|| entry.value.clone())
         })
     }
-
     fn bases(
         &self,
         key: &QueryKey,
@@ -1580,46 +1634,106 @@ impl QueryHistory {
                 key.policy,
                 key.options,
                 key.directory_scope.as_deref(),
-            ) && entry.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0))
+                key.review,
+            ) && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0))
             {
-                bases[next] = Some((entry.key.clone(), entry.facts.clone()));
+                bases[next] = Some((entry.key.clone(), entry.value.clone()));
                 next += 1;
             }
         }
         bases
     }
-
     fn admit(&mut self, key: QueryKey, snapshot: &OwnedSnapshot, facts: OwnedQuery, bytes: usize) {
         let bytes = bytes
-            // Include vector spare capacity, Arc headers and owner bookkeeping.
-            .saturating_add(4 * std::mem::size_of::<CompletedQuery>())
-            .saturating_add(std::mem::size_of::<Self>() + 128)
             .saturating_add(key.query.capacity())
             .saturating_add(key.directory_scope.as_ref().map_or(0, |s| s.capacity()));
-        if bytes > QUERY_HISTORY_BYTES || QUERY_HISTORY_ENTRIES == 0 {
-            self.clear();
+        self.admit_value(key, Arc::downgrade(&snapshot.0), facts, bytes);
+    }
+}
+
+#[derive(PartialEq)]
+struct FilterKey {
+    query: String,
+    options: crate::search_pattern::QueryOptions,
+    order: bool,
+}
+
+/// Synchronous consumers lend their current result to the same history owner.
+/// The source calls `clear` whenever candidates, labels, eligibility or order
+/// change; the vector remains its ordinary displayed result, not a copy.
+#[derive(Default)]
+pub(super) struct FilterHistory {
+    history: BoundedQueryHistory<FilterKey, (), ()>,
+    #[cfg(test)]
+    visits: usize,
+}
+impl FilterHistory {
+    #[cfg(test)]
+    pub(super) fn visits(&self) -> usize {
+        self.visits
+    }
+    pub(super) fn clear(&mut self) {
+        self.history.clear();
+    }
+
+    pub(super) fn filter(
+        &mut self,
+        query: &str,
+        options: crate::search_pattern::QueryOptions,
+        order: bool,
+        results: &mut Vec<usize>,
+        candidates: impl Iterator<Item = usize>,
+        mut matches: impl FnMut(usize, &crate::search_pattern::Orderless) -> bool,
+    ) {
+        use crate::search_pattern::{syntax::Query, Orderless};
+        let parsed = Query::parse(query);
+        let previous = self.history.entries.last().map(|entry| &*entry.key);
+        let exact = previous
+            .is_some_and(|old| old.query == query && old.options == options && old.order == order);
+        if exact {
+            #[cfg(test)]
+            {
+                self.visits = 0;
+            }
             return;
         }
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|entry| entry.key.as_ref() == &key)
-        {
-            self.bytes -= self.entries.remove(index).bytes;
-        }
-        while !self.entries.is_empty()
-            && (self.entries.len() >= QUERY_HISTORY_ENTRIES
-                || self.bytes.saturating_add(bytes) > QUERY_HISTORY_BYTES)
-        {
-            self.bytes -= self.entries.remove(0).bytes;
-        }
-        self.entries.push(CompletedQuery {
-            key: Arc::new(key),
-            snapshot: Arc::downgrade(&snapshot.0),
-            facts,
-            bytes,
+        let narrows = previous.is_some_and(|old| {
+            !old.query.is_empty()
+                && old.order == order
+                && parsed.refines(&Query::parse(&old.query), options, old.options)
         });
-        self.bytes += bytes;
+        let matcher = Orderless::from_query(&parsed, options);
+        #[cfg(test)]
+        let mut visits = 0;
+        if narrows {
+            results.retain(|index| {
+                #[cfg(test)]
+                {
+                    visits += 1;
+                }
+                matches(*index, &matcher)
+            });
+        } else {
+            results.clear();
+            results.extend(candidates.filter(|index| {
+                #[cfg(test)]
+                {
+                    visits += 1;
+                }
+                matches(*index, &matcher)
+            }));
+        }
+        #[cfg(test)]
+        {
+            self.visits = visits;
+        }
+        let key = FilterKey {
+            query: query.to_owned(),
+            options,
+            order,
+        };
+        let bytes = key.query.capacity();
+        self.history.admit_value(key, (), (), bytes);
     }
 }
 /// Immutable geometry and selection captured before query work begins. Both
@@ -2372,6 +2486,10 @@ impl EntryWindow {
                 self.refresh_policy,
                 self.search_options,
                 self.directory_scope.as_ref().map(|path| path.as_os_str()),
+                self.review_origin
+                    .as_ref()
+                    .and(self.collection.as_ref())
+                    .map(|s| (s.session_id, s.revision)),
             )
         });
         let changed = domain_changed
@@ -2417,6 +2535,11 @@ impl EntryWindow {
                 self.query_session = self.snapshot.start_query_session(self.refresh_policy);
             }
             let key = QueryKey {
+                review: self
+                    .review_origin
+                    .as_ref()
+                    .and(self.collection.as_ref())
+                    .map(|s| (s.session_id, s.revision)),
                 directory_scope: self
                     .directory_scope
                     .as_ref()
@@ -2437,7 +2560,7 @@ impl EntryWindow {
             } else {
                 key.query.clone()
             };
-            if !retry_unfiltered && review.is_none() {
+            if !retry_unfiltered {
                 let cached = self.query_history.borrow().exact(&key, &self.snapshot);
                 if let Some(facts) = cached {
                     self.query_job = None;
@@ -2494,9 +2617,15 @@ impl EntryWindow {
             // than starting a separate retirement thread on input. The
             // existing guard still owns disposal if this closure is cancelled.
             drop(retired_query);
-            let cacheable = review.is_none() && query == key.query && !query.is_empty();
+            let cacheable = query == key.query && !query.is_empty();
             let facts: Arc<dyn EntryQuery> = if let Some(collection) = review {
-                Arc::new(selection::ReviewQuery::prepare(collection, &query, permit)?)
+                let bases = bases.each_ref().map(|base| {
+                    base.as_ref()
+                        .map(|(key, facts)| (key.query.as_str(), facts.query()))
+                });
+                Arc::new(selection::ReviewQuery::prepare_from(
+                    collection, &query, &bases, permit,
+                )?)
             } else {
                 let bases = bases.each_ref().map(|base| {
                     base.as_ref()
@@ -4950,6 +5079,7 @@ fn prepare_loaded_entry_provider(
         entries.startup_location = Some(resolve_startup_location(location, permit)?);
     }
     entries.query_key = Some(QueryKey {
+        review: None,
         directory_scope: entries
             .directory_scope
             .as_ref()

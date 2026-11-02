@@ -1196,3 +1196,54 @@ fn cancelled_historical_read_returns_cancellation() {
     assert_eq!(job.wait_result().err().as_deref(), Some("cancelled"));
     assert_eq!(checks.load(Ordering::SeqCst), 2);
 }
+
+#[test]
+fn shared_history_preserves_mark_order_and_annotation_queries() {
+    let text = "alpha line\nalpine line\nbeta line\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("current.txt", text.as_bytes())]);
+    let current = fixture.path().join("current.txt");
+    let marks = [
+        (current.clone(), 1, 0, None),
+        (current.clone(), 2, 0, None),
+        (current.clone(), 3, 0, None),
+    ];
+    let (_, _, mut picker) = external_mark_picker(
+        &current,
+        text,
+        &crate::mode::FUNDAMENTAL_MODE,
+        (100, 30),
+        &marks,
+        |_| {},
+    );
+    picker.wait_for_labels();
+    for query in [
+        "al",
+        "alp",
+        "alpi",
+        "alp",
+        "al | beta",
+        "!alpha",
+        "&current",
+    ] {
+        let before = picker.matches.len();
+        picker.query = query.to_owned();
+        picker.refresh();
+        if query == "alpi" {
+            assert_eq!(picker.filter_history.visits(), before);
+        }
+        let matcher = crate::search_pattern::Orderless::new(query);
+        let expected = (0..picker.candidates.len())
+            .rev()
+            .filter(|&index| {
+                picker.in_scope[index] && picker.eligible[index] == Some(true) && {
+                    let label = &picker.labels[index];
+                    matcher.matches(crate::search_pattern::Candidate {
+                        text: &label.line,
+                        annotation: Some(&label.annotation()),
+                    })
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(picker.matches, expected, "{query}");
+    }
+}

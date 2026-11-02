@@ -1991,12 +1991,14 @@ fn ranking_preparation_is_bounded_and_repeated_filtering_reuses_match_capacity()
     picker.refresh();
     let ranked_before = picker.ranked_candidates.clone();
     let capacity = picker.matches.capacity();
+    picker.filter_history.clear();
     let (_, broad_allocations) = crate::alloc_count::count_allocations(|| picker.refilter(None));
     picker.query = "not-a-match".to_owned();
     picker.refilter(None);
     assert!(picker.matches.is_empty());
     assert_eq!(picker.matches.capacity(), capacity);
     picker.query = "rs".to_owned();
+    picker.filter_history.clear();
     let (_, broad_again_allocations) =
         crate::alloc_count::count_allocations(|| picker.refilter(None));
     assert_eq!(picker.matches.len(), picker.candidates.len());
@@ -2893,4 +2895,42 @@ fn include_entries_stop_between_path_probes() {
     assert_eq!(result.unwrap_err(), "cancelled");
     assert_eq!(checks, 2);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn shared_history_narrows_file_results_and_invalidates_replaced_candidates() {
+    let mut picker = drawing_picker("=file-0");
+    let old_count = picker.matches.len();
+    picker.query = "=file-00".to_owned();
+    picker.refresh();
+    assert_eq!(picker.filter_history.visits(), old_count);
+    let full = |picker: &FilePicker| {
+        let matcher = crate::search_pattern::Orderless::with_options(
+            &picker.query,
+            crate::search_pattern::QueryOptions::PATH,
+        );
+        picker
+            .ranked_candidates
+            .iter()
+            .copied()
+            .filter(|&index| matcher.matches(&picker.labels[index]))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(picker.matches, full(&picker));
+    for query in ["file-0", "file-0 | other", "!file-0", "!file-00", "file.*"] {
+        picker.query = query.to_owned();
+        picker.refresh();
+        assert_eq!(picker.matches, full(&picker), "{query}");
+    }
+    let root = Path::new("/picker-history");
+    let mut buffers = FilePicker::marked_buffers(
+        root,
+        &[root.join("alpha"), root.join("beta")],
+        test_origin(),
+    );
+    buffers.query = "alp".to_owned();
+    buffers.refresh();
+    assert!(buffers.refresh_buffers(&[root.join("beta"), root.join("alpine")]));
+    assert_eq!(buffers.matches.len(), 1);
+    assert_eq!(buffers.candidates[buffers.matches[0]], root.join("alpine"));
 }

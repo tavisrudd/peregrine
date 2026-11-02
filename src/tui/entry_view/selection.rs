@@ -348,28 +348,73 @@ impl EntryWindow {
 
 pub(super) struct ReviewQuery {
     candidates: Vec<Arc<Candidate>>,
+    indices: Vec<u32>,
+    #[cfg(test)]
+    visits: usize,
 }
 impl ReviewQuery {
-    pub(super) fn prepare(
+    pub(super) fn prepare_from(
         snapshot: SelectionSnapshot,
         query: &str,
+        bases: &[Option<(&str, &dyn EntryQuery)>],
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
+        use crate::search_pattern::QueryOptions;
         let matcher = crate::search_pattern::Orderless::new(query);
         if !matcher.errors().is_empty() {
             return Err(matcher.errors().join("; "));
         }
+        let base = refining_candidates(query, QueryOptions::default(), bases);
+        let all = 0..if base.is_some() {
+            0
+        } else {
+            snapshot.members.len() as u32
+        };
         let mut candidates = Vec::new();
-        for member in snapshot.members {
+        let mut indices = Vec::new();
+        #[cfg(test)]
+        let mut visits = 0;
+        for index in all.chain(base.into_iter().flatten().copied()) {
             permit.check()?;
+            #[cfg(test)]
+            {
+                visits += 1;
+            }
+            let member = &snapshot.members[index as usize];
             if matcher.matches(&member.label) {
-                candidates.push(member);
+                candidates.push(member.clone());
+                indices.push(index);
             }
         }
-        Ok(Self { candidates })
+        Ok(Self {
+            candidates,
+            indices,
+            #[cfg(test)]
+            visits,
+        })
     }
 }
 impl EntryQuery for ReviewQuery {
+    fn cache_retained_bytes(&self) -> Option<usize> {
+        Some(
+            std::mem::size_of::<Self>()
+                .saturating_add(self.candidates.capacity() * std::mem::size_of::<Arc<Candidate>>())
+                .saturating_add(self.indices.capacity() * std::mem::size_of::<u32>())
+                .saturating_add(
+                    self.candidates
+                        .iter()
+                        .map(|candidate| candidate.retained_bytes())
+                        .sum::<usize>(),
+                ),
+        )
+    }
+    fn candidate_indices(&self) -> Option<&[u32]> {
+        Some(&self.indices)
+    }
+    #[cfg(test)]
+    fn candidate_visits(&self) -> Option<usize> {
+        Some(self.visits)
+    }
     fn containing_file(&self, candidate: &Candidate) -> Option<Arc<Candidate>> {
         (!matches!(candidate.target, SelectionTarget::Directory(_)))
             .then(|| candidate.containing_file())

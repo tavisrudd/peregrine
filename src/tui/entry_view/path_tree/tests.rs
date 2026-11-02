@@ -175,6 +175,37 @@ fn projects_only_matches_project_roots_and_retains_context_without_targets() {
         empty.rows.is_empty(),
         "project queries match roots rather than their children"
     );
+    let base = tree
+        .prepare_query("src", None, true, None, &permit)
+        .unwrap();
+    let narrowed = tree
+        .prepare_query("src b", None, true, Some(base.candidates()), &permit)
+        .unwrap();
+    let full = tree
+        .prepare_query("src b", None, true, None, &permit)
+        .unwrap();
+    assert_eq!(narrowed.candidates(), full.candidates());
+    assert_eq!(narrowed.visits(), base.candidates().len());
+    for width in [54, 100] {
+        let a = tree
+            .project_prepared(&narrowed, (30, width), None, &permit)
+            .unwrap();
+        let b = tree
+            .project_prepared(&full, (30, width), None, &permit)
+            .unwrap();
+        assert_eq!(self::paths(&a), self::paths(&b));
+        assert_eq!(a.selected, b.selected);
+        assert_eq!(
+            a.rows
+                .iter()
+                .map(|row| (&row.text, &row.highlights))
+                .collect::<Vec<_>>(),
+            b.rows
+                .iter()
+                .map(|row| (&row.text, &row.highlights))
+                .collect::<Vec<_>>()
+        );
+    }
 }
 #[test]
 fn prepared_selection_preserves_distinct_raw_path_spellings() {

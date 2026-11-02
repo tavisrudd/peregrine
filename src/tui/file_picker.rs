@@ -217,6 +217,7 @@ pub(super) struct FilePicker {
     /// worker replaces its valid provisional listing order with the ranked order.
     ranked_candidates: Vec<usize>,
     matches: Vec<usize>,
+    filter_history: super::entry_view::FilterHistory,
     pub(super) selected: usize,
     /// An explicit user or root-history choice should survive scan updates.
     selection_explicit: bool,
@@ -627,6 +628,7 @@ impl FilePicker {
             candidate_ranks,
             ranked_candidates,
             matches,
+            filter_history: Default::default(),
             selected: 0,
             selection_explicit: false,
             query: String::new(),
@@ -692,6 +694,7 @@ impl FilePicker {
             candidate_ranks: Vec::new(),
             ranked_candidates: Vec::new(),
             matches,
+            filter_history: Default::default(),
             selected: 0,
             selection_explicit: false,
             query: String::new(),
@@ -719,6 +722,7 @@ impl FilePicker {
             return false;
         }
         let selected = self.selected_path().map(Path::to_owned);
+        self.filter_history.clear();
         self.labels = candidates
             .iter()
             .map(|path| candidate_label(&self.root, path))
@@ -818,6 +822,7 @@ impl FilePicker {
                         self.selection_explicit = true;
                     }
                 }
+                self.filter_history.clear();
                 let mut seen: HashSet<_> = self.candidates.iter().cloned().collect();
                 let mut discovered_to_candidate = Vec::with_capacity(files.len());
                 for ((path, label), rank) in files.into_iter().zip(labels).zip(file_ranks) {
@@ -1023,6 +1028,7 @@ impl FilePicker {
     /// Keeps the candidates under the root, and without hidden ones while
     /// those are off, and recomputes their labels.
     fn drop_stale_candidates(&mut self) {
+        self.filter_history.clear();
         let root = &self.root;
         let show_hidden = self.show_hidden;
         let mut labels = Vec::with_capacity(self.candidates.len());
@@ -1084,24 +1090,21 @@ impl FilePicker {
     /// such as a finished scan cannot drop them.
     fn refilter(&mut self, keep: Option<&Path>) {
         let query = crate::search_pattern::syntax::Query::parse(&self.query);
-        let has_terms = !query.groups.is_empty();
-        let matcher = Orderless::from_query(&query, crate::search_pattern::QueryOptions::PATH);
-        self.matches.clear();
-        if matches!(self.kind, PickerKind::ProjectFiles) && has_terms {
-            self.matches.extend(
-                self.ranked_candidates
-                    .iter()
-                    .copied()
-                    .filter(|index| matcher.matches(&self.labels[*index])),
-            );
+        let ranked = matches!(self.kind, PickerKind::ProjectFiles) && !query.groups.is_empty();
+        let ordinary = if ranked { 0..0 } else { 0..self.labels.len() };
+        let ordered = if ranked {
+            self.ranked_candidates.as_slice()
         } else {
-            self.matches.extend(
-                self.labels
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, label)| matcher.matches(label).then_some(index)),
-            );
-        }
+            &[]
+        };
+        self.filter_history.filter(
+            &self.query,
+            crate::search_pattern::QueryOptions::PATH,
+            ranked,
+            &mut self.matches,
+            ordinary.chain(ordered.iter().copied()),
+            |index, matcher| matcher.matches(&self.labels[index]),
+        );
         self.selected = keep
             .and_then(|path| {
                 self.matches
