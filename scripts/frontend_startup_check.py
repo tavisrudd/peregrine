@@ -343,6 +343,14 @@ def exercise_capture(binary, root, width):
     assert "Zoxide:" in "\n".join(observer.checkpoint_frame(menu, shown).rows)
     assert not report.findings, report.findings
 
+    palette = observer.capture(binary, document, width, 30, [("\x1bx", 1, 0)])
+    report = observer.Report("command palette barrier")
+    shown = observer.frames(palette, width, 30, report)
+    assert palette.input_raw == b"\x1bx"
+    assert palette.barriers[-1]['admitted_through_byte'] == '2'
+    assert "M-x:" in "\n".join(observer.checkpoint_frame(palette, shown).rows)
+    assert not report.findings, report.findings
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

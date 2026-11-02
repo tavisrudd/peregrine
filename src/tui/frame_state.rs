@@ -2188,12 +2188,16 @@ impl SessionRuntime {
         !selected.geometry_pending()
             && selected.shared_fresh()
             && self
+                .navigation
+                .position_witness(layout)
+                .is_some_and(|witness| self.frame.display.canvas.positions.image_current(&witness))
+            && self
                 .frame
                 .input
                 .overlay
                 .accepted_image(facts)
                 .or_else(|| selected.accepted_image(facts))
-                .unwrap_or_else(|| self.link_witness_current(layout))
+                .unwrap_or(true)
             && self.frame.display.others.iter().all(|layout| {
                 let reference = self.reference(layout.window);
                 let Some(view) = self.navigation.parked_view(reference) else {

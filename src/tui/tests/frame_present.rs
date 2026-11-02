@@ -2427,6 +2427,38 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
     }
 }
 
+#[test]
+fn covered_selected_image_does_not_restore_input_authority() {
+    let fixture = Fixture::new("covered-image-witness");
+    for width in [100, 54] {
+        let mut runtime = session(&fixture, width);
+        publish_checked(&mut runtime, "uncovered selected image");
+        runtime.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+            &runtime.frame.input.keymap, &crate::mode::ORG_MODE,
+        ));
+        publish_checked(&mut runtime, "covered selected image");
+        let layout = runtime.frame.display.presented;
+        let witness = runtime.navigation.position_witness(layout).unwrap();
+        assert!(runtime.frame.display.canvas.positions.image_current(&witness));
+        assert!(!runtime.link_witness_current(layout), "cover must not grant input authority");
+        assert!(super::super::interaction_readiness::frame_complete(&runtime, false));
+        runtime.navigation.app.top += 1;
+        assert!(!super::super::interaction_readiness::frame_complete(&runtime, false),
+                "unpresented viewport must not satisfy the image witness");
+        runtime.navigation.app.top -= 1;
+        assert!(super::super::interaction_readiness::frame_complete(&runtime, false));
+        let draft = frame_present::prepare_owned(&mut runtime, false, true).unwrap().unwrap();
+        let mut failed = TestOutput::new();
+        failed.fail_flush = true;
+        assert!(frame_present::publish(
+            PresentFacets { navigation: &mut runtime.navigation, frame: &mut runtime.frame,
+                            messages: &mut runtime.messages },
+            &mut failed, draft, None,
+        ).is_err());
+        assert!(!runtime.frame.display.canvas.positions.image_current(&witness));
+    }
+}
+
 fn zoxide_fixture_gated_neighbour(
     fixture: &Fixture,
     session: &mut SessionRuntime,

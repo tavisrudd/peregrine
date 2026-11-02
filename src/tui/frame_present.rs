@@ -740,6 +740,11 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
         written,
         kept_body_rows,
     );
+    frame
+        .display
+        .canvas
+        .positions
+        .accept_image(navigation.position_witness(layout));
     frame.commit_parked_link_witnesses(navigation);
     key_input::accept_terminal_region(output.origin(), frame.display.canvas.height());
     output.mark_presented(frame.display.canvas.cursor());

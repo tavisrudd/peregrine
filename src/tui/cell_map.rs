@@ -767,6 +767,8 @@ impl Draft {
 pub(super) struct PresentedCells {
     pending: Draft,
     accepted: Image,
+    // Image correspondence does not grant source-cell or pointer authority.
+    accepted_image: Option<Witness>,
     pub buffer: Option<BufferId>,
     known: bool,
     pub scratch: Vec<crate::render::provenance::Run>,
@@ -1229,8 +1231,16 @@ impl PresentedCells {
         self.known = true;
     }
 
+    /// Record the selected interpretation only after the frame was flushed.
+    pub(super) fn accept_image(&mut self, witness: Option<Witness>) {
+        self.accepted_image = witness;
+    }
+    pub(super) fn image_current(&self, witness: &Witness) -> bool {
+        self.known && self.accepted_image.as_ref() == Some(witness)
+    }
     pub fn failed(&mut self) {
         self.known = false;
+        self.accepted_image = None;
     }
     pub fn current(&self, witness: &Witness) -> bool {
         self.known && self.accepted.owners.iter().any(|owner| owner == witness)

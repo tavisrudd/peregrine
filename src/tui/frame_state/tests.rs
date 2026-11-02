@@ -1710,6 +1710,7 @@ fn held_search_queue_is_bounded_and_real_query_edits_cancel_every_intent() {
     let mut session = session(&fixture, 100);
     session.frame.display.presented = draw_frame(&mut session, 100);
     session.frame.display.canvas.positions.completed();
+    accept_selected_image(&mut session);
     assert!(super::super::interaction_readiness::frame_complete(
         &session, false
     ));
@@ -2450,6 +2451,12 @@ fn present_cursor_frame(session: &mut SessionRuntime, width: usize) {
     session.frame.display.presented = layout;
     let witness = session.navigation.position_witness(layout).unwrap();
     assert!(session.frame.display.canvas.positions.current(&witness));
+    session
+        .frame
+        .display
+        .canvas
+        .positions
+        .accept_image(Some(witness));
 }
 
 #[test]
@@ -6268,6 +6275,13 @@ fn pending_inactive_link_keeps_its_original_projection_proof() {
     }
 }
 
+fn accept_selected_image(session: &mut SessionRuntime) {
+    let witness = session
+        .navigation
+        .position_witness(session.frame.display.presented);
+    session.frame.display.canvas.positions.accept_image(witness);
+}
+
 #[test]
 fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
     for width in [86, 120] {
@@ -6284,6 +6298,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
             assert!(session.select_window(other));
             session.frame.display.presented = draw_frame(&mut session, width);
             session.frame.display.canvas.positions.completed();
+            accept_selected_image(&mut session);
             session.commit_parked_link_witnesses();
             let layout = session.frame.display.others[0];
             assert!(session.link_witness_current(layout));
@@ -6330,6 +6345,7 @@ fn selected_barrier_requires_accepted_viewport_snapshot_and_shared_state() {
         let mut session = session(&fixture, 100);
         session.frame.display.presented = draw_frame(&mut session, 100);
         session.frame.display.canvas.positions.completed();
+        accept_selected_image(&mut session);
         assert!(super::super::interaction_readiness::frame_complete(
             &session, false
         ));
@@ -6364,6 +6380,7 @@ fn selected_barrier_requires_accepted_viewport_snapshot_and_shared_state() {
         }
         session.frame.display.presented = draw_frame(&mut session, 100);
         session.frame.display.canvas.positions.completed();
+        accept_selected_image(&mut session);
         assert!(super::super::interaction_readiness::frame_complete(
             &session, false
         ));
@@ -6386,6 +6403,7 @@ fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
     assert!(session.select_window(other));
     session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
     session.frame.display.canvas.positions.completed();
+    accept_selected_image(&mut session);
     session.commit_parked_link_witnesses();
     let layout = session.frame.display.others[0];
     assert!(session.accepted_windows_ready());
@@ -6426,6 +6444,7 @@ fn accepted_peer_readiness_observes_stale_shared_folds_without_refreshing() {
     session.navigation.refresh_buffer_state();
     session.frame.display.presented = draw_frame(&mut session, LINK_SPLIT_WIDTH);
     session.frame.display.canvas.positions.completed();
+    accept_selected_image(&mut session);
     session.commit_parked_link_witnesses();
     assert!(session.accepted_windows_ready());
 }

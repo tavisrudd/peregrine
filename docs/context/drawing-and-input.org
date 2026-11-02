@@ -137,9 +137,11 @@ The frame barrier uses those same task and render facts with frame-wide input
 queues and all visible windows. It observes selected and parked freshness
 without refreshing them; the shared fold generation and the existing accepted
 position witness cover shared state and the last painted interpretation and
-geometry. Entry surfaces use their existing accepted entry witness; the file
-information cover checks its current render cache and accepted canvas. Ordinary
-loop admission retains the existing peer refresh. The terminal listener publishes a
+geometry. Every successful frame also records one selected-window image witness,
+including under covers; it grants no source or pointer input authority. Entry
+surfaces use their existing accepted entry witness; the file information cover
+checks its current render cache and accepted canvas. Ordinary loop admission
+retains the existing peer refresh. The terminal listener publishes a
 byte-prefix fence only after its ring publication; the existing reader and
 decoder separately establish admission and drain. A successful presentation
 records the output transport's flushed byte position and accepted serial.
