@@ -2774,6 +2774,105 @@ fn a_tree_sitter_preview_parses_whole_only_once_accepted() {
 }
 
 #[test]
+fn source_motion_is_stable_across_outline_publication() {
+    let run = |path: &Path, release_step: usize, width| {
+        let link = FileLink {
+            path: path.to_path_buf(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        };
+        let mut view = SourceView::open_in_window(
+            &link,
+            crate::mode::mode_for(path),
+            width,
+            30,
+            Some(buffer::PickerRows {
+                contents_only: true,
+                rows: 30,
+                current_line: false,
+            }),
+        )
+        .unwrap();
+        view.external_picker_rows = None;
+        view.go_to(view.total / 2);
+        view.wait_until("provisional rows", |v| v.first_viewport_ready());
+        let mut frame = Canvas::new(width, 30);
+        let mut trace = Vec::new();
+        for step in 0..120 {
+            if step == release_step {
+                view.start_outline();
+                view.wait_for_outline();
+                view.wait_until("exact rows", |v| v.row_exact(v.point));
+            }
+            let code = if step < 40 {
+                KeyCode::Down
+            } else if step < 80 {
+                KeyCode::PageDown
+            } else {
+                KeyCode::Up
+            };
+            view.handle(Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
+            view.poll();
+            view.draw(&mut frame).unwrap();
+            let content_top = view.frame_layout().content_top(view.top);
+            let layout = view.frame_layout();
+            let body = (layout.rects.body.y..layout.rects.body.y + layout.rects.body.height)
+                .map(|row| frame.row_text(row))
+                .collect::<Vec<_>>();
+            trace.push((
+                (
+                    view.point,
+                    view.point_part,
+                    view.point_column,
+                    view.point_position
+                        .as_ref()
+                        .map(|p| (p.byte(), p.affinity())),
+                    view.horizontal_offset,
+                    view.visible
+                        .line_at(content_top)
+                        .map(|line| (line, view.visible.part_at(content_top))),
+                ),
+                view.top,
+                content_top.saturating_sub(view.top),
+                body,
+            ));
+        }
+        trace
+    };
+    for (extension, source) in [
+        ("py", include_str!("../../../scripts/bench_ab.py")),
+        ("rs", include_str!("../source_view.rs")),
+    ] {
+        let path = std::env::temp_dir().join(format!(
+            "pere-motion-publication-{}.{}",
+            std::process::id(),
+            extension
+        ));
+        fs::write(&path, source).unwrap();
+        for width in [100, 54] {
+            let before = run(&path, 0, width);
+            let during = run(&path, 60, width);
+            let after = run(&path, usize::MAX, width);
+            for (label, other) in [("during", during), ("after", after)] {
+                for (step, (a, b)) in before.iter().zip(&other).enumerate() {
+                    assert_eq!(
+                        (a.0 .0, a.0 .1, a.0 .2, a.0 .3, a.0 .4),
+                        (b.0 .0, b.0 .1, b.0 .2, b.0 .3, b.0 .4),
+                        "{extension} width {width} {label} step {step}"
+                    );
+                    if a.2 == b.2 {
+                        assert_eq!(a.3, b.3, "{extension} width {width} {label} step {step}: displayed body with same header");
+                    }
+                }
+            }
+        }
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
 fn a_preview_projects_only_its_viewport_until_accepted() {
     use buffer::PickerPanel;
     // Wrapped comment lines; one file below and one above the size at
