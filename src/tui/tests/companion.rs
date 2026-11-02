@@ -7,6 +7,64 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use std::path::Path;
 
 #[test]
+fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_repeat() {
+    use crate::tui::buffer::{LineLinks, LinkHover, PresentedLinks};
+    use crate::tui::window::{self, WindowPaint};
+    for width in [54, 100] {
+        for (name, source) in [
+            ("tree.org", "* Prefix [[file:target.org][Link]]\n"),
+            ("tree.md", "# Prefix [Link](target.org)\n"),
+        ] {
+            let mut app = App::new(source, Path::new(name), width, 30);
+            app.enter_tree();
+            let mut canvas = Canvas::new(width, 30);
+            app.draw(&mut canvas).unwrap();
+            app.commit_tree_paint(true);
+            let layout = app.frame_layout();
+            let target = window::MouseTarget::Companion(layout.window);
+            let body = layout.body_input(target).unwrap();
+            let tree = app.tree_cache.as_ref().unwrap();
+            let (row, link) = &tree.links[0];
+            let mouse = MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: (body.origin.0 + link.start) as u16,
+                row: (body.origin.1 + row - tree.top) as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            assert!(app.hover_link(mouse, layout, target));
+            assert!(app
+                .hovered_preview_link()
+                .unwrap()
+                .target
+                .ends_with("target.org"));
+            assert!(app
+                .presented_link(mouse, layout, target)
+                .unwrap()
+                .target
+                .ends_with("target.org"));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(!app.hover_link(mouse, layout, target));
+                }
+            });
+            assert_eq!(allocations, 0);
+            let adjacent = MouseEvent {
+                column: mouse.column - 1,
+                ..mouse
+            };
+            assert!(app.presented_link(adjacent, layout, target).is_none());
+            assert!(app.hover_link(adjacent, layout, target));
+            assert!(app.hovered_preview_link().is_none());
+            assert!(app.hover_link(mouse, layout, target));
+            app.commit_tree_paint(false);
+            assert!(app.presented_link(mouse, layout, target).is_none());
+            assert!(app.hover_link(mouse, layout, target));
+            assert!(app.hovered_preview_link().is_none());
+        }
+    }
+}
+
+#[test]
 fn accepted_companion_selection_is_visible_after_layout_restores_preview() {
     use crate::tui::window::{self, LinkPreviewSpace};
     for width in [54, 100] {

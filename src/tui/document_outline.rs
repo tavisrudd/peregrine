@@ -134,6 +134,35 @@ impl std::ops::DerefMut for TreeOutline {
 }
 
 impl TreeOutline {
+    pub(super) fn link_at(
+        &self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+    ) -> Option<(usize, usize)> {
+        let body = layout.body_input(target)?;
+        let width = layout
+            .companion
+            .or(layout.tree.then_some(layout.rects))?
+            .body
+            .width;
+        let (column, offset) = body.content_offset(mouse.column as usize, mouse.row as usize)?;
+        let row = self.top.checked_add(offset)?;
+        if row < self.range_start || row >= self.range_end {
+            return None;
+        }
+        let painted = self.state.painted_end(row, width.saturating_sub(1))?;
+        let range = self.row_link_range(row);
+        let index = super::segment_targets::hit_painted(
+            column,
+            painted,
+            self.links[range.clone()]
+                .iter()
+                .enumerate()
+                .map(|(index, (_, link))| (link.start, link.end, range.start + index)),
+        )?;
+        Some((row, index))
+    }
     pub(super) fn clear_hover(&mut self) -> bool {
         if self.hovered.take().is_none() {
             return false;
@@ -697,6 +726,42 @@ impl buffer::LinkHover for App {
         layout: window::FrameLayout,
         target: window::MouseTarget,
     ) -> bool {
+        if matches!(target, window::MouseTarget::Companion(id) if id == layout.window)
+            && self.viewport_preview.is_none()
+        {
+            let left_other = self.hovered_link.is_some() || self.header.has_hover();
+            if left_other {
+                self.clear_link_hover();
+                self.arm_hover_preview();
+            }
+            let tree = match self.tree_cache.as_mut() {
+                Some(tree) => tree,
+                None => return left_other,
+            };
+            let hit = tree.link_at(mouse, layout, target);
+            let fact = hit.map(|(row, index)| {
+                let link = &tree.links[index].1;
+                buffer::HoverFact {
+                    span: (row, link.start, link.end),
+                    target: &link.target,
+                    anchor: link.anchor,
+                }
+            });
+            let before = tree.hovered;
+            let changed = buffer::HoverState {
+                link: &mut tree.hovered,
+                header: &mut self.header,
+                echo: &mut self.echo_message,
+            }
+            .update(fact, buffer::HoverMiss::OnlyWhenHovered);
+            if before != tree.hovered {
+                tree.hover_epoch = tree.hover_epoch.wrapping_add(1);
+                self.hovered_link = None;
+                self.header.set_hover(None);
+                self.arm_hover_preview();
+            }
+            return changed || left_other;
+        }
         if self.tree_only()
             || layout.tree
             || self.viewport_preview.is_some()

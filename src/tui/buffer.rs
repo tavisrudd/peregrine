@@ -47,7 +47,7 @@ impl HoverFact<'_> {
         echo == Some(self.target)
     }
 
-    fn target_text(&self) -> String {
+    pub(super) fn target_text(&self) -> String {
         let mut target = String::with_capacity(self.target.len() + usize::from(self.anchor));
         if self.anchor {
             target.push('#');

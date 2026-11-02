@@ -950,8 +950,8 @@ the width; deeper levels keep their bullet but no more indent. The header
 breadcrumb drops middle ancestors before it shortens the first or the current
 heading's name. Embedded links in an Org breadcrumb keep their own clickable
 targets; clicking the surrounding heading label visits that heading. Hidden
-link text and an elision marker do not follow a link. Document body and header
-links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
+link text and an elision marker do not follow a link. Document body, header and
+tree links use `core/mouse-follow-link`; Alt-click opens the target in the editor.
 Resolution and editor waits run in cancellable background work; new input can
 cancel a pending wait.
 
@@ -1501,8 +1501,9 @@ over these faces.
 In source files, a position between symbols selects the following symbol; Org and Markdown retain section containment.
 
 Ctrl-left-click on a tree label selects that heading or symbol, accepts its
-contents position and hides the tree. It works from either pane’s focus. Header,
-blank and stale hits leave selection and focus alone.
+contents position and hides the tree. It works from either pane’s focus. A
+painted link in an Org or Markdown tree heading follows the usual link mouse
+commands instead. Header, blank and stale hits leave selection and focus alone.
 
 When a visible tree is inactive, clicking on or before a row’s text (including
 one trailing blank column) jumps the contents to that entry and keeps contents
@@ -1518,9 +1519,10 @@ outline header. While the tree has focus, `/`,
 `C-s` and `C-r` search only the tree rows; text in the contents body does not
 match. Accepting a tree search keeps focus in the tree.
 
-A click focuses its window; the wheel scrolls the window under the pointer,
-and hover acts in the contents. The tree's selection, scrolling and visibility
-stay with its buffer across file switches and history returns.
+A click focuses its window; the wheel scrolls the window under the pointer.
+Hovering a painted tree heading link highlights it and shows its target, and
+can select the link preview when space permits. The tree's selection, scrolling
+and visibility stay with its buffer across file switches and history returns.
 
 `z` (`outline-narrow-to-subtree-toggle`) narrows the window to the subtree at
 point: the heading or source symbol and everything under it. From the heading

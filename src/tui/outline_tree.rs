@@ -686,7 +686,6 @@ impl OutlineTree {
             std::mem::swap(&mut self.staged_extents, &mut self.accepted_extents);
         }
     }
-    #[cfg(test)]
     pub fn painted_end(&self, row: usize, width: usize) -> Option<usize> {
         (self.accepted_paint == Some((self.top, width))).then_some(())?;
         self.accepted_extents

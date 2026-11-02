@@ -531,6 +531,23 @@ impl buffer::PresentedLinks for App {
         layout: window::FrameLayout,
         target: window::MouseTarget,
     ) -> Option<buffer::SelectedLink> {
+        if matches!(target, window::MouseTarget::Companion(id) if id == layout.window)
+            && self.viewport_preview.is_none()
+        {
+            let tree = self.tree_cache.as_ref()?;
+            let (row, index) = tree.link_at(mouse, layout, target)?;
+            let link = &tree.links[index].1;
+            return Some(buffer::SelectedLink {
+                anchor: link.anchor,
+                target: buffer::HoverFact {
+                    span: (row, link.start, link.end),
+                    target: &link.target,
+                    anchor: link.anchor,
+                }
+                .target_text(),
+                prepared_offset: self.source_byte_base.checked_add(link.offset),
+            });
+        }
         if self.tree_only() || self.viewport_preview.is_some() || layout.panel_input(target) {
             return None;
         }
@@ -728,6 +745,9 @@ impl window::WindowPaint for App {
             return None;
         }
         let tree = self.tree_cache.as_ref()?;
+        if tree.hovered.is_some() {
+            return None;
+        }
         let mut witness = self.paint_witness(buffer, *layout);
         witness.top = tree.top;
         Some((
@@ -6912,6 +6932,7 @@ fn run_core_loop(
                     });
                 }
             }
+            let mut tree_link = None;
             let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
                 if let Some(mut input) = event_input.take() {
                     let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline()
@@ -7392,8 +7413,21 @@ fn run_core_loop(
                         }
                         if matches!(routed.target, window::MouseTarget::Companion(_))
                             && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                        {
+                            tree_link = runtime.navigation.selected_view().presented_link(
+                                routed.event,
+                                runtime.frame.display.presented,
+                                routed.target,
+                            );
+                            if tree_link.is_some() && runtime.frame.display.redraw {
+                                break 'turn Ok(Continue);
+                            }
+                        }
+                        if matches!(routed.target, window::MouseTarget::Companion(_))
+                            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                             && mouse.modifiers.contains(KeyModifiers::CONTROL)
                             && !runtime.frame.input.overlay.is_menu()
+                            && tree_link.is_none()
                         {
                             // A pending redraw means this event's screen coordinates no
                             // longer identify the tree rows the user saw. Consume the
@@ -7439,6 +7473,22 @@ fn run_core_loop(
                             break 'turn Ok(Continue);
                         }
                         runtime.overlay_motion(routed);
+                        if matches!(routed.target, window::MouseTarget::Companion(_))
+                            && mouse.kind == MouseEventKind::Moved
+                            && runtime.frame.input.overlay.is_none()
+                        {
+                            runtime.frame.display.redraw |= runtime
+                                .navigation
+                                .selected_view_mut()
+                                .pointer_window(Some(true));
+                            runtime.frame.display.redraw |=
+                                selected_link_hover(&mut runtime.navigation).hover_link(
+                                    routed.event,
+                                    runtime.frame.display.presented,
+                                    routed.target,
+                                );
+                            break 'turn Ok(Continue);
+                        }
                         if matches!(routed.target, window::MouseTarget::Window(_))
                             && runtime
                                 .frame
@@ -7477,11 +7527,16 @@ fn run_core_loop(
                             );
                                 interaction_context::implementation(keymap::Mode::Tree.name());
                             }
-                            if let Some(binding) = window::inactive_companion_mouse_in(
-                                runtime.navigation.selected_view_mut(),
-                                routed.event,
-                                runtime.frame.display.presented.body_input(routed.target),
-                            ) {
+                            if let Some(binding) = (tree_link.is_none())
+                                .then(|| {
+                                    window::inactive_companion_mouse_in(
+                                        runtime.navigation.selected_view_mut(),
+                                        routed.event,
+                                        runtime.frame.display.presented.body_input(routed.target),
+                                    )
+                                })
+                                .flatten()
+                            {
                                 runtime.admit_owned_command(binding.command);
                                 interaction_context::implementation(keymap::Mode::Tree.name());
                                 let target = if binding.command == ViewCommand::ToggleTree {
@@ -7508,9 +7563,16 @@ fn run_core_loop(
                         if matches!(mouse.kind, MouseEventKind::Down(_))
                             && !runtime.frame.input.overlay.is_menu()
                         {
+                            let focus_target = if tree_link.is_some()
+                                && !runtime.navigation.selected_view().tree_focused()
+                            {
+                                window::MouseTarget::Window(runtime.frame.display.presented.window)
+                            } else {
+                                routed.target
+                            };
                             runtime.frame.display.redraw |= select_input_window(
                                 &mut runtime.frame.selection,
-                                routed.target,
+                                focus_target,
                                 &mut runtime.frame.input.keymap,
                                 &mut runtime.frame.input.which_key_due,
                                 &mut runtime.frame.input.which_key_visible,
@@ -7536,7 +7598,8 @@ fn run_core_loop(
                         if !runtime.frame.input.overlay.is_menu() && routed.target.focus().is_some()
                         {
                             let tree = matches!(routed.target, window::MouseTarget::Companion(_));
-                            if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                            if matches!(mouse.kind, MouseEventKind::Down(_)) && tree_link.is_none()
+                            {
                                 window::focus_companion(
                                     runtime.navigation.selected_view_mut(),
                                     tree,
@@ -9386,11 +9449,11 @@ fn run_core_loop(
                     let panel_input = runtime.frame.display.presented.panel_input(target);
                     if !panel_input
                         && mouse.kind == MouseEventKind::Down(MouseButton::Left)
-                        && !runtime.navigation.app.tree_only()
                         && runtime.navigation.app.viewport_preview.is_none()
                     {
                         if let Some(byte) = pointer_point
                             .as_ref()
+                            .filter(|_| !matches!(target, window::MouseTarget::Companion(_)))
                             .map(|point| point.target.hit.byte)
                             .filter(|byte| runtime.navigation.app.prepared_action(*byte).is_some())
                         {
@@ -9440,7 +9503,8 @@ fn run_core_loop(
                                 break 'turn Ok(Continue);
                             }
                         }
-                        if runtime.navigation.app.explicit_preview()
+                        if !matches!(target, window::MouseTarget::Companion(_))
+                            && runtime.navigation.app.explicit_preview()
                             && pointer_point.as_ref().is_none_or(|point| {
                                 runtime
                                     .navigation
@@ -9468,16 +9532,22 @@ fn run_core_loop(
                                 runtime.navigation.app.close_explicit_preview();
                         }
                         // A click is a position too: the hover follows it.
-                        runtime.navigation.app.update_hover_in(
-                            mouse,
-                            runtime.frame.display.presented.body_input(target),
-                        );
-                        if let Some(link) = buffer::PresentedLinks::presented_link(
-                            &runtime.navigation.app,
-                            mouse,
-                            runtime.frame.display.presented,
-                            target,
-                        ) {
+                        if !matches!(target, window::MouseTarget::Companion(_)) {
+                            runtime.navigation.app.update_hover_in(
+                                mouse,
+                                runtime.frame.display.presented.body_input(target),
+                            );
+                        }
+                        let link = if matches!(target, window::MouseTarget::Companion(_)) {
+                            tree_link.take()
+                        } else {
+                            runtime.navigation.selected_view().presented_link(
+                                mouse,
+                                runtime.frame.display.presented,
+                                target,
+                            )
+                        };
+                        if let Some(link) = link {
                             let area = if link.anchor {
                                 keymap::PointerArea::DocumentAnchor
                             } else {
@@ -9519,10 +9589,11 @@ fn run_core_loop(
                                 prepared_offset: link.prepared_offset,
                                 external: command == Some(ViewCommand::MouseFollowLink)
                                     && mouse.modifiers.contains(KeyModifiers::ALT),
-                                pointer: Some((
-                                    mouse,
-                                    runtime.frame.display.presented.body_input(target),
-                                )),
+                                pointer: (!matches!(target, window::MouseTarget::Companion(_)))
+                                    .then_some((
+                                        mouse,
+                                        runtime.frame.display.presented.body_input(target),
+                                    )),
                             };
                             let job = if command == Some(ViewCommand::OpenLinkOtherWindow) {
                                 activate_document_link_other(runtime, source, activation)

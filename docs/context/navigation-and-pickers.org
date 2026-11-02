@@ -60,7 +60,9 @@ consumes placement only if that origin is still selected and no overlay has
 replaced input. Supersession, focus changes and closed owners reject old work.
 URL, editor and unsupported-link policies retain the origin.
 
-Header hover feeds the same passive link-preview selector as body hover. The
+Header and painted tree-link hover feed the same passive link-preview selector
+as body hover. Tree links use the existing presented-link capability and the
+same mouse commands as body links; other tree cells retain selection. The
 hover mutation arms its existing frame preparation boundary; repeated motion
 over the same link does not repeat target preparation.
 
@@ -1234,12 +1236,13 @@ terminal input from deferred replay. Readiness polls remain on both sides of
 presentation; the ordered idle-wait boundary does not change overlay precedence,
 selected versus displayed preview identity or after-present pointer admission.
 
-The shared =core/mouse-follow-link= pointer command follows document body and
-embedded breadcrumb links through the same activation path. Retained header facts
-carry the selected prepared revision and global target offset, preserving physical
-member, historical and registered-provider resolution. Surrounding label text
-retains heading navigation. Stale embedded cells cannot fall through to another
-heading destination. Remaining raw heading and point pointer interactions belong
+The shared =core/mouse-follow-link= pointer command follows document body,
+embedded breadcrumb and painted tree links through the same activation path.
+Retained header facts carry the selected prepared revision and global target
+offset, preserving physical member, historical and registered-provider
+resolution. Surrounding label text retains heading navigation. Stale embedded
+cells cannot fall through to another heading destination. Remaining raw heading
+and point pointer interactions belong
 to [[file:../../notes/C365/index.org][the mouse-command migration]].
 
 - =M-r= (=core/toggle-fundamental-mode=) exchanges the current provider with

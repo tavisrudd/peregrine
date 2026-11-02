@@ -119,6 +119,13 @@ def check_tree_pointer(binary: Path, root: Path, width: int, suffix: str, *, fol
             viewer.wait_text("TREELINK")
             viewer.click("TREELINK", max_column=28 if width == 100 else None)
             viewer.wait_text("TREE_DESTINATION")
+    if follow and width == 100:
+        with Viewer(binary, [], width, root, arguments=[str(host)]) as viewer:
+            viewer.wait_text("first body")
+            viewer.send(b"t")
+            viewer.wait_text("Outline")
+            viewer.click("TREELINK", max_column=28)
+            viewer.wait_text("TREE_DESTINATION")
 
 
 def check_tree_accept_retained_preview(binary: Path, root: Path, width: int, *, preview: bool) -> None:
@@ -215,6 +222,9 @@ def check_tree_clipped_link(binary: Path, root: Path, width: int) -> None:
         viewer.send(f"\x1b[<35;{column + 1};{row + 2}M".encode())
         viewer.wait_for(lambda _: "file:tree-target.org" not in viewer.rows()[-1],
                         "unpainted wrapped tree link has no target")
+        viewer.send(f"\x1b[<0;{column + 1};{row + 2}M\x1b[<0;{column + 1};{row + 2}m".encode())
+        viewer.settle()
+        assert "TREE_DESTINATION" not in viewer.text(), viewer.text()
 
 
 def check_provider(binary: Path, root: Path, scratch: Path, width: int) -> None:
