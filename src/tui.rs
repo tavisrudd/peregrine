@@ -3166,16 +3166,6 @@ impl buffer::SelectedView for App {
                 && self.search().is_none(),
         }
     }
-    /// The physical origin of point, through member and copied text.
-    fn editor_location(&self) -> Option<external::editor::Request> {
-        let origin = self.editor_origin()?;
-        let (line, column) = origin.line_column();
-        Some(external::editor::Request {
-            path: origin.source.path.clone(),
-            line,
-            column,
-        })
-    }
     fn link_flash(&self) -> &Option<LinkPulse> {
         &self.link_flash
     }

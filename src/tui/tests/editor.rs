@@ -48,7 +48,7 @@ fn editor_location_on_a_reflowed_row_names_the_clicked_source_line() {
 
 #[test]
 fn selected_document_editor_location_is_the_point_origin() {
-    use crate::tui::buffer::SelectedView;
+    use crate::tui::buffer::StorePoint;
     let mut view = app();
     let row = view
         .view
@@ -71,7 +71,7 @@ fn selected_document_editor_location_is_the_point_origin() {
 
 #[test]
 fn selected_source_editor_location_is_the_point_line_and_column() {
-    use crate::tui::buffer::SelectedView;
+    use crate::tui::buffer::StorePoint;
     use crate::tui::frame_state::{rust_session, Fixture};
     let fixture = Fixture::new("editor-location-source");
     let mut runtime = rust_session(&fixture, 100);

@@ -37,6 +37,16 @@ impl buffer::StorePoint for App {
             super::external::editor_source_supported(&origin.source.path, &origin.source.resource)
         })
     }
+    /// The physical origin of point, through member and copied text.
+    fn editor_location(&self) -> Option<super::external::editor::Request> {
+        let origin = self.editor_origin()?;
+        let (line, column) = origin.line_column();
+        Some(super::external::editor::Request {
+            path: origin.source.path.clone(),
+            line,
+            column,
+        })
+    }
     /// Point's line in the file its text came from (an included file's
     /// for included text), and, in the buffer's own text, the outline
     /// heading containing point. Both are read at the cursor's row, the

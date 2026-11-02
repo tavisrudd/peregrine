@@ -941,8 +941,8 @@ Tree-only views and viewport previews answer with their selected position.
   and the cancelled step and mode toggle. The result =io::Result<Option<Turn>>=
   ends the turn with =Some=; =None= falls through to physical paging, the wheel
   and the open file picker, which only find-file commands and unhandled keys
-  reach. Editor handoff asks =SelectedView::editor_location=. Remaining in the
-  loop before the call: the which-key prefix menu, pick-invocation gating,
+  reach. Editor handoff asks the selected view's
+  =StorePoint::editor_location=. Remaining in the loop before the call: the which-key prefix menu, pick-invocation gating,
   hosted-menu and zoxide commands, the entry-window arms (left for C1020's
   selected-entry conversion), =RefreshInteractionStats= (it needs the
   admission's repeat result before the search hold) and search-command holds.
