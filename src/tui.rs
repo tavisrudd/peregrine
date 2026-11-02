@@ -5678,7 +5678,7 @@ macro_rules! try_io {
 fn run_core_loop(
     source: &OutlineDocument,
     target: Option<InitialTarget>,
-    mut output: &mut UiOutput,
+    output: &mut UiOutput,
     initialized: &mut bootstrap::Initialized<'_>,
 ) -> io::Result<crate::pick::Outcome> {
     use frame_state::Turn::{Continue, Exit, Redraw};
@@ -8583,211 +8583,6 @@ fn run_core_loop(
                         KeyResolution::Prefix | KeyResolution::Undefined => {
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::OpenProjectFile
-                            | ViewCommand::OpenMarkedBuffer
-                            | ViewCommand::FileInfo
-                            | ViewCommand::LoadTheme
-                            | ViewCommand::EnableTheme
-                            | ViewCommand::DisableTheme
-                            | ViewCommand::SetFrameRate),
-                        ) => {
-                            let window_order: Vec<_> = runtime.frame.window_order().collect();
-                            if let Some(opened) = command_overlay(
-                                command,
-                                &mut runtime.navigation,
-                                &root_path,
-                                &recent_files,
-                                &window_order,
-                                runtime.frame.display.requested.height,
-                                runtime.frame.display.frame_rate,
-                            ) {
-                                runtime.frame.input.overlay = opened;
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::Execute) => {
-                            let context = command_context(runtime);
-                            let suspended_host = suspend_hosted_menu(runtime, false);
-                            if !runtime.frame.input.overlay.is_none() {
-                                runtime
-                                    .navigation
-                                    .echo("Close the current prompt before M-x".to_owned());
-                                break 'turn Ok(Redraw);
-                            }
-                            let mut palette =
-                                CommandPalette::for_context(&runtime.frame.input.keymap, &context);
-                            palette.suspended_host = suspended_host;
-                            palette.adjust_viewport(
-                                &mut runtime.navigation.app,
-                                &mut runtime.navigation.source_view,
-                                runtime.frame.display.requested.height,
-                            );
-                            runtime.frame.input.overlay = Overlay::CommandPalette(palette);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(command) if command.is_survey() => {
-                            survey::dispatch(
-                                &mut runtime.navigation,
-                                &mut runtime.frame.input.overlay,
-                                command,
-                                runtime.frame.display.requested,
-                                &mut pending_visit,
-                            );
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::OrgEnter) => {
-                            if let Some(job) = run_org_enter(
-                                &mut runtime.navigation,
-                                source,
-                                &mut runtime.messages,
-                                &mut runtime.frame.input.overlay,
-                                runtime.frame.display.requested,
-                            ) {
-                                runtime.frame.echo.clear_notice();
-                                runtime.navigation.pending_source_open = Some(job);
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::OpenLinkOtherWindow) => {
-                            if let Some(job) = run_org_enter_other(runtime, source) {
-                                runtime.frame.echo.clear_notice();
-                                runtime.navigation.pending_source_open = Some(job);
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::ShowFileMarks) => {
-                            show_mark_picker(runtime, source, MarkRing::Buffer);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::ShowMarks) => {
-                            show_mark_picker(runtime, source, MarkRing::Global);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::OrgAnchorBacklinks) => {
-                            let link = runtime.navigation.app.anchor_link_span().map(|span| {
-                                let hit = runtime.navigation.app.link_hit(span);
-                                buffer::SelectedLink {
-                                    anchor: hit.anchor,
-                                    target: hit.target,
-                                    prepared_offset: hit.prepared_offset,
-                                }
-                            });
-                            if let Some(link) = link {
-                                start_anchor_backlinks(runtime, link);
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::FindDefinition | ViewCommand::FindReferences),
-                        ) => {
-                            start_xref_search(runtime, command);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::FindFileParentDirectory
-                            | ViewCommand::FindFileChildDirectory(_)
-                            | ViewCommand::FindFileAnchorDirectory
-                            | ViewCommand::FindFileToggleRoot
-                            | ViewCommand::FindFileToggleHidden
-                            | ViewCommand::FindFilePreviousRoot
-                            | ViewCommand::FindFileNextRoot),
-                        ) => picker_command = Some(command),
-                        KeyResolution::Command(ViewCommand::EditInEditor) => {
-                            let request = match runtime.navigation.selected_view().editor_location()
-                            {
-                                None => Err("This row has no source file position".to_owned()),
-                                Some(request) if crate::paths::is_stdin_buffer(&request.path) => {
-                                    Err("standard input has no file to edit".to_owned())
-                                }
-                                Some(request) => runtime.editor.start(request),
-                            };
-                            runtime.navigation.echo(match request {
-                                Ok(()) => "Opening editor…".to_owned(),
-                                Err(error) => format!("Editor open failed: {error}"),
-                            });
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::StoreLink) => {
-                            let nav = &runtime.navigation;
-                            let place = nav.selected_view();
-                            match store_link::store_link(nav.major_mode(), place.point_place()) {
-                                Ok((link, context)) => kill::kill_new(
-                                    &mut runtime.navigation,
-                                    &mut runtime.frame.display.presenter,
-                                    &mut output,
-                                    &link,
-                                    &context,
-                                ),
-                                Err(reason) => interaction_diagnostics::reject(
-                                    runtime,
-                                    ViewCommand::StoreLink,
-                                    interaction_diagnostics::Reason::StoreLink(reason),
-                                    reason,
-                                    None,
-                                ),
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::ToggleDamageOverlay) => {
-                            let message = runtime.frame.display.presenter.cycle_damage();
-                            runtime.navigation.echo(message.to_owned());
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::StartMemorySampling
-                            | ViewCommand::StopMemorySampling),
-                        ) => {
-                            let on = command == ViewCommand::StartMemorySampling;
-                            let message = match runtime
-                                .frame
-                                .input
-                                .interaction_timing
-                                .collector
-                                .set_memory_sampling(on)
-                            {
-                                None => "Interaction statistics are not collected",
-                                Some(true) if on => "Memory sampling is already on",
-                                Some(false) if !on => "Memory sampling is already off",
-                                Some(_) if on => {
-                                    "Memory sampling started: about every 500 ms while idle"
-                                }
-                                Some(_) => "Memory sampling stopped",
-                            };
-                            runtime.navigation.echo(message.to_owned());
-                            // Refresh a selected statistics window so its button follows.
-                            if runtime.navigation.window_showing_resource(
-                                Path::new(crate::mode::INTERACTION_STATS_PATH),
-                                None,
-                            ) == Some(runtime.navigation.selected_window_ref())
-                            {
-                                runtime.frame.input.deferred_command =
-                                    Some(ViewCommand::InteractionStats);
-                                runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
-                                    Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
-                                ));
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::DumpInteractionStats) => {
-                            crate::event_trace::flush();
-                            if let Some(sender) = runtime
-                                .frame
-                                .input
-                                .interaction_timing
-                                .collector
-                                .dump_sender()
-                            {
-                                if let Err(error) = runtime.frame.interaction_dump.request(sender) {
-                                    runtime.navigation.echo(error);
-                                }
-                            } else {
-                                runtime.navigation.echo(
-                                    "Interaction statistics request is already pending".to_owned(),
-                                );
-                            }
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(command) => {
                             let invocation = commands::Invocation {
                                 key: original_key,
@@ -8808,6 +8603,9 @@ fn run_core_loop(
                                     output,
                                     pending_visit: &mut pending_visit,
                                     pending_entries: &mut pending_entries,
+                                    root_path: &root_path,
+                                    recent_files: &recent_files,
+                                    picker_command: &mut picker_command,
                                     admitted_scroll: &mut admitted_scroll,
                                 },
                             );

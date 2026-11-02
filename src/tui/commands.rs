@@ -20,6 +20,10 @@ pub(super) struct Executor<'a> {
     /// A return by `q` or `b` to a source file that is being read again.
     pub pending_visit: &'a mut Option<PendingVisit>,
     pub pending_entries: &'a mut Option<entry_view::Opening>,
+    pub root_path: &'a Path,
+    pub recent_files: &'a [PathBuf],
+    /// Output: a find-file command left for the open file picker.
+    pub picker_command: &'a mut Option<ViewCommand>,
     /// Output: a physical page key left for the scroll-burst path.
     pub admitted_scroll: &'a mut bool,
 }
@@ -53,10 +57,23 @@ pub(super) fn execute(
         command if command.is_window_command() => {
             windows::run(runtime, command, inv.key, ex.pending_visit.is_some())
         }
+        OpenProjectFile | OpenMarkedBuffer | FileInfo | LoadTheme | EnableTheme | DisableTheme
+        | SetFrameRate => overlays::open(command, ex),
         ModelineOpenPath => buffers::modeline_open_path(inv, ex),
         ModelineHoverPath => Ok(Some(Continue)),
         SetMajorMode(mode) => buffers::set_major_mode(mode, ex),
         ToggleFundamentalMode => buffers::toggle_fundamental_mode(inv, ex),
+        Execute => overlays::execute_extended_command(runtime),
+        command if command.is_survey() => {
+            survey::dispatch(
+                &mut runtime.navigation,
+                &mut runtime.frame.input.overlay,
+                command,
+                runtime.frame.display.requested,
+                ex.pending_visit,
+            );
+            Ok(Some(Redraw))
+        }
         ClosePreview => {
             runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
             Ok(Some(Continue))
@@ -66,6 +83,8 @@ pub(super) fn execute(
             runtime.navigation.app.toggle_link_preview();
             Ok(Some(Redraw))
         }
+        OrgEnter => links::follow_link(runtime, ex.source, false),
+        OpenLinkOtherWindow => links::follow_link(runtime, ex.source, true),
         command if command.companion_action() => view::companion(command, inv, ex),
         // Cursor admission retains the original key for held input.
         ForwardChar | BackwardChar | BeginningOfLine | EndOfLine | ForwardWord | BackwardWord
@@ -92,13 +111,39 @@ pub(super) fn execute(
             );
             Ok(Some(Redraw))
         }
+        ShowFileMarks => overlays::marks(runtime, ex.source, MarkRing::Buffer),
+        ShowMarks => overlays::marks(runtime, ex.source, MarkRing::Global),
+        OrgAnchorBacklinks => overlays::anchor_backlinks(runtime),
+        FindDefinition | FindReferences => {
+            start_xref_search(runtime, command);
+            Ok(Some(Redraw))
+        }
+        FindFileParentDirectory
+        | FindFileChildDirectory(_)
+        | FindFileAnchorDirectory
+        | FindFileToggleRoot
+        | FindFileToggleHidden
+        | FindFilePreviousRoot
+        | FindFileNextRoot => {
+            *ex.picker_command = Some(command);
+            Ok(None)
+        }
+        EditInEditor => links::edit_in_editor(runtime),
         Suspend => windows::suspend(runtime, ex.output),
+        StoreLink => links::store_link(runtime, ex.output),
         UpdateModeContent => {
             let result = runtime.navigation.request_mode_update();
             runtime.navigation.echo(result.message().to_owned());
             Ok(Some(Redraw))
         }
         RecenterOrReload | ReloadBuffer => buffers::reload(command, ex),
+        ToggleDamageOverlay => {
+            let message = runtime.frame.display.presenter.cycle_damage();
+            runtime.navigation.echo(message.to_owned());
+            Ok(Some(Redraw))
+        }
+        StartMemorySampling | StopMemorySampling => diagnostics::memory_sampling(command, runtime),
+        DumpInteractionStats => diagnostics::dump_interaction_stats(runtime),
         ShowLog | Help | InteractionStats => buffers::generated(command, inv, runtime),
         KillBuffer | BuryBuffer => buffers::kill_or_bury(command, ex),
         PreviousBuffer | NextBuffer => buffers::step(command, inv, ex),
@@ -351,6 +396,188 @@ mod buffers {
     }
 }
 
+/// Links, point handoffs and the external editor.
+mod links {
+    use super::*;
+
+    pub(super) fn follow_link(
+        runtime: &mut SessionRuntime,
+        source: &OutlineDocument,
+        other_window: bool,
+    ) -> Executed {
+        let job = if other_window {
+            run_org_enter_other(runtime, source)
+        } else {
+            run_org_enter(
+                &mut runtime.navigation,
+                source,
+                &mut runtime.messages,
+                &mut runtime.frame.input.overlay,
+                runtime.frame.display.requested,
+            )
+        };
+        if let Some(job) = job {
+            runtime.frame.echo.clear_notice();
+            runtime.navigation.pending_source_open = Some(job);
+        }
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn edit_in_editor(runtime: &mut SessionRuntime) -> Executed {
+        let request = match runtime.navigation.selected_view().editor_location() {
+            None => Err("This row has no source file position".to_owned()),
+            Some(request) if crate::paths::is_stdin_buffer(&request.path) => {
+                Err("standard input has no file to edit".to_owned())
+            }
+            Some(request) => runtime.editor.start(request),
+        };
+        runtime.navigation.echo(match request {
+            Ok(()) => "Opening editor…".to_owned(),
+            Err(error) => format!("Editor open failed: {error}"),
+        });
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn store_link(runtime: &mut SessionRuntime, output: &mut UiOutput) -> Executed {
+        let nav = &runtime.navigation;
+        match store_link::store_link(nav.major_mode(), nav.selected_view().point_place()) {
+            Ok((link, context)) => kill::kill_new(
+                &mut runtime.navigation,
+                &mut runtime.frame.display.presenter,
+                output,
+                &link,
+                &context,
+            ),
+            Err(reason) => interaction_diagnostics::reject(
+                runtime,
+                ViewCommand::StoreLink,
+                interaction_diagnostics::Reason::StoreLink(reason),
+                reason,
+                None,
+            ),
+        }
+        Ok(Some(Redraw))
+    }
+}
+
+/// Commands that open a menu or picker overlay.
+mod overlays {
+    use super::*;
+
+    pub(super) fn open(command: ViewCommand, ex: &mut Executor<'_>) -> Executed {
+        let runtime = &mut *ex.runtime;
+        let window_order: Vec<_> = runtime.frame.window_order().collect();
+        if let Some(opened) = command_overlay(
+            command,
+            &mut runtime.navigation,
+            ex.root_path,
+            ex.recent_files,
+            &window_order,
+            runtime.frame.display.requested.height,
+            runtime.frame.display.frame_rate,
+        ) {
+            runtime.frame.input.overlay = opened;
+        }
+        Ok(Some(Redraw))
+    }
+
+    /// M-x: suspends a hosted menu, which the palette restores on its exit.
+    pub(super) fn execute_extended_command(runtime: &mut SessionRuntime) -> Executed {
+        let context = command_context(runtime);
+        let suspended_host = suspend_hosted_menu(runtime, false);
+        if !runtime.frame.input.overlay.is_none() {
+            runtime
+                .navigation
+                .echo("Close the current prompt before M-x".to_owned());
+            return Ok(Some(Redraw));
+        }
+        let mut palette = CommandPalette::for_context(&runtime.frame.input.keymap, &context);
+        palette.suspended_host = suspended_host;
+        palette.adjust_viewport(
+            &mut runtime.navigation.app,
+            &mut runtime.navigation.source_view,
+            runtime.frame.display.requested.height,
+        );
+        runtime.frame.input.overlay = Overlay::CommandPalette(palette);
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn marks(
+        runtime: &mut SessionRuntime,
+        source: &OutlineDocument,
+        ring: MarkRing,
+    ) -> Executed {
+        show_mark_picker(runtime, source, ring);
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn anchor_backlinks(runtime: &mut SessionRuntime) -> Executed {
+        let app = &runtime.navigation.app;
+        let link = app.anchor_link_span().map(|span| {
+            let hit = app.link_hit(span);
+            buffer::SelectedLink {
+                anchor: hit.anchor,
+                target: hit.target,
+                prepared_offset: hit.prepared_offset,
+            }
+        });
+        if let Some(link) = link {
+            start_anchor_backlinks(runtime, link);
+        }
+        Ok(Some(Redraw))
+    }
+}
+
+/// Interaction statistics and drawing diagnostics.
+mod diagnostics {
+    use super::*;
+
+    pub(super) fn memory_sampling(command: ViewCommand, runtime: &mut SessionRuntime) -> Executed {
+        let on = command == ViewCommand::StartMemorySampling;
+        let collector = &mut runtime.frame.input.interaction_timing.collector;
+        let message = match collector.set_memory_sampling(on) {
+            None => "Interaction statistics are not collected",
+            Some(true) if on => "Memory sampling is already on",
+            Some(false) if !on => "Memory sampling is already off",
+            Some(_) if on => "Memory sampling started: about every 500 ms while idle",
+            Some(_) => "Memory sampling stopped",
+        };
+        runtime.navigation.echo(message.to_owned());
+        // Refresh a selected statistics window so its button follows.
+        if runtime
+            .navigation
+            .window_showing_resource(Path::new(crate::mode::INTERACTION_STATS_PATH), None)
+            == Some(runtime.navigation.selected_window_ref())
+        {
+            runtime.frame.input.deferred_command = Some(ViewCommand::InteractionStats);
+            runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
+                KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+            )));
+        }
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn dump_interaction_stats(runtime: &mut SessionRuntime) -> Executed {
+        crate::event_trace::flush();
+        if let Some(sender) = runtime
+            .frame
+            .input
+            .interaction_timing
+            .collector
+            .dump_sender()
+        {
+            if let Err(error) = runtime.frame.interaction_dump.request(sender) {
+                runtime.navigation.echo(error);
+            }
+        } else {
+            runtime
+                .navigation
+                .echo("Interaction statistics request is already pending".to_owned());
+        }
+        Ok(Some(Redraw))
+    }
+}
+
 /// The selected view's own commands: visibility, the companion tree,
 /// prepared actions and the mode fall-through.
 mod view {
@@ -484,3 +711,6 @@ mod view {
         Ok(Some(Redraw))
     }
 }
+
+#[cfg(test)]
+mod tests;
