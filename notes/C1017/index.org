@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1017
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 8, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,14 @@
 :ADDED: [2026-10-31 Sat 13:47]
 :DEPENDS_ON: C890 C1010 C1011 C1012 C1013
 :GROUPS: C1009
+:END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 22:41]--[2026-11-01 Sun 22:41] => 0:00
+CLOCK: [2026-11-01 Sun 22:41]--[2026-11-01 Sun 22:44] => 0:03
+CLOCK: [2026-11-01 Sun 22:44]--[2026-11-01 Sun 22:51] => 0:07
+CLOCK: [2026-11-01 Sun 22:51]--[2026-11-01 Sun 23:02] => 0:11
+CLOCK: [2026-11-01 Sun 23:02]--[2026-11-01 Sun 23:06] => 0:04
+CLOCK: [2026-11-01 Sun 23:07]--[2026-11-01 Sun 23:12] => 0:05
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -31,6 +39,46 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 - Card state TODO → STARTED [2026-11-01 Sun 22:40]
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Clock-in [2026-11-01 Sun 22:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-out [2026-11-01 Sun 22:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-in [2026-11-01 Sun 22:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 22:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 22:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-out [2026-11-01 Sun 22:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-in [2026-11-01 Sun 22:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-out [2026-11-01 Sun 23:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-in [2026-11-01 Sun 23:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-out [2026-11-01 Sun 23:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- Clock-in [2026-11-01 Sun 23:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 23:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 23:12]
+  Note: Landed 0827a2566 c3b5ecbe2 9e06f246d; production -2; review codex-3 land
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
@@ -95,21 +143,21 @@ collection fairness, survey/frontend policy (C1019), presentation, echo
 animation admission and unrelated worker, syntax or projection internals.
 
 Done when:
-- [ ] Inventory the repeated refit and successful-open effects, including
+- [X] Inventory the repeated refit and successful-open effects, including
   errors, early exits and their position relative to frontend, survey,
   history and echo calls. Merge only tails whose order is identical.
-- [ ] Visit completion, window commands and buffer kill use one existing
+- [X] Visit completion, window commands and buffer kill use one existing
   SessionRuntime refit replay. The identical successful-open tail has one
   owner; keep distinct xref notes, acknowledgments and fatal-error paths
   explicit. No session-data clone or second quit/Turn boundary is added.
-- [ ] Collection order, eligibility, input probes, stop frontiers and all
+- [X] Collection order, eligibility, input probes, stop frontiers and all
   waits remain unchanged. Mark labels retain their explicit retry until
   C1044; no indefinite wait substitutes for it.
-- [ ] Extend existing gated owner and Source/Decoder fixtures to reject lost
+- [X] Extend existing gated owner and Source/Decoder fixtures to reject lost
   or duplicated refits, reordered frontend/survey effects, changed initial
   open failure, history or quit cleanup. Assert final frames as well as
   effects; use gates and bounded watchdogs, not sleeps or another harness.
-- [ ] Record the physical production deltas for =run_core_loop= and the whole
+- [X] Record the physical production deltas for =run_core_loop= and the whole
   diff, counting explicitly test-gated lines separately. A slice may grow
   temporarily only with a clear later shrink plan, progress toward the loop
   that waits, routes, dispatches and presents, and clearer code and refactor
@@ -119,13 +167,13 @@ Done when:
   not qualify. Apply Tavis's
   [[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][loop-refactor growth rule]]
   .
-- [ ] Preserve existing component and real-motion allocation guards; use
+- [X] Preserve existing component and real-motion allocation guards; use
   =count_allocations= for new repeat-path work. C1031 owns complete idle-turn
   allocation coverage. Run the existing fast motion/key-repeat instruction
   guard with its A/A null, not an idle cohort. Formatting, focused tests and
   guarded clippy pass per commit; full workspace passes on the final rebased
   tip. Update the routed owner context documents.
-- [ ] Inspect screen text and opened private-tmux screenshots at 100 and 54
+- [X] Inspect screen text and opened private-tmux screenshots at 100 and 54
   columns for file/link opening, return to a re-read source, window geometry
   changes and buffer kill. Preserve existing frame-check expectations.
 
@@ -134,32 +182,273 @@ a universal context or second state owner, or paths beyond the named
 completion sites. Land a refit-only slice if that is the coherent result;
 do not pad it with body moves. Keep the two-approach/about-two-hour bound.
 
-* TODO Completion ledger
+* DONE Completion ledger
 :PROPERTIES:
 :ID: org:01a193b7-de29-713b-9186-642acf9b9e9a
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 23:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
 :END:
 
 Record the repeated completion effects and ordering; extend the existing
 gated fixtures before moving their owner calls.
 
-* TODO Shared completion effects
+** Plan
+:PROPERTIES:
+:ID: org:01a19ac6-c8fc-74a3-97df-9d56c77dba51
+:ADDED: [2026-11-01 Sun 22:41]
+:END:
+The three =WindowChange::Refit= copies follow visit kill completion,
+window-command dispatch and immediate buffer kill. Extend =SessionRuntime=,
+which already owns =quit_window= and =run_window_command=, to schedule the
+existing synthetic resize once; preserve the branches and their exit order.
+Other synthetic events replay keys, not window refits.
+
+Both open-success branches log a pending job's =opening_status= and clear
+=FrameEcho='s notice. Share only that tail if it shrinks or has a justified
+payback: the link branch admits and places a destination before it and exits;
+the other replies to the frontend and handles fatal initial errors before it,
+then attaches or shows the xref note. Open errors and visit reload's frontend,
+survey, history and notice effects remain in place. Other opening-status calls
+belong to separate admission paths, not this identical completion tail.
+
+First extend existing gated owner and Source/Decoder loop fixtures for refit
+and completion ordering, errors, final frames and quit cleanup. Then replace
+the copies with minimal owner calls, retain the current waits and run the
+card's checks. Expected production delta: a smaller loop and approximately
+5–15 fewer lines overall, measured separately from test-gated lines. If the
+open tail adds a layer or makes the whole slice grow without a concrete named
+payback, leave it alone and land the refit-only slice. Record each commit's
+actual production delta; do not assume this estimate is a result.
+
+** Completion ledger
+:PROPERTIES:
+:ID: org:01a19acc-11f0-7177-a7ed-7bf3f0c25601
+:ADDED: [2026-11-01 Sun 22:47]
+:END:
+A resolved link can exit before placement when its origin is no longer
+admissible. A placed link clears the buffer echo, adopts the destination and
+its note, logs a chained job and clears the frame notice, then redraws. The
+ordinary open clears the buffer echo, records frontend resolution or failure,
+then installs or chains the result. A fatal initial error exits before the
+status and notice tail; a recoverable error is reported before that tail.
+The xref note is attached to a chained job or displayed after that tail.
+The frontend wire reply remains at its existing later completion boundary.
+
+A completed kill visit logs notices before deleting an empty split window;
+it falls through to redraw. Window commands replay after their existing open
+and staging guards and redraw. Immediate kill of the last buffer in a split
+replays before continuing. Reload fitting, survey callbacks, frontend failure,
+history and the quit decision remain at their existing boundaries. The three
+refit sites replace the deferred slot only when a refit is required.
+
+** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19ac9-b8b1-73e2-a72f-75b8b055c39a
+:ADDED: [2026-11-01 Sun 22:44]
+:END:
+Approve the two bounded merges, using the ordering clarification below.
+Reviewed the newest Plan against main/branch =7dc4e2e4d=. No code, build,
+test or measurement was performed. The scope follows the approved C1009
+re-plan: no ReadyOwner, Effects container, collection extraction or wait change.
+
+The three refit copies are real: after an empty kill visit closes a split
+window, after ordinary window-command dispatch, and after an immediate
+last-buffer kill closes a split window. [[file-rev:7dc4e2e4d:src/tui/frame_state.rs][FrameDisplay::refit_event]] only constructs
+the resize event; it does not own the repeated conditional write into the
+frame's deferred-input slot. SessionRuntime should own that shared effect,
+using the existing event constructor. This is not another resize wrapper.
+Preserve today's slot-write semantics, current guards and separate callers'
+Turn results: visit completion falls through to Redraw, ordinary window
+commands return Redraw, and the immediate kill path returns Continue. No-refit
+outcomes must not queue an event. Do not add a queue, deduplication policy or
+hidden quit action in the helper.
+
+The two open branches share exactly the pending-job status log followed by
+FrameEcho notice clearing. Those session effects can share a small completion
+operation over their existing owners; Navigation must not acquire the frame
+or message log merely to host it. Keep placement, resource adoption and xref
+note handling outside that operation. The plan's phrase "replies to the
+frontend ... before it" needs this precise interpretation: [[file-rev:7dc4e2e4d:src/tui/frontend.rs][Service::resolved and Service::fail]] record pending-request facts; neither sends a reply.
+The ordinary open branch records those facts, calls finish_open, preserves the
+fatal initial-error exit or reports a recoverable failure, then logs the next
+job and clears the notice, then attaches or displays the xref note. Actual
+wire completion stays in Service::finish at poll_frontend_requests' existing
+boundary. Do not hoist that reply into the shared tail. The classified-link
+branch places/adopts its destination before the tail and returns Redraw after
+it. Its destination owner already receives the note separately.
+
+Visit reload's fitting, survey after_reload/reload_failed calls, frontend
+failure bookkeeping, history and notices remain untouched. In particular,
+failed initial opening exits before the common status/notice tail. Preserve
+that distinction even though the other Ok(opened) branch can encounter a
+recoverable finish_open error. The proposed owner/loop fixtures should assert
+these effects and final frames, including no lost/duplicated refit, no-refit,
+chained open, fatal initial error and quit cleanup. Reuse the existing gates
+and Source/Decoder harness; no sleep establishes ordering.
+
+The estimate of 5-15 fewer physical production lines is credible for the
+combined slice, chiefly from three refit conditionals. Sharing two four-line
+open tails alone may be neutral or slightly positive once a helper and its
+calls are counted. The plan correctly permits a refit-only result if that
+second merge adds a layer. Count actual whole-production and loop deltas,
+separating test-gated lines, without formatting compression. If growth appears,
+record a concrete later deletion and named payback card before proceeding;
+Tavis's growth rule permits a clearer enabling step, not a wrapper around an
+existing capability. No payback is required in advance for this shrinking plan.
+All wait frontiers, input probes, deadline bypasses and Mark's 16 ms retry
+remain at their existing sites; the single-sleep policy stays parked.
+
+* DONE Shared completion effects
 :PROPERTIES:
 :ID: org:01a19846-b0ee-739f-9edd-42446aeae2b7
 :ADDED: [2026-11-01 Sun 10:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 23:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
 :END:
 
 Merge refit replay in SessionRuntime and the identical successful-open tail,
 keeping distinct result effects and current eligibility/waits explicit.
 
-* TODO Acceptance
+** Implementation
+:PROPERTIES:
+:ID: org:01a19ace-0057-714c-8b25-962c8b7b221d
+:ADDED: [2026-11-01 Sun 22:49]
+:END:
+Commits =0827a2566=, =c3b5ecbe2= and =9e06f246d= share the refit replay
+and identical open tail, then consolidate the tests. The loop shrinks by 16
+physical production lines and the whole production diff shrinks by 2. The
+final test diff adds 24 lines and removes 1, while context docs add 6; the
+whole diff is +27 lines. The three commits respectively change production by
+-2, 0 and 0 lines, and total lines by +65, +123 and -161.
+
+The existing scripted caller now checks the frontend reply after a chained
+open is installed, and the existing window owner test checks allocation of the
+refit replay. Existing caller and gated survey tests cover history, failure and
+quit. At 100 and 54 columns, private terminal screen text and opened
+screenshots showed split source, link navigation and window geometry. The
+core event checker passed at both widths.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19ae2-ebe3-70e7-9265-515260cc5e9c
+:ADDED: [2026-11-01 Sun 23:12]
+:END:
+Land =0827a2566=, =c3b5ecbe2= and =9e06f246d=. No defects found in the
+final tree. Reviewed =9e06f246d= against merge-base =7dc4e2e4d=, applying
+Tavis's acceptance of observable coverage without internal ordering hooks.
+
+[[file-rev:9e06f246d:src/tui/frame_state.rs][SessionRuntime's completion effects, lines 1133-1145]] own the three conditional refit writes and the two identical open tails
+once. The refit operation uses FrameDisplay's existing event constructor and
+preserves deferred-slot replacement only for Refit. No-refit leaves the slot
+alone. Visit completion and window commands still redraw; immediate kill's
+empty-split route still continues. Guards, quit admission and waits are
+unchanged. The other opening-status call belongs to local job admission,
+before the pending job is installed; it is not a second completion owner.
+
+The open helper borrows the pending job, logs its status and clears the frame
+notice in the original order. Destination admission, placement and adoption
+stay before the link branch's tail. Ordinary opening retains frontend
+resolved/failure bookkeeping before finish_open, the fatal initial-error exit
+before the tail, recoverable error reporting, and xref-note handling after
+it. Actual frontend replies remain in poll_frontend_requests after the job
+chain and deferred work settle. Survey callbacks, history and cleanup are
+untouched. No Effects bundle, readiness owner, clone, new queue or warm loop
+was introduced.
+
+The final test diff keeps the prior caller assertions and extends their
+existing setup. A plausible ownership mutation, taking rather than borrowing
+the pending job in the shared open tail, makes the scripted caller fail at its
+first Beta destination frame. After restoration that caller passes, as do
+focused window selection, last-buffer deletion, initial-open failure, gated
+survey success/failure and quit cleanup checks. The added allocation assertion
+proves zero allocations for refit replay; it does not claim to count repeated
+internal writes. Neither the final-frame assertions nor the eventual frontend
+reply asserts every internal effect's relative order. That limitation is the
+explicitly accepted coverage boundary, not evidence of stronger ordering.
+There are no new observation hooks or weakened final-tree assertions.
+
+Physical production is +23/-25, net -2, with the loop -16; those production
+changes contain no added test-gated lines. External tests are +24/-1, net +23,
+and context documentation adds six lines. The two new operations merge real
+copies rather than wrapping existing effects, so no growth payback is needed.
+The recorded fast instruction guard passed with its A/A null on =0827a2566=;
+production files are identical on the final tip. The worker records the full
+workspace, formatting and clippy gate on =9e06f246d=. Neither campaign was
+repeated for this review.
+
+Private debug-terminal checks at 100 and 54 columns exercised an Org file
+link to source, back and re-open after a source change, split geometry and
+buffer kill returning the split windows to the origin. Screen text and all
+four split/return screenshots were inspected. The temporary mutation was
+restored, the worktree is clean, and private viewers were stopped.
+
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a19846-b0ee-739f-9edd-4243f91d4dcb
 :ADDED: [2026-11-01 Sun 10:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 23:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- State "TODO"       from "DONE" [2026-11-01 Sun 23:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+- State "DONE"       from "TODO" [2026-11-01 Sun 23:06] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a19ac6-3df6-77e1-8fac-46e0bd80fa1e
+:END:
 
 Complete behaviour, allocation, instruction and terminal gates. Record the
 production delta and any approved payback plan; leave wait policy parked.
+
+** Motion guard
+:PROPERTIES:
+:ID: org:01a19ad3-3c5e-7688-ae89-669f222663c4
+:ADDED: [2026-11-01 Sun 22:54]
+:END:
+The fast motion/key-repeat guard passed against =7dc4e2e4d= on core 20,
+with its interleaved A/A null. It measured instructions only and did not
+collect latency percentiles. Its candidate was =0827a2566=; later test-only
+changes do not alter production code.
+
+** Frame consistency
+:PROPERTIES:
+:ID: org:01a19ad7-e16b-7791-ae34-3c4d5e88ecef
+:ADDED: [2026-11-01 Sun 23:00]
+:END:
+The source and Org scroll frame checks passed at 100 and 54 columns. At 54
+columns the source checker still checked the current line, but skipped its
+scroll-offset, header and colour comparisons on wrapped source frames because
+its reference truncates those rows.
+
+Formatting, clippy and the focused owner and scripted-loop tests pass. The
+full workspace gate passed on the rebased =9e06f246d= tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19ada-1b07-7341-9479-8436b1110e58
+:ADDED: [2026-11-01 Sun 23:02]
+:END:
+The frontend caller test proves its reply follows the chained installation;
+the survey scripts prove save, failure and quit outcomes. They do not observe
+the relative order of frontend failure bookkeeping and survey reload callbacks
+within one turn, or count repeated writes of the same synthetic resize to the
+same deferred slot. Those effects have no intermediate observable publication
+in the current fixtures. May the gate accept this observable coverage, or may
+we add test-only observation at those owners to assert the internal order and
+write count? The latter needs paths beyond the named completion sites.
+
+Tavis accepts the observable coverage and directs that no test-only hooks be
+added for internal effect order or repeated slot writes. Existing caller tests
+should carry the merge, with only unique defect-detecting additions retained.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -186,3 +475,5 @@ its owner facts without editing header/projection internals. C793's syntax
 actor and publication lifetime remain untouched. C1042 owns collector tests;
 coordinate test-file overlap, do not rework collector protocol here. C1019
 continues to own survey/frontend extraction. Replace inherited idle wording.
+
+
