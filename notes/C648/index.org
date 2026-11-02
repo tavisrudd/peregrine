@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C648
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C636 open item: type info at point colours Rust with syntect, can differ from the buffer
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,12 @@
 :ID: org:01a152cf-c118-76da-86bf-9d52c7bb30cf
 :ADDED: [2026-10-18 Sun 23:18]
 :DEPENDS_ON: C647
-:CLOCK_SESSION_ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:50]--[2026-10-21 Wed 18:51] => 0:01
 CLOCK: [2026-11-01 Sun 16:38]--[2026-11-01 Sun 16:39] => 0:01
-CLOCK: [2026-11-01 Sun 16:39]
+CLOCK: [2026-11-01 Sun 16:39]--[2026-11-01 Sun 17:24] => 0:45
+CLOCK: [2026-11-01 Sun 17:24]--[2026-11-01 Sun 17:36] => 0:12
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -43,6 +43,19 @@ CLOCK: [2026-11-01 Sun 16:39]
 - Clock-in [2026-11-01 Sun 16:39]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 17:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 17:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 17:37]
+  Note: Landed 93cbce8b7 (cherry-pick of 92922edf6); review codex-3 land
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C648 — Type-at-point highlighter uses the buffer's tree-sitter colours
 #+date: 2026-10-18
@@ -117,26 +130,26 @@ for a signature, new grammars, directory preview recolouring, changes to hover
 timing/size bounds, or a private point-information serializer.
 
 Done when:
-- [ ] A regression fails on main: a fixed Rust signature with a named
+- [X] A regression fails on main: a fixed Rust signature with a named
   syntax-face override matches the shared tree-sitter row producer rather than
   syntect. Also use a misleading filename with an explicit source mode to prove
   that retained mode facts control styling.
-- [ ] The hover worker captures the source's Highlight capability and full
+- [X] The hover worker captures the source's Highlight capability and full
   SyntaxColours, including face layers, and uses the existing capture/row writer
   for supported modes. Syntect modes and the directory caller retain their prior
   policy through explicit inputs, without a generic caller/mode-name switch.
-- [ ] The existing 1,024-byte/single-line admission, exact stripped-text check,
+- [X] The existing 1,024-byte/single-line admission, exact stripped-text check,
   panic/plain fallback and WorkerPermit cancellation remain effective. A
   signature is parsed as a standalone fragment; no host context or artificial
   wrapper leaks into output.
-- [ ] Theme or face changes restyle cached plain hover text on the existing
+- [X] Theme or face changes restyle cached plain hover text on the existing
   worker without another LSP query. Old resource, point, window, runtime or
   appearance results remain rejected by the existing controller ownership
   checks.
-- [ ] Warm idle poll and echo remain allocation-free. Tree-sitter snippet
+- [X] Warm idle poll and echo remain allocation-free. Tree-sitter snippet
   styling does not load syntect grammar assets; unsupported fragments safely
   retain plain text.
-- [ ] Controlled-server terminal checks at 100 and 54 columns show the expected
+- [X] Controlled-server terminal checks at 100 and 54 columns show the expected
   type signature colours, named-face changes, narrow fitting and stale-point
   rejection; open screenshots. No new timing measurement is required.
 
@@ -191,10 +204,15 @@ directory parity needs a second excerpt implementation, or a fix needs C933's
 hover routing or C664's query policy. No new large-memory store is authorized.
 Two approaches or about two hours per task.
 
-* TODO Bounded appearance oracle
+* DONE Bounded appearance oracle
 :PROPERTIES:
 :ID: org:01a152cf-c118-76da-86bf-9d4ff78de742
 :ADDED: [2026-10-18 Sun 23:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Extend controller/producer fixtures for real mode, named faces, exact text and directory unchanged-output policy.
@@ -224,44 +242,102 @@ guard and controlled terminal checks at both widths; update affected docs.
 Stop at the card's interface boundaries if shared production or directory
 parity cannot be preserved.
 
-* TODO Shared excerpt inputs
+** Oracle
+:PROPERTIES:
+:ID: org:01a19995-9dbb-7606-9728-93ca327ad03f
+:ADDED: [2026-11-01 Sun 17:08]
+:END:
+The cached-signature regression failed on the original branch: a Rust mode
+with a misleading filename did not match the shared tree-sitter visitor's
+named-face styling. It now compares decoded cells against that visitor and
+checks that the face changes its output. The existing directory and bounded
+excerpt cases remain in place.
+
+** Terminal observations
+:PROPERTIES:
+:ID: org:01a19998-9ac7-777c-b63a-e7d4bf55460c
+:ADDED: [2026-11-01 Sun 17:11]
+:END:
+The controlled Rust server showed matching source and signature colours at 100
+and 54 columns, including the named red face and a switch to blue. A long
+signature elided within the phone echo row. Moving point while the first reply
+was delayed left the second point's signature visible. The captured plain
+reply's theme-only restyling is additionally covered by the controller fixture.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a199a4-066e-7600-b338-0c37d95a015e
+:ADDED: [2026-11-01 Sun 17:23]
+:END:
+The shared visitor colours bounded standalone signatures with the captured
+mode and syntax faces. Directory excerpts keep filename-selected syntect.
+Focused controller, excerpt and import-boundary tests, the workspace gate,
+formatting and clippy pass. The standard fast motion guard passed with its
+interleaved control null; it measures instructions rather than latency.
+
+* DONE Shared excerpt inputs
 :PROPERTIES:
 :ID: org:01a19922-cb6f-7618-9171-428708b81ca2
 :ADDED: [2026-11-01 Sun 15:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+:END:
 
 Feed captured capability/appearance to C647's row visitor, preserving bounds, cancellation and fallback.
 
-* TODO Controller acceptance
+* DONE Controller acceptance
 :PROPERTIES:
 :ID: org:01a19922-cb6f-7618-9171-42862c9833d9
 :ADDED: [2026-11-01 Sun 15:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+:END:
 
 Retain cached-plain restyling and identity guards, then validate allocations, guard, real notices and docs.
 
-* TODO Shared excerpt adapter
+* DONE Shared excerpt adapter
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd33074d6fb4
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Carry explicit mode and appearance policy into the existing producer, using its
 tree-sitter capability and row writer while preserving other caller defaults.
 
-* TODO Controller integration
+* DONE Controller integration
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd32ea9114d5
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Capture full appearance on the existing hover worker and retain cached-plain
 restyling and stale-result rejection.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16151-5315-71f1-8635-fd31ddb8f0d1
 :ADDED: [2026-10-21 Wed 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 
 Verify bounds, cancellation, idle allocation and directory parity, then check
@@ -288,3 +364,57 @@ Vetted by the supervisor and merged into the card body.
 
 Recommended split: Implement after C647's shared row interface lands. No new snippet/parser
 foundation here; stop if that interface cannot serve the bounded fragment.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a199af-afea-71b1-bdaf-6b4f7a8ddc25
+:ADDED: [2026-11-01 Sun 17:36]
+:END:
+Land =93cbce8b7=: no defects found.
+
+[[file-rev:93cbce8b7:src/tui/source_view/highlight.rs::37][highlight_excerpt]]
+remains the single bounded excerpt owner. Explicit mode/appearance selects
+C647's existing visit_tree_rows, capture resolution and bat_row writer; the
+adapter only collects its one output row. The tree path returns before
+syntect grammar assets load; shared theme/palette lookup remains unchanged.
+Only the standalone signature is parsed, with no host context, synthetic
+wrapper, SourceView, syntax service or retained tree. Empty, over-1-KiB,
+multiline, CR and escape-containing inputs still decline styling. The existing
+panic fallback, permit checks and exact stripped-text validation remain.
+
+The controller captures the actual buffer mode and complete SyntaxColours
+once on its existing worker boundary. Capture now includes mode identity
+alongside the existing window/runtime/literal-position witness. Resource,
+byte/affinity and owner changes still drop work before collection and are
+checked again by echo borrowing. Appearance generations suppress old styles
+and restyle retained plain text through the same worker, bypassing the LSP
+query branch. Debounce, empty retry and request lifetime are unchanged.
+
+The named-face/misleading-filename oracle fails when the controller call is
+changed back to main's filename-selected syntect policy. Restoring the fix
+makes it pass against C647's real producer through the shared Canvas decoder.
+The controller suite passes, including mode replacement, stale owner/point,
+in-flight appearance changes, cached-plain restyling and zero warm allocation.
+Focused excerpt tests also pass for bounds, cancellation, normalization and
+existing syntax-theme/fallback behaviour. The temporary probe is restored;
+the worktree is clean.
+
+Directory excerpts explicitly pass no mode/face override. Their filename-based
+syntect path, theme argument, 64-KiB projection budget and existing assertions
+are preserved; no directory query, projection-lifetime or preview policy
+changed. No second excerpt implementation or serializer was introduced.
+
+A guarded debug build passed. Private tmux with a controlled Rust server at
+100 and 54 columns showed matching red source/signature keywords and blue
+keywords after a face change. Moving point while the first reply was delayed
+left only the second point's signature. The long phone signature elides within
+the echo row. All seven screenshots were opened. The terminal colour checks
+include explicit motion after theme selection to clear its notice; the
+controller fixture separately proves cached-plain restyling without another
+LSP query.
+
+The recorded fast motion guard passes all six cohorts with its A/A null;
+median ratios range from 0.99959 to 1.00005. It is instruction evidence,
+not an LSP latency measurement. No campaign or full workspace gate was
+repeated; the worker records the final gate on this tip. Current-state docs
+cover captured appearance, mode identity and unchanged directory policy.

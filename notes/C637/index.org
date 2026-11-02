@@ -9,11 +9,14 @@
 :SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :ID: org:01a151a2-2375-7121-ac92-47e765ee1067
 :ADDED: [2026-10-18 Sun 17:49]
+:CLOCK_SESSION_ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:39]--[2026-10-21 Wed 18:40] => 0:01
 CLOCK: [2026-11-01 Sun 13:39]--[2026-11-01 Sun 13:40] => 0:01
 CLOCK: [2026-11-01 Sun 17:24]--[2026-11-01 Sun 17:24] => 0:00
+CLOCK: [2026-11-01 Sun 17:25]--[2026-11-01 Sun 17:33] => 0:08
+CLOCK: [2026-11-01 Sun 17:33]
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -39,6 +42,15 @@ CLOCK: [2026-11-01 Sun 17:24]--[2026-11-01 Sun 17:24] => 0:00
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 - Clock-out [2026-11-01 Sun 17:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 17:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 17:33]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
@@ -260,6 +272,9 @@ Should the shared service and first-frame scheduling be brought into scope to
 implement the recorded syntax-worker ordering, or should this slice preserve
 the existing outline-job ownership and concurrent window-row path?
 
+Supervisor direction: proceed with the existing service and concurrent path
+while Tavis considers the ordering decision. Measure Python peak RSS.
+
 
 ** Decision
 :PROPERTIES:
@@ -271,6 +286,31 @@ reuse the existing 4 MiB whole-parse ceiling with one transient shared tree
 and no retained tree; the whole parse runs on the syntax worker after
 window-parse rows colour the first frame. Measure Python's real peak memory
 before raising any limit.
+Correction (supervisor, 2026-11-01): today the whole parse runs on the
+background outline job, started alongside the first visible request; the first
+frame never waits for it (window rows), but it is not ordered after the first
+frame. Whether that concurrency is acceptable is a question back to Tavis;
+until then this card keeps the existing outline-job ownership.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a199ac-d789-71a9-a2b1-a2b7a04cf960
+:ADDED: [2026-11-01 Sun 17:33]
+:END:
+The Python capability also changes coloured headless source output.
+[[file-rev:ba16088f2:src/cli.rs][The shared print route]] selects the same
+=Highlight::tree_sitter= capability and =visit_tree_rows= as the viewer, so
+enabling Python makes =--print --pretty= use Python tree-sitter colours. The
+card excludes changing headless colouring and does not allow edits to the
+print route. Keeping syntect there requires a separately specified shared
+policy rather than a Python-specific branch.
+
+May this slice include the natural shared print-colour change, or should the
+shared capability and print route gain an explicit independent policy?
+The mode regression failed on the original branch; the generated Python
+capture and row oracle passes. Descriptor and oracle changes are uncommitted
+pending this decision.
+Supervisor approved Python following the shared print-colour capability.
 
 * TODO Shared descriptor
 :PROPERTIES:
