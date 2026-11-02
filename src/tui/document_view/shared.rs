@@ -11,6 +11,21 @@ impl super::super::buffer::SharedFreshness for App {
     }
 }
 
+impl super::super::buffer::AcceptedImage for App {
+    fn accepted_image(&self, facts: super::super::buffer::AcceptedImageFacts) -> Option<bool> {
+        self.entries.as_ref().map(|entries| {
+            facts.runtime.is_some_and(|runtime| {
+                super::super::entry_pointer::current_window(
+                    entries,
+                    runtime,
+                    facts.layout,
+                    facts.serial,
+                )
+            })
+        })
+    }
+}
+
 pub(in crate::tui) struct SharedDocumentState {
     generation: AtomicU64,
     state: Mutex<FoldState>,

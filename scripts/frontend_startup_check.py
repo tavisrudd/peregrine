@@ -331,6 +331,18 @@ def exercise_capture(binary, root, width):
     assert all(captured.raw[:int(item['output_through_byte'])].endswith(observer.FRAME_END)
                for item in captured.barriers)
 
+    # The full-frame entry provider owns the accepted image after M-z.
+    from zoxide_check import fixture as zoxide_fixture
+    start, _, _, environment, _ = zoxide_fixture(root / "zoxide")
+    menu = observer.capture(binary, start, width, 30, [("\x1bz", 1, 0)],
+                            env_override=environment)
+    report = observer.Report("zoxide barrier")
+    shown = observer.frames(menu, width, 30, report)
+    assert menu.input_raw == b"\x1bz"
+    assert menu.barriers[-1]['admitted_through_byte'] == '2'
+    assert "Zoxide:" in "\n".join(observer.checkpoint_frame(menu, shown).rows)
+    assert not report.findings, report.findings
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

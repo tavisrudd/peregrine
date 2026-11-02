@@ -2167,19 +2167,50 @@ impl SessionRuntime {
 
     /// Check every accepted window without refreshing shared state.
     pub(super) fn accepted_windows_ready(&self) -> bool {
+        use buffer::AcceptedImage;
         let selected = self.navigation.window();
+        let layout = self.frame.display.presented;
+        let facts = buffer::AcceptedImageFacts {
+            runtime: self
+                .navigation
+                .displayed_identity
+                .as_ref()
+                .and_then(|identity| identity.runtime()),
+            layout,
+            serial: self.frame.display.presenter.presented_serial(),
+            surface: self.frame.display.surface,
+            canvas_accepted: self
+                .frame
+                .display
+                .presenter
+                .keeps_image(&self.frame.display.canvas),
+        };
         !selected.geometry_pending()
             && selected.shared_fresh()
-            && self.link_witness_current(self.frame.display.presented)
+            && self
+                .frame
+                .input
+                .overlay
+                .accepted_image(facts)
+                .or_else(|| selected.accepted_image(facts))
+                .unwrap_or_else(|| self.link_witness_current(layout))
             && self.frame.display.others.iter().all(|layout| {
                 let reference = self.reference(layout.window);
                 let Some(view) = self.navigation.parked_view(reference) else {
                     return false;
                 };
+                let facts = buffer::AcceptedImageFacts {
+                    runtime: self.navigation.parked_runtime(reference),
+                    layout: *layout,
+                    ..facts
+                };
                 !view.geometry_pending()
                     && view.view().shared_fresh()
                     && !view.view().interaction_pending()
-                    && self.link_witness_current(*layout)
+                    && view
+                        .view()
+                        .accepted_image(facts)
+                        .unwrap_or_else(|| self.link_witness_current(*layout))
             })
     }
 

@@ -2386,6 +2386,47 @@ fn zoxide_fixture_menu(fixture: &Fixture, session: &SessionRuntime) -> Box<super
     Box::new(menu)
 }
 
+#[test]
+fn accepted_surface_tracks_entry_and_full_cover_providers() {
+    let fixture = Fixture::new("accepted-surface-provider");
+    for width in [100, 54] {
+        let mut entry = entry_session(&fixture, width);
+        let mut output = TestOutput::new();
+        assert!(!entry.accepted_windows_ready());
+        present(&mut entry, &mut output).unwrap();
+        assert!(entry.accepted_windows_ready(), "entry @{width}");
+        entry.navigation.app.entries.as_mut().unwrap().named_command(ViewCommand::MenuNext);
+        assert!(!entry.accepted_windows_ready(), "changed entry projection @{width}");
+        present(&mut entry, &mut output).unwrap();
+        assert!(entry.accepted_windows_ready());
+
+        let mut file_session = session(&fixture, width);
+        let mut output = TestOutput::new();
+        present(&mut file_session, &mut output).unwrap();
+        file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None));
+        assert!(!file_session.accepted_windows_ready());
+        present(&mut file_session, &mut output).unwrap();
+        assert!(file_session.accepted_windows_ready(), "file info @{width}");
+        let Overlay::FileInfo(info) = &mut file_session.frame.input.overlay else { unreachable!() };
+        info.cycle_skin();
+        assert!(!file_session.accepted_windows_ready(), "stale file info @{width}");
+        present(&mut file_session, &mut output).unwrap();
+        assert!(file_session.accepted_windows_ready());
+        file_session.navigation.app.buffer.shared_state().set_fill_column(Some(37));
+        assert!(!file_session.accepted_windows_ready(), "covered stale shared state @{width}");
+
+        let mut session = session(&fixture, width);
+        let mut output = TestOutput::new();
+        present(&mut session, &mut output).unwrap();
+        session.frame.input.overlay = Overlay::Zoxide(zoxide_fixture_menu(&fixture, &session));
+        assert!(!session.accepted_windows_ready());
+        present(&mut session, &mut output).unwrap();
+        assert!(session.accepted_windows_ready(), "zoxide @{width}");
+        session.navigation.app.buffer.shared_state().set_fill_column(Some(37));
+        assert!(!session.accepted_windows_ready(), "zoxide retains shared freshness @{width}");
+    }
+}
+
 fn zoxide_fixture_gated_neighbour(
     fixture: &Fixture,
     session: &mut SessionRuntime,

@@ -71,7 +71,27 @@ impl InfoSkin {
     }
 }
 
+impl crate::tui::buffer::AcceptedImage for FileInfo {
+    fn accepted_image(&self, facts: crate::tui::buffer::AcceptedImageFacts) -> Option<bool> {
+        Some(
+            facts.canvas_accepted
+                && facts.serial.is_some()
+                && self.cached_canvas_current(facts.surface.width, facts.surface.height),
+        )
+    }
+}
+
 impl FileInfo {
+    pub(in crate::tui) fn cached_canvas_current(&self, width: usize, height: usize) -> bool {
+        !self.render_dirty
+            && self.render_cache.as_ref().is_some_and(|cache| {
+                cache.canvas.width() == width
+                    && cache.canvas.height() == height
+                    && cache.skin == self.skin
+                    && cache.theme == faces::generation()
+            })
+    }
+
     /// The panel's cells at `width` by `height`, drawn again only when the
     /// facts, the size or the skin changed.
     pub(in crate::tui) fn cached_canvas(
@@ -81,13 +101,7 @@ impl FileInfo {
     ) -> io::Result<&Canvas> {
         u16::try_from(width).map_err(|_| io::Error::other("terminal width is too large"))?;
         u16::try_from(height).map_err(|_| io::Error::other("terminal height is too large"))?;
-        let stale = self.render_dirty
-            || self.render_cache.as_ref().is_none_or(|cache| {
-                cache.canvas.width() != width
-                    || cache.canvas.height() != height
-                    || cache.skin != self.skin
-                    || cache.theme != faces::generation()
-            });
+        let stale = !self.cached_canvas_current(width, height);
         if stale {
             let mut cache = self.render_cache.take().unwrap_or_else(|| {
                 Box::new(InfoRenderCache {

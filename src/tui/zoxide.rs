@@ -224,6 +224,19 @@ pub(super) struct Menu {
     ready: Option<Action>,
     validation_error: Option<String>,
 }
+impl super::buffer::AcceptedImage for Menu {
+    fn accepted_image(&self, facts: super::buffer::AcceptedImageFacts) -> Option<bool> {
+        Some(facts.runtime.is_some_and(|runtime| {
+            super::entry_pointer::current_window(
+                self.entries(),
+                runtime,
+                facts.layout,
+                facts.serial,
+            )
+        }))
+    }
+}
+
 impl Menu {
     pub(super) fn new(
         cwd: PathBuf,
@@ -283,6 +296,9 @@ impl Menu {
         request.frame = self.owner.frame;
         request.window = self.owner.window;
         ResponsivePolicy::resolve(request)
+    }
+    pub(super) fn entries(&self) -> &EntryWindow {
+        &self.entries
     }
     pub(super) fn entries_mut(&mut self) -> &mut EntryWindow {
         &mut self.entries
