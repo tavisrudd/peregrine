@@ -9,14 +9,16 @@
 :SESSION_ID: 183b65b3-99b9-46eb-bc97-ed3a79f32e5d
 :ID: org:01a151a2-2375-7121-ac92-47e765ee1067
 :ADDED: [2026-10-18 Sun 17:49]
-:CLOCK_SESSION_ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
 :CLOCK:
 CLOCK: [2026-10-21 Wed 18:39]--[2026-10-21 Wed 18:40] => 0:01
 CLOCK: [2026-11-01 Sun 13:39]--[2026-11-01 Sun 13:40] => 0:01
 CLOCK: [2026-11-01 Sun 17:24]--[2026-11-01 Sun 17:24] => 0:00
 CLOCK: [2026-11-01 Sun 17:25]--[2026-11-01 Sun 17:33] => 0:08
-CLOCK: [2026-11-01 Sun 17:33]
+CLOCK: [2026-11-01 Sun 17:33]--[2026-11-01 Sun 18:11] => 0:38
+CLOCK: [2026-11-01 Sun 18:12]--[2026-11-01 Sun 18:38] => 0:26
+CLOCK: [2026-11-01 Sun 18:38]--[2026-11-01 Sun 18:43] => 0:05
+CLOCK: [2026-11-01 Sun 18:43]--[2026-11-01 Sun 19:03] => 0:20
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -51,6 +53,27 @@ CLOCK: [2026-11-01 Sun 17:33]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 - Clock-in [2026-11-01 Sun 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 18:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 18:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 18:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 18:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 18:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-in [2026-11-01 Sun 18:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
+- Clock-out [2026-11-01 Sun 19:03]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1997a-b033-7191-864b-514ce9aa74c8
 :END:
@@ -141,21 +164,21 @@ handling, writing missing queries, changing capture precedence, changing the 4
 MiB whole-parse bound, or changing headless/source-block colouring.
 
 Done when:
-- [ ] The supervisor accepts the one-language slice before dispatch. A
+- [X] The supervisor accepts the one-language slice before dispatch. A
   regression fails on main because Python lacks the tree-sitter colour
   capability, then passes through the normal mode loader and shared source
   pipeline.
-- [ ] Python's checked-in matcher is generated from the locked grammar query,
+- [X] Python's checked-in matcher is generated from the locked grammar query,
   appears in freshness/numbering/registration checks, and agrees with Query
   captures and decoded cell appearance on fixed representative sources.
-- [ ] Fixtures cover decorators, nested declarations, builtins/predicates,
+- [X] Fixtures cover decorators, nested declarations, builtins/predicates,
   Unicode names, multiline strings, malformed/window-boundary syntax and
   overlapping captures. Compare generated code, not only the survey interpreter.
-- [ ] Whole and first/deep-window paths use the same descriptor and named
+- [X] Whole and first/deep-window paths use the same descriptor and named
   capture faces. Outline identity remains unchanged; theme/face updates restyle
   runs without parsing, and cancelled or stale work cannot publish to a
   replacement view.
-- [ ] Per-language differences from bat are recorded and accepted by the user
+- [X] Per-language differences from bat are recorded and accepted by the user
   after side-by-side private-terminal screenshots at 100 and 54 columns. Check
   normal/deep opens, preview acceptance, theme changes and fold/navigation
   context; do not require exact bat colour equality.
@@ -163,7 +186,7 @@ Done when:
   bounds. One =bench_ab.py= comparison with its source-scroll workload and A/A
   null checks affected-path cost; declare the intended colour difference and
   verify stripped text/geometry parity.
-- [ ] Docs name Python as enabled and keep remaining language work explicit. Do
+- [X] Docs name Python as enabled and keep remaining language work explicit. Do
   not mark all remaining grammars complete after the first slice.
 
 Stop and record if: The shipped query leaves the supported generator subset; capture/row oracle
@@ -190,24 +213,24 @@ overlay work is untouched. C933 link adapters and C54 list reflow are read-only
 neighbours. Mode-table edits must preserve the landed icon/rule declarations.
 
 Done when:
-- [ ] An integration regression through normal Python mode loading fails on
+- [X] An integration regression through normal Python mode loading fails on
   main for the missing tree-sitter colour capability. Enable Python through
   one generic descriptor adapter; later modes need data, not copied impls.
-- [ ] Generate the checked-in matcher from the locked Python shipped query;
+- [X] Generate the checked-in matcher from the locked Python shipped query;
   freshness, capture numbering and every-mode registration checks include it.
   Existing capture/decoded-row oracle machinery compares the generated module
   with QueryCursor on representative Python, not just the query interpreter.
-- [ ] Fixtures cover decorators, attributes/types, builtin predicates and
+- [X] Fixtures cover decorators, attributes/types, builtin predicates and
   ordinary same-spelled identifiers, interpolation, triple strings, Unicode,
   overlap, malformed syntax and deep-window boundaries. Preserve capture
   precedence and use the shared named face mapping; unsupported query
   features stop the slice rather than disappearing from its input.
-- [ ] Whole-source outline and colours reuse one tree below the existing
+- [X] Whole-source outline and colours reuse one tree below the existing
   bound; large files retain bounded window/piece behaviour. Count parses in
   existing fixtures. Preview adoption, reflow, folds, cancellation, stale
   runtime/epoch rejection and retheme retain existing owners and source bytes.
   Theme updates reuse runs instead of parsing again. No loading state.
-- [ ] Warm draw and restyle preserve the shared allocation bounds, and no
+- [X] Warm draw and restyle preserve the shared allocation bounds, and no
   per-cell query interpretation or per-frame parse appears. Report peak
   transient tree/run storage and retained memory on the bounded fixtures;
   do not silently retain a whole tree or duplicate run stores per split.
@@ -216,7 +239,7 @@ Done when:
   Declare intended style differences, preserve decoded text/geometry and
   positional parity, and do not treat raw ANSI equality as the colour oracle.
   Obtain GO for any wall-time campaign. Run ordinary final branch checks.
-- [ ] Open side-by-side bat/viewer screenshots at 100/54 for ordinary/deep
+- [X] Open side-by-side bat/viewer screenshots at 100/54 for ordinary/deep
   Python, preview adoption and theme changes; record meaningful differences
   for Tavis's acceptance. Do not require literal bat colour equality. Docs
   mark Python enabled and leave all later grammars unfinished.
@@ -291,6 +314,11 @@ background outline job, started alongside the first visible request; the first
 frame never waits for it (window rows), but it is not ordered after the first
 frame. Whether that concurrency is acceptable is a question back to Tavis;
 until then this card keeps the existing outline-job ownership.
+Tavis accepted on 2026-11-01, for now: the concurrent outline job, the
+transient +139.7 MiB peak on a 3.55 MB Python file (405.2 against 265.6 MiB,
+settling back to about 226 MiB), and the shipped query colours. The tree to
+source byte ratio is to be revisited later
+([[file:../C1052/index.org][C1052]]).
 
 ** Question for supervisor
 :PROPERTIES:
@@ -311,6 +339,109 @@ The mode regression failed on the original branch; the generated Python
 capture and row oracle passes. Descriptor and oracle changes are uncommitted
 pending this decision.
 Supervisor approved Python following the shared print-colour capability.
+
+** Python colour differences
+:PROPERTIES:
+:ID: org:01a199bc-04db-7645-b8ef-e41d64b8799d
+:ADDED: [2026-11-01 Sun 17:49]
+:END:
+In the ordinary and deep terminal views at 100 and 54 columns, the generated
+Python colours follow the shipped query. Compared with bat on the same text,
+function names and decorators are cyan rather than green or plain; type names
+are green rather than cyan; parameters are plain rather than orange. Triple
+strings and f-string interpolations use the string colour, whereas bat dims
+docstrings and distinguishes interpolation contents. The phone file preview
+and its accepted source showed the same colours at both widths. A named
+keyword-face change restyled the source and preview at both widths; the source
+outline remained available. Tavis accepted these differences on 2026-11-01.
+
+** Oracle evidence
+:PROPERTIES:
+:ID: org:01a199c6-da36-757a-84df-3f2d1bcca93f
+:ADDED: [2026-11-01 Sun 18:01]
+:END:
+Normal Python mode loading lacked a tree colour capability on the base. The
+generated matcher now agrees with the shipped query on captures and rows for
+representative whole and window parses, including every query pattern. The
+shared Python outline agrees with the existing outline; Rust and Python retain
+their respective full-pass and typed-row policies. CLI pretty output matches
+source rows at both widths. Focused tests and clippy pass.
+
+** Python peak memory
+:PROPERTIES:
+:ID: org:01a199cb-edd2-72cd-9657-6241fc4a9be1
+:ADDED: [2026-11-01 Sun 18:07]
+:END:
+A 3,552,780-byte Python source with 25,000 simple functions was opened in
+the terminal using retained release builds of =ba16088f2= and =9809497a9=.
+The control's peak RSS was 265.6 MiB and its last observed RSS 228.0 MiB;
+the candidate peaked at 405.2 MiB and ended at 226.1 MiB. The 139.7 MiB peak
+increase is transient in this observation; process RSS does not isolate tree
+from run storage or establish a bound for other inputs. Both views opened and
+exited normally. The 4 MiB whole-parse ceiling was unchanged.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a199cc-0d7a-7438-addd-0a6351d7bcfc
+:ADDED: [2026-11-01 Sun 18:07]
+:END:
+Tavis accepted the colour, peak-memory and concurrent outline trade-offs
+above. The retained source-scroll comparison remains pending. The full
+workspace tests passed before the latest rebase; the rebased tip needs its
+final workspace gate. The planned
+source-scroll comparison uses the same retained main and candidate arms for
+Python and Rust fixtures on core 20, with an A/A null. Python colours differ
+intentionally; movement and decoded text remain parity requirements.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a199cf-f038-7714-b901-3cbb9abf7a69
+:ADDED: [2026-11-01 Sun 18:11]
+:END:
+The rebased workspace gate finds a reproducible preview admission failure.
+The existing speculative Python preview test times out waiting for readiness
+both in the full suite and in isolation. A normal visible preview did paint
+and accept, but that does not prove speculative admission. The likely cause is
+that preview construction defers =start_outline= while the tree colour worker
+waits for the whole-parse result; this needs confirmation in the shared owner.
+The permitted paths exclude the service and preview lifecycle. May this card
+extend the existing shared service or preview readiness path to repair the
+Python case without a language-specific exception?
+
+Two other workspace failures need fixture updates: the syntect-only face test
+uses Python, and the mode-selection guard mistakes the generated Python builtin
+=bin= byte string for a filename-extension branch. Both have existing test
+owners within this card's allowed module tests. The current commit remains
+unready until these failures and the comparison gate are resolved.
+
+** Preview admission
+:PROPERTIES:
+:ID: org:01a199dd-e69f-7117-9e7b-e00692311211
+:ADDED: [2026-11-01 Sun 18:26]
+:END:
+The existing source fixture confirms that provisional rows are visible while
+the deferred outline has not started and the exact chunk remains pending.
+The shared candidate proof waited for that background request even after the
+viewport was covered. Preview readiness now accepts fully covered provisional
+rows while retaining exact demand; a new publication rearms the proof and
+adopts its replacement. Ordinary background waiting retains its prior policy.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a199e8-7cd9-765b-94ed-c611aaf13f7e
+:ADDED: [2026-11-01 Sun 18:38]
+:END:
+The remaining workspace failure is an obsolete syntect parity fixture in
+[[file-rev:ba16088f2:tests/output_style.rs][tests/output_style.rs]]. It compares a Python file byte for byte with bat,
+but the approved Python print route now uses tree-sitter. That integration
+test is outside the card's allowed paths. May it use a still-syntect source
+mode instead, preserving the byte-for-byte bat assertion? The separate shared
+CLI oracle already checks Python and Rust against the viewer.
+Supervisor approved retaining the syntect assertion with an Emacs Lisp fixture.
+
+The speculative preview regression and its allocation and publication
+checks pass, as do the corrected mode-guard and syntect-face fixtures. The
+full suite reaches this remaining integration-test failure.
 
 * TODO Shared descriptor
 :PROPERTIES:

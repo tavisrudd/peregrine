@@ -891,6 +891,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-01 Sun 16:23] [[file:../C647/index.org][C647]] — Landed 403854ca9 616523ec6; review codex-3; test-only fix round on supervisor diff check
 - [2026-11-01 Sun 16:50] [[file:../C1051/index.org][C1051]] — Landed 2cd2d4a51 (cherry-pick of 969982a30); review codex-3 land
 - [2026-11-01 Sun 17:37] [[file:../C648/index.org][C648]] — Landed 93cbce8b7 (cherry-pick of 92922edf6); review codex-3 land
+- [2026-11-01 Sun 18:39] [[file:../C54/index.org][C54]] — Landed 3188aece9 4d56e8286 (cherry-pick); review codex-3; Tavis accepted ~6% list-heavy render cost
+- [2026-11-01 Sun 18:49] [[file:../C1016/index.org][C1016]] — CANCELLED: Cancelled by the C1009 re-plan (Tavis, 2026-11-01): wrapper duplicating C890 capabilities; kept as archive/C1016-overlay-owner
 * meta
 :PROPERTIES:
 :LANE:     peregrine

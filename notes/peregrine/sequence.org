@@ -152,6 +152,7 @@ lowest risk to highest.
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).
 - [[file:../C1041/index.org][C1041]] — Document loop harness test times out waiting for a worker wake (parked; diagnostics in place).
 - [[file:../C1047/index.org][C1047]] — Source views pulse and time the no-outline notice like document views (parked).
+- [[file:../C1052/index.org][C1052]] — Reduce tree-sitter tree size relative to source bytes (parked).
 
 * meta
 :PROPERTIES:

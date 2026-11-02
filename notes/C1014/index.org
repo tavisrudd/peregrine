@@ -15,6 +15,16 @@
 :CLOCK:
 CLOCK: [2026-11-01 Sun 09:56]--[2026-11-01 Sun 09:57] => 0:01
 CLOCK: [2026-11-01 Sun 11:51]--[2026-11-01 Sun 11:52] => 0:01
+CLOCK: [2026-11-01 Sun 11:55]--[2026-11-01 Sun 11:56] => 0:01
+CLOCK: [2026-11-01 Sun 11:56]--[2026-11-01 Sun 11:58] => 0:02
+CLOCK: [2026-11-01 Sun 11:58]--[2026-11-01 Sun 13:07] => 1:09
+CLOCK: [2026-11-01 Sun 13:08]--[2026-11-01 Sun 13:22] => 0:14
+CLOCK: [2026-11-01 Sun 13:23]--[2026-11-01 Sun 13:31] => 0:08
+CLOCK: [2026-11-01 Sun 13:32]--[2026-11-01 Sun 13:44] => 0:12
+CLOCK: [2026-11-01 Sun 13:44]--[2026-11-01 Sun 14:06] => 0:22
+CLOCK: [2026-11-01 Sun 14:06]--[2026-11-01 Sun 14:21] => 0:15
+CLOCK: [2026-11-01 Sun 14:21]--[2026-11-01 Sun 14:29] => 0:08
+CLOCK: [2026-11-01 Sun 18:39]--[2026-11-01 Sun 19:04] => 0:25
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1010 [2026-10-31 Sat 13:54]
@@ -38,6 +48,66 @@ CLOCK: [2026-11-01 Sun 11:51]--[2026-11-01 Sun 11:52] => 0:01
 - Clock-out [2026-11-01 Sun 11:52]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 11:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 11:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 11:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 11:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 13:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 13:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 13:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 13:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 13:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 13:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 13:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 13:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 14:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 14:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-out [2026-11-01 Sun 14:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+- Clock-in [2026-11-01 Sun 14:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 18:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 19:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 #+title: C1014 — Selected view accessor for the event loop
 #+date: 2026-10-31
@@ -233,10 +303,15 @@ needs owned-state/path cloning, the proposed bundle would copy an existing
 behaviour, or scope reaches projection proofs/another owner's policy. Keep
 the two-approach/two-hour stop; record the smallest missing capability.
 
-* TODO Capability inventory
+* DONE Capability inventory
 :PROPERTIES:
 :ID: org:01a193b7-dd30-7219-ac78-983cf668c44b
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:06] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
 :END:
 
 Map current paired sites and existing traits after C1012/C1013; extend the existing provider fixtures for their observable facts.
@@ -279,29 +354,440 @@ run the stated code gates, and record loop, production and test-gated line
 deltas separately. The expected hot-path cost is one borrowed trait dispatch
 instead of a provider branch, with no allocation or added per-turn loop.
 
-* TODO Selected-view boundary
+*** Plan review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198af-aa85-7426-b667-1be5e5bce762
+:ADDED: [2026-11-01 Sun 11:56]
+:END:
+Approve against the refined contract. No plan changes requested.
+
+Navigation::window/window_mut and Buffer::view/view_mut already select the
+provider; the plan extends that boundary with a borrowed capability bundle
+rather than another registry or provider-selection policy. SelectedView must
+compose the existing traits/default-method capabilities, including the landed
+CompanionView/Fit bound, rather than duplicate PreviewView's methods or create
+parallel motion, hover, geometry or readiness interfaces. Immutable and
+mutable access share the same provider choice inside Navigation.
+
+The plan correctly identifies window_mut's refresh_buffer_state side effect.
+Keep it at today's refreshing access boundary; redirecting the existing
+non-refreshing window_motion/companion_view selectors must not introduce a
+refresh on each call. The proposed accessor must not acquire a second
+lifecycle role merely to resolve borrowing.
+
+Wheel eligibility is one policy over view facts and the accepted FrameLayout
+body; wheel_pane remains the execution owner. Outline-unavailable text is a
+provider fact consumed once, not two message/dispatch bodies. Provider
+implementations lift facts and existing methods; capability defaults must
+not become renamed source/document kind switches. C729's projection/header
+proof and companion fitting, C793's syntax lifetime, C1012's echo/screen
+transitions and C1013's admission remain in their existing owners.
+
+The plan explicitly excludes overlay dispatch. Its site ledger should leave
+C890's work/input/completion, hosted availability, palette/help suspension,
+pointer and paste routing regions untouched. Existing public adapters used
+there keep their current semantics; needing a new edit in those regions is a
+scope stop, not permission to widen this card. C1016/C1018 remain later work.
+
+Existing provider and Source/Decoder fixtures are the right oracles for
+matching document/source motion, search, C-l, wheel, tree availability and
+store-link behaviour, with active prompts, staged geometry and split focus.
+Keep their current assertions and accepted point/affinity/retained-frame
+proof. Test the observable capability facts and shared policy, rather than
+copying the implementation into a new test harness. The planned warm
+allocation checks and one fast motion/key-repeat guard with A/A null are
+appropriate; full idle-turn allocation is C1031's owner.
+
+Both the loop and total physical production code must shrink, with explicit
+test-gated lines counted separately, not merely report a code-only delta.
+The plan's final gates and opened 100/54-column screens preserve that contract.
+No code, builds, tests or measurements were run for this plan review.
+
+Scope extended to the three existing no-outline owners and their tests.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198b0-e331-75cd-82d2-482330ddd705
+:ADDED: [2026-11-01 Sun 11:58]
+:END:
+The no-outline presentation already has three live owners. The document
+=CompanionView::can_summon= writes the notice in
+[[file-rev:a163ffd1f:src/tui/document_outline.rs][document_outline.rs]];
+=SourceView::named_input_command= and =CompanionView::can_summon= write it in
+[[file-rev:a163ffd1f:src/tui/source_view.rs][source_view.rs]]. The document
+loop has an additional pulse and timed notice. The source loop's analogous
+key branch is unreachable: its enclosing guard excludes key events. Source
+commands currently emit a view echo without that pulse or timed notice.
+
+A single presentation owner preserving these different effects requires
+changing the existing document companion implementation outside allowed paths
+and the source command body, which is limited to capability implementations.
+Adding another selected-view presentation would leave the existing owners or
+change source behavior. May the card include those existing owner sites and
+retain their distinct presentation effects through one shared policy? Otherwise
+please refine the gate or route the merge to a separate card.
+
+The baseline scripted-loop test was queued behind the host build lock and was
+cancelled before it ran. No source changes remain in the worktree.
+
+Scope extended to the landing deadline selector and its tests.
+
+** Question on landing deadline owner
+:PROPERTIES:
+:ID: org:01a198b9-c5a9-7712-8337-21ba4ec1067a
+:ADDED: [2026-11-01 Sun 13:07]
+:END:
+[[file-rev:a163ffd1f:src/tui/navigation/readiness.rs][Navigation readiness]]
+already owns =Navigation::landing_deadline= and independently selects the
+same provider for the flash deadline. The proposed selected-view method would
+otherwise leave a second provider-selection path for that behavior. May this
+card also change that existing method to delegate to the selected view and
+keep it as the deadline owner? This is outside the allowed paths; no change
+to that file has been made.
+
+The partial source changes remain uncommitted in the worker worktree. The
+existing loop scripts passed before and after the first move; focused
+selected-provider tests pass. The production diff still grows, so the line
+reduction gate is not met. Full tests and the remaining gates have not run.
+
+The selected view gains an optional embedded-code work capability and stage facts.
+The frame retains admission order; views without that capability skip its poll.
+The current production Rust diff grows by 52 physical lines: the selected-view
+bundle and optional work capability add 66 lines in =buffer.rs=, while their
+provider adapters and the loop's explicit ordered admission add the rest.
+Selector consolidation removes lines elsewhere, and the loop itself shrinks.
+The shrink gate is still open; test-gated additions are counted separately.
+
+** Question on document work admission
+:PROPERTIES:
+:ID: org:01a198c7-4e77-7303-a583-ed2a342ea550
+:ADDED: [2026-11-01 Sun 13:22]
+:END:
+The selected-view move leaves document-only stage and code-block work in the
+loop. In [[file-rev:231eaf3f0:src/tui.rs][the current loop]], these branches
+first require the document provider, then poll input and operate on its stage,
+highlighting or prefetch state. A false source branch skips the poll itself;
+using an existing readiness result as the guard would change that ordering.
+The existing =InteractionReadiness= and =StyledRows= capabilities do not
+expose the distinct stage request and embedded-code work admission facts.
+
+The smallest missing boundary is an optional embedded-code work capability and
+stage-request facts, with execution still admitted by the existing frame owner.
+It needs a decision on moving the document-specific operations behind that
+capability: a renamed document-kind flag would violate the card, and leaving
+these branches would miss its stage/highlight gate. May that capability include
+the current document operations while keeping the admission sequence unchanged?
+
+Commit =231eaf3f0= is on the worker branch after rebasing. The loop shrank by
+80 physical lines and the production Rust diff by one, with 209 added test-gated
+lines. The selected-provider and loop scripts pass, including warm access and
+notice allocation checks. Desktop and phone Org/Rust screens were inspected;
+scroll frame checks found no inconsistencies, but wrapped Rust offset checks
+were unsupported. Full workspace testing was interrupted at this scope stop;
+the fast instruction guard and final gates remain open.
+
+** Question on the shrink gate
+:PROPERTIES:
+:ID: org:01a198cf-a63f-7524-84a2-581dff2c65b8
+:ADDED: [2026-11-01 Sun 13:31]
+:END:
+The optional work capability preserves the existing poll order and skips both
+embedded-code polls for a source view. Consolidating retained-buffer provider
+selection also removes four repeated matches. Even so, the Rust production
+diff is 52 physical lines larger: =buffer.rs= adds 66 lines for the selected
+bundle, notice policy and optional work contract; source adapters add 16 net;
+the event loop and other selectors remove 30 net. The loop itself shrinks by
+59 lines. Tests add 231 test-gated lines. No overlay-dispatch code was changed.
+
+The two approaches tried were the optional capability at selected call sites and
+consolidating the same provider choice for retained-buffer capabilities. Both
+preserve the existing work owners, but neither meets the production shrink gate.
+Which additional existing duplication may this card merge to remove at least
+53 production lines within the intended scope?
+
+Commit =1a4c0f0cb= contains the reviewable result. Formatting, focused tests,
+clippy, staged-search regressions and warm motion allocation checks pass. The full
+workspace and fast instruction comparison remain open, as do terminal checks
+on this final capability revision. The earlier terminal and frame checks cover
+the first selected-view revision only.
+
+** Question on final line gate
+:PROPERTIES:
+:ID: org:01a198db-5d12-75ed-9b0e-13fa02434b60
+:ADDED: [2026-11-01 Sun 13:44]
+:END:
+The caller consolidation is complete in commit =7be16cb4f=: selected and
+retained provider selectors share their capability boundaries; the root
+=window_motion= and =companion_view= selectors are gone; wheel eligibility
+and no-outline presentation each use one shared policy. The selected view now
+also exposes the optional stage and embedded-code work capability, retaining
+the frame admission order and the source view's skipped polls.
+
+The event loop shrank by 48 physical lines, but the production Rust diff grew
+by 76 lines; tests add 247 test-gated lines. The growth is concentrated in the
+shared capability definitions and presentation policy (=buffer.rs=, +70) and
+provider implementations (=source_view.rs=, +20). They buy borrowed selection,
+shared flash timing and outline messages, and explicit optional work facts.
+Consolidated selectors elsewhere offset part of that growth. No overlay
+dispatch logic was changed.
+
+Formatting, focused selected-view and scripted-loop tests, staged-search
+regressions, clippy, and warm motion allocation checks pass. Full workspace
+tests, the fast instruction comparison, and terminal inspection on this final
+revision remain open. The earlier screenshots and scroll-frame checks covered
+the preceding revision. How should the production shrink gate be resolved for
+this completed consolidation?
+
+* DONE Selected-view boundary
 :PROPERTIES:
 :ID: org:01a19842-37cc-7307-a1cd-10b80490b7a3
 :ADDED: [2026-11-01 Sun 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:06] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+:END:
 
 Add the borrowed trait/accessor and adapt provider implementations without changing storage or moving command bodies.
 
-* TODO Caller consolidation
+* DONE Caller consolidation
 :PROPERTIES:
 :ID: org:01a19842-37cc-7307-a1cd-10b7eecc2792
 :ADDED: [2026-11-01 Sun 09:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+:END:
 
 Replace paired sites and selectors, merge shared scroll/no-outline policy, then complete parity, allocation and final gates.
 
-* TODO Replace document-or-source sites
+** Review handoff
+:PROPERTIES:
+:ID: org:01a198fc-abff-7580-9304-1da0fae1201c
+:ADDED: [2026-11-01 Sun 14:20]
+:END:
+Commit =e48fe9614= is rebased on current main. The full workspace tests passed
+with the default temporary-directory setting on that exact tip; formatting and
+clippy passed. Org and Rust were exercised at 100 and 54 columns in a private
+terminal, including split focus. The opened screenshots showed aligned text,
+outline and modelines, with expected syntax colours and narrow wrapping.
+
+The root =window_motion= and =companion_view= selectors are retired. The
+retained-buffer method of the latter name is a one-line delegation to the same
+capability boundary. The loop is 48 physical lines smaller; production Rust is
+76 lines larger and test-gated Rust is 247 lines larger. The reviewer will
+assess that growth. The native fast guard found one-percent equivalence in all
+six cases while reporting =regress=; the comparison and bounded attribution
+below retain the numbers and their limits for Tavis's decision.
+
+** Comparison and review question
+:PROPERTIES:
+:ID: org:01a198ef-4919-74ae-8718-158200e79a6c
+:ADDED: [2026-11-01 Sun 14:06]
+:END:
+The complete workspace passed with the default temporary-directory setting on
+rebased commit =327330e6f=. Formatting and clippy passed. The root
+=window_motion= and =companion_view= selectors are absent. The retained-buffer
+=Buffer::companion_view= remains a one-line delegation to the shared selector.
+The selected-window loop shrank by 48 physical lines; production Rust grew by
+76 lines and test-gated Rust grew by 247 lines.
+
+The fast instruction comparison used =df48fe7f2= and =327330e6f= with Rust
+1.99.0 and CPU 18. All six Holm-adjusted equivalence tests passed against the
+one-percent bound, but the tool's overall verdict was =regress=: geometric
+candidate ratios ranged from 1.00127 to 1.00293, with maximum A/A deviations
+from 0.00024 to 0.00216. This is instruction evidence, not latency. The
+separate regression verdict needs Tavis's decision; it has not been treated as
+accepted noise. May the result proceed to review under the equivalence gate?
+
+Org and Rust were exercised in private tmux at 100 and 54 columns with motion,
+search, recenter, tree, wheel and split focus. Opened screenshots showed
+aligned content, tree and modelines, with expected Rust wrapping and colours.
+Scroll frame checks reported no inconsistencies; wrapped-source offsets,
+headers and colours were outside the checker's supported reference.
+
+Main advanced with card and design changes after the tested rebase. Before a
+ready report, rebase again and repeat the required exact-tip checks.
+
+** Motion attribution
+:PROPERTIES:
+:ID: org:01a198f5-867b-71b1-bb1c-460843e62bd7
+:ADDED: [2026-11-01 Sun 14:13]
+:END:
+A bounded Callgrind comparison of one 170-column Org left/right case found no
+single site accounting for most of the increase, so no fix was made and the
+fast guard was not rerun. The UI thread executed 1,996,337 instructions on the
+control and 2,004,189 on the candidate over 16 completed motions. This portable
+build comparison is attribution, not a replacement for the native fast guard.
+
+| Function               | Control | Candidate | Observation       |
+|------------------------+---------+-----------+-------------------|
+| Iterator minimum       | 0       | 816       | Newly outlined    |
+| Other-window geometry  | 3,120   | 3,744     | 80 vs 96 calls    |
+| Document frame layout  | 62,800  | 63,200    | Two extra calls   |
+| Selected work accessor | 0       | 372       | Newly outlined    |
+| Geometry hold / reflow | 288     | 384       | Different symbols |
+| Embedded-code prefetch | 533     | 574       | 13 vs 14 calls    |
+| Event loop             | 46,826  | 47,166    | Self instructions |
+| C library copy         | 178,293 | 178,641   | Self instructions |
+
+These are self counts, not additive estimates of a single cause: compiler
+inlining moved work between symbols, and optional work produced different call
+counts despite the same 16 completed motion frames. The fast native guard's
+six comparisons all met the one-percent equivalence test while its own overall
+verdict was =regress=; ratios ranged from 1.00127 to 1.00293. The supervisor
+will take the remaining cost to Tavis with the review.
+
+| Fast guard case      | Ratio  | A/A max | Adjusted p    |
+|----------------------+--------+---------+---------------|
+| Org 170 left/right   | 1.0022 | 0.00024 | 0.000222      |
+| Rust 170 left/right  | 1.0024 | 0.00048 | 0.000138      |
+| Stats 170 left/right | 1.0029 | 0.00049 | 0.003942      |
+| Org 54 up/down       | 1.0020 | 0.00133 | <0.000001     |
+| Rust 54 up/down      | 1.0013 | 0.00216 | 0.000005      |
+| Stats 54 up/down     | 1.0024 | 0.00153 | 0.000022      |
+
+The A/A column is the maximum absolute per-round ratio deviation from one.
+The final rebase changed only design, card and lane files; the compared source
+and benchmark inputs are unchanged. Each binary embeds its own build revision.
+The guard was not repeated without a fix.
+
+Both arms used the same source, input sequence and Rust 1.99.0 bench-fast
+profile, pinned to CPU 18, with address randomization off. Valgrind's handling
+of =PR_GET_AUXV= exposed a host VDSO address outside its guest mapping; a
+process-local seccomp rule made that call return unavailable so Rustix used
+its existing auxiliary-vector fallback. Instrumentation began after startup.
+The fallback and scheduler-dependent optional work limit the attribution.
+
+* DONE Replace document-or-source sites
 :PROPERTIES:
 :ID: org:01a193be-2efa-7179-8234-c9b17cfdc7f2
 :ADDED: [2026-10-31 Sat 13:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:06] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198aa-b45b-7351-a97d-f14b24652669
+:END:
 Convert the loop's sites, retire =window_motion= and =companion_view=, and
 merge the scroll-body closures and the no-outline message.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19904-58e1-701e-a47f-b97c265b94a9
+:ADDED: [2026-11-01 Sun 14:29]
+:END:
+Recommendation: land =e48fe9614= if Tavis explicitly accepts the production
+shrink-gate exception and the recorded instruction regression. No correctness
+or shared-owner defect found. Those two gates remain decisions, not silently
+passed checks. Reviewed the single commit against =258e08fb8=.
+
+Production growth: the physical Rust diff is +76, with +247 test-gated lines
+separate. The loop falls from 4,476 to 4,428 physical lines, a reduction of 48.
+These counts agree with the handoff. The new buffer.rs contract/presentation
+policy contributes 70 lines and the SourceView adapters 20; consolidation
+elsewhere offsets part. This is a real increase, justified in my judgment as
+the approved bridge: it removes repeated provider selection, shares flash
+expiry/deadline and no-outline presentation, and replaces document-kind
+admission guards with an optional capability while keeping the owners intact.
+It adds no second registry, completion path, rendering policy or command table.
+The explicitly requested optional-work and notice extensions explain why a
+small accessor-only line estimate no longer describes the finished change.
+
+Some size can be recovered by lifting the existing search/named methods
+directly into the capability implementations instead of retaining forwarding
+wrappers, and by retaining a borrowed optional work capability within an
+unchanged-provider scope. Neither is a demonstrated way to recover all 77
+lines needed to meet the strict shrink gate. Do not merge unrelated cleanup
+or compress Rust formatting merely to make the count negative. Accepting the
+bridge's growth needs the stated exception; I recommend it for the copies
+actually removed and the remaining refactor series it enables.
+
+Hot-path work: [[file-rev:e48fe9614:src/tui/navigation.rs][selected_view access]]
+returns a borrowed trait object, not a constructed facts bundle. There is no
+new allocation, path clone, system call, scan or per-key loop. Several formerly
+direct provider calls now cross the capability vtable: diagnostics, input mode,
+flash expiry/deadline, search/named commands and the optional work facts.
+Existing companion/motion routes already used trait objects. Supertrait
+upcasting can add vtable loads; exact machine calls depend on optimization.
+This is small new work, not zero-cost dispatch, and it is consistent with a
+broad small regression across providers.
+
+The clearest local simplification is
+[[file-rev:e48fe9614:src/tui.rs][embedded-code admission]], lines 6629-6669:
+the same capability is obtained to test existence and then obtained again
+before querying or prefetching. Keep its borrow across the immediately
+adjacent input-only poll when possible, ending it before update_optional_work
+can mutate runtime state. Preserve the source view's skipped poll and every
+admission boundary; do not eagerly build all facts before the poll. I would
+not require another campaign just to claim this explains the whole delta:
+the portable profile's selected-work accessor contributes only 372 self
+instructions across 16 completed motions. No dominant missed work site was
+found by source inspection, and this micro-simplification is not evidence that
+the full regression will disappear.
+
+The native guard's six ratios, 1.00127 through 1.00293, all pass one-percent
+equivalence but have an overall regress verdict. This is a measured cost,
+not established noise or a latency result. The portable Callgrind comparison
+adds 7,852 UI-thread instructions over its 16 motions, with compiler outlining
+and different optional-work counts; its self-count table cannot assign the
+native delta to one function. The final rebase changes only notes/design/lane
+inputs, as recorded. I recommend accepting the small bounded instruction
+cost for this bridge if Tavis accepts its structural benefit. No worker
+measurement or profile was rerun by the reviewer.
+
+Correctness: Navigation's new borrowed selectors preserve provider choice;
+window_mut alone retains refresh_buffer_state at its old boundary. Retired
+window_motion/companion_view callers do not acquire a refresh. Retained Buffer
+views, link hover and presented-link lookup delegate through the same bundle.
+Wheel eligibility has one body/painted-region policy; App's viewport_height
+was already frame_layout.body.height, and source input-mode gating retains
+its prior body eligibility. Motion, affinity, fold and point producers are
+unchanged. The two mechanical cursor_dispatch/visibility_dispatch call-site
+migrations only replace the removed companion selector.
+
+The approved optional EmbeddedCodeWork interface supplies real stage/geometry/
+code operations, not a renamed provider-kind flag. Its default is absent;
+source skips the existing document polls. stage_requested(false/true), code/
+search waiting and prefetch remain in the same order. landing_deadline stays
+owned by Navigation and delegates its provider selection. No echo, screen,
+quit, admission, source projection or C890 overlay policy was reimplemented.
+
+No-outline presentation has one shared owner with explicit Buffer versus
+Frame destinations. Provider text/failure facts are retained. The document
+frame notice alone keeps its pulse and two-second lifetime, and source uses
+its old buffer echo; the removed source loop branch was unreachable for keys.
+Companion can_summon and source named toggle use that same presentation.
+
+Tests extend existing provider, notice, motion/presentation and Source/Decoder
+fixtures without weakening old assertions. New capability tests cover prompt
+state, absent source embedded work, stage-drop facts and zero warm allocations;
+the scripts exercise physical motion, search, C-l, tree, wheel and store link
+for both providers. Their static-label frame barriers are command-delivery
+smoke coverage, not a complete point/viewport oracle; existing cursor,
+staged-search, painted-region and split-retention tests remain necessary and
+were kept. The worker records full workspace, formatting and clippy success
+on the exact tip. I did not repeat that full gate.
+
+A guarded debug build passed. My private-terminal checks at 100 and 54 covered
+Org and Rust motion, search editing and C-l, tree show/hide, wheel, store link,
+no-outline notices and split focus. All twelve captured search/tree/split
+screenshots were opened; text, highlights, wrapped source and modelines stayed
+inside their allocations. No behaviour discrepancy was found in those checks.
+The owning context docs describe the new capability boundary and work phases.
+
+* Decision
+:PROPERTIES:
+:ID: org:01a199e9-0c79-769b-a194-eb837ae31bcc
+:ADDED: [2026-11-01 Sun 18:39]
+:END:
+Tavis accepted on 2026-11-01 both gate exceptions: +76 physical production
+lines (loop -48) and +0.13% to +0.29% fast-guard instructions on all six
+cases with equivalence passing, for the selected-view bridge the rest of the
+refactor group builds on.
 
 * COMMENT grooming
 :PROPERTIES:

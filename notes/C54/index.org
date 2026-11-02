@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C54
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C51 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,18 @@
 :CLOCK:
 CLOCK: [2026-10-21 Wed 20:06]--[2026-10-21 Wed 20:07] => 0:01
 CLOCK: [2026-11-01 Sun 11:59]--[2026-11-01 Sun 13:03] => 1:04
+CLOCK: [2026-11-01 Sun 13:04]--[2026-11-01 Sun 13:04] => 0:00
+CLOCK: [2026-11-01 Sun 13:05]--[2026-11-01 Sun 14:04] => 0:59
+CLOCK: [2026-11-01 Sun 14:04]--[2026-11-01 Sun 14:10] => 0:06
+CLOCK: [2026-11-01 Sun 14:10]--[2026-11-01 Sun 14:10] => 0:00
+CLOCK: [2026-11-01 Sun 14:11]--[2026-11-01 Sun 14:11] => 0:00
+CLOCK: [2026-11-01 Sun 14:11]--[2026-11-01 Sun 14:13] => 0:02
+CLOCK: [2026-11-01 Sun 14:13]--[2026-11-01 Sun 14:36] => 0:23
+CLOCK: [2026-11-01 Sun 14:36]--[2026-11-01 Sun 14:39] => 0:03
+CLOCK: [2026-11-01 Sun 14:40]--[2026-11-01 Sun 15:09] => 0:29
+CLOCK: [2026-11-01 Sun 15:09]--[2026-11-01 Sun 15:12] => 0:03
+CLOCK: [2026-11-01 Sun 15:13]--[2026-11-01 Sun 15:43] => 0:30
+CLOCK: [2026-11-01 Sun 15:44]--[2026-11-01 Sun 15:46] => 0:02
 :END:
 :LOGBOOK:
 - Card state TODO → NEXT [2026-10-21 Wed 15:32]
@@ -34,6 +46,82 @@ CLOCK: [2026-11-01 Sun 11:59]--[2026-11-01 Sun 13:03] => 1:04
 - Clock-out [2026-11-01 Sun 13:03]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-in [2026-11-01 Sun 13:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-out [2026-11-01 Sun 13:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-in [2026-11-01 Sun 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-out [2026-11-01 Sun 14:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+- Clock-in [2026-11-01 Sun 14:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 14:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 14:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 14:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 14:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 14:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 14:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 14:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 14:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 14:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 14:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 14:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 15:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 15:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 15:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-out [2026-11-01 Sun 15:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198ed-d2ce-71e0-855a-b8f5090ce5aa
+- Clock-in [2026-11-01 Sun 15:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 15:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → DONE [2026-11-01 Sun 18:39]
+  Note: Landed 3188aece9 4d56e8286 (cherry-pick); review codex-3; Tavis accepted ~6% list-heavy render cost
+  Agent: opus-5.5-medium
+  Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
 :END:
 #+title: C54 — Org list reflow gaps
 #+date: 2026-09-29
@@ -60,48 +148,57 @@ This follows [[file:../C51/index.org][C51]]; Markdown is tracked by
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
 Allowed paths: paragraph and list reflow state in =src/render.rs= and
-=src/render/fused.rs=, their tests, a focused shared render helper if needed,
+=src/render/fused.rs=, their tests, shared indentation measurement in
+=src/org_scan.rs= and its tests, a focused shared render helper if needed,
 =docs/context/render.org= and =README.md= if its rule changes. Consume existing
-scanner facts without changing scanner or fold semantics.
+scanner facts; only indentation measurement changes scanner/fold semantics.
 
 Out of scope: Markdown behavior, a new list parser, block, drawer, table or
 checkbox semantics, general indentation normalization and renderer restructuring.
 
 Done when:
-- [ ] Failing-main cases cover short indent, a second paragraph after one blank,
+- [X] Failing-main cases cover short indent, a second paragraph after one blank,
   and parent text after a block, drawer and nested child; correct the existing
   test that expects the short-indent gap.
-- [ ] Shared item state survives paragraph flush and tracks nesting, bullet and
+- [X] Shared item state survives paragraph flush and tracks nesting, bullet and
   text columns. Both renderers use one admission and transition owner, guided
   by existing extent rules, including outdent and two-blank termination.
-- [ ] Tests preserve hard breaks, keywords, fixed-width text, tables, rules,
+- [X] Tests preserve hard breaks, keywords, fixed-width text, tables, rules,
   blocks and siblings; cover ordered, description and checkbox items, nested
   parents, Unicode and tabs with explicit indentation expectations.
-- [ ] Reference and fused parity covers text, styles, links, folds and exact
+- [X] Reference and fused parity covers text, styles, links, folds and exact
   source correspondence. Joined words retain source positions; decorations
   and unproved joins do not acquire source authority.
-- [ ] A warm allocation regression covers any new per-line state, with storage
+- [X] A warm allocation regression covers any new per-line state, with storage
   reused across rerenders.
-- [ ] Real terminal checks at 100 and 54 columns exercise resumed paragraphs,
+- [X] Real terminal checks at 100 and 54 columns exercise resumed paragraphs,
   fold/unfold and clicking linked text; inspect both screenshots.
-- [ ] One Org-list reflow comparison uses retained control and candidate with
+- [X] One Org-list reflow comparison uses retained control and candidate with
   =scripts/bench_ab.py= on core 17, including its A/A null and print parity.
   Inspect all output differences as intended list changes; report instruction
   cost against the null. Use the standard fast-build guard as required.
-- [ ] Standard checks pass with default =TMPDIR=; render context describes
+- [X] Standard checks pass with default =TMPDIR=; render context describes
   the item and paragraph lifetimes.
 
-Stop and record if membership needs a scanner or fold change, tab semantics
-conflict, resumed text consumes a sibling or block, source correspondence
+Stop and record if membership needs another scanner or fold change, resumed
+text consumes a sibling or block, source correspondence
 cannot be preserved, or a shared owner requires changes outside allowed paths.
 
-* TODO List contract
+* DONE List contract
 :PROPERTIES:
 :ID:       org:01a0ee03-cea1-778b-9f86-27df68d1a7ca
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+:END:
 
 Add failing cases and update the test that pins the wrong short-indent boundary.
+
+Decision: scanner containment and renderer indentation share display columns;
+a tab advances to the renderer's existing four-column stop.
 
 ** Plan
 :PROPERTIES:
@@ -126,29 +223,502 @@ existing scanner as the extent authority and stop on incompatible tab rules.
 3. Check parity and terminal interactions, run the named comparison and checks,
    then update the render context.
 
-* TODO Shared item context
+* DONE Shared item context
 :PROPERTIES:
 :ID: org:01a16196-79c0-7735-9d65-a6ff7cf34984
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+:END:
 
 Separate reusable item nesting/indent facts from paragraph lifetime and share transitions across both renderers.
 
-* TODO Reflow integration
+* DONE Reflow integration
 :PROPERTIES:
 :ID: org:01a16196-79c0-7735-9d65-a6fe078eea41
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+:END:
 
 Resume the containing item after blank/block/drawer/child boundaries while retaining excluded element behavior.
 
-* TODO Acceptance
+* DONE Acceptance
 :PROPERTIES:
 :ID: org:01a16196-79c0-7735-9d65-a6fd7bc22f00
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 14:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198b1-7414-7261-a47f-4f422860b7cc
+:END:
 
 Verify source parity, allocations, terminal behavior and the single retained comparison.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a198f2-e4f0-70a8-a527-f604cd5b336d
+:ADDED: [2026-11-01 Sun 14:10]
+:END:
+Fix first =3188aece9=: one high-priority performance finding. The requested
+continuation behaviour works, but the recorded render regression is not
+justified by the implementation's avoidable work.
+
+1. High, performance: [[file-rev:3188aece9:src/render.rs][ListContext::observe]],
+   lines 7062-7072, scans the complete containing list with ListItemArena
+   whenever an outer item starts. This repeats structural parsing while the
+   renderer is already walking the source, then copies every descendant into
+   another vector and remeasures each marker. It happens before the renderer
+   can honor its row limit: a first visible parent with many children scans
+   and retains all those children even when only a few rows were requested.
+   ListItemArena::scan has no row/byte budget or checked cancellation on this
+   path. Published canonical FoldFacts already owns those extents for prepared
+   documents. The fused path additionally still scans the same folded item
+   through its separate item_extents arena at lines 1772-1776.
+
+   Reuse the existing proved item extents through the one shared context,
+   including the fold-hidden lookup, rather than rescanning/materializing the
+   subtree per render. Raw callers need one bounded/checked preparation or
+   the existing scanner's incremental owner, not another membership rule.
+   Preserve all five continuation cases. If lending published facts requires
+   another caller path, request that narrow scope instead of accepting the
+   unbounded lookahead. Add a work-count regression for a bounded first-row
+   render with a growing unshown list tail; the warm allocation test alone
+   does not constrain this CPU work or initial retained storage.
+
+The secondary removable work is repeated marker/column measurement. On an
+ordinary unfurled text line outside a list, the fused path now calls
+list_marker from observe, the outer line loop, bullet formatting,
+render_text_line and admits: five checks where the former path had three.
+Inside a list, admits still rechecks the marker already computed by its caller.
+Its continuation-present test comes last, so nonlist prose pays that new work
+as well. org_scan::ListItemArena::push measures indentation and then calls
+list_item_indent, which measures it again. Compute one byte/column/marker fact
+per source line using the approved shared indentation function and pass it to
+shared admission/painting; short-circuit absent item context. Do not restore
+byte-based tab arithmetic to save these calls.
+
+These are specific new cost sites, not a measured percentage decomposition.
+No additional campaign/profile was run. The retained comparison uses the same
+renderer implementation as this tip, six interleaved rounds and its A/A null:
+the unchanged-output render context costs +8.1% instructions at 100 and +7.7%
+at 54, versus a null within 0.013%. The small changed-output fixture also
+regresses. Extra useful joins cannot justify an unchanged-output document's
+full cost, and the fast motion guard does not establish print-render
+acceptance. The extra structural pass and redundant measurements can be
+removed without changing continuation semantics; recheck the same retained
+workload after that change before requesting acceptance of any residual cost.
+
+Correctness/ownership: both renderers use ParagraphArena's one ListContext
+and admits rule; the fused lists stack was removed. Item context survives
+paragraph flushes and active_item separates a resumed parent's paragraph from
+its child's. Extents come from the existing scanner, with outdent and two-blank
+termination. org_scan::indentation returns byte offset and display column and
+is used by scanner containment, list_marker and fused indent_of; tab stops
+reuse pere_text's four-column helper. No competing indentation formula was
+added. Markdown retains its existing branch. Existing joining/wrapping and
+provenance owners remain authoritative.
+
+The new fixtures exercise the five continuations, ordered/description/checkbox
+items, Unicode/tabs, exclusions and boundaries. Fused/reference text, styles,
+links and source correspondence use the existing parity fixture, including
+proved source offsets for resumed words. The warmed fused rerender assertion
+is zero allocations. The primary failing-main expectations directly require
+joins the old implementation excluded; no full workspace rerun was performed
+by the reviewer. The worker records the ordinary final checks as passing.
+
+A guarded debug build passed. Private terminals at 100 and 54 showed all five
+joined continuations, the nested tab-indented item and correct hanging text.
+TAB folded/unfolded the first item, and clicking its resumed linked text opened
+the exact fixture destination. All six screenshots were opened. README and
+render context describe the new behaviour. No unrelated correctness defect
+was found in this review's exercised cases.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198f3-773f-700c-a5c4-73f9c5e16a1f
+:ADDED: [2026-11-01 Sun 14:10]
+:END:
+May this fix also change
+[[file-rev:74d321eca:src/tui/document_view/projection.rs][document_view/projection.rs]]
+to lend the prepared document's published fold facts and section base to the
+renderer? The existing bounded render call there passes published headings but
+not item facts; =RenderInput= and =RendererImpl= receive no prepared document.
+The facts are held by =Prepared::fold_facts= in
+[[file-rev:74d321eca:src/document.rs][document.rs]]. Without that caller change,
+the renderer cannot reuse the published extents for prepared documents.
+
+The requested scope is the existing =render_rows= call and the necessary
+renderer argument, with no change to preparation or publication policy. Raw
+callers still require a bounded or incremental scanner path. This caller lies
+outside the card's allowed paths, so implementation is paused at the stated
+stop condition.
+
+Approved: =document_view/projection.rs= and its tests may lend published item facts.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198f4-1be7-773f-b339-ed344c77ce4d
+:ADDED: [2026-11-01 Sun 14:11]
+:END:
+May the existing item reducer in
+[[file-rev:74d321eca:src/org_scan.rs][org_scan.rs]] expose its incremental open-item state to
+raw renderer callers, without changing its containment rules? =FoldFacts::items=
+returns completed extents, while =ListItemArena::push= and its open stack are
+private. Raw callers do not have published facts; using =scan= repeats the
+unbounded lookahead under review. The card permits scanner changes for shared
+indentation only. An incremental API is needed to reuse that same reducer
+while rendering raw input up to the requested rows; folded items also need
+its existing extent result. The approved projection change alone does not
+supply facts to raw callers.
+
+Approved: =org_scan.rs= may expose open items, existing push and capacity-preserving reset.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a198f5-6411-77f6-98fb-304d6a294732
+:ADDED: [2026-11-01 Sun 14:13]
+:END:
+The approved read-only accessor alone cannot drive and reuse the incremental
+reducer. =ListItemArena::push= is private, and =FoldFacts::push_checked= is
+public within the crate but =FoldFacts= has no reset that retains its arenas.
+Creating fresh facts for each raw render would allocate on the warmed rerender
+covered by the existing regression. May the scanner expose its existing push
+and a reset retaining capacity, alongside the approved read-only accessor?
+These would only expose/reset the existing reducer, with no membership changes.
+
+The secondary marker and indentation work is uncommitted in the worktree; its
+focused resumed-list parity and warm-allocation test passes. The full fix and
+comparison have not run.
+
+** Review fix results
+:PROPERTIES:
+:ID: org:01a19906-01ac-745f-91b0-4e593ad3a00c
+:ADDED: [2026-11-01 Sun 14:31]
+:END:
+The shared list context borrows published item boundaries for prepared
+sections and uses the existing incremental reducer for raw input. Folded
+items use the same context. Bounded first-row work stays independent of the
+unshown child count; raw and published section/fold results agree. The warm
+allocation and fused/reference parity tests pass, as do formatting, clippy
+and the full workspace tests on the rebased tip. The fast motion instruction
+guard passes with its interleaved A/A null.
+
+The repeated retained print comparison against =4391de31bcf9= uses the same
+fixtures and six interleaved rounds on core 17. The unchanged render context
+costs 6.15% more user instructions at 100 columns and 5.86% at 54; the A/A
+null is within 0.002%. The small changed-output list costs 6.18% and 7.25%,
+with a noisier null. Both fixtures' candidate hashes match the previous C54
+candidate at both widths; the list differs from control as intended. The
+remaining print cost is material and awaits review.
+
+
+** Re-review 2026-11-01
+:PROPERTIES:
+:ID: org:01a1990d-d9d4-7648-b59c-5ef157f7db63
+:ADDED: [2026-11-01 Sun 14:39]
+:END:
+Fix first =4d56e8286=: the original unbounded-work finding is resolved;
+one residual avoidable-work finding remains. The full remaining print
+regression cannot yet be justified as the cost of changed wrapping.
+
+1. Medium, performance:
+   [[file-rev:4d56e8286:src/render.rs::7131][ListContext::observe]]
+   reconstructs the common open-item prefix on every raw continuation.
+   With depth d unchanged, partition_point searches the open chain and
+   zip/take_while compares all d ancestor identities again, although no item
+   opened or closed. The former fused list stack did not walk every ancestor
+   on ordinary continuation lines. When a new current item does open,
+   lines 7141-7144 fetch its source line and call list_marker again, despite
+   the caller having just computed and passed that marker at
+   [[file-rev:4d56e8286:src/render/fused.rs::1551][the fused line boundary]].
+   Keep the scanner as the one containment authority, but skip prefix
+   synchronization when the effective open-chain length and final identity
+   are unchanged; retain the offset fence for a scanner advanced through a
+   folded item. Reuse the passed marker for the current source offset and
+   measure only an item actually discovered at another offset. Extend the
+   work counter to cover ancestor comparisons/marker reconstruction, with
+   repeated continuations at several nesting depths. Its present count only
+   covers scanner pushes or published observe calls, so it cannot detect
+   this remaining repeated work. This is a removable site, not a claim that
+   removing it recovers the entire remaining regression.
+
+The requested ownership repair is correct. Prepared projections lend their
+published FoldFacts with the section byte base. Both renderers use the same
+ListContext, and fused folded-item lookup now uses that context too; its
+separate item_extents arena and scan are gone. Raw input advances the existing
+OrgLines/ListItemArena reducer only through the demanded offset, with
+capacity-preserving reset, rather than materializing every descendant at the
+first item. The approved scanner exposure does not change containment rules.
+Raw folding still advances far enough to discover the hidden extent, as it
+must without published facts; this is distinct from scanning an unfolded
+unshown subtree before the first row.
+
+The bounded first-row regression covers 16 and 4,096 unshown children, both
+raw and published paths, and caps observed work at four. It addresses the
+old eager descendant loop. The section/fold regression compares raw and
+published text and source lines, and the incremental scanner fixture checks
+open identities and zero allocations after reset. Existing continuation,
+provenance and warm-render allocation cases remain. The worker records final
+workspace checks and the fast guard passing on this tip; they were not rerun.
+
+Cost decomposition from the two retained receipts, on the identical corpus:
+
+| Render context | Previous excess | Current excess |   Removed |
+|----------------+-----------------+----------------+-----------|
+| 100 columns    |     1,022,780.5 |        779,032 | 243,748.5 |
+| 54 columns     |       1,022,780 |        779,032 |   243,748 |
+
+These are differences of median user instructions per copy, using the
+existing 2N-minus-N observations. The correction removes about 24% of the
+previous excess, reducing the ratios from +8.07%/+7.69% to +6.15%/+5.86%.
+The current A/A medians are effectively one; the recorded ranges reach about
+0.021%, so the residual is material. The card's "within 0.002%" null wording
+fits the median, not every round.
+
+Inherent changed work: the five newly admitted continuations legitimately
+join paragraph fragments and retain their source correspondence before
+wrapping. In the changed-output list fixture the total remaining excess is
+about 16,105 instructions at 100 and 18,707 at 54; those totals include both
+that useful work and item tracking and cannot be assigned wholly to either.
+Joining is not necessarily more wrapper input: the old standalone path also
+calls push_formatted/wrapping. It changes paragraph boundaries, hanging
+indentation and conversion work, not simply the presence of a wrapper.
+
+Remaining overhead: the render-context output is byte-identical, and the
+absolute excess is the same 779,032 instructions at both widths even though
+control rendering itself grows by about 632,324 instructions at phone width.
+That strongly suggests width-independent tracking/measurement rather than
+extra width-dependent line breaking, but is not a measured attribution.
+Unchanged output alone also does not prove identical paragraph preparation;
+my earlier review's wording was too categorical on that point. The raw
+incremental structural pass, chain synchronization above and paragraph
+bookkeeping are separate from useful additional wrapping. No existing
+receipt isolates their costs, so a numerical inherent-versus-avoidable split
+would require a targeted attribution or ablation. I did not invent that split
+or rerun the campaign. The present evidence establishes a smaller regression
+and the repaired bound, not that the remaining six percent is inherent.
+
+Reading-only re-review. No source edits, build, timing run or repeated terminal
+check; the prior review already exercised the unchanged visible behaviour at
+100 and 54 columns.
+
+** Second review fix
+:PROPERTIES:
+:ID: org:01a19919-916d-7319-834d-b75bf1fade6a
+:ADDED: [2026-11-01 Sun 14:52]
+:END:
+Raw continuation lines now keep an unchanged open chain without walking its
+ancestors, and new current items reuse the marker already measured by the
+caller. The folded-item offset fence remains. Counted tests cover continuation
+work at several depths and current-marker reuse; list, fold, provenance and
+warm-allocation coverage and the full rebased workspace tests pass. The
+fast motion instruction guard and its A/A null pass on =f9228a515=; the
+subsequent rebase changes card notes only.
+
+The same retained print comparison on core 17 leaves the unchanged render
+context at +5.98% instructions at 100 columns and +5.69% at 54; A/A median
+ratios round to 1.00000, with ranges within 0.01%. The changed list costs
++6.11% and +6.99%, with a noisier null. Candidate output hashes match the
+preceding fix at both widths. This comparison used =c472a66b5= before the
+rebase over unrelated C664 search changes; the render code is unchanged. The
+remaining render cost awaits review.
+
+
+** Re-review 2 2026-11-01
+:PROPERTIES:
+:ID: org:01a1992c-22f8-76d9-b022-8b5d4aeaf5e6
+:ADDED: [2026-11-01 Sun 15:12]
+:END:
+Fix first =4d56e8286=: the residual prefix/marker finding is resolved;
+one small general render-path overhead remains. The authorized comparison
+does not establish that the whole remaining six percent is inherent wrapping.
+
+1. Medium, performance: even a document with no lists pays the new item
+   machinery. At
+   [[file-rev:4d56e8286:src/render/fused.rs::1551][the source-line boundary]],
+   every line calls ListContext::observe. The raw no-facts/no-iterator/no-marker
+   case immediately returns, but the retained release disassembly still saves
+   six registers, reserves a 296-byte stack frame and marshals arguments before
+   that return. Separately,
+   [[file-rev:4d56e8286:src/render.rs::7248][ListContext::admits]]
+   evaluates line.trim_start before testing continuation. The compiled function
+   calls Unicode whitespace trimming before testing absent context, repeating
+   a computation its caller already made. Both costs exist without any intended
+   list continuation or wrapping change.
+
+   Keep the one shared owner: put the no-work guard in a small inline observe
+   entry that calls the substantial reducer only when facts/context need
+   updating, rather than duplicating the guard in both renderers or forcing
+   the whole reducer inline. In admits, return for absent continuation,
+   marker presence or nonempty style before computing trimmed text. Preserve
+   active-context expiry and the folded-item fence. Add a no-list work/call
+   regression so future context growth does not restore the slow empty path.
+   This identifies avoidable general overhead; it does not claim those edits
+   recover the entire list-bearing cost.
+
+The requested fix is present. Equal effective open-chain length and last item
+identity bypass ancestor synchronization; immutable monotone item identity
+makes that sufficient. A reducer advanced by a folded-item lookup retains its
+offset fence. New current items reuse the passed marker, with measurement only
+for an item at another offset. The extended counter covers the fence, prefix
+comparisons and marker reconstruction. The 64-continuation regression at
+depths 1, 8 and 32 bounds the unchanged path and asserts current-marker reuse.
+The first-row bound increased from four to eight because more operations are
+now counted, while still checking both raw/published paths against 16 and
+4,096 unshown children; this does not relax its independence from tail size.
+
+One authorized print comparison ran on core 19 with six interleaved rounds,
+six corpus path layouts, N/2N copies and an A/A null, at 100 and 54 columns.
+It used retained release control =4391de31bcf9= and candidate =c472a66b538f=;
+the candidate renderer, scanner, projection caller and harness are identical
+to this tip. The intervening production changes are C664 query code, unused
+by these print cases. No build or second campaign was needed. Only user
+instruction counts are used below; there is no wall-time conclusion.
+
+| Fixture        | Width | Extra instructions/copy | Candidate/control |
+|----------------+-------+-------------------------+-------------------|
+| No lists       |   100 |                37,633   |           1.00272 |
+| No lists       |    54 |                37,632.5 |           1.00248 |
+| Render context |   100 |               757,292   |           1.05976 |
+| Render context |    54 |               757,284.5 |           1.05692 |
+
+Values are differences of per-copy medians and median paired ratios,
+respectively. All output hashes agree between arms. No-list A/A ratios stay
+within about 0.0031% of one, versus +0.272%/+0.248% for the candidate; the
+list-bearing context's null stays within about 0.0173%. Counters were fully
+enabled and ASLR disabled. The no-list excess is almost exactly 21 user
+instructions per physical source line across its 1,792 lines, independent
+of terminal width. This is a measured net per-line cost, not a claim that one
+particular call executes exactly 21 instructions.
+
+The no-list fixture is 256 repetitions of this unit, with one blank line
+between the two paragraphs and after the unit; it is 74,752 UTF-8 bytes:
+
+#+begin_example
+* Plain section
+Ordinary prose keeps the same paragraph matching and width policy.
+Another line adds enough words to wrap at desktop and phone widths.
+
+A second paragraph has Unicode café and an inline =code= span.
+It contains no list markers or indentation and has a plain final sentence.
+
+#+end_example
+
+The list-bearing fixture is the same 83,608-byte render context used in the
+worker's retained comparisons, SHA-256
+=b5fff8386ac1e02b6644d235b4bf7dbad8548d5f520db72be89252f9041698f9=.
+Use the existing bench_ab.py print route with these two documents,
+synthetic-blocks zero, widths 100/54, six rounds/layouts and CPU 19; retain
+the named revisions through retain-bin.sh. No alternate recorder or movement
+implementation was added.
+
+Conclusion: the measured list-free case is small but not flat against its
+null, and its cost is avoidable context dispatch/trimming, not useful list
+joining. The much larger list-bearing excess is predominantly list-dependent;
+these two different documents do not permit subtracting 37,633 from 757,292
+as a precise attribution. New joining/paragraph bookkeeping and incremental
+containment work remain mixed there. Remove the identified empty-path overhead
+before claiming the full residual is inherent. The previous prefix-sync and
+unbounded-scan findings are closed; no new correctness defect was found.
+
+The worker records final tests and guard success. This review did not repeat
+them or the previous 100/54 terminal checks; candidate output parity was
+checked by the authorized print comparison. Disposable review artifacts were
+removed after recording these findings.
+
+** Third review fix
+:PROPERTIES:
+:ID: org:01a19935-8ae8-7507-8076-d56bffd28a45
+:ADDED: [2026-11-01 Sun 15:23]
+:END:
+List-free lines now bypass the item reducer through its shared inline entry;
+admission returns before whitespace trimming when no item can accept text.
+The work counter confirms that raw and prepared list-free lines perform neither
+reducer nor admission-trim work, without allocations. Existing list, fold,
+provenance and warm-allocation tests pass, as do formatting, clippy and the
+full workspace tests on the rebased tip. The fast motion instruction guard
+and its A/A null pass.
+
+After rebasing over C933 and C664, the full workspace passes with four test
+threads. An earlier default-concurrency run hit a transient thread-spawn
+resource error; that test passed alone and in the complete retry.
+
+The retained list-free print comparison on core 17 has identical output. Its
+candidate/control instruction ratios are 0.99954 at 100 columns and 0.99958
+at 54; A/A medians are 1.00000 at both widths. The print and motion guards
+used =99d3d1836= before rebasing over C933 header work. This removes the
+previously measured list-free excess; the list-heavy cost remains as recorded above.
+
+
+** Re-review 3 2026-11-01
+:PROPERTIES:
+:ID: org:01a1994b-04a5-71cc-8800-209e81552aaa
+:ADDED: [2026-11-01 Sun 15:46]
+:END:
+Land the empty-context correction in =4d56e8286=: no correctness defects
+found in this narrow fix. The separate list-heavy cost decision remains with
+Tavis; this verdict does not resolve that whole-card gate.
+
+[[file-rev:4d56e8286:src/render.rs::7127][ListContext::observe]]
+returns only when the current line has no marker, the retained item stack is
+empty and the raw scanner iterator is absent. All three conditions matter.
+A folded-item lookup can advance the scanner past the current line, but it
+leaves its iterator present; the guard therefore cannot bypass the active
+path's offset fence and visible-prefix synchronization. A retained prepared
+item also forces the active path through its nonempty stack until expiry.
+A new marker always enters the existing scanner owner. No second membership
+rule, new scan or allocation is introduced by this guard.
+
+Admission now rejects absent continuation, a new marker or nonempty style
+before trimming whitespace. This is equivalent to the former predicates and
+avoids the unnecessary trim. The new regression checks zero active-reducer
+work, admission trims and allocations for repeated list-free lines with both
+raw and published facts. Existing folded/raw-versus-published, nested/empty
+item and sibling boundary fixtures remain. Counter limits increased exactly
+for the added active-entry counter; they retain their independence from
+unshown tail size and unchanged nesting depth.
+
+The recorded retained comparison uses six interleaved rounds, six layouts,
+N/2N copies and an A/A null on core 17. Its list-free output is identical;
+user-instruction ratios are 0.999537 at 100 columns and 0.999578 at 54.
+Null medians are effectively one, with maximum deviations about 0.0031% and
+0.00003%, respectively. This supports removal of the previous list-free
+excess. The measured revision is =99d3d1836d1b=; this guard, admission logic
+and tests are unchanged on the reviewed tip after the C933/C664 rebase.
+
+Code-generation qualification: "no prologue" is not established by that
+artifact. Its release disassembly still contains an unconditional fused-loop
+call to ListContext::observe, whose entry saves six registers and reserves
+296 stack bytes before testing the empty case. Admission likewise has a small
+prologue, but its context checks now precede the trim call. The inline hint
+and zero-work counter do not prove elimination of a function prologue. This
+is a qualification of the mechanism claim, not a new performance blocker:
+the requested list-free comparison is flat to improved and the unnecessary
+reducer/trim work is skipped. I am not requesting another comparison or
+reopening the list-heavy trade-off.
+
+The worker records final workspace checks, allocation coverage and the fast
+guard passing. This re-review inspected the source, retained code and receipt;
+no source edit, build, test or measurement was repeated, and no terminal
+behaviour changed that requires repeating the earlier screenshot checks.
+
+* Decision
+:PROPERTIES:
+:ID: org:01a199e9-0c6a-7240-89c2-41427defef9b
+:ADDED: [2026-11-01 Sun 18:39]
+:END:
+Tavis accepted on 2026-11-01: list-heavy Org renders cost about 6% more
+instructions (+5.98% and +5.69% in the retained print comparison), the
+intended cost of joining and wrapping continued list text; list-free
+documents are flat (0.9995).
 
 * COMMENT grooming
 :PROPERTIES:
@@ -203,3 +773,31 @@ Allowed paths: the paragraph and list reflow code in =src/render.rs= and =src/re
 :ADDED: [2026-10-21 Wed 20:10]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a198e5-9576-770a-bd38-a35b20d501ca
+:ADDED: [2026-11-01 Sun 13:55]
+:END:
+The shared paragraph owner consumes the existing scanner's item extents and
+uses one admission rule for both renderers. Tab indentation now follows the
+same display columns in folding and reflow. Regression coverage includes the
+three gaps, item boundaries, tabs, folds, source positions and warm allocations.
+
+Desktop and phone terminal checks showed the joined paragraphs aligned under
+their item text, including the nested tab-indented bullet. Cycling the parent
+fold and clicking the resumed link worked at both widths; both screenshots
+were opened and checked.
+
+The fast instruction guard passed on core 17. A separate retained release
+print comparison used control =4391de31= and candidate =6f9b6ef82=, Rust
+1.99.0, widths 100 and 54, six interleaved rounds and the A/A null. The small
+list example differed only in the intended joins and tab-indented item;
+=docs/context/render.org= had identical output. On the latter, user
+instructions increased by 8.1% at width 100 and 7.7% at width 54, against a
+null within 0.013%. The small example increased 7.5% and 8.2%, with a noisier
+null. This cost accompanies reuse of scanner extents in the render path; the
+comparison does not isolate its cause or measure interactive latency. The fast
+interaction guard passed, and the shared scanner avoids a competing membership
+implementation. The retained candidate precedes the final test-only addition
+and rebase; its renderer implementation is the same.

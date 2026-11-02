@@ -10,6 +10,9 @@
 :ID: org:01a1939c-4cfd-721b-a624-e40f9f197e6d
 :ADDED: [2026-10-31 Sat 13:17]
 :END:
+:CLOCK:
+CLOCK: [2026-11-01 Sun 16:59]--[2026-11-01 Sun 17:07] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-31 Sat 13:17]
   Agent: opus-5.5-medium
@@ -18,6 +21,12 @@
   Note: Review delivered; stays open as the group card for C1010-C1022
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Clock-in [2026-11-01 Sun 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 17:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 :END:
 #+title: C1009 — Review run_core_loop: size, ownership and leaked subsystem knowledge
 #+date: 2026-10-31
@@ -87,3 +96,260 @@ The review is in [[file:report--run-core-loop-review.org][the run_core_loop
 review report]]. Tavis approved its six recommendations on 2026-10-31; the
 refactor steps are filed as the members of this group card (=c members
 1009=), the scripted loop harness (C1010) first.
+
+** Re-plan 2026-11-01
+:PROPERTIES:
+:ID: org:01a19994-52ad-7182-a134-678355583589
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+Recommend cancelling C1016's universal overlay trait, narrowing C1017 to
+actual completion-effect merges, and doing C1018's pick-policy and entry
+command merges before moving its remaining command bodies. A shorter loop
+alone is insufficient: each slice must remove more physical production code
+than its adapters add. A clean move of unique code can improve locality but
+cannot by itself meet that gate.
+
+This is a read-only assessment of main =1c73de84c235=, the archived C1016
+attempt and the unlanded C1014 implementation. No build, test, measurement,
+source change or card-state/dependency mutation was performed. Recommendations
+below need supervisor approval before the affected cards are rewritten.
+
+*** Current owners and remaining copies
+:PROPERTIES:
+:ID: org:01a19994-52ad-7182-a134-6782f01adbb4
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+C890 is landed through =9f968bb3f=. Its
+[[file-rev:1c73de84c235:src/tui/overlay.rs::32][BackgroundWork and EntryHost capabilities]]
+already own hosted work, input and completion. The loop calls
+=dispatch_entry_event= and =finish_overlay_work=; supported bindings and named
+invocation share EntryCapabilities. The bounded suspended-menu return is
+already implemented, including help opened from a hosted menu. Do not rebuild
+any of these in an OverlayOwner or a new action vocabulary.
+
+C1013 is landed through =f6f59ee02=. FrameInput owns wake/snapshot admission,
+typeahead arbitration and hold classification; SessionRuntime owns readiness
+observations, pre-mutation command-owner capture, hold effects and the existing
+quit/Turn protocol. Multiple calls at distinct phases remain intentional;
+they are no longer copies of those implementations.
+
+C1014 is still waiting for Tavis, not present on main. Its reviewed
+=e48fe9614= supplies borrowed selected-view access, shared wheel eligibility
+and no-outline presentation, but costs +76 production lines and the recorded
+0.13–0.29% motion instructions. This re-plan does not accept those exceptions.
+Main still has the provider-choice, wheel and no-outline copies that branch
+removes; do not duplicate its proposed capabilities in another card.
+
+The remaining live duplication is narrower than the original report implied:
+- [[file-rev:1c73de84c235:src/tui.rs::6418][Visit completion]], window commands and buffer kill repeat the same
+  WindowChange::Refit-to-synthetic-resize effect. Open completion repeats
+  pending-job status logging and echo clearing in two successful branches
+  near lines 6326 and 6370.
+- [[file-rev:1c73de84c235:src/tui.rs::7846][Standalone command gating]]
+  repeats the pick-eligibility and hosted-help exception in Command::available.
+  The input path also classifies events and cancels pick validation outside
+  the existing Invocation owner near line 6893.
+- Entry commands choose physical-key versus named dispatch in both the loop
+  and the zoxide host. EntryWindow already has the shared command_with_key
+  implementation. Key/named/paste routes repeat controller lookup and work
+  propagation; geometry/delivery invalidation is spread across the loop and
+  frame/navigation owners.
+- The document and source body-pointer paths still repeat link activation,
+  cursor-stop installation and parts of close handling. These remain C1020's
+  strongest substantial merge, after the selected-view decision.
+- Overlay attribution repeatedly chooses implementation versus legacy-handler
+  recording. This is a possible small interaction-context merge, not grounds
+  for a universal overlay trait or another command-admission mechanism.
+
+The other repeated-looking sites are largely different operations. File scan,
+mark labels and xref completion have different acceptance effects; palette,
+confirmation, file-info and late picker handlers consume at different phases.
+The existing shared Preview already owns file/mark/xref preview polling.
+C890's AuxiliaryPreview must remain its existing capability, not another
+Preview wrapper. Recent-file retention is already one owner query, including
+its xref/text-prompt exceptions.
+
+*** Overlay slice
+:PROPERTIES:
+:ID: org:01a19994-52ad-7182-a134-6781c1afd420
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+Recommend cancel C1016 as written; preserve its phase ledger as useful context.
+The archived
+[[file-rev:0f9aba0c2423:src/tui/overlay.rs][second attempt]]
+adds context types, phase/result enums, per-picker delegations and a second
+effect translation around existing handlers. Its -195 lines in tui.rs are
+outweighed by +765 in overlay.rs: +570 across the two production files before
+separating the small test-gated portion. The first approach was +578. Neither
+is a merge of the underlying picker behaviour, and removing another eight
+lines does not change that conclusion.
+
+Do not attempt a third universal trait or move the same bodies into an
+Overlay::dispatch method. Leave the existing enum/capabilities in place.
+If worthwhile, a separately bounded slice may merge only the repeated
+implementation/legacy attribution conditional in interaction_context, with
+static owner facts supplied by callers at their current phases. It must leave
+admission, input payload, restoration and action handling unchanged and show
+a negative whole-production diff before validation. Otherwise omit it.
+Shared completion-controller work on C546 is the appropriate place to make
+picker APIs converge; revisit a common input trait only when it replaces
+real shared controller code rather than wrapping distinct APIs.
+
+*** Collection slice
+:PROPERTIES:
+:ID: org:01a19994-52ad-7182-a134-6780a6e97a26
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+Retain C1017 only as a small completion-effect deduplication card first.
+Extend SessionRuntime's existing window-change handling to own the repeated
+refit replay, shared by visit completion, window commands and buffer kill.
+Merge the identical successful-open status/notice tail where its ordering is
+identical. Keep xref-note attachment, frontend replies, fatal initial-open
+errors, survey callbacks, history and Turn/error/fall-through order explicit.
+Existing Navigation::finish_open, finish_link_destination, poll_visit and
+request_quit remain the owners; do not invent a general Effects container.
+
+Start with these copies, not the whole collection chain. Move a completion
+body behind a borrowed method only if that same slice deletes duplication
+and the total production diff shrinks. Session-wide effects belong with
+SessionRuntime; Navigation should not acquire the frontend, frame or quit
+owner just to accommodate a universal signature. If the useful merge is only
+the refit replay, land that small result and stop rather than pad it with
+an extraction. Its budget is the ordinary two approaches/about two hours.
+
+Drop ReadyOwner implementations across every subsystem and the prerequisite
+on C1016. Leave the literal collection order, guards and current waits intact
+in this first slice. Keep the existing wait_for_input, readiness_deadline,
+optional-work word and monitored-wait owners; no scheduler, registry, owner
+vector, new queue or clock is needed. A separate wait-policy step may follow
+only after the decision below and C1044's producer-wake audit.
+
+Question: should one sleep preserve today's first-pending-owner frontier,
+or should a turn collect later ready owners before sleeping? Today an initial
+source/visit/preview/labels wait can stop the pass before later owners; a
+deadline frame explicitly bypasses those waits. Taking the minimum over all
+owners or eagerly collecting them all changes that behaviour. Recommendation:
+preserve the frontiers for now and park the single-sleep goal. If Tavis wants
+changed collection fairness, record it as a policy change, not a supposedly
+behaviour-neutral refactor. Retain Mark labels' explicit 16 ms retry until
+C1044 changes its producer; never substitute an indefinite wait.
+
+*** Directory and pick slices
+:PROPERTIES:
+:ID: org:01a19994-52ad-7182-a134-677f2810930b
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+Keep C1018, but begin with policy and dispatch copies, not a DirectoryInput
+trait, a new action enum or a second entry-host implementation.
+
+1. Centralize pick eligibility once, including the hosted-help exception,
+   using the existing standalone_pick_allowed command metadata. Both raw
+   dispatch and named-command availability must ask that policy, preserving
+   the supported-binding versus named-invocation distinction. Put event
+   cancellation in Invocation::on_input, sharing existing cancellation and
+   notice cleanup; retain release/Null, paste and pointer distinctions.
+   Keep PickerCancel-to-bury, directory/root Enter, explicit acceptance and
+   validation authority exactly as today. Do not widen the allowed command
+   table or copy it. This slice is independent of C1014/C1015/C1016.
+2. Expose/reuse EntryWindow's existing optional-key command owner instead of
+   repeating key/named dispatch in the window and hosted menu. Consolidate
+   repeated work propagation and controller invalidation in the existing
+   entry owner. Preserve the modeline's painted pointer action and C1013's
+   detached-root admission fact before any mutation. Let C890's EntryHost
+   delegate to that same implementation; preserve its distinct acceptance
+   policy. A small zoxide delegation hunk needs an explicit scope grant.
+3. After C1014 is decided, route the remaining selected-entry access through
+   that accepted capability boundary. Do not recreate selection or pointer
+   routing, redo C405's storage, or move raw EntryWindow fields into a new
+   facade. Reuse Action, Opening/reroot/retry/toggle, existing selection and
+   pick validation. Keep FrameInput/SessionRuntime hold and quit effects.
+   A root/enter/retry command body that is merely moved does not earn a new
+   trait; leave it until an owner merge can pay for the boundary.
+
+The first two are the plausible shrinking slices: they remove repeated
+policy, dispatch and work handling, rather than wrapping all loop references.
+Require a deleted-copy inventory and negative physical production delta for
+each; no numerical savings are claimed from an unimplemented design. Cancel
+or stop a slice that only relocates code or needs a large host context.
+The old gate of no app.entries/pick_invocation spelling anywhere in the loop
+is replaced by ownership of the converted operations, not by accessor churn.
+
+Scope amendments are needed before implementation: C1018 must permit
+=keymap.rs= only for the shared pick-eligibility call and =zoxide.rs= only
+for the optional-key delegation. An optional attribution-only merge needs
+=interaction_context.rs= explicitly allowed; it is not authorized by the
+old C1016 path list. The other narrowed completion paths already fall within
+C1017's named owners. No wider picker or mode redesign is implied.
+
+*** Validation and order
+:PROPERTIES:
+:ID: org:01a19994-52ac-72b8-bcda-e2584a57dcc8
+:ADDED: [2026-11-01 Sun 17:06]
+:END:
+Keep the existing typed Source/Decoder harness and gated worker fixtures.
+The small completion merge must detect changed refit replay, frontend/survey
+ordering, initial-open error and quit cleanup. Pick tests must reject gating
+or hosted-help drift, wrong returned paths, stale validation and reordered
+holds. Entry tests retain root/preview clicks, wheel, query/selection, refresh
+feedback and double-click identity. No sleeps or new capture harness.
+
+Each implementation slice must shrink both the loop and all physical
+production lines; count explicitly test-gated lines separately. Preserve warm
+component and real-motion allocation checks, and test any new repeat-path
+work. C1031 owns complete idle-turn allocation. Use the existing fast motion/
+key-repeat guard with its A/A null, not an idle cohort; exact-tip workspace
+and ordinary terminal gates still apply. Do not offset adapter growth with
+unrelated cleanup or formatting compression.
+
+Recommended dependency order, for the supervisor to apply:
+- Decide C1014's explicit size/performance exceptions. Meanwhile C1018's
+  pick-policy slice and the small C1017 completion merge can start from
+  landed C890/C1013, serialized at shared loop sites.
+- Retire the archived C1016 implementation. Remove it as a mechanical
+  prerequisite of C1017, C1018 and C1022. C1018's first slices need no C1015
+  prerequisite; perform them before moving the directory block twice.
+- If C1014 is accepted, complete the small entry capability conversion and
+  prioritize C1020's actual document/source pointer merge. Serialize their
+  loop edits; neither depends on a universal overlay owner.
+- Then C1015 may extract the already-reduced command groups through existing
+  executors. Keep its own shrink gate; C1016's failure is a warning against
+  another large context/effect framework. C1021 still follows C1015/C424.
+- C1019 may extend the existing frontend/survey observers after the small
+  completion boundary is stable; replace its ReadyOwner dependency with
+  that actual seam. C1022 follows the resulting directory/observer boundaries,
+  not an absent trait. C1044 and a separately decided wait-policy slice remain
+  prerequisites only of a changed single-sleep implementation.
+
+Question: may C546/C810 proceed using landed C890 without the earlier required
+OverlayOwner step? Recommendation: yes; the old sequencing decision assumed
+that trait would be a small shrinking bridge. Update the recorded decision
+before those cards proceed. No decision here silently accepts growth in
+C1014 or authorizes a new overlay stack, scheduler or consumption policy.
+
+*** Decision by Tavis
+:PROPERTIES:
+:ID: org:01a199f2-470c-72fd-81ae-1a9176e9d831
+:ADDED: [2026-11-01 Sun 18:49]
+:END:
+Tavis approved the re-plan on 2026-11-01 and restated the growth rule for this
+group (window plan
+[[file-rev:eac566465:docs/window-and-position-plan-2026-09-28.org::decision-loop-refactor-growth][decision-loop-refactor-growth]]):
+a slice may grow production code for a while
+when a clear plan shrinks it later, it moves toward the loop that only waits,
+routes, dispatches and presents, and it makes the code and the refactor
+clearer. Each such slice records its line delta and names the later card that
+pays it back, and the review gives that growth special attention: whether
+the payback plan is real, and whether the growth makes the code clearer
+rather than adding a layer. This replaces the strict per-slice shrink gate
+above. A wrapper
+that duplicates an existing capability still does not qualify, so C1016 is
+cancelled. C546 and C810 proceed on landed C890 without the overlay trait.
+
+The path to the skeleton loop: C1018's pick policy and dispatch merges and
+C1017's completion-effect merge, C1014's selected-view accessor, C1020's
+pointer merge, C1015 and C1021 moving command bodies to executor tables,
+C1019 and C1022 moving observers and input normalisation out, C1044 then a
+separately decided single-sleep wait policy, and the shared completion list
+(C546 group), after which a common overlay trait can replace shared
+controller code. Moves of unique code into their owners may grow under the
+rule above.

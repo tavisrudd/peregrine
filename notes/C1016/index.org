@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1016
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 7, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -76,6 +76,10 @@ CLOCK: [2026-11-01 Sun 15:44]--[2026-11-01 Sun 16:59] => 1:15
   Note: Both approaches grew production ~+570; archived as archive/C1016-overlay-owner; group re-plan by codex-3
   Agent: opus-5.5-medium
   Session-ID: a1f3ef5f-e178-4c06-914e-e799dfdf3436
+- Card state WAITING → CANCELLED [2026-11-01 Sun 18:49]
+  Note: Cancelled by the C1009 re-plan (Tavis, 2026-11-01): wrapper duplicating C890 capabilities; kept as archive/C1016-overlay-owner
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C1016 — Overlay owner trait
 #+date: 2026-10-31
