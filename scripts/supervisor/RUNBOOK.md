@@ -569,3 +569,15 @@ commit card notes only when no worker's fast-forward is pending.
   shrinks production code, with behaviour and trace counts identical, was
   accepted at +0.05% to +0.12% motion instructions when profiling found no
   single site. Bring the next such case to Tavis with the same evidence.
+- Time before large performance growth (Tavis, 2026-11-01, C384): when a
+  performance fix projects large growth, first time the real cost once (one
+  quiet-host run of the affected command on a release build) and bring the
+  numbers with the estimate. C384's 1 s split freeze on a 4.7 MB synthetic Org
+  file did not justify +436 to +621 lines; it was parked with its branch.
+- Attribution in cards: workers have twice written "Tavis approved" for a
+  supervisor decision. Correct it on sight, and every decision message says
+  "supervisor's call" explicitly.
+- Fix rounds that keep a second proof path: when a review asks for one shared
+  mechanism, check the fix round deleted the old per-owner path, not only added
+  the shared one (C369 needed three rounds for this).
+

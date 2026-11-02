@@ -175,6 +175,8 @@ write is atomic:
   checks, so the supervisor can land by fast-forward and the commit IDs you
   cite in the card stay valid. If the rebase conflicts outside your card's
   paths, report `question` instead of resolving it.
+- Attribute decisions correctly in the card: a decision from the supervisor
+  is the supervisor's; write "Tavis" only for Tavis's own recorded decisions.
 - Keep `msg` to one line under about 200 characters; details go in the card.
   Never write anything else to the mailbox, and never edit or truncate it.
 - After reporting, clock out, stop editing your card's files on the main
