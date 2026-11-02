@@ -81,6 +81,15 @@ target shape, and an ordered list of refactor steps sized for one card each,
 with their risk and test strategy. Gate: the supervisor vets the report and
 files the step cards.
 
+* Members
+:PROPERTIES:
+:ID: org:01a19e23-c12b-72ab-856f-21af9bd89c52
+:ADDED: [2026-11-02 Mon 14:21]
+:END:
+
+#+BEGIN: pere-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE" :sort "CARD_ID" :limit 100
+#+END:
+
 * DONE Review run_core_loop: size, ownership and leaked subsystem knowledge
 :PROPERTIES:
 :ID: org:01a1939c-4cfd-721b-a624-e40c002ad43d
