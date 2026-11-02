@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1015
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 6, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,10 @@
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
 - Card state TODO → STARTED [2026-11-02 Mon 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 16:26]
+  Note: Landed e2da86eea..b17db737d; +110 production (payback C424, C1021, C1059) and +0.04-0.11% motion guard accepted by supervisor
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
@@ -192,10 +196,15 @@ policy, or reaches an unapproved owner. Stop after two approaches/about two
 hours without a coherent slice; record the minimum missing seam rather than
 expand the executor into another runtime container.
 
-* TODO Exit and effect ledger
+* DONE Exit and effect ledger
 :PROPERTIES:
 :ID: org:01a193b7-dd7f-702b-ae53-f43c5ddf7bd7
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 16:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 
 Inventory current command groups, owner calls, errors, fall-through and
@@ -223,10 +232,15 @@ admission's repeat result before the hosted, entry and search checks), the
 zoxide jump, hosted-menu commands, the entry-window arms (C1020's
 selected-entry conversion) and search-command holds.
 
-* TODO Borrowed execution boundary
+* DONE Borrowed execution boundary
 :PROPERTIES:
 :ID: org:01a19843-8642-7174-9d68-2315f92d3163
 :ADDED: [2026-11-01 Sun 09:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 16:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 
 Add one executor entry and selected-view editor-location seam, then route
@@ -250,10 +264,15 @@ both keep the physical-origin and stdin rejections. The arm's three
 =source_view.is_none()= branches and the dead =editor_position= fallback
 are gone. Moved bodies use =Navigation::echo= instead of the =set_echo= pair.
 
-* TODO Loop consolidation
+* DONE Loop consolidation
 :PROPERTIES:
 :ID: org:01a19843-8642-7174-9d68-2314ab5e9a1a
 :ADDED: [2026-11-01 Sun 09:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 16:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 
 Remove the old bodies/special-case copies, prove state/attribution parity and
@@ -335,10 +354,15 @@ against =a33637563= measures +0.04 to +0.11% UI instructions per key (about
 40 to 120 instructions); four of six cases cross the regression test, with
 nulls within 0.17%. This is slightly above the accepted pre-rebase range.
 
-* TODO Move command groups
+* DONE Move command groups
 :PROPERTIES:
 :ID: org:01a193be-1646-73df-9b0f-d867f90cebeb
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 16:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 Move the arms group by group, with a harness script per group; turn editor
 handoff into =SelectedView::editor_location=.
