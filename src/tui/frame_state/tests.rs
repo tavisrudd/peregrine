@@ -1708,6 +1708,8 @@ fn held_search_steps_preserve_order_across_each_selection_work_generation() {
 fn held_search_queue_is_bounded_and_real_query_edits_cancel_every_intent() {
     let fixture = Fixture::new("held-search-bounded");
     let mut session = session(&fixture, 100);
+    session.frame.display.presented = draw_frame(&mut session, 100);
+    session.frame.display.canvas.positions.completed();
     assert!(super::super::interaction_readiness::frame_complete(
         &session, false
     ));
