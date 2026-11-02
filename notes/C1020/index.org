@@ -262,6 +262,13 @@ no entry state.
   both body scripts.
 - The carried C1018 selected-entry work was not resumed: the body mouse path
   reads no entry state.
+- Validation: full workspace tests pass on the tip rebased onto =6b8656b0d=.
+  The fast motion guard against that base passes on every workload, with
+  instruction ratios from 0.9996 to 1.0001. Private-tmux checks at 100 and 54
+  columns on an Org and a Rust file covered point presses, hover echo, link
+  follow and return, Ctrl-click other-window splits, Ctrl-click on plain text
+  (point unchanged), =x=, a press, then =q= (kills the buffer, session stays),
+  tree clicks and web links through a logging =xdg-open= stub.
 
 * DONE Raw key bypasses
 :PROPERTIES:
