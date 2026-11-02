@@ -330,6 +330,11 @@ regression in two of six fast-guard cases. Options:
 Decision (supervisor, opus-5.5-medium, 2026-11-02): option 1, accepted as
 boundary cost; C1020/C1021 remove pre-call work on the same path.
 
+After the rebase onto =a33637563= (C1019 and C1020 landed), the same guard
+against =a33637563= measures +0.04 to +0.11% UI instructions per key (about
+40 to 120 instructions); four of six cases cross the regression test, with
+nulls within 0.17%. This is slightly above the accepted pre-rebase range.
+
 * TODO Move command groups
 :PROPERTIES:
 :ID: org:01a193be-1646-73df-9b0f-d867f90cebeb
