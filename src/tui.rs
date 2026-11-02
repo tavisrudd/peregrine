@@ -8606,64 +8606,6 @@ fn run_core_loop(
                             }
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(ViewCommand::ModelineOpenPath) => {
-                            if let Some(Event::Mouse(mouse)) = event_input {
-                                let root = runtime
-                                    .navigation
-                                    .window_mut()
-                                    .modeline_cache()
-                                    .and_then(|cache| cache.target(mouse.column as usize))
-                                    .map(|target| target.directory.clone());
-                                if let Some(root) = root {
-                                    runtime.cancel_entry_acceptance();
-                                    pending_entries = segment_targets::open(
-                                        &mut runtime.navigation,
-                                        root,
-                                        runtime.frame.display.requested,
-                                    );
-                                } else {
-                                    run_major_mode_command(
-                                        &mut runtime.navigation,
-                                        crate::mode::launcher_mode(),
-                                        runtime.frame.display.requested,
-                                        &mut pending_entries,
-                                        &mut pending_visit,
-                                    );
-                                }
-                                runtime.frame.display.redraw.request();
-                            }
-                            break 'turn Ok(Continue);
-                        }
-                        KeyResolution::Command(ViewCommand::ModelineHoverPath) => {
-                            break 'turn Ok(Continue)
-                        }
-                        KeyResolution::Command(ViewCommand::SetMajorMode(mode)) => {
-                            if mode.entries().is_some() {
-                                runtime.cancel_entry_acceptance();
-                            }
-                            run_major_mode_command(
-                                &mut runtime.navigation,
-                                mode,
-                                runtime.frame.display.requested,
-                                &mut pending_entries,
-                                &mut pending_visit,
-                            );
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::ToggleFundamentalMode) => {
-                            if !cancelled_mode_toggle {
-                                let visit = runtime.navigation.toggle_fundamental_mode(
-                                    runtime.frame.display.requested.width,
-                                    runtime.frame.display.requested.height,
-                                );
-                                runtime.navigation.settle(
-                                    visit,
-                                    Return::ModeToggle,
-                                    &mut pending_visit,
-                                );
-                            }
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(ViewCommand::Execute) => {
                             let context = command_context(runtime);
                             let suspended_host = suspend_hosted_menu(runtime, false);
@@ -8787,43 +8729,6 @@ fn run_core_loop(
                             }
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(ViewCommand::UpdateModeContent) => {
-                            let result = runtime.navigation.request_mode_update();
-                            set_echo(
-                                &mut runtime.navigation.app,
-                                runtime.navigation.source_view.as_mut(),
-                                Some(result.message().to_owned()),
-                            );
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::RecenterOrReload) => {
-                            if let Some(visit) = runtime.navigation.recenter_or_reload(
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
-                            ) {
-                                runtime.navigation.settle(
-                                    visit,
-                                    Return::Reload,
-                                    &mut pending_visit,
-                                );
-                            }
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(ViewCommand::ReloadBuffer) => {
-                            if let Some(visit) = runtime.navigation.reload(
-                                runtime.frame.display.requested.width,
-                                runtime.frame.display.requested.height,
-                            ) {
-                                runtime.navigation.settle(
-                                    visit,
-                                    Return::Reload,
-                                    &mut pending_visit,
-                                );
-                            } else {
-                                runtime.navigation.recenter_current();
-                            }
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(ViewCommand::ToggleDamageOverlay) => {
                             let message = runtime.frame.display.presenter.cycle_damage();
                             runtime.navigation.echo(message.to_owned());
@@ -8883,134 +8788,16 @@ fn run_core_loop(
                             }
                             break 'turn Ok(Redraw);
                         }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::ShowLog
-                            | ViewCommand::Help
-                            | ViewCommand::InteractionStats),
-                        ) => {
-                            if command == ViewCommand::InteractionStats
-                                && !std::mem::take(
-                                    &mut runtime.frame.input.interaction_timing.snapshot_ready,
-                                )
-                            {
-                                if let Some(target) = runtime.navigation.window_showing_resource(
-                                    Path::new(crate::mode::INTERACTION_STATS_PATH),
-                                    None,
-                                ) {
-                                    if target != runtime.navigation.selected_window_ref() {
-                                        if runtime.navigation.staging() {
-                                            runtime
-                                                .navigation
-                                                .wait_for_stage(command, original_key);
-                                            break 'turn Ok(Continue);
-                                        }
-                                        if !runtime.select_window(target.window) {
-                                            break 'turn Ok(Continue);
-                                        }
-                                    }
-                                    // Reuse the same refresh barrier as C-l so input
-                                    // queued after focus sees the requested snapshot.
-                                    runtime.frame.input.snapshot_refresh_pending = true;
-                                }
-                                let accepted = runtime
-                                    .frame
-                                    .input
-                                    .interaction_timing
-                                    .capture(runtime.frame.display.requested.width);
-                                runtime.frame.input.snapshot_refresh_pending &= accepted;
-                                break 'turn Ok(Continue);
-                            }
-                            runtime.frame.input.snapshot_refresh_pending = false;
-                            if command == ViewCommand::Help {
-                                suspend_hosted_menu(runtime, true);
-                            }
-                            let (session, navigation, _, display) = runtime.session_data();
-                            navigation.open_generated(
-                                Path::new(generated_path(command)),
-                                &session,
-                                display.requested.width,
-                                display.requested.height,
-                            );
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
-                        ) => {
-                            if pending_visit.is_some() {
-                                break 'turn Ok(Continue);
-                            }
-                            // In a split, `q` on a window's last buffer deletes
-                            // the window, as `quit-window` does.
-                            if command == ViewCommand::KillBuffer
-                                && runtime.frame.selection.windows().len() > 1
-                                && !runtime.navigation.has_kill_replacement()
-                            {
-                                let change = runtime.quit_window();
-                                runtime.replay_window_change(change);
-                                break 'turn Ok(Continue);
-                            }
-                            let visit = if command == ViewCommand::KillBuffer {
-                                let (session, navigation, _, display) = runtime.session_data();
-                                navigation
-                                    .kill_buffer(
-                                        &session,
-                                        display.requested.width,
-                                        display.requested.height,
-                                    )
-                                    .map(|visit| (visit, Return::Kill))
-                            } else {
-                                let size = runtime.frame.display.requested;
-                                runtime
-                                    .navigation
-                                    .bury_buffer(size.width, size.height)
-                                    .map(|visit| (visit, Return::History))
-                                    .or_else(|| {
-                                        let (session, navigation, _, display) =
-                                            runtime.session_data();
-                                        navigation
-                                            .step_buffer(
-                                                true,
-                                                None,
-                                                &session,
-                                                display.requested.width,
-                                                display.requested.height,
-                                            )
-                                            .map(|visit| (visit, Return::Step))
-                                    })
-                            };
-                            let Some((visit, route)) = visit else {
-                                if command == ViewCommand::KillBuffer {
-                                    break 'turn Ok(runtime
-                                        .request_quit(Instant::now(), User)
-                                        .user_turn());
-                                }
-                                break 'turn Ok(Redraw);
-                            };
-                            runtime.navigation.pending_source_open = None;
-                            runtime.navigation.settle(visit, route, &mut pending_visit);
-                            break 'turn Ok(Redraw);
-                        }
-                        KeyResolution::Command(
-                            command @ (ViewCommand::PreviousBuffer | ViewCommand::NextBuffer),
-                        ) => {
-                            let (session, navigation, _, display) = runtime.session_data();
-                            if let Some(visit) = navigation.step_buffer(
-                                command == ViewCommand::PreviousBuffer,
-                                cancelled_step.as_ref(),
-                                &session,
-                                display.requested.width,
-                                display.requested.height,
-                            ) {
-                                // A return supersedes a link still opening.
-                                runtime.navigation.pending_source_open = None;
-                                runtime
-                                    .navigation
-                                    .settle(visit, Return::Step, &mut pending_visit);
-                            }
-                            break 'turn Ok(Redraw);
-                        }
                         KeyResolution::Command(command) => {
-                            let invocation = commands::Invocation { key: original_key };
+                            let invocation = commands::Invocation {
+                                key: original_key,
+                                pointer_column: match event_input {
+                                    Some(Event::Mouse(mouse)) => Some(mouse.column as usize),
+                                    _ => None,
+                                },
+                                cancelled_step: cancelled_step.as_ref(),
+                                cancelled_mode_toggle,
+                            };
                             let executed = commands::execute(
                                 command,
                                 invocation,
@@ -9020,6 +8807,7 @@ fn run_core_loop(
                                     target: target.as_ref(),
                                     output,
                                     pending_visit: &mut pending_visit,
+                                    pending_entries: &mut pending_entries,
                                     admitted_scroll: &mut admitted_scroll,
                                 },
                             );

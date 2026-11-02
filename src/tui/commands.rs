@@ -19,22 +19,33 @@ pub(super) struct Executor<'a> {
     pub output: &'a mut UiOutput,
     /// A return by `q` or `b` to a source file that is being read again.
     pub pending_visit: &'a mut Option<PendingVisit>,
+    pub pending_entries: &'a mut Option<entry_view::Opening>,
     /// Output: a physical page key left for the scroll-burst path.
     pub admitted_scroll: &'a mut bool,
 }
 
 /// How the command was invoked.
 #[derive(Clone, Copy)]
-pub(super) struct Invocation {
+pub(super) struct Invocation<'a> {
     /// The physical key, absent for M-x and internal requests.
     pub key: Option<KeyEvent>,
+    /// The pointer column of the mouse event that named the command.
+    pub pointer_column: Option<usize>,
+    /// A buffer step cancelled by this input; the next step continues from it.
+    pub cancelled_step: Option<&'a navigation::BufferKey>,
+    /// A mode toggle cancelled by this input, which the toggle must not redo.
+    pub cancelled_mode_toggle: bool,
 }
 
 /// `Some` ends the turn; `None` falls through to the loop's later input
 /// handling (physical paging, the wheel and the open picker).
 pub(super) type Executed = io::Result<Option<Turn>>;
 
-pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'_>) -> Executed {
+pub(super) fn execute(
+    command: ViewCommand,
+    inv: Invocation<'_>,
+    ex: &mut Executor<'_>,
+) -> Executed {
     use ViewCommand::*;
     let runtime = &mut *ex.runtime;
     match command {
@@ -42,6 +53,10 @@ pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'
         command if command.is_window_command() => {
             windows::run(runtime, command, inv.key, ex.pending_visit.is_some())
         }
+        ModelineOpenPath => buffers::modeline_open_path(inv, ex),
+        ModelineHoverPath => Ok(Some(Continue)),
+        SetMajorMode(mode) => buffers::set_major_mode(mode, ex),
+        ToggleFundamentalMode => buffers::toggle_fundamental_mode(inv, ex),
         ClosePreview => {
             runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
             Ok(Some(Continue))
@@ -78,6 +93,15 @@ pub(super) fn execute(command: ViewCommand, inv: Invocation, ex: &mut Executor<'
             Ok(Some(Redraw))
         }
         Suspend => windows::suspend(runtime, ex.output),
+        UpdateModeContent => {
+            let result = runtime.navigation.request_mode_update();
+            runtime.navigation.echo(result.message().to_owned());
+            Ok(Some(Redraw))
+        }
+        RecenterOrReload | ReloadBuffer => buffers::reload(command, ex),
+        ShowLog | Help | InteractionStats => buffers::generated(command, inv, runtime),
+        KillBuffer | BuryBuffer => buffers::kill_or_bury(command, ex),
+        PreviousBuffer | NextBuffer => buffers::step(command, inv, ex),
         Start | End => {
             runtime
                 .navigation
@@ -128,6 +152,205 @@ mod windows {
     }
 }
 
+/// Buffer lifetime, modes, reloads and generated buffers.
+mod buffers {
+    use super::*;
+
+    pub(super) fn modeline_open_path(inv: Invocation<'_>, ex: &mut Executor<'_>) -> Executed {
+        let Some(column) = inv.pointer_column else {
+            return Ok(Some(Continue));
+        };
+        let runtime = &mut *ex.runtime;
+        let root = runtime
+            .navigation
+            .window_mut()
+            .modeline_cache()
+            .and_then(|cache| cache.target(column))
+            .map(|target| target.directory.clone());
+        if let Some(root) = root {
+            runtime.cancel_entry_acceptance();
+            *ex.pending_entries = segment_targets::open(
+                &mut runtime.navigation,
+                root,
+                runtime.frame.display.requested,
+            );
+        } else {
+            run_major_mode_command(
+                &mut runtime.navigation,
+                crate::mode::launcher_mode(),
+                runtime.frame.display.requested,
+                ex.pending_entries,
+                ex.pending_visit,
+            );
+        }
+        runtime.frame.display.redraw.request();
+        Ok(Some(Continue))
+    }
+
+    pub(super) fn set_major_mode(mode: &'static MajorMode, ex: &mut Executor<'_>) -> Executed {
+        if mode.entries().is_some() {
+            ex.runtime.cancel_entry_acceptance();
+        }
+        run_major_mode_command(
+            &mut ex.runtime.navigation,
+            mode,
+            ex.runtime.frame.display.requested,
+            ex.pending_entries,
+            ex.pending_visit,
+        );
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn toggle_fundamental_mode(inv: Invocation<'_>, ex: &mut Executor<'_>) -> Executed {
+        if !inv.cancelled_mode_toggle {
+            let size = ex.runtime.frame.display.requested;
+            let navigation = &mut ex.runtime.navigation;
+            let visit = navigation.toggle_fundamental_mode(size.width, size.height);
+            navigation.settle(visit, Return::ModeToggle, ex.pending_visit);
+        }
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn reload(command: ViewCommand, ex: &mut Executor<'_>) -> Executed {
+        let size = ex.runtime.frame.display.requested;
+        let navigation = &mut ex.runtime.navigation;
+        let visit = if command == ViewCommand::RecenterOrReload {
+            navigation.recenter_or_reload(size.width, size.height)
+        } else {
+            let visit = navigation.reload(size.width, size.height);
+            if visit.is_none() {
+                navigation.recenter_current();
+            }
+            visit
+        };
+        if let Some(visit) = visit {
+            navigation.settle(visit, Return::Reload, ex.pending_visit);
+        }
+        Ok(Some(Redraw))
+    }
+
+    /// `*log*`, `*help*` and `*interaction-stats*`; the statistics buffer
+    /// first captures a snapshot and is shown when its reply continues it.
+    pub(super) fn generated(
+        command: ViewCommand,
+        inv: Invocation<'_>,
+        runtime: &mut SessionRuntime,
+    ) -> Executed {
+        if command == ViewCommand::InteractionStats
+            && !std::mem::take(&mut runtime.frame.input.interaction_timing.snapshot_ready)
+        {
+            if let Some(target) = runtime
+                .navigation
+                .window_showing_resource(Path::new(crate::mode::INTERACTION_STATS_PATH), None)
+            {
+                if target != runtime.navigation.selected_window_ref() {
+                    if runtime.navigation.staging() {
+                        runtime.navigation.wait_for_stage(command, inv.key);
+                        return Ok(Some(Continue));
+                    }
+                    if !runtime.select_window(target.window) {
+                        return Ok(Some(Continue));
+                    }
+                }
+                // Reuse the same refresh barrier as C-l so input queued after
+                // focus sees the requested snapshot.
+                runtime.frame.input.snapshot_refresh_pending = true;
+            }
+            let accepted = runtime
+                .frame
+                .input
+                .interaction_timing
+                .capture(runtime.frame.display.requested.width);
+            runtime.frame.input.snapshot_refresh_pending &= accepted;
+            return Ok(Some(Continue));
+        }
+        runtime.frame.input.snapshot_refresh_pending = false;
+        if command == ViewCommand::Help {
+            suspend_hosted_menu(runtime, true);
+        }
+        let (session, navigation, _, display) = runtime.session_data();
+        navigation.open_generated(
+            Path::new(generated_path(command)),
+            &session,
+            display.requested.width,
+            display.requested.height,
+        );
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn kill_or_bury(command: ViewCommand, ex: &mut Executor<'_>) -> Executed {
+        if ex.pending_visit.is_some() {
+            return Ok(Some(Continue));
+        }
+        let runtime = &mut *ex.runtime;
+        // In a split, `q` on a window's last buffer deletes the window, as
+        // `quit-window` does.
+        if command == ViewCommand::KillBuffer
+            && runtime.frame.selection.windows().len() > 1
+            && !runtime.navigation.has_kill_replacement()
+        {
+            let change = runtime.quit_window();
+            runtime.replay_window_change(change);
+            return Ok(Some(Continue));
+        }
+        let visit = if command == ViewCommand::KillBuffer {
+            let (session, navigation, _, display) = runtime.session_data();
+            navigation
+                .kill_buffer(&session, display.requested.width, display.requested.height)
+                .map(|visit| (visit, Return::Kill))
+        } else {
+            let size = runtime.frame.display.requested;
+            runtime
+                .navigation
+                .bury_buffer(size.width, size.height)
+                .map(|visit| (visit, Return::History))
+                .or_else(|| {
+                    let (session, navigation, _, display) = runtime.session_data();
+                    navigation
+                        .step_buffer(
+                            true,
+                            None,
+                            &session,
+                            display.requested.width,
+                            display.requested.height,
+                        )
+                        .map(|visit| (visit, Return::Step))
+                })
+        };
+        let Some((visit, route)) = visit else {
+            if command == ViewCommand::KillBuffer {
+                return Ok(Some(runtime.request_quit(Instant::now(), User).user_turn()));
+            }
+            return Ok(Some(Redraw));
+        };
+        runtime.navigation.pending_source_open = None;
+        runtime.navigation.settle(visit, route, ex.pending_visit);
+        Ok(Some(Redraw))
+    }
+
+    pub(super) fn step(
+        command: ViewCommand,
+        inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        let (session, navigation, _, display) = ex.runtime.session_data();
+        if let Some(visit) = navigation.step_buffer(
+            command == ViewCommand::PreviousBuffer,
+            inv.cancelled_step,
+            &session,
+            display.requested.width,
+            display.requested.height,
+        ) {
+            // A return supersedes a link still opening.
+            ex.runtime.navigation.pending_source_open = None;
+            ex.runtime
+                .navigation
+                .settle(visit, Return::Step, ex.pending_visit);
+        }
+        Ok(Some(Redraw))
+    }
+}
+
 /// The selected view's own commands: visibility, the companion tree,
 /// prepared actions and the mode fall-through.
 mod view {
@@ -147,7 +370,7 @@ mod view {
 
     pub(super) fn companion(
         command: ViewCommand,
-        inv: Invocation,
+        inv: Invocation<'_>,
         ex: &mut Executor<'_>,
     ) -> Executed {
         let runtime = &mut *ex.runtime;
@@ -182,7 +405,7 @@ mod view {
 
     pub(super) fn visibility(
         command: ViewCommand,
-        inv: Invocation,
+        inv: Invocation<'_>,
         ex: &mut Executor<'_>,
     ) -> Executed {
         let runtime = &mut *ex.runtime;
@@ -207,7 +430,11 @@ mod view {
     /// Any other command goes to the selected view's named input. A physical
     /// page key falls through to the scroll-burst path instead, and a named
     /// mode command reports the mode it needs.
-    pub(super) fn named(command: ViewCommand, inv: Invocation, ex: &mut Executor<'_>) -> Executed {
+    pub(super) fn named(
+        command: ViewCommand,
+        inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
         let runtime = &mut *ex.runtime;
         let no_overlay = runtime.frame.input.overlay.is_none();
         let owner_input = no_overlay
