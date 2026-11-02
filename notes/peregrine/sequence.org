@@ -91,9 +91,7 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1015/index.org][C1015]] — Command executor table outside the event loop.
-- [[file:../C1019/index.org][C1019]] — Survey and controller frontend observers.
-- [[file:../C1020/index.org][C1020]] — Body mouse input as one path.
+- [[file:../C424/index.org][C424]] — Register mode-specific commands with their modes (after C1015).
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
 - [[file:../C1022/index.org][C1022]] — Input normalisation outside the event loop.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
