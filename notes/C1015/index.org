@@ -201,6 +201,28 @@ expand the executor into another runtime container.
 Inventory current command groups, owner calls, errors, fall-through and
 loop-local effects after C1014/C890; extend fixtures.
 
+Ledger of the former =match resolution= arms at =d5712ec7f=, by executor
+group. Every arm ended the turn except find-file (picker hand-off) and the
+named-input fall-through for a physical key. Errors propagate only from the
+companion and partial-zoom calls, now through =?=.
+
+| Group       | Commands                                                       | Owner calls                                                         | Loop locals and effects                                    |
+|-------------+----------------------------------------------------------------+---------------------------------------------------------------------+------------------------------------------------------------|
+| windows     | Quit, window commands, Suspend                                 | =request_quit=, =run_window_command=/=replay_window_change=, stop    | pending visit or open → =window_wait=; staging → stage wait |
+| buffers     | modes, modeline path, reloads, generated buffers, kill, steps  | =run_major_mode_command=, =settle=, =session_data=, =quit_window=   | pending visit/entries, cancelled step and mode toggle      |
+| links       | OrgEnter, other window, open-in-editor, store-link             | =run_org_enter*=, editor =Controller=, =kill_new=                   | =pending_source_open=, output                              |
+| overlays    | menus, M-x, survey, marks, backlinks, xref, find-file          | =command_overlay=, =CommandPalette=, =survey::dispatch=, pickers    | root, recent files; find-file → picker command (falls on)  |
+| diagnostics | damage overlay, memory sampling, statistics dump               | presenter, collector, =interaction_dump=                            | deferred =InteractionStats= request                        |
+| view        | preview, prepared actions, companion, cursor, visibility,      | =cursor_dispatch::run=, =run_visibility_command=, line wrap, fill   | physical page → scroll output (falls on); unhandled key    |
+|             | heading display, wrap, fill column, Start/End, named input     | column, heading display, =selected_named_command=                   | falls on; named mode command echoes its mode               |
+
+Still in the loop before the call, by design: the which-key prefix menu,
+the frontend dispatch observer (C1019), pick-invocation gating, admission
+with =RefreshInteractionStats= (it rewrites to =InteractionStats= with the
+admission's repeat result before the hosted, entry and search checks), the
+zoxide jump, hosted-menu commands, the entry-window arms (C1020's
+selected-entry conversion) and search-command holds.
+
 * TODO Borrowed execution boundary
 :PROPERTIES:
 :ID: org:01a19843-8642-7174-9d68-2315f92d3163
@@ -209,6 +231,23 @@ loop-local effects after C1014/C890; extend fixtures.
 
 Add one executor entry and selected-view editor-location seam, then route
 coherent groups to existing owners.
+
+=commands::execute(command, Invocation, &mut Executor) -> io::Result<Option<Turn>>=
+in [[file-rev:2c6dba8d1:src/tui/commands.rs][src/tui/commands.rs]].
+=Invocation= is =Copy=: physical key, its page mapping (computed in the loop,
+C1020's region), pointer column, cancelled step (borrowed) and mode toggle.
+=Executor= borrows the runtime and the loop locals that bodies read or write:
+startup document and target, output, pending visit and entry opening, root
+path, recent files, and two outputs, the picker command and the physical
+scroll flag. Both are stack values of references: no clone, no allocation,
+no new runtime container. =None= is the fall-through, never =Continue=.
+
+Editor handoff asks =StorePoint::editor_location= (beside
+=editor_supported=, reached through the selected view): documents answer
+point's physical origin, source views point's line and character column;
+both keep the physical-origin and stdin rejections. The arm's three
+=source_view.is_none()= branches and the dead =editor_position= fallback
+are gone. Moved bodies use =Navigation::echo= instead of the =set_echo= pair.
 
 * TODO Loop consolidation
 :PROPERTIES:
@@ -219,6 +258,74 @@ coherent groups to existing owners.
 Remove the old bodies/special-case copies, prove state/attribution parity and
 growth/allocation gates, and complete checks.
 
+The loop's command match is now prefix/undefined, one =execute= call, and
+the unbound fall-through.
+
+| Commit      | Slice                               | Production (physical) | run_core_loop | Test |
+|-------------+-------------------------------------+-----------------------+---------------+------|
+| =25f41188b= | editor location capability          |                   -25 |           -55 |  +39 |
+| =8bb215dda= | boundary and view group             |                   +79 |          -136 |    0 |
+| =586663809= | windows group                       |                    +9 |           -37 |    0 |
+| =d3d79f813= | buffers group                       |                   +13 |          -214 |    0 |
+| =b9d988e5c= | links, overlays, diagnostics groups |                   +26 |          -202 | +423 |
+| =3a17bbf15= | viewport preview, loop call         |                   +10 |           -19 | +105 |
+| =2c6dba8d1= | editor location on StorePoint       |                    +2 |             0 |    0 |
+| Total       |                                     |                  +114 |          -663 | +567 |
+
+=run_core_loop= falls from 4489 to 3826 physical lines. Code lines by
+=scripts/loc_split.py= grow less (about +40) since the growth is mostly doc
+comments and function signatures. Payback: C424 registers the Org- and
+document-only rows (=OrgEnter=, link preview, backlinks, prepared actions,
+the viewport preview's =source_view.is_none()= gate) with their modes and
+deletes their route rows; C1020's selected-entry conversion and C1021 move
+the remaining pre-call arms (entry window, hosted menu, zoxide,
+=RefreshInteractionStats=) behind the same entry, deleting their loop
+copies and the second command dispatch spelled there.
+
+Tests: [[file-rev:2c6dba8d1:src/tui/commands/tests.rs][executor tests]]
+drive the loop's own =execute= call (named route coverage over
+=Command::all=, physical paging and key fall-through, window waits and
+split, kill/bury pending-return waits, split-window kill and last-buffer
+quit, M-x over an open prompt, editor handoff to a logging stub for document,
+source and generated rows); a loop-harness script runs each group by key and
+by M-x and counts one admission per command. Mutation probes rejected: a
+named command falling through, a dropped pending-visit guard, and a
+duplicated admission.
+
+Private tmux at 100 and 54 columns, screenshots opened: =C-x 3= split and
+M-x =delete-other-windows=; =?= and =q=, M-x =describe-bindings= and
+=kill-buffer=; =M-RET= editor handoff in Org (=+2:1=, =+3:1=) and Rust
+(=+4:1=) to a logging stub; M-x from the hosted zoxide menu and =C-g= back
+to it.
+
+Fast instruction guard (=scripts/bench_fast.py d5712ec7f 2c6dba8d1=, core 21,
+kernel waits, interleaved A/A null): every case is equivalent within its
+bound, but the candidate costs +0.02 to +0.07% UI instructions per key in
+all six cases (about 25 to 85 instructions). Two cases cross the
+regression test and the gate reports =regress=: =render.org= 170x48
+left-right +0.066% (Holm p 0.013) and =src/tui.rs= 54x30 up-down +0.055%
+(Holm p 0.002). Nulls stayed within 0.13%. The likely cost is the new call
+boundary on the cursor path: building =Executor= and =Invocation= (pointer
+column, borrowed cancelled step) and the viewport-preview check before the
+route.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19e7b-aa67-7094-8e03-514e95f0e080
+:ADDED: [2026-11-02 Mon 15:57]
+:END:
+
+The executor adds +0.02 to +0.07% instructions per motion key, flagged as a
+regression in two of six fast-guard cases. Options:
+1. Accept as the cost of the boundary, as C1014's 0.13–0.29% was accepted.
+   Recommended: it is under a tenth of a percent, and C1020/C1021 remove
+   pre-call loop work on the same path.
+2. Try one bounded reduction: route the cursor arm first after a cheap
+   preview test, or pass the pointer column and cancelled step lazily, then
+   rerun the guard (about one hour).
+3. Mark =execute= =#[inline]=, which risks returning the moved bodies to the
+   loop's stack frame that the move shrank.
+
 * TODO Move command groups
 :PROPERTIES:
 :ID: org:01a193be-1646-73df-9b0f-d867f90cebeb
@@ -226,6 +333,9 @@ growth/allocation gates, and complete checks.
 :END:
 Move the arms group by group, with a harness script per group; turn editor
 handoff into =SelectedView::editor_location=.
+
+Moved group by group in the commits listed under loop consolidation, each
+with fmt, clippy and the =tui::= tests.
 
 * COMMENT grooming
 :PROPERTIES:
