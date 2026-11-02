@@ -2,17 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C1030
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C719 investigation 2026-10-31: after search, M-x core/end-of-line reports cursor movement unavailable (point_unproved_after_refresh); direct C-e works
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
 :ID: org:01a195da-3a7b-7459-bc67-c8964d838ce3
 :ADDED: [2026-10-31 Sat 23:44]
-:CLOCK_SESSION_ID: 01a1998e-74e2-7172-913d-80354a81983f
 :END:
 :CLOCK:
-CLOCK: [2026-11-01 Sun 17:00]
+CLOCK: [2026-11-01 Sun 17:00]--[2026-11-01 Sun 18:28] => 1:28
+CLOCK: [2026-11-01 Sun 18:28]--[2026-11-01 Sun 19:04] => 0:36
+CLOCK: [2026-11-01 Sun 19:06]--[2026-11-01 Sun 19:25] => 0:19
+CLOCK: [2026-11-01 Sun 19:25]--[2026-11-01 Sun 19:39] => 0:14
+CLOCK: [2026-11-01 Sun 19:39]--[2026-11-01 Sun 20:29] => 0:50
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-01 Sun 16:59]
@@ -21,6 +24,37 @@ CLOCK: [2026-11-01 Sun 17:00]
 - Clock-in [2026-11-01 Sun 17:00]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-out [2026-11-01 Sun 18:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-in [2026-11-01 Sun 18:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-out [2026-11-01 Sun 19:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-in [2026-11-01 Sun 19:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-out [2026-11-01 Sun 19:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-in [2026-11-01 Sun 19:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 19:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 19:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Clock-out [2026-11-01 Sun 20:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+- Card state STARTED → DONE [2026-11-01 Sun 20:29]
+  Note: Landed 8e406e21f 29e71274d; review codex-3 (fix first, test-only gap); test-only fix round landed on supervisor diff check
+  Agent: opus-5.5-medium
+  Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
 :END:
 #+title: C1030 — Cursor commands run from M-x refuse to move after the palette closes
 #+date: 2026-10-31
@@ -126,12 +160,12 @@ presented frame, or carry when the content did not change), without
 inferring unpresented boundaries. Then implement in the shared owner.
 
 Done when:
-- [ ] =M-x core/end-of-line= after a search moves like =C-e=; regression
+- [X] =M-x core/end-of-line= after a search moves like =C-e=; regression
   through the palette, failing on main.
-- [ ] Other cursor commands run from =M-x= move as their bindings do (a
+- [X] Other cursor commands run from =M-x= move as their bindings do (a
   parameterized regression over a few motions).
-- [ ] No cursor shown or moved on an unproven cell; fast guard passes.
-- [ ] Private-tmux checks at 100 and 54 columns with opened screenshots.
+- [X] No cursor shown or moved on an unproven cell; fast guard passes.
+- [X] Private-tmux checks at 100 and 54 columns with opened screenshots.
 
 Allowed paths: After the owner decision: =src/tui/frame_present.rs= and =src/tui/window.rs=
 for shared composition/reproof; =src/tui/canvas.rs=, =src/tui/cell_map.rs= and
@@ -154,33 +188,33 @@ command names, keys, search landing semantics, wrapping or horizontal extents;
 a new decoder, clock or output harness; unrelated C702 presenter cleanup.
 
 Done when:
-- [ ] A reviewed plan names the failing proof transition, the single shared
+- [X] A reviewed plan names the failing proof transition, the single shared
   owner and whether it re-proves or retains authority. Implement on C719's
   landed base; the controlled palette failure is still demonstrated there.
-- [ ] Through actual M-x input and Enter in the existing run_core harness,
+- [X] Through actual M-x input and Enter in the existing run_core harness,
   accept a search for horizontal on C719's frozen tab-indented long Go line,
   open the palette, type core/end-of-line and accept it. At 100 and 54 columns
   it reaches the same suffix/cursor as C-e without a refusal. The regression
   fails on main and the C719-only baseline; it must not call the dispatcher
   directly or inject an accepted cursor to manufacture the missing proof.
-- [ ] Compare a few other real palette commands with their bindings:
+- [X] Compare a few other real palette commands with their bindings:
   forward/backward cell, beginning-of-line and vertical or word motion.
   Assert bytes/affinity/visual stops in shared-owner tests and the displayed
   cursor in loop tests. Cover LF/CRLF, tabs, wide text and a document window.
-- [ ] Observe the first post-close command frame, including a retained-body
+- [X] Observe the first post-close command frame, including a retained-body
   case and geometry change. The point is re-proved from current producer
   correspondence before replay; no intermediate incorrect viewport or cursor
   is published. The palette keeps its own prompt cursor while open.
-- [ ] Owner/snapshot/fold/scope/layout invalidation, cancellation, resize,
+- [X] Owner/snapshot/fold/scope/layout invalidation, cancellation, resize,
   replacement and failed output reject stale proofs. Drafts grant no pointer
   authority. Publication permits remain single-use; command order is unchanged.
-- [ ] Cover palette cancellation followed by motion and one other overlay
+- [X] Cover palette cancellation followed by motion and one other overlay
   using the shared path, without assuming all overlays leave content intact.
-- [ ] Preserve warm composition/cursor allocation ceilings and add a focused
+- [X] Preserve warm composition/cursor allocation ceilings and add a focused
   count_allocations assertion for new warm handoff work. Run the documented
   fast instruction guard with its A/A null and final branch checks; no
   source scan, allocation or extra system call is added to every motion.
-- [ ] In a private terminal at both 100 and 54 columns, inspect opened
+- [X] In a private terminal at both 100 and 54 columns, inspect opened
   screenshots after search, palette acceptance and final movement; compare
   direct bindings, cancel/reopen and resize. Update the drawing context with
   the accepted proof contract. Existing full-workspace, clippy and formatting
@@ -196,10 +230,15 @@ conflict with C702/C719 requiring a different shared contract. Do not publish
 an intermediate frame merely to obtain a cursor proof or add an unbounded
 repaint/retry loop.
 
-* TODO Proof handoff plan
+* DONE Proof handoff plan
 :PROPERTIES:
 :ID: org:01a195da-3a7b-7459-bc67-c893d0c7a5a3
 :ADDED: [2026-10-31 Sat 23:44]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:07] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
 :END:
 
 Specify the exact producer, witness and publication boundary in the plan.
@@ -251,21 +290,144 @@ motions and overlays, and the palette prompt cursor in the existing fixtures.
 Run allocation and fast instruction guards, full checks, and private terminal
 checks with opened screenshots at both widths. Update the drawing context.
 
-* TODO Real palette regression
+The actual =M-x core/end-of-line= path after search at 100 columns reaches
+private replay with installed byte 20, =After= affinity, and a current staged
+witness. The composition requested and captured the content cursor at column
+24, row 0, with that same point. The accepted palette frame has no content
+cursor, exact hit lookup misses, and staged cursor lookup is empty despite the
+canvas capture. On the baseline, =PresentedCells::record_cursor= ran only
+after successful presenter output, so private replay could not see the freshly
+captured cursor. This confirms the composition transaction as the owner: stage
+that capture for keyboard replay before =resume_composed=; acceptance remains
+after successful output. The probe did not publish an intermediate frame.
+
+* DONE Real palette regression
 :PROPERTIES:
 :ID: org:01a19621-5e98-7395-b610-3414853d5d94
 :ADDED: [2026-11-01 Sun 01:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 20:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+:END:
 
 Extend the existing loop and presentation fixtures with C719's frozen source, search acceptance and actual M-x commands at both widths. Establish failure without manual cursor proof.
 
-* TODO Shared reproof and parity
+The loop regression reproduces the refusal on the baseline at 100 columns.
+With the repair, the real palette and direct bindings agree at both widths
+for end of line, character motion and beginning of line, including LF and
+CRLF. A document window also compares vertical movement. The tests cover
+palette and buffer-picker cancellation.
+It observes no intermediate command frame in the search-to-end case. The
+palette path does not inject a cursor witness. A presentation fixture checks
+retained rows at the private replay handoff. The pre-fix main contains C719, so its
+failing regression satisfies the C719-only gate (supervisor, 2026-11-01).
+
+* DONE Shared reproof and parity
 :PROPERTIES:
 :ID: org:01a19621-5e98-7395-b610-3413c2d6f5fb
 :ADDED: [2026-11-01 Sun 01:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 20:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1998e-74e2-7172-913d-80354a81983f
+:END:
 
 Repair the reviewed composition handoff, preserve C719's anchor and publication rules, cover stale/failed/cancelled cases and other motions, then complete allocation, guard, terminal and documentation checks.
+
+The composed cursor is staged for keyboard replay and remains subject to the
+existing witness checks. The expected added work is one cursor and point pair
+per private replay, with no row scan or extra frame. Pointer authority still
+follows successful output.
+The focused cell-map check covers stale layout, folds and scope and records
+zero allocations for repeated staging and lookup. The full workspace,
+formatting and clippy checks passed on the rebased tip. Private-terminal
+screenshots at 100 and 54 columns showed the palette prompt and the source
+suffix after acceptance, and the direct command after palette cancellation.
+
+The frame consistency checker on the earlier candidate found no mixed-frame
+defects. Markdown narrowing
+was unsupported at both widths because no eligible heading was proved; wrapped
+source rows at 54 columns lacked the offset, header and colour comparisons.
+The pinned fast instruction guard passed with the C54 render change present,
+including its A/A null. It measured instruction counts, not latency.
+
+The retained-body fixture accepts source search without an intervening
+publication, then asserts that private replay keeps accepted rows at both
+widths and checks the first completed frame. The real palette loop now also
+resizes from 100 to 54 columns while the palette is open and checks the first
+post-close command frame against the direct binding.
+
+A held document projection exposes the staged cursor before replay. A table
+changes the window owner, source snapshot and projection and checks that the
+old draft and pointer cannot authorize movement. Cancellation and failed
+output retire the cursor permit; synthetic redispatch cannot reuse it. All
+four new regressions failed when the staging call was removed and passed when
+it was restored. The observation counter is compiled only in tests. Formatting,
+clippy, focused regressions and the full workspace passed on the rebased tip.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a19a20-278e-77a8-b670-d7f3458138ba
+:ADDED: [2026-11-01 Sun 19:39]
+:END:
+
+Fix first: =dcacc19c5= against merge base =70359c2bb9c8= has one medium
+validation defect. The seven production lines use the correct shared owner;
+no duplicated movement or palette-specific proof recovery was found.
+
+1. Medium — the two open composition/authority gates remain in scope and
+   are not fully demonstrated by
+   [[file-rev:dcacc19c5:src/tui/tests/loop_harness.rs][the palette regressions]]
+   and
+   [[file-rev:dcacc19c5:src/tui/cell_map/tests.rs][the cursor-authority fixture]].
+   A temporary probe at the new replay handoff showed =kept=false= on every
+   replay in the wide and phone source cases and the document case. Thus
+   their correct first command frame does not test retained-row replay.
+   There is no scripted resize in these new cases. Existing retained-frame
+   tests start with accepted cursor authority, while the failed-presentation
+   adapter does not exercise this newly staged cursor before replay.
+   The new negative assertions cover stale layout/folds/scope in isolation,
+   not replacement/cancellation or failed output across the handoff.
+   Extend the existing presentation/loop fixtures with a positively asserted
+   retained-body case and changed geometry; observe the first completed
+   post-close frame. Add a small table of owner/snapshot/projection changes
+   and a failed-output/cancellation case through the staged transaction,
+   asserting no stale replay, pointer authority or reused publication permit.
+   Reuse the existing hooks and fixtures; no new proof cache is needed.
+
+The stale-proof implementation itself looks sound: record_cursor only writes
+pending evidence, lookup checks the hit and full row witness, replay cancels
+on owner/snapshot replacement, and successful output alone accepts evidence.
+The existing stale-witness, failed/unpublished-frame and single-use permit
+checks support those invariants. This is a missing agreed validation gate,
+not a demonstrated authority leak or permission to broaden producer semantics.
+
+The composition owner stages Canvas's producer-captured cursor immediately
+before resume_composed. Presenter acceptance and pointer APIs are unchanged.
+The call runs only for pending private replay, after the ordinary no-pending
+return; it adds no scan, allocation or system call to ordinary motion.
+The existing Source/Decoder, TestOutput and source/document fixtures are
+reused. The diff is seven production lines, 353 test lines and five net
+context-document lines.
+
+Removing the seven-line fix makes the actual wide M-x regression fail waiting
+for the end suffix. Restoring it passes all five palette tests; temporary
+observation code was then removed and the worktree is clean. Existing
+stale-cell/allocation and failed/unpublished retained-frame checks also pass
+on the comparison build. The worker records final full-workspace, formatting
+and clippy checks. The recorded fast motion guard passes all six cohorts
+with A/A null; median instruction changes range from -0.030% to +0.015%.
+Its relevant production files are identical to this tip; it is not a latency
+claim.
+
+A guarded debug build passed. Private tmux at 100 and 54 columns checked the
+frozen tabbed Go search, M-x end-of-line, direct C-e, palette cancellation and
+resize while the palette was open. The suffix and cursor agree; the palette
+keeps its prompt cursor. All eight screenshots were opened. These terminal
+checks do not replace the missing retained/stale transaction regressions.
 
 * COMMENT grooming
 :PROPERTIES:
