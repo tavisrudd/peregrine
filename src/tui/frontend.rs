@@ -41,7 +41,7 @@ pub(super) struct Service {
     pub barrier: Option<Barrier>,
     pub accepted_output: Option<(u64, ScreenSize, std::rc::Rc<str>, u64)>,
     pub input_serial: Option<u64>,
-    pub completed_input: Option<(std::rc::Rc<str>, u64, u64, bool)>,
+    pub completed_serial: Option<u64>,
     pub output_input_epoch: Option<std::rc::Rc<str>>,
     pub output_certifiable: bool,
 }
@@ -89,7 +89,7 @@ impl Service {
             barrier: None,
             accepted_output: None,
             input_serial: None,
-            completed_input: None,
+            completed_serial: None,
             output_input_epoch: None,
             output_certifiable: true,
         }
@@ -144,9 +144,16 @@ impl Service {
         }
     }
 
+    pub(super) fn image_presented(&self, serial: u64) -> bool {
+        self.completed_serial.map_or_else(
+            || self.input_serial != Some(serial),
+            |previous| previous != serial,
+        )
+    }
+
     pub(super) fn presentation_failed(&mut self) {
         self.accepted_output = None;
-        self.completed_input = None;
+        self.completed_serial = None;
         self.finish_barrier(Err("barrier:presentation-failed".into()));
     }
 

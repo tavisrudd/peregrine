@@ -3113,7 +3113,12 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
         geometry: None,
     });
     service.accepted_output = Some((1, session.frame.display.surface, "output".into(), 1));
-    service.completed_input = Some(("input".into(), 0, 1, true));
+    service.completed_serial = Some(1);
+    // A no-op following a changed presentation must still report that the
+    // certified image advanced since the preceding barrier.
+    service.input_serial = Some(2);
+    assert!(service.image_presented(2));
+    assert!(!service.image_presented(1));
     session.frame.echo.notice = Some(("Failed notice".to_owned(), None));
     shared.borrow_mut().fail_flush = true;
     assert!(present(&mut session, &mut output).is_err());
@@ -3121,7 +3126,7 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     assert!(output.output_witness().is_none());
     service.presentation_failed();
     assert!(service.accepted_output.is_none());
-    assert!(service.completed_input.is_none());
+    assert!(service.completed_serial.is_none());
     assert!(service.barrier.is_none());
     let mut line = String::new();
     std::io::BufRead::read_line(&mut std::io::BufReader::new(controller), &mut line).unwrap();

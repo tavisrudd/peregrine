@@ -6444,7 +6444,7 @@ fn unarmed_and_completed_barrier_observation_allocate_nothing() {
         }
     });
     assert_eq!(unarmed, 0);
-    runtime.frontend.as_mut().unwrap().completed_input = Some((std::rc::Rc::from("i"), 1, 1, true));
+    runtime.frontend.as_mut().unwrap().completed_serial = Some(1);
     let (_, completed) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             super::super::observe_frame_barrier(&mut runtime, false);

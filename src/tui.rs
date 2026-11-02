@@ -4794,7 +4794,7 @@ fn observe_attached_frame_barrier(
     if let (Some(original), Some(current)) = (&service.output_input_epoch, &epoch) {
         if original != current {
             service.output_certifiable = false;
-            service.completed_input = None;
+            service.completed_serial = None;
         }
     }
     let Some(barrier) = service.barrier.as_ref() else {
@@ -4846,7 +4846,7 @@ fn observe_attached_frame_barrier(
         return;
     };
     let progress = ingress.reader;
-    let (Some(epoch), Some(serial), Some((output_serial, size, output_epoch, output_through))) =
+    let (Some(_), Some(serial), Some((output_serial, size, output_epoch, output_through))) =
         (epoch.as_ref(), serial, service.accepted_output.as_ref())
     else {
         return;
@@ -4863,24 +4863,8 @@ fn observe_attached_frame_barrier(
     {
         return;
     }
-    let previous = service.completed_input.as_ref();
-    let presented = match previous {
-        Some((old_epoch, old_through, old_serial, presented))
-            if old_epoch == epoch && *old_through == progress.consumed && *old_serial == serial =>
-        {
-            *presented
-        }
-        _ => {
-            service.input_serial != Some(serial)
-                && previous.is_none_or(|(_, _, old_serial, _)| *old_serial != serial)
-        }
-    };
-    service.completed_input = Some((
-        std::rc::Rc::clone(epoch),
-        progress.consumed,
-        serial,
-        presented,
-    ));
+    let presented = service.image_presented(serial);
+    service.completed_serial = Some(serial);
 
     let mut snapshot = service.snapshot(&runtime.navigation, &runtime.frame.selection);
     snapshot["barrier"] = serde_json::json!({"frame":format!("f{}", barrier.frame.0), "input_epoch":barrier.epoch,

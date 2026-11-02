@@ -317,14 +317,17 @@ def exercise_capture(binary, root, width):
     root.mkdir()
     document = root / "capture.org"
     document.write_text("* Capture\n" + "".join(f"Line {n}\n" for n in range(40)))
-    runs = [(('held-down', 'held-up'), 1, 0), ('held-down', 1, 0)]
+    runs = [(('held-down', 'held-up'), 1, 0), ('held-down', 1, 0), ('', 1, 0)]
     captured = observer.capture(binary, document, width, 30, runs)
     down, up = observer.KEYS['held-down'], observer.KEYS['held-up']
     assert captured.input_raw == down + up + down
     assert [item['through_byte'] for item in captured.barriers] == [
-        '0', str(len(down) + len(up)), str(2 * len(down) + len(up))]
+        '0', str(len(down) + len(up)), str(2 * len(down) + len(up)),
+        str(2 * len(down) + len(up))]
     assert all(item['through_byte'] == item['admitted_through_byte']
                for item in captured.barriers)
+    assert captured.barriers[-1]['image'] == 'retained'
+    assert captured.barriers[-1]['presentation_serial'] == captured.barriers[-2]['presentation_serial']
     assert all(captured.raw[:int(item['output_through_byte'])].endswith(observer.FRAME_END)
                for item in captured.barriers)
 
