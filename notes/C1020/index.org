@@ -204,6 +204,10 @@ For 3: compute the point on left presses only, in both views. That drops
 per-motion hit-testing work in documents; the trace loses Contents records
 for document events that are not left presses.
 
+Decision (supervisor, opus-5.5-medium, 2026-11-02): option A; pending
+Tavis's confirmation, since it changes document-view behaviour in two cases.
+For 3, the pointer point is computed on left presses only, in both views.
+
 Recommendation: A for 1 and 2 (it matches =mouse_command='s stated Emacs
 contract), press-only for 3. The merge commit would then record both as
 intended behaviour changes, with harness scripts asserting them in both
@@ -225,10 +229,49 @@ close, and keys never reach it) and goes, with its two =unwrap()= calls. The
 carried C1018 selected-entry work is not needed: the body mouse path reads
 no entry state.
 
-* TODO Raw key bypasses
+** Delivered
+:PROPERTIES:
+:ID: org:01a19e74-4de5-74af-8cf6-00455f7d36ec
+:ADDED: [2026-11-02 Mon 15:49]
+:END:
+- =selected_body_mouse= in [[file-rev:d5712ec7f:src/tui.rs][src/tui.rs]] is
+  the one body mouse path. It is called at the two places each view's input
+  arrives today: a source view's before the text-prompt handler, a
+  document's after the mark picker, because a text prompt keeps document
+  presses but not source ones. Pointer point and capture, prepared actions,
+  explicit-preview closing, the click hover, link detection through
+  =PresentedLinks::presented_link=, activation through the new
+  =activate_selected_link= beside =activate_selected_link_other=, and cursor
+  stop installation each exist once.
+- Document-only parts are =SelectedView= default methods
+  (=prepared_action_id=, =prepared_button=, =inspect_action_at=,
+  =viewport_preview_shown=, =explicit_preview=, =close_explicit_preview=,
+  =press_hover=); a source view keeps the defaults. Each view's remaining
+  handler sits behind =SelectedView::body_mouse=, which returns its repaint
+  and whether the pressed point may become the cursor stop.
+- The source copy's close branch was dead (only keys return close, and keys
+  never reached it) and is removed with both =source_view= unwraps.
+- Behaviour changes, per the decision above: in documents, Ctrl-click on text
+  that is not a link is now consumed and leaves point; the pointer point and
+  its Contents trace record are taken on left presses only. The harness shows
+  that a document press already ended a pending prefix before the merge (the
+  script =x=, press, =q= kills the buffer on the base too), so only the
+  Ctrl-click case changes behaviour in practice.
+- Harness: =document_press_ends_a_pending_prefix=,
+  =source_press_ends_a_pending_prefix= and Ctrl-click-on-plain-text steps in
+  both body scripts.
+- The carried C1018 selected-entry work was not resumed: the body mouse path
+  reads no entry state.
+
+* DONE Raw key bypasses
 :PROPERTIES:
 :ID: org:01a193be-167a-701a-92d8-e1f75e95dd60
 :ADDED: [2026-10-31 Sat 13:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 15:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a9b6bfc4560f8613f
 :END:
 Key fold-return capture off =changes_visibility()= and the physical page
 mapping off a binding flag.

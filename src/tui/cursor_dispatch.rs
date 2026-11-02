@@ -94,7 +94,11 @@ fn same_projection(a: &Witness, b: &Witness) -> bool {
         && a.body.width == b.body.width
 }
 
-pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint, cell_moved: bool) {
+pub(super) fn install_stop(
+    view: &mut (impl CursorWindow + ?Sized),
+    point: VisualPoint,
+    cell_moved: bool,
+) {
     if !view.cell_point_valid(&point) {
         return;
     }
@@ -148,7 +152,7 @@ pub(super) fn capture_projection(view: &mut impl CursorWindow) {
 /// Compare the pointer's proved cell with the selected window's accepted point.
 /// The canvas supplies the natural cursor cell when no cell preference exists.
 pub(super) fn point_changes_cell(
-    view: &impl CursorWindow,
+    view: &(impl CursorWindow + ?Sized),
     cells: &super::cell_map::PresentedCells,
     point: &VisualPoint,
 ) -> bool {

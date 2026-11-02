@@ -169,10 +169,14 @@ fn document_body_link_and_point_clicks() {
             Step::Frame("Target heading"),
             k(3, KeyCode::Char('b'), KeyModifiers::NONE),
             Step::Frame("Para 2"),
+            // `C-down-mouse-1` on plain text is consumed: point stays put.
+            press(4, 4, 13, KeyModifiers::CONTROL),
+            k(4, KeyCode::Down, KeyModifiers::NONE),
+            Step::Frame("Para 2"),
             // `C-down-mouse-1` on the link opens it in a new window beside.
-            press(4, 12, 1, KeyModifiers::CONTROL),
+            press(5, 12, 1, KeyModifiers::CONTROL),
             Step::Frame("Target heading"),
-            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+            k(6, KeyCode::Char('-'), KeyModifiers::ALT),
         ],
     );
     let output = output.borrow();
@@ -184,9 +188,38 @@ fn document_body_link_and_point_clicks() {
     assert_eq!(cursor_row(&output, cp[1]).1.trim(), "Para 2");
     assert!(!shows(&output, cp[2], "Para 2"));
     assert_eq!(cursor_row(&output, cp[3]).1.trim(), "Para 2");
-    assert!(rows(&output, cp[4])
+    assert_eq!(rows(&output, cp[3])[13].trim(), "Para 5");
+    let after = output.frames[cp[4]].cursor.unwrap().1;
+    assert!(
+        after > output.frames[cp[3]].cursor.unwrap().1 && after < 13,
+        "{after}"
+    );
+    assert!(rows(&output, cp[5])
         .iter()
         .any(|row| row.contains("First") && row.contains("Target heading")));
+}
+
+/// A body press ends a pending prefix: `x`, a press, then `q` kills the
+/// buffer rather than running `x q` (quit).
+#[test]
+fn document_press_ends_a_pending_prefix() {
+    if !isolated("document_press_ends_a_pending_prefix") {
+        return;
+    }
+    let (output, cp) = run_document(
+        "document-prefix.txt",
+        vec![
+            Step::Frame("First"),
+            Step::Click(Duration::from_millis(1), "Other link", None),
+            Step::Frame("Target heading"),
+            k(2, KeyCode::Char('x'), KeyModifiers::NONE),
+            Step::Click(Duration::from_millis(3), "Target body", None),
+            k(4, KeyCode::Char('q'), KeyModifiers::NONE),
+            Step::Frame("First"),
+            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    assert!(!shows(&output.borrow(), cp[2], "Target heading"));
 }
 
 #[test]
@@ -322,9 +355,13 @@ fn source_body_link_and_point_clicks() {
             Step::Frame("Target heading"),
             k(3, KeyCode::Char('b'), KeyModifiers::NONE),
             Step::Frame("value_3"),
-            press(4, 10, 0, KeyModifiers::CONTROL),
+            // `C-down-mouse-1` on plain text is consumed: point stays put.
+            press(4, 8, 10, KeyModifiers::CONTROL),
+            k(4, KeyCode::Down, KeyModifiers::NONE),
+            Step::Frame("value_4"),
+            press(5, 10, 0, KeyModifiers::CONTROL),
             Step::Frame("Target heading"),
-            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+            k(6, KeyCode::Char('-'), KeyModifiers::ALT),
         ],
     );
     let output = output.borrow();
@@ -335,9 +372,34 @@ fn source_body_link_and_point_clicks() {
     );
     assert!(!shows(&output, cp[2], "value_3"));
     assert_eq!(cursor_row(&output, cp[3]).1.trim(), "let value_3 = 3;");
-    assert!(rows(&output, cp[4])
+    assert_eq!(cursor_row(&output, cp[4]).1.trim(), "let value_4 = 4;");
+    assert!(rows(&output, cp[5])
         .iter()
         .any(|row| row.contains("Other link") && row.contains("Target heading")));
+}
+
+/// A body press ends a pending prefix in a source view too.
+#[test]
+fn source_press_ends_a_pending_prefix() {
+    if !isolated("source_press_ends_a_pending_prefix") {
+        return;
+    }
+    let (output, cp) = run_source(
+        "source-prefix.txt",
+        vec![
+            Step::Frame("sample_function"),
+            Step::Click(Duration::from_millis(1), "Other link", None),
+            Step::Frame("Target heading"),
+            k(2, KeyCode::Char('b'), KeyModifiers::NONE),
+            Step::Frame("sample_function"),
+            k(3, KeyCode::Char('x'), KeyModifiers::NONE),
+            Step::Click(Duration::from_millis(4), "value_6", None),
+            k(5, KeyCode::Char('q'), KeyModifiers::NONE),
+            Step::Frame("Target heading"),
+            k(6, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    assert!(!shows(&output.borrow(), cp[3], "sample_function"));
 }
 
 #[test]

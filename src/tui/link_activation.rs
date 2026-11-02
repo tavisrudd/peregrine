@@ -449,6 +449,18 @@ pub(super) fn run_org_enter(
     screen: ScreenSize,
 ) -> Option<OpenJob> {
     let activation = selected_enter_link(nav)?;
+    activate_selected_link(nav, startup, activation, messages, overlay, screen)
+}
+
+/// Follow a link of the selected view, document or source, in its window.
+pub(super) fn activate_selected_link(
+    nav: &mut Navigation,
+    startup: &OutlineDocument,
+    activation: LinkActivation,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
     if let Some(origin) = nav
         .source_view
         .as_ref()
@@ -460,7 +472,7 @@ pub(super) fn run_org_enter(
             overlay,
             &origin,
             &activation.link,
-            false,
+            activation.external,
             screen,
         );
     }

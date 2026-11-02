@@ -3099,7 +3099,9 @@ other live window, or split side by side when only one exists and the terminal
 fits, then select the destination. The origin keeps its point, viewport and history; same-buffer
 folds retain their normal shared ownership. A refused split leaves focus alone.
 URL confirmation, editor handoff and directory pickers keep their ordinary
-origin-window behavior.
+origin-window behavior. Ctrl-left-click on text that is not a link does
+nothing; point stays where it was. Any left click in a window's contents ends
+a key prefix you have started, as in Emacs.
 
 Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point

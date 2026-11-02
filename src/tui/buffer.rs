@@ -545,6 +545,13 @@ pub(super) trait EmbeddedCodeWork {
     fn prefetch_code_row(&mut self) -> bool;
 }
 
+/// What a view's body mouse handler did: whether the window repaints and
+/// whether a pressed point may become its cursor stop.
+pub(super) struct BodyMouse {
+    pub(super) redraw: bool,
+    pub(super) stop: bool,
+}
+
 /// Capabilities used by the selected-window event loop.
 pub(super) trait SelectedView:
     PreviewView
@@ -569,6 +576,46 @@ pub(super) trait SelectedView:
         paste: Option<&str>,
     ) -> bool;
     fn selected_named_command(&mut self, command: super::keymap::Command) -> bool;
+    /// The prepared action at a presented source byte, by producer id.
+    fn prepared_action_id(&self, _byte: usize) -> Option<u32> {
+        None
+    }
+    /// The named command a button action at `byte` runs.
+    fn prepared_button(&self, _byte: usize) -> Option<super::keymap::Command> {
+        None
+    }
+    /// Open the inspection of the action at `byte`; true when it shows.
+    fn inspect_action_at(&mut self, _byte: usize) -> bool {
+        false
+    }
+    /// A preview replaces the window's body, so presses there are its own.
+    fn viewport_preview_shown(&self) -> bool {
+        false
+    }
+    fn explicit_preview(&self) -> bool {
+        false
+    }
+    fn close_explicit_preview(&mut self) -> bool {
+        false
+    }
+    /// A press is a position too: the hover follows it before a link opens.
+    fn press_hover(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        layout: super::window::FrameLayout,
+        target: super::window::MouseTarget,
+    ) {
+        self.hover_link(mouse, layout, target);
+    }
+    /// The view's own handling of a body mouse event that the shared path
+    /// (prepared actions, preview closing, links) left alone.
+    fn body_mouse(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        layout: super::window::FrameLayout,
+        target: super::window::MouseTarget,
+        point: Option<super::motion::VisualPoint>,
+    ) -> BodyMouse;
     fn link_flash(&self) -> &Option<super::pulse::LinkPulse>;
     fn link_flash_mut(&mut self) -> &mut Option<super::pulse::LinkPulse>;
     fn link_flash_deadline(&self) -> Option<Instant> {

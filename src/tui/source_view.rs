@@ -8701,6 +8701,21 @@ impl buffer::SelectedView for SourceView {
     fn selected_named_command(&mut self, command: super::keymap::Command) -> bool {
         self.named_input_command(command)
     }
+    fn body_mouse(
+        &mut self,
+        mouse: MouseEvent,
+        layout: FrameLayout,
+        target: MouseTarget,
+        point: Option<super::motion::VisualPoint>,
+    ) -> buffer::BodyMouse {
+        // Only keys close the view; the shared path has already taken links.
+        self.handle_in_with_position(Event::Mouse(mouse), Some((layout, target)), point);
+        let link = self.take_pending_link().is_some();
+        buffer::BodyMouse {
+            redraw: true,
+            stop: !link && self.input_mode().is_none(),
+        }
+    }
     fn link_flash(&self) -> &Option<super::LinkPulse> {
         &self.link_flash
     }
