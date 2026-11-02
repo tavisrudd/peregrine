@@ -9,6 +9,7 @@
 :SESSION_ID: ee8de6dc-c098-4cfc-8c87-806ae868f70d
 :ID: org:01a15547-8f6a-71c6-8fe9-47c6ff4a3119
 :ADDED: [2026-10-19 Mon 10:48]
+:CLOCK_SESSION_ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:35]--[2026-11-01 Sun 13:37] => 0:02
@@ -21,6 +22,11 @@ CLOCK: [2026-11-01 Sun 15:35]--[2026-11-01 Sun 16:16] => 0:41
 CLOCK: [2026-11-01 Sun 16:16]--[2026-11-01 Sun 16:23] => 0:07
 CLOCK: [2026-11-01 Sun 16:23]--[2026-11-01 Sun 16:37] => 0:14
 CLOCK: [2026-11-01 Sun 16:38]--[2026-11-01 Sun 16:40] => 0:02
+CLOCK: [2026-11-01 Sun 16:49]--[2026-11-01 Sun 16:51] => 0:02
+CLOCK: [2026-11-01 Sun 16:51]--[2026-11-01 Sun 17:47] => 0:56
+CLOCK: [2026-11-01 Sun 17:48]--[2026-11-01 Sun 18:00] => 0:12
+CLOCK: [2026-11-01 Sun 18:00]--[2026-11-01 Sun 18:17] => 0:17
+CLOCK: [2026-11-01 Sun 18:17]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-19 Mon 10:48]
@@ -97,6 +103,33 @@ CLOCK: [2026-11-01 Sun 16:38]--[2026-11-01 Sun 16:40] => 0:02
 - Clock-out [2026-11-01 Sun 16:40]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 16:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 16:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 16:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 17:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-out [2026-11-01 Sun 18:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Clock-in [2026-11-01 Sun 18:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-out [2026-11-01 Sun 18:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- Clock-in [2026-11-01 Sun 18:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
@@ -120,11 +153,11 @@ stay unchanged. Search-time expansion moved to
 for node/byte limits and partial-directory policy. The measurements below are
 historical motivation, not current acceptance results.
 
-A proved filename refinement now tests the last completed result's survivors
-and lays out only those entries and their ancestors. A content (=#=) query
-still lists the filesystem on every character, and a newly selected directory
-still scans a preview subtree. The remaining tasks remove those repeated walks
-while retaining the current content domain and partial-result semantics.
+A proved filename refinement tests the last completed result's survivors and
+lays out only those entries and their ancestors. Content (=#=) searches share
+one bounded listing per search session; complete retained directory subtrees
+also supply their previews. The remaining work covers shared adapters and the
+final parity and measurement gates.
 
 ** Remeasured on the repository's src/
 :PROPERTIES:
@@ -365,12 +398,10 @@ Related: [[file:../C418/index.org][C418]] (directory content search),
 the same narrowing cache).
 
 In the x d directory listing, proved filename refinements reuse the last
-completed result and lay out its surviving entries and their ancestors.
-Content queries still obtain an rg --files listing, and selecting a directory
-still scans a preview subtree. This repeats discovery while typing and breaks
-the recorded one-listing-per-search policy for content queries. The target is
-reuse of admitted directory facts, preserving exact matches, highlight spans,
-tree order, selection and partial-result semantics.
+completed result and lay out its surviving entries and their ancestors. Content
+queries share one bounded listing and resolve hits against admitted facts;
+complete retained subtrees supply previews. Matching, highlights, tree order,
+selection and partial-result semantics remain the parity targets.
 
 At =4391de31b=, directory matching walked all facts, content search listed
 files for every query, and directory preview scanned again.
@@ -465,8 +496,9 @@ Done when:
 - [X] Sparse matching/layout uses existing QueryFacts/CachedPlan and Summary
   owners. Prove work scales with survivors plus necessary ancestors; do not
   keep full-size auxiliary arrays per cached query or duplicate the layout.
-- [ ] Content enumeration reuses retained Facts and preserves raw paths,
-  filtering, duplicate identities, file/line/occurrence scope and bounded
+- [X] Content enumeration reuses one bounded session listing and retained
+  Facts for identity, preserving raw paths, filtering, duplicate identities,
+  file/line/occurrence scope and bounded
   coherent content reads. A hit with no admitted identity still makes the
   result partial. No per-character rg --files or ignore-rule evaluation.
   Complete subtree previews reuse facts; Pending/partial fallbacks keep their
@@ -890,13 +922,168 @@ source identity rather than accepting the first matching branch.
 This checks only the selection-work finding. No new terminal or measurement
 campaign was needed; the original slice's output checks remain applicable.
 
-* TODO Retained listing reuse
+* DONE Retained listing reuse
 :PROPERTIES:
 :ID: org:01a198d9-aa88-7416-9d83-591c27014858
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-01 Sun 17:47] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- State "TODO"       from "DONE" [2026-11-01 Sun 18:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+- State "DONE"       from "TODO" [2026-11-01 Sun 18:17] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a198fd-5b96-7673-ad60-10caac62ed20
+:END:
 
 Reuse complete subtree and content enumeration through the existing provider owners; stop on a scope-completeness conflict.
+
+The entry controller owns a bounded content listing for each search session;
+its independently owned worker survives character-query cancellation. The
+[[file-rev:d9bcbbdf8:src/tui/preparation/retained.rs][RetainedCache]]
+reserves and publishes the listing, while cancelled consumers leave the
+producer intact. Raw listing records, file and content predicates, coherent
+reads and partial notices keep their existing bounds. Search-time file-listing and ignore evaluation do not repeat per key.
+
+An opted-in source can supply preview facts from a complete retained directory
+subtree through the scanner's row planner and packing/bounds logic. A pending
+or unreadable subtree uses the bounded scan. Resize asks the same retained
+parent before falling back, and a preview cap keeps discovery's enumeration
+order. Other sources retain their own preview preparation and readiness gates.
+
+A listing-start counter covers rapid content edits and Backspace; policy and
+directory-scope changes start a new session. Shared reservation tests cover
+cancelled waiters, producer failure and retirement with a waiter present.
+Content tests compare file and line scopes, occurrences, raw names, bounds and
+missing snapshot identities. Preview tests compare the retained and scanned
+rows, caps, fallback and resize; the existing gated-source publication test
+also passes. The full workspace suite passes on the rebased branch tip.
+
+Private terminal checks at desktop and phone widths showed the expected
+content matches, preview and scope change; resizing a selected directory
+preview showed its expanded tree. Screenshots were opened at both widths.
+The fast instruction guard passed its motion cohorts and A/A null before the
+latest rebase; it does not measure content typing. The controlled content
+comparison remains at the final card gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a19985-df9e-7330-8f47-ce2a92ff99e7
+:ADDED: [2026-11-01 Sun 16:50]
+:END:
+The directory content evaluator already owns bounded NUL listing, raw path
+decoding, file filtering and coherent reads; extend that owner to reuse one
+listing for a search session. EntryWindow owns query jobs, cancellation,
+admission and domain changes; extend that shared owner to retain the session
+independently of cancelled query jobs. Preserve the broader listing domain,
+its bounds and partial markers. Existing speculative work and preview
+admission live in the shared preview controller; use its preparation seam.
+The scanner and PreviewPlan already own bounded subtree enumeration and row
+decisions; share those decisions with retained facts and fall back when
+completeness cannot be proved. Extend existing fixtures for cancellation,
+policy and discovery changes, raw paths, scopes, partial results and preview
+parity. Run focused checks and the full rebased workspace gate.
+
+Scope extended: retained preparation and tests (supervisor, 2026-11-01).
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19986-3753-77ce-9ce7-cfb76a0a6e91
+:ADDED: [2026-11-01 Sun 16:51]
+:END:
+May this task extend the shared =RetainedCache= in
+[[file-rev:4049334de:src/tui/preparation/retained.rs][retained preparation]]
+and its tests? It already owns bounded, single-flight preparation,
+cancellable waits, admission and off-thread retirement. A content listing
+must outlive a cancelled character query while later query workers await
+the same result. Its current API lets a cancelled producer release the
+slot and does not let a separate listing worker reserve it before query
+workers arrive. Copying its wait and admission protocol into EntryWindow
+would create a second implementation. The proposed extension would let the
+existing cache reserve preparation for the independently owned listing
+job and let query workers wait without becoming the producer. The listing
+remains bounded by its current byte and file limits. At the time of this
+question, the owner lay outside the allowed paths. The supervisor approved
+the extension recorded above.
+
+
+The reservation tests now observe Preparing at the shared slot wait boundary
+and fence mutex release before cancellation, failure, producer drop or
+retirement. Completion has bounded watchdogs. Suppressing the relevant
+wake or cancellation check makes each of the four tests fail its watchdog;
+the unmodified paths pass. The production wait path is unchanged.
+
+** Review 2026-11-01
+:PROPERTIES:
+:ID: org:01a199c5-7a98-75cb-add7-39694e088204
+:ADDED: [2026-11-01 Sun 18:00]
+:END:
+
+Fix first: =d9bcbbdf8= has one medium validation defect. No production
+race or duplicated behaviour owner found by inspection.
+
+1. Medium — the reservation tests do not establish the promised waiting
+   interleavings in
+   [[file-rev:d9bcbbdf8:src/tui/preparation/retained/tests.rs::139][reserved failure]]
+   and
+   [[file-rev:d9bcbbdf8:src/tui/preparation/retained/tests.rs::174][reserved retirement]].
+   Failure is published immediately after spawning the consumers; both can
+   first enter =wait= after publication. The cancellation and retirement
+   tests signal before calling =wait=, so the coordinator can cancel,
+   retire or publish before the consumer observes Preparing. These tests
+   can pass entirely through the ready/error fast paths and do not prove
+   failure or retirement while consumers are waiting. Their open-deadline
+   =wait_result= calls can also hang indefinitely on a broken publication.
+   Add one test-only handshake at the shared slot wait boundary, under its
+   mutex, and use it to fence the producer action after the consumers have
+   released that mutex to wait. Cover cancellation, failure, producer drop
+   and retirement there, with bounded completion watchdogs and no sleeps.
+   Keep the existing outcome and retirement-thread assertions.
+
+The production protocol has consistent lock ordering. Consumers inspect the
+predicate under the condition variable's mutex; publication releases that
+mutex before acquiring the cache index. Cancellation checks recur during
+waits. The independently owned session job retains the producer; character
+jobs clone only its consumer. Failed and dropped producers publish an error
+and release capacity. Both handles retain off-thread retirement ownership.
+Refresh, scope and policy changes end the session; discovery publication
+keeps its broader listing. There is no per-character file-listing process.
+
+The size increase is substantial but mostly implements the two requested
+capabilities. Physical additions/deletions, including blank and comment
+lines, split as follows; ten explicitly test-gated lines inside
+=entry_view.rs= count with tests:
+
+| Category   | Added | Removed | Net |
+|------------+-------+---------+-----|
+| Production |   725 |      91 | 634 |
+| Tests      |   479 |       1 | 478 |
+| Documents  |    17 |       3 |  14 |
+| Total      |  1221 |      95 |1126 |
+
+The content evaluator retains its one listing decoder, predicate pipeline,
+coherent reads and partial-result rules. EntryWindow keeps session lifetime
+and query adoption. Retained previews use the scanner's shared row planner,
+packing/admission and publication helpers; the new adapter supplies admitted
+children instead of another filesystem scan. No second path arena, matcher,
+preview planner or content evaluator was added. The production growth is
+justified by that shared implementation rather than a copied owner. The
+preview wrapper could be folded into its existing options seam for a small
+reduction; it is not a second preparation algorithm.
+
+A guarded debug build passed. Private tmux at 100 and 54 columns checked
+content-query narrowing and Backspace (24 to 12 to 24 matches), retained
+selection/file preview, clearing the query, selecting a directory, and
+resizing its subtree preview. All five screenshots were opened; text,
+highlights and responsive preview geometry were correct. No source edits
+were made. A queued repeat of the cache tests was cancelled before it
+acquired the build lock; this review does not claim a new unit-test run.
+The worker records the full rebased workspace gate and an earlier passing
+fast motion guard with A/A null. That guard does not measure content typing;
+the controlled query campaign remains the final card gate.
 
 * TODO Shared adapters and acceptance
 :PROPERTIES:
@@ -905,6 +1092,31 @@ Reuse complete subtree and content enumeration through the existing provider own
 :END:
 
 Adopt the same proof/cache in remaining consumers without copies, then run the one comparison and UI/docs checks.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a199d6-1fb1-718f-a6ce-7a8d067407cc
+:ADDED: [2026-11-01 Sun 18:18]
+:END:
+The entry controller's =QueryHistory= owns completed-result admission,
+identity, eviction and retirement; the parsed =Query= owns implication.
+The file picker already retains ordered match indices, palette and mark
+pickers each filter their own candidate data, and the shared =PathTree=
+owns zoxide matching and layout. Review results live in =ReviewQuery=;
+line search keeps its separately approved row ownership and uses the same
+implication proof. Speculative opening and preview admission already have
+their own shared owners and need no new path here.
+
+Generalize the existing bounded =QueryHistory= owner so the synchronous
+filters can lend their existing match vectors, with one shared refinement
+operation and explicit invalidation when candidate facts or order change.
+Extend the shared path-tree and review preparation to pass completed
+survivors through the entry controller; retain tree order, scope and
+selection. Keep one completed result and the existing byte bound. Use
+existing fixtures for parity, mutation and candidate-work checks; stop
+if a clean shared owner or required identity needs paths outside scope.
+Run the single controlled comparison only after the supervisor grants the
+required quiet-host measurement window.
 
 * TODO Shared narrowing cache
 :PROPERTIES:
