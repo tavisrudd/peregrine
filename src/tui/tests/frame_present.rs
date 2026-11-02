@@ -3217,7 +3217,7 @@ fn completed_frame_capture_keeps_partial_updates_and_rejects_failed_flush() {
     assert!(present(&mut session, &mut output).is_err());
     assert_eq!(shared.borrow().frames.len(), completed);
     assert!(output.output_witness().is_none());
-    service.presentation_failed();
+    service.frame_published(false, Some(2), session.frame.display.surface, None);
     assert!(service.accepted_output.is_none());
     assert!(service.completed_serial.is_none());
     assert!(service.barrier.is_none());

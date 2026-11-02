@@ -565,7 +565,6 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{self as trace, PointerRegion, Record, ResourceRole};
     use crate::tui::frame_state::{session, Fixture};
-    use std::io::BufRead;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::scripted_key_and_click_keep_the_dispatch_owner",
         |_| {},
@@ -626,11 +625,10 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         extras: Default::default(),
     };
     tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-    let mut line = String::new();
-    std::io::BufReader::new(peer).read_line(&mut line).unwrap();
-    let response: serde_json::Value = serde_json::from_str(&line).unwrap();
-    assert_eq!(response["id"], "open-test");
-    assert!(response.get("result").is_some(), "{response}");
+    let replies = controller_replies(connection, peer);
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0]["id"], "open-test");
+    assert!(replies[0].get("result").is_some(), "{}", replies[0]);
     trace::flush();
     let mut records = Vec::new();
     while let Ok(batch) = reader.try_recv() {
@@ -680,6 +678,183 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     assert!(records.iter().any(|record| matches!(record,
         Record::PointerTarget { id, region: PointerRegion::Link, .. } if *id == link_id)));
     drop(reader);
+}
+
+/// Every reply the controller received, once the viewer has written them all.
+fn controller_replies(
+    connection: crate::frontend::Connection,
+    peer: std::os::unix::net::UnixStream,
+) -> Vec<serde_json::Value> {
+    use std::io::Read;
+    let until = Instant::now() + Duration::from_secs(5);
+    while !connection.client.drained() {
+        assert!(
+            Instant::now() < until,
+            "controller replies were not written"
+        );
+        std::thread::yield_now();
+    }
+    drop(connection);
+    let mut text = String::new();
+    (&peer).read_to_string(&mut text).unwrap();
+    text.lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|record| record.get("result").is_some() || record.get("error").is_some())
+        .collect()
+}
+
+/// Run the document loop with one controller request already admitted.
+fn controller_request_case(
+    name: &str,
+    setup: impl FnOnce(&mut tui::frame_state::SessionRuntime, &tui::frame_state::Fixture),
+    steps: Vec<Step>,
+) -> Option<(Vec<serde_json::Value>, Rc<RefCell<TestOutput>>)> {
+    use crate::tui::frame_state::{session, Fixture};
+    if !crate::test_fixtures::run_isolated(name, |_| {}) {
+        return None;
+    }
+    let fixture = Fixture::new(name.rsplit("::").next().unwrap());
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let mut runtime = session(&fixture, 100);
+    let (connection, peer) = crate::frontend::test_connection(None);
+    runtime.frontend = Some(tui::frontend::Service::new(Arc::clone(&connection.client)));
+    setup(&mut runtime, &fixture);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    Some((controller_replies(connection, peer), output))
+}
+
+fn quit_key() -> Step {
+    Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT))
+}
+
+#[test]
+fn controller_open_failure_replies_once_with_the_shown_error() {
+    let Some((replies, output)) = controller_request_case(
+        "tui::tests::loop_harness::controller_open_failure_replies_once_with_the_shown_error",
+        |runtime, fixture| {
+            runtime
+                .frontend
+                .as_mut()
+                .unwrap()
+                .begin("open-missing".into(), true);
+            let link = tui::FileLink {
+                path: fixture.path("missing.org"),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            };
+            runtime.navigation.pending_source_open =
+                Some(tui::async_open::OpenJob::start(link, 100, 30));
+        },
+        vec![Step::Frame("Could not open"), quit_key()],
+    ) else {
+        return;
+    };
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0]["id"], "open-missing");
+    let error = replies[0]["error"]["message"].as_str().unwrap();
+    assert!(error.starts_with("Could not open"), "{error}");
+    assert!(output
+        .borrow()
+        .frames
+        .last()
+        .unwrap()
+        .rows
+        .iter()
+        .any(|row| row.contains("Alpha")));
+}
+
+#[test]
+fn terminal_input_supersedes_a_pending_controller_open_once() {
+    let (cancelled, observed) = std::sync::mpsc::channel();
+    let Some((replies, output)) = controller_request_case(
+        "tui::tests::loop_harness::terminal_input_supersedes_a_pending_controller_open_once",
+        |runtime, _| {
+            runtime
+                .frontend
+                .as_mut()
+                .unwrap()
+                .begin("open-held".into(), true);
+            // The open stays pending until input drops it.
+            runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::spawn(
+                "held.org".into(),
+                "held open",
+                move |permit| {
+                    while !permit.cancelled() {
+                        std::thread::yield_now();
+                    }
+                    cancelled.send(()).unwrap();
+                    Err("held open cancelled".into())
+                },
+            ));
+        },
+        vec![
+            Step::Frame("Alpha"),
+            Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+            Step::Frame("Alpha"),
+            quit_key(),
+        ],
+    ) else {
+        return;
+    };
+    observed
+        .recv_timeout(Duration::from_secs(5))
+        .expect("input cancelled the held open");
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0]["id"], "open-held");
+    assert_eq!(
+        replies[0]["error"]["message"],
+        "superseded by terminal input"
+    );
+    let output = output.borrow();
+    assert!(output
+        .frames
+        .iter()
+        .all(|frame| frame.rows.iter().all(|row| !row.contains("held"))));
+}
+
+#[test]
+fn deferred_controller_command_replies_after_dispatch() {
+    let Some((replies, _)) = controller_request_case(
+        "tui::tests::loop_harness::deferred_controller_command_replies_after_dispatch",
+        |runtime, _| {
+            runtime
+                .frontend
+                .as_mut()
+                .unwrap()
+                .begin("execute-down".into(), false);
+            runtime.frame.input.deferred_command = Some(tui::ViewCommand::LineDown);
+            runtime.frame.input.deferred_event = Some(tui::InputEvent::synthetic(Event::Key(
+                KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
+            )));
+        },
+        vec![Step::Frame("Alpha"), quit_key()],
+    ) else {
+        return;
+    };
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0]["id"], "execute-down");
+    // Without the dispatch observation the reply is "command was not dispatched".
+    assert!(replies[0].get("result").is_some(), "{}", replies[0]);
 }
 
 #[test]

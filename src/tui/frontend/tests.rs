@@ -72,7 +72,7 @@ fn pending_completion_rejects_uninstalled_open_and_resets_cancelled_state() {
     assert!(service.pending.as_ref().unwrap().outcome(&nav).is_err());
     service.resolved((path.clone(), None));
     assert!(service.pending.as_ref().unwrap().outcome(&nav).is_ok());
-    service.fail("superseded".into());
+    service.fail("superseded");
     assert!(service.pending.as_ref().unwrap().outcome(&nav).is_err());
     service.cancel();
     assert!(service.pending.is_none());
@@ -80,7 +80,7 @@ fn pending_completion_rejects_uninstalled_open_and_resets_cancelled_state() {
     assert!(service.pending.as_ref().unwrap().outcome(&nav).is_err());
     service.dispatched();
     assert!(service.pending.as_ref().unwrap().outcome(&nav).is_ok());
-    service.visit_failed("provider reload failed".into());
+    service.visit_failed("provider reload failed");
     assert_eq!(
         service.pending.as_ref().unwrap().outcome(&nav).unwrap_err(),
         "provider reload failed"
@@ -89,4 +89,66 @@ fn pending_completion_rejects_uninstalled_open_and_resets_cancelled_state() {
     service.begin("next-open".into(), true);
     assert!(service.pending.as_ref().unwrap().failure.is_none());
     assert!(service.pending.as_ref().unwrap().expected.is_none());
+}
+
+#[test]
+fn loop_observers_settle_only_a_pending_request_and_idle_without_allocation() {
+    let (socket, _peer) = UnixStream::pair().unwrap();
+    let connection = crate::frontend::Connection::from_socket(socket).unwrap();
+    let mut service = Service::new(connection.client.clone());
+    let surface = ScreenSize {
+        width: 100,
+        height: 30,
+    };
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for serial in 0..100 {
+            service.input_read(Some(serial));
+            service.frame_published(true, Some(serial), surface, None);
+            service.fail("no request is pending");
+            service.visit_failed("no request is pending");
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(service.input_serial.is_none() && service.accepted_output.is_none());
+    service.owns_pty_input = true;
+    service.input_read(Some(7));
+    assert_eq!(service.input_serial, Some(7));
+    service.frame_published(true, Some(8), surface, Some(("epoch".into(), 3)));
+    assert_eq!(
+        service.accepted_output,
+        Some((8, surface, std::rc::Rc::from("epoch"), 3))
+    );
+    service.frame_published(false, Some(9), surface, Some(("epoch".into(), 4)));
+    assert!(service.accepted_output.is_none());
+
+    let path = PathBuf::from("observed.org");
+    let nav = Navigation::new(
+        App::new("* Here\n", &path, 100, 30),
+        None,
+        false,
+        path.clone(),
+    );
+    let mut open = Some(OpenJob::spawn("observed".into(), "test open", |_| {
+        Err("unused".into())
+    }));
+    service.input_supersedes(&mut open);
+    assert!(open.is_some(), "input without a request keeps the open");
+    service.begin("open".into(), true);
+    service.input_supersedes(&mut open);
+    assert!(open.is_none());
+    service.input_supersedes(&mut open);
+    assert_eq!(
+        service.pending.as_ref().unwrap().outcome(&nav).unwrap_err(),
+        "superseded by terminal input"
+    );
+    service.cancel();
+    service.begin("execute".into(), false);
+    service.visit_failed("not dispatched yet");
+    assert!(service.pending.as_ref().unwrap().failure.is_none());
+    service.dispatched();
+    service.visit_failed("reload failed");
+    assert_eq!(
+        service.pending.as_ref().unwrap().outcome(&nav).unwrap_err(),
+        "reload failed"
+    );
 }

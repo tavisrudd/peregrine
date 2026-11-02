@@ -133,6 +133,36 @@ save and quit order unchanged.
 Add small observers to frontend::Service, remove loop field reads, and
 complete gated behaviour, attribution, terminal and final validation.
 
+** Implementation
+:PROPERTIES:
+:ID: org:01a19e4b-e567-7354-bb31-a99fc8dee0b7
+:ADDED: [2026-11-02 Mon 15:05]
+:END:
+=run_core_loop= reads no =frontend::Service= field. The open/visit cluster,
+presentation, input serial, terminal-input cancellation and startup checks
+call =Service= observers at their existing phases: =opened=, =fail= and
+=visit_failed= (now borrowing the message, so the loop no longer clones it
+or repeats the superseded literal), =input_supersedes=, =frame_published=
+(which absorbs the presentation-failure helper), =input_read=,
+=shutting_down= and =connected=. Deferred dispatch already used
+=dispatched=. Replies stay in =poll_frontend_requests= after the job chain
+settles, so acknowledgment and failure order are unchanged.
+
+The loop shrinks by 40 physical production lines; the observers add 50 in
+=frontend.rs=, a net production growth of 10, with no test-gated production
+lines. The growth moves unique loop code into its owner. It is paid back by
+[[file:../C1022/index.org][C1022]], whose input normalisation boundary calls
+=input_supersedes= and =input_read= instead of carrying the terminal-input
+cancellation and serial blocks, and by the survey task below, which removes
+survey query helpers the loop no longer needs.
+
+The scripted loop fixtures now collect every controller reply after the
+writer drains and require exactly one: open success (the existing chained
+open), open failure with its echoed error, terminal input that cancels a
+held open's worker, and a deferred command acknowledged only after dispatch.
+Removing the =dispatched=, =input_supersedes= or open =fail= observation
+fails those fixtures.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a19e27-5751-7325-8560-5fb9ee80c173

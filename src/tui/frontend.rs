@@ -151,10 +151,42 @@ impl Service {
         )
     }
 
-    pub(super) fn presentation_failed(&mut self) {
-        self.accepted_output = None;
-        self.completed_serial = None;
-        self.finish_barrier(Err("barrier:presentation-failed".into()));
+    /// A publication fails the barrier, or records the output it certifies.
+    pub(super) fn frame_published(
+        &mut self,
+        published: bool,
+        serial: Option<u64>,
+        surface: ScreenSize,
+        witness: Option<(std::rc::Rc<str>, u64)>,
+    ) {
+        if !published {
+            self.accepted_output = None;
+            self.completed_serial = None;
+            return self.finish_barrier(Err("barrier:presentation-failed".into()));
+        }
+        if let (true, Some(serial), Some((epoch, through))) = (self.owns_pty_input, serial, witness)
+        {
+            if self.output_input_epoch.is_none() {
+                self.output_input_epoch = key_input::barrier_epoch();
+            }
+            self.accepted_output = Some((serial, surface, epoch, through));
+        }
+    }
+
+    /// Terminal input read after the presented frame `serial`.
+    pub(super) fn input_read(&mut self, serial: Option<u64>) {
+        if self.owns_pty_input {
+            self.input_serial = serial;
+        }
+    }
+
+    /// Startup waits for its first resource unless a shutdown was requested.
+    pub(super) fn shutting_down(&self) -> bool {
+        self.shutdown_deadline.is_some()
+    }
+
+    pub(super) fn connected(&self) -> bool {
+        self.client.connected()
     }
 
     pub fn begin(&mut self, id: String, is_open: bool) {
@@ -166,12 +198,30 @@ impl Service {
             dispatched: false,
         });
     }
-    pub fn fail(&mut self, error: String) {
+    pub fn fail(&mut self, error: &str) {
         if let Some(pending) = &mut self.pending {
-            pending.failure = Some(error);
+            pending.failure = Some(error.to_owned());
         }
     }
-    pub fn visit_failed(&mut self, error: String) {
+    /// An ordinary open's result settles the pending open's expectation.
+    pub(super) fn opened(&mut self, opened: &Opened) {
+        if self.pending.is_some() {
+            match opened {
+                Opened::Resolved(resolved) => {
+                    self.resolved((resolved.link.path.clone(), resolved.link.revision.clone()))
+                }
+                Opened::Failed(_) => self.fail("resource open failed"),
+                _ => {}
+            }
+        }
+    }
+    /// Terminal input supersedes the open a pending request is waiting for.
+    pub(super) fn input_supersedes(&mut self, open: &mut Option<OpenJob>) {
+        if self.pending.is_some() && open.take().is_some() {
+            self.fail("superseded by terminal input");
+        }
+    }
+    pub fn visit_failed(&mut self, error: &str) {
         if self
             .pending
             .as_ref()

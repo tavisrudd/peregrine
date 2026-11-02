@@ -5646,12 +5646,12 @@ fn run_core_loop(
                 && runtime
                     .frontend
                     .as_ref()
-                    .is_none_or(|service| service.shutdown_deadline.is_none())
+                    .is_none_or(|service| !service.shutting_down())
             {
                 if runtime
                     .frontend
                     .as_ref()
-                    .is_none_or(|service| !service.client.connected())
+                    .is_none_or(|service| !service.connected())
                 {
                     break 'turn Err(io::Error::other("controller disconnected during startup"));
                 }
@@ -6338,29 +6338,15 @@ fn run_core_loop(
                                 path: start_path,
                             }),
                         );
-                        if presented.is_err() {
-                            if let Some(service) = runtime.frontend.as_mut() {
-                                service.presentation_failed();
-                            }
+                        if let Some(service) = runtime.frontend.as_mut() {
+                            service.frame_published(
+                                presented.is_ok(),
+                                runtime.frame.display.presenter.presented_serial(),
+                                runtime.frame.display.surface,
+                                presenter::FrameOutput::output_witness(output),
+                            );
                         }
                         let presented = try_io!('turn, presented);
-                        if runtime
-                            .frontend
-                            .as_ref()
-                            .is_some_and(|service| service.owns_pty_input)
-                        {
-                            if let (Some(service), Some(serial), Some((epoch, through))) = (
-                                runtime.frontend.as_mut(),
-                                runtime.frame.display.presenter.presented_serial(),
-                                presenter::FrameOutput::output_witness(output),
-                            ) {
-                                if service.output_input_epoch.is_none() {
-                                    service.output_input_epoch = key_input::barrier_epoch();
-                                }
-                                service.accepted_output =
-                                    Some((serial, runtime.frame.display.surface, epoch, through));
-                            }
-                        }
                         if let Some(loading) = presented.startup_buffers {
                             runtime.navigation.startup_buffers = Some(loading);
                         }
@@ -6600,18 +6586,7 @@ fn run_core_loop(
                         Ok(opened) => {
                             runtime.navigation.app.echo_message = None;
                             if let Some(service) = &mut runtime.frontend {
-                                if service.pending.is_some() {
-                                    match &opened {
-                                        Opened::Resolved(resolved) => service.resolved((
-                                            resolved.link.path.clone(),
-                                            resolved.link.revision.clone(),
-                                        )),
-                                        Opened::Failed(_) => {
-                                            service.fail("resource open failed".into())
-                                        }
-                                        _ => {}
-                                    }
-                                }
+                                service.opened(&opened);
                             }
                             // The switch to it is logged like any other open.
                             let mut failed = false;
@@ -6654,9 +6629,7 @@ fn run_core_loop(
                                 break 'turn Err(io::Error::other(error));
                             }
                             if let Some(service) = &mut runtime.frontend {
-                                if service.pending.is_some() {
-                                    service.fail(error.clone());
-                                }
+                                service.fail(&error);
                             }
                             runtime.frame.echo.notice(error, Duration::from_secs(5));
                         }
@@ -6707,21 +6680,17 @@ fn run_core_loop(
                                 survey::after_reload(&mut runtime.navigation);
                                 runtime.frame.echo.clear_notice();
                             } else {
-                                survey::reload_failed(
-                                    &mut runtime.navigation,
-                                    "prepared resource was superseded before installation",
-                                );
+                                let message =
+                                    "prepared resource was superseded before installation";
+                                survey::reload_failed(&mut runtime.navigation, message);
                                 if let Some(service) = &mut runtime.frontend {
-                                    service.visit_failed(
-                                        "prepared resource was superseded before installation"
-                                            .into(),
-                                    );
+                                    service.visit_failed(message);
                                 }
                             }
                         }
                         VisitUpdate::ReloadFailed { guard, message } => {
                             if let Some(service) = &mut runtime.frontend {
-                                service.visit_failed(message.clone());
+                                service.visit_failed(&message);
                             }
                             runtime.navigation.fail_reload(*guard, message.clone());
                             survey::reload_failed(&mut runtime.navigation, &message);
@@ -6737,7 +6706,7 @@ fn run_core_loop(
                         }
                         VisitUpdate::ReturnFailed(message) => {
                             if let Some(service) = &mut runtime.frontend {
-                                service.visit_failed(message.clone());
+                                service.visit_failed(&message);
                             }
                             runtime.frame.echo.notice(message, Duration::from_secs(5));
                         }
@@ -7073,12 +7042,8 @@ fn run_core_loop(
                     }
                 };
             if event.is_some() {
-                if let Some(service) = runtime
-                    .frontend
-                    .as_mut()
-                    .filter(|service| service.owns_pty_input)
-                {
-                    service.input_serial = runtime.frame.display.presenter.presented_serial();
+                if let Some(service) = runtime.frontend.as_mut() {
+                    service.input_read(runtime.frame.display.presenter.presented_serial());
                 }
             }
             let mut event_input = if let Some(event) = event {
@@ -7205,12 +7170,7 @@ fn run_core_loop(
                     ) && matches!(input, Event::Key(_) | Event::Mouse(_))
                     {
                         if let Some(service) = &mut runtime.frontend {
-                            if service.pending.is_some()
-                                && runtime.navigation.pending_source_open.is_some()
-                            {
-                                runtime.navigation.pending_source_open = None;
-                                service.fail("superseded by terminal input".into());
-                            }
+                            service.input_supersedes(&mut runtime.navigation.pending_source_open);
                         }
                     }
                     if override_quits(&mut runtime.frame.input.keymap, &input) {

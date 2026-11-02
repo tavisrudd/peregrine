@@ -36,7 +36,13 @@ Linux origin xattrs remain a Linux-only capability.
   The adapter supplies backlog, shutdown-drain completion and bounded shutdown
   deadline facts to the frame. Busy, stale-target and single-request admission
   remain session policy at the existing runner site; resource worker ownership
-  and response sequencing do not change.
+  and response sequencing do not change. The event loop reports what happened
+  through small =Service= observers at its existing phases and reads no
+  =Service= fields: =opened= and =fail= settle an open's result,
+  =visit_failed= a dispatched command's failed visit, =input_supersedes= drops
+  a pending open on terminal input, =dispatched= acknowledges a deferred
+  command, and =frame_published= and =input_read= record barrier output and
+  input serials. Replies themselves stay in =poll_frontend_requests=.
 - =src/loading.rs= returns one resource envelope for CLI document loading,
   navigation and preview consumers. It selects the major mode from explicit mode metadata or the centralized
   bounded content and filename rules at this boundary, using the accepted
