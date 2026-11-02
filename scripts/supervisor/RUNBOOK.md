@@ -554,7 +554,15 @@ commit card notes only when no worker's fast-forward is pending.
 - Refactor group C1009 re-plan (codex-3, 2026-11-01, recorded on C1009):
   cancel the universal C1016 trait (archived as archive/C1016-overlay-owner,
   +570 lines), narrow C1017 to completion-effect merges, do C1018's policy and
-  dispatch merges first; awaiting Tavis's approval.
+  dispatch merges first; approved by Tavis the same day.
+- Loop refactor growth (Tavis, 2026-11-01, window plan
+  `decision-loop-refactor-growth`): in the C1009 group a slice may grow
+  production code for a while when a clear plan shrinks it later, it moves
+  toward the skeleton loop, and it makes the code and the refactor clearer.
+  The slice records its delta and names the card that pays it back. Every
+  growing slice gets special review attention: the reviewer checks that the
+  payback plan is real and that the growth clarifies rather than wraps an
+  existing capability, and the supervisor opens the diff itself.
 - Refactor guard exception (Tavis, 2026-11-01, C1013): a refactor that
   shrinks production code, with behaviour and trace counts identical, was
   accepted at +0.05% to +0.12% motion instructions when profiling found no
