@@ -1055,7 +1055,7 @@ impl MarkPicker {
             .count();
         let width = nav.app.width;
         let label_job = (!pending.is_empty()).then(|| {
-            WorkerJob::spawn("Mark labels", move |permit| {
+            WorkerJob::spawn_waking("Mark labels", move |permit| {
                 load_mark_sources(permit, pending, width, || permit.check())
             })
         });

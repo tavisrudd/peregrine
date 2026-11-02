@@ -6597,14 +6597,6 @@ fn run_core_loop(
                         break 'turn Ok(Continue);
                     }
                 }
-                if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
-                    if picker.label_job.is_some()
-                        && !deadline_frame
-                        && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
-                    {
-                        break 'turn Ok(Continue);
-                    }
-                }
                 if runtime.navigation.pending_source_open.is_some()
                     && !deadline_frame
                     && !try_io!('turn, key_input::poll(Duration::from_millis(16)))
@@ -6840,6 +6832,13 @@ fn run_core_loop(
                                 .map(LinkPulse::next_deadline),
                             runtime.navigation.header().due(),
                             runtime.frame.input.overlay.due(),
+                            match &runtime.frame.input.overlay {
+                                Overlay::MarkPicker(picker) => picker
+                                    .label_job
+                                    .as_ref()
+                                    .and_then(WorkerJob::result_deadline),
+                                _ => None,
+                            },
                             survey::quit_deadline(&runtime.navigation),
                         ]
                         .into_iter()

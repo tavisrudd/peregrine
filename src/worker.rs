@@ -1501,15 +1501,19 @@ pub(crate) fn publish_result<T>(send: &UiSender<T>, result: T, notify: impl FnOn
 }
 
 impl<T> WorkerJob<T> {
+    /// When an unfinished result becomes a timeout at the owner poll.
+    pub(crate) fn result_deadline(&self) -> Option<Instant> {
+        self.control.deadline.map(|due| due + DEADLINE_GRACE)
+    }
+
     /// Publication/producer-end facts are never cleared by probes. An owner
     /// retires its handle only after actually taking or retiring the result.
     pub(crate) fn result_ready(&self) -> bool {
         self.control.result_ready.load(Ordering::Acquire)
             || self.control.producer_ended.load(Ordering::Acquire)
             || self
-                .control
-                .deadline
-                .is_some_and(|due| Instant::now() >= due + DEADLINE_GRACE)
+                .result_deadline()
+                .is_some_and(|due| Instant::now() >= due)
     }
 
     /// Cancel work while retaining its receiver and any queued result. Owners
@@ -1546,12 +1550,7 @@ impl<T> WorkerJob<T> {
         match self.result.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Disconnected) => Some(Err(format!("{} worker stopped", self.label))),
-            Err(TryRecvError::Empty)
-                if self
-                    .control
-                    .deadline
-                    .is_some_and(|due| now() >= due + DEADLINE_GRACE) =>
-            {
+            Err(TryRecvError::Empty) if self.result_deadline().is_some_and(|due| now() >= due) => {
                 self.control.cancel();
                 Some(Err(format!("{} timed out", self.label)))
             }

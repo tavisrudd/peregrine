@@ -57,6 +57,8 @@ pub(in crate::tui) enum Step {
     // Ignore nonblocking probes; consume only the eventual idle wait.
     IdleTimeout,
     Worker,
+    MarkLabels(std::sync::mpsc::Sender<()>),
+    MarkDeadline,
     Release(std::sync::mpsc::Sender<()>),
     AwaitExit,
     Error(u8),
@@ -176,6 +178,43 @@ impl Source for Script {
                         drop(output);
                         return self.wait(timeout);
                     }
+                }
+                Some(Step::MarkLabels(_)) if timeout.is_zero() => {
+                    return Ok(PollResult::Timeout);
+                }
+                Some(Step::MarkLabels(_)) => {
+                    assert!(
+                        timeout > Duration::from_millis(16),
+                        "pending labels scheduled a retry: {timeout:?}"
+                    );
+                    // Other startup workers can publish before this owner is
+                    // quiet. Let the loop collect them before holding the gate.
+                    if key_input::wait_scripted_wake(Duration::from_millis(40))? {
+                        return Ok(PollResult::Worker);
+                    }
+                    let Some(Step::MarkLabels(release)) = self.steps.pop_front() else {
+                        unreachable!()
+                    };
+                    release.send(()).unwrap();
+                    assert!(
+                        key_input::wait_scripted_wake(Duration::from_secs(5))?,
+                        "completed labels did not wake the loop"
+                    );
+                    return Ok(PollResult::Worker);
+                }
+                Some(Step::MarkDeadline) if timeout.is_zero() => {
+                    return Ok(PollResult::Timeout);
+                }
+                Some(Step::MarkDeadline) => {
+                    assert!(
+                        timeout <= Duration::from_secs(2),
+                        "mark deadline not included in wait: {timeout:?}"
+                    );
+                    if key_input::wait_scripted_wake(timeout)? {
+                        return Ok(PollResult::Worker);
+                    }
+                    self.steps.pop_front();
+                    return Ok(PollResult::Timeout);
                 }
                 Some(Step::Worker) => {
                     if self.worker.is_none() {
@@ -440,6 +479,85 @@ fn document_loop_replays_events_and_worker_wake() {
             assert_eq!(allocations, 0, "warm idle turns allocated");
         }
     }
+}
+
+#[test]
+fn pending_mark_labels_do_not_retry_and_completion_wakes_loop() {
+    mark_labels_wait_case(
+        false,
+        "tui::tests::loop_harness::pending_mark_labels_do_not_retry_and_completion_wakes_loop",
+    );
+}
+
+#[test]
+fn stalled_mark_labels_time_out_without_a_result() {
+    mark_labels_wait_case(
+        true,
+        "tui::tests::loop_harness::stalled_mark_labels_time_out_without_a_result",
+    );
+}
+
+fn mark_labels_wait_case(stalled: bool, name: &str) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let (release, released) = std::sync::mpsc::channel();
+    let step = if stalled {
+        Step::MarkDeadline
+    } else {
+        Step::MarkLabels(release.clone())
+    };
+    let script = Script::new(
+        Rc::clone(&output),
+        checkpoints,
+        [
+            step,
+            Step::Frame("labels unavailable"),
+            Step::Input(
+                Duration::from_millis(1),
+                key(KeyCode::Char('-'), KeyModifiers::ALT),
+            ),
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(output);
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let mut picker = tui::mark_picker::MarkPicker::new(
+        &initialized.runtime.navigation,
+        &source,
+        tui::mark_picker::Ring::Global,
+    );
+    let (started, running) = std::sync::mpsc::channel();
+    let work = move |_: &crate::worker::WorkerPermit| {
+        started.send(()).unwrap();
+        released
+            .recv()
+            .map_err(|_| "fixture cancelled".to_owned())?;
+        Err("fixture failure".to_owned())
+    };
+    picker.label_job = Some(if stalled {
+        crate::worker::WorkerJob::spawn_waking_with_deadline(
+            "stalled Mark labels",
+            Duration::from_millis(100),
+            work,
+        )
+    } else {
+        crate::worker::WorkerJob::spawn_waking("gated Mark labels", work)
+    });
+    running.recv_timeout(Duration::from_secs(5)).unwrap();
+    initialized.runtime.frame.input.overlay = tui::Overlay::MarkPicker(Box::new(picker));
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    drop(release);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
 }
 
 #[test]
