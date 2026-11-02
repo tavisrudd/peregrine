@@ -415,3 +415,54 @@ fn editor_handoff_names_the_selected_view_location() {
     );
     assert!(!generated.editor.pending());
 }
+
+// Cursor commands also name visibility changes; the cursor arm must take
+// them first, in ordinary windows and under a native search's input mode.
+#[test]
+fn cursor_commands_reach_the_cursor_owner_before_visibility() {
+    let fixture = Fixture::new("executor-cursor-order");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    for search in [false, true] {
+        if search {
+            runtime.navigation.app.start_search(1);
+            assert!(runtime.navigation.input_mode().is_some());
+        }
+        assert!(Command::ForwardChar.changes_visibility());
+        runtime.frame.input.admit_controller();
+        assert_eq!(
+            turn(locals.run(&mut runtime, Command::ForwardChar, keyed(KeyCode::Right))),
+            Some("redraw")
+        );
+        // Only the cursor owner takes the input's publication permit.
+        assert!(
+            runtime.frame.input.current_cursor_publication.is_none(),
+            "search {search}"
+        );
+    }
+}
+
+// An open mark picker keeps its own PopMark: visibility must not run it.
+#[test]
+fn an_open_mark_picker_keeps_pop_mark() {
+    let fixture = Fixture::new("executor-mark-picker");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    turn(locals.run(&mut runtime, Command::End, named()));
+    assert_eq!(
+        turn(locals.run(&mut runtime, Command::ShowFileMarks, named())),
+        Some("redraw")
+    );
+    assert!(matches!(
+        runtime.frame.input.overlay,
+        crate::tui::overlay::Overlay::MarkPicker(_)
+    ));
+    let point = runtime.navigation.app.cursor;
+    // The key continues to the picker; nothing here pops the mark.
+    assert!(turn(locals.run(&mut runtime, Command::PopMark, keyed(KeyCode::Char('b')))).is_none());
+    assert!(matches!(
+        runtime.frame.input.overlay,
+        crate::tui::overlay::Overlay::MarkPicker(_)
+    ));
+    assert_eq!(runtime.navigation.app.cursor, point);
+}
