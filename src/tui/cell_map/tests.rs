@@ -826,6 +826,35 @@ fn keyboard_cell_authority_commits_masks_and_rejects_failed_or_stale_images() {
     cells.glyph(owner, y, x..x + 3, 3, 4, true);
     cells.boundary(owner, y, x + 3, hit);
     cells.record_cursor(Some((x, y)), Some(hit));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            cells.record_cursor(Some((x, y)), Some(hit));
+            assert_eq!(
+                cells.staged_keyboard().accepted_cursor(&witness, hit),
+                Some((x, y))
+            );
+            assert!(cells.pointer_cell(&witness, y, x).is_none());
+        }
+    });
+    assert_eq!(allocations, 0);
+    let mut stale_draft = witness.clone();
+    stale_draft.layout += 1;
+    assert!(cells
+        .staged_keyboard()
+        .accepted_cursor(&stale_draft, hit)
+        .is_none());
+    stale_draft = witness.clone();
+    stale_draft.folds += 1;
+    assert!(cells
+        .staged_keyboard()
+        .accepted_cursor(&stale_draft, hit)
+        .is_none());
+    stale_draft = witness.clone();
+    stale_draft.scope = Some(1);
+    assert!(cells
+        .staged_keyboard()
+        .accepted_cursor(&stale_draft, hit)
+        .is_none());
     assert!(cells.next_cell(&witness, (x, y), true).is_none());
     cells.completed();
     assert_eq!(cells.cell_for_hit(&witness, hit).unwrap().column, x);

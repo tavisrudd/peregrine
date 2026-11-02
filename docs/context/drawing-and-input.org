@@ -2682,7 +2682,11 @@ Horizontal panning does not guess source bytes or duplicate mode movement.
 before terminal publication. It permits four bounded passes, then yields to
 input and worker collection while retaining the previous screen. Keyboard
 geometry borrows either the accepted image or the composed draft; pointer
-authority still belongs exclusively to successfully presented cells.
+authority still belongs exclusively to successfully presented cells. Before
+replay, the transaction stages the canvas's producer-captured cursor and point
+with the draft cells. A matching owner and geometry witness must still prove
+the cursor cell. The presenter accepts that evidence only after successful
+output; an overlay's prompt cursor cannot prove a content cell.
 A cursor command whose retained point lies above or below that image first
 reveals the existing origin in private composition, then moves against its
 producer-proved cells. This also recovers keyboard movement after wrapping

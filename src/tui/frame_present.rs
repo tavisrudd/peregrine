@@ -227,6 +227,13 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
             };
             return Ok(Some(draft.ready(cause)));
         }
+        // Keyboard replay may use this draft's producer-captured cursor. Only
+        // the presenter accepts it after successful output; pointer input keeps
+        // using the previously accepted image until then.
+        let canvas = &mut runtime.frame.display.canvas;
+        canvas
+            .positions
+            .record_cursor(canvas.cursor(), canvas.cursor_point());
         if !super::cursor_dispatch::resume_composed(
             runtime,
             scratch.0.as_ref().expect("composed frame metadata").layout,

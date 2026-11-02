@@ -1954,3 +1954,327 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
     assert!(last.rows.iter().any(|row| row.contains("Search: beta")));
     assert!(last.rows.iter().any(|row| row.contains("beta.org")));
 }
+
+#[test]
+fn palette_cursor_after_source_search_wide() {
+    if crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::palette_cursor_after_source_search_wide",
+        |_| {},
+    ) {
+        palette_cursor_after_source_search(100, "\n");
+    }
+}
+
+#[test]
+fn palette_cursor_after_source_search_phone() {
+    if crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::palette_cursor_after_source_search_phone",
+        |_| {},
+    ) {
+        palette_cursor_after_source_search(54, "\n");
+    }
+}
+
+#[test]
+fn palette_cursor_after_source_search_crlf_wide() {
+    if crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_wide",
+        |_| {},
+    ) {
+        palette_cursor_after_source_search(100, "\r\n");
+    }
+}
+
+#[test]
+fn palette_cursor_after_source_search_crlf_phone() {
+    if crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::palette_cursor_after_source_search_crlf_phone",
+        |_| {},
+    ) {
+        palette_cursor_after_source_search(54, "\r\n");
+    }
+}
+
+fn palette_cursor_after_source_search(width: u16, newline: &str) {
+    let text = format!(
+        "\tprintln(\"horizontal_{}\") // END界{newline}",
+        "x".repeat(180)
+    );
+    {
+        let SourceScriptFixture {
+            _fixture,
+            path,
+            source,
+            job,
+            ..
+        } = source_script_fixture("horizontal.go", text.as_bytes(), false);
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        output.borrow_mut().size = (width, 30);
+        let mut steps = vec![
+            Step::Frame("horizontal"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+        ];
+        steps.extend(
+            "toggle-line-wrap"
+                .chars()
+                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+        );
+        steps.extend([
+            Step::Frame("toggle-line-wrap"),
+            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+            Step::Frame("horizontal"),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            ),
+        ]);
+        steps.extend(
+            "horizontal"
+                .chars()
+                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+        );
+        steps.extend([
+            Step::Frame("horizontal"),
+            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+            Step::Frame("horizontal"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+        ]);
+        steps.extend(
+            "core/end-of-line"
+                .chars()
+                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+        );
+        steps.extend([
+            Step::Frame("end-of-line"),
+            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+            Step::Frame("END界"),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('a'), KeyModifiers::CONTROL),
+            ),
+            Step::Frame("horizontal"),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('e'), KeyModifiers::CONTROL),
+            ),
+            Step::Frame("END界"),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('a'), KeyModifiers::CONTROL),
+            ),
+            Step::Frame("horizontal"),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('f'), KeyModifiers::CONTROL),
+            ),
+            Step::Frame("horizontal"),
+        ]);
+        for (name, undo, direct) in [
+            ("backward-char", 'f', 'b'),
+            ("forward-char", 'b', 'f'),
+            ("beginning-of-line", 'f', 'a'),
+        ] {
+            steps.push(Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('x'), KeyModifiers::ALT),
+            ));
+            steps.extend(
+                name.chars().map(|ch| {
+                    Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))
+                }),
+            );
+            steps.extend([
+                Step::Frame(name),
+                Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+                Step::Frame("horizontal"),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char(undo), KeyModifiers::CONTROL),
+                ),
+                Step::Frame("horizontal"),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char(direct), KeyModifiers::CONTROL),
+                ),
+                Step::Frame("horizontal"),
+            ]);
+        }
+        for (prefix, label) in [(false, "M-x"), (true, "Buffers")] {
+            if prefix {
+                steps.push(Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('x'), KeyModifiers::CONTROL),
+                ));
+                steps.push(Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('b'), KeyModifiers::NONE),
+                ));
+            } else {
+                steps.push(Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('x'), KeyModifiers::ALT),
+                ));
+            }
+            steps.extend([
+                Step::Frame(label),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('g'), KeyModifiers::CONTROL),
+                ),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('f'), KeyModifiers::CONTROL),
+                ),
+                Step::Frame("horizontal"),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('b'), KeyModifiers::CONTROL),
+                ),
+                Step::Frame("horizontal"),
+                Step::Input(
+                    Duration::ZERO,
+                    key(KeyCode::Char('f'), KeyModifiers::CONTROL),
+                ),
+                Step::Frame("horizontal"),
+            ]);
+        }
+        steps.push(Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('-'), KeyModifiers::ALT),
+        ));
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _script = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let (result, _) = tui::run_core(
+            &source,
+            &path,
+            None,
+            false,
+            tui::bootstrap::scripted_source_startup(job),
+            &mut transport,
+            false,
+        );
+        result.unwrap();
+        let captured = output.borrow();
+        let checkpoints = checkpoints.borrow();
+        let prompt_index = checkpoints[checkpoints.len() - 26];
+        let palette_index = checkpoints[checkpoints.len() - 25];
+        assert_eq!(
+            palette_index,
+            prompt_index + 1,
+            "no intermediate command frame at width {width}"
+        );
+        let palette = &captured.frames[palette_index];
+        let direct = &captured.frames[checkpoints[checkpoints.len() - 23]];
+        assert_eq!(
+            palette.cursor, direct.cursor,
+            "end-of-line cursor at width {width}"
+        );
+        assert!(
+            palette.cursor.is_some(),
+            "end-of-line cursor at width {width}"
+        );
+        assert_eq!(
+            palette.rows, direct.rows,
+            "end-of-line frame at width {width}"
+        );
+        for group in 0..3 {
+            let base = checkpoints.len() - 20 + group * 4;
+            let palette = &captured.frames[checkpoints[base + 1]];
+            let direct = &captured.frames[checkpoints[base + 3]];
+            assert_eq!(
+                palette.cursor, direct.cursor,
+                "motion {group} at width {width}"
+            );
+        }
+        for group in 0..2 {
+            let base = checkpoints.len() - 8 + group * 4;
+            let after_cancel = &captured.frames[checkpoints[base + 1]];
+            let direct = &captured.frames[checkpoints[base + 3]];
+            assert_eq!(
+                after_cancel.cursor, direct.cursor,
+                "cancelled overlay {group} at width {width}"
+            );
+        }
+    }
+}
+
+#[test]
+fn document_palette_cursor_matches_binding() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::document_palette_cursor_matches_binding",
+        |_| {},
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    output.borrow_mut().size = (54, 30);
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut steps = vec![
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ];
+    steps.extend(
+        "forward-char"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("forward-char"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("First"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('b'), KeyModifiers::CONTROL),
+        ),
+        Step::Frame("First"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('f'), KeyModifiers::CONTROL),
+        ),
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ]);
+    steps.extend(
+        "next-line"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("next-line"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Up, KeyModifiers::NONE)),
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    result.unwrap();
+    let output = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    assert_ne!(
+        output.frames[checkpoints[0]].cursor,
+        output.frames[checkpoints[2]].cursor
+    );
+    assert_eq!(
+        output.frames[checkpoints[2]].cursor,
+        output.frames[checkpoints[4]].cursor
+    );
+    assert_ne!(
+        output.frames[checkpoints[4]].cursor,
+        output.frames[checkpoints[6]].cursor
+    );
+    assert_eq!(
+        output.frames[checkpoints[6]].cursor,
+        output.frames[checkpoints[8]].cursor
+    );
+}
