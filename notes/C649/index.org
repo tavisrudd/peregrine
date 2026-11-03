@@ -131,10 +131,15 @@ mapping semantics would change; reuse would need a cache or owner outside
 the reload transaction; or a task needs a second approach or about two hours.
 Do not broaden into startup work.
 
-* TODO Parse-count regression
+* DONE Parse-count regression
 :PROPERTIES:
 :ID: org:01a152cf-c157-74e0-85ad-9e6962af94f0
 :ADDED: [2026-10-18 Sun 23:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a3c1108d56b0e36b4
 :END:
 
 Extend the existing reload mapping fixture with a test-only parser counter
@@ -142,10 +147,24 @@ Extend the existing reload mapping fixture with a test-only parser counter
 the required new-snapshot preparation. It fails on main with two parses per
 reload and passes with one.
 
-* TODO Captured outline Arcs
+Delivered: the test-only =src/source_outline/parse_probe.rs= counts
+=source_outline::parse= and =parse_tree= calls over sources that contain a
+marker, on any thread, so parallel tests do not disturb the count. Placing the
+probe in =src/source_outline.rs= is outside the card's listed paths; it is
+test-only scaffolding (supervisor's call, test shape). The reload regression
+runs one reload as the navigation reload job does (new view's outline wait,
+=Map::new=, =restore_with_map=) and asserts one parse; with the reuse disabled
+it counts two, as on main. Signed opus-5.5-medium.
+
+* DONE Captured outline Arcs
 :PROPERTIES:
 :ID: org:01a19fd5-c93e-778d-8509-11c2217c2973
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a3c1108d56b0e36b4
 :END:
 
 Add an =Option<PreparedOutline>= to the reload =State=, filled by
@@ -153,10 +172,34 @@ Add an =Option<PreparedOutline>= to the reload =State=, filled by
 expose the borrow from =SourceView=. The test asserts =Arc::ptr_eq= with the
 view's outline and that a pending or failed outline leaves the field empty.
 
-* TODO Mapping reuse in Map::new
+Delivered: =SourceView::ready_prepared_outline= clones the three installed
+Arcs into a =PreparedOutline= only when the outline is ready without failure,
+and the reload =State= keeps it as =Option<PreparedOutline>=. The capture
+test asserts =Arc::ptr_eq= for all three arrays and an empty field for a
+pending outline and for a scripted outline failure.
+
+Identity: the captured arrays always belong to the captured resource and mode.
+A =SourceView='s buffer (=SourceInterpretation=, holding resource, mode and
+outline arrays) is built once in =from_loaded_resource=, together with the
+service whose outline job parses those same bytes; no code assigns the
+buffer, its resource or its mode afterwards. =outline_ready= starts false and
+becomes true only in =adopt_outline= / =install_outline= from that service,
+or in =capture_attached_view=, which copies it to a window built from a clone
+of the same buffer. Reload adoption never swaps a resource in place: it
+builds a new view from the new resource, whose outline starts not ready. The
+test builds such a replacement (same-size bytes in another mode) and asserts
+nothing is captured before its outline is installed, and afterwards only its
+own arrays. Signed opus-5.5-medium.
+
+* DONE Mapping reuse in Map::new
 :PROPERTIES:
 :ID: org:01a19fd5-c93e-778d-8509-11c168183c24
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a3c1108d56b0e36b4
 :END:
 
 =Map::new= consumes the captured outline when present and takes the existing
@@ -165,16 +208,60 @@ new view's =ready_outline= wait. Fixtures cover pending, failed, same-size
 replacement, mode change, duplicate symbols, cancellation and stale or
 superseded adoption, comparing every mapped result with the parse path.
 
-* TODO Guard, screenshots and docs
+Delivered: =Map::new= maps from the captured outline when present and
+otherwise parses the old bytes as before; =keys()=, =unique_matches= and
+=ready_outline= are unchanged. The test-only =State::restore= used by the
+existing reload fixtures (search, symbol picker, tree search, zoom, tree
+selection, literal positions) also builds the parse-path map and asserts
+every old node maps to the same new node and scope, so those fixtures compare
+both paths. Further fixtures cover the parse fallback (identical results) and
+duplicate symbol names. Same-size replacement and a mode change are covered
+at the capture, where they can occur (see the captured outline task).
+Cancellation and stale or superseded adoption run through the unchanged
+navigation reload job; their existing navigation tests pass with the reuse in
+place. The reuse is also the more exact source for fold and zoom keys: those
+index the outline the old view installed, which for a large source may come
+from the whole-tree walk rather than the by-piece parse the fallback runs.
+Signed opus-5.5-medium.
+
+* DONE Guard, screenshots and docs
 :PROPERTIES:
 :ID: org:01a19fd5-c93e-778d-8509-11c0d12a4d5f
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a3c1108d56b0e36b4
 :END:
 
 Run the fast instruction guard with its A/A null on a large Rust reload, check
 reload in a private terminal at 100 and 54 columns with opened screenshots,
 update the reload paragraph of the source-view doc, and record on this card
 that startup and zoom remain on C807.
+
+Delivered: the fast instruction guard (=scripts/bench_fast.py=, base
+=f8a29f06f= against the fix, A/A null included) passes all six quick cases,
+with instruction ratios within 0.03% of the control. It measured the first
+version of the fix, which also carried a redundant resource and mode tag on
+the capture; removing that tag only drops fields. That guard
+drives cursor motion and key repeat, not a reload: it checks the capture adds
+no cost to the ordinary draw and input path, while the reload saving itself
+is the removed whole parse of the old snapshot, shown by the parse-count
+regression. No reload-specific instruction benchmark exists; one was not
+added (supervisor's call: the counter states the saving exactly).
+
+Terminal check (private tmux, debug build, a copy of =src/tui/source_view.rs=):
+with point on =fn new_window=, that function folded in the tree and the tree
+open beside contents at 100 columns, lines inserted at the top of the file on
+disk and =C-l= reloaded it. Point, the fold marker and the tree selection
+moved down by the inserted lines, and the tree stayed open. The same check at
+54 columns kept the folded point line, and =t= showed the tree on the folded
+=fn new_window= entry at its shifted line.
+
+The source-view doc's reload module entry describes the capture and the
+fallback. Startup symbol lookup and line =--zoom= targets still parse on
+their own and remain on C807. Signed opus-5.5-medium.
 
 * CANCELLED Captured immutable facts
 :PROPERTIES:
