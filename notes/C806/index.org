@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C806
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   Split from C637 refinement (2026-10-21)
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: 0294c6ad-1d92-4b9b-a5ac-a980672730f8
 - Card state TODO → STARTED [2026-11-02 Mon 23:17]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state STARTED → TODO [2026-11-02 Mon 23:59]
+  Note: Go slice landed 56d72408f; later grammars remain
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:

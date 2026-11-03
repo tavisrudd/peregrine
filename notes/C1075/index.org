@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1075
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C806 Go slice 2026-11-02: +60 MiB still resident 30 s after colouring a synthetic 3 MB Go file
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a1a034-8f7a-77fc-ae7b-13e32ec72972
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+#+title: C1075 — Resident memory stays raised after tree-sitter colouring a large file
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a034-8f7a-77fc-ae7b-13e2d495805b
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Where: source views of large files in the modes coloured by the shared
+tree-sitter colour pipeline (Rust, Python and, since C806's Go slice, Go;
+[[file-rev:26d2d571c:src/mode.rs][TreeHighlight and TreeSitterColour]]).
+
+Today, opening a synthetic 3 MB Go file raised peak resident memory by about
+60 MiB over main, and 30 seconds later it was still about 62 MiB higher. A
+real 3 MB Go file (=opGen.go= from the Go source tree) showed no increase.
+C637 measured a +140 MiB transient peak for Python, which Tavis accepted
+because it was released afterwards. Process memory figures cannot tell
+whether the retained part is kept colour data or memory the allocator holds
+onto after freeing.
+
+Why it matters: Tavis's memory rule (runbook, 2026-11-01) is that short-term
+memory is reclaimed after use and never leaked; resident growth that stays
+after the work finishes must be explained.
+
+Target: attribute the retained memory (allocation profile or counting
+allocator on the colour job's lifetime) to kept data, allocator retention or
+a leak; bound or release it if it is avoidable, else record why it stays.
+
+Origin: the C806 Go slice measurements, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a034-8f7a-77fc-ae7b-13e1396024ab
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Allowed paths: research first, no source edits until the attribution is
+recorded on this card. Gate: a named owner for the retained bytes, measured
+on the synthetic file and a real file, for Python and Go.
+
+* TODO Resident memory stays raised after tree-sitter colouring a large file
+:PROPERTIES:
+:ID: org:01a1a034-8f7a-77fc-ae7b-13e0ae292622
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Attribute the retained resident memory after colouring a large file, and record the owner and whether it is reclaimable.

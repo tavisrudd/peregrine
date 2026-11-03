@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1076
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C806 Go slice 2026-11-02: instructions:k refused under perf_event_paranoid=2
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a1a034-8fc1-728d-87db-93a0933f5635
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+#+title: C1076 — bench_ab.py print workload refuses to run when kernel counters are blocked
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a034-8fc1-728d-87db-939f2a48113b
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Where: the retained-binary benchmark
+[[file-rev:26d2d571c:scripts/bench_ab.py][scripts/bench_ab.py]], used by
+performance cards (=docs/context/measurement.org=).
+
+Today its =--print= workload always requests the kernel instruction counter
+(=instructions:k=). When =perf_event_paranoid= is 2 (the default after a
+reboot, before Tavis reapplies the profiling permissions) perf refuses it,
+and the whole comparison fails, including the scroll workload that does not
+need it. The C806 agent had to drive =run_scroll= from its own script.
+
+Why it matters: comparisons fail at random depending on host state, and
+agents work around it with ad hoc drivers. Since C952 the print gate uses
+user-mode instructions; =instructions:k= is only a diagnostic.
+
+Target: request =instructions:k= only when the host allows it, otherwise
+record it as unavailable and continue with the gate counters.
+
+Origin: the C806 Go slice, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a034-8fc1-728d-87db-939e099ecc8b
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Allowed paths: =scripts/bench_ab.py= and its tests,
+=docs/context/measurement.org=. Gate: a print comparison runs under
+=perf_event_paranoid=2= and reports the kernel counter as unavailable.
+
+* TODO bench_ab.py print workload refuses to run when kernel counters are blocked
+:PROPERTIES:
+:ID: org:01a1a034-8fc1-728d-87db-939dd81254e4
+:ADDED: [2026-11-02 Mon 23:59]
+:END:
+
+Make the kernel instruction counter optional in the print workload, with a test.
