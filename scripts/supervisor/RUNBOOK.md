@@ -586,3 +586,10 @@ commit card notes only when no worker's fast-forward is pending.
   mechanism, check the fix round deleted the old per-owner path, not only added
   the shared one (C369 needed three rounds for this).
 
+- Unattended nights with Claude sub-agents (2026-11-02): a shared night brief
+  (`~/.cache/peregrine/supervisor/claude-briefs/night-brief.md`) sets the hard
+  stop, the QUESTION: protocol and cores per agent. A branch whose behaviour
+  goes past a recorded user decision (C901 moved the window cursor onto a
+  generated row) waits for Tavis, gate-clean, rather than landing.
+- A field-list copy struct (a "Facts" or "Params" struct mirroring another
+  struct's fields) is duplication; prefer narrower visibility (C1072 fix round).
