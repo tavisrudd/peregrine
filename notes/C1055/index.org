@@ -73,3 +73,48 @@ two card URIs opens both.
 Reproduce with two URIs, find where the second open stalls (request
 queueing, the pending-request slot or the initial-resource wait), fix it,
 and add the two-URI loop test.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19f24-b2cb-765b-9c0c-68f2af08bebe
+:ADDED: [2026-11-02 Mon 19:02]
+:END:
+
+The stall is in the =c= client, not in the viewer. Before its first
+=ui.open=, =c fs view= with several URIs waits in =await_initial_resource=
+([[file:~/src/agentic-workflow/cards/src/provider_socket.rs][cards/src/provider_socket.rs]]
+at =86111bf=) until a =session.snapshot= shows the selected buffer under
+one of two URIs: the requested =cards:C1019= or the provider's
+=canonical()= form of it. The viewer resolves the initial URI through
+=fs.resolve=, and the provider answers with the physical file
+(=file:/home/tavis/src/peregrine/notes/C1019/index.org=), because only
+synthetic resources stay in the =cards:= namespace. The viewer installs
+that file and reports it under its =file:= address, as the resource
+authority rules require. The client's check never matches, so it polls
+snapshots (=busy= is already =false=) until its ten-second deadline. The
+second =ui.open= is never sent. The two error texts are the same deadline,
+expiring either inside =await_reply= ("controller request timed out") or
+at the loop check ("initial resource did not become ready").
+
+Evidence: a socket trace of the failing run shows =session.initialize=,
+one =fs.resolve= answered with the =file:= URI, then only
+=session.snapshot= requests whose replies select =b0:2= with
+=uri: file:/home/.../C1019/index.org= and =busy: false=, until exit at
+10.05 s. =c fs view cards:active/ cards:C1017= (a generated first
+resource, which stays in =cards:=) opens both in the same debug viewer, so
+the viewer's second-open path works.
+
+Options:
+1. Fix the client (recommended): =launch_resources= also accepts the URI
+   its own =backend.resolve(&uris[0], &uris[0])= returns, which is the
+   answer the viewer received, and a client test covers a card URI that
+   resolves to a physical file. The viewer and protocol stay unchanged.
+2. Change the viewer snapshot to report the requested alias next to the
+   canonical address. This is a protocol change, and it contradicts the
+   rule that aliases resolve before admission.
+3. Make the client wait only for =busy: false= and a selected buffer,
+   without matching URIs. It is simpler but cannot tell a stale buffer from
+   the requested one.
+
+The viewer-side two-URI loop test can still be added either way; it
+passes on the base revision.
