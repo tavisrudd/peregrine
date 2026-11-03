@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1064
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1059 agent, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 - Card state TODO → STARTED [2026-11-02 Mon 18:13]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 19:38]
+  Note: Landed 9ec10d7bc..20480412a (rebased by supervisor, make test on tip); production 0, guard +0.02-0.09% accepted
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
