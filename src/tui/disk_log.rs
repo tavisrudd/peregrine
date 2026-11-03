@@ -274,7 +274,9 @@ fn record(entry: &LogEntry, context: &Context) -> Option<Value> {
             ("interaction_rejected", report.message.clone())
         }
         EntryKind::Notice { text } => ("error", text.clone()),
-        EntryKind::FileOpened { .. } | EntryKind::DuplicateId { .. } => return None,
+        EntryKind::FileOpened { .. }
+        | EntryKind::FileOpening { .. }
+        | EntryKind::DuplicateId { .. } => return None,
     };
     Some(json!({
         "time": entry.at.to_rfc3339_opts(chrono::SecondsFormat::Millis, false),

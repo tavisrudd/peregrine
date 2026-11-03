@@ -1,4 +1,4 @@
-use super::{EchoKind, EntryKind, Level, MessageLog, LOG_LIMIT};
+use super::{EchoKind, EntryKind, Level, LinkEvent, MessageLog, LOG_LIMIT};
 use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
 
@@ -561,4 +561,21 @@ fn a_frame_outlier_is_a_perf_heading_with_phases_and_context() {
     let app = log_app(&log, 100, 30);
     assert_eq!(app.outline.len(), 4);
     assert_eq!(app.outline[2].keyword.as_deref(), Some("PERF"));
+}
+
+#[test]
+fn resolved_opening_links_to_its_file_and_line() {
+    let mut log = MessageLog::default();
+    log.push_link("file:sub/b.org", LinkEvent::Follow);
+    log.push("Opening file:sub/b.org…".to_owned());
+    log.push_opening(Path::new("/srv/notes/sub/b.org"), Some(7));
+    log.push_opening(Path::new("/srv/notes/sub/c.org"), None);
+    assert_eq!(
+        untimed(&log),
+        "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * INFO T Following file:sub/b.org\n\
+             * INFO T Opening file:sub/b.org…\n\
+             * INFO T Opening [[file:/srv/notes/sub/b.org::line:7][/srv/notes/sub/b.org]]…\n\
+             * INFO T Opening [[file:/srv/notes/sub/c.org][/srv/notes/sub/c.org]]…\n"
+    );
 }

@@ -54,6 +54,8 @@ pub(super) fn finish_classified_link_job(
                     None,
                 )
                 .expect("a classified destination continues to its open result");
+                // As the event loop's `finish_open_effects` does.
+                job.record_opening(messages);
             }
             opened => return Ok(opened),
         }

@@ -1253,7 +1253,7 @@ impl SessionRuntime {
 
     pub(super) fn finish_open_effects(&mut self) {
         if let Some(job) = &self.navigation.pending_source_open {
-            self.messages.push(job.opening_status());
+            job.record_opening(&mut self.messages);
         }
         self.frame.echo.clear_notice();
     }

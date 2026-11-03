@@ -607,7 +607,7 @@ fn execute(
         }
     };
     if let Some(job) = &job {
-        messages.push(job.opening_status());
+        job.record_opening(messages);
     }
     job
 }

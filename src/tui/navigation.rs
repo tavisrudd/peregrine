@@ -3527,20 +3527,16 @@ impl Navigation {
             search: Some(pulse),
             column: None,
         };
-        OpenJob::spawn(
-            display_home_path(&link.path),
-            "Document snapshot open",
-            move |permit| {
-                prepare_document(
-                    permit,
-                    link,
-                    None,
-                    DocumentFrom::Snapshot(snapshot.resource.clone(), target),
-                    width,
-                    height,
-                )
-            },
-        )
+        OpenJob::spawn_file(link, "Document snapshot open", move |permit, link| {
+            prepare_document(
+                permit,
+                link,
+                None,
+                DocumentFrom::Snapshot(snapshot.resource.clone(), target),
+                width,
+                height,
+            )
+        })
     }
 
     fn document_job(
@@ -3592,11 +3588,9 @@ impl Navigation {
             (DocumentFrom::Disk, Some(envelope)) => DocumentFrom::Loaded(envelope),
             (from, _) => from,
         };
-        OpenJob::spawn(
-            display_home_path(&link.path),
-            "Document open",
-            move |permit| prepare_document(permit, link, id, from, width, height),
-        )
+        OpenJob::spawn_file(link, "Document open", move |permit, link| {
+            prepare_document(permit, link, id, from, width, height)
+        })
     }
 
     /// Show what an open job prepared. A failed link gives its error back
@@ -3619,10 +3613,10 @@ impl Navigation {
                         Some(envelope),
                     )))
                 } else {
-                    Ok(Finished::Next(OpenJob::spawn(
-                        display_home_path(&link.path),
+                    Ok(Finished::Next(OpenJob::spawn_file(
+                        link,
                         "Resource source",
-                        move |permit| {
+                        move |permit, link| {
                             let mut view = SourceView::from_resource(
                                 &link,
                                 envelope.mode,
@@ -3770,21 +3764,19 @@ impl Navigation {
                 }
             }
         } else if let Some(receipt) = self.outstanding_source(&key) {
-            let target = display_home_path(&link.path);
-            let job = resume_buried_source(receipt, ResumeTarget::FileLink(link));
-            return Ok(Follow::Open(OpenJob::resume(target, job)));
+            let job = resume_buried_source(receipt, ResumeTarget::FileLink(link.clone()));
+            return Ok(Follow::Open(OpenJob::resume(&link, job)));
         } else if let Some(buffer) = self.reuse(&key) {
             let (identity, payload) = buffer.split();
             let Buffer::Source(view) = payload else {
                 self.buffers.bury(key, Provider::join(identity, payload));
                 return Ok(Follow::Open(OpenJob::start(link, width, height)));
             };
-            let target = display_home_path(&link.path);
             if let Some(job) = self.resume_source(
                 Provider::join(identity, view),
                 ResumeTarget::FileLink(link.clone()),
             ) {
-                return Ok(Follow::Open(OpenJob::resume(target, job)));
+                return Ok(Follow::Open(OpenJob::resume(&link, job)));
             }
         }
         Ok(Follow::Open(OpenJob::start(link, width, height)))

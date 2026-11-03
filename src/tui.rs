@@ -3867,11 +3867,10 @@ fn open_file_link_placed(
 ) -> Option<OpenJob> {
     let origin = nav.key();
     let window = nav.selected_window_ref();
-    let path = file.path.clone();
-    Some(OpenJob::spawn(
-        display_home_path(&path),
+    Some(OpenJob::spawn_file(
+        file,
         "Link destination",
-        move |permit| {
+        move |permit, file| {
             classify_file_link(permit, file, origin, window, other)
                 .map(|destination| Opened::LinkDestination(Box::new(destination)))
         },
@@ -4115,7 +4114,7 @@ fn open_xref_result(
         name,
         runtime.frame.display.requested,
     )?;
-    runtime.messages.push(job.opening_status());
+    job.record_opening(&mut runtime.messages);
     runtime.frame.echo.clear_notice();
     Some(job.with_note(note))
 }

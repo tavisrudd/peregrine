@@ -957,7 +957,10 @@ without completing the request. A retry must stage the exact target again.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry). Render-fallback notices are reported once
   per file and construct among the most recent few (=FALLBACK_LIMIT=); the oldest is
-  forgotten first.
+  forgotten first. "Opened" and the resolved "Opening /path…" entries link to their
+  file (=EntryKind::FileOpening=, recorded by =OpenJob::record_opening=); "Following"
+  entries and an "Opening" entry that names the link's own text stay plain, because
+  that text is relative to the document the link came from.
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that
   open one. Each picker's input handler lives with the picker and returns an =Action=.
   The shared minibuffer =Home= and =End= commands select the first and last

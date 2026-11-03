@@ -435,6 +435,81 @@ fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() 
 }
 
 #[test]
+fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
+    use crate::document::OutlineDocument;
+    use crate::tui::{activate_document_link, org_enter_link, MessageLog, Navigation, Overlay};
+    use crate::tui::{message_log, navigation::Opened, ScreenSize};
+    let root = std::env::temp_dir().join(format!("pere-log-opening-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let origin = root.join("origin.org");
+    let target = root.join("target.org");
+    std::fs::write(&origin, "* Host\n[[file:target.org::3][target]]\n").unwrap();
+    std::fs::write(&target, "* Target\none\ntwo\nthree\n").unwrap();
+    let screen = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    // Enter on the document's one presented link, as a reader would.
+    let follow = |nav: &mut Navigation, document: &OutlineDocument| {
+        let mut messages = MessageLog::default();
+        let mut overlay = Overlay::None;
+        let row = nav.app.link_hits()[0].row;
+        nav.app.set_point_row(row);
+        let activation = org_enter_link(&nav.app).expect("point is on the link");
+        let job = activate_document_link(
+            nav,
+            document,
+            activation,
+            &mut messages,
+            &mut overlay,
+            screen,
+        )
+        .expect("a file link starts an open");
+        let opened =
+            finish_classified_link_job(nav, &mut messages, &mut overlay, job, screen).unwrap();
+        let Opened::Document(opened) = opened else {
+            panic!("document target")
+        };
+        nav.finish_visit_document(crate::tui::navigation::Return::History, *opened);
+        messages
+    };
+
+    let source = std::fs::read_to_string(&origin).unwrap();
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, &origin);
+    let mut nav = Navigation::new(
+        App::from_document(&document, &origin, 80, 24),
+        None,
+        false,
+        origin.clone(),
+    );
+    let messages = follow(&mut nav, &document);
+    assert_eq!(nav.current_path, target);
+
+    let log_path = std::path::PathBuf::from(message_log::LOG_PATH);
+    let text: String = messages.org_source().lines().collect::<Vec<_>>().join("\n") + "\n";
+    // The link's own text is relative to origin.org, so it stays plain.
+    assert!(text.contains(" Following file:target.org::3\n"), "{text}");
+    assert!(text.contains(" Opening file:target.org::3…\n"), "{text}");
+    let log =
+        OutlineDocument::from_projection(crate::mode::mode_for(&log_path), messages.org_source())
+            .unwrap();
+    let app = App::from_document(&log, &log_path, 80, 24);
+    let hits: Vec<String> = app
+        .link_hits()
+        .iter()
+        .map(|hit| hit.target.clone())
+        .collect();
+    let resolved = format!("file:{}::line:3", target.display());
+    assert_eq!(hits, [resolved], "{text}");
+
+    let mut log_nav = Navigation::new(app, None, false, log_path);
+    follow(&mut log_nav, &log);
+    assert_eq!(log_nav.current_path, target);
+    assert_eq!(log_nav.app.current_mark().unwrap().source_line, 3);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn document_and_source_web_links_share_the_confirmation_action() {
     use crate::tui::{
         activate_document_link, activate_source_link, App, LinkActivation, MessageLog, Navigation,

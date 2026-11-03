@@ -57,6 +57,13 @@ pub(super) enum EntryKind {
     FileOpened {
         path: PathBuf,
     },
+    /// A file being opened at a resolved place, at `line` when the open
+    /// names one. A link's own text stays in its [`EntryKind::Link`] entry,
+    /// since it is relative to the document it came from.
+    FileOpening {
+        path: PathBuf,
+        line: Option<usize>,
+    },
     /// An echo-area message or a notice with no richer shape. A multi-line
     /// text (a panic report) shows its first line as the heading and the
     /// rest as a literal block.
@@ -265,6 +272,17 @@ impl MessageLog {
         );
     }
 
+    /// Records a file being opened at a resolved place.
+    pub(super) fn push_opening(&mut self, path: &Path, line: Option<usize>) {
+        self.push_entry(
+            Level::Info,
+            EntryKind::FileOpening {
+                path: path.to_owned(),
+                line,
+            },
+        );
+    }
+
     /// Records an Org ID found in several files.
     pub(super) fn push_duplicate_id(&mut self, duplicate: &crate::paths::DuplicateId) {
         self.push_entry(
@@ -430,6 +448,11 @@ impl From<&LogEntry> for OrgNode {
             EntryKind::FileOpened { path } => {
                 node.title =
                     OrgText::from(format!("{stamp} Opened ")).with(file_link(path, None, None));
+            }
+            EntryKind::FileOpening { path, line } => {
+                node.title = OrgText::from(format!("{stamp} Opening "))
+                    .with(file_link(path, line.map(FileSpot::Line), None))
+                    .with("…");
             }
             EntryKind::Notice { text } => {
                 let mut lines = text.lines();

@@ -5,6 +5,7 @@ use crate::mode::MajorMode;
 pub(crate) use crate::worker::{
     kill_child_groups, spawn_named, Ended, Latest, LatestWorker, WorkerJob, WorkerPermit,
 };
+use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
@@ -314,6 +315,10 @@ pub(super) fn captured_resource_is_usable(
 pub(super) struct OpenJob {
     inner: SourceJob,
     target: String,
+    /// The working-tree file and line this open goes to, once a link is
+    /// resolved, so `*log*` can link to it. `None` for a link still to be
+    /// resolved and for a file at a revision.
+    file: Option<(PathBuf, Option<usize>)>,
     /// What the echo area says once the open lands, such as why `M-.`
     /// went there.
     note: Option<String>,
@@ -336,34 +341,47 @@ impl OpenJob {
         Self {
             inner: WorkerJob::spawn_waking(label, work).into(),
             target,
+            file: None,
             note: None,
         }
     }
 
-    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
-        Self::spawn(
-            display_home_path(&link.path),
-            "Source preview",
-            move |permit| {
-                let envelope = super::load_resource_envelope(&link, None, width)
-                    .map_err(|error| error.to_string())?;
-                if envelope.mode.document().is_some() {
-                    return Ok(Opened::resolved(link, envelope));
-                }
-                let mut view = SourceView::from_envelope(&link, envelope, width, height)
-                    .map_err(|error| error.to_string())?;
-                view.wait_for_first_viewport(permit)?;
-                Ok(Opened::source(view))
-            },
-        )
+    /// [`OpenJob::spawn`] for an open of `link`'s file, which `*log*` then
+    /// links to; `work` gets the link back.
+    pub(super) fn spawn_file(
+        link: FileLink,
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit, FileLink) -> Result<Opened, String> + Send + 'static,
+    ) -> Self {
+        let file = resolved_file(&link);
+        let target = display_home_path(&link.path);
+        Self {
+            file,
+            ..Self::spawn(target, label, move |permit| work(permit, link))
+        }
     }
 
-    /// Show a buried source view again, already moved to the link's target,
+    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+        Self::spawn_file(link, "Source preview", move |permit, link| {
+            let envelope = super::load_resource_envelope(&link, None, width)
+                .map_err(|error| error.to_string())?;
+            if envelope.mode.document().is_some() {
+                return Ok(Opened::resolved(link, envelope));
+            }
+            let mut view = SourceView::from_envelope(&link, envelope, width, height)
+                .map_err(|error| error.to_string())?;
+            view.wait_for_first_viewport(permit)?;
+            Ok(Opened::source(view))
+        })
+    }
+
+    /// Show a buried source view again, already moved to `link`'s target,
     /// once [`resume_buried_source`] has highlighted the rows on screen.
-    pub(super) fn resume(target: String, inner: SourceJob) -> Self {
+    pub(super) fn resume(link: &FileLink, inner: SourceJob) -> Self {
         Self {
-            target,
+            target: display_home_path(&link.path),
             inner,
+            file: resolved_file(link),
             note: None,
         }
     }
@@ -382,6 +400,15 @@ impl OpenJob {
         format!("Opening {}…", self.target)
     }
 
+    /// Records this open in `*log*`: a link to the resolved file when it
+    /// is known, otherwise [`OpenJob::opening_status`] as text.
+    pub(super) fn record_opening(&self, log: &mut super::message_log::MessageLog) {
+        match &self.file {
+            Some((path, line)) => log.push_opening(path, *line),
+            None => log.push(self.opening_status()),
+        }
+    }
+
     pub(super) fn cancelled_status(&self) -> String {
         format!("Cancelled opening {}", self.target)
     }
@@ -391,6 +418,15 @@ impl OpenJob {
             result.map_err(|error| format!("Could not open {}: {error}", self.target))
         })
     }
+}
+
+/// The working-tree file and line `link` opens, for a link in `*log*`.
+/// A file at a revision has none: a plain file link would open the working
+/// copy instead.
+fn resolved_file(link: &FileLink) -> Option<(PathBuf, Option<usize>)> {
+    link.revision
+        .is_none()
+        .then(|| (link.path.clone(), link.line))
 }
 
 /// Prepare a source view at its final viewport before the UI may display it.

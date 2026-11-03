@@ -196,6 +196,7 @@ fn open_deadline_names_the_target() {
     let job = OpenJob {
         inner: inner.into(),
         target: "src/example.rs".to_owned(),
+        file: None,
         note: None,
     };
     assert_eq!(job.opening_status(), "Opening src/example.rs…");

@@ -54,10 +54,15 @@ the code that records follow/open entries, their tests. Gate: a test that
 the targets in Following and Opening entries are presented links, and a
 private-tmux click on one at 100 columns.
 
-* TODO Following and Opening targets in *log* are not links
+* DONE Following and Opening targets in *log* are not links
 :PROPERTIES:
 :ID: org:01a19f32-9d82-7442-9b57-b6350df4b9ca
 :ADDED: [2026-11-02 Mon 19:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 20:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a8b945011b47f8bbc
 :END:
 
 Check why only Opened entries carry link markup, then decide and implement.
@@ -105,10 +110,15 @@ INFO Opening /…/docs/sub/b.org…                (no Opened: not a first visit
 So this is not an oversight in the formatting: making these targets links
 needs a resolved destination, which a Following entry does not have.
 
-*** TODO Question for supervisor
+*** DONE Question for supervisor
 :PROPERTIES:
 :ID: org:01a19f54-60ea-7332-a25e-248f1f378a4e
 :ADDED: [2026-11-02 Mon 19:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 20:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a8b945011b47f8bbc
 :END:
 
 Options:
@@ -132,3 +142,45 @@ Recommendation (opus-5.5-medium): option 1, with "Opened" (or a new
 notice typed with a =file_link=, so the place a navigation went is always a
 clickable link; the scope needs widening to the landing site. Option 3 if
 the extra entry volume is unwanted.
+
+**** Decision (supervisor, opus-5.5-medium, 2026-11-02): link the resolved Opening entry; Following stays text
+:PROPERTIES:
+:ID: org:01a19f56-fcaa-73a4-b9bd-2549e752ff6e
+:ADDED: [2026-11-02 Mon 19:57]
+:END:
+
+The "Following …" and "Opening <link text>…" entries stay plain text, since
+they are relative to the source document. The resolved "Opening /path…"
+entry links to its absolute path through =file_link=, with the line when the
+open knows it. No new entries, and no change to where links land.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a19f56-fcaa-73a4-b9bd-25487db23c27
+:ADDED: [2026-11-02 Mon 19:57]
+:END:
+
+Done (opus-5.5-medium): in =*log*=, the "Opening /path…" entry written once a
+link is resolved is now a link to that file, at the link's line when it
+names one; clicking it from =*log*= lands there.
+
+- =OpenJob= in =src/tui/async_open.rs= keeps the resolved working-tree file
+  and line for every open built from a =FileLink=: the new constructor
+  =OpenJob::spawn_file= (used by =OpenJob::start=, document, snapshot,
+  resource-source and link-destination opens) and =OpenJob::resume=.
+  =OpenJob::record_opening= logs it as the typed
+  =EntryKind::FileOpening= in =src/tui/message_log.rs=, rendered through
+  =file_link= like Opened. A job still resolving a link, an ID lookup, a
+  resource URI or a file at a revision keeps the plain "Opening <text>…"
+  notice: a plain file link to a revision would open the working copy.
+- The three pushes of the opening status are distinct opens, not
+  duplicates: =link_activation::execute= records the first job of a
+  followed link (still the authored text), =finish_open_effects= in
+  =src/tui/frame_state.rs= the chained job once the link resolves (the
+  resolved path), and =open_xref_result= in =src/tui.rs= an =M-.= result.
+  Each now calls =record_opening=; none was removed.
+- Tests: a message-log rendering test, and a link-activation test that
+  follows =file:target.org::3= from a document, checks that Following and
+  the authored Opening entry carry no link, that the only link in =*log*= is
+  the resolved file at line 3, and that following it from =*log*= lands on
+  line 3 of that file.
