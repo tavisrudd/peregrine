@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1072
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C649 review 2026-11-02: reload outline reuse relies on a view's resource and mode never changing after construction
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :ID: org:01a1a001-35d0-76af-83d6-be2fbc353ccc
 :ADDED: [2026-11-02 Mon 23:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-03 Tue 00:00]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 #+title: C1072 — Source interpretation keeps its resource and mode private
 #+date: 2026-11-02

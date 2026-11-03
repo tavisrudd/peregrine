@@ -83,7 +83,6 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
-- [[file:../C1072/index.org][C1072]] — Source interpretation keeps its resource and mode private.
 - [[file:../C1073/index.org][C1073]] — Directory search lays out the listing twice on the first key.
 - [[file:../C1074/index.org][C1074]] — Refined content query searches only the files that matched before.
 - [[file:../C1075/index.org][C1075]] — Resident memory stays raised after tree-sitter colouring a large file.
