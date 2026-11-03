@@ -925,6 +925,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 23:15] [[file:../C664/index.org][C664]] — 0b8d71638 01c60a77d; follow-ups C1073 C1074
 - [2026-11-02 Mon 23:47] [[file:../C1071/index.org][C1071]] — 982d19f8a
 - [2026-11-03 Tue 00:15] [[file:../C1072/index.org][C1072]] — c6a6b98b9
+- [2026-11-03 Tue 00:22] [[file:../C1076/index.org][C1076]] — 45aa952ba
 * meta
 :PROPERTIES:
 :LANE:     peregrine

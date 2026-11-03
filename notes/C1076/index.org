@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1076
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C806 Go slice 2026-11-02: instructions:k refused under perf_event_paranoid=2
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-03 Tue 00:16]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state STARTED → DONE [2026-11-03 Tue 00:22]
+  Note: 45aa952ba
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
