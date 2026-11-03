@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1061
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C424 agent's ownership audit, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19ed5-1e84-7680-a5e3-364015315bf2
+:ADDED: [2026-11-02 Mon 17:35]
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1009 [2026-11-02 Mon 17:35]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:END:
+#+title: C1061 — Confirmation overlay copies the key-mode activation
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19ed5-1e84-7680-a5e3-363f17ed773f
+:ADDED: [2026-11-02 Mon 17:35]
+:END:
+
+Where: global, the confirmation prompt overlay (the yes/no prompts such as
+a kill confirmation) as the event loop =run_core_loop= in
+[[file-rev:5badfe2e7:src/tui.rs][src/tui.rs]] feeds it keys.
+
+Today the loop sets the keymap's active modes inside the confirmation's key
+closure with its own copy of the activation: =set_modes= over
+=with_buffer_minor_modes(active_minor_modes(...), survey, selection session,
+card metadata, explicit preview)=. That is the body of
+=SessionRuntime::activate_key_modes= in
+[[file-rev:5badfe2e7:src/tui/frame_state.rs][frame_state.rs]], repeated. The
+copy likely exists because the closure runs while the confirmation is
+borrowed out of the overlay, so it cannot call the =&mut self= method on the
+whole runtime.
+
+Why it matters: =AGENTS.md= requires one implementation per behaviour. A
+new buffer-local minor mode added to =activate_key_modes= would silently be
+missing while a confirmation is open, and C424 (mode-owned command
+registration) changes exactly this composition.
+
+Target: one activation used by both sites, for example a function over the
+borrowed parts (selection, overlay, navigation, keymap) that
+=activate_key_modes= also calls.
+
+Origin: found by the C424 agent's command ownership audit, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19ed5-1e84-7680-a5e3-363e1ff514bb
+:ADDED: [2026-11-02 Mon 17:35]
+:END:
+
+Start after C1022 and C424 land (both touch mode activation). Allowed
+paths: =src/tui/frame_state.rs=, the confirmation key path in =src/tui.rs=,
+=src/tui/input_orchestration.rs= if the shared function lives there, and
+their tests. Gate: one activation remains; a test opens a confirmation with
+a buffer-local minor mode active and checks its bindings resolve; the fast
+guard passes.
+
+* TODO Confirmation overlay copies the key-mode activation
+:PROPERTIES:
+:ID: org:01a19ed5-1e84-7680-a5e3-363d8d5eb14a
+:ADDED: [2026-11-02 Mon 17:35]
+:END:
+
+Extract the activation over borrowed parts and call it from both sites.
