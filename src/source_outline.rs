@@ -8,6 +8,8 @@ mod bounded;
 mod data;
 mod elisp;
 mod nesting;
+#[cfg(test)]
+pub(crate) mod parse_probe;
 mod tags;
 pub(crate) use nesting::{rust as rust_nesting, NestingScan};
 pub(crate) use tags::TagsOutline;
@@ -425,6 +427,8 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
         .wait_result()
         .unwrap_or_default();
     }
+    #[cfg(test)]
+    parse_probe::record(source);
     let mut symbols = mode
         .symbols()
         .map_or_else(Vec::new, |outline| outline.symbols(source));
@@ -441,6 +445,8 @@ pub(crate) fn parse_tree(
     source: &[u8],
 ) -> Option<Vec<Symbol>> {
     let mut symbols = mode.symbols()?.tree_symbols(root, source)?;
+    #[cfg(test)]
+    parse_probe::record(source);
     sanitize_symbols(&mut symbols);
     Some(symbols)
 }

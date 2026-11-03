@@ -193,6 +193,14 @@ document facade. Resize continues to retain source caches and native owners.
   The adapter restores shared folds and marks once, then independently rebases
   each peer window without replacing those shared owners. Outline preparation
   and anchor mapping run on the reload worker before the visible-syntax barrier.
+  Capture keeps the old view's installed outline arrays (=PreparedOutline=
+  Arcs, no copy) when that outline was ready without failure; =Map::new= maps
+  from them and parses the old bytes only when the capture holds none, so a
+  reload parses only the new snapshot. The arrays belong to the captured
+  resource because a view never changes its resource, mode or outline after
+  construction: a reload adopts a new view, which starts with its outline not
+  ready. The capture keeps those arrays alive as long as it keeps the old
+  resource bytes.
   Native text, symbol and tree searches retain compact captures of query/options,
   selected anchors and cancellation layout. Candidate rebuilding and unique
   selection mapping run on the worker. Cancellation restores its own point,
@@ -214,6 +222,9 @@ document facade. Resize continues to retain source caches and native owners.
   siblings. LaTeX sections contain their subsection ranges, and labels, macros
   and environments use the same builder. The builder indexes physical lines
   once per source and polls its worker permit while constructing symbols.
+  The test-only =src/source_outline/parse_probe.rs= counts outline parses
+  (=parse= and =parse_tree=) of sources holding a marker, on any thread, so a
+  test can assert how often its own fixture is parsed.
   Cold callers whose =Symbols= capability requires a worker enter one generic
   envelope through =source_outline::parse=; existing grammar modes retain their
   preparation contract. Callers already in a worker reuse their permit. The interface still
@@ -833,8 +844,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   when the outline is walked from that tree (=Symbols::tree_symbols=,
   =source_outline::parse_tree=); the symbols themselves (owned strings per
   entry) remain the outline's memory. Headless =--tree=, line =--zoom=
-  targets, unbounded name targets and reload still parse with
-  =source_outline::parse=.
+  targets and unbounded name targets still parse with =source_outline::parse=,
+  as does reload's fallback for an old outline that was not ready.
 - The JSON outline walks containers with an explicit heap stack, so nesting costs
   no worker thread stack (a stack overflow aborts the process). It lists at most 256
   levels and ends the listing with one marker entry. The Elisp outline likewise

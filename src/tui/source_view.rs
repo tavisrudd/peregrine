@@ -6312,6 +6312,18 @@ impl SourceView {
         }
     }
 
+    /// The installed outline's shared arrays, when it is ready without failure.
+    /// They belong to this view's resource and mode: neither changes after
+    /// construction, and readiness comes only from this buffer's own service
+    /// or, for an attached window, from a peer sharing this buffer.
+    fn ready_prepared_outline(&self) -> Option<PreparedOutline> {
+        (self.outline_ready && self.outline_failure.is_none()).then(|| PreparedOutline {
+            symbols: self.buffer.outline.clone(),
+            parents: self.buffer.outline_parents.clone(),
+            at_line: self.buffer.outline_at_line.clone(),
+        })
+    }
+
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
         // The resolved outline can give the window a header row it did not

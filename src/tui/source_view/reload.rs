@@ -13,6 +13,10 @@ pub(in crate::tui) struct State {
     picker: Option<PickerCapture>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
+    /// The old view's installed outline arrays, present only when that
+    /// outline was ready without failure. A view's resource, mode and outline
+    /// never change after construction, so they belong to `resource`.
+    outline: Option<PreparedOutline>,
     buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>,
     layout: super::super::state_transfer::Layout<SourceMark>,
 }
@@ -161,6 +165,7 @@ impl State {
             picker: view.picker.as_ref().map(PickerCapture::new),
             resource: view.resource.clone(),
             mode: view.major_mode,
+            outline: view.ready_prepared_outline(),
             buffer,
             layout: capture_layout(view),
         }
@@ -243,6 +248,15 @@ impl State {
         let old = String::from_utf8_lossy(&self.resource.bytes);
         let new = String::from_utf8_lossy(&resource.bytes);
         let map = Map::new(self, view, &old, &new, permit)?;
+        if let Some(outline) = &self.outline {
+            // Each restoring fixture also proves the reuse maps as a reparse.
+            let parsed = Self {
+                outline: None,
+                ..self.clone()
+            };
+            let reference = Map::new(&parsed, view, &old, &new, permit)?;
+            tests::assert_same_nodes(&map, &reference, outline.symbols.len());
+        }
         self.restore_with_map(view, &map, permit, true)
     }
     pub(in crate::tui) fn restore_with_map(
@@ -451,11 +465,18 @@ impl<'a> Map<'a> {
         new: &'a str,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
-        let old_outline = prepare_outline(
-            source_outline::parse(state.mode, &state.resource.bytes),
-            state.resource.line_starts.len(),
-            state.mode,
-        );
+        let parsed;
+        let old_outline = match &state.outline {
+            Some(outline) => outline,
+            None => {
+                parsed = prepare_outline(
+                    source_outline::parse(state.mode, &state.resource.bytes),
+                    state.resource.line_starts.len(),
+                    state.mode,
+                );
+                &parsed
+            }
+        };
         permit.check()?;
         fn keys(
             symbols: &[Symbol],

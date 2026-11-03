@@ -441,3 +441,168 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
         job.wait_result().unwrap();
     }
 }
+
+/// Every old node maps to the same new node and scope in both maps.
+pub(super) fn assert_same_nodes(reused: &Map<'_>, parsed: &Map<'_>, old_nodes: usize) {
+    for key in 0..old_nodes {
+        assert_eq!(reused.nodes.node(key), parsed.nodes.node(key), "node {key}");
+        assert_eq!(
+            reused.nodes.scope(key),
+            parsed.nodes.scope(key),
+            "scope {key}"
+        );
+    }
+}
+
+fn outlined_rust(marker: &str, count: usize) -> String {
+    (0..count)
+        .map(|n| format!("fn {marker}_{n}() {{\n    // body {n}\n}}\n"))
+        .collect()
+}
+
+fn rust_view(path: &str, text: &str) -> SourceView {
+    let link = FileLink {
+        path: PathBuf::from(path),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    SourceView::from_resource(
+        &link,
+        &crate::mode::RUST_MODE,
+        100,
+        30,
+        None,
+        crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
+    )
+    .unwrap()
+}
+
+/// One reload as the navigation reload job runs it.
+fn reload_into(state: &State, new: &mut SourceView, permit: &WorkerPermit) -> Result<(), String> {
+    ready_outline(new, permit)?;
+    let resource = new.resource.clone();
+    let old = String::from_utf8_lossy(&state.resource.bytes);
+    let text = String::from_utf8_lossy(&resource.bytes);
+    let map = Map::new(state, new, &old, &text, permit)?;
+    state.restore_with_map(new, &map, permit, true)
+}
+
+#[test]
+fn reload_of_outlined_source_parses_only_the_new_snapshot() {
+    const MARKER: &str = "c649_reload_parse_probe";
+    let job = WorkerJob::spawn("Reload parse count regression", |permit| {
+        let original = outlined_rust(MARKER, 40);
+        let mut old = rust_view("reload-parse-count.rs", &original);
+        ready_outline(&mut old, permit)?;
+        let parses = crate::source_outline::parse_probe::ParseCount::new(MARKER);
+        let state = State::capture(&mut old);
+        let mut new = rust_view("reload-parse-count.rs", &format!("// inserted\n{original}"));
+        reload_into(&state, &mut new, permit)?;
+        // The new snapshot's ordinary preparation is the only parse.
+        assert_eq!(parses.get(), 1);
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
+
+#[test]
+fn capture_shares_only_a_ready_outline_of_the_view_resource() {
+    const MARKER: &str = "c649_capture_identity_probe";
+    let job = WorkerJob::spawn("Reload outline capture regression", |permit| {
+        let original = outlined_rust(MARKER, 12);
+        let changed = format!("// inserted\n{original}");
+        let mut pending = rust_view("capture-identity.rs", &original);
+        assert!(!pending.outline_ready);
+        assert!(State::capture(&mut pending).outline.is_none());
+
+        super::super::service::OUTLINE_FAILURE.set(1);
+        let mut failed = rust_view("capture-identity.rs", &original);
+        assert!(ready_outline(&mut failed, permit).is_err());
+        assert!(State::capture(&mut failed).outline.is_none());
+
+        let mut old = rust_view("capture-identity.rs", &original);
+        ready_outline(&mut old, permit)?;
+        let state = State::capture(&mut old);
+        let captured = state.outline.as_ref().expect("ready outline is captured");
+        assert!(Arc::ptr_eq(&captured.symbols, &old.outline));
+        assert!(Arc::ptr_eq(&captured.parents, &old.outline_parents));
+        assert!(Arc::ptr_eq(&captured.at_line, &old.outline_at_line));
+
+        // A resource is replaced only by a new view, as reload adoption does;
+        // until its own outline is installed nothing is captured, and then
+        // only its own arrays, even for same-size bytes in another mode.
+        let same_size = original.replace("fn ", "fx ");
+        assert_eq!(same_size.len(), original.len());
+        let mut replaced = SourceView::from_resource(
+            &FileLink {
+                path: PathBuf::from("capture-identity.py"),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            },
+            &crate::mode::PYTHON_MODE,
+            100,
+            30,
+            None,
+            crate::resource::ResourceData::new(same_size.into_bytes(), None),
+        )
+        .unwrap();
+        assert!(!replaced.outline_ready);
+        assert!(State::capture(&mut replaced).outline.is_none());
+        ready_outline(&mut replaced, permit)?;
+        let captured = State::capture(&mut replaced).outline.unwrap();
+        assert!(Arc::ptr_eq(&captured.symbols, &replaced.outline));
+        assert!(!Arc::ptr_eq(&captured.symbols, &old.outline));
+
+        let mut new = rust_view("capture-identity.rs", &changed);
+        ready_outline(&mut new, permit)?;
+        let parses = crate::source_outline::parse_probe::ParseCount::new(MARKER);
+        let map = |state: &State| {
+            Map::new(state, &new, &original, &changed, permit).map(|map| {
+                let nodes = (0..old.outline.len())
+                    .map(|key| (map.nodes.node(key), map.nodes.scope(key)))
+                    .collect::<Vec<_>>();
+                (nodes, map.lines.point(5))
+            })
+        };
+        let reused = map(&state)?;
+        assert_eq!(parses.get(), 0);
+        // Without a capture the old bytes are parsed, with identical results.
+        let mut fallback = state.clone();
+        fallback.outline = None;
+        assert_eq!(map(&fallback)?, reused);
+        assert_eq!(parses.get(), 1);
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
+
+#[test]
+fn reload_with_duplicate_symbol_names_maps_as_the_parse_path() {
+    let job = WorkerJob::spawn("Reload duplicate symbol regression", |permit| {
+        let original = "mod a {\n    fn twin() {}\n}\nmod b {\n    fn twin() {}\n}\nfn single() {\n    // body\n}\nfn twin() {}\nfn twin() {}\n";
+        let mut old = rust_view("duplicate-symbols.rs", original);
+        ready_outline(&mut old, permit)?;
+        let single = old
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "single")
+            .unwrap();
+        old.zoom = Some(single);
+        old.point = old.outline[single].line + 1;
+        old.rebuild_visibility(0);
+        let state = State::capture(&mut old);
+        assert!(state.outline.is_some());
+        let mut new = rust_view("duplicate-symbols.rs", &format!("// inserted\n{original}"));
+        // The test-only restore also compares every node with a reparse.
+        state.restore(&mut new, permit)?;
+        let scope = new.zoom.expect("unique symbol keeps its scope");
+        assert_eq!(new.outline[scope].name, "single");
+        assert_eq!(new.point, new.outline[scope].line + 1);
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
