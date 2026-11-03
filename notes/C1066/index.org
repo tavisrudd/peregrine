@@ -63,10 +63,15 @@ their tests and the loop harness. Gate: a harness script that publishes a
 log entry while a link from =*log*= resolves lands on the target; it fails
 without the fix.
 
-* TODO Link followed from *log* dropped when the log refreshes
+* DONE Link followed from *log* dropped when the log refreshes
 :PROPERTIES:
 :ID: org:01a19f1c-7df6-74c0-bf22-2b06a8a7aaa7
 :ADDED: [2026-11-02 Mon 18:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a0495ba3f76dc367f
 :END:
 
 Reproduce with a gated link open, then extend the refresh guard.
