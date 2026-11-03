@@ -242,7 +242,12 @@ the grooming heading. Then merge the batch:
     c check
     touch build.rs; scripts/guarded-cargo test --workspace -- repository plain_keeps_
 
-and commit. An unmerged proposal fails those corpus tests while it sits in
+and commit. The merge rewrites the card's first TODO as task 1 and keeps its
+sub-headings (a recorded decision, a plan) under it. A card that was refined
+before is refused with the duplicate sections named; rerun with `--replace` to
+swap in the new Context, labelled scope sections and tasks (unlabelled Scope
+paragraphs such as `Decision ...` stay), then cancel the old tasks it lists
+with `c todo`. An unmerged proposal fails those corpus tests while it sits in
 the main checkout (the tests check text under a sub-heading of a COMMENT
 heading), so merge or flatten a batch before committing anything else, and
 commit card notes only when no worker's fast-forward is pending.

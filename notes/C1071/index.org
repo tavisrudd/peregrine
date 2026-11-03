@@ -66,11 +66,31 @@ it after a merge; a test card with an earlier merged refinement is either
 replaced cleanly or refused with a message; the existing single-merge path
 produces the same output as before.
 
-* TODO merge-refinement keeps sub-headings and replaces an earlier merge
+* DONE merge-refinement keeps sub-headings and replaces an earlier merge
 :PROPERTIES:
 :ID: org:01a19fdd-a996-735e-b15e-b7f2207be537
 :ADDED: [2026-11-02 Mon 22:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:31] \\
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:aa81f0bc1cb62ab92
+:END:
 
 Keep sub-headings of the rewritten first task, and detect a card that
 already holds a merged refinement (replace or refuse), with tests for both.
+
+Delivered (fable-5.1-medium, 2026-11-02): the merge keeps every sub-heading
+of the first TODO it rewrites under the new task 1, after the new description.
+A card that already holds a merged refinement (a merged
+=** Codex-ready refinement= note under grooming, or two =Allowed paths:=
+paragraphs in Scope and gate) is refused with those sections named, unless
+=--replace= is given: then the new Context replaces the old body, the new
+labelled scope sections replace the old ones, and the new ordered tasks go in
+as TODO headings before the old ones, which stay and are listed on stdout for
+=c todo= cancellation. The earlier merged grooming notes are dropped so only
+one remains. Supervisor's call: in replace mode every unlabelled Scope
+paragraph is kept, not only those starting with "Decision", because a merge
+that deletes prose is the defect this card fixes; the supervisor prunes stale
+prose by hand. The test file beside the script anchors the single-merge
+output to the text the previous script produced for the same card.
