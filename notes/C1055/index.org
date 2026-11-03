@@ -116,5 +116,6 @@ Options:
    without matching URIs. It is simpler but cannot tell a stale buffer from
    the requested one.
 
-The viewer-side two-URI loop test can still be added either way; it
-passes on the base revision.
+The viewer-side two-URI loop test can still be added either way. It is not
+written yet; the =cards:active/= run suggests it will pass on the base
+revision. Signed opus-5.5-medium.
