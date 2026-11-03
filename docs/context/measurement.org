@@ -1234,6 +1234,24 @@ nix shell --impure --expr \
 python3 -m unittest scripts.bench_ab.PickerTests
 #+end_src
 
+=--picker-typing ROOT= (repeatable) compares directory-search typing in =x d=
+by pinned instruction counts. Each session runs the viewer through the shared
+controller capture in =scripts/frame_check.py=, which resolves its initial
+resource to =ROOT/README.md= on disk and waits for the frame barrier after
+every key, so each key's installed result precedes the next key. A probe query
+fences detached discovery, since match counts appear only once it completes.
+The counter covers the viewer's whole process tree (worker threads and child
+processes included) and is enabled only around a class's measured keys:
+appends (=rodu= after =p=), Backspace from =produ=, and content keys (=mi= of
+=#permi=, first root only). Fixed observation windows before and after the
+measured keys let detached preview and metadata work land in the key that
+caused it. =--picker-typing-tree SOURCE:N= adds a cached tree of empty files at
+the first =N= paths =rg --files= lists under =SOURCE=: real names at a bounded
+large size. Every key's query and match count must agree across arms; the
+receipt reports instructions per measured key, candidate and A/A null ratios.
+=--picker-typing-class= limits a run to named classes. Only the first
+=--picker-sizes= entry is used.
+
 The =selection-frame readiness= comparison uses the existing interaction dump
 in =scripts/interaction_stats_check.py=. =--selection-readiness-control= supplies
 the retained control and =--binary= the retained candidate;

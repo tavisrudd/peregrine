@@ -356,8 +356,18 @@ def wait_for_output(through: int, size, read, poll, deadline: float, now=time.mo
 
 def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             args: list[str] = (), env_override: dict[str, str | None] | None = None,
-            failure_dump: tuple[Path, str] | None = None) -> Capture:
-    """Run the viewer through every scroll run and return the bytes it wrote, with times."""
+            failure_dump: tuple[Path, str] | None = None, *, launch: list[str] = (),
+            pass_fds: tuple[int, ...] = (), local_resource: bool = False,
+            before_run=None, after_barrier=None) -> Capture:
+    """Run the viewer through every scroll run and return the bytes it wrote, with times.
+
+    `launch` prefixes the viewer command (a pinned counter, say) and
+    `pass_fds` keeps that prefix's descriptors open. With `local_resource`
+    the controller resolves its URI to `document` on disk. `before_run(index)`
+    runs before each run's first key; `after_barrier(index, output)` runs
+    after its barrier, and returning true asks for another barrier, for state
+    the barrier does not cover such as detached discovery.
+    """
     from frontend_startup_check import Provider
 
     master, slave = pty.openpty()
@@ -376,18 +386,28 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             env[name] = value
     provider = Provider()
     provider.uri = "test:observer" + document.suffix
+    if local_resource:
+        dispatch = provider.dispatch
+
+        def resolve_locally(message):
+            if message.get("method") == "fs.resolve":
+                provider.send({"id": message["id"], "result": {
+                    "uri": "file:" + str(document.resolve()), "target": provider.target}})
+                return True
+            return dispatch(message)
+        provider.dispatch = resolve_locally
     if args:
         if len(args) != 2 or args[0] != "--jump" or not args[1].startswith("line:"):
             raise ValueError(f"unsupported observer startup arguments: {args}")
         provider.target = {"line": int(args[1][5:])}
     process = subprocess.Popen(
-        [str(binary), "--tui", "--frontend-fd", str(provider.child.fileno()), provider.uri],
+        [*launch, str(binary), "--tui", "--frontend-fd", str(provider.child.fileno()), provider.uri],
         stdin=slave,
         stdout=slave,
         stderr=slave,
         env=env,
         preexec_fn=child,
-        pass_fds=(provider.child.fileno(),),
+        pass_fds=(provider.child.fileno(), *pass_fds),
     )
     os.close(slave)
     provider.child.close()
@@ -489,12 +509,17 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
         columns = width
         barrier(30)
         checkpoints.clear()
-        for key, repeats, interval in runs:
+        for index, (key, repeats, interval) in enumerate(runs):
+            if before_run:
+                before_run(index)
             for _ in range(repeats):
                 for burst_key in key if isinstance(key, tuple) else (key,):
                     write(burst_key)
                 observe(time.monotonic() + interval)
             barrier(10)
+            while after_barrier and after_barrier(index, bytes(output)):
+                observe(time.monotonic() + .02)
+                barrier(10)
     except Exception as error:
         if failure_dump:
             directory, name = failure_dump

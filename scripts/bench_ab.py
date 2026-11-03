@@ -178,10 +178,8 @@ def percentiles(values: list[float]) -> dict | None:
             for p in (50, 95, 99)} | {"max": ordered[-1], "n": len(ordered)}
 
 
-def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
-    """Deterministic filenames and body markers distinguish a candidate from its preview."""
-    digest = hashlib.sha256(f"picker-v4 files={files} lines={lines}".encode()).hexdigest()
-    layout = fixture_cache.root() / "ab-corpus" / digest[:16]
+def staged_fixture(layout: Path, build) -> Path:
+    """Build `layout/f` once in a staging directory and publish it atomically."""
     root = layout / "f"
     if not root.exists():
         layout.parent.mkdir(parents=True, exist_ok=True)
@@ -189,10 +187,7 @@ def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
         try:
             staging_root = staging / "f"
             staging_root.mkdir()
-            for index in range(files):
-                (staging_root / f"file-{index:06}.org").write_text(
-                    f"* Preview item {index}\n{preview_marker(index)}\n"
-                    + "Preview body text.\n" * lines)
+            build(staging_root)
             try:
                 staging.rename(layout)
             except OSError:
@@ -201,6 +196,32 @@ def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
+    return root
+
+
+def prepare_typing_tree(paths: list[str]) -> Path:
+    """Empty files at these relative paths, under a README.md that opens `x d` there."""
+    digest = hashlib.sha256("typing-v1\0".encode() + "\0".join(paths).encode()).hexdigest()
+
+    def build(staging_root: Path) -> None:
+        (staging_root / "README.md").write_text("# Typing tree\n")
+        for relative in paths:
+            path = staging_root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    return staged_fixture(fixture_cache.root() / "typing-tree" / digest[:16], build)
+
+
+def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
+    """Deterministic filenames and body markers distinguish a candidate from its preview."""
+    digest = hashlib.sha256(f"picker-v4 files={files} lines={lines}".encode()).hexdigest()
+
+    def build(staging_root: Path) -> None:
+        for index in range(files):
+            (staging_root / f"file-{index:06}.org").write_text(
+                f"* Preview item {index}\n{preview_marker(index)}\n"
+                + "Preview body text.\n" * lines)
+    root = staged_fixture(fixture_cache.root() / "ab-corpus" / digest[:16], build)
     content_hash = hashlib.sha256()
     for path in sorted(root.glob("*.org")):
         content_hash.update(path.name.encode())
@@ -607,7 +628,205 @@ def run_picker(args, arms, out, env) -> dict:
             "interval_ms": args.picker_interval_ms, "query": args.picker_query, "sizes": results}
 
 
+# Directory-search typing: each session opens `x d` in a controller session,
+# fences detached discovery with one probe query, types an unmeasured prefix
+# and then the measured keys. Each key waits for the frame barrier, so its
+# installed result, not only its prompt, precedes the next key. The counter
+# follows every thread and child of the viewer, enabled only around the
+# measured keys.
+TYPING_OPEN = [("xd", 1, 0), ("e", 1, 0), ("\x7f", 1, 0)]
+TYPING_CLASSES = {
+    "append": (list("p"), list("rodu")),
+    "backspace": (list("produ"), ["\x7f"]),
+    "content": (list("#per"), list("mi")),
+}
+# Extra barriers, each after a 20 ms observation, around the measured keys.
+DRAIN_BARRIERS = 15
+SEARCH_COUNT = re.compile(r"Search:(.*?)\s{2,}([\d,]+) matches")
+
+
+def typing_runs(name: str) -> tuple[list, range]:
+    """The session's runs and the indices of its measured keys."""
+    prefix, measured = TYPING_CLASSES[name]
+    runs = [*TYPING_OPEN, *((key, 1, 0) for key in prefix + measured)]
+    return runs, range(len(runs) - len(measured), len(runs))
+
+
+def search_count(display: list[str]) -> tuple[str, int] | None:
+    for text in reversed(display):
+        match = SEARCH_COUNT.search(text)
+        if match:
+            return match[1].strip(), int(match[2].replace(",", ""))
+    return None
+
+
+def children(pid: int) -> list[int]:
+    return [int(child) for task in Path(f"/proc/{pid}/task").iterdir()
+            for child in (task / "children").read_text().split()]
+
+
+def typing_session(args, binary: Path, root: Path, name: str, size: tuple[int, int],
+                   env: dict, counts: Path) -> dict:
+    """One measured session: per-key results and the enabled instruction count."""
+    import pyte
+    import frame_check
+    from scripts.bench_motion import counter_value, perf_control
+
+    runs, measured = typing_runs(name)
+    # `x d` opens at the opened file's project root, or its directory.
+    readme = root / "README.md"
+    if not readme.is_file():
+        raise RuntimeError(f"typing root needs a README.md to open: {root}")
+    screen = pyte.Screen(*size)
+    stream = pyte.ByteStream(screen)
+    seen = [0]
+    probes = [0]
+    drains = [0]
+    results = []
+    control_read, control_write = os.pipe()
+    ack_read, ack_write = os.pipe()
+    perf = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
+            "perf", "stat", "-x,", "-e", "instructions:u", "--delay=-1",
+            "--control", f"fd:{control_read},{ack_write}", "-o", str(counts), "--"]
+    # perf reports each control command on its standard error, which would
+    # otherwise write into the viewer's terminal; the viewer draws on stdout.
+    launch = ["sh", "-c", 'exec 2>/dev/null; exec "$@"', "sh", *perf]
+
+    def before_run(index):
+        if index == measured.start:
+            perf_control(control_write, ack_read, "enable")
+
+    def after_barrier(index, output):
+        stream.feed(output[seen[0]:])
+        seen[0] = len(output)
+        observed = search_count(screen.display)
+        # Match counts appear only once discovery is complete.
+        if index == 1 and observed is None:
+            probes[0] += 1
+            if probes[0] > 1000:
+                raise RuntimeError("directory discovery did not complete")
+            return True
+        # Detached follow-up work (preview highlighting, metadata) outside the
+        # barrier drains in fixed observation windows: before the counter
+        # starts, and before it stops, so it lands inside its own key.
+        if index in (measured.start - 1, measured.stop - 1) and drains[0] < DRAIN_BARRIERS:
+            drains[0] += 1
+            return True
+        drains[0] = 0
+        if index >= 3:
+            results.append(observed)
+        if index == measured.stop - 1:
+            perf_control(control_write, ack_read, "disable")
+            # perf writes its count when its workload exits, not on SIGTERM.
+            for counter in children(os.getpid()):
+                for viewer in children(counter):
+                    os.kill(viewer, signal.SIGTERM)
+                deadline = time.monotonic() + 10
+                while Path(f"/proc/{counter}/stat").read_text().split(") ", 1)[1][0] != "Z":
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("counter did not finish after the viewer exited")
+                    time.sleep(.01)
+        return False
+
+    try:
+        frame_check.capture(binary, readme, size[0], size[1], runs,
+                            env_override={key: env.get(key) for key in
+                                          ("PERE_FACES", "XDG_CONFIG_HOME", "XDG_STATE_HOME")},
+                            launch=launch, pass_fds=(control_read, ack_write),
+                            local_resource=True, before_run=before_run,
+                            after_barrier=after_barrier)
+    finally:
+        for fd in (control_read, control_write, ack_read, ack_write):
+            os.close(fd)
+    if any(result is None for result in results):
+        raise RuntimeError(f"a typed query showed no match count: {results}")
+    return {"queries": results, "instructions": counter_value(counts.read_text())}
+
+
+def run_picker_typing(args, arms: dict[str, Path], out: Path, env: dict) -> dict:
+    """Interleaved arms per root and keystroke class; parity on every key's result."""
+    roots = [Path(root).resolve() for root in args.picker_typing]
+    if args.picker_typing_tree:
+        source, _, count = args.picker_typing_tree.rpartition(":")
+        listed = subprocess.run(["rg", "--files", "--sort", "path", source], capture_output=True,
+                                check=True, text=True).stdout.splitlines()
+        prefix = str(Path(source)) + "/"
+        paths = [path.removeprefix(prefix) for path in listed[:int(count)]]
+        roots.append(prepare_typing_tree(paths))
+    size = args.picker_sizes[0]
+    state = out / "state"
+    env = {**env, "XDG_CONFIG_HOME": str(state / "config"), "XDG_STATE_HOME": str(state / "state")}
+    cases = {}
+    with (out / "raw-typing.jsonl").open("w") as raw:
+        for root_index, root in enumerate(roots):
+            for name in TYPING_CLASSES:
+                # The content class runs at the first root only: the large
+                # tree's bounded listing makes each content key a full read.
+                if (name == "content" and root_index) or (
+                        args.picker_typing_class and name not in args.picker_typing_class):
+                    continue
+                key = f"{root}:{name}"
+                samples = {arm: [] for arm in ARMS}
+                failures = []
+                for round_index in range(args.rounds):
+                    for arm in ORDERS[round_index % len(ORDERS)]:
+                        try:
+                            row = typing_session(args, arms[arm], root, name, size, env,
+                                                 out / f"typing-{arm}.csv")
+                        except (OSError, RuntimeError, AssertionError, EOFError) as error:
+                            failures.append({"round": round_index, "arm": arm, "error": str(error)})
+                            row = {"error": str(error)}
+                        row.update(case=key, round=round_index, arm=arm, load1=os.getloadavg()[0])
+                        raw.write(json.dumps(row) + "\n")
+                        raw.flush()
+                        if "error" not in row:
+                            samples[arm].append(row)
+                    print(f"typing {key} round {round_index + 1}/{args.rounds}", file=sys.stderr)
+                queries = {json.dumps(row["queries"]) for rows in samples.values() for row in rows}
+                keys = len(TYPING_CLASSES[name][1])
+                per_key = {arm: [row["instructions"] / keys for row in rows]
+                           for arm, rows in samples.items()}
+                cases[key] = {
+                    "complete": not failures and len(queries) == 1
+                    and all(len(rows) == args.rounds for rows in samples.values()),
+                    "parity": len(queries) == 1, "queries": sorted(queries), "failures": failures,
+                    "measured_keys": keys,
+                    "instructions_per_key": {arm: summarize(values) for arm, values in per_key.items()},
+                    "candidate_vs_control": ratios(per_key["candidate"], per_key["control"]),
+                    "null_vs_control": ratios(per_key["control-null"], per_key["control"]),
+                }
+    return {"size": f"{size[0]}x{size[1]}", "cpu": args.cpu, "counter":
+            "instructions:u over the viewer process tree, enabled only during measured keys",
+            "cases": cases}
+
+
 class PickerTests(unittest.TestCase):
+    def test_typing_sessions_measure_only_their_class_keys(self):
+        runs, measured = typing_runs("append")
+        self.assertEqual([runs[index][0] for index in measured], list("rodu"))
+        self.assertEqual(runs[:len(TYPING_OPEN)], TYPING_OPEN)
+        runs, measured = typing_runs("backspace")
+        self.assertEqual([runs[index][0] for index in measured], ["\x7f"])
+        self.assertEqual("".join(runs[index][0] for index in range(3, measured.start)), "produ")
+
+    def test_search_count_reads_the_prompt_and_limited_scans(self):
+        self.assertEqual(search_count(["x", "Search: pr          118 matches   "]), ("pr", 118))
+        self.assertEqual(search_count(["Search: #per    1,949 matches · limited scan"]),
+                         ("#per", 1949))
+        self.assertIsNone(search_count(["Search:      "]))
+
+    def test_typing_tree_is_stable_for_one_listing(self):
+        from unittest.mock import patch
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch.object(fixture_cache, "root", return_value=Path(directory)):
+            first = prepare_typing_tree(["a/produce.rs", "b.md"])
+            self.assertEqual(prepare_typing_tree(["a/produce.rs", "b.md"]), first)
+            self.assertTrue((first / "README.md").is_file())
+            self.assertTrue((first / "a/produce.rs").is_file())
+            self.assertNotEqual(prepare_typing_tree(["b.md"]), first)
+
     def test_picker_corpus_uses_short_visible_root(self):
         from unittest.mock import patch
 
@@ -1443,6 +1662,14 @@ def main() -> int:
     parser.add_argument("--picker-keys", type=int, default=30)
     parser.add_argument("--picker-interval-ms", type=float, default=12,
                         help="interval between picker keys; no wait for each response")
+    parser.add_argument("--picker-typing", action="append", metavar="ROOT",
+                        help="compare directory-search typing at ROOT (repeatable; ROOT holds a README.md); "
+                        "uses the frame barrier, the first --picker-sizes entry and pinned instruction counts")
+    parser.add_argument("--picker-typing-class", action="append", choices=tuple(TYPING_CLASSES),
+                        help="measure only these keystroke classes (repeatable; default all)")
+    parser.add_argument("--picker-typing-tree", metavar="SOURCE:N",
+                        help="also type in a cached tree of empty files at the first N paths "
+                        "rg lists under SOURCE (real names, stable contents)")
     parser.add_argument("--picker-query", default="",
                         help="type this query after navigation and report prompt-frame latency")
     parser.add_argument("--picker-sizes", default="100x30,54x30",
@@ -1500,6 +1727,23 @@ def main() -> int:
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
     environment, faces = benchmark_environment(out)
+
+    if args.picker_typing or args.picker_typing_tree:
+        args.picker_typing = args.picker_typing or []
+        typing = run_picker_typing(args, arms, out, environment)
+        (out / "receipt.json").write_text(json.dumps({
+            "command": sys.argv, "arms": {"control": manifest_row(arms["control"]),
+                                          "candidate": manifest_row(arms["candidate"])},
+            "rounds": args.rounds, "typing": typing}, indent=2) + "\n")
+        lines = [f"receipt: {out / 'receipt.json'}"]
+        for key, case in typing["cases"].items():
+            per_key = case["instructions_per_key"]
+            lines.append(f"{key} complete={case['complete']} parity={case['parity']} "
+                         f"control={per_key['control']} candidate={per_key['candidate']} "
+                         f"candidate/control={case['candidate_vs_control']} "
+                         f"null/control={case['null_vs_control']}")
+        print("\n".join(lines))
+        return 0 if all(case["complete"] for case in typing["cases"].values()) else 1
 
     if args.startup_only:
         startup = run_startup_comparison(args, arms, out, environment)

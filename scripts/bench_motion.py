@@ -617,6 +617,17 @@ def counter_value(text, event="instructions:u"):
     return int(float(row[0]))
 
 
+def perf_control(write, ack, command):
+    """Send one perf --control command and wait for its acknowledgement."""
+    try:
+        os.write(write, (command + "\n").encode())
+        readable = select.select([ack], [], [], 5)[0]
+        if not readable or b"ack" not in os.read(ack, 128):
+            raise MotionStop("perf counter did not acknowledge " + command)
+    except BrokenPipeError as error:
+        raise MotionStop("perf counter control pipe closed") from error
+
+
 class Counter:
     """One existing thread, with inheritance off; acknowledged measurement boundaries."""
     def __init__(self, pid, cpu, path, event="instructions:u"):
@@ -645,13 +656,7 @@ class Counter:
             os.close(ack_write)
 
     def control(self, command):
-        try:
-            os.write(self.write, (command + "\n").encode())
-            readable = select.select([self.ack], [], [], 5)[0]
-            if not readable or b"ack" not in os.read(self.ack, 128):
-                raise MotionStop("UI-thread counter did not acknowledge " + command)
-        except BrokenPipeError as error:
-            raise MotionStop("cannot isolate/count the UI thread with perf") from error
+        perf_control(self.write, self.ack, command)
 
     def finish(self):
         def stop():
