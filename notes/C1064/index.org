@@ -69,10 +69,15 @@ harness; =docs/context/navigation-and-pickers.org=. Gate: the checks leave
 the loop; directory picker, pick and launcher harness scripts pass
 unchanged; growth recorded under the growth rule; fast guard passes.
 
-* TODO Entry-window checks before the command executor have no owner
+* DONE Entry-window checks before the command executor have no owner
 :PROPERTIES:
 :ID: org:01a19ef7-867b-71f9-b9f5-cf8500dd9901
 :ADDED: [2026-11-02 Mon 18:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a0a6dab4a8741a14e
 :END:
 
 Inventory the remaining entry checks, then move them to their owners.
