@@ -75,6 +75,49 @@ lines shrink; the existing quit, survey-quit and =M--= tests pass unchanged.
 
 Split the quit owner by origin and convert every caller.
 
+** Scope amendment (supervisor, opus-5.5-medium, 2026-11-02)
+:PROPERTIES:
+:ID: org:01a19efc-7bf0-715e-b2e9-c0f9d511ce6b
+:ADDED: [2026-11-02 Mon 18:18]
+:END:
+
+The grooming note's addition is approved: the hosted completion tail (the
+preview-ready dirty bit, =finish_overlay_work=, then quit or redraw) becomes
+one function that returns the =Turn= and serves its three sites. Allowed
+paths gain =src/tui/commands.rs= and the overlay poll site in =src/tui.rs=.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a19efc-7bf0-715e-b2e9-c0f89ab4bf86
+:ADDED: [2026-11-02 Mon 18:18]
+:END:
+
+=SessionRuntime::request_user_quit(now) -> Turn= ends the session or
+redraws while a survey save holds the quit;
+=request_external_quit(now) -> QuitDecision= keeps =FallThrough= for the
+controller shutdown, the only origin where nothing may change on screen.
+=QuitOrigin=, =user_turn= with its =unreachable!=, and the =user_quit=
+closure in =input_orchestration.rs= are gone; every caller uses the new
+methods.
+
+=finish_overlay_work= now returns =Option<Turn>=: the user quit's turn when
+a completion cancelled picking, otherwise =None=. The hosted-menu command in
+=commands::overlays::hosted= and the entry event in
+=input_orchestration::normalise_input= end with
+=finish_overlay_work(..).unwrap_or(Redraw)=; the overlay poll in
+=poll_entry_early= returns the turn when there is one and otherwise keeps
+polling, as before. The dirty bit stays at the two input sites only: the
+poll clears it just before and must not set it unconditionally.
+
+Production shrinks by 32 physical lines: =frame_state.rs= -11,
+=tui.rs= -10, =input_orchestration.rs= -6, =commands.rs= -5; the one
+survey-quit deadline test loses 3 lines for the new call. The quit split
+delivers about 19 of those (=QuitOrigin=, =user_turn=, the closure, the
+wrapped call expressions) and pays back C1022's +23 almost in full; the
+completion tail delivers about 13 (the three quit-or-redraw tails become
+one, and =finish_overlay_work= exits with =?=) and pays back C1059's +11.
+Together they cover both cards' growth, net -2.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a19ef7-8612-7741-817c-494219619576

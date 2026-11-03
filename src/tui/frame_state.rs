@@ -27,24 +27,11 @@ impl Turn {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum QuitOrigin {
-    User,
-    External,
-}
-
+/// A controller shutdown's answer: end the turn, or let the turn continue
+/// when the request changed nothing on screen.
 pub(super) enum QuitDecision {
     FallThrough,
     Turn(Turn),
-}
-
-impl QuitDecision {
-    pub(super) fn user_turn(self) -> Turn {
-        match self {
-            Self::Turn(turn) => turn,
-            Self::FallThrough => unreachable!("user quit always ends the turn"),
-        }
-    }
 }
 
 pub(super) struct SessionRuntime {
@@ -1080,17 +1067,20 @@ impl SessionRuntime {
         )
     }
 
-    pub(super) fn request_quit(&mut self, now: Instant, origin: QuitOrigin) -> QuitDecision {
+    /// End the session on the user's request, or redraw while a survey
+    /// save holds the quit.
+    pub(super) fn request_user_quit(&mut self, now: Instant) -> Turn {
+        if survey::request_quit(&mut self.navigation, now) {
+            Turn::Exit(crate::pick::Outcome::Cancelled)
+        } else {
+            Turn::Redraw
+        }
+    }
+    pub(super) fn request_external_quit(&mut self, now: Instant) -> QuitDecision {
         let before = survey::quit_deadline(&self.navigation);
-        let allowed = match origin {
-            QuitOrigin::User => survey::request_quit(&mut self.navigation, now),
-            QuitOrigin::External => survey::external_quit(&mut self.navigation, now),
-        };
-        if allowed {
+        if survey::external_quit(&mut self.navigation, now) {
             QuitDecision::Turn(Turn::Exit(crate::pick::Outcome::Cancelled))
-        } else if matches!(origin, QuitOrigin::User)
-            || before != survey::quit_deadline(&self.navigation)
-        {
+        } else if before != survey::quit_deadline(&self.navigation) {
             QuitDecision::Turn(Turn::Redraw)
         } else {
             QuitDecision::FallThrough
@@ -1180,8 +1170,7 @@ impl SessionRuntime {
                     "cancel-initial-load",
                     self.navigation.telemetry_path(),
                 );
-                self.request_quit(Instant::now(), QuitOrigin::User)
-                    .user_turn()
+                self.request_user_quit(Instant::now())
             }
         }
     }

@@ -8584,10 +8584,7 @@ fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     assert_eq!(deadline(&mut runtime), None);
     let release = block_first(&mut runtime.navigation, false);
     let now = Instant::now();
-    assert!(matches!(
-        runtime.request_quit(now, QuitOrigin::User),
-        QuitDecision::Turn(Turn::Redraw)
-    ));
+    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
     let quit = survey::quit_deadline(&runtime.navigation).unwrap();
     assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
     // A drained controller shutdown would otherwise wake at once.

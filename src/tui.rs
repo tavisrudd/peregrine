@@ -4813,26 +4813,24 @@ fn restore_hosted_menu(runtime: &mut frame_state::SessionRuntime) -> bool {
     true
 }
 
-/// Apply a completed overlay action; return whether it cancelled picking.
+/// Apply a completed overlay action; return the user quit's turn when it
+/// cancelled picking.
 fn finish_overlay_work(
     runtime: &mut frame_state::SessionRuntime,
     pending_entries: &mut Option<entry_view::Opening>,
-) -> bool {
-    let Some((completion, previous, cancel_pick)) = runtime
+) -> Option<frame_state::Turn> {
+    let (completion, previous, cancel_pick) = runtime
         .frame
         .input
         .overlay
         .background_work_mut()
-        .and_then(|work| work.take_completion())
-    else {
-        return false;
-    };
+        .and_then(|work| work.take_completion())?;
     runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
     runtime.frame.display.redraw.request();
     match completion {
         overlay::Completion::Cancel => {
             runtime.frame.input.overlay = previous.map_or(Overlay::None, Overlay::FilePicker);
-            cancel_pick
+            cancel_pick.then(|| runtime.request_user_quit(Instant::now()))
         }
         overlay::Completion::Accept { root, policy } => {
             if let Some(mut picker) = previous {
@@ -4849,7 +4847,7 @@ fn finish_overlay_work(
                 );
                 runtime.frame.input.overlay = Overlay::None;
             }
-            false
+            None
         }
     }
 }
@@ -5468,12 +5466,8 @@ fn poll_entry_early(
         if work.applicable(&runtime.navigation) {
             work.fit(runtime.frame.display.surface, entry_frame_interval);
             runtime.frame.display.redraw |= work.poll();
-            if finish_overlay_work(runtime, pending_entries) {
-                return Some(
-                    runtime
-                        .request_quit(Instant::now(), frame_state::QuitOrigin::User)
-                        .user_turn(),
-                );
+            if let Some(turn) = finish_overlay_work(runtime, pending_entries) {
+                return Some(turn);
             }
         } else {
             runtime.frame.input.overlay = Overlay::None;
@@ -5659,7 +5653,7 @@ fn run_core_loop(
     initialized: &mut bootstrap::Initialized<'_>,
 ) -> io::Result<crate::pick::Outcome> {
     use frame_state::Turn::{Continue, Exit, Redraw};
-    use frame_state::{QuitDecision, QuitOrigin::*, Turn};
+    use frame_state::{QuitDecision, Turn};
     let runtime = &mut initialized.runtime;
     let winch = &initialized.winch;
     let start_path = &initialized.start_path;
@@ -5843,7 +5837,7 @@ fn run_core_loop(
                 if fatal_signal::received().is_some() {
                     break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
                 }
-                match runtime.request_quit(Instant::now(), External) {
+                match runtime.request_external_quit(Instant::now()) {
                     QuitDecision::Turn(Exit(outcome)) => break 'turn Ok(Exit(outcome)),
                     QuitDecision::Turn(Redraw) => runtime.frame.display.redraw.request(),
                     _ => {}
@@ -5925,7 +5919,7 @@ fn run_core_loop(
             if runtime.navigation.primary.pick_invocation.is_some() {
                 pick_invocation::configure(&mut runtime.navigation);
                 let Some(entries) = runtime.navigation.app.entries.as_ref() else {
-                    break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
+                    break 'turn Ok(runtime.request_user_quit(Instant::now()));
                 };
                 if let Some(error) = entries.pick_initial_error() {
                     break 'turn Err(io::Error::other(error));
@@ -6582,7 +6576,7 @@ fn run_core_loop(
             crate::event_trace::flush_after_frame();
             runtime.navigation.poll_source_returns();
             if poll_frontend_requests(runtime, &mut pending_visit, &mut frontend_uri) {
-                if let QuitDecision::Turn(turn) = runtime.request_quit(Instant::now(), External) {
+                if let QuitDecision::Turn(turn) = runtime.request_external_quit(Instant::now()) {
                     break 'turn Ok(turn);
                 }
             }
@@ -6803,7 +6797,7 @@ fn run_core_loop(
                                     let change = runtime.quit_window();
                                     runtime.replay_window_change(change);
                                 } else if let Exit(outcome) =
-                                    runtime.request_quit(Instant::now(), User).user_turn()
+                                    runtime.request_user_quit(Instant::now())
                                 {
                                     break 'turn Ok(Exit(outcome));
                                 }
@@ -8074,9 +8068,7 @@ fn run_core_loop(
                                         | ViewCommand::Quit
                                 )
                             {
-                                break 'turn Ok(runtime
-                                    .request_quit(Instant::now(), User)
-                                    .user_turn());
+                                break 'turn Ok(runtime.request_user_quit(Instant::now()));
                             }
                             if matches!(
                                 command,
@@ -8554,9 +8546,7 @@ fn run_core_loop(
                     }
                     FilePickerAction::Closed => {}
                     FilePickerAction::Quit => {
-                        if let Exit(outcome) =
-                            runtime.request_quit(Instant::now(), User).user_turn()
-                        {
+                        if let Exit(outcome) = runtime.request_user_quit(Instant::now()) {
                             break 'turn Ok(Exit(outcome));
                         }
                     }

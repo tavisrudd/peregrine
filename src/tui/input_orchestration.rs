@@ -185,11 +185,6 @@ pub(super) fn normalise_input(
 ) -> io::Result<Normalised> {
     use frame_state::Turn::{Continue, Redraw};
     use Normalised::End;
-    let user_quit = |runtime: &mut frame_state::SessionRuntime| {
-        runtime
-            .request_quit(Instant::now(), frame_state::QuitOrigin::User)
-            .user_turn()
-    };
     let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline() {
         let (width, height) = output.size()?;
         input = Event::Resize(width, height);
@@ -262,7 +257,7 @@ pub(super) fn normalise_input(
         runtime.admit_command(ViewCommand::Quit);
         #[cfg(test)]
         effect("override-quit");
-        return Ok(End(user_quit(runtime)));
+        return Ok(End(runtime.request_user_quit(Instant::now())));
     }
     if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
         *root_path = root;
@@ -365,10 +360,9 @@ pub(super) fn normalise_input(
         runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
         #[cfg(test)]
         effect("entry-event");
-        if finish_overlay_work(runtime, pending_entries) {
-            return Ok(End(user_quit(runtime)));
-        }
-        return Ok(End(Redraw));
+        return Ok(End(
+            finish_overlay_work(runtime, pending_entries).unwrap_or(Redraw)
+        ));
     }
     if runtime.launcher_opening() {
         let bury = match &input {
@@ -386,7 +380,7 @@ pub(super) fn normalise_input(
             runtime.admit_command(command);
             #[cfg(test)]
             effect("launcher-bury");
-            return Ok(End(user_quit(runtime)));
+            return Ok(End(runtime.request_user_quit(Instant::now())));
         }
         #[cfg(test)]
         effect("launcher-hold");

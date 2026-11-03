@@ -111,9 +111,11 @@ input polls as before.
 The event loop carries each completed turn as =frame_state::Turn=: continue,
 redraw or exit with the pick outcome. Its bottom dispatcher applies that value
 after the turn's existing phase and bookkeeping boundaries. I/O errors pass
-through the same boundary. =SessionRuntime::request_quit= delegates survey
-policy according to user or external origin; unchanged external waits fall
-through, while completed survey and forced-signal exits are already decisions.
+through the same boundary. =SessionRuntime::request_user_quit= delegates
+survey policy and always ends the turn (exit, or redraw while a survey save
+holds the quit); =request_external_quit= returns a =QuitDecision= whose
+unchanged waits fall through, while completed survey and forced-signal exits
+are already decisions.
 SessionRuntime also schedules the synthetic resize for a window change needing
 refit; visit completion, window commands and buffer kill retain their own turn
 results and use that one deferred-input effect.

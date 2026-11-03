@@ -7,7 +7,6 @@
 //! that several classifiers name still reaches the first one.
 
 use super::*;
-use frame_state::QuitOrigin::User;
 use frame_state::SessionRuntime;
 use frame_state::Turn::{self, Continue, Redraw};
 
@@ -59,7 +58,7 @@ pub(super) fn execute(
     }
     let runtime = &mut *ex.runtime;
     match command {
-        Quit => Ok(Some(runtime.request_quit(Instant::now(), User).user_turn())),
+        Quit => Ok(Some(runtime.request_user_quit(Instant::now()))),
         ZoxideJump => {
             open_zoxide_menu(runtime, String::new(), false);
             Ok(Some(Continue))
@@ -374,7 +373,7 @@ mod buffers {
         };
         let Some((visit, route)) = visit else {
             if command == ViewCommand::KillBuffer {
-                return Ok(Some(runtime.request_quit(Instant::now(), User).user_turn()));
+                return Ok(Some(runtime.request_user_quit(Instant::now())));
             }
             return Ok(Some(Redraw));
         };
@@ -487,11 +486,7 @@ mod overlays {
             return None;
         }
         runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-        Some(if finish_overlay_work(runtime, ex.pending_entries) {
-            runtime.request_quit(Instant::now(), User).user_turn()
-        } else {
-            Redraw
-        })
+        Some(finish_overlay_work(runtime, ex.pending_entries).unwrap_or(Redraw))
     }
 
     pub(super) fn open(command: ViewCommand, ex: &mut Executor<'_>) -> Executed {
