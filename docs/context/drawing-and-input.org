@@ -1546,8 +1546,8 @@ Tree-only views and viewport previews answer with their selected position.
   after adoption. Fold-return capture runs only inside these resolved entry-fold
   commands; the loop keeps no key-code capture. Navigation owns stage_wait and companion focus; the parent
   retains ScreenSize, FoldLanding, CycleAt, narrowing and heading-display
-  dispatch. run_core retains the live polling, input, draw and present phases,
-  queue and hold order. Named drawer and child-fold commands use the same
+  dispatch. run_core retains the live polling, input, draw and present phases;
+  =normalise_input= keeps the queue and hold order. Named drawer and child-fold commands use the same
   viewport stage plan as their keys. The shared mark-pop policy discards the
   landing marker before choosing local marks or cross-buffer history; staged
   ordinary pops keep their already resolved action.
@@ -1568,6 +1568,17 @@ Tree-only views and viewport previews answer with their selected position.
   Controller backlog is queried after those waits so newly queued requests are
   observed at the same site. A ready terminal event keeps its ordinary turn.
   Deadline expiry returns to ordinary result collection, without a synthetic key.
+  =normalise_input= applies the ordered rules between terminal admission and
+  routing, each through its existing owner: the inline-region size, wake
+  admission, =M-.= search and pick cancellation, ignored input, acceptance
+  interruption, controller-open supersession, the =M--= override quit, the
+  launcher root, size checks and replay, tmux refresh, pacing, the screen reset
+  that =FrameDisplay= applies, paste maps, =overlay::dispatch_entry_event=, and
+  the launcher, pending-cursor, selection and startup holds. It returns the
+  input to route or the turn result that ended it, so =run_core_loop= keeps
+  only the early exit and routing. A test-only recorder lists each rule's
+  effect in order; the scripted loop tests compare it for resize, focus,
+  =C-l= in each context, search, hosted-picker paste, held and launcher input.
   Wheel-tail clipping has one implementation shared by idle and stage waits.
   The runner retains phase order and all guarded publication sites on both sides
   of presentation. Resize replay/coalescing remains in =resize_events.rs=.

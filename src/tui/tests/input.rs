@@ -96,12 +96,18 @@ fn document_keys_match_modifiers_exactly() {
 fn control_l_repaints_only_outside_a_minibuffer() {
     let control_l =
         crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
-    assert!(crate::tui::refreshes_screen(&control_l, false));
+    assert!(crate::tui::input_orchestration::refreshes_screen(
+        &control_l, false
+    ));
     // In the file picker C-l is the parent directory.
-    assert!(!crate::tui::refreshes_screen(&control_l, true));
+    assert!(!crate::tui::input_orchestration::refreshes_screen(
+        &control_l, true
+    ));
     let plain_l =
         crossterm::event::Event::Key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
-    assert!(!crate::tui::refreshes_screen(&plain_l, false));
+    assert!(!crate::tui::input_orchestration::refreshes_screen(
+        &plain_l, false
+    ));
 }
 
 #[test]

@@ -328,6 +328,37 @@ fn assert_cursor(frame: &super::support::TestFrame, cursor: (usize, usize), row:
     assert_eq!(text.chars().nth(cursor.0), Some(cell));
 }
 
+/// Record the normalisation order oracle on this thread from now on.
+fn record_effects() {
+    tui::input_orchestration::EFFECTS.set(Some(Vec::new()));
+}
+
+/// The recorded normalisation effects, one list per normalised input; the
+/// rule that ends an input's normalisation is the last in its list.
+fn normalised_turns() -> Vec<Vec<&'static str>> {
+    const ENDS: &[&str] = &[
+        "wake",
+        "ignored",
+        "override-quit",
+        "entry-event",
+        "launcher-bury",
+        "launcher-hold",
+        "cursor-cancel",
+        "hold",
+        "route",
+    ];
+    let effects = tui::input_orchestration::EFFECTS.take().expect("recording");
+    let mut turns = vec![Vec::new()];
+    for effect in effects {
+        turns.last_mut().unwrap().push(effect);
+        if ENDS.contains(&effect) {
+            turns.push(Vec::new());
+        }
+    }
+    assert_eq!(turns.pop(), Some(Vec::new()), "unended normalisation");
+    turns
+}
+
 fn document_script_fixture() -> (
     crate::test_fixtures::FixtureDir,
     std::path::PathBuf,
@@ -987,6 +1018,80 @@ fn hosted_discovery_returns_to_the_selected_entry() {
 }
 
 #[test]
+fn hosted_picker_paste_is_owned_by_its_entry_host() {
+    use crate::tui::frame_state::{session, Fixture};
+    use std::fs;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::hosted_picker_paste_is_owned_by_its_entry_host",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("hosted-discovery");
+    for name in ["choice-alpha", "choice-beta", "zoxide"] {
+        fs::create_dir_all(fixture.path(name)).unwrap();
+    }
+    fs::write(
+        fixture.path("zoxide/db.txt"),
+        format!(
+            "0\t1\t{}\n0\t1\t{}\n",
+            fixture.path("choice-alpha").display(),
+            fixture.path("choice-beta").display()
+        ),
+    )
+    .unwrap();
+    tui::zoxide::capture_startup_settings(Arc::new(tui::zoxide::Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
+        Some(fixture.path("")),
+    )));
+    let path = fixture.path("a.org");
+    let raw = fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let steps = [
+        Step::Frame("Alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('z'), KeyModifiers::ALT)),
+        Step::Frame("choice-alpha"),
+        Step::Input(Duration::ZERO, Event::Paste("alpha".into())),
+        Step::Frame("Zoxide: alpha"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ),
+        Step::IdleTimeout,
+        quit_key(),
+    ];
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime: session(&fixture, 100),
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: fixture.path(""),
+        recent_files: vec![path],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    record_effects();
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    // Paste activates the picker's maps before its host takes the text; C-l
+    // in the picker's minibuffer is routed to the picker, not a refresh.
+    assert_eq!(
+        normalised_turns(),
+        [
+            &["route"][..],
+            &["paste-modes", "entry-event"],
+            &["route"],
+            &["override-quit"],
+        ]
+    );
+}
+
+#[test]
 fn split_palette_admits_the_owner_before_switching_windows() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{self as trace, Record, ResourceRole};
@@ -1104,6 +1209,7 @@ fn loop_refreshes_screen_and_expires_notice() {
         .notice("Timed notice".to_owned(), Duration::from_secs(60));
     let clock = initialized.runtime.frame.echo.test_clock();
     let expired = Instant::now() + Duration::from_secs(120);
+    record_effects();
     let script = Script::new(
         Rc::clone(&output),
         Rc::clone(&checkpoints),
@@ -1138,6 +1244,63 @@ fn loop_refreshes_screen_and_expires_notice() {
         .iter()
         .any(|row| row.contains("Timed notice")));
     assert_eq!(output.frames[checkpoints[2]].size, (54, 30));
+    // Focus and C-l outside a minibuffer refresh the tmux clients before the
+    // screen reset; the override quit ends its turn before any later rule.
+    assert_eq!(
+        normalised_turns(),
+        [
+            &["resize", "route"][..],
+            &["tmux-refresh", "focus", "route"],
+            &["tmux-refresh", "refresh", "route"],
+            &["override-quit"],
+        ]
+    );
+}
+
+#[test]
+fn resize_burst_normalises_each_admitted_resize_once() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::resize_burst_normalises_each_admitted_resize_once",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    record_effects();
+    let mut steps = vec![Step::Frame("First")];
+    steps.extend([80, 60, 54].map(|width| Step::Input(Duration::ZERO, Event::Resize(width, 30))));
+    steps.extend([
+        Step::Frame("First"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_eq!(
+        output.borrow().frames[checkpoints.borrow()[1]].size,
+        (54, 30)
+    );
+    // Routing may absorb later resizes into the burst; each resize the rules
+    // see resets the screen once, and none is replayed or held.
+    let turns = normalised_turns();
+    let (quit, resizes) = turns.split_last().unwrap();
+    assert_eq!(quit, &["override-quit"]);
+    assert!((1..=3).contains(&resizes.len()), "{turns:?}");
+    assert!(
+        resizes.iter().all(|turn| turn == &["resize", "route"]),
+        "{turns:?}"
+    );
 }
 
 #[test]
@@ -1431,9 +1594,21 @@ fn selected_document_commands_run_through_the_loop() {
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(output);
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    record_effects();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_selected_view_effects();
+}
+
+/// C-l inside the search keeps its search meaning: no refresh or replay.
+/// A staged document search may defer C-l and replay it once.
+fn assert_selected_view_effects() {
+    let turns = normalised_turns();
+    let (quit, routed) = turns.split_last().unwrap();
+    assert_eq!(quit, &["override-quit"]);
+    assert!((9..=10).contains(&routed.len()), "{turns:?}");
+    assert!(routed.iter().all(|turn| turn == &["route"]), "{turns:?}");
 }
 
 #[test]
@@ -1469,6 +1644,7 @@ fn selected_source_commands_run_through_the_loop() {
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(output);
+    record_effects();
     let (result, _) = tui::run_core(
         &source,
         &path,
@@ -1479,6 +1655,7 @@ fn selected_source_commands_run_through_the_loop() {
         false,
     );
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    assert_selected_view_effects();
 }
 
 fn install_shutdown_probe(runtime: &mut tui::frame_state::SessionRuntime, dir: &std::path::Path) {
@@ -1567,6 +1744,70 @@ fn source_startup_holds_bounded_typeahead_across_wake_and_resize() {
     let frame = &output.frames[checkpoints.borrow()[0]];
     let cursor = frame.cursor.expect("landed cursor");
     assert!(frame.rows[cursor.1].contains("line_256"));
+}
+
+#[test]
+fn held_startup_input_resets_the_screen_before_it_waits() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::held_startup_input_resets_the_screen_before_it_waits",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let text: String = (0..400)
+        .map(|n| format!("fn line_{n:03}() {{}}\n"))
+        .collect();
+    let SourceScriptFixture {
+        _fixture,
+        path,
+        source,
+        job,
+        release,
+    } = source_script_fixture("sample.rs", text.as_bytes(), true);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let steps = vec![
+        Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
+        Step::Input(Duration::ZERO, Event::Resize(54, 30)),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('e'), KeyModifiers::NONE)),
+        Step::Release(release.expect("gated source startup")),
+        Step::Frame("line_399"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ];
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    record_effects();
+    let (result, _) = tui::run_core(
+        &source,
+        &path,
+        None,
+        false,
+        tui::bootstrap::scripted_source_startup(job),
+        &mut transport,
+        false,
+    );
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    // A held resize fits the screen first and is not queued; the held keys
+    // replay in order once the source opens, then the quit ends the run.
+    assert_eq!(
+        normalised_turns(),
+        [
+            &["hold"][..],
+            &["resize", "hold"],
+            &["hold"],
+            &["hold"],
+            &["route"],
+            &["route"],
+            &["route"],
+            &["override-quit"],
+        ]
+    );
 }
 
 #[test]
@@ -1725,12 +1966,21 @@ fn launcher_quit_key_waits_while_opening() {
         .as_ref()
         .unwrap()
         .opening_pending());
+    record_effects();
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
     assert!(
         matches!(initialized.runtime.frame.input.typeahead.front(), Some(event)
         if matches!(event.event, Event::Key(key) if key.code == KeyCode::Char('q')))
+    );
+    // Fresh keys interrupt a pending acceptance before the launcher holds them.
+    assert_eq!(
+        normalised_turns(),
+        [
+            &["acceptance-interrupted", "launcher-hold"][..],
+            &["acceptance-interrupted", "override-quit"],
+        ]
     );
 }
 

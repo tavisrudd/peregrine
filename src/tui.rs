@@ -207,9 +207,9 @@ use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_orchestration::MinorModes;
 use input_orchestration::{
     active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
-    collect_scroll_burst, ignored_input, override_quits, poll_before_scroll_tail, refreshes_screen,
-    select_input_window, typeahead_input, wheel_pane, window_minor_mode, with_buffer_minor_modes,
-    PageRamp, ScrollBurst, TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
+    collect_scroll_burst, ignored_input, poll_before_scroll_tail, select_input_window,
+    typeahead_input, wheel_pane, window_minor_mode, with_buffer_minor_modes, PageRamp, ScrollBurst,
+    TypeaheadInput, WheelRamp, MAX_TYPEAHEAD,
 };
 use input_pace::{InputPace, Motion};
 use interaction_input::InputEvent;
@@ -4512,19 +4512,6 @@ fn show_xref_jump_note(runtime: &mut frame_state::SessionRuntime, note: String) 
     runtime.frame.echo.notice(note, Duration::from_secs(5));
 }
 
-/// Whether `input` means the user moved on from a pending `M-.` search: a
-/// key press, a click or the wheel, not pointer motion.
-fn cancels_pending_search(input: &Event) -> bool {
-    match input {
-        Event::Key(key) => key.kind != KeyEventKind::Release,
-        Event::Mouse(mouse) => !matches!(
-            mouse.kind,
-            MouseEventKind::Moved | MouseEventKind::Up(_) | MouseEventKind::Drag(_)
-        ),
-        _ => false,
-    }
-}
-
 /// Installs the `M-.` picker below the window, previewing its selection.
 fn show_xref_picker(runtime: &mut frame_state::SessionRuntime, mut picker: XrefPicker) {
     picker.show_selection(
@@ -7284,263 +7271,19 @@ fn run_core_loop(
             }
             let mut tree_link = None;
             let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
-                if let Some(mut input) = event_input.take() {
-                    let terminal_changed = if matches!(input, Event::Resize(..)) && output.inline()
-                    {
-                        let (width, height) = try_io!('turn, output.size());
-                        input = Event::Resize(width, height);
-                        output.region_changed()
-                    } else {
-                        false
-                    };
-                    if runtime.frame.admit_terminal_wake(
-                        frame_state::WakeInput::AfterSnapshot(&input),
-                        !terminal_changed,
-                        Trigger::Wake,
-                    ) {
-                        break 'turn Ok(Continue);
-                    }
-                    runtime.frame.display.timer.input_with_wait(
-                        Instant::now(),
-                        Trigger::of(&input),
-                        runtime.frame.input.interaction_timing.current_wait(),
-                    );
-                    if runtime.frame.input.xref_pending.is_some() && cancels_pending_search(&input)
-                    {
-                        // The user moved on: drop the search (cancelling its jobs) and
-                        // handle the input as usual.
-                        runtime.frame.input.xref_pending = None;
-                    }
-                    if ignored_input(&input) {
-                        interaction_context::disposition(
-                            crate::event_trace::InputDispositionKind::Ignored,
-                            None,
-                        );
-                        runtime
-                            .frame
-                            .input
-                            .interaction_timing
-                            .cancel_current(InteractionOutcome::NoChange, Instant::now());
-                        break 'turn Ok(Continue);
-                    }
-                    if let Some(invocation) = runtime.navigation.primary.pick_invocation.as_mut() {
-                        invocation.on_input(&input, runtime.navigation.app.entries.as_mut());
-                    }
-                    if runtime.navigation.app.entries.is_some()
-                        && runtime
-                            .frame
-                            .input
-                            .interrupt_acceptance(&input, from_deferred)
-                    {
-                        if let Some(entries) = &mut runtime.navigation.app.entries {
-                            entries.cancel_accept();
-                        }
-                    }
-                    // Override keys (`M--` quits) run before startup, overlays, pickers,
-                    // prompts and searches see the key. Returning drops every job and
-                    // runtime.frame.input.overlay and restores the terminal, exactly like `x q`.
-                    if !matches!(
+                if let Some(input) = event_input.take() {
+                    let mut input = match try_io!('turn, input_orchestration::normalise_input(
+                        runtime,
                         input,
-                        Event::Key(KeyEvent {
-                            code: KeyCode::Null,
-                            ..
-                        })
-                    ) && matches!(input, Event::Key(_) | Event::Mouse(_))
-                    {
-                        if let Some(service) = &mut runtime.frontend {
-                            service.input_supersedes(&mut runtime.navigation.pending_source_open);
-                        }
-                    }
-                    if override_quits(&mut runtime.frame.input.keymap, &input) {
-                        interaction_context::resolved_keymap(&runtime.frame.input.keymap);
-                        runtime.admit_command(ViewCommand::Quit);
-                        break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
-                    }
-                    if let Some(root) = runtime.navigation.take_launcher_accepted_root() {
-                        root_path = root;
-                    }
-                    // C-l repaints the whole runtime.frame.display.requested only in a document or source view;
-                    // in a minibuffer or picker it keeps its own meaning (the file
-                    // picker's parent directory, recentering a search).
-                    let minibuffer_open = !runtime.frame.input.overlay.is_none()
-                        || runtime
-                            .navigation
-                            .input_mode()
-                            .is_some_and(|mode| mode != KeyMode::Tree);
-                    let refreshes = matches!(input, Event::FocusGained)
-                        || refreshes_screen(&input, minibuffer_open);
-                    // A size that no longer matches the terminal becomes a resize event
-                    // here, before anything reads `runtime.frame.display.requested`; the input is replayed next
-                    // (the read above always leaves `runtime.frame.input.deferred_event` empty), and a
-                    // replayed C-l refreshes the tmux clients then.
-                    let checks_size = winch.take() || refreshes;
-                    let (resized, replay) = resize_on_size_change(
-                        input,
-                        checks_size,
-                        runtime.frame.display.surface,
-                        || output.size(),
-                    );
-                    input = resized;
-                    let replay = if output.region_changed() && !matches!(input, Event::Resize(..)) {
-                        let (width, height) = try_io!('turn, output.size());
-                        let prior = std::mem::replace(&mut input, Event::Resize(width, height));
-                        Some(prior)
-                    } else {
-                        replay
+                        from_deferred,
+                        winch,
+                        output,
+                        &mut root_path,
+                        &mut pending_entries,
+                    )) {
+                        input_orchestration::Normalised::Route(input) => input,
+                        input_orchestration::Normalised::End(turn) => break 'turn Ok(turn),
                     };
-                    if replay.is_some() {
-                        runtime.frame.input.deferred_event = replay.map(InputEvent::synthetic);
-                    } else if refreshes {
-                        runtime
-                            .navigation
-                            .tmux_refresh
-                            .request(runtime.navigation.tmux_pane.as_deref());
-                    }
-                    let focus_gained = matches!(input, Event::FocusGained);
-                    let manual_refresh = refreshes_screen(&input, minibuffer_open);
-                    if matches!(input, Event::Key(_) | Event::Mouse(_) | Event::Resize(..)) {
-                        let now = Instant::now();
-                        if runtime
-                            .navigation
-                            .pace
-                            .input(now, runtime.frame.display.frame_rate.interval())
-                        {
-                            // The first input after a pause draws at once, even right
-                            // after a background frame; only later inputs are paced.
-                            runtime.frame.display.restart_cadence();
-                        }
-                    }
-                    // The frame takes the terminal's size; the selected window's view
-                    // takes its own allocation, so every resize path below fits it.
-                    let surface = runtime.frame.display.surface;
-                    let terminal_resized = match input {
-                        Event::Resize(w, h) => {
-                            (w as usize, h as usize) != (surface.width, surface.height)
-                        }
-                        _ => false,
-                    };
-                    if let Event::Resize(width, height) = input {
-                        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                            entries.dirty |=
-                                entry_view::ENTRY_GEOMETRY | entry_view::ENTRY_DELIVERY;
-                        }
-                        let size = runtime.lay_out_windows(ScreenSize {
-                            width: width as usize,
-                            height: height as usize,
-                        });
-                        input = Event::Resize(size.width as u16, size.height as u16);
-                    }
-                    if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
-                        // Worker wakes can leave an unchanged-size resize queued.
-                        // Keep the accepted terminal image for that layout-only
-                        // event; clearing it would flash every unrelated pane.
-                        let change = if terminal_resized {
-                            frame_state::ScreenChange::Resize
-                        } else if manual_refresh {
-                            frame_state::ScreenChange::Refresh
-                        } else if focus_gained {
-                            frame_state::ScreenChange::Focus
-                        } else {
-                            frame_state::ScreenChange::Layout
-                        };
-                        runtime.frame.display.screen_changed(change);
-                        runtime.frame.display.redraw.request();
-                    }
-                    if matches!(input, Event::Paste(_)) {
-                        runtime.activate_key_modes();
-                    }
-                    if overlay::dispatch_entry_event(runtime, &input) {
-                        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                        if finish_overlay_work(runtime, &mut pending_entries) {
-                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
-                        }
-                        break 'turn Ok(Redraw);
-                    }
-                    let launcher_opening = runtime.frame.input.overlay.is_none()
-                        && runtime
-                            .navigation
-                            .app
-                            .entries
-                            .as_ref()
-                            .is_some_and(|entries| {
-                                entries.launcher_invocation() && entries.opening_pending()
-                            });
-                    if launcher_opening {
-                        let bury = match &input {
-                            Event::Key(key) if key.kind != KeyEventKind::Release => runtime
-                                .frame
-                                .input
-                                .keymap
-                                .command_in(keymap::Scope::Minor(keymap::Mode::EntrySearch), *key)
-                                .filter(|command| {
-                                    matches!(
-                                        command,
-                                        ViewCommand::BuryBuffer | ViewCommand::KillBuffer
-                                    )
-                                }),
-                            _ => None,
-                        };
-                        if let Some(command) = bury {
-                            runtime.admit_command(command);
-                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
-                        }
-                        break 'turn Ok(runtime.hold_input(input, frame_state::HoldReason::Waiting));
-                    }
-                    if runtime.frame.input.pending_cursor.is_some()
-                        && cancels_pending_open(&input)
-                        && matches!(&input, Event::Key(key) if key.kind != KeyEventKind::Release)
-                    {
-                        interaction_context::legacy_handler(
-                            "cancel-pending-cursor",
-                            runtime.navigation.telemetry_path(),
-                        );
-                        cursor_dispatch::cancel_pending(runtime);
-                        break 'turn Ok(Continue);
-                    }
-                    let selection_pending = runtime
-                        .navigation
-                        .app
-                        .entries
-                        .as_ref()
-                        .is_some_and(entry_view::EntryWindow::selection_pending);
-                    let cancel_selection = selection_pending
-                        && matches!(&input,
-            Event::Key(key) if key.kind != KeyEventKind::Release
-                && runtime.frame.input.keymap.command_in(
-                    keymap::Scope::Minor(keymap::Mode::EntrySearch), *key
-                ) == Some(ViewCommand::BuryBuffer));
-                    if cancel_selection {
-                        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                            entries.cancel_selection_input();
-                        }
-                        runtime
-                            .frame
-                            .input
-                            .cancel_typeahead(InteractionOutcome::Cancelled);
-                    }
-                    if selection_pending && !cancel_selection
-                        || runtime.frame.input.behind_typeahead(from_deferred)
-                        || runtime.frame.display.initial_resource.pending()
-                        || runtime.navigation.pending_initial_source.is_some()
-                        || runtime.navigation.stage_wait.is_some()
-                        || runtime.frame.input.window_wait.is_some()
-                        || runtime.frame.input.pending_cursor.is_some()
-                        || runtime
-                            .navigation
-                            .selected_view_mut()
-                            .companion()
-                            .is_some_and(|tree| tree.accepting)
-                    {
-                        let reason = if runtime.navigation.pending_initial_source.is_some()
-                            || runtime.frame.display.initial_resource.pending()
-                        {
-                            frame_state::HoldReason::InitialLoad
-                        } else {
-                            frame_state::HoldReason::Waiting
-                        };
-                        break 'turn Ok(runtime.hold_input(input, reason));
-                    }
                     // Queued terminal input is routed once, after startup waits, through
                     // the geometry of the completed frame. All handlers below read local
                     // coordinates; the frame's menus retain their own target and origin.

@@ -934,6 +934,18 @@ pub(super) enum ScreenChange {
     Layout,
 }
 
+#[cfg(test)]
+impl ScreenChange {
+    pub(super) fn name(&self) -> &'static str {
+        match self {
+            Self::Resize => "resize",
+            Self::Refresh => "refresh",
+            Self::Focus => "focus",
+            Self::Layout => "layout",
+        }
+    }
+}
+
 impl FrameDisplay {
     pub(super) fn screen_changed(&mut self, change: ScreenChange) {
         match change {

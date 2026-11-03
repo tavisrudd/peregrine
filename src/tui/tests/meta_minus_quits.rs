@@ -2,8 +2,8 @@
 //! sets for it, and during startup typeahead.
 
 use super::super::{
-    file_info::FileInfo, override_quits, typeahead_input, FileInfoAction, KeyMode, Keymap,
-    TypeaheadInput,
+    file_info::FileInfo, input_orchestration::override_quits, typeahead_input, FileInfoAction,
+    KeyMode, Keymap, TypeaheadInput,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 

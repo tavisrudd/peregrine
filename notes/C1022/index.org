@@ -133,6 +133,56 @@ Inventory remaining rules after directory/pick and frontend observers land.
 Move their sequence through existing owners into the small normalisation
 entry, preserving phase order and completing all gates.
 
+** Normalisation entry
+:PROPERTIES:
+:ID: org:01a19ede-acc1-715c-be52-4b2db94188af
+:ADDED: [2026-11-02 Mon 17:45]
+:END:
+=input_orchestration::normalise_input= now holds the ordered rules that ran
+inline in =run_core_loop= between terminal admission and routing. The loop
+calls it once per terminal input and either routes the returned input or ends
+the turn with the returned =Turn=, through the same =break 'turn= as before,
+so the turn-boundary, =Turn::apply= and frame-barrier bookkeeping after the
+turn is unchanged. I/O errors from the inline-region size query keep their
+=try_io!= path.
+
+The rules keep their order and their owners:
+
+| Rule                         | Owner called                                           |
+|------------------------------+--------------------------------------------------------|
+| Inline-region size           | =UiOutput::size=, =region_changed=                     |
+| Wake admission               | =FrameRuntime::admit_terminal_wake=                    |
+| =M-.= search cancellation    | =FrameInput::xref_pending= (dropping cancels jobs)     |
+| Ignored input                | =ignored_input=, interaction timing                    |
+| Pick cancellation            | =pick_invocation::Invocation::on_input= (C1018)        |
+| Acceptance interruption      | =FrameInput::interrupt_acceptance=                     |
+| Controller-open supersession | =frontend::Service::input_supersedes= (C1019)          |
+| =M--= override quit          | =override_quits=, =SessionRuntime::request_quit=       |
+| Launcher root                | =Navigation::take_launcher_accepted_root=              |
+| Size check, replay, C-l      | =resize_on_size_change=, =refreshes_screen=, tmux      |
+| Pacing                       | =InputPace::input=, =FrameDisplay::restart_cadence=    |
+| Resize layout, screen reset  | =lay_out_windows=, =FrameDisplay::screen_changed=      |
+| Paste maps                   | =SessionRuntime::activate_key_modes=                   |
+| Overlay entry input          | =overlay::dispatch_entry_event=, =finish_overlay_work= |
+| Launcher and pending holds   | =SessionRuntime::hold_input=                           |
+| Pending-cursor cancellation  | =cursor_dispatch::cancel_pending=                      |
+| Selection cancellation       | =EntryWindow::cancel_selection_input=                  |
+
+The C-l fact (=minibuffer_open=) and every hold fact are still read before
+the rules that follow them mutate state. =cancels_pending_search= moved with
+its only caller. C1019 named this card as the payback for its observer
+growth: the entry calls =input_supersedes= rather than carrying the
+cancellation block, and the serial observation =input_read= stays at the
+terminal read before this entry, where C1019 placed it.
+
+Order oracle: a test-only recorder (=input_orchestration::EFFECTS=, off unless
+a test enables it) lists each rule's effect. The scripted loop tests compare
+it for a resize, focus and C-l outside a minibuffer, a resize burst, C-l in a
+document and a source isearch, paste and C-l in the hosted zoxide picker, the
+=M--= quit, held startup input with a resize, and launcher input behind a
+pending opening. Moving the paste maps after the overlay entry or repeating
+the focus reset fails those tests.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a19e27-5779-73cf-b615-245a81eb6c0d
