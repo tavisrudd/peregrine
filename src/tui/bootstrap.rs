@@ -532,9 +532,10 @@ pub(crate) fn run_source(
     };
     let (width, height) = terminal::size()?;
     let mut link = FileLink {
-        // The same absolute path as links and pickers use, so the view is
-        // one buffer however it is reached later.
-        path: path.canonicalize().unwrap_or_else(|_| path.to_owned()),
+        // The raw spelling the resource was loaded from: it stays the visit,
+        // while the loader proves the canonical identity (window plan,
+        // decision-resource-alias-identity).
+        path: path.to_owned(),
         revision: None,
         line: None,
         search: None,
@@ -918,7 +919,8 @@ pub(super) fn initialize<'a>(
     let page_ramp = PageRamp::default();
     let deferred_event: Option<super::interaction_input::InputEvent> = None;
     let deferred_command: Option<ViewCommand> = None;
-    let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    // The launch spelling, as loaded; no UI-thread path resolution.
+    let start_path = path.to_owned();
     let root_path = entry_launch.as_ref().map_or_else(
         || start_path.clone(),
         |launch| launch.invocation_directory.clone(),

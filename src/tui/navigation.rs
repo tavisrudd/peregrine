@@ -1057,7 +1057,9 @@ impl StartupBuffers {
         let files = files.to_vec();
         let first = first.to_owned();
         let planning = WorkerJob::spawn("startup-paths", move |permit| {
-            let mut seen = HashSet::from([first]);
+            // The first file keeps its launch spelling; aliases of it are
+            // still recognised here, off the UI thread.
+            let mut seen = HashSet::from([first.canonicalize().unwrap_or(first)]);
             let mut paths = Vec::with_capacity(files.len());
             for file in files {
                 permit.check()?;

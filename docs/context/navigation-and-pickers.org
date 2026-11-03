@@ -1142,8 +1142,13 @@ accepted raw resource rather than independently reopening its pathname.
   until half a window of lines precedes the mark (at most four window heights
   back, else the section start), forward until the window fills.
 
+The first file keeps its launch spelling as the window's visit, with no
+UI-thread path resolution; the loader proves its canonical identity (window
+plan, =decision-resource-alias-identity=), so a symlinked launch returns from
+help or the =M-z= menu to the same buffer.
 Multiple CLI files use =navigation::StartupBuffers=. After the first usable
-frame, a worker resolves and deduplicates extra paths, then the window reserves
+frame, a worker resolves and deduplicates extra paths, including aliases of
+the first file, then the window reserves
 entries in argument order up to the ring limit. Only admitted or already listed
 paths enter the loader queue; excess files are reported once in the echo area.
 When there is excess, the success summary does not replace that notice.

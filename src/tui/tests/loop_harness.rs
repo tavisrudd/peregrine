@@ -1052,7 +1052,7 @@ fn controller_opens_two_uris_resolved_to_physical_files() {
 
 #[test]
 fn hosted_discovery_returns_to_the_selected_entry() {
-    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::frame_state::session;
     use std::fs;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::hosted_discovery_returns_to_the_selected_entry",
@@ -1060,23 +1060,7 @@ fn hosted_discovery_returns_to_the_selected_entry() {
     ) {
         return;
     }
-    let fixture = Fixture::new("hosted-discovery");
-    for name in ["choice-alpha", "choice-beta", "zoxide"] {
-        fs::create_dir_all(fixture.path(name)).unwrap();
-    }
-    fs::write(
-        fixture.path("zoxide/db.txt"),
-        format!(
-            "0\t1\t{}\n0\t1\t{}\n",
-            fixture.path("choice-alpha").display(),
-            fixture.path("choice-beta").display()
-        ),
-    )
-    .unwrap();
-    tui::zoxide::capture_startup_settings(Arc::new(tui::zoxide::Settings::from_environment(
-        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
-        Some(fixture.path("")),
-    )));
+    let fixture = hosted_discovery_fixture();
     for width in [100, 54] {
         let runtime = session(&fixture, width);
         let path = fixture.path("a.org");
@@ -1085,71 +1069,12 @@ fn hosted_discovery_returns_to_the_selected_entry() {
             crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width as u16, 30);
-        let mut steps = vec![
-            Step::Frame("Alpha"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('z'), KeyModifiers::ALT)),
-            Step::Frame("choice-alpha"),
-        ];
-        steps.extend(
-            "alpha"
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
-        steps.extend([
-            Step::Frame("Zoxide: alpha"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-            Step::Frame("M-x:"),
-            Step::Input(
-                Duration::ZERO,
-                key(KeyCode::Char('g'), KeyModifiers::CONTROL),
-            ),
-            Step::Frame("Zoxide: alpha"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-        ]);
-        steps.extend(
-            "describe-bindings"
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
-        steps.extend([
-            Step::Frame("describe-bindings"),
-            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
-            Step::Frame("Title: Help"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-            Step::Frame("M-x:"),
-            Step::Input(
-                Duration::ZERO,
-                key(KeyCode::Char('g'), KeyModifiers::CONTROL),
-            ),
-            Step::Frame("Title: Help"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-        ]);
-        steps.extend(
-            "beginning-of-buffer"
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
-        steps.extend([
-            Step::Frame("beginning-of-buffer"),
-            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
-            Step::Frame("Title: Help"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
-            Step::Frame("Zoxide: alpha"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-        ]);
-        steps.extend(
-            "directory-refresh"
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
-        steps.extend([
-            Step::Frame("directory-refresh"),
-            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
-            Step::Frame("Zoxide: alpha"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
-        ]);
         let checkpoints = Rc::new(RefCell::new(Vec::new()));
-        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let script = Script::new(
+            Rc::clone(&output),
+            Rc::clone(&checkpoints),
+            hosted_discovery_steps(),
+        );
         let _script = key_input::ScriptSession::start(script).unwrap();
         let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
         let mut initialized = tui::bootstrap::Initialized {
@@ -1165,31 +1090,13 @@ fn hosted_discovery_returns_to_the_selected_entry() {
             extras: Default::default(),
         };
         tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-        let frames = output.borrow();
-        let checkpoints = checkpoints.borrow();
-        for index in [2, 4, 11, 13] {
-            assert!(
-                frames.frames[checkpoints[index]]
-                    .rows
-                    .iter()
-                    .any(|row| row.contains("choice-alpha")),
-                "selected entry at width {width}"
-            );
-        }
+        assert_hosted_selection(&output, &checkpoints, width);
     }
 }
 
-#[test]
-fn hosted_picker_paste_is_owned_by_its_entry_host() {
-    use crate::tui::frame_state::{session, Fixture};
+fn hosted_discovery_fixture() -> crate::tui::frame_state::Fixture {
     use std::fs;
-    if !crate::test_fixtures::run_isolated(
-        "tui::tests::loop_harness::hosted_picker_paste_is_owned_by_its_entry_host",
-        |_| {},
-    ) {
-        return;
-    }
-    let fixture = Fixture::new("hosted-discovery");
+    let fixture = crate::tui::frame_state::Fixture::new("hosted-discovery");
     for name in ["choice-alpha", "choice-beta", "zoxide"] {
         fs::create_dir_all(fixture.path(name)).unwrap();
     }
@@ -1206,6 +1113,155 @@ fn hosted_picker_paste_is_owned_by_its_entry_host() {
         |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
         Some(fixture.path("")),
     )));
+    fixture
+}
+
+/// M-z, a query, help through M-x, q back, then a hosted command.
+fn hosted_discovery_steps() -> Vec<Step> {
+    let mut steps = vec![
+        Step::Frame("Alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('z'), KeyModifiers::ALT)),
+        Step::Frame("choice-alpha"),
+    ];
+    steps.extend(
+        "alpha"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("Zoxide: alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+        Step::Frame("M-x:"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ),
+        Step::Frame("Zoxide: alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ]);
+    steps.extend(
+        "describe-bindings"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("describe-bindings"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("Title: Help"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+        Step::Frame("M-x:"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        ),
+        Step::Frame("Title: Help"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ]);
+    steps.extend(
+        "beginning-of-buffer"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("beginning-of-buffer"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("Title: Help"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
+        Step::Frame("Zoxide: alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ]);
+    steps.extend(
+        "directory-refresh"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("directory-refresh"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("Zoxide: alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    steps
+}
+
+fn assert_hosted_selection(
+    output: &RefCell<TestOutput>,
+    checkpoints: &RefCell<Vec<usize>>,
+    width: usize,
+) {
+    let frames = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    for index in [2, 4, 11, 13] {
+        assert!(
+            frames.frames[checkpoints[index]]
+                .rows
+                .iter()
+                .any(|row| row.contains("choice-alpha")),
+            "selected entry at width {width}"
+        );
+    }
+}
+
+#[test]
+fn hosted_discovery_returns_after_a_symlinked_launch() {
+    use std::fs;
+    const WIDTH: &str = "PERE_TEST_HOSTED_WIDTH";
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    // Startup installs process-global tracing, so each width launches alone.
+    for width in [100, 54] {
+        if crate::test_fixtures::run_isolated(
+            "tui::tests::loop_harness::hosted_discovery_returns_after_a_symlinked_launch",
+            |command| {
+                command.env("XDG_CONFIG_HOME", state.path().join("config"));
+                command.env("XDG_STATE_HOME", state.path().join("state"));
+                command.env(WIDTH, width.to_string());
+            },
+        ) {
+            break;
+        }
+    }
+    let Some(width) = std::env::var(WIDTH).ok() else {
+        return;
+    };
+    let width: usize = width.parse().unwrap();
+    let fixture = hosted_discovery_fixture();
+    fs::create_dir_all(fixture.path("alias")).unwrap();
+    let alias = fixture.path("alias/a.org");
+    std::os::unix::fs::symlink(fixture.path("a.org"), &alias).unwrap();
+    let raw = fs::read_to_string(&alias).unwrap();
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &alias);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    output.borrow_mut().size = (width as u16, 30);
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        hosted_discovery_steps(),
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &alias, &mut transport);
+    // The launch spelling stays the visit: startup resolves no alias, so the
+    // menu origin and the help return name the file the same way.
+    assert_eq!(initialized.start_path, alias);
+    assert_eq!(initialized.runtime.navigation.key().0, alias);
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert_hosted_selection(&output, &checkpoints, width);
+}
+
+#[test]
+fn hosted_picker_paste_is_owned_by_its_entry_host() {
+    use crate::tui::frame_state::session;
+    use std::fs;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::hosted_picker_paste_is_owned_by_its_entry_host",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = hosted_discovery_fixture();
     let path = fixture.path("a.org");
     let raw = fs::read_to_string(&path).unwrap();
     let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
