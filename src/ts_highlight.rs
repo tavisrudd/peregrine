@@ -13,6 +13,8 @@ use tree_sitter::{Language, Node};
 
 #[cfg(test)]
 pub(crate) mod generator;
+#[rustfmt::skip]
+pub(crate) mod go;
 // Written by the generator; `generated_matchers_are_fresh` checks each module.
 #[rustfmt::skip]
 pub(crate) mod python;

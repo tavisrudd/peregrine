@@ -137,10 +137,15 @@ a second parser or service would be needed; memory requires a policy change;
 or a Go-only branch would be needed anywhere outside the descriptor data. Do
 not strip patterns or fall back to runtime =Query= painting to pass the gate.
 
-* TODO Failing Go regressions
+* DONE Failing Go regressions
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f715e28320
 :ADDED: [2026-10-21 Wed 18:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:29] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a427d14bab4e161ab
 :END:
 
 Read the landed C637 interface, then add the Go capability regression
@@ -148,10 +153,23 @@ Read the landed C637 interface, then add the Go capability regression
 (modelled on =python_shared_parse_keeps_the_mode_outline=). Both fail on main
 because =GO_MODE= has no =tree_sitter()= capability.
 
-* TODO Generated Go matcher
+Delivered: =go_mode_uses_shared_tree_colours_without_changing_its_policy= and
+=shared_parse_keeps_the_mode_outline= (the Python shared-parse test widened to
+a table over Python and Go). The Python policy test and the Go one share one
+assertion helper, =assert_shared_tree_colours=, instead of a copied body. On
+main both Go cases fail: the policy test panics with "Go supplies the shared
+tree colour capability" and the shared parse finds no capability to unwrap.
+(opus-5.5-medium)
+
+* DONE Generated Go matcher
 :PROPERTIES:
 :ID: org:01a19fd5-c961-7636-b145-ccdff2ef2196
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:29] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a427d14bab4e161ab
 :END:
 
 Add the =GENERATED= entry for the locked Go shipped query and the =GO_COLOUR=
@@ -159,10 +177,26 @@ Add the =GENERATED= entry for the locked Go shipped query and the =GO_COLOUR=
 commit =src/ts_highlight/go.rs=. The freshness, every-mode and
 capture-numbering checks include Go.
 
-* TODO Go mode on the shared tree colours
+Delivered: =GO_COLOUR= in =src/mode.rs=, a =go= entry in =GENERATED= over
+=tree_sitter_go::HIGHLIGHTS_QUERY= (crate 0.25.0), and the
+generated =src/ts_highlight/go.rs=. The shipped query stays inside the
+generator subset; its one =#match?= predicate (the builtin function names)
+generates without the regex runtime, so the module left the shared header's
+=Re=, =Atom=, =children_match= and =OnceLock= imports unused. Supervisor's
+call: the generator's uniform header now also allows =unused_imports=, as it
+already allowed unused helpers, which rewrote that one header line in
+=rust.rs= and =python.rs= with no other change, rather than teaching the
+generator to emit only the imports a module uses. (opus-5.5-medium)
+
+* DONE Go mode on the shared tree colours
 :PROPERTIES:
 :ID: org:01a19fd5-c961-7636-b145-ccdefe7b52bd
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:29] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a427d14bab4e161ab
 :END:
 
 Switch =GO_MODE.highlight= to a =TreeHighlight= with Python's policy values and
@@ -170,6 +204,17 @@ add Go quick sources to the oracle (receiver methods, qualified calls and
 types, builtins versus identifiers, raw and interpreted strings, comments,
 non-ASCII identifiers). The regressions pass, the oracle agrees with
 =QueryCursor=, and outline symbols are unchanged.
+
+Delivered: =GO_MODE.highlight= is a =TreeHighlight= with Python's policy
+(=full_pass= and =typed_rows= off). The oracle's Go sources are one fixture
+(receiver method with a non-ASCII name and type, qualified calls and a
+qualified type, builtins next to a variable that shadows =len=, interpreted,
+raw and rune literals with escapes, line and block comments, every literal
+and constant kind, an unclosed declaration at the end) and a window opened
+inside a long raw string. Every Go pattern is hit, so the list of unhit
+patterns is empty, and the generated rows agree with =QueryCursor=. The
+shared parse yields the same outline symbols as the outline parse.
+(opus-5.5-medium)
 
 * TODO Face coverage, comparison, screenshots and docs
 :PROPERTIES:

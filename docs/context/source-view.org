@@ -243,7 +243,7 @@ document facade. Resize continues to retain source caches and native owners.
   measurements as ignored tests over the same code.
   =src/ts_highlight.rs=: the generic =TreeSitterColour= capability data
   (grammar, generated =visit=, capture names) and the grammar-agnostic
-  matcher runtime; =src/ts_highlight/rust.rs= and =python.rs= are generated
+  matcher runtime; =src/ts_highlight/rust.rs=, =python.rs= and =go.rs= are generated
   from their shipped highlight queries, with Rust refinements in =rust.scm=,
   by the test-only =src/ts_highlight/generator.rs=.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
@@ -683,7 +683,7 @@ separate allocation cost. Source-worker lifecycle regressions live in
   A queued chunk at least four context windows beyond the exact frontier first
   gets approximate rows for the whole chunk, without touching the exact
   frontier or checkpoints. A mode whose =Highlight::tree_sitter= capability
-  names a grammar and generated matcher (Rust and Python) has no syntect parse at
+  names a grammar and generated matcher (Rust, Python and Go) has no syntect parse at
   all; see "Tree-sitter rows" below. In a syntect mode, including one with
   embedded regions, a fresh syntect parser
   starts at the nearest least indented line of the preceding 256 and parses
@@ -862,8 +862,8 @@ separate allocation cost. Source-worker lifecycle regressions live in
   component extraction still recurses through dotted-key nodes.
 
 * Tree-sitter rows
-A mode with a tree-sitter colour capability (=Highlight::tree_sitter=, Rust
-and Python) is coloured by its generated matcher, with no syntect parse; its
+A mode with a tree-sitter colour capability (=Highlight::tree_sitter=, Rust,
+Python and Go) is coloured by its generated matcher, with no syntect parse; its
 worker holds a =TreeHighlighter= instead of a =ChunkHighlighter=.
 
 One parse serves outline and colours. For a source up to 4 MiB
@@ -952,7 +952,7 @@ scripts/generate-highlight-matchers.sh   # rewrites src/ts_highlight/<grammar>.r
 Recorded debt: tree-sitter's colours differ from bat's (user decision
 2026-10-18 accepts this): it colours user types and path-qualified calls that
 bat leaves plain, and macro arguments stay plain without the injection query.
-Rust and Python =--print --pretty= visit the same tree-sitter rows and capture palette
+Rust, Python and Go =--print --pretty= visit the same tree-sitter rows and capture palette
 on a cancellable worker, retaining at most one 128-row styled batch. Excerpts
 start with their selected text and no earlier syntax context. Syntect modes
 keep bat output. A warm 128-row print-visitor fixture has a ceiling of 3354

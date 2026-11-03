@@ -174,6 +174,71 @@ broken = (
             &[],
         );
     }
+    if module == "go" {
+        let fixture = r#"package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Récepteur counts things.
+type Récepteur struct {
+	nombre int
+	names  []string
+}
+
+const (
+	first = iota
+	second
+)
+
+/* a block
+   comment */
+func (r *Récepteur) Método(prefix string) (int, error) {
+	len := 3
+	total := len + r.nombre*2
+	var ok bool = true && !false
+	var builder strings.Builder
+	builder.WriteString(prefix)
+	if r == nil || total >= 10 {
+		return 0, fmt.Errorf("bad\t%d\n", total)
+	}
+	values := make([]string, 0, cap(r.names))
+	values = append(values, strings.ToUpper(prefix), `raw\n`)
+	ch := make(chan rune, 1)
+	ch <- 'é'
+	go func() { defer close(ch) }()
+	for i, v := range values {
+		switch {
+		case i > 1:
+			fallthrough
+		default:
+			total += len(v)
+		}
+	}
+	f, c := 1.5e3, 2i
+	_ = map[string]interface{}{"f": f, "c": c, "ok": ok}
+	r.Método(prefix)
+	return total, nil
+}
+
+func broken(
+"#;
+        let multiline = format!(
+            "package main\n{}\nvar text = `\n{}`\n{}",
+            "func before() int {\n\treturn 1\n}\n".repeat(20),
+            "func fake() int {\n\treturn len(\"x\")\n}\n".repeat(75),
+            "func after() int {\n\treturn len(\"ok\")\n}\n".repeat(20),
+        );
+        return (
+            vec![
+                ("Go fixture".to_owned(), fixture.as_bytes().to_vec()),
+                ("Go multiline".to_owned(), multiline.into_bytes()),
+            ],
+            &[],
+        );
+    }
     assert_eq!(
         module, "rust",
         "the {module} matcher needs its own row oracle sources"

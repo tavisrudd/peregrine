@@ -866,6 +866,13 @@ pub(crate) static PYTHON_COLOUR: TreeSitterColour = TreeSitterColour {
     capture_names: crate::ts_highlight::python::CAPTURE_NAMES,
 };
 
+/// tree-sitter-go with the generated shipped highlight query.
+pub(crate) static GO_COLOUR: TreeSitterColour = TreeSitterColour {
+    language: || tree_sitter_go::LANGUAGE.into(),
+    visit: crate::ts_highlight::go::visit,
+    capture_names: crate::ts_highlight::go::CAPTURE_NAMES,
+};
+
 impl Highlight for ElispHighlight {
     fn syntax(&self) -> Option<&'static str> {
         Some("Lisp")
@@ -1579,7 +1586,12 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     }),
     name: Name::core("go-mode"),
     label: "Go",
-    highlight: Some(&SyntaxHighlight("Go")),
+    highlight: Some(&TreeHighlight {
+        syntax: "Go",
+        full_pass: false,
+        typed_rows: false,
+        colour: &GO_COLOUR,
+    }),
     doc: Some("Go source with its symbol outline"),
     definition_rules: Some(&definition_rules::GO),
     symbols: Some(&Grammar {

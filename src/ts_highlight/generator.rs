@@ -64,6 +64,12 @@ pub(crate) const GENERATED: &[Generated] = &[
         colour: &crate::mode::PYTHON_COLOUR,
         pattern_count: super::python::PATTERN_COUNT,
     },
+    Generated {
+        module: "go",
+        query: || tree_sitter_go::HIGHLIGHTS_QUERY.to_owned(),
+        colour: &crate::mode::GO_COLOUR,
+        pattern_count: super::go::PATTERN_COUNT,
+    },
 ];
 
 /// The [`GENERATED`] entry of `module`.
@@ -1231,8 +1237,8 @@ fn generate(language: &Language, query: &str, source_note: &str) -> Result<Strin
          //! Kind and field IDs are the linked grammar's; `generated_matchers_are_fresh`\n\
          //! fails when they or the query change.\n\
          \n\
-         // Generated code: unused helpers are kept for a uniform shape.\n\
-         #![allow(dead_code, unused_variables, clippy::all)]\n\
+         // Generated code: unused helpers and imports are kept for a uniform shape.\n\
+         #![allow(dead_code, unused_imports, unused_variables, clippy::all)]\n\
          \n\
          use std::sync::OnceLock;\n\
          \n\

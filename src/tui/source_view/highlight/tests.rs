@@ -1507,12 +1507,24 @@ fn the_shared_parse_outline_equals_the_outline_parse() {
     }
 }
 
+/// Each mode's one tree-sitter parse also yields the outline its own
+/// outline parse makes.
 #[test]
-fn python_shared_parse_keeps_the_mode_outline() {
-    let source = "@decorator\nclass Café:\n    def method(self):\n        def nested():\n            return len('x')\n        return nested()\n";
-    let (shared, parsed) = outlines(&crate::mode::PYTHON_MODE, source.as_bytes());
-    assert!(!shared.is_empty());
-    assert_eq!(shared, parsed);
+fn shared_parse_keeps_the_mode_outline() {
+    for (mode, source) in [
+        (
+            &crate::mode::PYTHON_MODE,
+            "@decorator\nclass Café:\n    def method(self):\n        def nested():\n            return len('x')\n        return nested()\n",
+        ),
+        (
+            &crate::mode::GO_MODE,
+            "package main\n\ntype Récepteur struct{ n int }\n\nfunc (r *Récepteur) Método() int {\n\treturn len(\"x\")\n}\n\nfunc main() {\n\tfmt.Println(Récepteur{}.Método())\n}\n",
+        ),
+    ] {
+        let (shared, parsed) = outlines(mode, source.as_bytes());
+        assert!(!shared.is_empty(), "{}", mode.label);
+        assert_eq!(shared, parsed, "{}", mode.label);
+    }
 }
 
 /// The same over the deep-open fixtures (`crate::test_fixtures::deep_open_dir`).

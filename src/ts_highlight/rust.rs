@@ -2,8 +2,8 @@
 //! Kind and field IDs are the linked grammar's; `generated_matchers_are_fresh`
 //! fails when they or the query change.
 
-// Generated code: unused helpers are kept for a uniform shape.
-#![allow(dead_code, unused_variables, clippy::all)]
+// Generated code: unused helpers and imports are kept for a uniform shape.
+#![allow(dead_code, unused_imports, unused_variables, clippy::all)]
 
 use std::sync::OnceLock;
 

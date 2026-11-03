@@ -2332,26 +2332,55 @@ fn worker_setup(source: &str, name: &str) -> WorkerSetup {
     }
 }
 
-#[test]
-fn python_mode_uses_shared_tree_colours_without_changing_its_policy() {
-    let source =
-        "@decorator\nclass Café:\n    def answer(self) -> int:\n        return len('value')\n";
-    let setup = worker_setup(source, "fixture.py");
-    assert_eq!(
-        crate::mode::mode_for(Path::new("fixture.py")),
-        &crate::mode::PYTHON_MODE
-    );
+/// A mode on the shared tree colours keeps Python's policy (no full pass,
+/// no typed rows, unlike Rust), names its grammar, and sends far rows with
+/// the source text.
+fn assert_shared_tree_colours(
+    name: &str,
+    mode: &'static crate::mode::MajorMode,
+    language: tree_sitter::Language,
+    source: &str,
+    line: usize,
+    text: &str,
+) {
+    let setup = worker_setup(source, name);
+    assert_eq!(crate::mode::mode_for(Path::new(name)), mode);
     assert!(!setup.highlight.full_pass());
     assert!(!setup.highlight.typed_rows());
     let rust = crate::mode::mode_for(Path::new("fixture.rs")).highlight();
     assert!(rust.full_pass());
     assert!(rust.typed_rows());
-    let colour = whole_parse(&setup).expect("Python supplies the shared tree colour capability");
-    assert_eq!((colour.language)(), tree_sitter_python::LANGUAGE.into());
-    let rows = far_rows("fixture.py", source, 2);
+    let colour = whole_parse(&setup)
+        .unwrap_or_else(|| panic!("{} supplies the shared tree colour capability", mode.label));
+    assert_eq!((colour.language)(), language);
+    let rows = far_rows(name, source, line);
     assert!(rows
         .iter()
-        .all(|(_, row)| pere_text::strip_ansi(row) == "class Café:"));
+        .all(|(_, row)| pere_text::strip_ansi(row) == text));
+}
+
+#[test]
+fn python_mode_uses_shared_tree_colours_without_changing_its_policy() {
+    assert_shared_tree_colours(
+        "fixture.py",
+        &crate::mode::PYTHON_MODE,
+        tree_sitter_python::LANGUAGE.into(),
+        "@decorator\nclass Café:\n    def answer(self) -> int:\n        return len('value')\n",
+        2,
+        "class Café:",
+    );
+}
+
+#[test]
+fn go_mode_uses_shared_tree_colours_without_changing_its_policy() {
+    assert_shared_tree_colours(
+        "fixture.go",
+        &crate::mode::GO_MODE,
+        tree_sitter_go::LANGUAGE.into(),
+        "package main\n\nfunc (r *Récepteur) Método() int {\n\treturn len(`value`)\n}\n",
+        3,
+        "func (r *Récepteur) Método() int {",
+    );
 }
 
 fn far_rows(name: &str, source: &str, line: usize) -> Vec<(bool, String)> {
