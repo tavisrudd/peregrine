@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1063
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Seen by the C1022 agent at 54 columns, not yet confirmed against base, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19eec-fe67-7470-acce-7d7b4bb2b65f
+:ADDED: [2026-11-02 Mon 18:01]
+:END:
+#+title: C1063 — Card property list cut off at phone width with no ellipsis
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19eec-fe67-7470-acce-7d7a18bf39f9
+:ADDED: [2026-11-02 Mon 18:01]
+:END:
+
+Where: an Org document view of a card (=pere notes/C<ID>/index.org=), in the
+card metadata line that lists its dependencies ("Depends on: …").
+
+Today, as seen by the C1022 agent, at 54 columns the line for
+=notes/C1022/index.org= ends at "C1018" with no ellipsis, so the last
+dependency (C1019) disappears silently; at 100 columns the full list shows.
+Not yet confirmed against an older binary, so it may predate the C1009
+loop refactors.
+
+Why it matters: a silently truncated list misleads on a phone, the width
+the viewer must work at; a cut-off line should wrap or show an ellipsis.
+
+Target: the dependency list wraps or ends with a visible ellipsis at narrow
+widths; nothing is dropped without a mark.
+
+Origin: seen by the C1022 agent during its tmux checks, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19eec-fe67-7470-acce-7d7935ad36b7
+:ADDED: [2026-11-02 Mon 18:01]
+:END:
+
+First reproduce at 54 columns with the deployed binary and with the base
+=5badfe2e7=; if it does not reproduce, cancel the card. Allowed paths: the
+card metadata rendering and its tests. Gate: a narrow-width test of the
+metadata line and an opened private-tmux screenshot at 54 columns.
+
+* TODO Card property list cut off at phone width with no ellipsis
+:PROPERTIES:
+:ID: org:01a19eec-fe67-7470-acce-7d789a42ebdb
+:ADDED: [2026-11-02 Mon 18:01]
+:END:
+
+Reproduce, then make the narrow line wrap or carry an ellipsis.
