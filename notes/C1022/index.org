@@ -123,10 +123,15 @@ Stop and record if: preserving a phase needs changed input/hold/return
 policy, a second owner or unapproved paths. Keep the two-approach/about-two-hour
 bound; name the missing fact rather than adding a runtime wrapper.
 
-* TODO Normalise in input orchestration
+* DONE Normalise in input orchestration
 :PROPERTIES:
 :ID: org:01a193b7-dfb1-75bf-9546-edc5996377b4
 :ADDED: [2026-10-31 Sat 13:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 18:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a2cb664d77614bb8c
 :END:
 
 Inventory remaining rules after directory/pick and frontend observers land.
@@ -196,6 +201,34 @@ cursor, accepting companion). =SessionRuntime::launcher_opening= and
 on one definition. The selection fact stays separate at each site: the release
 also requires no overlay, while the hold rule does not, and merging them would
 change the hold policy.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a19eeb-af5e-73f9-8aed-8b0c8a592c36
+:ADDED: [2026-11-02 Mon 18:00]
+:END:
+Size against =5badfe2e7=: =run_core_loop= is 262 physical production lines
+shorter. Production overall grows by 23 lines (=tui.rs= -275,
+=input_orchestration.rs= +272, =frame_state.rs= +26); 53 further lines are
+test-gated (the effect recorder and its call sites, and =ScreenChange::name=).
+The growth is the entry's signature, result type and documentation; no
+wrapper repeats an existing capability, and the shared hold facts already
+removed one duplicated policy. A later shrink candidate, not claimed here: a
+=SessionRuntime= user-quit method would replace the repeated
+=request_quit(Instant::now(), User).user_turn()= expression at the entry's
+three exits and at the other loop and executor sites.
+
+The fast motion instruction guard (=bench_fast.py=, base =5badfe2e7=, core 21,
+A/A null) passes on both commits; every workload is within -0.05% to +0.02%
+of the base, a wash rather than an improvement. Full workspace tests pass on
+the tip.
+
+Private tmux checks at 100 and 54 columns, with screenshots opened: an Org
+card resized to phone width and back, =C-l= in the document, an isearch where
+=C-l= kept the search and its prompt, the zoxide picker taking a bracketed
+paste as its query, =C-l= in that picker, =M-x= then =C-g= returning to the
+picker with its query, and =C-l= in a Markdown file after leaving it. No
+misalignment, residue or lost state appeared.
 
 * COMMENT grooming
 :PROPERTIES:
