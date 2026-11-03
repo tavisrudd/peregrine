@@ -909,6 +909,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 18:12] [[file:../C1059/index.org][C1059]] — Landed 7e96164bc..; +11 production, payback added to C1062 (hosted completion tail)
 - [2026-11-02 Mon 18:36] [[file:../C1062/index.org][C1062]] — Landed 9b6f080e3; production -32, pays back C1022 and C1059
 - [2026-11-02 Mon 18:53] [[file:../C1057/index.org][C1057]] — Landed c40f13f25; generated refresh waits for a pending visit
+- [2026-11-02 Mon 19:17] [[file:../C1066/index.org][C1066]] — Landed 2fbaa9e8a; refresh also waits for a pending source open
 * meta
 :PROPERTIES:
 :LANE:     peregrine
