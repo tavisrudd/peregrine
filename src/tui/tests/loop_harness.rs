@@ -894,6 +894,162 @@ fn deferred_controller_command_replies_after_dispatch() {
     assert!(replies[0].get("result").is_some(), "{}", replies[0]);
 }
 
+/// The `c fs view` controller side: it answers the viewer's `fs.resolve` with
+/// the physical `file:` URI of each `cards:NAME`, as the card provider does,
+/// and returns the reply to its own request.
+struct TwoUriController {
+    socket: std::os::unix::net::UnixStream,
+    reader: std::io::BufReader<std::os::unix::net::UnixStream>,
+    root: std::path::PathBuf,
+    next: u64,
+}
+
+impl TwoUriController {
+    fn call(&mut self, method: &str, params: serde_json::Value) -> serde_json::Value {
+        use std::io::{BufRead, Write};
+        self.next += 1;
+        let id = format!("controller:{}", self.next);
+        let request = serde_json::json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        writeln!(self.socket, "{request}").unwrap();
+        loop {
+            let mut line = String::new();
+            assert!(
+                self.reader.read_line(&mut line).unwrap() > 0,
+                "viewer closed"
+            );
+            let message: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if message["method"] == "fs.resolve" {
+                let name = message["params"]["uri"]
+                    .as_str()
+                    .unwrap()
+                    .strip_prefix("cards:")
+                    .unwrap();
+                let file = format!("file:{}", self.root.join(format!("{name}.org")).display());
+                let reply =
+                    serde_json::json!({"jsonrpc":"2.0","id":message["id"],"result":{"uri":file}});
+                writeln!(self.socket, "{reply}").unwrap();
+            } else if message["id"] == id.as_str() {
+                return message;
+            } else {
+                assert!(
+                    message.get("method").is_none(),
+                    "unexpected request {message}"
+                );
+            }
+        }
+    }
+
+    fn snapshot(&mut self) -> serde_json::Value {
+        self.call("session.snapshot", serde_json::json!({}))["result"].clone()
+    }
+}
+
+fn selected_uri(snapshot: &serde_json::Value) -> Option<&str> {
+    let selected = &snapshot["frames"][0]["windows"][0]["buffer"];
+    snapshot["buffers"]
+        .as_array()?
+        .iter()
+        .find(|buffer| buffer["id"] == *selected)?["uri"]
+        .as_str()
+}
+
+#[test]
+fn controller_opens_two_uris_resolved_to_physical_files() {
+    use crate::tui::frame_state::{session, Fixture};
+    use std::os::fd::IntoRawFd;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::controller_opens_two_uris_resolved_to_physical_files",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("controller-two-uris");
+    std::fs::write(fixture.path("c.org"), "* Gamma\nGamma paragraph\n").unwrap();
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let (viewer, peer) = std::os::unix::net::UnixStream::pair().unwrap();
+    peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let connection = crate::frontend::connect(viewer.into_raw_fd()).unwrap();
+    let mut runtime = session(&fixture, 100);
+    runtime.frontend = Some(tui::frontend::Service::new(Arc::clone(&connection.client)));
+    let mut controller = TwoUriController {
+        reader: std::io::BufReader::new(peer.try_clone().unwrap()),
+        socket: peer,
+        root: path.parent().unwrap().to_path_buf(),
+        next: 0,
+    };
+    let first = format!("file:{}", fixture.path("b.org").display());
+    let second = format!("file:{}", fixture.path("c.org").display());
+    let client = std::thread::spawn(move || {
+        let initialized = controller.call(
+            "session.initialize",
+            serde_json::json!({"version":1,
+                "providers":[{"id":"cards","schemes":["cards"],"scopes":["cards:"],
+                    "capabilities":["read","resolve","list"]}],
+                "limits":{"record_bytes":1048576,"pending_requests":32}}),
+        );
+        assert!(initialized.get("result").is_some(), "{initialized}");
+        // The first URI is ready once the viewer selects it under the
+        // address fs.resolve returned; each reply paces the next request.
+        let mut ready = None;
+        for _ in 0..100_000 {
+            let snapshot = controller.snapshot();
+            if snapshot["busy"] == false && selected_uri(&snapshot) == Some(first.as_str()) {
+                ready = Some(snapshot);
+                break;
+            }
+        }
+        let ready = ready.expect("the first URI was installed under its file: address");
+        let window = &ready["frames"][0]["windows"][0];
+        let opened = controller.call(
+            "ui.open",
+            serde_json::json!({"session":ready["session"],"connection":ready["connection"],
+                "frame":ready["frames"][0]["id"],"window":window["id"],
+                "buffer":window["buffer"],"uri":"cards:c"}),
+        );
+        assert!(opened.get("result").is_some(), "{opened}");
+        let after = controller.snapshot();
+        let shutdown = controller.call("session.shutdown", serde_json::json!({}));
+        (
+            selected_uri(&opened["result"]).map(str::to_owned),
+            selected_uri(&after).map(str::to_owned),
+            shutdown,
+        )
+    });
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::new(RefCell::new(Vec::new())),
+        [Step::Frame("Gamma"), Step::AwaitExit],
+    );
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: Some("cards:b".into()),
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    let (opened, after, shutdown) = client.join().unwrap();
+    assert_eq!(opened.as_deref(), Some(second.as_str()));
+    assert_eq!(after.as_deref(), Some(second.as_str()));
+    assert_eq!(shutdown["result"]["status"], "shutdown", "{shutdown}");
+    let output = output.borrow();
+    assert!(output
+        .frames
+        .iter()
+        .any(|frame| frame.rows.iter().any(|row| row.contains("Beta"))));
+    drop(connection);
+}
+
 #[test]
 fn hosted_discovery_returns_to_the_selected_entry() {
     use crate::tui::frame_state::{session, Fixture};

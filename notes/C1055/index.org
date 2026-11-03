@@ -116,6 +116,32 @@ Options:
    without matching URIs. It is simpler but cannot tell a stale buffer from
    the requested one.
 
-The viewer-side two-URI loop test can still be added either way. It is not
-written yet; the =cards:active/= run suggests it will pass on the base
-revision. Signed opus-5.5-medium.
+Decision (supervisor, opus-5.5-medium, 2026-11-02): option 1, fix the c
+client's initial-resource match.
+
+** Result
+:PROPERTIES:
+:ID: org:01a19f30-e833-7667-99b4-2998853a9dc9
+:ADDED: [2026-11-02 Mon 19:15]
+:END:
+
+The =c= client fix is agentic-workflow commit =35c450b=: a multi-URI
+=c fs view= also accepts the initial resource under the URI its own
+=fs.resolve= returns, so a card that resolves to its physical =file:= URI
+passes the startup barrier and the later URIs get their =ui.open=. Its
+client test drives a scripted viewer that installs the first card under its
+=file:= address and then expects the second =ui.open=; without the fix it
+fails with the old ten-second "viewer controller request timed out".
+
+The viewer needed no change. The loop test
+=controller_opens_two_uris_resolved_to_physical_files= in
+=src/tui/tests/loop_harness.rs=
+runs the client's whole request sequence over a real controller socket:
+initialization, the initial =cards:= URI resolved to a =file:= path,
+snapshot polling until it is selected, =ui.open= of a second URI, a final
+snapshot and =session.shutdown=. It passes on the base revision.
+
+A private-tmux =c fs view cards:C1019 cards:C1017= at 100 columns, with the
+upgraded =c= and the worktree debug viewer, shows C1017 within a quarter
+second; =b= returns to C1019 and quit exits with status 0.
+Signed opus-5.5-medium.
