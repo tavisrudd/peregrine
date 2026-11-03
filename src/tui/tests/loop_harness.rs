@@ -60,6 +60,8 @@ pub(in crate::tui) enum Step {
     MarkLabels(std::sync::mpsc::Sender<()>),
     MarkDeadline,
     Release(std::sync::mpsc::Sender<()>),
+    // Publish a detached-program notice, which the loop adds to `*log*`.
+    Notice(&'static str),
     AwaitExit,
     Error(u8),
     Signal,
@@ -153,6 +155,10 @@ impl Source for Script {
                         unreachable!()
                     };
                     release.send(()).map_err(io::Error::other)?;
+                }
+                Some(Step::Notice(text)) => {
+                    tui::external::push_notice((*text).to_owned());
+                    self.steps.pop_front();
                 }
                 Some(Step::Input(..) | Step::Click(..) | Step::RepeatClick(..)) => {
                     return Ok(PollResult::Ready)
@@ -3212,4 +3218,66 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             }
         }
     }
+}
+
+/// A `*log*` entry that lands while `q` waits to leave `*log*` refreshes the
+/// log without superseding the return: the previous buffer is shown.
+#[test]
+fn log_entry_during_pending_return_keeps_the_return() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::log_entry_during_pending_return_keeps_the_return",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let release = tui::navigation::gate_next_document_return();
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('l'), KeyModifiers::NONE)),
+            Step::Frame("*log*"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
+            Step::Notice("Probe entry"),
+            Step::Frame("Probe entry"),
+            Step::Release(release),
+            Step::Frame("Second"),
+            // Shown again, the log has the entry that landed meanwhile.
+            Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('l'), KeyModifiers::NONE)),
+            Step::Frame("ERROR"),
+            quit_key(),
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    if result.is_err() {
+        for f in &output.borrow().frames {
+            eprintln!("FRAME\n{}", f.rows.join("\n"));
+        }
+    }
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    let output = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    for frame in [checkpoints[3], checkpoints[4]] {
+        let rows = &output.frames[frame].rows;
+        assert!(!rows.iter().any(|row| row.contains("superseded")));
+    }
+    let shown = &output.frames[checkpoints[4]].rows;
+    assert!(shown
+        .iter()
+        .any(|row| row.contains("ERROR") && row.contains("Probe entry")));
 }

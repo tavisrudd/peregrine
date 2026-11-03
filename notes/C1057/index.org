@@ -68,3 +68,25 @@ appends to =*log*= during a pending =q= lands on the previous buffer.
 
 Reproduce deterministically in the harness, then make the log refresh
 leave a pending return alone.
+
+Delivered (opus-5.5-medium): =q= in =*log*= now always lands on the previous
+buffer when a log entry arrives before the return installs.
+
+- Root cause: the return from =*log*= to a file-backed document is a pending
+  "Document return" visit whose origin guard holds the shown buffer's prepared
+  snapshot. Each loop pass refreshed a shown generated buffer when its data
+  changed, and that rebuild replaced the snapshot, so =poll_visit= rejected the
+  return with "Return superseded before installation". Under load the worker
+  is slow enough for a slow-frame report to land in between.
+- Fix: =refresh_loop_generated= in =src/tui.rs= skips the refresh while a
+  pending visit exists. The departing visit wins in every generated buffer;
+  the buffer is made again when next shown, or refreshed on the next pass if
+  the visit fails. No entry is dropped: entries stay in =MessageLog=.
+- Regression: the loop-harness script
+  =log_entry_during_pending_return_keeps_the_return= holds the document
+  return's worker through a test-only gate, publishes a notice into =*log*=
+  between =q= and installation, then releases. It times out on the base
+  revision and passes with the fix; showing =*log*= again lists the entry.
+- Related, not fixed here: a link followed from =*log*= (duplicate-ID entries
+  carry links) resolves through =link_transaction= with the same origin
+  guard, so a refresh during its resolution drops the link silently.

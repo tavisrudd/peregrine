@@ -1318,6 +1318,21 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
     mark.path == key.0 && mark.revision == key.1
 }
 
+#[cfg(test)]
+thread_local! {
+    static DOCUMENT_RETURN_GATE: std::cell::Cell<Option<mpsc::Receiver<()>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Hold the next document return's worker, spawned on this thread, until the
+/// returned sender sends or drops, so a test can act while the return waits.
+#[cfg(test)]
+pub(super) fn gate_next_document_return() -> mpsc::Sender<()> {
+    let (release, gate) = mpsc::channel();
+    DOCUMENT_RETURN_GATE.set(Some(gate));
+    release
+}
+
 /// How many locations `q` returns through; older ones drop out.
 const MAX_FILE_HISTORY: usize = MAX_WINDOW_BUFFERS;
 
@@ -3013,7 +3028,13 @@ impl Navigation {
                             .begin_work()
                             .unwrap_or_else(|_| panic!("retained document is UI owned"));
                         let mark = saved.clone();
+                        #[cfg(test)]
+                        let gate = DOCUMENT_RETURN_GATE.take();
                         let job = WorkerJob::spawn_waking("Document return", move |permit| {
+                            #[cfg(test)]
+                            if let Some(gate) = gate {
+                                let _ = gate.recv();
+                            }
                             if resource.retained_file_is_usable(
                                 &mark.path,
                                 mark.revision.as_deref(),

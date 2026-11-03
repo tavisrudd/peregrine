@@ -3449,9 +3449,18 @@ fn poll_loop_visit(
     nav.poll_visit(pending, screen)
 }
 
+/// Refresh a shown generated buffer, unless a visit is pending: the visit
+/// leaves this buffer, and when it lands it checks that the buffer it left
+/// is unchanged, so a rebuild now would supersede it (`q` in `*log*` would
+/// be dropped). The buffer is made again when shown, or refreshed here once
+/// a failed visit leaves it on screen.
 #[inline(never)]
-fn refresh_loop_generated(data: &crate::mode::SessionData<'_>, nav: &mut Navigation) -> bool {
-    nav.refresh_generated(data)
+fn refresh_loop_generated(
+    data: &crate::mode::SessionData<'_>,
+    nav: &mut Navigation,
+    visit: &Option<PendingVisit>,
+) -> bool {
+    visit.is_none() && nav.refresh_generated(data)
 }
 
 /// Show what an open job prepared. A failed link is reported in the echo
@@ -6346,7 +6355,7 @@ fn run_core_loop(
             }
             if runtime.navigation.major_mode().generator().is_some() {
                 let (session, navigation, _, display) = runtime.session_data();
-                if refresh_loop_generated(&session, navigation) {
+                if refresh_loop_generated(&session, navigation, &pending_visit) {
                     display.timer.log_refreshed();
                     display.redraw.request();
                 }
