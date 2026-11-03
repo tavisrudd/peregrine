@@ -24,6 +24,13 @@ Captures the pane with `tmux -L SOCKET capture-pane -e -N` and renders it with
   indicator pairs and East Asian wide or fullwidth, else 1). The font size is set so that one
   advance equals one cell, which keeps ASCII runs on the grid too.
 
+- librsvg does not inherit text-decoration into a nested tspan, so the
+  positioned tspans written back carry the underline or line-through of the
+  freeze tspan around them. freeze drops reverse video, so the script swaps
+  the foreground and background colours itself while SGR 7 is in force.
+  freeze also drops bold (its SVG has no font-weight), which this script
+  cannot restore: check bold in the capture-pane text instead.
+
 Set PANE_SHOT_RAW=1 to skip both fixes and get the plain pipeline.
 """
 import os
@@ -88,6 +95,24 @@ def fix_params(match):
     return "\x1b[" + ";".join(out) + "m"
 
 
+def as_foreground(bg_param):
+    """The colour of a background SGR parameter as a foreground parameter."""
+    if bg_param == "49":
+        return "38;" + BG[3:]
+    if bg_param.startswith("48;"):
+        return "38;" + bg_param[3:]
+    return str(int(bg_param) - 10)
+
+
+def as_background(fg_param):
+    """The colour of a foreground SGR parameter as a background parameter."""
+    if fg_param == "39":
+        return "48;" + FG[3:]
+    if fg_param.startswith("38;"):
+        return "48;" + fg_param[3:]
+    return str(int(fg_param) + 10)
+
+
 def explicit_state(text):
     """tmux's capture carries SGR state from one line into the next and
     sends only the attributes that change, while freeze starts each line
@@ -97,7 +122,11 @@ def explicit_state(text):
     fg, bg, attrs = None, None, []
 
     def state():
-        params = ["0", fg or "39", bg or "49"] + attrs
+        f, b = fg or "39", bg or "49"
+        if "7" in attrs:
+            # reverse video: freeze ignores SGR 7, so swap the colours here
+            f, b = as_foreground(b), as_background(f)
+        params = ["0", f, b] + [a for a in attrs if a != "7"]
         return "\x1b[" + ";".join(params) + "m"
 
     def update(match):
@@ -213,6 +242,7 @@ def mask_text(text):
 TEXT_EL = re.compile(r'(<text x="([0-9.]+)px"[^>]*(?<!/)>)(.*?)(</text>)', re.S)
 TSPAN = re.compile(r"<tspan\b[^>]*?/>|(<tspan\b[^>]*?)>(.*?)</tspan>", re.S)
 TOKEN = re.compile(r"&[a-z#0-9]+;|.", re.S)
+DECORATION = re.compile(r'\stext-decoration="[^"]*"')
 
 
 def unmask_svg(svg, queue):
@@ -225,8 +255,10 @@ def unmask_svg(svg, queue):
         x0 = float(m.group(2))
         col = 0
 
-        def convert(body):
-            """Convert one stretch of text, advancing col per cell."""
+        def convert(body, deco=""):
+            """Convert one stretch of text, advancing col per cell. deco is
+            the enclosing tspan's text-decoration attribute, repeated on each
+            positioned tspan because librsvg does not inherit it."""
             nonlocal col
             out = []
             run = ""
@@ -234,7 +266,7 @@ def unmask_svg(svg, queue):
 
             def flush():
                 if run:
-                    out.append('<tspan x="%.2fpx">%s</tspan>' % (x0 + start * CELL, run))
+                    out.append('<tspan x="%.2fpx"%s>%s</tspan>' % (x0 + start * CELL, deco, run))
 
             for tok in TOKEN.findall(body):
                 if tok == FILL:
@@ -242,7 +274,7 @@ def unmask_svg(svg, queue):
                 elif tok == HEAD:
                     flush()
                     run = ""
-                    out.append('<tspan x="%.2fpx">%s</tspan>' % (x0 + col * CELL, escape(next(items), quote=False)))
+                    out.append('<tspan x="%.2fpx"%s>%s</tspan>' % (x0 + col * CELL, deco, escape(next(items), quote=False)))
                     col += 1
                     start = col
                 elif tok == "\n":
@@ -259,7 +291,8 @@ def unmask_svg(svg, queue):
             if mt.group(1) is None:
                 return mt.group(0)
             open_tag = re.sub(r'\sdx="[^"]*"', "", mt.group(1)) + ">"
-            return open_tag + convert(mt.group(2)) + "</tspan>"
+            deco = DECORATION.search(open_tag)
+            return open_tag + convert(mt.group(2), deco.group(0) if deco else "") + "</tspan>"
 
         body = m.group(3)
         out = []
@@ -310,4 +343,5 @@ def main():
         os.remove(svg)
 
 
-main()
+if __name__ == "__main__":
+    main()

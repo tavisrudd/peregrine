@@ -56,10 +56,35 @@ Allowed paths: =scripts/pane-shot= and its helpers,
 underlined link shows the underline; the other attributes are listed as
 shown or recorded as limits.
 
-* TODO pane-shot screenshots drop underline
+* DONE pane-shot screenshots drop underline
 :PROPERTIES:
 :ID: org:01a19f6f-9500-7568-90ae-8eb7e6cd9bc8
 :ADDED: [2026-11-02 Mon 20:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:13] \\
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a12b4155551c75779
+:END:
 
 Find where the underline is lost (capture flags or the freeze render) and fix it.
+
+The attribute survived every stage but the last: tmux's =capture-pane -e=
+carries SGR 4, freeze writes it as =text-decoration="underline"= on its
+tspan, and librsvg draws it from freeze's own SVG. The loss was in the
+script's own write-back: it wraps each run in a nested =<tspan x=...>= to
+put text on the cell grid, and librsvg does not inherit =text-decoration=
+into a nested tspan (it does inherit =font-style=, which is why italic
+always showed). The positioned tspans now repeat the enclosing decoration.
+
+Attributes in a screenshot now: underline, italic and strikethrough are
+drawn; reverse video is drawn by swapping the explicit foreground and
+background colours while SGR 7 is in force, since freeze ignores SGR 7.
+Bold remains a limit: freeze's SVG carries no =font-weight=, and the script
+has no channel to restore it; a bold-only distinction is checked in the
+=capture-pane -e= text. Recorded in =docs/context/ui-testing.org=. A
+reverse-video box starts a few pixels left of its text, a pre-existing
+freeze background-width quirk already noted in the script. Checked against
+a debug viewer on an Org file with links in a level-1 heading, a body line
+and a level-2 heading at 100 and 54 columns; reverse video was checked on a
+synthetic pane, as this view emits none. -- fable-5.1-medium

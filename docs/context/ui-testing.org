@@ -285,6 +285,9 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out
   colours from one line into the next and sends only changed attributes, so
   the script repeats the whole state on each line; without that, a row whose
   colour began on the line above looked uncoloured in the screenshot.
+  Underline, italic, strikethrough and reverse video show in the PNG;
+  bold does not (freeze writes no font-weight), so a distinction carried by
+  bold alone is checked in the =capture-pane -e= text, not the screenshot.
 - Address panes by ID (=-t %42=), never by the current pane or a window name.
 - Do not use fixed sleeps. Poll the capture until the expected text appears
   (for example 100 tries at 50 ms), and dump the screen when it times out.
@@ -370,6 +373,12 @@ click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal lin
   borders on rows with emoji, ZWJ families and CJK line up with
   =capture-pane= text. The font's glyph advance is assumed to be DejaVu Sans
   Mono's; set =PANE_SHOT_ADVANCE= (em) with =PANE_SHOT_FONT= for another font.
+  The positioned tspans it writes back repeat the enclosing underline or
+  line-through, because librsvg does not inherit =text-decoration= into a
+  nested tspan; reverse video is drawn by swapping the explicit colours,
+  since freeze ignores SGR 7. Bold is lost in freeze and stays a limit.
+  =scripts/test_pane_shot.py= covers the SGR and SVG rewriting
+  (=python3 -m unittest discover -s scripts -p test_pane_shot.py=).
 
 The directory content checker verifies the exact current query and result
 count alongside the scope label, and the query and pending-query label while
