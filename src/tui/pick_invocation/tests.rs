@@ -174,3 +174,19 @@ fn pick_eligibility_keeps_hosted_help_exception() {
     assert!(Invocation::eligible(Command::OpenProjectFile, false, false));
     assert!(Invocation::eligible(Command::InputSelfInsert, true, false));
 }
+
+// The gate is the only refusal of `picker-mode` during a pick: raw key and
+// pointer dispatch call `eligible` on the resolved command, and M-x availability
+// asks it through `Command::available`.
+#[test]
+fn pick_gate_refuses_picker_mode_by_key_and_by_name() {
+    for hosted in [false, true] {
+        assert!(!Invocation::eligible(Command::PickerMode, true, hosted));
+    }
+    assert!(Invocation::eligible(Command::PickerMode, false, false));
+    let mut context = super::super::keymap::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
+    context.entries_live = true;
+    assert!(Command::PickerMode.available(&context));
+    context.pick_invocation = true;
+    assert!(!Command::PickerMode.available(&context));
+}

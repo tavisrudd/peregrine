@@ -203,8 +203,9 @@ pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Ou
     )
 }
 
-/// Acceptance, and the refusal of a collection-policy change, while this
-/// invocation owns the window; `None` passes the command on.
+/// Acceptance while this invocation owns the window; `None` passes the command
+/// on. [`Invocation::eligible`] has already refused every command a pick must not
+/// run, `picker-mode` among them.
 pub(in crate::tui) fn command(nav: &mut Navigation, command: Command) -> Option<Turn> {
     let invocation = nav.primary.pick_invocation.as_ref();
     let explicit = command == Command::PickerAccept;
@@ -219,10 +220,7 @@ pub(in crate::tui) fn command(nav: &mut Navigation, command: Command) -> Option<
     {
         return Some(request(nav, explicit).map_or(Turn::Redraw, Turn::Exit));
     }
-    (command == Command::PickerMode && invocation.is_some()).then(|| {
-        nav.echo("Collection policy belongs to this picker invocation".to_owned());
-        Turn::Continue
-    })
+    None
 }
 
 pub(in crate::tui) fn poll(nav: &mut Navigation, may_finish: bool) -> Option<Outcome> {

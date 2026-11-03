@@ -54,10 +54,15 @@ Allowed paths: =src/tui/pick_invocation.rs= and its tests. Gate: one
 refusal remains; a test shows =picker-mode= is refused during a pick by key
 and by name; production lines shrink.
 
-* TODO Unreachable refused picker-mode branch in a pick invocation
+* DONE Unreachable refused picker-mode branch in a pick invocation
 :PROPERTIES:
 :ID: org:01a19f45-9eda-737a-a07f-58e5cc0c87d2
 :ADDED: [2026-11-02 Mon 19:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 20:00] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a8cff144bdb14590f
 :END:
 
 Confirm the branch is unreachable, then remove it in favour of the gate.
