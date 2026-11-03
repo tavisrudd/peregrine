@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1067
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Seen by the C1066 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19f32-9d83-7289-b47a-e46fc5296765
+:ADDED: [2026-11-02 Mon 19:17]
+:END:
+#+title: C1067 — Following and Opening targets in *log* are not links
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19f32-9d83-7289-b47a-e46e137cda6f
+:ADDED: [2026-11-02 Mon 19:17]
+:END:
+
+Where: the generated =*log*= buffer (=g l=), in its navigation entries.
+
+Today "Opened PATH" entries show the path as a clickable link, but the
+targets in "Following file:…" and "Opening file:…" entries are plain text:
+clicking one does nothing. Seen by the C1066 agent while testing links from
+the log; it predates that card.
+
+Why it matters: the log is where a user looks after a navigation went
+wrong, and the target of a follow or open that never landed is exactly the
+one they would want to retry. Plain text there looks like a link that does
+not work.
+
+Target: decide whether these targets should be links. If yes, they use the
+same link markup as "Opened" entries; if no, record the reason here and
+cancel.
+
+Origin: seen by the C1066 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19f32-9d83-7289-b47a-e46de88cf040
+:ADDED: [2026-11-02 Mon 19:17]
+:END:
+
+Allowed paths: the log entry formatting in =src/tui/message_log.rs= and
+the code that records follow/open entries, their tests. Gate: a test that
+the targets in Following and Opening entries are presented links, and a
+private-tmux click on one at 100 columns.
+
+* TODO Following and Opening targets in *log* are not links
+:PROPERTIES:
+:ID: org:01a19f32-9d82-7442-9b57-b6350df4b9ca
+:ADDED: [2026-11-02 Mon 19:17]
+:END:
+
+Check why only Opened entries carry link markup, then decide and implement.
