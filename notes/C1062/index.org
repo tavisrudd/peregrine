@@ -67,10 +67,15 @@ Start after C1059 lands (it edits code that quits). Allowed paths:
 Gate: no =user_turn= or =unreachable!= remains in the quit path; production
 lines shrink; the existing quit, survey-quit and =M--= tests pass unchanged.
 
-* TODO One user-quit method replaces the repeated request_quit user_turn expression
+* DONE One user-quit method replaces the repeated request_quit user_turn expression
 :PROPERTIES:
 :ID: org:01a19eec-6e2b-76a3-88f6-994823797f63
 :ADDED: [2026-11-02 Mon 18:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 18:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a6afc6047935a6c2b
 :END:
 
 Split the quit owner by origin and convert every caller.
@@ -117,6 +122,14 @@ wrapped call expressions) and pays back C1022's +23 almost in full; the
 completion tail delivers about 13 (the three quit-or-redraw tails become
 one, and =finish_overlay_work= exits with =?=) and pays back C1059's +11.
 Together they cover both cards' growth, net -2.
+
+Validation on 9b6f080e3: the full workspace tests pass; the fast
+motion and key-repeat instruction guard against 1f4dd8b21 passes on every
+workload (paired instruction ratios within 0.03 percent, inside the A/A
+null). In a private tmux at 100 and 54 columns, =q= on the last buffer,
+=M--= and =x q= exit with status 0; the =M-z= menu cancel restores the view
+and accept opens the chosen directory; =pere pick --zoxide= exits with
+status 1 on =Esc= (cancellation) and opens the listing on accept.
 
 * COMMENT grooming
 :PROPERTIES:
