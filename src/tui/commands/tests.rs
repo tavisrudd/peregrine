@@ -348,15 +348,38 @@ fn editor_arguments(
     std::fs::read_to_string(log).unwrap()
 }
 
+/// Whether `M-x open-in-editor` offers the command, as the palette that
+/// `M-x` opens filters it.
+fn palette_offers_editor(runtime: &mut SessionRuntime, locals: &mut Locals) -> bool {
+    use crate::tui::overlay::Overlay;
+    assert_eq!(
+        turn(locals.run(runtime, Command::Execute, named())),
+        Some("redraw")
+    );
+    let Overlay::CommandPalette(palette) = &mut runtime.frame.input.overlay else {
+        panic!("M-x opens the palette");
+    };
+    palette.query = "open-in-editor".to_owned();
+    palette.refresh();
+    let offered = palette.selected_command() == Some(Command::EditInEditor);
+    runtime.frame.input.overlay = Overlay::None;
+    offered
+}
+
 #[test]
 fn editor_handoff_names_the_selected_view_location() {
     let fixture = Fixture::new("executor-editor");
 
-    // A document hands off point's physical origin.
+    // A document hands off point's physical origin; M-x offers it there,
+    // with the tree focused as well.
     let mut runtime = session(&fixture, 100);
     let mut locals = Locals::new(&runtime);
     let (editor, log) = logging_editor(&fixture.path(""));
     runtime.editor = editor;
+    assert!(palette_offers_editor(&mut runtime, &mut locals));
+    runtime.navigation.app.enter_tree();
+    assert!(palette_offers_editor(&mut runtime, &mut locals));
+    runtime.navigation.app.cancel_tree();
     runtime
         .navigation
         .app
@@ -385,6 +408,7 @@ fn editor_handoff_names_the_selected_view_location() {
     let (editor, log) = logging_editor(&fixture.path(""));
     source.editor = editor;
     let path = source.navigation.current_path.clone();
+    assert!(palette_offers_editor(&mut source, &mut locals));
     turn(locals.run(&mut source, Command::LineDown, named()));
     turn(locals.run(&mut source, Command::ForwardWord, named()));
     let view = source.navigation.source_view.as_ref().unwrap();
@@ -401,10 +425,12 @@ fn editor_handoff_names_the_selected_view_location() {
     assert_eq!(editor_arguments(&mut source, &mut locals, &log), expected);
     source.editor.cancel();
 
-    // A generated buffer has no file position, and nothing starts.
+    // A generated buffer has no file position: M-x hides the command,
+    // and run anyway nothing starts.
     let mut generated = session(&fixture, 100);
     let mut locals = Locals::new(&generated);
     turn(locals.run(&mut generated, Command::Help, named()));
+    assert!(!palette_offers_editor(&mut generated, &mut locals));
     assert_eq!(
         turn(locals.run(&mut generated, Command::EditInEditor, named())),
         Some("redraw")

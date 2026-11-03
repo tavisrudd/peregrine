@@ -1783,7 +1783,8 @@ buffer and removes its older entries from switching and return history.
 
 #### Editor
 
-`M-RET` opens the current location in an editor. Set `PERE_EDITOR` to a command
+`M-RET` (`M-x open-in-editor`) opens the current location in an editor. M-x
+lists it wherever the key would open one. Set `PERE_EDITOR` to a command
 and optional arguments; it falls back to `FZFX_EDITOR`, then `EDITOR`, then
 `emacsclient --no-wait`. A variable that is empty or blank counts as unset. The
 command is split into words with shell quoting rules, so

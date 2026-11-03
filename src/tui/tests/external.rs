@@ -98,6 +98,10 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
     };
     assert_eq!(restored.app.cursor, expected_cursor);
     assert_eq!(restored.app.top, expected_top);
+    // `M-RET` refuses standard input, so `M-x` does not offer the editor.
+    use crate::tui::buffer::StorePoint;
+    assert!(restored.app.editor_location().is_some());
+    assert!(!restored.app.editor_supported());
     assert!(restored.app.folded.contains(&nested));
     let permit = crate::worker::WorkerPermit::for_test();
     assert!(restored

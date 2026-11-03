@@ -1949,6 +1949,7 @@ impl Command {
         Self::Suspend,
         Self::FileInfo,
         Self::StoreLink,
+        Self::EditInEditor,
         Self::SearchHeadings,
         Self::IsearchForward,
         Self::ToggleTree,
@@ -2015,7 +2016,6 @@ impl Command {
     #[cfg(test)]
     const KEYED: &'static [Command] = &[
         Self::Quit,
-        Self::EditInEditor,
         Self::ShowFileMarks,
         Self::Execute,
         Self::NextItem,

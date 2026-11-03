@@ -32,14 +32,19 @@ impl buffer::StorePoint for App {
             .is_ok()
         })
     }
+    /// Asks of the origin `editor_location` opens, so `M-x` lists
+    /// `open-in-editor` exactly where `M-RET` would start the editor.
     fn editor_supported(&self) -> bool {
-        self.source_origin(self.cursor).is_some_and(|origin| {
+        self.editor_origin().is_some_and(|origin| {
             super::external::editor_source_supported(&origin.source.path, &origin.source.resource)
         })
     }
-    /// The physical origin of point, through member and copied text.
+    /// The physical origin of point, through member and copied text; text
+    /// from a resource with no physical file has no location.
     fn editor_location(&self) -> Option<super::external::editor::Request> {
-        let origin = self.editor_origin()?;
+        let origin = self
+            .editor_origin()
+            .filter(|origin| origin.source.resource.has_physical_origin())?;
         let (line, column) = origin.line_column();
         Some(super::external::editor::Request {
             path: origin.source.path.clone(),

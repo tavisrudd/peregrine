@@ -58,11 +58,46 @@ Allowed paths: =src/tui/store_link.rs=, the availability filter in
 that the palette lists the command in an Org file with a source origin, and
 a private-tmux =M-x open-in-editor= at 100 columns.
 
-* TODO M-x does not list open-in-editor in Org buffers
+* DONE M-x does not list open-in-editor in Org buffers
 :PROPERTIES:
 :ID: org:01a19e7c-968c-75d3-86cc-13b858756e3f
 :ADDED: [2026-11-02 Mon 15:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a2abb2c02846c828c
+:END:
 
 Find why the availability check fails in the palette's context while the
 key path succeeds, and make both use one answer.
+
+** Cause and fix
+:PROPERTIES:
+:ID: org:01a19f42-ffcc-7602-a7ed-0b79e78e4515
+:ADDED: [2026-11-02 Mon 19:35]
+:END:
+
+Two separate causes, both fixed (opus-5.5-medium):
+
+- The palette never offered the command at all. =EditInEditor= sat in the
+  test-only =KEYED= list of
+  [[file-rev:cd3c33ccc:src/tui/keymap.rs][keymap.rs]] (commands =M-x=
+  cannot start), a leftover from when the editor location came from a
+  click. Since C1015 the handoff reads point through
+  =StorePoint::editor_location=, so =M-x= can run it; the command moves to
+  =EXECUTABLE=. Its availability arm in =Command::available= was already
+  there and is unchanged. This is a one-entry list move, not a change to how
+  commands register (C424 territory).
+- The availability answer read a different point than the key. In a
+  document, =editor_supported= resolved the cursor row's origin
+  (=source_origin=), while =editor_location= resolves =editor_origin=. Both
+  now read =editor_origin=, and =editor_location= also refuses origins
+  without a physical file, as the source view's already does. Standard
+  input stays refused by the executor's explicit check, and
+  =editor_supported= answers false there.
+
+Coverage: the editor handoff executor test opens =M-x= and asks for
+=open-in-editor= in an Org document (with and without tree focus) and a
+source view, where it is listed, and in a generated buffer, where it is
+hidden; the stdin buffer test asserts no editor support.

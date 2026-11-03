@@ -143,7 +143,9 @@ meaning. Local viewer navigation retains those filename bytes as a path.
   startup provider configuration and optional versioned provider description.
   The request's file, line and column come from the selected view's
   =StorePoint::editor_location=, beside its =editor_supported= availability
-  answer: a document names point's resolved
+  answer, which =M-x= filters =open-in-editor= by. Both read the same point
+  origin (a document's =editor_origin=), so =M-x= lists the command exactly
+  where =M-RET= would start the editor: a document names point's resolved
   physical origin, a source view its point line and character column in the
   resource's physical file. Generated rows and resources without a physical
   origin have no location, and stdin is refused before launch.
