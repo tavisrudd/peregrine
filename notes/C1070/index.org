@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1070
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1069 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19f6f-9500-7568-90ae-8eba28114efb
+:ADDED: [2026-11-02 Mon 20:24]
+:END:
+#+title: C1070 — pane-shot screenshots drop underline
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19f6f-9500-7568-90ae-8eb9d8798a57
+:ADDED: [2026-11-02 Mon 20:24]
+:END:
+
+Where: the UI-testing tooling, =scripts/pane-shot=, which turns a private
+tmux pane into a PNG (through =freeze=) for the screenshot checks every
+UI-visible card does, per =docs/context/ui-testing.org=.
+
+Today the PNG drops the underline attribute, so an underlined link renders
+exactly like its surrounding text. In the default theme a link in a level-1
+heading differs from the heading only by its underline, so screenshots of
+=*log*= show its links as plain heading text. That led to C1069 being filed
+for a rendering problem that was not there; the raw pane output shows the
+underline.
+
+Why it matters: agents and reviewers judge UI changes from these screenshots;
+a missing attribute produces false bug reports and can hide real regressions
+in link, hover or selection styling.
+
+Target: pane-shot screenshots show underline (and check the other SGR
+attributes the viewer uses: bold, italic, reverse, strikethrough).
+
+Origin: found by the C1069 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19f6f-9500-7568-90ae-8eb81b53d59e
+:ADDED: [2026-11-02 Mon 20:24]
+:END:
+
+Allowed paths: =scripts/pane-shot= and its helpers,
+=docs/context/ui-testing.org=. Gate: a screenshot of a pane with an
+underlined link shows the underline; the other attributes are listed as
+shown or recorded as limits.
+
+* TODO pane-shot screenshots drop underline
+:PROPERTIES:
+:ID: org:01a19f6f-9500-7568-90ae-8eb7e6cd9bc8
+:ADDED: [2026-11-02 Mon 20:24]
+:END:
+
+Find where the underline is lost (capture flags or the freeze render) and fix it.
