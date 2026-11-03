@@ -51,12 +51,19 @@ pub(super) fn execute(
     ex: &mut Executor<'_>,
 ) -> Executed {
     use ViewCommand::*;
+    if let Some(turn) = overlays::hosted(command, inv.key, ex) {
+        return Ok(Some(turn));
+    }
     if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
         return Ok(Some(turn));
     }
     let runtime = &mut *ex.runtime;
     match command {
         Quit => Ok(Some(runtime.request_quit(Instant::now(), User).user_turn())),
+        ZoxideJump => {
+            open_zoxide_menu(runtime, String::new(), false);
+            Ok(Some(Continue))
+        }
         command if command.is_window_command() => {
             windows::run(runtime, command, inv.key, ex.pending_visit.is_some())
         }
@@ -466,6 +473,26 @@ mod links {
 /// Commands that open a menu or picker overlay.
 mod overlays {
     use super::*;
+
+    /// A menu hosted over the window, such as the zoxide jump, runs the
+    /// commands its entry host takes; a cancel or accept completes it here.
+    pub(super) fn hosted(
+        command: ViewCommand,
+        key: Option<KeyEvent>,
+        ex: &mut Executor<'_>,
+    ) -> Option<Turn> {
+        let runtime = &mut *ex.runtime;
+        let host = runtime.frame.input.overlay.entry_host_mut()?;
+        if matches!(host.command(command, key), entry_view::Action::Pass) {
+            return None;
+        }
+        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+        Some(if finish_overlay_work(runtime, ex.pending_entries) {
+            runtime.request_quit(Instant::now(), User).user_turn()
+        } else {
+            Redraw
+        })
+    }
 
     pub(super) fn open(command: ViewCommand, ex: &mut Executor<'_>) -> Executed {
         let runtime = &mut *ex.runtime;

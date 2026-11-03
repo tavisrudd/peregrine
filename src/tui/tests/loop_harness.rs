@@ -3053,3 +3053,163 @@ fn executor_groups_run_by_key_and_by_name() {
         }
     }
 }
+
+// The zoxide jump from a document, from its own hosted menu and from a
+// directory listing, and the hosted menu's commands: editing runs in the host,
+// and cancel and accept complete the menu.
+#[test]
+fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
+    use crate::event_trace::{self as trace, Record};
+    use crate::tui::frame_state::{session, Fixture};
+    use std::fs;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::hosted_zoxide_commands_and_the_jump_run_through_the_executor",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("hosted-zoxide-commands");
+    for name in ["choice-alpha", "choice-beta", "zoxide"] {
+        fs::create_dir_all(fixture.path(name)).unwrap();
+    }
+    fs::write(
+        fixture.path("zoxide/db.txt"),
+        format!(
+            "0\t1\t{}\n0\t1\t{}\n",
+            fixture.path("choice-alpha").display(),
+            fixture.path("choice-beta").display()
+        ),
+    )
+    .unwrap();
+    tui::zoxide::capture_startup_settings(Arc::new(tui::zoxide::Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
+        Some(fixture.path("")),
+    )));
+    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
+    let typed = |text: &str| {
+        text.chars()
+            .map(|ch| press(KeyCode::Char(ch), KeyModifiers::NONE))
+            .collect::<Vec<_>>()
+    };
+    for width in [100, 54] {
+        let runtime = session(&fixture, width);
+        let path = fixture.path("a.org");
+        let raw = fs::read_to_string(&path).unwrap();
+        let source =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        output.borrow_mut().size = (width as u16, 30);
+        let mut steps = vec![
+            Step::Frame("Alpha"),
+            press(KeyCode::Char('z'), KeyModifiers::ALT),
+            Step::Frame("choice-alpha"),
+        ];
+        steps.extend(typed("beta"));
+        steps.extend([
+            Step::Frame("Zoxide: beta"),
+            // Hosted editing (checkpoint 3).
+            press(KeyCode::Backspace, KeyModifiers::NONE),
+            Step::Frame("Zoxide: bet"),
+            press(KeyCode::Backspace, KeyModifiers::NONE),
+            Step::FrameWithout("Zoxide: bet"),
+            // The jump from its own menu starts a fresh query (checkpoint 5).
+            press(KeyCode::Char('z'), KeyModifiers::ALT),
+            Step::FrameWithout("Zoxide: be"),
+            // Cancel returns to the document (checkpoint 6).
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::FrameWithout("Zoxide:"),
+            // The jump by name, then accept (checkpoints 7 to 11).
+            press(KeyCode::Char('x'), KeyModifiers::ALT),
+        ]);
+        steps.extend(typed("zoxide-jump"));
+        steps.extend([
+            Step::Frame("M-x"),
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            Step::Frame("Zoxide:"),
+        ]);
+        steps.extend(typed("beta"));
+        steps.extend([
+            Step::Frame("Zoxide: beta"),
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            Step::FrameWithout("Zoxide:"),
+            Step::Frame("choice-beta"),
+            // The jump from the directory listing, then cancel back to it
+            // (checkpoints 12 and 13).
+            press(KeyCode::Char('z'), KeyModifiers::ALT),
+            Step::Frame("Zoxide:"),
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::FrameWithout("Zoxide:"),
+            press(KeyCode::Char('-'), KeyModifiers::ALT),
+        ]);
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _script = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let mut initialized = tui::bootstrap::Initialized {
+            runtime,
+            frame_scratch: Default::default(),
+            winch: tui::resize_events::WinchFlag::register(),
+            start_path: path.clone(),
+            root_path: fixture.path(""),
+            recent_files: vec![path],
+            pending_initial_source: None,
+            pending_entries: None,
+            frontend_uri: None,
+            extras: Default::default(),
+        };
+        let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+        assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+        let frames = output.borrow();
+        let checkpoints = checkpoints.borrow();
+        let shows = |index: usize, text: &str| {
+            frames.frames[checkpoints[index]]
+                .rows
+                .iter()
+                .any(|row| row.contains(text))
+        };
+        assert!(shows(5, "Zoxide:"), "fresh menu at width {width}");
+        assert!(shows(6, "Alpha"), "document after cancel at width {width}");
+        assert!(
+            shows(11, "choice-beta"),
+            "listing after accept at width {width}"
+        );
+        assert!(
+            shows(12, "Zoxide:"),
+            "jump from the listing at width {width}"
+        );
+        assert!(
+            shows(13, "choice-beta"),
+            "listing after cancel at width {width}"
+        );
+        let mut records = Vec::new();
+        trace::flush();
+        while let Ok(batch) = reader.try_recv() {
+            records.extend(batch.records[..batch.len].iter().flatten().copied());
+        }
+        for (command, admissions) in [
+            (tui::ViewCommand::ZoxideJump, 4),
+            (tui::ViewCommand::InputDeleteBackward, 2),
+            (tui::ViewCommand::MenuCancel, 2),
+        ] {
+            let identity = command.identity();
+            let ids: Vec<_> = records
+                .iter()
+                .filter_map(|record| match record {
+                    Record::Command { context, name, .. } if *name == identity.short => {
+                        Some(context.event_id)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                ids.len(),
+                admissions,
+                "{command:?} admissions at width {width}"
+            );
+            for id in ids {
+                super::support::assert_trace_command(&records, id, command);
+            }
+        }
+    }
+}

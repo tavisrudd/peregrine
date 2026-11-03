@@ -8032,10 +8032,7 @@ fn run_core_loop(
                         }
                     }
                     if let KeyResolution::Command(command) = resolution {
-                        if runtime.frame.input.overlay.entry_capabilities().is_some()
-                            && command != ViewCommand::InputSelfInsert
-                            && !command.available(&command_context(runtime))
-                        {
+                        if overlay::hosted_refuses(runtime, command) {
                             break 'turn Ok(Redraw);
                         }
                         // The asynchronous snapshot reply continues the original
@@ -8062,31 +8059,6 @@ fn run_core_loop(
                     runtime.frame.input.which_key_visible = false;
                     runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                         .then(|| Instant::now() + WHICH_KEY_DELAY);
-                    if resolution == KeyResolution::Command(ViewCommand::ZoxideJump) {
-                        open_zoxide_menu(runtime, String::new(), false);
-                        break 'turn Ok(Continue);
-                    }
-                    let hosted_handled = match resolution {
-                        KeyResolution::Command(command) => runtime
-                            .frame
-                            .input
-                            .overlay
-                            .entry_host_mut()
-                            .is_some_and(|host| {
-                                !matches!(
-                                    host.command(command, original_key),
-                                    entry_view::Action::Pass
-                                )
-                            }),
-                        _ => false,
-                    };
-                    if hosted_handled {
-                        runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
-                        if finish_overlay_work(runtime, &mut pending_entries) {
-                            break 'turn Ok(runtime.request_quit(Instant::now(), User).user_turn());
-                        }
-                        break 'turn Ok(Redraw);
-                    }
                     if runtime.frame.input.overlay.is_none() {
                         if let KeyResolution::Command(command) = resolution {
                             if runtime

@@ -80,3 +80,70 @@ under the growth rule, and the fast instruction guard passes.
 
 Inventory the remaining pre-execute checks after C1015 and C1020 land,
 then move the hosted-menu and zoxide ones to their owners.
+
+Inventory at =5badfe2e7=, in loop order inside =match command_origin= of
+[[file-rev:5badfe2e7:src/tui.rs][run_core_loop]]:
+
+| Check                                                    | Owner today or next               | This card |
+|----------------------------------------------------------+-----------------------------------+-----------|
+| Which-key prefix-menu command                            | prefix menu display               | stays     |
+| Frontend dispatch observer                               | frontend service (C1019)          | stays     |
+| Resolution source (deferred, palette, overlay, key)      | loop routing                      | stays     |
+| Pick-invocation gate and =PickerCancel= rewrite          | =pick_invocation=                 | stays     |
+| Hosted availability gate, before admission               | hosted entry menu                 | moves     |
+| Admission, snapshot reply, =RefreshInteractionStats=     | C1021                             | stays     |
+| Which-key state reset                                    | loop routing                      | stays     |
+| Zoxide jump (=ZoxideJump= opens the menu)                | zoxide menu                       | moves     |
+| Hosted command dispatch and its completion               | hosted entry menu                 | moves     |
+| Entry-window arms (launcher quit, picker accept, ...)    | none: C1020 did not take them     | stays     |
+| Search-command hold and selected-view search input       | search UI                         | stays     |
+
+The pick-invocation gate reads the hosted fact
+(=entry_capabilities().is_some()=) only as an input to eligibility; it is
+not hosted dispatch and stays with the pick gate. The hosted availability
+gate must keep running before admission, so an unavailable command is
+neither admitted nor run; it becomes one call on the overlay. The hosted
+dispatch and the zoxide jump need nothing between them and the executor:
+with a hosted menu open the entry-window and search checks are skipped
+(both require no overlay), and for =ZoxideJump= the entry window, the
+selection session, the viewport preview and every search handler pass. The
+hosted host passes =ZoxideJump= too, so the jump may follow the hosted
+dispatch. Both become the executor's first steps: hosted dispatch, then the
+=ZoxideJump= row.
+
+Delivered (opus-5.5-medium): =commands::execute= first offers the command
+to a hosted menu (=overlays::hosted=: the host's command, then its cancel or
+accept through =finish_overlay_work=, quitting when a pick is cancelled),
+and =ZoxideJump= is a route row right after =Quit=. The pre-admission
+refusal is one call, =overlay::hosted_refuses=. Phase order and the hosted
+return are unchanged.
+
+| Slice                                   | Production (physical) | run_core_loop | Test |
+|-----------------------------------------+-----------------------+---------------+------|
+| hosted dispatch, jump row, refusal call |                   +11 |           -28 | +198 |
+
+The growth is the two doc-commented functions and their signatures. Payback:
+C1022 owns the loop's =dispatch_entry_event= call, whose four-line tail
+(preview-ready dirty bit, =finish_overlay_work=, quit or redraw) repeats the
+tail of =overlays::hosted=; one shared completion removes that copy.
+
+Behaviour notes. The entry window's =command_with_key= now sees
+=ZoxideJump= before the jump and passes it; its only side effect, clearing
+=direct_accept=, is a no-op because only the zoxide source narrows
+directories and it exists only inside the hosted menu. During isearch,
+=M-z= does not resolve to =ZoxideJump= on the base either, so the search
+handlers are unaffected.
+
+Tests: the loop-harness script
+=hosted_zoxide_commands_and_the_jump_run_through_the_executor= (passes on
+the base) runs =M-z= from an Org document, from the hosted menu itself and
+from a directory listing, by name through =M-x=, hosted editing, cancel and
+accept at 100 and 54 columns, and counts one admission per command. The
+unchanged =hosted_discovery_returns_to_the_selected_entry= script still
+covers =M-x= from the hosted menu and =C-g= back to it. The executor test
+=the_hosted_menu_runs_before_the_route= checks that =Quit= cancels a hosted
+menu rather than the session and what the refusal admits; it rejected the
+mutation that moves the hosted dispatch after the route. The refusal is not
+reachable by key in the harness (the zoxide map's typing fallback and the
+early overlay paths take the global keys first), so the executor test
+covers it directly.

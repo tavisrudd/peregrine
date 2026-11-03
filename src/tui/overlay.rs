@@ -259,6 +259,18 @@ impl Overlay {
     take_overlay!(take_xref, Xref, Box<XrefPicker>);
 }
 
+/// A hosted menu refuses, before admission, each command that is not
+/// available over it (`Command::available`); typed text always reaches the
+/// host.
+pub(super) fn hosted_refuses(
+    runtime: &super::frame_state::SessionRuntime,
+    command: ViewCommand,
+) -> bool {
+    runtime.frame.input.overlay.entry_capabilities().is_some()
+        && command != ViewCommand::InputSelfInsert
+        && !command.available(&super::command_context(runtime))
+}
+
 /// Route non-key input only when an overlay owns an entry host.
 pub(super) fn dispatch_entry_event(
     runtime: &mut super::frame_state::SessionRuntime,

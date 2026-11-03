@@ -927,9 +927,12 @@ Tree-only views and viewport previews answer with their selected position.
   its fold-only mutation permits one reflow after restoration and reveal.
 
 - =src/tui/commands.rs=: the command executor. =run_core_loop= resolves a
-  key, M-x choice or internal request, admits it, applies the pick, hosted-menu,
-  entry and search-hold policies that still precede execution, and calls
-  =execute= once. One =match= on the =Copy= command routes to the window,
+  key, M-x choice or internal request, admits it, applies the pick, entry and
+  search-hold policies that still precede execution, and calls =execute=
+  once. A menu hosted over the window, the zoxide directory menu today,
+  takes the commands its entry host handles first, and its cancel or accept
+  completes there; then one =match= on the =Copy= command, where the zoxide
+  jump is an ordinary row, routes to the window,
   buffer, link, overlay, diagnostics and view groups in the precedence of the
   former loop arms; the groups call the existing owners (=cursor_dispatch=,
   =run_visibility_command=, line wrap, fill column, heading display, survey,
@@ -945,10 +948,11 @@ Tree-only views and viewport previews answer with their selected position.
   reach. Editor handoff asks the selected view's
   =StorePoint::editor_location=.
   Remaining in the loop before the call: the which-key prefix menu, the
-  frontend dispatch observer, pick-invocation gating, hosted-menu and zoxide
-  commands, the entry-window arms (left for C1020's selected-entry
-  conversion), =RefreshInteractionStats= (it needs the admission's repeat
-  result before the search hold) and search-command holds.
+  frontend dispatch observer, pick-invocation gating, the hosted menu's
+  refusal of commands it does not offer (=overlay::hosted_refuses=, which
+  must precede admission), =RefreshInteractionStats= (it needs the
+  admission's repeat result before the search hold), the entry-window arms
+  (no card owns them since C1020 left them) and search-command holds.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Qualified namespace and name values come from =src/command_name.rs=;
   command identities retain their mode association and dispatch here.

@@ -466,3 +466,41 @@ fn an_open_mark_picker_keeps_pop_mark() {
     ));
     assert_eq!(runtime.navigation.app.cursor, point);
 }
+
+// The zoxide jump opens its hosted menu; the host then takes the commands it
+// offers before any route, so `Quit` cancels the menu instead of the session.
+// The loop's gate refuses, before admission, what the menu does not offer.
+#[test]
+fn the_hosted_menu_runs_before_the_route() {
+    use crate::tui::overlay::{hosted_refuses, Overlay};
+    let fixture = Fixture::new("executor-hosted");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    assert_eq!(
+        turn(locals.run(&mut runtime, Command::ZoxideJump, named())),
+        Some("continue")
+    );
+    assert!(matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)));
+    assert!(hosted_refuses(&runtime, Command::EnlargeWindow));
+    for offered in [
+        Command::Execute,
+        Command::ZoxideJump,
+        Command::MenuCancel,
+        Command::InputSelfInsert,
+    ] {
+        assert!(!hosted_refuses(&runtime, offered), "{offered:?}");
+    }
+    // A command the host passes reaches its route with the menu still open.
+    assert_eq!(
+        turn(locals.run(&mut runtime, Command::ToggleDamageOverlay, named())),
+        Some("redraw")
+    );
+    assert!(matches!(runtime.frame.input.overlay, Overlay::Zoxide(_)));
+    assert_eq!(
+        turn(locals.run(&mut runtime, Command::Quit, named())),
+        Some("redraw")
+    );
+    assert!(runtime.frame.input.overlay.is_none());
+    assert!(locals.pending_entries.is_none());
+    assert!(!hosted_refuses(&runtime, Command::EnlargeWindow));
+}
