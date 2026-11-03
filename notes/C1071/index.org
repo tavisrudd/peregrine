@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1071
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   night supervisor 2026-11-02: merging second refinements of C649 C901 C806 C762
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-02 Mon 22:24]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state STARTED → DONE [2026-11-02 Mon 23:47]
+  Note: 982d19f8a
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
