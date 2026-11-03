@@ -60,5 +60,13 @@
           default = peregrine;
           inherit peregrine;
         });
+
+      # Python with pyte for scripts/bench_fast.py and the other pyte-based
+      # scripts: `nix develop .#bench --command python3 scripts/bench_fast.py ...`.
+      devShells = forAllSystems (pkgs: {
+        bench = pkgs.mkShell {
+          packages = [ (pkgs.python3.withPackages (p: [ p.pyte ])) ];
+        };
+      });
     };
 }

@@ -54,10 +54,15 @@ Allowed paths: =flake.nix= (a dev shell or app only), =scripts/=,
 =docs/context/measurement.org=. Gate: the documented command runs the guard
 from a clean shell.
 
-* TODO Ready nix command for the fast instruction guard's pyte dependency
+* DONE Ready nix command for the fast instruction guard's pyte dependency
 :PROPERTIES:
 :ID: org:01a19e7a-b310-70d1-8e09-348f850b439b
 :ADDED: [2026-11-02 Mon 15:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:44] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:aeeaf99416cb365f0
 :END:
 
 Add the pyte-enabled entry point and name it in the fast-tier recipe.

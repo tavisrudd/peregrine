@@ -605,12 +605,19 @@ checks, power requirements and verdicts. Performance cards and checkpoints
 use the full retained release tier below. Their instruction populations differ;
 compare two arms of one tier, never a fast arm against a full release arm.
 
+The script needs a Python with pyte, which plain =python3= on this host lacks.
+The flake's =bench= dev shell supplies it from the locked nixpkgs (no =--impure=);
+run every fast-tier command through it from the repository root.
+
 #+begin_src sh
 # Compare committed card base and candidate on the assigned counter core.
-choom -n 1000 -- python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label card
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label card
 # Validate two independent same-source builds when the fast profile changes.
-choom -n 1000 -- python3 scripts/bench_fast.py HEAD HEAD --cpu 17 --label fast-aa
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py HEAD HEAD --cpu 17 --label fast-aa
 #+end_src
+
+The same shell runs the other pyte-based scripts (=scripts/pick_cli_check.py=,
+=python3 -m unittest scripts.bench_motion scripts.bench_ab=).
 
 =scripts/bench_fast.py= builds both arms through
 =retain-bin.sh --fast-arm control|candidate= and calls the unchanged
