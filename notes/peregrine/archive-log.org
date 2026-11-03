@@ -916,6 +916,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 19:51] [[file:../C1063/index.org][C1063]] — Landed f0e979bca (rebased, make test on tip); ellipsis on card link rows and the directory root line
 - [2026-11-02 Mon 20:00] [[file:../C1065/index.org][C1065]] — Landed 704a8d417; failing-child stderr was already shown, PERE_ISOLATED_STDERR shows passing children
 - [2026-11-02 Mon 20:00] [[file:../C1056/index.org][C1056]] — Landed e9aa37fa4; nix develop .#bench
+- [2026-11-02 Mon 20:01] [[file:../C1060/index.org][C1060]] — Landed 320f41f3b; production -9
 * meta
 :PROPERTIES:
 :LANE:     peregrine
