@@ -355,14 +355,14 @@ impl Buffer {
     pub(super) fn major_mode(&self) -> &'static MajorMode {
         match self {
             Buffer::Document(document) => document.app.buffer.major_mode(),
-            Buffer::Source(view) => view.major_mode,
+            Buffer::Source(view) => view.major_mode(),
         }
     }
 
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
         match self {
             Self::Document(document) => document.app.buffer.resource().clone(),
-            Self::Source(view) => view.buffer.resource.clone(),
+            Self::Source(view) => view.buffer.resource().clone(),
         }
     }
 
@@ -1649,7 +1649,7 @@ impl Navigation {
     pub(super) fn major_mode(&self) -> &'static MajorMode {
         self.source_view
             .as_ref()
-            .map_or(self.app.buffer.major_mode(), |view| view.major_mode)
+            .map_or(self.app.buffer.major_mode(), |view| view.major_mode())
     }
 
     pub(super) fn key(&self) -> BufferKey {
@@ -2162,7 +2162,7 @@ impl Navigation {
         {
             let resource = self.source_view.as_ref().map_or_else(
                 || self.app.buffer.resource().clone(),
-                |view| view.buffer.resource.clone(),
+                |view| view.buffer.resource().clone(),
             );
             self.store
                 .admit_resource(runtime, resource)
@@ -2384,7 +2384,7 @@ impl Navigation {
     ) -> Option<std::sync::Arc<crate::resource::ResourceData>> {
         let resource = self.source_view.as_ref().map_or_else(
             || self.app.buffer.prepared_document().resource().clone(),
-            |view| view.resource.clone(),
+            |view| view.resource().clone(),
         );
         file_resource_for_mode(resource, self.major_mode())
     }
@@ -3840,10 +3840,10 @@ impl Navigation {
                     let Buffer::Source(view) = p.payload else {
                         unreachable!()
                     };
-                    if self.major_mode() == view.major_mode
+                    if self.major_mode() == view.major_mode()
                         && std::sync::Arc::ptr_eq(
-                            &self.source_view.as_ref().unwrap().buffer.resource,
-                            &view.buffer.resource,
+                            self.source_view.as_ref().unwrap().buffer.resource(),
+                            view.buffer.resource(),
                         )
                     {
                         self.source_view = Some(*view);

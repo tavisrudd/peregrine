@@ -281,7 +281,7 @@ fn source_reload_resize_keeps_peer_bundle_and_admits_latest_geometry() {
         .source_view
         .as_ref()
         .unwrap()
-        .resource
+        .resource()
         .text()
         .unwrap()
         .contains("inserted"));
@@ -613,7 +613,7 @@ fn reload_retains_a_real_files_explicit_fundamental_mode() {
     assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
     assert_eq!(nav.selected_id, id);
     assert_eq!(
-        nav.source_view.as_ref().unwrap().resource.text().unwrap(),
+        nav.source_view.as_ref().unwrap().resource().text().unwrap(),
         "new source\n"
     );
 }

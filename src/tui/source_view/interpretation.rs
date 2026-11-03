@@ -12,9 +12,14 @@ pub(in crate::tui) struct SourceInterpretation {
     pub(super) service: Arc<super::service::SourceService>,
     pub(super) projections:
         Arc<super::super::entry_view::Retired<super::projection::ProjectionCache>>,
-    pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
-    /// The buffer's major mode.
-    pub(in crate::tui) major_mode: &'static MajorMode,
+    /// The loaded resource. Set once in `SourceView::open_in_mode` and never
+    /// reassigned: a reload capture reuses the old view's outline arrays as
+    /// belonging to this resource (C649). Readers outside `source_view` use
+    /// [`Self::resource`].
+    pub(super) resource: Arc<crate::resource::ResourceData>,
+    /// The buffer's major mode. Set once and never reassigned, for the same
+    /// reason as `resource`; readers outside `source_view` use [`Self::major_mode`].
+    pub(super) major_mode: &'static MajorMode,
     pub(super) comment_link_syntax: Option<&'static dyn crate::mode::CommentLinks>,
     pub(super) path: PathBuf,
     pub(super) path_label: String,
@@ -35,6 +40,16 @@ pub(in crate::tui) struct SourceInterpretation {
 }
 
 impl SourceInterpretation {
+    /// The loaded resource this interpretation was built from.
+    pub(in crate::tui) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
+        &self.resource
+    }
+
+    /// The buffer's major mode.
+    pub(in crate::tui) fn major_mode(&self) -> &'static MajorMode {
+        self.major_mode
+    }
+
     /// Whether source line `line` (1-based) can hold a comment link.
     pub(super) fn may_hold_link(&self, line: usize) -> bool {
         line.checked_sub(1)

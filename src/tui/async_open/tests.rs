@@ -161,7 +161,12 @@ fn prepared_source_uses_exact_captured_bytes_after_deletion() {
         Some((resource, modified)),
     );
     let view = job.wait_result().unwrap().into_source();
-    assert!(view.buffer.resource.text().unwrap().contains("fn retained"));
+    assert!(view
+        .buffer
+        .resource()
+        .text()
+        .unwrap()
+        .contains("fn retained"));
 }
 
 #[test]

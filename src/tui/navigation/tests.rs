@@ -959,7 +959,7 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
     let Buffer::Source(view) = &window.view else {
         panic!("mode rebind must change the actual view")
     };
-    assert_eq!(view.buffer.major_mode, &crate::mode::FUNDAMENTAL_MODE);
+    assert_eq!(view.buffer.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
     assert_eq!(view.frame_layout().window, WindowId::at(2));
     assert_eq!(view.panel_geometry().0, 54);
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
@@ -1008,7 +1008,7 @@ fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
         "source loading still returns a worker job"
     );
     finish_pending_visit(&mut nav, visit);
-    let fresh = &nav.source_view.as_ref().unwrap().buffer.resource;
+    let fresh = &nav.source_view.as_ref().unwrap().buffer.resource();
     assert!(!std::sync::Arc::ptr_eq(fresh, &original));
     assert_eq!(fresh.text().unwrap(), replacement);
     assert_eq!(fresh.modified, Some(changed));
@@ -1867,7 +1867,7 @@ fn cancelled_source_resume_retains_identity_bytes_and_window_before_and_after_re
                     (
                         view.view_state(),
                         view.mark(),
-                        view.buffer.resource.clone(),
+                        view.buffer.resource().clone(),
                         capture,
                     )
                 }
@@ -1927,10 +1927,10 @@ fn cancelled_source_resume_retains_identity_bytes_and_window_before_and_after_re
             finish_pending_visit(&mut nav, visit);
             assert_eq!(shown_runtime(&nav), runtime);
             let view = nav.source_view.as_mut().unwrap();
-            assert!(Arc::ptr_eq(&view.buffer.resource, &resource));
+            assert!(Arc::ptr_eq(view.buffer.resource(), &resource));
             assert_eq!(view.mark(), original.1);
             assert_eq!(view.view_state(), original.0);
-            assert!(Arc::ptr_eq(&view.buffer.resource, &original.2));
+            assert!(Arc::ptr_eq(view.buffer.resource(), &original.2));
             assert!(
                 original.3.still_current(view, true),
                 "retained window layout and companion"
@@ -1999,7 +1999,7 @@ fn changed_source_preparation_keeps_the_original_receipt_on_cancel_and_failure()
             .source_view
             .as_ref()
             .unwrap()
-            .resource
+            .resource()
             .text()
             .unwrap()
             .contains("fn fresh"));
@@ -2443,7 +2443,7 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
     assert_eq!(restored.mark().line, 40);
     assert!(restored
         .buffer
-        .resource
+        .resource()
         .text()
         .unwrap()
         .contains("fn first"));
@@ -6057,7 +6057,7 @@ fn identity_mode_replacement_keeps_buffer_and_admits_nonce_before_old_disposal()
     finish_pending_visit(&mut nav, visit);
     let alternate = shown_runtime(&nav);
     assert!(std::sync::Arc::ptr_eq(
-        &nav.source_view.as_ref().unwrap().buffer.resource,
+        nav.source_view.as_ref().unwrap().buffer.resource(),
         &raw_resource
     ));
     assert_eq!(alternate.buffer, initial.buffer);

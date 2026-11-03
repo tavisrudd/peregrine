@@ -939,7 +939,7 @@ impl MarkPicker {
     pub(super) fn new(nav: &Navigation, document: &OutlineDocument, ring: Ring) -> Self {
         let current_document: &str = document;
         let current_source = if let Some(view) = &nav.source_view {
-            view.resource.text().unwrap_or(current_document)
+            view.resource().text().unwrap_or(current_document)
         } else if nav.major_mode().org_source() || nav.is_virtual() {
             current_document
         } else {

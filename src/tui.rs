@@ -4643,7 +4643,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     let resource = nav
         .source_view
         .as_ref()
-        .map_or(nav.app.buffer.resource(), |view| &view.buffer.resource);
+        .map_or(nav.app.buffer.resource(), |view| view.buffer.resource());
     let point: &dyn buffer::StorePoint = nav
         .source_view
         .as_ref()

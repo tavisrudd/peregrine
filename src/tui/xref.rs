@@ -212,7 +212,7 @@ impl XrefPicker {
         let root = origin
             .parent()
             .map_or_else(|| PathBuf::from("."), Path::to_owned);
-        let mode = view.major_mode;
+        let mode = view.major_mode();
         let query = inferred_identifier(mode, &context.text, context.column);
         let mut picker = Self {
             root,

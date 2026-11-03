@@ -430,7 +430,7 @@ impl Navigation {
                 .map_err(|error| error.to_string())?;
                 let state = source_state.expect("source state");
                 super::super::source_view::reload::ready_outline(&mut view, permit)?;
-                let new_resource = view.resource.clone();
+                let new_resource = view.resource().clone();
                 let old = String::from_utf8_lossy(&state.resource.bytes);
                 let new = String::from_utf8_lossy(&new_resource.bytes);
                 let mapping =

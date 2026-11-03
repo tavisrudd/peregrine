@@ -163,7 +163,12 @@ pub(super) fn dispatch(nav: &mut Navigation, command: Command) {
     let Some(view) = nav.source_view.as_mut() else {
         return;
     };
-    if !view.buffer.major_mode.row_projection().configurable_wrap() {
+    if !view
+        .buffer
+        .major_mode()
+        .row_projection()
+        .configurable_wrap()
+    {
         return;
     }
     match command {

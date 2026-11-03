@@ -41,7 +41,7 @@ impl SourceReceipt {
             key: view.mark_key(),
             runtime: view.runtime(),
             active,
-            resource: view.resource.clone(),
+            resource: view.resource().clone(),
             slot: Mutex::new(Some(view)),
             ready: AtomicBool::new(true),
             wanted: AtomicBool::new(false),
@@ -514,11 +514,11 @@ pub(super) fn resume_source_with(
             search: None,
             column: None,
         };
-        let mut replacement = if !captured_resource_is_usable(&link, &previous.resource, permit) {
+        let mut replacement = if !captured_resource_is_usable(&link, previous.resource(), permit) {
             let (width, height, _, _) = previous.panel_geometry();
             let mark = previous.mark();
             let mut view =
-                SourceView::open_in_mode(&link, previous.buffer.major_mode, width, height)
+                SourceView::open_in_mode(&link, previous.buffer.major_mode(), width, height)
                     .map_err(|error| error.to_string())?;
             view.restore_external_mark(mark);
             Some(view)
@@ -616,7 +616,7 @@ fn prepare_initial_source_with_input(
         }
         if let Some((line, column)) = source_location {
             let source = crate::navigation_target::ResolvedSource::at(
-                &view.buffer.resource,
+                view.buffer.resource(),
                 line,
                 column,
                 permit,

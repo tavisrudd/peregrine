@@ -199,8 +199,12 @@ document facade. Resize continues to retain source caches and native owners.
   reload parses only the new snapshot. The arrays belong to the captured
   resource because a view never changes its resource, mode or outline after
   construction: a reload adopts a new view, which starts with its outline not
-  ready. The capture keeps those arrays alive as long as it keeps the old
-  resource bytes.
+  ready. The compiler limits writes of the resource and mode to the
+  =source_view= module: =SourceInterpretation= keeps both fields =pub(super)=,
+  set once by the struct literal in =SourceView::open_in_mode=, and every reader
+  elsewhere under =tui= goes through the read accessors =resource()= and
+  =major_mode()=. The capture keeps those arrays alive as long as it keeps the
+  old resource bytes.
   Native text, symbol and tree searches retain compact captures of query/options,
   selected anchors and cancellation layout. Candidate rebuilding and unique
   selection mapping run on the worker. Cancellation restores its own point,

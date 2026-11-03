@@ -441,7 +441,7 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
     historical.wait_for_outline();
     assert!(historical
         .buffer
-        .resource
+        .resource()
         .text()
         .unwrap()
         .contains("historical_marker"));
@@ -476,7 +476,7 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
         .as_ref()
         .unwrap()
         .buffer
-        .resource
+        .resource()
         .text()
         .unwrap();
     assert!(source.contains("historical_marker"));
