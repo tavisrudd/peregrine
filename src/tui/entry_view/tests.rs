@@ -2530,6 +2530,28 @@ fn invalid_initial_pick_query_keeps_the_loaded_listing_for_recovery() {
     assert!(!entries.selectable.is_empty());
 }
 
+/// Install a discovery job that publishes whatever snapshot the test sends.
+fn hold_discovery(
+    entries: &mut EntryWindow,
+) -> std::sync::mpsc::Sender<Result<OwnedSnapshot, String>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
+        permit.check()?;
+        match receiver.try_recv() {
+            Ok(result) => return result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                return Err("test completion sender closed".to_owned());
+            }
+        }
+    });
+    entries.buffer.current.lock().unwrap().discovery = Some(job);
+    entries.dirty |= ENTRY_DISCOVERY;
+    sender
+}
+
 fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
     let mut facts = crate::directory::Facts::scan(
         &fixture.0,
@@ -2806,21 +2828,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
     let mut origin = incomplete_window(&fixture);
     assert!(origin.notice.is_empty());
     assert_eq!(origin.selected_target().unwrap().0, fixture.0);
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
-        permit.check()?;
-        match receiver.try_recv() {
-            Ok(result) => return result,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                return Err("test completion sender closed".to_owned());
-            }
-        }
-    });
-    origin.buffer.current.lock().unwrap().discovery = Some(job);
-    origin.dirty |= ENTRY_DISCOVERY;
+    let sender = hold_discovery(&mut origin);
     assert!(
         origin.waiting(),
         "uncollected discovery needs bounded input waits"
@@ -2886,21 +2894,7 @@ fn discovery_rerun_before_first_flush_is_follow_up_work() {
     assert!(entries.publication.has_rows());
     assert!(!entries.publication.initial_published());
     assert!(!entries.interaction_pending());
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
-        permit.check()?;
-        match receiver.try_recv() {
-            Ok(result) => return result,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                return Err("test completion sender closed".to_owned());
-            }
-        }
-    });
-    entries.buffer.current.lock().unwrap().discovery = Some(job);
-    entries.dirty |= ENTRY_DISCOVERY;
+    let sender = hold_discovery(&mut entries);
     let snapshot = crate::directory::DirectorySource
         .load(
             &fixture.0,
@@ -2934,21 +2928,7 @@ fn discovery_over_an_unsatisfied_query_keeps_its_interaction_pending() {
     let fixture = FileFixture::new("discovery-over-query");
     let mut entries = incomplete_window(&fixture);
     assert!(entries.publication.has_rows());
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let job = WorkerJob::spawn("test-entry-completion", move |permit| loop {
-        permit.check()?;
-        match receiver.try_recv() {
-            Ok(result) => return result,
-            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                return Err("test completion sender closed".to_owned());
-            }
-        }
-    });
-    entries.buffer.current.lock().unwrap().discovery = Some(job);
-    entries.dirty |= ENTRY_DISCOVERY;
+    let sender = hold_discovery(&mut entries);
     let snapshot = crate::directory::DirectorySource
         .load(
             &fixture.0,
@@ -5770,33 +5750,32 @@ fn completed_base_reaches_the_next_query_worker() {
 #[test]
 fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     let fixture = FileFixture::new("query-refinement-parity");
+    std::fs::create_dir_all(fixture.0.join("sub")).unwrap();
     for name in ["alpha", "alpine", "other"] {
         for index in 0..20 {
             std::fs::write(fixture.0.join(format!("{name}-{index:02}.org")), "text\n").unwrap();
         }
+        std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
     }
-    let mut window = fixture.entries();
+    // Discovery is still pending, so the first query's base belongs to the
+    // incomplete snapshot that publication replaces below.
+    let mut window = incomplete_window(&fixture);
     window.presentation = EntryPresentation::Preview;
     window.size = (54, 12);
-    let permit = WorkerPermit::for_test();
-    for query in [
-        "al", "alph", "al", "al | cho", "!alpha", "!alph", "al#", "al", "zzz",
-    ] {
-        let selected = window.selected_identity().map(|identity| identity.path);
-        let old_candidates = window
-            .query_history
-            .borrow()
-            .entries
-            .last()
-            .and_then(|entry| entry.value.query().candidate_indices().map(<[u32]>::len));
-        window.query = query.to_owned();
-        window.schedule();
-        settle(&mut window);
+    /// Compare the installed result with a fresh full query of the same
+    /// snapshot, scope and the selection the edit started from.
+    fn assert_fresh(window: &EntryWindow, selected: Option<&Path>, label: &str) {
+        let permit = WorkerPermit::for_test();
         let fresh = Arc::clone(&window.snapshot)
-            .prepare_query(query, window.search_options, &permit)
+            .prepare_scoped_query(
+                &window.query,
+                window.search_options,
+                window.directory_scope.as_deref(),
+                &permit,
+            )
             .unwrap()
             .unwrap()
-            .project(window.size.1, window.size.0, selected.as_deref(), &permit)
+            .project(window.size.1, window.size.0, selected, &permit)
             .unwrap();
         let rows = |rows: &[EntryRow]| {
             rows.iter()
@@ -5811,25 +5790,108 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
                 })
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            rows(&window.projection.rows),
-            rows(&fresh.rows),
-            "{query:?}"
-        );
-        assert_eq!(window.projection.matched, fresh.matched, "{query:?}");
-        assert_eq!(window.projection.selected, fresh.selected, "{query:?}");
-        if query == "alph" {
-            assert_eq!(
-                window
-                    .query_facts
-                    .as_ref()
-                    .unwrap()
-                    .query()
-                    .candidate_visits(),
-                old_candidates
-            );
-        }
+        assert_eq!(rows(&window.projection.rows), rows(&fresh.rows), "{label}");
+        assert_eq!(window.projection.matched, fresh.matched, "{label}");
+        assert_eq!(window.projection.selected, fresh.selected, "{label}");
+        let history = window.query_history.borrow();
+        assert!(history.entries.len() <= QUERY_HISTORY_ENTRIES, "{label}");
+        assert!(history.bytes <= QUERY_HISTORY_BYTES, "{label}");
     }
+    /// Apply one edit and return the previous result's survivor count.
+    fn edit(window: &mut EntryWindow, query: &str) -> Option<usize> {
+        let selected = window.selected_identity().map(|identity| identity.path);
+        let old_candidates = window
+            .query_history
+            .borrow()
+            .entries
+            .last()
+            .and_then(|entry| entry.value.query().candidate_indices().map(<[u32]>::len));
+        window.query = query.to_owned();
+        window.schedule();
+        settle(window);
+        assert_fresh(window, selected.as_deref(), query);
+        old_candidates
+    }
+
+    edit(&mut window, "al");
+    let sender = hold_discovery(&mut window);
+    let snapshot = crate::directory::DirectorySource
+        .load(
+            &fixture.0,
+            EntryPolicy::default(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    sender.send(Ok(OwnedSnapshot::new(snapshot))).unwrap();
+    let selected = window.selected_identity().map(|identity| identity.path);
+    let due = Instant::now() + Duration::from_secs(5);
+    while !window.snapshot.discovery_complete() {
+        window.poll();
+        assert!(Instant::now() < due);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    settle(&mut window);
+    assert_fresh(&window, selected.as_deref(), "discovery publication");
+
+    // Appends, Backspace, mid-query insertion, AND groups, alternatives,
+    // negation, simple regex, anchors and content separators.
+    for query in ["a", "al", "alp"] {
+        edit(&mut window, query);
+    }
+    // A proved refinement visits only the previous survivors.
+    let survivors = edit(&mut window, "alph");
+    assert_eq!(
+        window
+            .query_facts
+            .as_ref()
+            .unwrap()
+            .query()
+            .candidate_visits(),
+        survivors
+    );
+    for query in [
+        "al", "lph", "alph", "al ph", "al | cho", "!alpha", "!alph", "a.", "a.*", "al$", "al#",
+        "al#te", "al#text", "al", "zzz",
+    ] {
+        edit(&mut window, query);
+    }
+
+    // A root change searches the new scope and narrows within it.
+    window.directory_scope = Some(fixture.0.join("sub"));
+    for query in ["al", "alp", "alph"] {
+        edit(&mut window, query);
+    }
+    window.directory_scope = None;
+    edit(&mut window, "alp");
+
+    // A same-size replacement: renaming one file keeps the entry count, and
+    // the refreshed snapshot must not reuse indices from the old one.
+    std::fs::rename(
+        fixture.0.join("other-00.org"),
+        fixture.0.join("alpha-99.org"),
+    )
+    .unwrap();
+    window.refresh(window.refresh_policy);
+    settle(&mut window);
+    edit(&mut window, "alph");
+    assert!(window.projection.rows.iter().any(|row| row
+        .target
+        .as_ref()
+        .is_some_and(|target| target.0.ends_with("alpha-99.org"))));
+
+    // Fast typing cancels intermediate jobs; the installed result still
+    // equals a fresh search and only the last completed query is retained.
+    let selected = window.selected_identity().map(|identity| identity.path);
+    for query in ["a", "al", "alp", "alph", "alpha"] {
+        window.query = query.to_owned();
+        window.schedule();
+    }
+    settle(&mut window);
+    assert_fresh(&window, selected.as_deref(), "burst");
+    let history = window.query_history.borrow();
+    assert_eq!(history.entries.len(), 1);
+    assert_eq!(history.entries[0].key.query, "alpha");
+    assert!(history.bytes > 0 && history.bytes <= QUERY_HISTORY_BYTES);
 }
 
 #[test]
