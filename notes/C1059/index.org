@@ -72,10 +72,15 @@ their tests and the loop harness; =docs/context/drawing-and-input.org= and
 and zoxide harness scripts pass unchanged, production deltas are recorded
 under the growth rule, and the fast instruction guard passes.
 
-* TODO Hosted-menu and zoxide-jump command checks leave the event loop
+* DONE Hosted-menu and zoxide-jump command checks leave the event loop
 :PROPERTIES:
 :ID: org:01a19e82-dd89-7031-a18a-d2d98b904a55
 :ADDED: [2026-11-02 Mon 16:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 18:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:af2553aec622687d3
 :END:
 
 Inventory the remaining pre-execute checks after C1015 and C1020 land,
