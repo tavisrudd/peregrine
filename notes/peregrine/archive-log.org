@@ -917,6 +917,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 20:00] [[file:../C1065/index.org][C1065]] — Landed 704a8d417; failing-child stderr was already shown, PERE_ISOLATED_STDERR shows passing children
 - [2026-11-02 Mon 20:00] [[file:../C1056/index.org][C1056]] — Landed e9aa37fa4; nix develop .#bench
 - [2026-11-02 Mon 20:01] [[file:../C1060/index.org][C1060]] — Landed 320f41f3b; production -9
+- [2026-11-02 Mon 20:01] [[file:../C1068/index.org][C1068]] — Landed 5c2a04977; the pick gate is the one refusal; production -4
 * meta
 :PROPERTIES:
 :LANE:     peregrine
