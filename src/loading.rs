@@ -41,7 +41,7 @@ pub(crate) fn read_file_snapshot(
     path: &Path,
     permit: &WorkerPermit,
 ) -> io::Result<Arc<ResourceData>> {
-    read_file_snapshot_after(path, permit, read_raw_checked, || {})
+    read_file_snapshot_after(path, permit, Identity::Prove, read_raw_checked, || {})
 }
 
 /// Capture one coherent regular-file generation without retaining more than
@@ -54,6 +54,7 @@ pub(crate) fn read_file_snapshot_bounded(
     read_file_snapshot_after(
         path,
         permit,
+        Identity::Skip,
         |file, permit| read_raw_checked_bounded(file, permit, Some(max_bytes)),
         || {},
     )
@@ -122,6 +123,7 @@ fn read_text_file_snapshot_after(
     read_file_snapshot_after(
         path,
         permit,
+        Identity::Prove,
         |file, permit| {
             crate::input_safety::read_text_checked(file, || {
                 permit.check().map_err(io::Error::other)
@@ -131,20 +133,34 @@ fn read_text_file_snapshot_after(
     )
 }
 
+/// Whether a snapshot proves its canonical logical identity. Buffer loads
+/// prove it; bounded scans (previews, indexes, sidecars) skip the resolution
+/// unless a mounted origin needs the canonical namespace anyway.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Identity {
+    Prove,
+    Skip,
+}
+
 fn read_file_snapshot_after(
     path: &Path,
     permit: &WorkerPermit,
+    identity: Identity,
     read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<Vec<u8>>,
     after_read: impl FnOnce(),
 ) -> io::Result<Arc<ResourceData>> {
-    read_file_snapshot_with_origin(path, permit, read, after_read, |file, permit| {
+    read_file_snapshot_with_origin(path, permit, identity, read, after_read, |file, permit| {
         read_origin(file, Some(permit))
     })
 }
 
+/// The canonical path must name the descriptor's generation too, so an
+/// identity is never paired with bytes from another file. A resolution
+/// failure after a successful open means the path changed under the read.
 fn read_file_snapshot_with_origin(
     path: &Path,
     permit: &WorkerPermit,
+    identity: Identity,
     read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<Vec<u8>>,
     after_read: impl FnOnce(),
     origin: impl FnOnce(
@@ -169,10 +185,21 @@ fn read_file_snapshot_with_origin(
     let bytes = read(&mut file, permit)?;
     after_read();
     let origin = origin(&file, permit)?;
-    let backing = if origin.is_some() {
-        fs::canonicalize(path)?
+    let changed = || io::Error::other(SnapshotError::Changed);
+    let canonical = if origin.is_some() || identity == Identity::Prove {
+        permit.check().map_err(io::Error::other)?;
+        match fs::canonicalize(path) {
+            Ok(canonical) => {
+                let resolved = fs::metadata(&canonical).map_err(|_| changed())?;
+                Some((canonical, resolved))
+            }
+            // A platform without path resolution (some WASI builds) proves no
+            // identity; the snapshot keeps raw-key identity as before.
+            Err(error) if error.kind() == io::ErrorKind::Unsupported && origin.is_none() => None,
+            Err(_) => return Err(changed()),
+        }
     } else {
-        path.to_owned()
+        None
     };
     let after = file.metadata()?;
     let current = fs::metadata(path)?;
@@ -180,13 +207,21 @@ fn read_file_snapshot_with_origin(
     let stamp = crate::resource::FileStamp::from_metadata(&after);
     if stamp != crate::resource::FileStamp::from_metadata(&before)
         || stamp != crate::resource::FileStamp::from_metadata(&current)
+        || canonical.as_ref().is_some_and(|(_, resolved)| {
+            stamp != crate::resource::FileStamp::from_metadata(resolved)
+        })
     {
-        return Err(io::Error::other(SnapshotError::Changed));
+        return Err(changed());
     }
+    let identity = canonical.map(|(canonical, _)| crate::resource::LocalIdentity::new(canonical));
+    let backing = match (&origin, &identity) {
+        (Some(_), Some(identity)) => identity.path().to_owned(),
+        _ => path.to_owned(),
+    };
     let mut resource = ResourceData::from_file_snapshot(bytes, &backing, stamp);
-    Arc::get_mut(&mut resource)
-        .expect("private snapshot")
-        .origin = origin;
+    let private = Arc::get_mut(&mut resource).expect("private snapshot");
+    private.origin = origin;
+    private.identity = identity;
     Ok(resource)
 }
 
@@ -312,9 +347,11 @@ pub(crate) fn load_after_snapshot(
     let presented = if resource.origin.is_some() && resource.authority.is_none() {
         let canonical = if disk_snapshot {
             resource
-                .backing_path
-                .clone()
-                .expect("disk snapshot backing")
+                .identity
+                .as_ref()
+                .expect("disk snapshot proves its identity")
+                .path()
+                .to_owned()
         } else {
             fs::canonicalize(path)?
         };

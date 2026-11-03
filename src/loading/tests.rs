@@ -12,6 +12,7 @@ pub(crate) fn bounded_after(
     read_file_snapshot_after(
         path,
         permit,
+        Identity::Skip,
         |file, permit| read_raw_checked_bounded(file, permit, Some(limit)),
         after_read,
     )
@@ -75,6 +76,7 @@ fn origin_and_bytes_share_the_descriptor_and_final_validation() {
     let result = read_file_snapshot_with_origin(
         &path,
         &WorkerPermit::for_test(),
+        Identity::Prove,
         read_raw_checked,
         || {},
         |file, permit| {
@@ -114,6 +116,7 @@ fn origin_mutation_before_final_validation_rejects_the_snapshot() {
     let result = read_file_snapshot_with_origin(
         &path,
         &WorkerPermit::for_test(),
+        Identity::Prove,
         read_raw_checked,
         || {},
         |file, permit| {
@@ -254,6 +257,7 @@ fn bounded_reads_reject_growth_and_snapshot_replacement() {
     let result = read_file_snapshot_after(
         &path,
         &permit,
+        Identity::Skip,
         |file, permit| {
             // Grow the already-open file after its initial metadata capture.
             fs::write(&path, b"abcd")?;
@@ -423,6 +427,14 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
     .unwrap();
     assert_eq!(loaded.path, canonical);
     assert_eq!(loaded.resource.backing_path.as_ref(), Some(&canonical));
+    assert_eq!(
+        loaded
+            .resource
+            .identity
+            .as_ref()
+            .map(|identity| identity.path()),
+        Some(canonical.as_path())
+    );
     let origin = loaded.resource.origin.as_ref().unwrap();
     assert_eq!(origin.path, physical);
     assert_eq!(origin.link_repository.as_ref(), Some(&root.join("project")));
@@ -432,4 +444,157 @@ fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
         loaded.resource.clone(),
     );
     assert_eq!(origins.resolve(0).unwrap().source.path, physical);
+}
+
+fn load_on_worker(path: &Path) -> Result<Envelope, String> {
+    let path = path.to_owned();
+    crate::worker::WorkerJob::spawn("Identity load fixture", move |permit| {
+        load(&path, None, None, 80, Some(permit), |_, _, _, _| {
+            panic!("ordinary disk text reached the raw loader")
+        })
+        .map_err(|error| error.to_string())
+    })
+    .wait_result()
+}
+
+fn proved(path: &Path) -> crate::resource::LocalIdentity {
+    load_on_worker(path)
+        .unwrap()
+        .resource
+        .identity
+        .clone()
+        .expect("ordinary disk snapshot proves its identity")
+}
+
+#[test]
+fn symlinked_spellings_share_one_proved_identity_and_keep_their_raw_paths() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("real/notes.org", b"* Notes\n"),
+        ("real/other.org", b"* Other\n"),
+        ("alias/keep", b""),
+    ]);
+    let root = fixture.path().canonicalize().unwrap();
+    let real = root.join("real/notes.org");
+    symlink("../real/notes.org", root.join("alias/relative.org")).unwrap();
+    symlink(&real, root.join("alias/absolute.org")).unwrap();
+    symlink("real", root.join("linked")).unwrap();
+    let spellings = [
+        root.join("alias/relative.org"),
+        root.join("alias/absolute.org"),
+        root.join("linked/notes.org"),
+        root.join("real/../real/./notes.org"),
+    ];
+    let identity = proved(&real);
+    assert_eq!(identity.path(), real);
+    for spelling in &spellings {
+        let envelope = load_on_worker(spelling).unwrap();
+        assert_eq!(envelope.resource.identity.as_ref(), Some(&identity));
+        // The raw spelling stays the visit, link base and editor path.
+        assert_eq!(&envelope.path, spelling);
+        assert_eq!(envelope.resource.backing_path.as_ref(), Some(spelling));
+    }
+    assert_ne!(proved(&root.join("real/other.org")), identity);
+}
+
+#[test]
+fn hard_links_and_renames_are_not_unified() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("a.org", b"* A\n")]);
+    let root = fixture.path().canonicalize().unwrap();
+    fs::hard_link(root.join("a.org"), root.join("hard.org")).unwrap();
+    let original = proved(&root.join("a.org"));
+    assert_ne!(proved(&root.join("hard.org")), original);
+    fs::rename(root.join("a.org"), root.join("moved.org")).unwrap();
+    let moved = proved(&root.join("moved.org"));
+    assert_ne!(moved, original);
+    assert_eq!(moved.path(), root.join("moved.org"));
+    assert!(load_on_worker(&root.join("a.org")).is_err());
+}
+
+#[test]
+fn atomic_replacement_keeps_the_identity_with_a_new_stamp() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("real/notes.org", b"* Before\n")]);
+    let root = fixture.path().canonicalize().unwrap();
+    let real = root.join("real/notes.org");
+    symlink("real/notes.org", root.join("alias.org")).unwrap();
+    let before = load_on_worker(&root.join("alias.org")).unwrap().resource;
+    let modified = fs::metadata(&real).unwrap().modified().unwrap();
+    replace_preserving_mtime(&real, b"* After!\n", modified);
+    let after = load_on_worker(&root.join("alias.org")).unwrap().resource;
+    assert_eq!(after.identity, before.identity);
+    assert_ne!(after.file_stamp, before.file_stamp);
+    assert_eq!(after.text().unwrap(), "* After!\n");
+}
+
+#[test]
+fn retarget_or_breakage_during_the_read_publishes_no_identity() {
+    let fixture =
+        crate::test_fixtures::FixtureDir::new(&[("a.org", b"* Same\n"), ("b.org", b"* Same\n")]);
+    let root = fixture.path().canonicalize().unwrap();
+    let alias = root.join("alias.org");
+    symlink("a.org", &alias).unwrap();
+    let retarget = || {
+        fs::remove_file(&alias).unwrap();
+        symlink("b.org", &alias).unwrap();
+    };
+    let result =
+        read_text_file_snapshot_after(&alias, &WorkerPermit::for_test(), retarget).map(|_| ());
+    assert!(
+        matches!(&result, Err(error) if snapshot_error(error).is_some_and(|error| matches!(error, SnapshotError::Changed))),
+        "{result:?}"
+    );
+    let broken = root.join("broken.org");
+    symlink("a.org", &broken).unwrap();
+    let result = read_text_file_snapshot_after(&broken, &WorkerPermit::for_test(), || {
+        fs::remove_file(root.join("a.org")).unwrap();
+    })
+    .map(|_| ());
+    assert!(
+        matches!(&result, Err(error) if snapshot_error(error).is_some()),
+        "{result:?}"
+    );
+    // A dangling spelling fails to open; no lexical identity is guessed.
+    assert!(load_on_worker(&broken).is_err());
+}
+
+#[test]
+fn cancellation_before_resolution_publishes_nothing() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Notes\n")]);
+    let path = fixture.path().join("notes.org");
+    let (reached, wait_reached) = std::sync::mpsc::channel();
+    let (resume, wait_resume) = std::sync::mpsc::channel::<()>();
+    let (done, wait_done) = std::sync::mpsc::channel();
+    let job = crate::worker::WorkerJob::spawn("Cancelled identity fixture", move |permit| {
+        let result = read_text_file_snapshot_after(&path, permit, || {
+            reached.send(()).unwrap();
+            let _ = wait_resume.recv();
+        });
+        done.send(result.map(|resource| resource.identity.clone()))
+            .unwrap();
+        Ok::<(), String>(())
+    });
+    wait_reached.recv().unwrap();
+    drop(job);
+    resume.send(()).unwrap();
+    let result = wait_done
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert!(
+        matches!(&result, Err(error) if error.to_string() == "cancelled"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn bounded_scans_skip_identity_resolution() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Notes\n")]);
+    let permit = WorkerPermit::for_test();
+    let path = fixture.path().join("notes.org");
+    assert!(read_file_snapshot_bounded(&path, &permit, 64)
+        .unwrap()
+        .identity
+        .is_none());
+    assert!(read_file_snapshot(&path, &permit)
+        .unwrap()
+        .identity
+        .is_some());
 }

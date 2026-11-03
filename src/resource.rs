@@ -70,6 +70,22 @@ impl FileStamp {
         }
     }
 }
+/// The canonical logical path of an ordinary disk file, proved by the loading
+/// worker against the descriptor it read (window plan,
+/// =decision-resource-alias-identity=). Symlinked spellings share it; hard
+/// links and renames do not. It is an address, not freshness: the
+/// [`FileStamp`] still proves which bytes a snapshot holds.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct LocalIdentity(Arc<std::path::Path>);
+impl LocalIdentity {
+    pub(crate) fn new(canonical: std::path::PathBuf) -> Self {
+        Self(canonical.into())
+    }
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DiskState {
     Present(FileStamp),
@@ -182,6 +198,8 @@ pub(crate) struct ResourceData {
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) backing_path: Option<std::path::PathBuf>,
     pub(crate) file_stamp: Option<FileStamp>,
+    /// Present only on worker-proved ordinary disk snapshots.
+    pub(crate) identity: Option<LocalIdentity>,
     pub(crate) producer: Option<Arc<crate::producer::Context>>,
     stale: std::sync::atomic::AtomicBool,
     observed: std::sync::Mutex<Option<DiskState>>,
@@ -357,6 +375,7 @@ impl ResourceData {
             modified: file_stamp.as_ref().and_then(|stamp| stamp.modified),
             observed: std::sync::Mutex::new(file_stamp.clone().map(DiskState::Present)),
             file_stamp,
+            identity: None,
             backing_path,
             producer: None,
             stale: std::sync::atomic::AtomicBool::new(false),
