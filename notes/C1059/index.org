@@ -122,10 +122,13 @@ return are unchanged.
 |-----------------------------------------+-----------------------+---------------+------|
 | hosted dispatch, jump row, refusal call |                   +11 |           -28 | +198 |
 
-The growth is the two doc-commented functions and their signatures. Payback:
-C1022 owns the loop's =dispatch_entry_event= call, whose four-line tail
-(preview-ready dirty bit, =finish_overlay_work=, quit or redraw) repeats the
-tail of =overlays::hosted=; one shared completion removes that copy.
+The growth is the two doc-commented functions and their signatures. Payback
+(recommended for C1062, which already rewrites every user-quit site): the
+hosted completion tail (preview-ready dirty bit, =finish_overlay_work=, then
+quit or redraw) is written three times, in =overlays::hosted=, after
+=overlay::dispatch_entry_event= in =input_orchestration::normalise_input=,
+and in the overlay poll in =src/tui.rs=; one completion function returning
+the turn removes two copies.
 
 Behaviour notes. The entry window's =command_with_key= now sees
 =ZoxideJump= before the jump and passes it; its only side effect, clearing
@@ -147,3 +150,19 @@ mutation that moves the hosted dispatch after the route. The refusal is not
 reachable by key in the harness (the zoxide map's typing fallback and the
 early overlay paths take the global keys first), so the executor test
 covers it directly.
+
+Fast instruction guard (=scripts/bench_fast.py=, core 19, kernel waits,
+interleaved A/A null): against =fb1d815a9= on the rebased tip every case
+passes, with median ratios from 0.9999 to 1.0007 (render.org, =src/tui.rs=
+and the statistics buffer at 170x48 left-right and 54x30 up-down). The same
+slice on the old base =5badfe2e7= measured +0.01 to +0.05% per key and
+flagged one case (=render.org= 54x30 up-down, +0.04%, Holm p 0.007); the
+work per command is the same overlay test the loop made before, now inside
+=execute=.
+
+Private tmux at 100 and 54 columns, screenshots opened: =M-z= from an Org
+document, typing and backspace in the hosted menu, =M-x= from it and =C-g=
+back to it with the query kept, =M-z= again for a fresh query, =C-g= to the
+document, accept into a directory listing, =M-z= from the listing and
+=C-g= back to it, then bury to the document. Full workspace tests, fmt and
+clippy pass on the rebased tip.
