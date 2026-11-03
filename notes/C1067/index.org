@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1067
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Seen by the C1066 agent, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-02 Mon 19:41]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 20:16]
+  Note: Landed 26211a578 (rebased, make test on tip); resolved Opening entry links to its file
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
