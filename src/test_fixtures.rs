@@ -296,19 +296,33 @@ pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process:
     command.process_group(0);
     configure(&mut command);
     let output = command.output().expect("run isolated test");
+    // A failing child's stderr is part of the parent's failure message below.
+    // Set this to see it from passing children too (run with --nocapture).
+    if std::env::var_os("PERE_ISOLATED_STDERR").is_some() {
+        eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    }
     assert_isolated_test_passed(test, &output);
     false
 }
 
 #[cfg(not(target_os = "wasi"))]
 fn assert_isolated_test_passed(test: &str, output: &std::process::Output) {
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         isolated_test_passed(output),
-        "isolated {test}: {}\n{stdout}{stderr}",
-        output.status
+        "{}",
+        isolated_report(test, output)
     );
+}
+
+/// The parent's failure message: the child's status, stdout and stderr.
+#[cfg(not(target_os = "wasi"))]
+fn isolated_report(test: &str, output: &std::process::Output) -> String {
+    format!(
+        "isolated {test}: {}\n{}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -576,6 +590,25 @@ mod tests {
             stderr: Vec::new(),
         };
         assert!(!super::isolated_test_passed(&output));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_failure_report_carries_child_stderr() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(101 << 8),
+            stdout: b"test result: FAILED. 0 passed; 1 failed;\n".to_vec(),
+            stderr: b"CHILD-STDERR-MARK\npanicked at child boom\n".to_vec(),
+        };
+        let report = super::isolated_report("a::b", &output);
+        assert!(
+            report.starts_with("isolated a::b: exit status: 101"),
+            "{report}"
+        );
+        assert!(report.contains("CHILD-STDERR-MARK"), "{report}");
+        assert!(report.contains("panicked at child boom"), "{report}");
     }
 
     #[test]

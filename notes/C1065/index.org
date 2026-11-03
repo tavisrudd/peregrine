@@ -51,10 +51,21 @@ Allowed paths: =src/test_fixtures.rs= and the loop-harness test support only. Ga
 deliberately failing harness test shows its child's stderr in the cargo
 test output.
 
-* TODO Loop-harness child tests swallow stderr
+* DONE Loop-harness child tests swallow stderr
 :PROPERTIES:
 :ID: org:01a19ef7-86c5-7075-a2c0-4f27d826ee81
 :ADDED: [2026-11-02 Mon 18:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:59] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:aeeaf99416cb365f0
+:END:
 
 Forward or attach the child's stderr on failure.
+
+A failing child's stderr already reached the parent's failure message, which
+a temporary failing child test confirmed (its =eprintln!= marker and panic
+appeared in the cargo output). What stayed silent was stderr from a passing
+child. =PERE_ISOLATED_STDERR= now forwards it, and the failure report is a
+helper with a regression test. -- sonnet-5.5-medium
