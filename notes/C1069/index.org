@@ -63,3 +63,53 @@ with a link.
 :END:
 
 Check current heading-link styling, then give heading links the link face.
+
+** Finding: heading links already carry the link face
+:PROPERTIES:
+:ID: org:01a19f6f-4e6f-7650-b671-b4e96364b692
+:ADDED: [2026-11-02 Mon 20:23]
+:END:
+
+Links in heading text already take the =link= face, in ordinary Org
+headings and in =*log*= alike, through the one heading rule in the
+renderer; the heading face resumes after the link. The existing test
+=heading_links_take_the_link_face_and_the_heading_resumes= in
+[[file-rev:../../src/render/tests.rs::heading_links_take_the_link_face_and_the_heading_resumes@bb649afcf][src/render/tests.rs]]
+asserts this for Org bracket links, bare URLs and Markdown.
+
+What makes them look like plain text is the theme: the default
+=org-level-1= face is bold =#51afef= and the =link= face is bold
+underlined =#51afef=
+([[file-rev:../../src/tui/faces.rs::ORG_LEVEL_1@bb649afcf][src/tui/faces.rs]]),
+both taken from the Doom One palette when the face table landed (C156).
+Every =*log*= entry is a level-1 heading, so a log link differs from its
+heading only by the underline. In a level-2 heading the link shows blue
+against purple. The private-tmux screenshot tool (=freeze= through
+=scripts/pane-shot=) does not draw underline, so screenshots show no
+difference at all; that is likely how the C1067 agent saw the problem. The
+pane escapes confirm the underline (=ESC[4m=) on every wrapped row of the
+link, at 100 and 54 columns.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19f6f-4e6f-7650-b671-b4e8b304f488
+:ADDED: [2026-11-02 Mon 20:23]
+:END:
+
+The merge is a theme colour choice, not code that drops the link face, so
+the card's "unless the theme deliberately merges them" clause applies.
+Options:
+
+1. Cancel the card: the link face is applied and the underline is the cue,
+   as in Doom One.
+2. Change the default =link= colour so it differs from =org-level-1=
+   (affects every link in every view; a theme change for Tavis to choose).
+3. Change the default =org-level-1= colour instead (changes the most
+   visible heading colour everywhere).
+4. Separately, make =scripts/pane-shot= render underline so screenshots
+   stop hiding it (a small tool card).
+
+Recommendation: option 1 for this card, plus option 4 as a new card; a
+link colour change only if Tavis wants log links to stand out more than
+an underline allows. No log-only special case either way.
+— opus-5.5-medium
