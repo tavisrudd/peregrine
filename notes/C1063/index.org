@@ -53,10 +53,15 @@ First reproduce at 54 columns with the deployed binary and with the base
 card metadata rendering and its tests. Gate: a narrow-width test of the
 metadata line and an opened private-tmux screenshot at 54 columns.
 
-* TODO Card property list cut off at phone width with no ellipsis
+* DONE Card property list cut off at phone width with no ellipsis
 :PROPERTIES:
 :ID: org:01a19eec-fe67-7470-acce-7d789a42ebdb
 :ADDED: [2026-11-02 Mon 18:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:39] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:adc2ece1b31faaecb
 :END:
 
 Reproduce, then make the narrow line wrap or carry an ellipsis.
