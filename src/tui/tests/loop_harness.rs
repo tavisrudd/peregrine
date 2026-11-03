@@ -3493,3 +3493,292 @@ fn log_entry_during_pending_log_link_keeps_the_link() {
     let landed = &output.frames[checkpoints.borrow()[3]].rows;
     assert!(landed.iter().any(|row| row.contains("First")));
 }
+
+// Count each command's admissions since the last call, and check that each
+// admitted interaction traced that command.
+fn assert_admissions(
+    reader: &mut crate::event_trace::Reader,
+    expected: &[(tui::ViewCommand, usize)],
+    label: &str,
+) {
+    use crate::event_trace::{self as trace, Record};
+    let mut records = Vec::new();
+    trace::flush();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    for &(command, admissions) in expected {
+        let identity = command.identity();
+        let ids: Vec<_> = records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Command { context, name, .. } if *name == identity.short => {
+                    Some(context.event_id)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids.len(), admissions, "{command:?} admissions {label}");
+        for id in ids {
+            super::support::assert_trace_command(&records, id, command);
+        }
+    }
+}
+
+fn press(code: KeyCode, modifiers: KeyModifiers) -> Step {
+    Step::Input(Duration::ZERO, key(code, modifiers))
+}
+
+fn typed(text: &str) -> Vec<Step> {
+    text.chars()
+        .map(|ch| press(KeyCode::Char(ch), KeyModifiers::NONE))
+        .collect()
+}
+
+fn named(name: &'static str) -> Vec<Step> {
+    let mut steps = vec![press(KeyCode::Char('x'), KeyModifiers::ALT)];
+    steps.extend(typed(name));
+    steps.extend([Step::Frame(name), press(KeyCode::Enter, KeyModifiers::NONE)]);
+    steps
+}
+
+// The `x d` directory window's own commands before the executor: entering a
+// directory and its parent, selection mode with the selection command,
+// the root toggle, a query with no match, bury back to the document, and
+// accepting a file.
+#[test]
+fn directory_entry_commands_run_before_the_executor() {
+    use crate::tui::frame_state::{session, Fixture};
+    use std::fs;
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::directory_entry_commands_run_before_the_executor",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("directory-entry-commands");
+    fs::create_dir_all(fixture.path("sub")).unwrap();
+    fs::write(fixture.path("sub/inner.org"), "* Inner\n").unwrap();
+    let mut reader = crate::event_trace::start_session(256, 256, Instant::now()).unwrap();
+    for width in [100, 54] {
+        let runtime = session(&fixture, width);
+        let path = fixture.path("a.org");
+        let raw = fs::read_to_string(&path).unwrap();
+        let source =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        output.borrow_mut().size = (width as u16, 30);
+        let mut steps = vec![
+            Step::Frame("Alpha"),
+            press(KeyCode::Char('x'), KeyModifiers::NONE),
+            press(KeyCode::Char('d'), KeyModifiers::NONE),
+            Step::Frame("b.org"),
+        ];
+        // Enter on a directory descends into it (checkpoint 3).
+        steps.extend(typed("sub"));
+        steps.extend([
+            Step::Frame("Search: sub"),
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            Step::Frame("Search:  "),
+            // The parent command returns to the fixture root (checkpoint 4).
+            press(KeyCode::Char('l'), KeyModifiers::CONTROL),
+            Step::Frame("b.org"),
+        ]);
+        // Selection mode, then the selection command on the focused file.
+        steps.extend(typed("b.org"));
+        steps.push(Step::Frame("1 matches"));
+        steps.extend(named("picker-mode"));
+        steps.extend([
+            Step::Frame("0 selected"),
+            press(KeyCode::Tab, KeyModifiers::NONE),
+            Step::Frame("1 selected"),
+        ]);
+        steps.extend(named("picker-mode"));
+        steps.extend([
+            Step::FrameWithout(" selected ·"),
+            // The root toggle has no project root above the fixture.
+            press(KeyCode::Char('.'), KeyModifiers::ALT),
+            Step::Frame("No project root above this directory"),
+            press(KeyCode::Char('u'), KeyModifiers::CONTROL),
+        ]);
+        steps.extend(typed("zzz"));
+        steps.extend([
+            Step::Frame("0 matches"),
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            Step::Frame("No match"),
+            // Bury returns to the document.
+            press(KeyCode::Char('g'), KeyModifiers::CONTROL),
+            Step::FrameWithout("Search:"),
+            press(KeyCode::Char('x'), KeyModifiers::NONE),
+            press(KeyCode::Char('d'), KeyModifiers::NONE),
+            Step::Frame("Search:"),
+        ]);
+        steps.extend(typed("b.org"));
+        steps.extend([
+            Step::Frame("1 matches"),
+            press(KeyCode::Enter, KeyModifiers::NONE),
+            Step::FrameWithout("Search:"),
+            press(KeyCode::Char('-'), KeyModifiers::ALT),
+        ]);
+        let checkpoints = Rc::new(RefCell::new(Vec::new()));
+        let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+        let _script = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let mut initialized = tui::bootstrap::Initialized {
+            runtime,
+            frame_scratch: Default::default(),
+            winch: tui::resize_events::WinchFlag::register(),
+            start_path: path.clone(),
+            root_path: path.clone(),
+            recent_files: vec![path],
+            pending_initial_source: None,
+            pending_entries: None,
+            frontend_uri: None,
+            extras: Default::default(),
+        };
+        let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+        assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+        let frames = output.borrow();
+        let checkpoints = checkpoints.borrow();
+        let shows = |index: usize, text: &str| {
+            frames.frames[checkpoints[index]]
+                .rows
+                .iter()
+                .any(|row| row.contains(text))
+        };
+        assert!(shows(3, "inner.org"), "descended at width {width}");
+        assert!(shows(4, "a.org"), "parent listing at width {width}");
+        assert_eq!(
+            initialized.runtime.navigation.telemetry_path(),
+            fixture.path("b.org"),
+            "accepted file at width {width}"
+        );
+        assert_admissions(
+            &mut reader,
+            &[
+                (tui::ViewCommand::EntryParent, 1),
+                (tui::ViewCommand::PickerMode, 2),
+                (tui::ViewCommand::PickerToggleSelection, 1),
+                (tui::ViewCommand::EntryToggleRoot, 1),
+                (tui::ViewCommand::BuryBuffer, 1),
+            ],
+            &format!("at width {width}"),
+        );
+    }
+}
+
+// A pick invocation's commands before the executor: selection and review,
+// explicit acceptance, and the three ways the launcher quits (bury, kill and
+// the picker's cancel). The pick gate refuses picker-mode before admission.
+#[test]
+fn pick_commands_accept_wide() {
+    pick_commands_case(
+        100,
+        "accept",
+        "tui::tests::loop_harness::pick_commands_accept_wide",
+    );
+}
+#[test]
+fn pick_commands_accept_phone() {
+    pick_commands_case(
+        54,
+        "accept",
+        "tui::tests::loop_harness::pick_commands_accept_phone",
+    );
+}
+#[test]
+fn pick_commands_bury_quits() {
+    pick_commands_case(
+        54,
+        "bury",
+        "tui::tests::loop_harness::pick_commands_bury_quits",
+    );
+}
+#[test]
+fn pick_commands_kill_quits() {
+    pick_commands_case(
+        100,
+        "kill",
+        "tui::tests::loop_harness::pick_commands_kill_quits",
+    );
+}
+#[test]
+fn pick_commands_cancel_quits() {
+    pick_commands_case(
+        54,
+        "cancel",
+        "tui::tests::loop_harness::pick_commands_cancel_quits",
+    );
+}
+fn pick_commands_case(width: usize, ending: &str, name: &str) {
+    if !crate::test_fixtures::run_isolated(name, |_| {}) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("sample.org", b"* First\n"),
+        ("other.org", b"* Other\n"),
+    ]);
+    let root = fixture.path().to_owned();
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    {
+        let launch = tui::entry_view::EntryLaunch {
+            mode: &crate::mode::DIRECTORY_MODE,
+            invocation_directory: root.clone(),
+            root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
+            pick_startup: None,
+        };
+        let options = crate::pick::Options {
+            single: false,
+            format: crate::pick::Format::Text,
+            types: crate::pick::Types::DEFAULT,
+            invocation_cwd: root.clone(),
+            initial_query: "sample.org".into(),
+            resume: None,
+        };
+        let output = Rc::new(RefCell::new(TestOutput::new()));
+        output.borrow_mut().size = (width as u16, 30);
+        let mut steps = vec![Step::Frame("sample.org")];
+        steps.extend([
+            press(KeyCode::Tab, KeyModifiers::NONE),
+            Step::Frame("1 selected"),
+        ]);
+        steps.extend(named("picker-review-selection"));
+        steps.push(Step::Frame("1 selected"));
+        steps.extend(named("picker-review-selection"));
+        steps.push(Step::Frame("Search: sample.org"));
+        match ending {
+            "accept" => steps.extend(named("picker-accept")),
+            "bury" => steps.push(press(KeyCode::Char('g'), KeyModifiers::CONTROL)),
+            "kill" => steps.extend(named("kill-buffer")),
+            _ => steps.extend(named("picker-cancel")),
+        }
+        steps.push(Step::AwaitExit);
+        let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+        let _session = key_input::ScriptSession::start(script).unwrap();
+        let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+        let (result, _) = tui::run_core_with_setup(
+            &source,
+            &root.join(crate::mode::LAUNCHER_NAME),
+            &mut transport,
+            tui::bootstrap::scripted_pick_startup(launch, options),
+            false,
+            |_| {},
+        );
+        let label = format!("{ending} at width {width}");
+        match (ending, result.unwrap()) {
+            ("accept", crate::pick::Outcome::Accepted(result)) => assert_eq!(
+                result.results,
+                vec![crate::pick::PickResult::File {
+                    path: root.join("sample.org"),
+                }],
+                "{label}"
+            ),
+            ("bury" | "kill" | "cancel", crate::pick::Outcome::Cancelled) => {}
+            (_, result) => panic!("unexpected picker outcome {label}: {result:?}"),
+        }
+    }
+}
