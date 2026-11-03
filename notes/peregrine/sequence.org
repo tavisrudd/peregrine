@@ -69,7 +69,6 @@ or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
 - [[file:../C1063/index.org][C1063]] — Card property list cut off at phone width with no ellipsis (confirm first).
-- [[file:../C1058/index.org][C1058]] — M-x does not list open-in-editor in Org buffers (after C1015).
 
 ** 2. Small fixes
 :PROPERTIES:

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1058
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C1015 agent during its tmux checks, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19e7c-968c-75d3-86cc-13bb706b58aa
 :ADDED: [2026-11-02 Mon 15:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 19:17]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1058 — M-x does not list open-in-editor in Org buffers
 #+date: 2026-11-02
