@@ -1318,19 +1318,39 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
     mark.path == key.0 && mark.revision == key.1
 }
 
+/// A worker a test can hold before it starts its work.
 #[cfg(test)]
-thread_local! {
-    static DOCUMENT_RETURN_GATE: std::cell::Cell<Option<mpsc::Receiver<()>>> =
-        const { std::cell::Cell::new(None) };
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HeldWorker {
+    /// The worker that checks a retained document before `q` returns to it.
+    DocumentReturn,
+    /// The worker that resolves a followed link.
+    LinkResolution,
 }
 
-/// Hold the next document return's worker, spawned on this thread, until the
-/// returned sender sends or drops, so a test can act while the return waits.
 #[cfg(test)]
-pub(super) fn gate_next_document_return() -> mpsc::Sender<()> {
+thread_local! {
+    static HELD_WORKERS: std::cell::RefCell<Vec<(HeldWorker, mpsc::Receiver<()>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Hold the next `worker` spawned on this thread until the returned sender
+/// sends or drops, so a test can act while the work waits.
+#[cfg(test)]
+pub(super) fn hold_next_worker(worker: HeldWorker) -> mpsc::Sender<()> {
     let (release, gate) = mpsc::channel();
-    DOCUMENT_RETURN_GATE.set(Some(gate));
+    HELD_WORKERS.with_borrow_mut(|held| held.push((worker, gate)));
     release
+}
+
+/// The hold armed for a `worker` about to spawn on this thread; the worker
+/// waits on it before its work.
+#[cfg(test)]
+pub(super) fn take_worker_hold(worker: HeldWorker) -> Option<mpsc::Receiver<()>> {
+    HELD_WORKERS.with_borrow_mut(|held| {
+        let index = held.iter().position(|(kind, _)| *kind == worker)?;
+        Some(held.remove(index).1)
+    })
 }
 
 /// How many locations `q` returns through; older ones drop out.
@@ -3029,7 +3049,7 @@ impl Navigation {
                             .unwrap_or_else(|_| panic!("retained document is UI owned"));
                         let mark = saved.clone();
                         #[cfg(test)]
-                        let gate = DOCUMENT_RETURN_GATE.take();
+                        let gate = take_worker_hold(HeldWorker::DocumentReturn);
                         let job = WorkerJob::spawn_waking("Document return", move |permit| {
                             #[cfg(test)]
                             if let Some(gate) = gate {

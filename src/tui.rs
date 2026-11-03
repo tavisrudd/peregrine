@@ -3449,18 +3449,19 @@ fn poll_loop_visit(
     nav.poll_visit(pending, screen)
 }
 
-/// Refresh a shown generated buffer, unless a visit is pending: the visit
-/// leaves this buffer, and when it lands it checks that the buffer it left
-/// is unchanged, so a rebuild now would supersede it (`q` in `*log*` would
-/// be dropped). The buffer is made again when shown, or refreshed here once
-/// a failed visit leaves it on screen.
+/// Refresh a shown generated buffer, unless a visit or a source open (such
+/// as a followed link) is pending: either may leave this buffer, and when it
+/// lands it checks that the buffer it left is unchanged, so a rebuild now
+/// would supersede it (`q` or a link followed in `*log*` would be dropped).
+/// The buffer is made again when shown, or refreshed here once a failed
+/// visit or open leaves it on screen.
 #[inline(never)]
 fn refresh_loop_generated(
     data: &crate::mode::SessionData<'_>,
     nav: &mut Navigation,
     visit: &Option<PendingVisit>,
 ) -> bool {
-    visit.is_none() && nav.refresh_generated(data)
+    visit.is_none() && nav.pending_source_open.is_none() && nav.refresh_generated(data)
 }
 
 /// Show what an open job prepared. A failed link is reported in the echo

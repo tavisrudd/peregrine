@@ -98,7 +98,13 @@ pub(super) fn start(nav: &Navigation, request: Request) -> OpenJob {
         "Link destination"
     };
     let label_target = target.text().to_owned();
+    #[cfg(test)]
+    let gate = super::navigation::take_worker_hold(super::navigation::HeldWorker::LinkResolution);
     OpenJob::spawn(label_target.clone(), label, move |permit| {
+        #[cfg(test)]
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
         let result = if editor {
             target
                 .wire_text(permit)

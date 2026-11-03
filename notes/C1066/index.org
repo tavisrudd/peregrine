@@ -70,3 +70,26 @@ without the fix.
 :END:
 
 Reproduce with a gated link open, then extend the refresh guard.
+
+Delivered (opus-5.5-medium): a link followed from =*log*= now lands even when
+a log entry arrives while it resolves.
+
+- Root cause: following a file link starts a =link_transaction= resolution
+  whose origin guard holds the shown buffer's prepared snapshot. Starting it
+  already logs "Following ..." into =*log*=, and any later entry does too, so
+  the next loop pass rebuilt the shown log and =admit= discarded the
+  resolved link with no message. Only a resolution that completed before the
+  next pass survived.
+- Fix: =refresh_loop_generated= in =src/tui.rs= also skips the refresh while
+  =Navigation::pending_source_open= holds a job, as it already did for a
+  pending visit. The log is rebuilt when next shown, or on the next pass once
+  a failed open leaves it on screen.
+- Test gate: C1057's document-return gate became a test-only per-worker hold
+  (=hold_next_worker= with =HeldWorker= in =src/tui/navigation.rs=), now also
+  taken by the link resolution worker in =link_transaction::start=.
+- Regression: the loop-harness script
+  =log_entry_during_pending_log_link_keeps_the_link= clicks the =Opened= link
+  in =*log*=, publishes a notice while the resolution is held, then releases.
+  It times out on the base revision (the log shows the notice and stays on
+  =*log*=) and lands on the document with the fix; it also asserts the click
+  consumed the hold, so it cannot pass vacuously.

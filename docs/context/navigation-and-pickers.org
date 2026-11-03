@@ -1091,10 +1091,11 @@ retain their existing memory fallback; other metadata errors do not gain it.
 Document return and alternate-mode validation keep the initiating origin guard
 on the existing PendingVisit. Rejected or cancelled publication cannot replace
 a newer selected window or snapshot. A shown generated buffer such as =*log*=
-is not refreshed while a PendingVisit is pending (=refresh_loop_generated= in
+is not refreshed while a PendingVisit or a pending source open (such as a link
+resolving in =link_transaction=) is pending (=refresh_loop_generated= in
 =src/tui.rs=): the rebuild would change the snapshot the origin guard holds and
-drop the =q= leaving it. The buffer is made again when next shown, or refreshed
-once a failed visit leaves it on screen. Retained document selectors read the
+drop the =q= or the link leaving it. The buffer is made again when next shown,
+or refreshed once a failed visit or open leaves it on screen. Retained document selectors read the
 accepted raw resource rather than independently reopening its pathname.
 
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring

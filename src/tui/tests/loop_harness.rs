@@ -3240,7 +3240,7 @@ fn log_entry_during_pending_return_keeps_the_return() {
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
-    let release = tui::navigation::gate_next_document_return();
+    let release = tui::navigation::hold_next_worker(tui::navigation::HeldWorker::DocumentReturn);
     let script = Script::new(
         Rc::clone(&output),
         Rc::clone(&checkpoints),
@@ -3280,4 +3280,60 @@ fn log_entry_during_pending_return_keeps_the_return() {
     assert!(shown
         .iter()
         .any(|row| row.contains("ERROR") && row.contains("Probe entry")));
+}
+
+/// A `*log*` entry that lands while a link followed from `*log*` resolves
+/// leaves the log alone until the link lands, so the link is not dropped.
+#[test]
+fn log_entry_during_pending_log_link_keeps_the_link() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::log_entry_during_pending_log_link_keeps_the_link",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        return;
+    }
+    let (_fixture, path, source) = document_script_fixture();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    let release = tui::navigation::hold_next_worker(tui::navigation::HeldWorker::LinkResolution);
+    let script = Script::new(
+        Rc::clone(&output),
+        Rc::clone(&checkpoints),
+        [
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('l'), KeyModifiers::NONE)),
+            Step::Frame("*log*"),
+            // The `Opened` entry links to the document.
+            Step::Click(Duration::ZERO, "sample.org", None),
+            Step::Notice("Probe entry"),
+            Step::Frame("Probe entry"),
+            Step::Release(release),
+            Step::FrameWithout("*log*"),
+            quit_key(),
+        ],
+    );
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let (result, _) =
+        tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
+    if result.is_err() {
+        for f in &output.borrow().frames {
+            eprintln!("FRAME\n{}", f.rows.join("\n"));
+        }
+    }
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    // The click started the held resolution, so the test is not vacuous.
+    assert!(
+        tui::navigation::take_worker_hold(tui::navigation::HeldWorker::LinkResolution).is_none()
+    );
+    let output = output.borrow();
+    let landed = &output.frames[checkpoints.borrow()[3]].rows;
+    assert!(landed.iter().any(|row| row.contains("First")));
 }
