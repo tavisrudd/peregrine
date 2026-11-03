@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C664
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
@@ -171,6 +171,13 @@ CLOCK: [2026-11-01 Sun 20:50]--[2026-11-01 Sun 21:04] => 0:14
   Note: Slice 5 landed 236e5ddba (cherry-pick of 7e85a87ed, review codex-3 land); typing-gain comparison waits on C369's completion barrier; WIP 0653fb115 on codex/codex-2/C664
   Agent: opus-5.5-medium
   Session-ID: 2c9cc7a0-30d7-4650-acce-ca6733667088
+- Card state WAITING → TODO [2026-11-02 Mon 22:07]
+  Note: C369 barrier landed; comparison resumes
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state TODO → STARTED [2026-11-02 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 #+title: C664 — Directory search narrows previous results per typed char
 #+date: 2026-10-19
