@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1068
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1064 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19f45-9eda-737a-a07f-58e8cbf20f1b
+:ADDED: [2026-11-02 Mon 19:38]
+:END:
+#+title: C1068 — Unreachable refused picker-mode branch in a pick invocation
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19f45-9eda-737a-a07f-58e749ab38ac
+:ADDED: [2026-11-02 Mon 19:38]
+:END:
+
+Where: a =pere pick= invocation (the picker run as a command whose accepted
+paths are printed), in =pick_invocation::command= in
+[[file-rev:0f42c33df:src/tui/pick_invocation.rs][pick_invocation.rs]].
+
+Today that function has a branch that refuses =picker-mode= while a pick
+invocation is active. The branch cannot be reached: the pick gate
+(=Invocation::eligible=, from C1018) refuses =picker-mode= before admission,
+and =M-x= does not list it during a pick. C1064 moved the branch out of the
+event loop unchanged and recorded it as unreachable.
+
+Why it matters: dead code that states a policy reads as if it were the
+place that policy lives; a later change to the gate could leave two answers.
+
+Target: one place refuses =picker-mode= during a pick. Either delete the
+branch (the gate owns the refusal), or keep it and make the gate defer to
+it; record which.
+
+Origin: found by the C1064 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19f45-9eda-737a-a07f-58e6d1e11a69
+:ADDED: [2026-11-02 Mon 19:38]
+:END:
+
+Allowed paths: =src/tui/pick_invocation.rs= and its tests. Gate: one
+refusal remains; a test shows =picker-mode= is refused during a pick by key
+and by name; production lines shrink.
+
+* TODO Unreachable refused picker-mode branch in a pick invocation
+:PROPERTIES:
+:ID: org:01a19f45-9eda-737a-a07f-58e5cc0c87d2
+:ADDED: [2026-11-02 Mon 19:38]
+:END:
+
+Confirm the branch is unreachable, then remove it in favour of the gate.
