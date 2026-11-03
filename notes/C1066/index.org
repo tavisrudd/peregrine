@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1066
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1057 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19f1c-7df6-74c0-bf22-2b0914afc5e2
+:ADDED: [2026-11-02 Mon 18:53]
+:END:
+#+title: C1066 — Link followed from *log* dropped when the log refreshes
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19f1c-7df6-74c0-bf22-2b08abc8d053
+:ADDED: [2026-11-02 Mon 18:53]
+:END:
+
+Where: the generated =*log*= buffer (opened with =g l=), when the user
+follows a link in it, such as the links in duplicate-ID entries.
+
+Today following such a link starts a link resolution that records which
+buffer was on screen when it started (an origin check, in
+[[file-rev:6efe0495b:src/tui/link_transaction.rs][link_transaction.rs]]). If the
+log is rebuilt while the link resolves, because a new entry arrived, the
+resolution sees a different buffer and silently drops the link with no
+message. C1057 fixed the same race for =q= (a pending return) by making
+=refresh_loop_generated= in [[file-rev:6efe0495b:src/tui.rs][src/tui.rs]] wait
+while a visit is pending; a pending link open (=Navigation::pending_source_open=)
+is not covered.
+
+Why it matters: the log fills up exactly when the viewer is busy, so a
+click or Enter on a log link is lost when it is most likely to be used, and
+nothing says why.
+
+Target: a refresh of the shown generated buffer never supersedes a pending
+link open; the link lands, and the log is rebuilt afterwards.
+
+Reuse: C1057's =refresh_loop_generated= guard and its loop-harness script
+=log_entry_during_pending_return_keeps_the_return= with =Step::Notice= and the
+document-return gate, extended to a gated link open.
+
+Origin: found by the C1057 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19f1c-7df6-74c0-bf22-2b077e4a58c3
+:ADDED: [2026-11-02 Mon 18:53]
+:END:
+
+Allowed paths: =refresh_loop_generated= in =src/tui.rs=,
+=src/tui/link_transaction.rs= or =src/tui/navigation.rs= for a test gate,
+their tests and the loop harness. Gate: a harness script that publishes a
+log entry while a link from =*log*= resolves lands on the target; it fails
+without the fix.
+
+* TODO Link followed from *log* dropped when the log refreshes
+:PROPERTIES:
+:ID: org:01a19f1c-7df6-74c0-bf22-2b06a8a7aaa7
+:ADDED: [2026-11-02 Mon 18:53]
+:END:
+
+Reproduce with a gated link open, then extend the refresh guard.
