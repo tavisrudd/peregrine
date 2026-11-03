@@ -1745,6 +1745,12 @@ and after zoxide navigation. Acceptance uses the current focused candidate
 rather than a remembered descent flag; ordinary query and focus authority still
 reject stale validation results. Ordinary directory-mode navigation is unchanged.
 The named =picker-accept= command finalizes from any row.
+An entry window's commands reach their owners through one executor step,
+=commands::entry_window=, which runs after admission and before the search
+hold and the executor's route: the launcher quits on bury, kill or quit;
+=pick_invocation::command= answers acceptance and refuses a change of
+collection policy; =EntryWindow::window_command= runs the selection
+commands, a click on the modeline path and the window's own commands.
 The standalone invocation prevents departure into
 ordinary files; ordinary collection mode still opens its focused entry.
 

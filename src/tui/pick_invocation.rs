@@ -1,5 +1,7 @@
 //! Window-owned standalone picker policy and cancellable acceptance.
 use super::entry_view::{EntryWindow, PickAuthority};
+use super::frame_state::Turn;
+use super::keymap::Command;
 use super::navigation::Navigation;
 use super::selection::SelectionSession;
 use super::window::WindowRef;
@@ -199,6 +201,28 @@ pub(in crate::tui) fn request(nav: &mut Navigation, explicit: bool) -> Option<Ou
         nav.primary.selection_session.as_ref(),
         explicit,
     )
+}
+
+/// Acceptance, and the refusal of a collection-policy change, while this
+/// invocation owns the window; `None` passes the command on.
+pub(in crate::tui) fn command(nav: &mut Navigation, command: Command) -> Option<Turn> {
+    let invocation = nav.primary.pick_invocation.as_ref();
+    let explicit = command == Command::PickerAccept;
+    if explicit
+        || command == Command::MenuAccept
+            && invocation.is_some_and(|invocation| {
+                nav.app
+                    .entries
+                    .as_ref()
+                    .is_some_and(|entries| invocation.handles_enter(entries))
+            })
+    {
+        return Some(request(nav, explicit).map_or(Turn::Redraw, Turn::Exit));
+    }
+    (command == Command::PickerMode && invocation.is_some()).then(|| {
+        nav.echo("Collection policy belongs to this picker invocation".to_owned());
+        Turn::Continue
+    })
 }
 
 pub(in crate::tui) fn poll(nav: &mut Navigation, may_finish: bool) -> Option<Outcome> {

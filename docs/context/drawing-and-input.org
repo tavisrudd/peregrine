@@ -953,8 +953,9 @@ Tree-only views and viewport previews answer with their selected position.
   frontend dispatch observer, pick-invocation gating, the hosted menu's
   refusal of commands it does not offer (=overlay::hosted_refuses=, which
   must precede admission), =RefreshInteractionStats= (it needs the
-  admission's repeat result before the search hold), the entry-window arms
-  (no card owns them since C1020 left them) and search-command holds.
+  admission's repeat result before the search hold), the entry-window step
+  (=commands::entry_window=, one call that must run before the search hold)
+  and search-command holds.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Qualified namespace and name values come from =src/command_name.rs=;
   command identities retain their mode association and dispatch here.

@@ -8063,141 +8063,23 @@ fn run_core_loop(
                     runtime.frame.input.which_key_visible = false;
                     runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                         .then(|| Instant::now() + WHICH_KEY_DELAY);
-                    if runtime.frame.input.overlay.is_none() {
-                        if let KeyResolution::Command(command) = resolution {
-                            if runtime
-                                .navigation
-                                .app
-                                .entries
-                                .as_ref()
-                                .is_some_and(entry_view::EntryWindow::launcher_invocation)
-                                && matches!(
-                                    command,
-                                    ViewCommand::BuryBuffer
-                                        | ViewCommand::KillBuffer
-                                        | ViewCommand::Quit
-                                )
-                            {
-                                break 'turn Ok(runtime.request_user_quit(Instant::now()));
-                            }
-                            if matches!(
-                                command,
-                                ViewCommand::MenuCancel
-                                    | ViewCommand::BuryBuffer
-                                    | ViewCommand::KillBuffer
-                            ) {
-                                pending_entries = None;
-                            }
-                            if runtime.navigation.app.entries.is_some()
-                                && matches!(
-                                    command,
-                                    ViewCommand::BuryBuffer | ViewCommand::KillBuffer
-                                )
-                            {
-                                runtime.frame.input.cancel_deferred(ViewCommand::MenuAccept);
-                            }
-                            if command == ViewCommand::PickerAccept
-                                || command == ViewCommand::MenuAccept
-                                    && runtime
-                                        .navigation
-                                        .primary
-                                        .pick_invocation
-                                        .as_ref()
-                                        .is_some_and(|invocation| {
-                                            runtime.navigation.app.entries.as_ref().is_some_and(
-                                                |entries| invocation.handles_enter(entries),
-                                            )
-                                        })
-                            {
-                                if let Some(outcome) = pick_invocation::request(
-                                    &mut runtime.navigation,
-                                    command == ViewCommand::PickerAccept,
-                                ) {
-                                    break 'turn Ok(Exit(outcome));
-                                }
-                                break 'turn Ok(Redraw);
-                            }
-                            if command == ViewCommand::PickerMode
-                                && runtime.navigation.primary.pick_invocation.is_some()
-                            {
-                                runtime.navigation.echo(
-                                    "Collection policy belongs to this picker invocation"
-                                        .to_owned(),
-                                );
-                                break 'turn Ok(Continue);
-                            }
-                            if command == ViewCommand::PickerMode {
-                                if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                                    entries.dirty |= entry_view::ENTRY_COLLECTION;
-                                    runtime.frame.optional_dirty |=
-                                        frame_state::PREVIEW_READY_DIRTY;
-                                }
-                                runtime.navigation.toggle_selection();
-                                break 'turn Ok(Redraw);
-                            }
-                            if let Some(entries) = runtime.navigation.app.entries.as_mut() {
-                                if entries.selection_command(
-                                    command,
-                                    runtime.navigation.primary.selection_session.as_mut(),
-                                ) {
-                                    runtime.frame.optional_dirty |= entries.frame_work();
-                                    break 'turn Ok(Redraw);
-                                }
-                            }
-                            let action = if let Some(entries) =
-                                runtime.navigation.app.entries.as_mut()
-                            {
-                                let action = if let Some(Event::Mouse(mouse)) = event_input {
-                                    entries.modeline_pointer_action(command, mouse.column as usize)
-                                } else {
-                                    None
-                                }
-                                .unwrap_or_else(|| entries.command_with_key(command, original_key));
-                                runtime.frame.optional_dirty |= entries.frame_work();
-                                action
-                            } else {
-                                entry_view::Action::Pass
-                            };
-                            let enter_directory =
-                                matches!(action, entry_view::Action::EnterDirectory(_));
-                            match action {
-                                entry_view::Action::Pass => {}
-                                entry_view::Action::Handled => {
-                                    break 'turn Ok(Redraw);
-                                }
-                                entry_view::Action::NoMatch => {
-                                    search_ui::report_no_match(&mut runtime.navigation);
-                                    break 'turn Ok(Redraw);
-                                }
-                                entry_view::Action::Root(root)
-                                | entry_view::Action::EnterDirectory(root) => {
-                                    pending_entries =
-                                        start_entry_directory(runtime, root, enter_directory);
-                                    break 'turn Ok(Redraw);
-                                }
-                                entry_view::Action::RetryLauncher(launch, policy) => {
-                                    runtime.cancel_entry_acceptance();
-                                    pending_entries = launch.retry(
-                                        &mut runtime.navigation,
-                                        policy,
-                                        runtime.frame.display.requested,
-                                    );
-                                    break 'turn Ok(Redraw);
-                                }
-                                entry_view::Action::ToggleRoot => {
-                                    runtime.cancel_entry_acceptance();
-                                    match entry_view::Opening::toggle_root(
-                                        &mut runtime.navigation,
-                                        pending_entries.as_ref(),
-                                        runtime.frame.display.requested,
-                                    ) {
-                                        Ok(Some(opening)) => pending_entries = Some(opening),
-                                        Ok(None) => {}
-                                        Err(message) => runtime.navigation.echo(message.to_owned()),
-                                    }
-                                    break 'turn Ok(Redraw);
-                                }
-                            }
+                    let invocation = commands::Invocation {
+                        key: original_key,
+                        pointer_column: match event_input {
+                            Some(Event::Mouse(mouse)) => Some(mouse.column as usize),
+                            _ => None,
+                        },
+                        cancelled_step: cancelled_step.as_ref(),
+                        cancelled_mode_toggle,
+                    };
+                    if let KeyResolution::Command(command) = resolution {
+                        if let Some(turn) = commands::entry_window(
+                            command,
+                            invocation,
+                            runtime,
+                            &mut pending_entries,
+                        ) {
+                            break 'turn Ok(turn);
                         }
                     }
                     if runtime.frame.input.overlay.is_none()
@@ -8254,15 +8136,6 @@ fn run_core_loop(
                             break 'turn Ok(Redraw);
                         }
                         KeyResolution::Command(command) => {
-                            let invocation = commands::Invocation {
-                                key: original_key,
-                                pointer_column: match event_input {
-                                    Some(Event::Mouse(mouse)) => Some(mouse.column as usize),
-                                    _ => None,
-                                },
-                                cancelled_step: cancelled_step.as_ref(),
-                                cancelled_mode_toggle,
-                            };
                             let executed = commands::execute(
                                 command,
                                 invocation,

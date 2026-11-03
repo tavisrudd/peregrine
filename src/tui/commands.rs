@@ -167,6 +167,84 @@ pub(super) fn execute(
     }
 }
 
+/// Commands of an entry window with no overlay over it, before the search
+/// hold and [`execute`]: the launcher's quit, an abandoned opening, a pick
+/// invocation's acceptance, selection mode, then the window's own commands.
+/// `None` passes the command on.
+pub(super) fn entry_window(
+    command: ViewCommand,
+    inv: Invocation<'_>,
+    runtime: &mut SessionRuntime,
+    pending_entries: &mut Option<entry_view::Opening>,
+) -> Option<Turn> {
+    use ViewCommand::*;
+    if !runtime.frame.input.overlay.is_none() {
+        return None;
+    }
+    let entries = runtime.navigation.app.entries.as_ref();
+    if entries.is_some_and(entry_view::EntryWindow::launcher_invocation)
+        && matches!(command, BuryBuffer | KillBuffer | Quit)
+    {
+        return Some(runtime.request_user_quit(Instant::now()));
+    }
+    if matches!(command, MenuCancel | BuryBuffer | KillBuffer) {
+        *pending_entries = None;
+    }
+    if entries.is_some() && matches!(command, BuryBuffer | KillBuffer) {
+        runtime.frame.input.cancel_deferred(MenuAccept);
+    }
+    if let Some(turn) = pick_invocation::command(&mut runtime.navigation, command) {
+        return Some(turn);
+    }
+    if command == PickerMode {
+        if let Some(entries) = runtime.navigation.app.entries.as_mut() {
+            entries.dirty |= entry_view::ENTRY_COLLECTION;
+            runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
+        }
+        runtime.navigation.toggle_selection();
+        return Some(Redraw);
+    }
+    let nav = &mut runtime.navigation;
+    let entries = nav.app.entries.as_mut()?;
+    let action = entries.window_command(
+        command,
+        inv.key,
+        inv.pointer_column,
+        nav.primary.selection_session.as_mut(),
+    );
+    runtime.frame.optional_dirty |= entries.frame_work();
+    let enter_directory = matches!(action, entry_view::Action::EnterDirectory(_));
+    match action {
+        entry_view::Action::Pass => return None,
+        entry_view::Action::Handled => {}
+        entry_view::Action::NoMatch => search_ui::report_no_match(&mut runtime.navigation),
+        entry_view::Action::Root(root) | entry_view::Action::EnterDirectory(root) => {
+            *pending_entries = start_entry_directory(runtime, root, enter_directory);
+        }
+        entry_view::Action::RetryLauncher(launch, policy) => {
+            runtime.cancel_entry_acceptance();
+            *pending_entries = launch.retry(
+                &mut runtime.navigation,
+                policy,
+                runtime.frame.display.requested,
+            );
+        }
+        entry_view::Action::ToggleRoot => {
+            runtime.cancel_entry_acceptance();
+            match entry_view::Opening::toggle_root(
+                &mut runtime.navigation,
+                pending_entries.as_ref(),
+                runtime.frame.display.requested,
+            ) {
+                Ok(Some(opening)) => *pending_entries = Some(opening),
+                Ok(None) => {}
+                Err(message) => runtime.navigation.echo(message.to_owned()),
+            }
+        }
+    }
+    Some(Redraw)
+}
+
 /// Frame, window and terminal lifetime.
 mod windows {
     use super::*;

@@ -3916,6 +3916,24 @@ impl EntryWindow {
         action
     }
 
+    /// A command in the selected window: its selection commands, a click on
+    /// the modeline path, then its own commands. The caller collects
+    /// [`Self::frame_work`] afterwards.
+    pub(super) fn window_command(
+        &mut self,
+        command: Command,
+        key: Option<KeyEvent>,
+        pointer_column: Option<usize>,
+        session: Option<&mut SelectionSession>,
+    ) -> Action {
+        if self.selection_command(command, session) {
+            return Action::Handled;
+        }
+        pointer_column
+            .and_then(|column| self.modeline_pointer_action(command, column))
+            .unwrap_or_else(|| self.command_with_key(command, key))
+    }
+
     fn command_operation(&self, command: Command) -> Option<EntryOperation> {
         self.command_capabilities().operation(command)
     }

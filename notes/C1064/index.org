@@ -76,3 +76,52 @@ unchanged; growth recorded under the growth rule; fast guard passes.
 :END:
 
 Inventory the remaining entry checks, then move them to their owners.
+
+Inventory at =1f4dd8b21=, in loop order inside the =overlay.is_none()= and
+=KeyResolution::Command= branch of =run_core_loop=, after admission and
+before the search-command hold:
+
+| Check                                                     | Owner after this card         |
+|-----------------------------------------------------------+-------------------------------|
+| Launcher quit on bury, kill or quit                       | =commands::entry_window=      |
+| Abandoned opening on cancel, bury or kill                 | =commands::entry_window=      |
+| Deferred accept cancelled on bury or kill                 | =commands::entry_window=      |
+| Picker accept, and =RET= the invocation handles           | =pick_invocation::command=    |
+| Refused =picker-mode= during a pick invocation            | =pick_invocation::command=    |
+| =picker-mode= toggling the collection                     | =commands::entry_window=      |
+| Selection hold (toggle, collect, clear, review)           | =EntryWindow::window_command= |
+| Modeline path click and the window's own commands         | =EntryWindow::window_command= |
+| Action results: no match, root, enter, retry, root toggle | =commands::entry_window=      |
+
+The pick-invocation gate and the =PickerCancel= rewrite to bury stay where
+they are, before admission; the card does not move them.
+
+Delivered (opus-5.5-medium): the loop makes one call,
+=commands::entry_window=, at the same point, so phase order is unchanged.
+It is an executor step rather than an arm of =execute= because it must run
+before the search hold and the selected view's search input, which would
+otherwise see entry commands such as =RET= first. The step asks =pick_invocation::command= for the
+acceptance and the policy refusal, and =EntryWindow::window_command= for the
+selection commands, the modeline click and the window's own commands; the
+step keeps only the session effects (quit, opening, deferred accept,
+optional-work bits, echo). The selected-view entry accessor from the
+=C1018= work in progress was not used: the moved code reads =app.entries=
+also while a source view is shown, so routing it through the selected view
+would change behaviour, and it would add an accessor without deleting a copy.
+
+Growth: production -7 physical lines (=tui.rs= -127, =commands.rs= +78,
+=pick_invocation.rs= +24, =entry_view.rs= +18); =run_core_loop= -127.
+
+Finding: the refused =picker-mode= branch is unreachable today. The pick
+gate before admission refuses =picker-mode= (it is not in
+=standalone_pick_allowed=), and =M-x= does not list it during a pick. The
+branch is kept unchanged; deleting it is a policy choice for a later card.
+
+Tests: =directory_entry_commands_run_before_the_executor= drives the =x d=
+window at 100 and 54 columns through a directory descent, the parent command,
+=picker-mode= with the selection command, the root toggle, a query with no
+match, bury and opening a file, and counts each command's admissions. The
+=pick_commands_*= scripts drive a pick invocation at both widths through
+selection, review and explicit acceptance, and quit the launcher by bury, by
+=kill-buffer= and by =picker-cancel=. Both pass on the base revision, as do
+the existing launcher, picker and directory scripts on both revisions.
