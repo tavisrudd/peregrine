@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1060
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1020 agent after removing OutlineNotice::Frame, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19e86-d949-756b-bd08-aa21d512f8b2
 :ADDED: [2026-11-02 Mon 16:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 19:41]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1060 — Collapse the single-variant OutlineNotice
 #+date: 2026-11-02

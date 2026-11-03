@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1067
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Seen by the C1066 agent, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19f32-9d83-7289-b47a-e46fc5296765
 :ADDED: [2026-11-02 Mon 19:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 19:41]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1067 — Following and Opening targets in *log* are not links
 #+date: 2026-11-02

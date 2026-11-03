@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1068
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1064 agent, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19f45-9eda-737a-a07f-58e8cbf20f1b
 :ADDED: [2026-11-02 Mon 19:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 19:41]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1068 — Unreachable refused picker-mode branch in a pick invocation
 #+date: 2026-11-02
