@@ -61,3 +61,74 @@ private-tmux click on one at 100 columns.
 :END:
 
 Check why only Opened entries carry link markup, then decide and implement.
+
+** Why only Opened entries are links
+:PROPERTIES:
+:ID: org:01a19f54-60ea-7332-a25e-249075901dca
+:ADDED: [2026-11-02 Mon 19:54]
+:END:
+
+Checked on the base revision with a private-tmux run: from a document, follow
+=[[file:sub/b.org]]=, =[[*Far target]]= and =[[file:sub/b.org::*Bee two]]=,
+then open =*log*= with =g l=.
+
+#+begin_example
+INFO Opened /…/docs/a.org                      (link: typed path)
+INFO Following file:sub/b.org                  (authored link text)
+INFO Opening file:sub/b.org…                   (authored link text, a notice)
+INFO Opening /…/docs/sub/b.org…                (resolved path, a notice)
+INFO Opened /…/docs/sub/b.org                  (link: first visit only)
+INFO Following *Far target
+INFO Following file:sub/b.org::*Bee two
+INFO Opening file:sub/b.org::*Bee two…
+INFO Opening /…/docs/sub/b.org…                (no Opened: not a first visit)
+#+end_example
+
+- "Opened" entries are links because =EntryKind::FileOpened= keeps an
+  absolute path, and =file_link= in
+  [[file-rev:1d0a3d163:src/org_node.rs][org_node.rs]] only builds a link for an
+  absolute path.
+- "Following" and "Opening … externally" are =EntryKind::Link=, which keeps
+  the target "as the link names it": the authored text, relative to the
+  document it came from (=push_link= in
+  [[file-rev:1d0a3d163:src/tui/link_activation.rs][link_activation.rs]],
+  =execute=). Rendered as a link inside =*log*=, =file:sub/b.org= would
+  resolve against the log's own path and =*Far target= would search the log,
+  so a click would land in the wrong place or fail.
+- "Opening X…" lines are untyped notices from =OpenJob::opening_status=
+  ([[file-rev:1d0a3d163:src/tui/async_open.rs][async_open.rs]]), pushed
+  twice: once with the authored text, once with the resolved path.
+- A =file:= target is resolved in a cancellable worker
+  ([[file-rev:1d0a3d163:src/tui/link_transaction.rs][link_transaction.rs]]),
+  so its destination is not known when the Following entry is recorded.
+
+So this is not an oversight in the formatting: making these targets links
+needs a resolved destination, which a Following entry does not have.
+
+*** TODO Question for supervisor
+:PROPERTIES:
+:ID: org:01a19f54-60ea-7332-a25e-248f1f378a4e
+:ADDED: [2026-11-02 Mon 19:54]
+:END:
+
+Options:
+
+1. Keep Following entries as text and record the destination when the link
+   lands: a typed entry with the resolved path and line, rendered through
+   =file_link=, replacing the resolved "Opening /path…" notice (or extending
+   "Opened" to every landing, not only first visits). Touches
+   =message_log.rs= plus the landing site in navigation, which is outside
+   the card's allowed paths.
+2. Store the origin path in =EntryKind::Link= and render the authored target
+   as a link resolved against that origin. For =file:= links this repeats
+   part of the link resolution (relative path, revision, include origins)
+   outside =link_transaction=, a second implementation; rejected.
+3. Cancel the card: the Following line is the request as written, and the
+   resolved path already appears in the following "Opening /path…" notice
+   and in Opened on first visit.
+
+Recommendation (opus-5.5-medium): option 1, with "Opened" (or a new
+"Landed") recorded on every landing and the resolved "Opening /path…"
+notice typed with a =file_link=, so the place a navigation went is always a
+clickable link; the scope needs widening to the landing site. Option 3 if
+the extra entry volume is unwanted.
