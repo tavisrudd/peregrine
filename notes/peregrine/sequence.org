@@ -68,7 +68,6 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
-- [[file:../C1063/index.org][C1063]] — Card property list cut off at phone width with no ellipsis (confirm first).
 
 ** 2. Small fixes
 :PROPERTIES:
