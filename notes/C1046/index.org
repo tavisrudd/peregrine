@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1046
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C890 limit found by codex-4, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -48,6 +48,10 @@ CLOCK: [2026-11-02 Mon 00:02]--[2026-11-02 Mon 00:06] => 0:04
 - Clock-out [2026-11-02 Mon 00:06]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state STARTED → WAITING [2026-11-03 Tue 00:47]
+  Note: Branch claude/C1046 (d223e608e cc9aab903) gate-clean, full tests not run on rebased tip. Tavis: symlinked saved mark whose target changed: refuse (rec.) or open new target?
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 #+title: C1046 — Symlinked and canonical spellings of one file share a resource identity
 #+date: 2026-11-01

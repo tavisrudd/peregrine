@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C901
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up from the C897 review 2026-10-23; Tavis accepted first-link Enter for now
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 - Card state TODO → STARTED [2026-11-02 Mon 23:07]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state STARTED → WAITING [2026-11-03 Tue 00:47]
+  Note: Branch claude/C901 (2114d77b1) passes gates; search now moves the window cursor onto the generated row. Tavis: accept under decision-rendered-link-selection, or keep cursor in place?
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
