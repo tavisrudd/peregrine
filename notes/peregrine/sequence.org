@@ -86,8 +86,10 @@ lowest risk to highest.
 
 
 
+- [[file:../C1064/index.org][C1064]] — Entry-window checks before the command executor have no owner.
 - [[file:../C1062/index.org][C1062]] — One user-quit method replaces the repeated request_quit user_turn expression (after C1059).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
+- [[file:../C1065/index.org][C1065]] — Loop-harness child tests swallow stderr.
 - [[file:../C1060/index.org][C1060]] — Collapse the single-variant OutlineNotice.
 - [[file:../C1056/index.org][C1056]] — Ready nix command for the fast instruction guard's pyte dependency.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.

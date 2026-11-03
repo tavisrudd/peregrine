@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1065
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1059 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19ef7-86c5-7075-a2c0-4f2a90f5349d
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+#+title: C1065 — Loop-harness child tests swallow stderr
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19ef7-86c5-7075-a2c0-4f294874fe77
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Where: the unit test support for the scripted loop harness
+(=run_isolated= in [[file-rev:461d5e7e7:src/test_fixtures.rs][src/test_fixtures.rs]]), which runs a
+loop test in a child process.
+
+Today the child's stderr is discarded, so =eprintln!= debugging in a
+loop-harness test prints nothing; the C1059 agent had to write to a file to
+see its own output.
+
+Why it matters: every C1009-group card writes loop-harness scripts, and a
+silent child makes a failing script slow to debug.
+
+Target: the child's stderr is shown when the child test fails (and
+optionally always under a flag), without changing passing-test output.
+
+Origin: found by the C1059 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19ef7-86c5-7075-a2c0-4f281601e5b2
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Allowed paths: =src/test_fixtures.rs= and the loop-harness test support only. Gate: a
+deliberately failing harness test shows its child's stderr in the cargo
+test output.
+
+* TODO Loop-harness child tests swallow stderr
+:PROPERTIES:
+:ID: org:01a19ef7-86c5-7075-a2c0-4f27d826ee81
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Forward or attach the child's stderr on failure.

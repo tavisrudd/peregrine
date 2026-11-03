@@ -55,3 +55,13 @@ metadata line and an opened private-tmux screenshot at 54 columns.
 :END:
 
 Reproduce, then make the narrow line wrap or carry an ellipsis.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19ef7-862b-7617-bb02-264494d89874
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+2026-11-02, opus-5.5-medium. A second instance, seen by the C1059 agent: at
+54 columns a directory listing's root line hard-cuts a long path with no
+ellipsis (seen with a root under =/tmp/claude-1000/...=). Check both
+together; they may share the narrow-line clipping path.

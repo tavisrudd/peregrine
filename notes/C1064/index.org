@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1064
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1059 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19ef7-867b-71f9-b9f5-cf88cec19f92
+:ADDED: [2026-11-02 Mon 18:13]
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1009 [2026-11-02 Mon 18:13]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:END:
+#+title: C1064 — Entry-window checks before the command executor have no owner
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19ef7-867b-71f9-b9f5-cf873a4aac32
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Where: global, the event loop =run_core_loop= in
+[[file-rev:461d5e7e7:src/tui.rs][src/tui.rs]], between command admission
+and the single =commands::execute= call, for the entry windows (the =x d=
+directory picker, pick invocations and the launcher).
+
+Today a group of entry-window checks still runs in the loop before the
+executor: launcher quit, picker accept, picker mode, the selection hold and
+the entry command actions that read =app.entries= and =pick_invocation=.
+C1015 left them for C1020's selected-entry conversion, and C1059's card and
+C1015's ledger still name C1020 as their owner. But C1020 closed without that
+conversion: its body-mouse merge read no entry state, so it skipped the
+carried selected-entry work (=b871913a4= on =archive/C1018-selected-entry=).
+No card now owns these checks.
+
+Why it matters: the C1009 group's target is a loop that only waits, routes,
+dispatches and presents; these checks are the largest remaining block of
+mode-specific command handling in front of the executor, and without an
+owner they will stay.
+
+Target: the entry-window checks become calls on the entry owners (the
+selected-view capability from C1014, =EntryWindow= and
+=pick_invocation::Invocation=) or rows of the executor, with phase order,
+pick validation and hold behaviour unchanged. Reuse the C1018 work-in-progress
+only where it deletes copies that pay for it.
+
+Origin: unowned checks found by the C1059 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19ef7-867b-71f9-b9f5-cf8624366c26
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Allowed paths: =src/tui.rs= at the pre-execute entry checks,
+=src/tui/commands.rs=, =src/tui/entry_view.rs=, =src/tui/pick_invocation.rs=,
+=src/tui/buffer.rs= (selected-view capability), their tests and the loop
+harness; =docs/context/navigation-and-pickers.org=. Gate: the checks leave
+the loop; directory picker, pick and launcher harness scripts pass
+unchanged; growth recorded under the growth rule; fast guard passes.
+
+* TODO Entry-window checks before the command executor have no owner
+:PROPERTIES:
+:ID: org:01a19ef7-867b-71f9-b9f5-cf8500dd9901
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+
+Inventory the remaining entry checks, then move them to their owners.

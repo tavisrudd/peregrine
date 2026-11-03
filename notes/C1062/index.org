@@ -71,3 +71,19 @@ lines shrink; the existing quit, survey-quit and =M--= tests pass unchanged.
 :END:
 
 Split the quit owner by origin and convert every caller.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a19ef7-8612-7741-817c-494219619576
+:ADDED: [2026-11-02 Mon 18:13]
+:END:
+2026-11-02, opus-5.5-medium. Recommended scope addition, from C1059's
+landing: C1059 grew production by 11 lines and names this card as its
+payback. The hosted completion tail (set the preview-ready dirty bit, run
+=finish_overlay_work=, then quit or redraw) is now written three times: in
+=commands::overlays::hosted= in [[file-rev:461d5e7e7:src/tui/commands.rs][commands.rs]],
+after =dispatch_entry_event= in =input_orchestration::normalise_input=, and
+in the overlay poll in =src/tui.rs=. All three end in the quit expression
+this card replaces, so one completion function returning the =Turn= would
+remove two copies in the same change. Add =commands.rs= and the overlay poll
+site to the allowed paths when accepted.
