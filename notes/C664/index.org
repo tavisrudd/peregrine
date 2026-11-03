@@ -497,6 +497,9 @@ Gate:
   =performance.org=): =entry-query= for keys 2–5 of =produ= p50 ≤ 3 ms and
   p95 ≤ 10 ms; Backspace to a seen query ≤ 1 ms; repo root unchanged or
   better; content keys in the repo root after the first p50 ≤ 20 ms.
+  Replaced (supervisor's call, 2026-11-02): these p50/p95 thresholds give
+  way to the barrier-fenced instruction comparison per keystroke class
+  recorded under "Typing comparison" in the shared adapters task.
 - Allocation regressions for the narrowed match loop and proportional layout;
   specify cache entry/byte bounds before implementing it and test eviction.
   Keep discovery bounds and partial-result notices unchanged.
@@ -536,7 +539,7 @@ Done when:
   query semantics, root/scope, policy and options. Discovery replacement,
   refresh, source-feedback retention and changed options invalidate correctly.
   Exact history hits are guaranteed only while retained, not after eviction.
-- [ ] Differential tests compare every installed result against a fresh full
+- [X] Differential tests compare every installed result against a fresh full
   query: identities, matches, highlights, tree rows, ordering and selected
   target. Include same-size replacement, fast typing, Backspace, mid-query
   edits, root changes, discovery publication and cancellation. New snapshots
@@ -552,11 +555,11 @@ Done when:
   Complete subtree previews reuse facts; Pending/partial fallbacks keep their
   existing bounded scan and truthful partial notice. Retained-tree bounds
   must not silently replace the currently broader content search domain.
-- [ ] Use existing directory/entry/preview fixtures; counters prove survivor
+- [X] Use existing directory/entry/preview fixtures; counters prove survivor
   visits, listing reuse and absence of per-entry allocation in narrowed loops.
   Test byte/entry eviction and off-thread retirement. Warm drawing allocates
   zero; no loading state, blank flash or synchronous UI discovery is added.
-- [ ] One controlled typing/content comparison against current main, including
+- [X] One controlled typing/content comparison against current main, including
   its A/A null, evaluates the existing produ/Backspace/content workload at
   bounded large-tree and repository sizes. Record retained bytes together
   with query instruction/cost results; obtain GO for latency distributions.
@@ -1339,6 +1342,141 @@ screenshots were opened. Review's marker overwrites the first label character,
 as already recorded on the card; that formatter is unchanged by this commit.
 The controlled typing/content comparison and complete card closeout remain
 separate from accepting this bounded adapter change.
+
+** Differential coverage
+:PROPERTIES:
+:ID: org:01a19fe4-afb7-73ab-b024-0c2a1bc95914
+:ADDED: [2026-11-02 Mon 22:32]
+:END:
+The directory differential test in
+[[file-rev:792632fa4:src/tui/entry_view/tests.rs][entry view tests]]
+compares every installed result with a fresh full query of the same
+snapshot, scope and starting selection: matches, highlights, rows, ordering
+and selection. Its session covers discovery publication replacing the
+snapshot under a completed base, appends, Backspace, mid-query insertion,
+AND groups, alternatives, negation, simple regex, anchors, content
+separators, a root change, a same-size refresh and a fast-typing burst with
+cancelled intermediate jobs. A proved refinement visits only the previous
+survivors, and history stays within its entry and byte bounds throughout.
+Same-size snapshot identity is also rejected directly by the history
+identity test. (opus-5.5-medium)
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19fd9-5dee-7166-ac46-a2f6e39ed6b5
+:ADDED: [2026-11-02 Mon 22:19]
+:END:
+The completion barrier from C369 fences every typed key of an =x d= search
+on main, but the pre-narrowing control cannot answer it. The barrier landed
+after every slice of this card, so the parent of the first slice, =407ea8898=,
+advertises no =frame-barrier= capability: only revisions that already narrow
+can be fenced. A barrier-fenced comparison of narrowing against the old code
+therefore cannot run on both arms.
+
+What holds on main: a controller session (=--frontend-fd=, with the initial
+resource resolved to a local file in the searched root) opens =x d=, and
+=ui.frame_barrier= returns after each key with that key's result on screen.
+At the repository root =p=, =pr=, =pro= and =prod= showed 795, 118, 69 and 3
+matches. Discovery is not part of the barrier, and the match count appears
+only once discovery is complete, so a harness first fences discovery with
+one probe query. The history owner already accepts
+[[file-rev:686d0d84d:src/tui/entry_view.rs::1559][QUERY_HISTORY_ENTRIES]] of
+zero: admission then refuses every result, which turns off survivor
+narrowing and exact reuse while leaving everything else unchanged.
+
+Options:
+1. Same-code control. Control is current main plus one measurement-only
+   commit that sets the history to zero entries; it is retained with
+   =retain-bin.sh= and never lands. Both arms answer the barrier, and
+   whole-process instruction counts per key are exact. This measures the
+   gain from retained bases: survivor matching, sparse layout and exact
+   Backspace reuse. It does not measure the per-search content listing,
+   whose owner is the session listing rather than the history; that reuse
+   stays evidenced by the existing listing-start counter test.
+2. Count fence against the real old control =407ea8898=. A key counts as
+   complete when the prompt shows the new query with that query's oracle
+   count. The harness rejects any workload in which two successive queries
+   share a count (the defect of the earlier attempt) and, on the candidate
+   arm, checks that the barrier agrees. This covers content keys against the
+   old per-key listing, but its fence is inferred from screen text rather
+   than a runtime witness.
+3. Backport the barrier onto =407ea8898= for the control build. It spans
+   dozens of commits across the loop, controller and listener; the control
+   would no longer be a real revision.
+
+Recommendation: option 1 for the comparison the card's gate names, with
+option 2 added only for the content keys if a content cost figure against
+the old code is still wanted. Retained bytes are visible only inside the
+history owner; the proposal is to record them from its accounting in the
+existing differential fixture rather than expose them over the controller.
+(opus-5.5-medium)
+
+Supervisor's call, 2026-11-02: option 1. The control is current main plus
+one never-landed commit with zero history entries, on the separate branch
+=claude/C664-control=. Both arms answer the barrier; per-key whole-process
+instruction counts, pinned and interleaved with an A/A null, with discovery
+fenced first by one probe query. The listing-start counter test remains the
+evidence for content listing reuse; no count-fenced old-revision run.
+Retained bytes come from the history owner's accounting in a test fixture.
+The gate reports the gain or loss per keystroke class, and replaces the
+card's old latency thresholds.
+
+** Typing comparison
+:PROPERTIES:
+:ID: org:01a1a000-1e49-7500-b583-0105dfcfd435
+:ADDED: [2026-11-02 Mon 23:02]
+:END:
+Narrowing roughly halves the per-key cost of appended characters on a
+bounded large tree before follow-up preview work, and removes about a
+quarter of it when that work is included. Backspace and content keys are
+unchanged, and repository-root appends are below the measurement's noise.
+No class regressed.
+
+Method: =bench_ab.py --picker-typing= with =--picker-typing-tree
+~/src:60000= (empty files at the first 60,000 paths =rg --files= lists under
+=~/src=, above the discovery bound) and this repository's root, at 100×30
+on one pinned core. Control is
+[[file-rev:457cc76d6:src/tui/entry_view.rs::1559][main with zero history entries]];
+candidate is main =f8a29f06f=. Six rounds per class in rotated arm orders,
+twelve for the large-tree Backspace rerun. Every key's query and match count
+agreed across all arms and rounds. Counts are user-mode instructions of the
+whole viewer process tree per measured key; ratios are paired medians.
+
+| Workload                 | Keys             | Control/key | Candidate/key | Candidate÷control | A/A null |
+|--------------------------+------------------+-------------+---------------+-------------------+----------|
+| Large tree, append       | =rodu=           | 72.1 M      | 53.2 M        | 0.74 (0.70–0.75)  | 0.98     |
+| Large tree, append, bare | =rodu=           | 39.1 M      | 19.5 M        | 0.50 (0.44–0.54)  | 0.99     |
+| Large tree, Backspace    | =produ→prod=     | 151.6 M     | 151.1 M       | 1.01 (0.76–1.07)  | 1.02     |
+| Repository, append       | =rodu=           | 19.8 M      | 17.4 M        | 0.82 (0.43–1.08)  | 0.85     |
+| Repository, Backspace    | =produ→prod=     | 16.8 M      | 16.8 M        | 1.00              | 1.00     |
+| Repository, content      | =mi= of =#permi= | 323 M       | 322 M         | 1.00              | 1.00     |
+
+The "bare" row is an earlier run without the observation windows that let
+detached preview and metadata work land inside its key; the other rows
+include them. The repository append ratio sits inside its null's spread
+(0.50–1.17), so no gain is claimed there. Backspace from =produ= to =prod=
+cannot reuse a result: with one retained entry, =prod= has been replaced by
+=produ= and the edit widens the query. An exact Backspace hit needs a
+history of two or more entries, which the decision allows only where
+measurement shows a benefit. Content keys run the full content evaluation in
+both arms; the session listing they share is not affected by the history.
+
+Retained bytes from the history owner's accounting, after each key
+(fixture probe on the same trees):
+
+| Tree       | p       | pr     | pro    | prod   | produ  |
+|------------+---------+--------+--------+--------+--------|
+| Large tree | 872 KiB | 61 KiB | 32 KiB | 6 KiB  | 5 KiB  |
+| Repository | 33 KiB  | 6 KiB  | 4 KiB  | 1 KiB  | 1 KiB  |
+
+All stay well under the 2 MiB bound. Private terminal checks at 100 and 54
+columns showed =produ=, Backspace and =#permi= with matching counts,
+highlights and previews; the screenshots were opened.
+
+Two older task items remain unaddressed and are candidates for new cards:
+why the first key of a large tree lays out twice, and searching only the
+previous query's matching files when a content query refines.
+(opus-5.5-medium)
 
 * TODO Shared narrowing cache
 :PROPERTIES:
