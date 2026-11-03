@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1069
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Seen by the C1067 agent, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19f67-65cd-730a-8fc1-7611886f168d
 :ADDED: [2026-11-02 Mon 20:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 20:21]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1069 — Links in *log* headings look like plain heading text
 #+date: 2026-11-02
