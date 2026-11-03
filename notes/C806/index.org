@@ -26,28 +26,56 @@
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
-[[file:../C637/index.org][C637]] delivers generated tree-sitter colours for
-Python first. The other grammars with a shipped highlight query still need
-their own slices, one language per commit; JS and TS need query composition and
-injections. Queries for LaTeX, Lean and Nushell, which ship none, belong to
-[[file:../C640/index.org][C640]].
+In Go source windows (=core/go-mode=), rows are still coloured by syntect
+through =SyntaxHighlight("Go")= in
+[[file-rev:686d0d84d:src/mode.rs][GO_MODE]], while the declaration outline
+already comes from a tree-sitter =Grammar= on the same descriptor.
+[[file:../C637/index.org][C637]] has landed (archive log 2026-11-01, commits
+=37b9fdef2..5de49d3aa=), so the dependency this card waited on is satisfied
+and the interface to copy is live: =PYTHON_MODE= uses a =TreeHighlight= value
+(syntax name, =full_pass=, =typed_rows=, and a =colour: &PYTHON_COLOUR=),
+=PYTHON_COLOUR= is a =TreeSitterColour= (language constructor, generated
+=visit=, =CAPTURE_NAMES=), and the generated module
+=src/ts_highlight/python.rs= is registered in
+[[file-rev:686d0d84d:src/ts_highlight/generator.rs][GENERATED]] with its query
+closure and =PATTERN_COUNT=. The freshness test
+=generated_matchers_are_fresh= compares each registered module against the
+generator and names =scripts/generate-highlight-matchers.sh= as the
+regeneration step; =every_tree_sitter_mode_is_generated= checks that every
+mode with a =tree_sitter()= capability has an entry. The Go shipped query is
+already surveyed in =grammar_queries= (=tree_sitter_go::HIGHLIGHTS_QUERY=,
+crate =tree-sitter-go 0.25.0= in =Cargo.toml=), so no new dependency is
+needed.
 
-Go source windows still receive syntect colours while their declaration
-outline uses tree-sitter. The target for this bounded slice is Go colouring
-through the generated matcher, named capture faces and single shared source
-parse that the preceding Python slice establishes. Later shipped-query
-languages remain separate work; enabling Go does not complete their migration.
+It matters because Go files get approximate syntect colours and a second
+syntect pass, while the shared tree-sitter parse that already produces their
+outline could colour them with no extra parse (the README promise for Rust
+and Python).
 
-This is current on main =4391de31b=: GO_MODE uses SyntaxHighlight("Go"),
-with source_outline::Grammar for declarations; ts_highlight registers Rust
-only. generator::grammar_queries includes the locked Go query as survey data,
-not generated-code verification. C637 is still TODO and has not supplied its
-shared Highlight adapter. Wait for it, then read the landed interface rather
-than implementing a competing adapter. The existing owners are Highlight/
-TreeSitterColour for capability data, GENERATED for freshness/registration,
-ts_colour's capture/row oracle, parse_whole/ColourRuns for shared work, and
-the managed per-interpretation SourceService for publication and lifetime.
-Origin: the accepted Go-next split after Python in the colour migration.
+The target for this bounded slice is Go coloured like Python: one generated
+matcher, one shared whole-source parse for outline and colours under the
+existing 4 MiB ceiling, named capture faces, no per-language code. The card
+stays open after Go for the other grammars with a shipped highlight query
+(JSON, TOML, C, Bash, SQL, Elisp, then JavaScript/JSX and TypeScript/TSX),
+one language per bounded slice, each refined separately before dispatch;
+enabling Go does not complete their migration. Queries for LaTeX, Lean and
+Nushell, which ship none, belong to [[file:../C640/index.org][C640]], and Rust
+macro injections to [[file:../C639/index.org][C639]].
+
+Pieces to reuse: =TreeHighlight= and =TreeSitterColour= in =src/mode.rs=;
+=GENERATED= and the generator script; the oracle in
+[[file-rev:686d0d84d:src/tui/source_view/highlight/ts_colour/oracle.rs][ts_colour/oracle.rs]]
+(=generated_rows_match_query= compares generated rows with =QueryCursor= over
+=quick_sources(module)=); the Python regressions
+=python_shared_parse_keeps_the_mode_outline= in
+=src/tui/source_view/highlight/tests.rs= and
+=python_mode_uses_shared_tree_colours_without_changing_its_policy= in
+=src/tui/source_view/tests.rs= as the templates. Tavis accepted C637's
+transient peak (about +140 MiB on a 3.55 MB Python file) and the outline-job
+parse; Go reuses that policy and reports its own peak.
+
+Origin: the accepted Go-next split after Python in the colour migration, split
+from the C637 refinement.
 
 * Scope and gate
 :PROPERTIES:
@@ -55,188 +83,169 @@ Origin: the accepted Go-next split after Python in the colour migration.
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
-Depends on C637. One bounded slice per grammar family, each using the
-generic generation, matching, run publication and drawing that C637 lands; the
-mode supplies only grammar and query descriptors and capture facts. No
-per-language painter or service. Refine each slice before dispatch.
-
-Refinement (2026-10-21, vetted). Current behaviour: At main =42a8c136=, Python has not yet landed: only Rust supplies the generated
-colour capability in
-[[file-rev:42a8c136:src/mode.rs][RustHighlight]]
-(817-844). Treat this as work after [[file:../C637/index.org][C637]], rechecking
-the landed interface before dispatch.
-The verified shipped-query inventory is
-[[file-rev:42a8c136:src/ts_highlight/generator.rs][grammar_queries]]
-(1372-1453): C, Bash, SQL, Elisp, Go, JavaScript/JSX composition, TypeScript
-composition, JSON and TOML, besides Rust and Python. The survey has a
-TypeScript-language entry but no independent TSX-language row oracle; TSX needs
-its own grammar/query verification.
-[[file-rev:42a8c136:src/mode.rs][GO_MODE]]
-(1493-1510) still uses SyntaxHighlight("Go"), while its Grammar already supplies
-the Go language and declaration walker. It is a suitable next bounded slice with
-no tag-query or injection migration.
-Recommended remaining order:
-1. Go, using the existing declaration outline and shipped highlight query.
-2. JSON, preserving its container/key outline and non-piecewise policy.
-3. TOML, preserving table/array-table outline semantics.
-4. C, checking its tag-query outline shares the parsed grammar.
-5. Bash, including heredoc and shell-string context.
-6. SQL, including dialect/query coverage and tag-query outline.
-7. Elisp, including reader forms and existing outline/full-pass policy.
-8. JavaScript/JSX/module variants, then TypeScript and TSX as separately
-   verified grammar slices. Confirm query precedence and injection policy before
-   this family; shipped queries alone do not establish injected-language
-   support.
-Duplicate search found C637 owns Python, [[file:../C640/index.org][C640]] owns
-absent LaTeX/Lean/Nushell queries and [[file:../C639/index.org][C639]] owns Rust
-macro injections. Do not absorb those cards.
-
-Allowed paths: Go first slice: =src/mode.rs= for descriptor data using C637's shared adapter;
-=src/ts_highlight.rs=, =src/ts_highlight/generator.rs= and generated
-=src/ts_highlight/go.rs=.
-Go oracle fixtures/tests in =src/tui/source_view/highlight.rs=,
-=src/tui/source_view/highlight/ts_colour/oracle.rs= and focused
-=src/tui/source_view.rs= integration tests.
-README.md, =docs/context/source-view.org= and
-=docs/context/drawing-and-input.org= for enabled-language/face facts.
-
-Out of scope: Other grammar slices, new dependencies, runtime Query compilation as a silent
-fallback, new per-language painters/services, missing queries, injection
-architecture and the 4 MiB policy.
-
-Done when:
-- [ ] C637 is landed and Go is accepted as the next slice. A normal
-  mode-capability integration regression fails on main for missing Go
-  tree-sitter colours, then passes through the existing source pipeline.
-- [ ] The locked Go shipped query generates a checked-in matcher; freshness,
-  capture numbering and every-capability registration checks include it. Verify
-  generated captures and decoded rows against Query on fixed Go sources, not
-  just the survey interpreter.
-- [ ] Fixtures cover receiver methods, qualified calls/types, builtin-name
-  predicates, raw strings, comments, Unicode and malformed/window-boundary
-  context. Whole-run and viewport row writers agree where context is equivalent.
-- [ ] The same Go grammar supplies outline and colour work through the existing
-  shared parse; outline contents/positions remain unchanged. Preview acceptance,
-  stale results, cancellation, retheme and named-face overrides retain existing
-  ownership.
-- [ ] Side-by-side bat/viewer checks at 100 and 54 columns have opened
-  screenshots and recorded colour differences accepted by the user. Colour
-  equality with bat is not required; text/selection correspondence is.
-- [ ] Warm draw/allocation checks retain shared-source bounds. One =bench_ab.py=
-  source-scroll comparison with its A/A null checks affected cost, declaring
-  intended style differences and preserving stripped-text/geometry parity.
-- [ ] Docs mark only Go newly enabled after Python. The ordered remaining
-  inventory stays unfinished until each later slice has its own refinement and
-  accepted evidence.
-
-Stop and record if: C637's foundation is unavailable; Go leaves the generator subset or its oracle
-disagrees; sharing requires another parse/service; capture names lack a
-deliberate face policy; or a source-specific branch is needed outside capability
-descriptors. Keep the existing highlighter until resolved.
+Gate: one bounded slice per grammar, each using the generic generation,
+matching, run publication and drawing that C637 landed; the mode supplies
+only grammar and query descriptors and capture facts. No per-language painter
+or service. The Go slice is the one refined here.
 
 Decision (supervisor, 2026-10-21): Go is the next slice after Python. Before the JS and TS slices, decide whether injected-language highlighting is a prerequisite; record that decision on this card.
 
-Allowed paths: After C637 lands: =src/mode.rs= for Go descriptor data using its shared
-adapter; =src/ts_highlight.rs=, generator.rs and generated go.rs; the existing
-generator script only for registration. Existing Go fixtures in source_view
-highlight/oracle tests and focused source_view integration tests. README and
-source-view/drawing-input context docs for enabled-language and face facts.
+Decision (Tavis, 2026-11-01, window plan =decision-ts-injections-later=):
+base-language slices first with documented injection limitations; injections
+get one unified design in [[file:../C1050/index.org][C1050]]. Go has no
+injections and is unaffected.
 
-Out of scope: Other languages, new crates, injections, runtime Query fallback, copied
-Highlight structs, another parse/thread/service, changing outline identity,
-and changes to headless or Org/Markdown source-block colouring. C1014/C890's
-selected-view/overlay loop work and C933 link behaviour are untouched; C54
-owns renderer list reflow. Preserve C1005's mode/icon/rule table. Do not use
-this small slice to implement every future generator feature or tags owner.
+Remaining grammars after Go, in the recommended order, each needing its own
+refinement before dispatch: JSON (preserving its container/key outline and
+non-piecewise policy), TOML (table and array-table outline semantics), C
+(checking its tag-query outline shares the parsed grammar), Bash (heredoc and
+shell-string context), SQL (dialect coverage and tag-query outline), Elisp
+(reader forms and the existing full-pass policy), then JavaScript/JSX and
+TypeScript as separately verified grammar slices; TSX has no independent row
+oracle in the survey and needs its own grammar and query verification.
+
+Allowed paths: =src/mode.rs= (GO_MODE highlight value and a =GO_COLOUR= static only),
+=src/ts_highlight.rs= (module declaration), =src/ts_highlight/generator.rs=
+(one =GENERATED= entry), generated =src/ts_highlight/go.rs=,
+=scripts/generate-highlight-matchers.sh= only if it enumerates modules,
+=src/tui/source_view/highlight/tests.rs=,
+=src/tui/source_view/highlight/ts_colour/oracle.rs= (Go quick sources),
+=src/tui/source_view/tests.rs=, =README.md= (the "Rust and Python are coloured
+by tree-sitter" paragraph), =docs/context/source-view.org=,
+=docs/context/drawing-and-input.org= only if a new capture face name appears.
+
+Out of scope: Other grammars; injections (C1050); a Go-specific =.scm= refinement file
+unless a shipped capture has no face (then stop and ask); runtime =Query=
+fallback; new crates; changes to the 4 MiB ceiling, the outline walker, the
+source service or the highlight pipeline; Org/Markdown embedded Go blocks;
+C1005's mode/icon/rule table.
 
 Done when:
-- [ ] C637 has landed and its shared adapter is reused unchanged except for
-  a genuinely generic missing fact. A normal mode/capability regression fails
-  on main for missing Go colours and passes through the ordinary source path.
-- [ ] Register a checked-in matcher generated from the locked Go shipped
-  query. Freshness, capture numbering and every-capability checks include it;
-  the existing generated capture and decoded-row oracles compare against
-  QueryCursor on Go sources. Survey/interpreter parity alone is insufficient.
-- [ ] Cover receiver methods, qualified calls, builtin-name predicates versus
-  ordinary identifiers, types/properties, raw/interpreted strings, comments,
-  Unicode and malformed/deep-window context. Preserve shipped pattern order
-  and overlapping-capture precedence, using shared named capture faces.
-- [ ] Outline and whole-source colour runs use one matching grammar/tree,
-  with existing piece/window limits above the bound. Fixtures count parses
-  and preserve symbol labels, extents, folds and source correspondence.
-  Preview adoption, shared splits, cancellation, stale runtime/demand results
-  and retheme retain C793's service and existing publication guards.
-- [ ] Warm rows/restyling allocate within the existing shared-source bounds;
-  no per-frame parse or retained duplicate tree/run store. Reuse the memory
-  policy chosen on C637 and report its Go peak/retained consequences before
-  increasing any bound. Applying a descriptor is not permission for a new
-  cache or a whole-source parse above the accepted ceiling.
-- [ ] One retained source-scroll comparison with A/A null against current
-  main covers Go and unchanged Rust/Python. Declare intended style changes
-  while preserving decoded text, geometry and positional evidence; use GO
-  for wall-time measurements. Open bat/viewer screenshots at 100/54 for
-  ordinary/deep opens, preview and theme changes, recording differences for
-  Tavis. Complete normal branch gates and enabled-language docs.
+- [ ] A regression modelled on =python_mode_uses_shared_tree_colours_without_changing_its_policy= fails on main for Go (no =tree_sitter()= capability) and passes after.
+- [ ] =src/ts_highlight/go.rs= is generated by the script and =generated_matchers_are_fresh=, =every_tree_sitter_mode_is_generated= and the capture-numbering checks include it; =generated_rows_match_query= has Go quick sources covering receiver methods, qualified calls and types, builtin names versus identifiers, raw and interpreted strings, comments and non-ASCII identifiers, and agrees with =QueryCursor=.
+- [ ] A Go counterpart of =python_shared_parse_keeps_the_mode_outline= proves one parse serves outline and colours and the outline symbols are unchanged; preview adoption, cancellation, stale results and retheme keep their existing owners.
+- [ ] Every Go capture name maps to an existing capture face; any gap is recorded, not papered over with a default face.
+- [ ] One retained =scripts/bench_ab.py= source-scroll comparison with A/A null on a Go file, declaring the intended colour change and preserving stripped-text and geometry parity; peak RSS on a multi-MB Go file is recorded on the card against the C637 figure.
+- [ ] Side-by-side bat versus viewer screenshots at 100 and 54 columns are opened and the accepted colour differences recorded; colour equality with bat is not required, text and selection correspondence is. README and the source-view doc say Rust, Python and Go. =make test= gates pass.
 
-Stop and record if: C637 is unavailable, the Go generated oracle fails, the query exceeds the
-supported generator subset, a second parser/service is needed, or memory
-requires a policy change. Do not strip patterns or silently fall back to
-runtime Query painting to pass the gate.
+Stop and record if: the Go shipped query uses a predicate or pattern form outside the generator
+subset; the oracle disagrees with =QueryCursor=; a capture has no face policy;
+a second parser or service would be needed; memory requires a policy change;
+or a Go-only branch would be needed anywhere outside the descriptor data. Do
+not strip patterns or fall back to runtime =Query= painting to pass the gate.
 
-* TODO Landed adapter and Go oracle
+* TODO Failing Go regressions
 :PROPERTIES:
 :ID: org:01a16145-882e-7794-93f9-64f715e28320
 :ADDED: [2026-10-21 Wed 18:41]
 :END:
 
-Read C637 and extend existing capability, capture, decoded-row and shared-parse fixtures with failing Go cases.
+Read the landed C637 interface, then add the Go capability regression
+(modelled on the Python policy test) and the Go shared-parse regression
+(modelled on =python_shared_parse_keeps_the_mode_outline=). Both fail on main
+because =GO_MODE= has no =tree_sitter()= capability.
 
-
-** Decision
+* TODO Generated Go matcher
 :PROPERTIES:
-:ID: org:01a198f5-7e49-7111-9601-32d0dc47694f
-:ADDED: [2026-11-01 Sun 14:13]
+:ID: org:01a19fd5-c961-7636-b145-ccdff2ef2196
+:ADDED: [2026-11-02 Mon 22:15]
 :END:
-Tavis agreed on 2026-11-01 (window plan =decision-ts-injections-later=):
-base-language slices first with documented injection limitations; injections
-get one unified design in [[file:../C1050/index.org][C1050]].
 
-* TODO Generated Go data
+Add the =GENERATED= entry for the locked Go shipped query and the =GO_COLOUR=
+=TreeSitterColour= static, run =scripts/generate-highlight-matchers.sh= and
+commit =src/ts_highlight/go.rs=. The freshness, every-mode and
+capture-numbering checks include Go.
+
+* TODO Go mode on the shared tree colours
+:PROPERTIES:
+:ID: org:01a19fd5-c961-7636-b145-ccdefe7b52bd
+:ADDED: [2026-11-02 Mon 22:15]
+:END:
+
+Switch =GO_MODE.highlight= to a =TreeHighlight= with Python's policy values and
+add Go quick sources to the oracle (receiver methods, qualified calls and
+types, builtins versus identifiers, raw and interpreted strings, comments,
+non-ASCII identifiers). The regressions pass, the oracle agrees with
+=QueryCursor=, and outline symbols are unchanged.
+
+* TODO Face coverage, comparison, screenshots and docs
+:PROPERTIES:
+:ID: org:01a19fd5-c961-7636-b145-ccddfc508219
+:ADDED: [2026-11-02 Mon 22:15]
+:END:
+
+Check every Go capture name against the capture faces and record any gap; run
+the retained source-scroll comparison with its A/A null and record the Go peak
+RSS against the C637 figure; open bat versus viewer screenshots at 100 and 54
+columns and record accepted differences; update README and the source-view
+doc. Leave the later grammars for their own slices.
+
+* CANCELLED Generated Go data
 :PROPERTIES:
 :ID: org:01a198d9-aabb-71d3-a385-94daa8a3b9a7
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-02 Mon 22:22] \\
+  superseded by the 2026-11-02 task plan
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a45b9db583d6ae35b
+:END:
 
 Register the shipped matcher and mode descriptor through the one adapter, with no new language-specific behaviour owner.
 
-* TODO Go acceptance
+* CANCELLED Go acceptance
 :PROPERTIES:
 :ID: org:01a198d9-aabb-71d3-a385-94d91cf3a296
 :ADDED: [2026-11-01 Sun 13:42]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-02 Mon 22:22] \\
+  superseded by the 2026-11-02 task plan
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a45b9db583d6ae35b
+:END:
 
 Verify lifetime/style/memory bounds, run the single comparison and terminal/docs checks, leaving later grammars unfinished.
 
-* TODO Generated descriptor
+* CANCELLED Generated descriptor
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-0793d0fdaf36
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-02 Mon 22:22] \\
+  superseded by the 2026-11-02 task plan
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a45b9db583d6ae35b
+:END:
 
 Register the Go matcher/query and enable its mode through the shared interface.
 
-* TODO Pipeline checks
+* CANCELLED Pipeline checks
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-0792e356c252
 :ADDED: [2026-10-21 Wed 19:18]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-02 Mon 22:22] \\
+  superseded by the 2026-11-02 task plan
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a45b9db583d6ae35b
+:END:
 
 Verify shared outline, windows, preview adoption and appearance invalidation.
 
-* TODO Acceptance
+* CANCELLED Acceptance
 :PROPERTIES:
 :ID: org:01a16167-82b8-725a-aa31-079124de7655
 :ADDED: [2026-10-21 Wed 19:18]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-02 Mon 22:22] \\
+  superseded by the 2026-11-02 task plan
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a45b9db583d6ae35b
 :END:
 
 Run the single comparison and bat/terminal checks, record accepted differences
@@ -266,3 +275,14 @@ JSON, TOML, C, Bash, SQL, Elisp and JS/TS/TSX as later separately dispatched
 slices. Recheck each grammar/query and outline policy before widening paths.
 C/Bash/SQL and Haskell's tags-based outlines need a shared parse-consumer
 foundation; a successful Go slice does not provide it by implication.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a19fd5-c961-7636-b145-ccdc7369c88c
+:ADDED: [2026-11-02 Mon 22:15]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: none for this slice. The card itself stays open after Go for the later
+grammars (JSON, TOML, C, Bash, SQL, Elisp, JS/TS/TSX), each refined
+separately; do not start a second language in the Go session.
