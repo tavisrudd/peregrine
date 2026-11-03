@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1062
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Payback named for C1022's growth, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19eec-6e2b-76a3-88f6-994b3b62b722
+:ADDED: [2026-11-02 Mon 18:00]
+:GROUPS: C1009
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1009 [2026-11-02 Mon 18:01]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:END:
+#+title: C1062 — One user-quit method replaces the repeated request_quit user_turn expression
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19eec-6e2b-76a3-88f6-994a9633d429
+:ADDED: [2026-11-02 Mon 18:00]
+:END:
+
+Where: global, every place the viewer ends the session on the user's
+request (=q= on the last buffer, =M--=, =x q=, a finished directory menu).
+
+Today the shared quit owner =SessionRuntime::request_quit(now, origin)= in
+[[file-rev:bb2f35329:src/tui/frame_state.rs][frame_state.rs]] returns a
+=QuitDecision= that can be a turn or =FallThrough=. A user quit never falls
+through, so each caller writes
+=runtime.request_quit(Instant::now(), User).user_turn()=, and =user_turn=
+unwraps the decision with =unreachable!= for the case that cannot happen.
+The expression is repeated in =src/tui.rs=, =src/tui/commands.rs=,
+=src/tui/input_orchestration.rs= (as a local closure) and =frame_state.rs=.
+
+Why it matters: the type allows a state the code then asserts away, and the
+same long expression at every site invites drift. C1022 grew production by
+23 lines while moving input normalisation out of the event loop and names
+this card as its payback.
+
+Target: =request_user_quit(now) -> Turn= for user quits and
+=request_external_quit(now) -> QuitDecision= for controller shutdowns, so
+the =FallThrough= case only exists where it can happen; =user_turn= and the
+closure in =input_orchestration.rs= are deleted; every caller uses the new
+method. Quit behaviour (survey save waits, deadlines, redraw) unchanged.
+
+Origin: payback named for C1022 (input normalisation), 2026-11-02; the
+=unreachable!= was also noted in the C1009 code review of 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19eec-6e2b-76a3-88f6-99499e14423e
+:ADDED: [2026-11-02 Mon 18:00]
+:END:
+
+Start after C1059 lands (it edits code that quits). Allowed paths:
+=src/tui/frame_state.rs=, the quit call sites in =src/tui.rs=,
+=src/tui/commands.rs= and =src/tui/input_orchestration.rs=, their tests.
+Gate: no =user_turn= or =unreachable!= remains in the quit path; production
+lines shrink; the existing quit, survey-quit and =M--= tests pass unchanged.
+
+* TODO One user-quit method replaces the repeated request_quit user_turn expression
+:PROPERTIES:
+:ID: org:01a19eec-6e2b-76a3-88f6-994823797f63
+:ADDED: [2026-11-02 Mon 18:00]
+:END:
+
+Split the quit owner by origin and convert every caller.

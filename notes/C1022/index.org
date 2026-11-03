@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1022
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 13, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
 - Card state TODO → STARTED [2026-11-02 Mon 17:23]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 18:01]
+  Note: Landed e736997e9..bb2f35329; +23 production paid back by C1062; out-of-region hold/release merge accepted
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
