@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C424
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: mode-specific commands should not be globally registered; keep registration ownership separate from C423 availability filtering.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1015 [2026-10-31 Sat 13:54]
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856/agent:a743e555e6383a127
+- Card state TODO → STARTED [2026-11-02 Mon 17:23]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C424 — Register mode-specific commands with their modes
 #+date: 2026-10-07

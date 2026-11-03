@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1022
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1009 run_core_loop review step 13, approved by Tavis 2026-10-31
 :CREATED_BY: opus-5.5-medium
@@ -30,6 +30,9 @@
   Note: Use landed overlay capabilities, not the cancelled OverlayOwner
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state TODO → STARTED [2026-11-02 Mon 17:23]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1022 — Input normalisation outside the event loop
 #+date: 2026-10-31

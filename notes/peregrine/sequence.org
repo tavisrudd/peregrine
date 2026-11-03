@@ -96,10 +96,7 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1059/index.org][C1059]] — Hosted-menu and zoxide-jump command checks leave the event loop (after C1015).
-- [[file:../C424/index.org][C424]] — Register mode-specific commands with their modes (after C1015).
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
-- [[file:../C1022/index.org][C1022]] — Input normalisation outside the event loop.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
 - [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
