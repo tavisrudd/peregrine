@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1056
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C1019 agent running scripts/bench_fast.py, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-02 Mon 19:41]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 20:00]
+  Note: Landed e9aa37fa4; nix develop .#bench
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
