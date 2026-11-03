@@ -921,6 +921,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 20:16] [[file:../C1067/index.org][C1067]] — Landed 26211a578 (rebased, make test on tip); resolved Opening entry links to its file
 - [2026-11-02 Mon 20:24] [[file:../C1069/index.org][C1069]] — CANCELLED: Heading links already carry the link face; level-1 headings share its colour in the default theme, underline is the cue; pane-shot hides underline (C1070)
 - [2026-11-02 Mon 22:18] [[file:../C1070/index.org][C1070]] — 53bb97ea8
+- [2026-11-02 Mon 23:02] [[file:../C649/index.org][C649]] — 4eff8ec83
 * meta
 :PROPERTIES:
 :LANE:     peregrine
