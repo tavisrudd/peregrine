@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1055
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered by the C1019 agent during its controller-open terminal check, 2026-11-02
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :ID: org:01a19e7a-b2d2-7237-86cb-fc35ec3b435a
 :ADDED: [2026-11-02 Mon 15:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 18:53]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
 #+title: C1055 — Controller open of a second URI in one c fs view times out
 #+date: 2026-11-02
