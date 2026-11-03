@@ -54,10 +54,27 @@ Allowed paths: =scripts/bench_ab.py= and its tests,
 =docs/context/measurement.org=. Gate: a print comparison runs under
 =perf_event_paranoid=2= and reports the kernel counter as unavailable.
 
-* TODO bench_ab.py print workload refuses to run when kernel counters are blocked
+* DONE bench_ab.py print workload refuses to run when kernel counters are blocked
 :PROPERTIES:
 :ID: org:01a1a034-8fc1-728d-87db-939dd81254e4
 :ADDED: [2026-11-02 Mon 23:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-03 Tue 00:21] \\
+  Agent: fable-5.1-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a7f2c001db3795d70
+:END:
 
 Make the kernel instruction counter optional in the print workload, with a test.
+
+Delivered: =bench_ab.py= probes once per process whether =perf stat= can
+count =instructions:k= (a numeric count for that event in the probe's CSV;
+a refusal, =<not supported>= or a missing =perf= all read as unavailable).
+The event list, the per-copy metrics, the receipt (=print_counter_policy=,
+=kernel_counter=, =events=) and the summary table all follow that probe, so
+a blocked host drops the kernel counter, reports it as =unavailable= and
+still gates on =instructions:u=. Tests pin the probe both ways without perf.
+Verified on this host at =perf_event_paranoid=2=, where the kernel probe
+fails and a three-round README comparison of one retained binary against
+itself completed with the kernel column reading =unavailable=.
+(fable-5.1-medium)

@@ -103,8 +103,54 @@ import fixture_cache  # noqa: E402
 from directory_markers import PREVIEW_PREFIX, preview_marker  # noqa: E402
 
 CACHE = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine"))
-EVENTS = "instructions:u,instructions:k,cycles,branches,branch-misses,page-faults,minor-faults"
-PRINT_COUNTER_POLICY = {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"}
+KERNEL_EVENT = "instructions:k"
+# The kernel instruction counter is a diagnostic only: perf refuses it when
+# perf_event_paranoid is 2 (the default after a reboot), so it is requested
+# only when a one-time probe of this host counts it.
+EVENTS = f"instructions:u,{KERNEL_EVENT},cycles,branches,branch-misses,page-faults,minor-faults"
+PRINT_COUNTER_POLICY = {"comparison": "instructions:u", "kernel_diagnostic": KERNEL_EVENT}
+KERNEL_COUNTER_UNAVAILABLE = "unavailable"
+_kernel_counter_probe: dict[str, bool] = {}
+
+
+def kernel_counter_available() -> bool:
+    """Probe once whether perf may count kernel instructions on this host."""
+    if "available" not in _kernel_counter_probe:
+        try:
+            probe = subprocess.run(["perf", "stat", "-x,", "-e", KERNEL_EVENT, "--", "true"],
+                                   capture_output=True, timeout=30)
+            available = probe.returncode == 0 and counted_events(probe.stderr.decode(errors="replace")) == {KERNEL_EVENT}
+        except (OSError, subprocess.SubprocessError):
+            available = False
+        _kernel_counter_probe["available"] = available
+    return _kernel_counter_probe["available"]
+
+
+def counter_rows(csv_text: str) -> dict[str, tuple[str, str]]:
+    """Map each event in `perf stat -x,` output to its (count, enabled percent) fields."""
+    rows = {}
+    for line in csv_text.splitlines():
+        fields = line.split(",")
+        if len(fields) >= 5 and fields[2]:
+            rows[fields[2]] = (fields[0], fields[4])
+    return rows
+
+
+def counted_events(csv_text: str) -> set[str]:
+    """The events perf counted: a numeric count, not `<not counted>` or `<not supported>`."""
+    return {event for event, (count, _) in counter_rows(csv_text).items()
+            if count and not count.startswith("<")}
+
+
+def perf_events() -> list[str]:
+    """The counters this host can count: the gate counters plus the kernel diagnostic when allowed."""
+    return [event for event in EVENTS.split(",") if event != KERNEL_EVENT or kernel_counter_available()]
+
+
+def kernel_counter(available: bool):
+    """Test helper: pin the kernel counter probe without running perf."""
+    from unittest.mock import patch
+    return patch(__name__ + ".kernel_counter_available", return_value=available)
 # AGENTS.md and performance.org are frozen copies (tests/corpus/): the live
 # files shrink as their detail moves to docs/context/, which must not change
 # the corpus hash or the instruction baselines. The copies keep the file names,
@@ -1037,8 +1083,9 @@ def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool
     with tempfile.NamedTemporaryFile("r", suffix=".csv") as counters:
         # Address randomization moves user-mode instruction counts by about
         # 0.1 per cent between identical runs; with it off they agree to ~10 ppm.
+        events = perf_events()
         command = [*([] if aslr else ["setarch", "-R"]), "taskset", "-c", str(cpu), "perf", "stat", "-x,", "-o", counters.name,
-                   "-e", EVENTS, "--", str(binary), *args]
+                   "-e", ",".join(events), "--", str(binary), *args]
         started = time.perf_counter_ns()
         result = subprocess.run(command, capture_output=True, timeout=timeout, env=env)
         wall_ns = time.perf_counter_ns() - started
@@ -1048,18 +1095,17 @@ def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool
                "output_bytes": len(result.stdout),
                "output_sgr": bool(re.search(rb"\x1b\[[0-9;]*m", result.stdout)),
                "enabled": {}}
-        for line in counters.read().splitlines():
-            fields = line.split(",")
-            if len(fields) < 5 or not fields[2]:
+        row["counted"] = []  # perf's own names: a host that blocks kernel counting reports `cycles` as `cycles:u`
+        for reported, (count, enabled) in counter_rows(counters.read()).items():
+            event = reported if reported in events else reported.removesuffix(":u")
+            if event not in events:
                 continue
-            event = fields[2]
-            if event not in EVENTS.split(","):
-                continue
-            if not fields[0] or fields[0].startswith("<"):
-                raise SystemExit(f"counter {event} not counted: {line}")
-            row[event] = int(float(fields[0]))
-            row["enabled"][event] = float(fields[4]) if fields[4] else 100.0
-        missing = set(EVENTS.split(",")) - set(row)
+            row["counted"].append(reported)
+            if not count or count.startswith("<"):
+                raise SystemExit(f"counter {event} not counted: {count}")
+            row[event] = int(float(count))
+            row["enabled"][event] = float(enabled) if enabled else 100.0
+        missing = set(events) - set(row)
         if missing:
             raise SystemExit(f"missing counters {missing} from {' '.join(command)}")
         return row
@@ -1113,6 +1159,94 @@ def print_environment(policy: dict, environment: dict) -> dict:
     return env
 
 
+def perf_child(stdout: bytes = b"", user_only: bool = False):
+    """Test stand-in for `perf stat -x, -o FILE -e EVENTS`: counts exactly the requested events.
+
+    `user_only` mimics a host that blocks kernel counting, where perf counts an
+    unqualified event in user mode and reports it with a `:u` suffix."""
+    def child(command, **kwargs):
+        counter_path = Path(command[command.index("-o") + 1])
+        events = command[command.index("-e") + 1].split(",")
+        if user_only:
+            events = [event if ":" in event else f"{event}:u" for event in events]
+        counter_path.write_text("".join(f"1,,{event},1,100\n" for event in events))
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr=b"")
+    return child
+
+
+class KernelCounterTests(unittest.TestCase):
+    def probe(self, returncode: int, stderr: str) -> bool:
+        from unittest.mock import patch
+        _kernel_counter_probe.clear()
+        self.addCleanup(_kernel_counter_probe.clear)
+        completed = subprocess.CompletedProcess([], returncode, stdout=b"", stderr=stderr.encode())
+        with patch(__name__ + ".subprocess.run", return_value=completed) as run:
+            first = kernel_counter_available()
+            self.assertEqual(kernel_counter_available(), first)  # probed once per process
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(run.call_args.args[0][:6], ["perf", "stat", "-x,", "-e", "instructions:k", "--"])
+        return first
+
+    def test_probe_accepts_only_a_counted_kernel_event(self):
+        self.assertTrue(self.probe(0, "1234,,instructions:k,5678,100.00,,\n"))
+        self.assertFalse(self.probe(1, ">= 2: Disallow kernel profiling\n"))
+        self.assertFalse(self.probe(0, "<not supported>,,instructions:k,0,100.00,,\n"))
+        self.assertFalse(self.probe(0, ""))
+
+    def test_blocked_kernel_counter_is_dropped_and_reported_unavailable(self):
+        from unittest.mock import patch
+        with kernel_counter(False):
+            self.assertNotIn("instructions:k", perf_events())
+            self.assertIn("instructions:u", perf_events())
+            with patch(__name__ + ".subprocess.run", side_effect=perf_child(b"x", user_only=True)):
+                row = perf_run(Path("binary"), ["--print", "fixture.org"], 18, 120, True, {})
+            self.assertEqual(row["instructions:u"], 1)
+            self.assertEqual(row["cycles"], 1)  # keyed by the requested name
+            self.assertIn("cycles:u", row["counted"])
+            self.assertNotIn("instructions:k", row)
+            self.assertEqual(print_counter_receipt(False)["print_counter_policy"],
+                             {"comparison": "instructions:u", "kernel_diagnostic": "unavailable"})
+            lines = print_counter_report({"fixture@100": {
+                "parity": True, "ratio": {"instructions:u": {"median": 1, "min": 1, "max": 1},
+                                          "cycles": {"median": 1, "min": 1, "max": 1}},
+                "null": {"instructions:u": {"median": 1, "min": 1, "max": 1}},
+                "per_copy": {"instructions:u": {"control": None}}}})
+            self.assertIn("unavailable on this host", lines[1])
+            self.assertIn("unavailable", lines[-1])
+
+    def test_allowed_kernel_counter_is_requested_and_measured(self):
+        from unittest.mock import patch
+        with kernel_counter(True):
+            self.assertIn("instructions:k", perf_events())
+            with patch(__name__ + ".subprocess.run", side_effect=perf_child(b"x")):
+                row = perf_run(Path("binary"), ["--print", "fixture.org"], 18, 120, True, {})
+            self.assertEqual(row["instructions:k"], 1)
+            self.assertEqual(print_counter_receipt(False)["print_counter_policy"]["kernel_diagnostic"],
+                             "instructions:k")
+
+    def test_print_comparison_completes_without_kernel_counter(self):
+        from unittest.mock import patch
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+            def measure(binary, command, cpu, timeout, aslr, child_env):
+                scale = 2 if "/x2/" in command[-1] else 1
+                return {"sha256": "same", "enabled": {"instructions:u": 100},
+                        **{metric: scale for metric in
+                           ("instructions:u", "cycles", "branches", "branch-misses", "page-faults", "wall_ms")}}
+
+            args = argparse.Namespace(widths=[54], rounds=3, layouts=1, cpu=18,
+                                      timeout=120, aslr=False, uncolored=False)
+            corpus = [{"index": 0, "name": "source.org", "source": "source.org",
+                       "paths": {(copies, 0): f"/x{copies}/source.org" for copies in (1, 2)}}]
+            with kernel_counter(False), patch(__name__ + ".perf_run", side_effect=measure):
+                results, _, _ = run_print(args, {arm: Path(arm) for arm in ARMS}, corpus, Path(directory), {})
+            result = results["0:source.org@54"]
+            self.assertTrue(result["parity"])
+            self.assertNotIn("instructions:k", result["ratio"])
+            self.assertEqual(result["ratio"]["instructions:u"]["median"], 1.0)
+            self.assertIn("unavailable", print_counter_report(results)[-1])
+
+
 class PrintPolicyTests(unittest.TestCase):
     def test_pretty_requires_flag_and_forces_colour_on_pipe(self):
         policy = print_policy(False)
@@ -1145,13 +1279,7 @@ class PrintPolicyTests(unittest.TestCase):
 
         for stdout, has_sgr in ((b"plain text", False), (b"\x1b[1mHeading\x1b[0m", True)):
             with self.subTest(has_sgr=has_sgr):
-                def child(command, **kwargs):
-                    counter_path = Path(command[command.index("-o") + 1])
-                    counter_path.write_text("".join(
-                        f"1,,{event},1,100\n" for event in EVENTS.split(",")))
-                    return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr=b"")
-
-                with patch(__name__ + ".subprocess.run", side_effect=child):
+                with kernel_counter(True), patch(__name__ + ".subprocess.run", side_effect=perf_child(stdout)):
                     row = perf_run(Path("binary"), ["--print", "--pretty", "fixture.org"],
                                    18, 120, True, {})
                 self.assertEqual(row["output_bytes"], len(stdout))
@@ -1208,7 +1336,7 @@ class EnvironmentTests(unittest.TestCase):
                                       timeout=120, aslr=False, uncolored=False)
             corpus = [{"index": 0, "name": "source.org", "source": "source.org",
                        "paths": {(copies, 0): f"/x{copies}/source.org" for copies in (1, 2)}}]
-            with patch(__name__ + ".perf_run", side_effect=measure):
+            with kernel_counter(True), patch(__name__ + ".perf_run", side_effect=measure):
                 results, _, _ = run_print(args, {arm: Path(arm) for arm in ARMS}, corpus, out, env)
             self.assertTrue(results["0:source.org@54"]["parity"])
             self.assertEqual(len(calls), 24)
@@ -1219,7 +1347,9 @@ class EnvironmentTests(unittest.TestCase):
 
 
 def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], float]:
-    metrics = ["instructions:u", "instructions:k", "cycles", "branches", "branch-misses", "page-faults", "wall_ms"]
+    metrics = [metric for metric in
+               ("instructions:u", KERNEL_EVENT, "cycles", "branches", "branch-misses", "page-faults", "wall_ms")
+               if metric != KERNEL_EVENT or kernel_counter_available()]
     samples = {}  # (doc index, width, arm, copies) -> list of rows, index = round
     layouts = {}  # round -> corpus path layout
     loads = []
@@ -1513,14 +1643,28 @@ def fmt_ratio(stats: dict | None) -> str:
 
 
 
+def fmt_kernel_ratio(ratio: dict) -> str:
+    return fmt_ratio(ratio[KERNEL_EVENT]) if KERNEL_EVENT in ratio else KERNEL_COUNTER_UNAVAILABLE
+
+
 def print_counter_receipt(picker_only: bool) -> dict:
-    return {"print_counter_policy": None if picker_only else PRINT_COUNTER_POLICY.copy()}
+    """The counter roles; the kernel diagnostic reads `unavailable` when this host refuses it."""
+    if picker_only:
+        return {"print_counter_policy": None}
+    policy = PRINT_COUNTER_POLICY.copy()
+    if not kernel_counter_available():
+        policy["kernel_diagnostic"] = KERNEL_COUNTER_UNAVAILABLE
+    return {"print_counter_policy": policy}
 
 
 def print_counter_report(results: dict) -> list[str]:
+    kernel = ("Kernel instructions are a separate diagnostic; cycles include user and kernel work."
+              if kernel_counter_available() else
+              "Kernel instructions are unavailable on this host (perf_event_paranoid blocks instructions:k); "
+              "cycles and the other unqualified counters count user mode only.")
     lines = [
         "per-copy (2N - N) ratios, median [min, max] over rounds; user instructions drive the comparison.",
-        "Kernel instructions are a separate diagnostic; cycles include user and kernel work.",
+        kernel,
         "Rounds rotate the corpus path; the control's per-copy range shows its layout spread:",
         f"{'document@width':<52} {'parity':<6} {'user cand/ctl':<30} {'user null':<30} "
         f"{'kernel cand/ctl':<30} {'cycles cand/ctl':<30} {'Muser/copy':>11}  {'ctl over rounds':<18}",
@@ -1530,7 +1674,7 @@ def print_counter_report(results: dict) -> list[str]:
         lines.append(
             f"{key:<52} {'ok' if result['parity'] else 'DIFF':<6} "
             f"{fmt_ratio(result['ratio']['instructions:u']):<30} {fmt_ratio(result['null']['instructions:u']):<30} "
-            f"{fmt_ratio(result['ratio']['instructions:k']):<30} {fmt_ratio(result['ratio']['cycles']):<30} "
+            f"{fmt_kernel_ratio(result['ratio']):<30} {fmt_ratio(result['ratio']['cycles']):<30} "
             + (f"{control['median'] / 1e6:>11.2f}  "
                f"[{control['min'] / control['median']:.5f}, {control['max'] / control['median']:.5f}]"
                if control else f"{'-':>11}"))
@@ -1539,18 +1683,20 @@ def print_counter_report(results: dict) -> list[str]:
 
 class PrintCounterTests(unittest.TestCase):
     def test_receipt_policy_and_summary_column(self):
-        self.assertEqual(print_counter_receipt(False)["print_counter_policy"],
-                         {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"})
-        self.assertIsNone(print_counter_receipt(True)["print_counter_policy"])
-        def stats(n):
-            return {"median": n, "min": n, "max": n}
-        result = {"parity": True,
-                  "ratio": {"instructions:u": stats(1.0), "instructions:k": stats(1.25), "cycles": stats(1.0)},
-                  "null": {"instructions:u": stats(1.0)},
-                  "per_copy": {"instructions:u": {"control": stats(1_000_000)}}}
-        header, row = print_counter_report({"fixture@100": result})[-2:]
-        self.assertIn("kernel cand/ctl", header)
-        self.assertIn("1.25000 [1.25000, 1.25000]", row)
+        with kernel_counter(True):
+            self.assertEqual(print_counter_receipt(False)["print_counter_policy"],
+                             {"comparison": "instructions:u", "kernel_diagnostic": "instructions:k"})
+            self.assertIsNone(print_counter_receipt(True)["print_counter_policy"])
+
+            def stats(n):
+                return {"median": n, "min": n, "max": n}
+            result = {"parity": True,
+                      "ratio": {"instructions:u": stats(1.0), "instructions:k": stats(1.25), "cycles": stats(1.0)},
+                      "null": {"instructions:u": stats(1.0)},
+                      "per_copy": {"instructions:u": {"control": stats(1_000_000)}}}
+            header, row = print_counter_report({"fixture@100": result})[-2:]
+            self.assertIn("kernel cand/ctl", header)
+            self.assertIn("1.25000 [1.25000, 1.25000]", row)
 
 
 class MotionOptionTests(unittest.TestCase):
@@ -1802,7 +1948,9 @@ def main() -> int:
         "arms": {"control": manifest_row(arms["control"]), "candidate": manifest_row(arms["candidate"])},
         "tests": ({"control": manifest_row(args.control_tests.resolve()),
                    "candidate": manifest_row(args.candidate_tests.resolve())} if args.control_tests else None),
-        "events": None if args.picker_only else EVENTS,
+        "events": None if args.picker_only else ",".join(perf_events()),
+        "kernel_counter": None if args.picker_only else (KERNEL_EVENT if kernel_counter_available()
+                                                         else KERNEL_COUNTER_UNAVAILABLE),
         "aslr": args.aslr,
         "enabled_min_percent": enabled_min,
         "rounds": args.rounds,

@@ -839,7 +839,15 @@ Print instruction comparisons and their A/A null use =instructions:u=. The
 summary also shows the separate =instructions:k= candidate ratio as a kernel
 diagnostic; cycles still include user and kernel work. The receipt's
 =print_counter_policy= names these roles, and raw rows retain both counts at
-N and 2N. Earlier receipts with unqualified =instructions= counted user and
+N and 2N. The kernel counter is optional: the harness probes once with
+=perf stat -e instructions:k true=, and when the host refuses it (as
+=perf_event_paranoid=2= does after a reboot) it drops the event from the
+request, records =kernel_diagnostic= and =kernel_counter= as =unavailable= in
+the receipt, prints =unavailable= in the kernel column, and the comparison
+still runs on =instructions:u=. On such a host perf counts the unqualified
+events (=cycles=, =branches=, faults) in user mode only and reports them with
+a =:u= suffix; rows keep the requested names and list perf's names under
+=counted=. Earlier receipts with unqualified =instructions= counted user and
 kernel together and cannot be compared directly to the user-only figures.
 
 The summary lists, per document and width, output parity, the candidate over
