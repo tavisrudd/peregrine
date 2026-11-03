@@ -178,10 +178,17 @@ pub(super) fn entry_window(
     pending_entries: &mut Option<entry_view::Opening>,
 ) -> Option<Turn> {
     use ViewCommand::*;
-    if !runtime.frame.input.overlay.is_none() {
+    let entries = runtime.navigation.app.entries.as_ref();
+    // Without an entry window only these commands have entry effects.
+    if !runtime.frame.input.overlay.is_none()
+        || entries.is_none()
+            && !matches!(
+                command,
+                MenuCancel | BuryBuffer | KillBuffer | PickerAccept | PickerMode
+            )
+    {
         return None;
     }
-    let entries = runtime.navigation.app.entries.as_ref();
     if entries.is_some_and(entry_view::EntryWindow::launcher_invocation)
         && matches!(command, BuryBuffer | KillBuffer | Quit)
     {

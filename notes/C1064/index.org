@@ -109,8 +109,19 @@ optional-work bits, echo). The selected-view entry accessor from the
 also while a source view is shown, so routing it through the selected view
 would change behaviour, and it would add an accessor without deleting a copy.
 
-Growth: production -7 physical lines (=tui.rs= -127, =commands.rs= +78,
-=pick_invocation.rs= +24, =entry_view.rs= +18); =run_core_loop= -127.
+Growth: the move is production -7 physical lines (=tui.rs= -127,
+=commands.rs= +78, =pick_invocation.rs= +24, =entry_view.rs= +18), with
+=run_core_loop= -127. A guard-driven early return in =entry_window=, for a
+window without entries and a command with no entry effect, adds +7, so the
+card is net zero in production lines.
+
+Fast guard against =1f6d2f3f6= on core 21: the plain move measured
++0.02 to +0.11 per cent UI instructions per key, and the guard flagged two
+left-right workloads (render.org and the interaction statistics at 170x48).
+With the early return, one run flagged =src/tui.rs= left-right at +0.04 per
+cent while its A/A null was itself +0.04 per cent; a repeat on the same
+revision passed all six workloads, with ratios from +0.02 to +0.09 per cent.
+The remaining cost is a function call and a few comparisons per command.
 
 Finding: the refused =picker-mode= branch is unreachable today. The pick
 gate before admission refuses =picker-mode= (it is not in
