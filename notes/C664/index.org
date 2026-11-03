@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C664
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-19: understand core/directory-search-self-insert costs and reuse previous results instead of a fresh search per char (trace: pere src/, p r o d u RET; screenshot 2026-10-19-10-46-23)
 :CREATED_BY: opus-5.5-medium
@@ -176,6 +176,10 @@ CLOCK: [2026-11-01 Sun 20:50]--[2026-11-01 Sun 21:04] => 0:14
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 - Card state TODO → STARTED [2026-11-02 Mon 22:07]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state STARTED → DONE [2026-11-02 Mon 23:15]
+  Note: 0b8d71638 01c60a77d; follow-ups C1073 C1074
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
@@ -1136,10 +1140,15 @@ The worker records the full rebased workspace gate and an earlier passing
 fast motion guard with A/A null. That guard does not measure content typing;
 the controlled query campaign remains the final card gate.
 
-* TODO Shared adapters and acceptance
+* DONE Shared adapters and acceptance
 :PROPERTIES:
 :ID: org:01a198d9-aa88-7416-9d83-591bccc86c23
 :ADDED: [2026-11-01 Sun 13:42]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Adopt the same proof/cache in remaining consumers without copies, then run the one comparison and UI/docs checks.
@@ -1478,10 +1487,15 @@ why the first key of a large tree lays out twice, and searching only the
 previous query's matching files when a content query refines.
 (opus-5.5-medium)
 
-* TODO Shared narrowing cache
+* DONE Shared narrowing cache
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-94814edd3ed0
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 A generic cache of completed query results keyed by parsed query and the
@@ -1492,10 +1506,15 @@ query preparation, and pushes completed results. Backspace and C-k use exact
 hits. Unit tests cover fast typing with cancelled jobs (base stays the last
 completed result) and invalidation.
 
-* TODO Directory provider narrows survivors
+* DONE Directory provider narrows survivors
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-9480b68e455c
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 =Facts::prepare_query_view= tests only the base's survivors, storing sparse
@@ -1504,10 +1523,15 @@ per snapshot on the first non-empty query and use it in place of
 =write_relative_label=. Keep the empty-query path's constant allocation
 count. Parity and allocation regressions per the gate.
 
-* TODO Layout proportional to retained rows
+* DONE Layout proportional to retained rows
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-947f286f1e09
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Rewrite the retained-ancestor marking, sibling flags and layout in
@@ -1516,10 +1540,15 @@ every fact, and find why the first key re-projects with a moved generation
 (4.7 ms duplicate layout at 50k facts) and remove the duplicate if it is not
 needed.
 
-* TODO Directory preview from the retained snapshot
+* DONE Directory preview from the retained snapshot
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-947eb877cda4
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Serve a selected directory's preview from the search snapshot's subtree when
@@ -1527,10 +1556,15 @@ it is complete to depth 3, through the shared preview preparation rather
 than a directory-only path; scan only for =Pending= or partial subtrees.
 Parity test against =load_preview= on a fixture with nested ignore files.
 
-* TODO Content queries without per-key listing
+* DONE Content queries without per-key listing
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-947d1e6e68d1
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Feed =content::search= its file list from the retained snapshot filtered by
@@ -1539,10 +1573,15 @@ query refines the previous one, search only the files (and for line scope,
 the lines) that matched before. Keep the existing listing, file and match
 bounds and the partial marker.
 
-* TODO Adopt narrowing in the other Orderless filters
+* DONE Adopt narrowing in the other Orderless filters
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-947b4f7ad138
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Use the same cache and refinement proof in =FilePicker::refilter=, the
@@ -1550,10 +1589,15 @@ command palette, the mark picker, zoxide and review queries, so there is one
 narrowing implementation. These lists are small, so the gate is parity and
 no regression, not latency.
 
-* TODO Measurement and closeout
+* DONE Measurement and closeout
 :PROPERTIES:
 :ID: org:01a15550-8ee2-75aa-81b4-947a22357894
 :ADDED: [2026-10-19 Mon 10:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 23:15] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 
 Retain the control with =scripts/retain-bin.sh --tests=, run the

@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1074
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C664 closeout 2026-11-02: content narrowing over prior matches was never implemented
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a1a00c-a413-7231-aaee-29778d75dcba
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+#+title: C1074 — Refined content query searches only the files that matched before
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a00c-a413-7231-aaee-29761e4d4e4d
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Where: =#= content queries in the =x d= directory picker, run over the
+retained content listing in
+[[file-rev:316ef2e4a:src/tui/entry_view.rs][entry_view.rs]].
+
+Today each content key searches the whole bounded content listing again, even
+when the new query only narrows the previous one (=#permi= after =#perm=).
+C664 removed the per-key listing scan but not this; its comparison shows
+content keys at the repository root unchanged (about 320 M instructions per
+key on both arms).
+
+Why it matters: content keys are the most expensive directory-search keys;
+narrowing them to the previous matches would make each later key cost the
+survivors only.
+
+Target: when the parsed query implies the previous one (the existing
+conservative implication proof on =Query=), search only the previously
+matching files, with results identical to a fresh content query. Reuse:
+=BoundedQueryHistory= (completed-result admission and eviction), the
+implication proof in =src/search_pattern.rs=, and C664's typing comparison and
+differential test.
+
+Origin: C664 closeout, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a00c-a413-7231-aaee-29756b950fee
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Allowed paths: =src/search_pattern.rs= and =src/search_pattern/*=,
+=src/tui/entry_view.rs= and =src/tui/entry_view/*=, =src/directory.rs= and
+=src/directory/*=, their tests, =docs/context/navigation-and-pickers.org=.
+Gate: differential parity with a fresh content query; the picker typing
+comparison shows refining content keys cheaper; no new matcher or index.
+
+* TODO Refined content query searches only the files that matched before
+:PROPERTIES:
+:ID: org:01a1a00c-a413-7231-aaee-29748381b08c
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Restrict a refining content query to the previous result's files through the existing history owner and implication proof, with parity tests.

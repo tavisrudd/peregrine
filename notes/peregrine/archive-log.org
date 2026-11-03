@@ -922,6 +922,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 20:24] [[file:../C1069/index.org][C1069]] — CANCELLED: Heading links already carry the link face; level-1 headings share its colour in the default theme, underline is the cue; pane-shot hides underline (C1070)
 - [2026-11-02 Mon 22:18] [[file:../C1070/index.org][C1070]] — 53bb97ea8
 - [2026-11-02 Mon 23:02] [[file:../C649/index.org][C649]] — 4eff8ec83
+- [2026-11-02 Mon 23:15] [[file:../C664/index.org][C664]] — 0b8d71638 01c60a77d; follow-ups C1073 C1074
 * meta
 :PROPERTIES:
 :LANE:     peregrine

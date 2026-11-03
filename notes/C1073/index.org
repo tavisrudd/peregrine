@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1073
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C664 closeout 2026-11-02: about 4.7 ms at 50,000 entries, never investigated
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a1a00c-a3ce-7380-8d68-c3537ce4e07a
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+#+title: C1073 — Directory search lays out the listing twice on the first key
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a00c-a3cd-75a8-9172-0f674049c4ac
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Where: the =x d= directory picker's file-name search, in the entry
+controller ([[file-rev:316ef2e4a:src/tui/entry_view.rs][entry_view.rs]]) and
+the shared path tree layout
+([[file-rev:316ef2e4a:src/tui/entry_view/path_tree.rs][PathTree]]).
+
+Today the first typed character on a large tree lays the listing out twice;
+the C664 slice measurements put the second layout at about 4.7 ms at 50,000
+entries. Later keys narrow from the retained result and do not repeat it.
+
+Why it matters: the first key is the slowest key of every directory search on
+a phone over SSH; a whole duplicate layout is pure waste there.
+
+Target: the first key lays out once, with the same rows, highlights and
+selection. Reuse: C664's barrier-fenced typing comparison
+(=bench_ab.py --picker-typing=, documented in =docs/context/measurement.org=)
+measures the per-key cost, and its differential test
+=directory_query_edits_install_the_same_rows_as_a_fresh_query= guards parity.
+
+Origin: C664 closeout, 2026-11-02 (never investigated by any slice).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a00c-a3cd-75a8-9172-0f66a94fa028
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and =src/tui/entry_view/*=, their
+tests, =docs/context/navigation-and-pickers.org=. Gate: one layout per first
+key shown by a test counter; the picker typing comparison on the large tree
+shows the first key cheaper with no other key worse beyond the A/A null.
+
+* TODO Directory search lays out the listing twice on the first key
+:PROPERTIES:
+:ID: org:01a1a00c-a3cd-75a8-9172-0f65584263e0
+:ADDED: [2026-11-02 Mon 23:15]
+:END:
+
+Find why the first key lays out twice, remove the duplicate at its owner, and prove it with a layout counter.
