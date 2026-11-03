@@ -913,6 +913,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-02 Mon 19:18] [[file:../C1055/index.org][C1055]] — Fixed in the c client (agentic-workflow 35c450b); peregrine adds a two-URI loop test
 - [2026-11-02 Mon 19:38] [[file:../C1064/index.org][C1064]] — Landed 9ec10d7bc..20480412a (rebased by supervisor, make test on tip); production 0, guard +0.02-0.09% accepted
 - [2026-11-02 Mon 19:41] [[file:../C1058/index.org][C1058]] — Landed c4c56dd02 (rebased, make test on tip)
+- [2026-11-02 Mon 19:51] [[file:../C1063/index.org][C1063]] — Landed f0e979bca (rebased, make test on tip); ellipsis on card link rows and the directory root line
 * meta
 :PROPERTIES:
 :LANE:     peregrine

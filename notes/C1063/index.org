@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1063
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Seen by the C1022 agent at 54 columns, not yet confirmed against base, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-02 Mon 19:18]
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-02 Mon 19:51]
+  Note: Landed f0e979bca (rebased, make test on tip); ellipsis on card link rows and the directory root line
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 :END:
