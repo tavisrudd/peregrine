@@ -64,10 +64,15 @@ investigation points to, their tests and the loop harness;
 two URIs in one request passes, and a private-tmux run of =c fs view= with
 two card URIs opens both.
 
-* TODO Controller open of a second URI in one c fs view times out
+* DONE Controller open of a second URI in one c fs view times out
 :PROPERTIES:
 :ID: org:01a19e7a-b2d2-7237-86cb-fc32838e17a8
 :ADDED: [2026-11-02 Mon 15:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a05a37da69d46b7c4
 :END:
 
 Reproduce with two URIs, find where the second open stalls (request
