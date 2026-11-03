@@ -60,10 +60,15 @@ in =src/tui.rs=, =src/tui/navigation.rs= and their tests;
 =docs/context/navigation-and-pickers.org=. Gate: a harness script that
 appends to =*log*= during a pending =q= lands on the previous buffer.
 
-* TODO q in *log* dropped when a slow-frame report lands
+* DONE q in *log* dropped when a slow-frame report lands
 :PROPERTIES:
 :ID: org:01a19e7c-9631-7582-8c60-2729636d0f03
 :ADDED: [2026-11-02 Mon 15:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 18:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a19f30ee14b9bb095
 :END:
 
 Reproduce deterministically in the harness, then make the log refresh
@@ -90,3 +95,5 @@ buffer when a log entry arrives before the return installs.
 - Related, not fixed here: a link followed from =*log*= (duplicate-ID entries
   carry links) resolves through =link_transaction= with the same origin
   guard, so a refresh during its resolution drops the link silently.
+- The fast instruction guard against the base passed every quick case (all
+  ratios within 0.1% of 1.0); the refresh check adds one comparison per pass.
