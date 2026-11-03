@@ -677,9 +677,36 @@ fn card_link_rows_cover_missing_cards_odd_values_and_narrow_widths() {
             assert!(hit.end <= width, "{width}");
         }
     }
+    // An ID that does not fit is never dropped without a mark: the row keeps
+    // room for `…`, even at the cost of an ID that would have fit alone.
     let narrow = App::new(&source, Path::new("notes/C776/index.org"), 14, 24);
-    assert_eq!(narrow.plain_rows()[1], "Groups: C779");
+    assert_eq!(narrow.plain_rows()[1], "Groups: …");
+    assert_eq!(narrow.plain_rows()[2], "Depends on: …");
+    let narrow = App::new(&source, Path::new("notes/C776/index.org"), 12, 24);
     assert_eq!(narrow.plain_rows()[2], "Depends on:");
+}
+
+#[test]
+fn card_dependency_row_ends_with_an_ellipsis_at_phone_width() {
+    let source = card_source(":DEPENDS_ON: C890 C1010 C1012 C1013 C1014 C1018 C1019\n");
+    let wide = App::new(&source, Path::new("notes/C1022/index.org"), 100, 24);
+    assert_eq!(
+        wide.plain_rows()[1],
+        "Depends on: C890, C1010, C1012, C1013, C1014, C1018, C1019"
+    );
+    let app = App::new(&source, Path::new("notes/C1022/index.org"), 54, 24);
+    let row = &app.plain_rows()[1];
+    assert_eq!(row, "Depends on: C890, C1010, C1012, C1013, C1014, …");
+    assert!(crate::tui::label_width(row) <= 54, "{row}");
+    // Only the shown IDs are links; the marker owns no target.
+    let targets: Vec<_> = app
+        .link_hits()
+        .into_iter()
+        .filter(|hit| hit.row == 1)
+        .map(|hit| hit.target)
+        .collect();
+    assert_eq!(targets.len(), 5, "{targets:?}");
+    assert_eq!(targets[4], "file:../C1014/index.org");
 }
 
 #[test]

@@ -645,34 +645,67 @@ pub(in crate::tui) fn org_card_link_rows(
         targets: Vec::new(),
     };
     for (label, value) in [("Groups:", card.groups), ("Depends on:", card.depends_on)] {
-        let mut ids = value
+        let ids: Vec<&str> = value
             .into_iter()
             .flat_map(crate::document::structure::card_ids)
-            .peekable();
-        if ids.peek().is_none() {
+            .collect();
+        if ids.is_empty() {
             continue;
         }
-        let mut used = label_width(label);
+        let shown = card_ids_shown(label_width(label), &ids, max_width);
         let mut row = format!("{label_face}{}\x1b[0m", shorten_label(label, max_width));
-        let mut first = true;
-        for id in ids {
-            let separator = if first { " " } else { ", " };
-            used = used
-                .saturating_add(separator.len())
-                .saturating_add(label_width(id));
-            if used > max_width {
-                break;
-            }
-            first = false;
-            row.push_str(separator);
+        for (index, id) in ids[..shown].iter().enumerate() {
+            row.push_str(if index == 0 { " " } else { ", " });
             row.push_str(&format!("{link_face}{id}\x1b[0m"));
             rows.targets.push(format!("file:../{id}/index.org"));
+        }
+        if shown < ids.len() {
+            let marker = cut_list_marker(shown);
+            if label_width(label) + ids_width(&ids[..shown]) + label_width(marker) <= max_width {
+                row.push_str(marker);
+            }
         }
         rows.text.push_str(&row);
         rows.text.push('\n');
         rows.rows += 1;
     }
     (rows.rows > 0).then_some(rows)
+}
+
+/// Columns the first IDs of a card link row take after its label: " C1",
+/// then ", C2" for each further ID.
+fn ids_width(ids: &[&str]) -> usize {
+    ids.iter()
+        .enumerate()
+        .map(|(index, id)| if index == 0 { 1 } else { 2 } + label_width(id))
+        .sum()
+}
+
+/// The marker that ends a card link row whose IDs do not all fit, after
+/// `shown` IDs: ", …" after an ID, " …" straight after the label.
+fn cut_list_marker(shown: usize) -> &'static str {
+    if shown == 0 {
+        " …"
+    } else {
+        ", …"
+    }
+}
+
+/// How many of `ids` a card link row shows in `max_width` columns after a
+/// label `label` columns wide. Every ID is shown whole or not at all, and a
+/// row that cannot show them all keeps room for its `…` marker, so no ID is
+/// dropped without a mark.
+fn card_ids_shown(label: usize, ids: &[&str], max_width: usize) -> usize {
+    if label + ids_width(ids) <= max_width {
+        return ids.len();
+    }
+    let mut shown = ids.len();
+    while shown > 0
+        && label + ids_width(&ids[..shown]) + label_width(cut_list_marker(shown)) > max_width
+    {
+        shown -= 1;
+    }
+    shown
 }
 
 /// Inserts the title row and the card link rows above the rendered

@@ -1023,8 +1023,8 @@ When that drawer also sets `GROUPS` or `DEPENDS_ON` (card IDs separated by
 commas or spaces), `Groups:` and `Depends on:` rows follow the `Title:` row.
 Each ID is a link to the sibling card file `../C<ID>/index.org`, followed with
 Enter or a click like any other link, and shows no title. The rows have no
-source text, never appear in the window header, and drop trailing IDs that do
-not fit the width.
+source text, never appear in the window header, and end with `…` in place of
+trailing IDs that do not fit the width.
 Clicking an ID follows that ID. Enter on a row with several IDs always follows
 the first one, because the cursor cannot rest on an ID in these rows.
 
@@ -1288,6 +1288,7 @@ The starting directory is selected initially, with a blank preview and the tree
 using the full window body. Moving to a child enables the normal preview pane.
 Hover a root path segment to highlight it; click an ancestor segment to browse
 that directory. Clicking the current root segment leaves the view unchanged.
+A root path wider than the tree ends with `…`, which is not a segment.
 The selected path in the directory modeline has the same segment hover; clicking
 a directory segment browses it in the current picker. Its basename does nothing.
 

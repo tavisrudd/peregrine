@@ -1773,6 +1773,7 @@ fn prepared_tree_draw_has_zero_warm_allocations() {
                     focused: true,
                     active: true,
                     selection: TreeSelection::Marker,
+                    elided_row: None,
                 },
             );
         };

@@ -116,6 +116,7 @@ impl App {
                         focused: self.tree_visible,
                         active: layout.active,
                         selection: super::super::outline_tree::TreeSelection::CurrentLine,
+                        elided_row: None,
                     };
                     let first = tree.links.partition_point(|(row, _)| *row < tree.top);
                     let has_links = tree.links.get(first).is_some_and(|(row, _)| {

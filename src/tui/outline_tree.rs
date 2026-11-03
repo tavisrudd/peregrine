@@ -627,6 +627,10 @@ pub(super) struct TreeDrawing {
     pub focused: bool,
     pub active: bool,
     pub selection: TreeSelection,
+    /// A row that ends with `…` when it is wider than the tree, instead of
+    /// a hard cut (a directory listing's root path). The `…` cell is not
+    /// part of the recorded painted extent, so it is never a pointer target.
+    pub elided_row: Option<usize>,
 }
 
 pub(super) struct OutlineTree {
@@ -763,6 +767,7 @@ impl OutlineTree {
                 focused,
                 active,
                 selection: TreeSelection::CurrentLine,
+                elided_row: None,
             },
         );
     }
@@ -792,6 +797,7 @@ impl OutlineTree {
             focused,
             active,
             selection,
+            elided_row,
         } = drawing;
         let TreeViewport {
             body_start,
@@ -810,10 +816,26 @@ impl OutlineTree {
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
-            let painted = canvas.text_mapped(y, 0, text, width);
-            record(row, painted);
+            // `painted` covers every drawn cell; `extent` stops before an
+            // ellipsis, which no pointer target owns.
+            let (painted, extent) = if elided_row == Some(row) {
+                let painted = canvas.text_mapped_elided(y, 0, text, width);
+                let cut = crate::render::visible_width(text) > width;
+                (
+                    painted,
+                    if cut {
+                        painted.saturating_sub(1)
+                    } else {
+                        painted
+                    },
+                )
+            } else {
+                let painted = canvas.text_mapped(y, 0, text, width);
+                (painted, painted)
+            };
+            record(row, extent);
             if first_painted.is_none() {
-                first_painted = Some((row, painted));
+                first_painted = Some((row, extent));
             }
             let selected = row == self.cursor;
             let gutter = entries.gutter(row);

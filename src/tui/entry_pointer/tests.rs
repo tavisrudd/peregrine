@@ -952,6 +952,65 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
 }
 
 #[test]
+fn long_root_row_ends_with_an_inert_ellipsis_at_phone_width() {
+    if !crate::test_fixtures::run_with_fixture_home(
+        "tui::entry_pointer::tests::long_root_row_ends_with_an_inert_ellipsis_at_phone_width",
+    ) {
+        return;
+    }
+    use crate::tui::{canvas::Canvas, keymap::Mode};
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = Fixture(crate::test_fixtures::fixture_temp_root().join(format!("p{unique}")));
+    let path = root
+        .0
+        .join("aaaaaaaaaaaa/bbbbbbbbbbbbbbb/cccccccccccccccc/dddddddddddddd/eeeeeeeeeeeee");
+    let (_fixture, mut nav) = directory_at(54, root, path.clone());
+    let layout = nav.app.frame_layout();
+    let mut canvas = Canvas::new(54, 30);
+    nav.app.draw_in(&mut canvas, layout).unwrap();
+    let entries = nav.app.entries.as_ref().unwrap();
+    let rect = entries.allocations(layout).entries;
+    assert_eq!(rect.width, 54);
+    let row = pere_text::strip_ansi(&canvas.row_text(rect.y));
+    assert_eq!(row.trim_end().chars().last(), Some('…'), "{row}");
+    assert_eq!(crate::tui::label_width(row.trim_end()), 54, "{row}");
+    assert!(!row.contains("eeeeeeeeeeeee"), "{row}");
+    // The `…` cell is outside the painted extent; the cell before it routes.
+    assert_eq!(entries.root_painted_end(), 53);
+    let mut map = Keymap::document_defaults();
+    map.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[Mode::Minibuffer, Mode::EntrySearch],
+        &[],
+    );
+    stage(&mut nav, layout);
+    commit(&mut nav, Some(11));
+    assert_eq!(
+        dispatch_with_root(
+            &mut nav,
+            &mut map,
+            layout,
+            Some(11),
+            click(rect.x + 53, rect.y)
+        )
+        .1,
+        None
+    );
+    assert!(dispatch_with_root(
+        &mut nav,
+        &mut map,
+        layout,
+        Some(11),
+        click(rect.x + 52, rect.y)
+    )
+    .1
+    .is_some());
+}
+
+#[test]
 fn clipped_wide_root_character_has_no_target_on_blank_cell() {
     if !crate::test_fixtures::run_with_fixture_home(
         "tui::entry_pointer::tests::clipped_wide_root_character_has_no_target_on_blank_cell",
@@ -984,11 +1043,13 @@ fn clipped_wide_root_character_has_no_target_on_blank_cell() {
     let rect = entries.allocations(layout).entries;
     assert_eq!(rect.width, 54);
     assert_eq!(entries.root_segment(53), path.parent());
+    // The clipped wide glyph's cell carries the root row's `…`, which is
+    // no pointer target.
     assert_eq!(
         pere_text::strip_ansi(&canvas.row_text(rect.y))
             .chars()
             .last(),
-        Some(' ')
+        Some('…')
     );
     let mut map = Keymap::document_defaults();
     map.set_modes(

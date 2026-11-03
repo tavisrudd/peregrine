@@ -259,6 +259,7 @@ fn prepared_path_tree_drawing_allocates_nothing() {
                     focused: true,
                     active: true,
                     selection: TreeSelection::Marker,
+                    elided_row: None,
                 },
             )
         };

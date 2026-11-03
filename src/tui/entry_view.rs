@@ -4569,6 +4569,8 @@ impl EntryWindow {
                 } else {
                     TreeSelection::None
                 },
+                // The root path row: a long path ends with `…`, never a silent cut.
+                elided_row: (!self.root_segments.targets.is_empty()).then_some(0),
             },
             |row, end| {
                 if end > 0 {

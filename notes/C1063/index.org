@@ -61,6 +61,28 @@ metadata line and an opened private-tmux screenshot at 54 columns.
 
 Reproduce, then make the narrow line wrap or carry an ellipsis.
 
+Result (opus-5.5-medium, 2026-11-02): both lines reproduced at 54 columns
+with the deployed =pere= at base =8a1678d67=. The C1022 card showed
+"Depends on: C890, … C1018" with C1019 silently gone, and the =x d= root row
+of a deep directory ended mid-name. They do not share a clipping path: the
+card rows are built to width in
+[[file-rev:8a1678d67:src/tui/document_view/chrome.rs][org_card_link_rows]],
+while the directory root row is cut by the shared tree drawer,
+[[file-rev:8a1678d67:src/tui/outline_tree.rs][OutlineTree::draw_recording]].
+
+Both now end with =…= rather than wrap, matching the =Title:= row, which
+already shortens with =…=:
+
+- Card link rows show each ID whole or not at all and keep room for a
+  trailing =, …= (or =…= straight after the label) when IDs are left out.
+  The marker is not a link.
+- The shared tree drawer takes an explicit =TreeDrawing::elided_row= option
+  and draws that row with the canvas's existing =text_mapped_elided=. Only
+  the directory root path row sets it; other tree rows keep their hard cut.
+  The =…= cell is outside the recorded painted extent, so it is neither a
+  hover nor a click target; hovering the partly shown segment bolds it,
+  =…= included.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a19ef7-862b-7617-bb02-264494d89874
