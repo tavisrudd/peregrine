@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1072
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C649 review 2026-11-02: reload outline reuse relies on a view's resource and mode never changing after construction
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a1a001-35d0-76af-83d6-be2fbc353ccc
+:ADDED: [2026-11-02 Mon 23:03]
+:END:
+#+title: C1072 — Source interpretation keeps its resource and mode private
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a001-35d0-76af-83d6-be2ea1411cda
+:ADDED: [2026-11-02 Mon 23:03]
+:END:
+
+Where: source views (any file opened in a source major mode), in
+[[file-rev:7ed325bb3:src/tui/source_view/interpretation.rs][SourceInterpretation]],
+the buffer that holds a source view's resource, major mode and outline arrays.
+
+Today its =resource= and =major_mode= fields are visible to the whole =tui=
+module. No code writes them after the view is built, and the reload path now
+relies on that: since C649, a reload capture reuses the old view's ready
+outline arrays as belonging to the captured resource and mode
+([[file-rev:7ed325bb3:src/tui/source_view.rs][SourceView::ready_prepared_outline]]).
+
+Why it matters: a future in-place writer of either field would make a reload
+map positions against an outline from different bytes, moving point, folds
+and marks to wrong lines, with no compile-time warning.
+
+Target: the fields are private to the interpretation, read through accessors,
+so a resource or mode change can only happen by building a new view; the
+compiler enforces the invariant C649 documents.
+
+Origin: the C649 card agent's review note, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a001-35d0-76af-83d6-be2dba90d959
+:ADDED: [2026-11-02 Mon 23:03]
+:END:
+
+Allowed paths: =src/tui/source_view/interpretation.rs=, readers of the two
+fields under =src/tui/= (mechanical accessor changes only),
+=docs/context/source-view.org=. Gate: no behaviour change; fmt, clippy and the
+tests that cover the touched files pass.
+
+* TODO Source interpretation keeps its resource and mode private
+:PROPERTIES:
+:ID: org:01a1a001-35d0-76af-83d6-be2c89abf02e
+:ADDED: [2026-11-02 Mon 23:03]
+:END:
+
+Make the fields private with read accessors and update the readers; stop and
+record any reader that needs to write them.

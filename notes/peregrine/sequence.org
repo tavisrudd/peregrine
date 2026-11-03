@@ -83,6 +83,7 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
+- [[file:../C1072/index.org][C1072]] — Source interpretation keeps its resource and mode private.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 
@@ -95,7 +96,6 @@ lowest risk to highest.
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
-- [[file:../C901/index.org][C901]] — Keyboard selection of each link on rows without source positions.
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars after Python.
 - [[file:../C1050/index.org][C1050]] — Unified embedded-language injections for tree-sitter colouring.
 - [[file:../C1048/index.org][C1048]] — Generic tree-sitter query features required by locked grammar queries.
