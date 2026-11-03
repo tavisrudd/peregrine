@@ -69,7 +69,6 @@ or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
 - [[file:../C1063/index.org][C1063]] — Card property list cut off at phone width with no ellipsis (confirm first).
-- [[file:../C1057/index.org][C1057]] — q in *log* dropped when a slow-frame report lands.
 - [[file:../C1058/index.org][C1058]] — M-x does not list open-in-editor in Org buffers (after C1015).
 - [[file:../C1055/index.org][C1055]] — Controller open of a second URI in one c fs view times out.
 
@@ -86,8 +85,6 @@ lowest risk to highest.
 
 
 
-- [[file:../C1064/index.org][C1064]] — Entry-window checks before the command executor have no owner.
-- [[file:../C1062/index.org][C1062]] — One user-quit method replaces the repeated request_quit user_turn expression (after C1059).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1065/index.org][C1065]] — Loop-harness child tests swallow stderr.
 - [[file:../C1060/index.org][C1060]] — Collapse the single-variant OutlineNotice.
