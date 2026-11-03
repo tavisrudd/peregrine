@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1069
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Seen by the C1067 agent, 2026-11-02
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+:ID: org:01a19f67-65cd-730a-8fc1-7611886f168d
+:ADDED: [2026-11-02 Mon 20:15]
+:END:
+#+title: C1069 — Links in *log* headings look like plain heading text
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19f67-65cd-730a-8fc1-761020c101d6
+:ADDED: [2026-11-02 Mon 20:15]
+:END:
+
+Where: the generated =*log*= buffer (=g l=), whose entries are Org headings
+by level.
+
+Today a link inside a log entry, such as the path in an "Opened …" entry
+or (since C1067) the resolved "Opening /path…" entry, takes the heading's
+level face like the rest of the heading text, so nothing shows it is
+clickable until the pointer hovers it.
+
+Why it matters: the log's links are the quick way back to a file after a
+navigation went wrong; a link that looks like plain text is easy to miss,
+especially on a phone with no hover.
+
+Target: links in heading text show the link face (as links in body text
+do), in =*log*= and in ordinary Org headings alike, unless the theme
+deliberately merges them; one face rule, not a log-only special case.
+
+Origin: seen by the C1067 agent, 2026-11-02.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19f67-65cd-730a-8fc1-760f05587aac
+:ADDED: [2026-11-02 Mon 20:15]
+:END:
+
+First check how links inside ordinary Org headings are styled today and
+whether that is a deliberate theme choice; if it is, cancel with the reason.
+Allowed paths: the face resolution for heading text and links, its tests,
+=docs/context/render.org=. Gate: a test that a link in a heading carries the
+link face; an opened private-tmux screenshot of =*log*= and an Org heading
+with a link.
+
+* TODO Links in *log* headings look like plain heading text
+:PROPERTIES:
+:ID: org:01a19f67-65cd-730a-8fc1-760e33e3f225
+:ADDED: [2026-11-02 Mon 20:15]
+:END:
+
+Check current heading-link styling, then give heading links the link face.
