@@ -370,14 +370,7 @@ pub(super) fn normalise_input(
         }
         return Ok(End(Redraw));
     }
-    let launcher_opening = runtime.frame.input.overlay.is_none()
-        && runtime
-            .navigation
-            .app
-            .entries
-            .as_ref()
-            .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending());
-    if launcher_opening {
+    if runtime.launcher_opening() {
         let bury = match &input {
             Event::Key(key) if key.kind != KeyEventKind::Release => runtime
                 .frame
@@ -438,16 +431,7 @@ pub(super) fn normalise_input(
     }
     if selection_pending && !cancel_selection
         || runtime.frame.input.behind_typeahead(from_deferred)
-        || runtime.frame.display.initial_resource.pending()
-        || runtime.navigation.pending_initial_source.is_some()
-        || runtime.navigation.stage_wait.is_some()
-        || runtime.frame.input.window_wait.is_some()
-        || runtime.frame.input.pending_cursor.is_some()
-        || runtime
-            .navigation
-            .selected_view_mut()
-            .companion()
-            .is_some_and(|tree| tree.accepting)
+        || runtime.input_waits()
     {
         let reason = if runtime.navigation.pending_initial_source.is_some()
             || runtime.frame.display.initial_resource.pending()

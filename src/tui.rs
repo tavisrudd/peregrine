@@ -6020,15 +6020,6 @@ fn run_core_loop(
             {
                 runtime.release_window_wait();
             }
-            let launcher_opening = runtime.frame.input.overlay.is_none()
-                && runtime
-                    .navigation
-                    .app
-                    .entries
-                    .as_ref()
-                    .is_some_and(|entries| {
-                        entries.launcher_invocation() && entries.opening_pending()
-                    });
             let selection_pending = runtime.frame.input.overlay.is_none()
                 && runtime
                     .navigation
@@ -6037,18 +6028,9 @@ fn run_core_loop(
                     .as_ref()
                     .is_some_and(entry_view::EntryWindow::selection_pending);
             let held_input_ready = !runtime.frame.input.snapshot_refresh_pending
-                && !launcher_opening
+                && !runtime.launcher_opening()
                 && !selection_pending
-                && !runtime.frame.display.initial_resource.pending()
-                && runtime.navigation.pending_initial_source.is_none()
-                && runtime.navigation.stage_wait.is_none()
-                && runtime.frame.input.window_wait.is_none()
-                && runtime.frame.input.pending_cursor.is_none()
-                && !runtime
-                    .navigation
-                    .selected_view_mut()
-                    .companion()
-                    .is_some_and(|tree| tree.accepting);
+                && !runtime.input_waits();
             runtime.frame.input.release_typeahead_if(held_input_ready);
             runtime.navigation.selected_view_mut().pointer_window(None);
             let window = runtime.frame.selection.selected();

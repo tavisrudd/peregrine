@@ -1139,6 +1139,32 @@ impl SessionRuntime {
         false
     }
 
+    /// The launcher's accepted target is still opening, so input waits.
+    pub(super) fn launcher_opening(&self) -> bool {
+        self.frame.input.overlay.is_none()
+            && self
+                .navigation
+                .app
+                .entries
+                .as_ref()
+                .is_some_and(|entries| entries.launcher_invocation() && entries.opening_pending())
+    }
+
+    /// A startup load or a waiting owner (stage, window, pending cursor or an
+    /// accepting companion) holds terminal input and its typeahead release.
+    pub(super) fn input_waits(&mut self) -> bool {
+        self.frame.display.initial_resource.pending()
+            || self.navigation.pending_initial_source.is_some()
+            || self.navigation.stage_wait.is_some()
+            || self.frame.input.window_wait.is_some()
+            || self.frame.input.pending_cursor.is_some()
+            || self
+                .navigation
+                .selected_view_mut()
+                .companion()
+                .is_some_and(|tree| tree.accepting)
+    }
+
     pub(super) fn hold_input(&mut self, input: Event, reason: HoldReason) -> Turn {
         match self.frame.input.hold_or_drop(input, reason) {
             HoldEffect::None => Turn::Continue,

@@ -183,6 +183,20 @@ document and a source isearch, paste and C-l in the hosted zoxide picker, the
 pending opening. Moving the paste maps after the overlay entry or repeating
 the focus reset fails those tests.
 
+** Shared hold facts
+:PROPERTIES:
+:ID: org:01a19ee2-abbb-751a-b840-af1fe875091e
+:ADDED: [2026-11-02 Mon 17:50]
+:END:
+The typeahead release in =run_core_loop= and the hold rule in the entry
+repeated the same facts: the launcher's pending opening, and the startup and
+owner waits (initial resource or source, stage wait, window wait, pending
+cursor, accepting companion). =SessionRuntime::launcher_opening= and
+=SessionRuntime::input_waits= now answer both, so input is held and released
+on one definition. The selection fact stays separate at each site: the release
+also requires no overlay, while the hold rule does not, and merging them would
+change the hold policy.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a19e27-5779-73cf-b615-245a81eb6c0d
