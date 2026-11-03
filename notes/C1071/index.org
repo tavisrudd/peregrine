@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1071
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   night supervisor 2026-11-02: merging second refinements of C649 C901 C806 C762
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:ID: org:01a19fdd-a996-735e-b15e-b7f580f93705
+:ADDED: [2026-11-02 Mon 22:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-02 Mon 22:24]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+:END:
+#+title: C1071 — merge-refinement keeps sub-headings and replaces an earlier merge
+#+date: 2026-11-02
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a19fdd-a996-735e-b15e-b7f4833db1c0
+:ADDED: [2026-11-02 Mon 22:24]
+:END:
+
+Where: the supervisor tooling,
+[[file-rev:e258079a1:scripts/supervisor/merge-refinement.py][merge-refinement.py]],
+which moves a vetted =** Codex-ready refinement= note from a card's
+=* COMMENT grooming= heading into the card body (Context, Scope and gate,
+ordered TODO tasks).
+
+Today it assumes the card was never refined before. On a card that already
+carries a merged refinement it appends: the new Context paragraph follows the
+old one, a second set of Allowed paths, Out of scope, Done when and Stop rules
+follows the first, and the new ordered tasks are added next to the old ones.
+It also rewrites the card's first TODO heading as ordered task 1 and drops
+that heading's sub-headings: on C901 and C806 this deleted a
+=** Decision (Tavis, 2026-11-01)= sub-heading, which a later agent had to
+restore from =git diff=.
+
+Why it matters: re-refining a queued card is routine (cards go stale as their
+dependencies land), and each merge then needs a manual consolidation pass;
+silently dropping a recorded user decision is the worse defect.
+
+Target: the merge never deletes a sub-heading of a task it rewrites (it keeps
+them under the task, or refuses); on a card that already has a merged
+refinement it either replaces the earlier merged sections or refuses with a
+message naming the duplicate sections, so the supervisor consolidates by hand.
+
+Origin: the night supervisor session of 2026-11-02, merging second
+refinements of C649, C901, C806 and C762.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a19fdd-a996-735e-b15e-b7f3585bb4c3
+:ADDED: [2026-11-02 Mon 22:24]
+:END:
+
+Allowed paths: =scripts/supervisor/merge-refinement.py=, a new test beside
+it, =scripts/supervisor/RUNBOOK.md= (refinement merge paragraph).
+
+Done when: a test card whose first TODO has a =** Decision= sub-heading keeps
+it after a merge; a test card with an earlier merged refinement is either
+replaced cleanly or refused with a message; the existing single-merge path
+produces the same output as before.
+
+* TODO merge-refinement keeps sub-headings and replaces an earlier merge
+:PROPERTIES:
+:ID: org:01a19fdd-a996-735e-b15e-b7f2207be537
+:ADDED: [2026-11-02 Mon 22:24]
+:END:
+
+Keep sub-headings of the rewritten first task, and detect a card that
+already holds a merged refinement (replace or refuse), with tests for both.

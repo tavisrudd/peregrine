@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C649
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C636 open item: heading jumps at startup, --zoom and reload still parse the outline separately
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,9 @@ CLOCK: [2026-11-01 Sun 14:58]--[2026-11-01 Sun 14:59] => 0:01
 - Clock-out [2026-11-01 Sun 14:59]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a19359-2cf0-7522-9cbb-e2842ff2f35c
+- Card state TODO → STARTED [2026-11-02 Mon 22:24]
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :END:
 #+title: C649 — Startup heading jumps, zoom and reload reuse the one source parse
 #+date: 2026-10-18
