@@ -57,10 +57,15 @@ Allowed paths: =src/tui/buffer.rs=, =src/tui/document_outline.rs=,
 existing outline-notice tests pass with the same text, production lines
 shrink.
 
-* TODO Collapse the single-variant OutlineNotice
+* DONE Collapse the single-variant OutlineNotice
 :PROPERTIES:
 :ID: org:01a19e86-d949-756b-bd08-aa1e39b24e6c
 :ADDED: [2026-11-02 Mon 16:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 19:48] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352/agent:a8cff144bdb14590f
 :END:
 
 Replace the enum parameter with the echo slot and update both callers.

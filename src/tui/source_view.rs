@@ -9135,10 +9135,7 @@ impl super::window::CompanionView for SourceView {
     }
     fn can_summon(&mut self) -> bool {
         let message = buffer::SelectedView::outline_unavailable(self).map(str::to_owned);
-        !buffer::outline_notice(
-            message,
-            buffer::OutlineNotice::Buffer(&mut self.echo_message),
-        )
+        !buffer::outline_notice(message, &mut self.echo_message)
     }
     fn ensure_companion(&mut self) {
         self.refresh_companion_projection();

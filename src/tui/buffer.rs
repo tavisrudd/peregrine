@@ -526,18 +526,15 @@ mod tests;
 
 pub(super) const NO_OUTLINE: &str = "No outline for this file";
 
-/// The existing echo destination chooses the outline notice's lifetime and effect.
-pub(super) enum OutlineNotice<'a> {
-    Buffer(&'a mut Option<super::message_log::Echo>),
-}
-
-pub(super) fn outline_notice(message: Option<String>, destination: OutlineNotice<'_>) -> bool {
+/// Writes the outline notice into the view's echo slot; false when there is none.
+pub(super) fn outline_notice(
+    message: Option<String>,
+    echo: &mut Option<super::message_log::Echo>,
+) -> bool {
     let Some(message) = message else {
         return false;
     };
-    match destination {
-        OutlineNotice::Buffer(echo) => *echo = Some(message.into()),
-    }
+    *echo = Some(message.into());
     true
 }
 

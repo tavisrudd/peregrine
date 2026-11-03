@@ -501,10 +501,7 @@ impl window::CompanionView for App {
     }
     fn can_summon(&mut self) -> bool {
         let message = super::buffer::SelectedView::outline_unavailable(self).map(str::to_owned);
-        !super::buffer::outline_notice(
-            message,
-            super::buffer::OutlineNotice::Buffer(&mut self.echo_message),
-        )
+        !super::buffer::outline_notice(message, &mut self.echo_message)
     }
     fn ensure_companion(&mut self) {
         if self.tree_cache.is_none() {

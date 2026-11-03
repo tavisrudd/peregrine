@@ -70,13 +70,10 @@ fn a_frame_is_held_until_rows_are_styled_but_not_past_the_limit() {
 fn outline_notice_writes_the_buffer_echo() {
     let mut echo = None;
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        assert!(!outline_notice(None, OutlineNotice::Buffer(&mut echo)));
+        assert!(!outline_notice(None, &mut echo));
     });
     assert_eq!(allocations, 0);
     assert!(echo.is_none());
-    assert!(outline_notice(
-        Some(NO_OUTLINE.to_owned()),
-        OutlineNotice::Buffer(&mut echo)
-    ));
+    assert!(outline_notice(Some(NO_OUTLINE.to_owned()), &mut echo));
     assert_eq!(echo.unwrap().to_string(), NO_OUTLINE);
 }
