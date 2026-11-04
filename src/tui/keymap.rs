@@ -2231,22 +2231,6 @@ pub(super) struct CommandContext {
 }
 
 impl CommandContext {
-    /// The invoking window's registrars, read from the same facts.
-    pub(super) fn stack(&self) -> registry::CommandStack {
-        registry::CommandStack::new(
-            self.mode,
-            registry::StackFacts {
-                hosted: self.hosted_mode,
-                native_search: self.native_search,
-                entries: self.entries_live,
-                tree_focused: self.tree_focused,
-                survey: self.survey_active,
-                selection: self.picker_active,
-                companion_preview: self.explicit_preview,
-            },
-        )
-    }
-
     pub(super) fn for_mode(mode: &'static MajorMode) -> Self {
         Self {
             mode,

@@ -576,7 +576,7 @@ pub(super) fn help_source_for(
     }
     // The commands of this buffer's mode and the modes it derives from, and
     // the global ones; a foreign major mode's commands are not listed.
-    for command in CommandStack::buffer_commands(mode) {
+    for command in CommandStack::new(&context).commands() {
         if !rows.iter().any(|row| row.command.is_same_command(command)) {
             Row::add(
                 &mut rows,

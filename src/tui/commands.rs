@@ -56,12 +56,9 @@ pub(super) fn execute(
     if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
         return Ok(Some(turn));
     }
-    // A body the window's innermost registrar supplies runs in place of
-    // the shared match below.
-    if keymap::registry::routed(command) {
-        if let Some(route) = command_stack(ex.runtime).route(command) {
-            return route(command, inv, ex);
-        }
+    // A body a registrar supplies runs in place of the shared match below.
+    if let Some(route) = keymap::registry::route(command) {
+        return route(ex.runtime, command);
     }
     let runtime = &mut *ex.runtime;
     match command {
@@ -239,64 +236,33 @@ pub(super) fn entry_window(
     Some(Redraw)
 }
 
-/// Frame, window and terminal lifetime.
-/// The bodies registrars supply for their commands
-/// ([`keymap::registry::Route`]).
-pub(super) mod routes {
-    use super::*;
+/// Routes ([`keymap::registry::Route`]) whose bodies live in other modules.
+pub(super) use overlays::anchor_backlinks;
+pub(super) use view::inspect_action;
 
-    pub(in crate::tui) fn survey(
-        command: ViewCommand,
-        _inv: Invocation<'_>,
-        ex: &mut Executor<'_>,
-    ) -> Executed {
-        let runtime = &mut *ex.runtime;
-        survey::dispatch(
-            &mut runtime.navigation,
-            &mut runtime.frame.input.overlay,
-            command,
-            runtime.frame.display.requested,
-            ex.pending_visit,
-        );
-        Ok(Some(Redraw))
-    }
-
-    pub(in crate::tui) fn close_preview(
-        _command: ViewCommand,
-        _inv: Invocation<'_>,
-        ex: &mut Executor<'_>,
-    ) -> Executed {
-        let runtime = &mut *ex.runtime;
-        runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
-        Ok(Some(Continue))
-    }
-
-    pub(in crate::tui) fn inspect_action(
-        _command: ViewCommand,
-        _inv: Invocation<'_>,
-        ex: &mut Executor<'_>,
-    ) -> Executed {
-        view::inspect_action(ex.runtime)
-    }
-
-    pub(in crate::tui) fn link_preview_mode(
-        _command: ViewCommand,
-        _inv: Invocation<'_>,
-        ex: &mut Executor<'_>,
-    ) -> Executed {
-        ex.runtime.navigation.app.toggle_link_preview();
-        Ok(Some(Redraw))
-    }
-
-    pub(in crate::tui) fn anchor_backlinks(
-        _command: ViewCommand,
-        _inv: Invocation<'_>,
-        ex: &mut Executor<'_>,
-    ) -> Executed {
-        overlays::anchor_backlinks(ex.runtime)
-    }
+/// Route: a survey command or the toggle of `core/survey-mode`.
+pub(super) fn survey(runtime: &mut SessionRuntime, command: ViewCommand) -> Executed {
+    survey::dispatch(
+        &mut runtime.navigation,
+        &mut runtime.frame.input.overlay,
+        command,
+    );
+    Ok(Some(Redraw))
 }
 
+/// Route: close the explicit companion preview.
+pub(super) fn close_preview(runtime: &mut SessionRuntime, _: ViewCommand) -> Executed {
+    runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
+    Ok(Some(Continue))
+}
+
+/// Route: toggle the companion preview of the current link.
+pub(super) fn link_preview_mode(runtime: &mut SessionRuntime, _: ViewCommand) -> Executed {
+    runtime.navigation.app.toggle_link_preview();
+    Ok(Some(Redraw))
+}
+
+/// Frame, window and terminal lifetime.
 mod windows {
     use super::*;
 
@@ -665,7 +631,10 @@ mod overlays {
         Ok(Some(Redraw))
     }
 
-    pub(super) fn anchor_backlinks(runtime: &mut SessionRuntime) -> Executed {
+    pub(in crate::tui) fn anchor_backlinks(
+        runtime: &mut SessionRuntime,
+        _: ViewCommand,
+    ) -> Executed {
         let app = &runtime.navigation.app;
         let link = app.anchor_link_span().map(|span| {
             let hit = app.link_hit(span);
@@ -763,7 +732,7 @@ mod view {
         None
     }
 
-    pub(super) fn inspect_action(runtime: &mut SessionRuntime) -> Executed {
+    pub(in crate::tui) fn inspect_action(runtime: &mut SessionRuntime, _: ViewCommand) -> Executed {
         if let Some(command) = runtime.navigation.app.prepared_button_at_point() {
             runtime.frame.input.deferred_command = Some(command);
             runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
@@ -883,10 +852,9 @@ mod view {
         }
         if let Some(owner) = keymap::registry::owner(command) {
             let name = command.identity().render(NameDisplay::Qualified);
-            let mode = owner.render(NameDisplay::Qualified);
             runtime
                 .navigation
-                .echo(format!("{name} works only in {mode}"));
+                .echo(format!("{name} works only in {owner}"));
         }
         Ok(Some(Redraw))
     }

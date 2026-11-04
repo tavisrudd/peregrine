@@ -676,13 +676,7 @@ fn save_with(
 
 /// Run a survey command from a key or `M-x` and carry out what it leaves:
 /// open the minibuffer or admit the asynchronous save.
-pub(super) fn dispatch(
-    nav: &mut Navigation,
-    overlay: &mut Overlay,
-    command: Command,
-    _size: ScreenSize,
-    _pending: &mut Option<PendingVisit>,
-) {
+pub(super) fn dispatch(nav: &mut Navigation, overlay: &mut Overlay, command: Command) {
     match run(nav, command) {
         Outcome::Done => {}
         Outcome::Prompt(prompt) => {
@@ -946,7 +940,7 @@ pub(super) fn poll(
     if !busy(nav) && nav.survey.prompt_origin.is_none() && overlay.is_none() && pending.is_none() {
         if let Some(command) = nav.survey.queued.pop_front() {
             nav.survey.replaying = true;
-            dispatch(nav, overlay, command, size, pending);
+            dispatch(nav, overlay, command);
             nav.survey.replaying = false;
             if !nav.survey.queued.is_empty() {
                 crate::wake::result_ready();

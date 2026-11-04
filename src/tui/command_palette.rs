@@ -40,7 +40,7 @@ struct Entry {
 /// `read-extended-command-predicate` filters.
 fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
     let bindings = CommandBindings::for_hosted(keymap, context.mode, context.hosted_mode);
-    let stack = context.stack();
+    let stack = super::keymap::registry::CommandStack::new(context);
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     let mut entries: Vec<Entry> = Vec::new();
     for command in stack.commands().chain(modes) {

@@ -773,8 +773,7 @@ fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
     let keymap = Keymap::document_defaults();
     let palette = palette_for(&ORG_MODE);
     let context = super::CommandContext::for_mode(&ORG_MODE);
-    let listed: Vec<_> = context
-        .stack()
+    let listed: Vec<_> = crate::tui::keymap::registry::CommandStack::new(&context)
         .commands()
         .filter(|command| command.available(&context))
         .collect();

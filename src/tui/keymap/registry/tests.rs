@@ -2,7 +2,7 @@ use super::*;
 use crate::alloc_count::count_allocations;
 use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, MODES, ORG_MODE, RUST_MODE};
 use crate::tui::entry_view::EntryCapabilities;
-use crate::tui::keymap::{CommandContext, Keymap, Scope};
+use crate::tui::keymap::{Keymap, Scope};
 
 /// The minor modes whose map sits above the minibuffer's editing map.
 fn under_minibuffer(mode: Mode) -> bool {
@@ -72,56 +72,6 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
     assert!(missing.is_empty(), "bound but not registered: {missing:#?}");
 }
 
-#[test]
-fn minor_mode_list_names_every_built_in_mode() {
-    // Exhaustive: a new minor mode must be added to `MINOR_MODES`.
-    let listed = |mode: Mode| match mode {
-        Mode::Tree
-        | Mode::Picker
-        | Mode::Zoxide
-        | Mode::EntrySearch
-        | Mode::Isearch
-        | Mode::HeadingSearch
-        | Mode::TreeSearch
-        | Mode::MarkSearch
-        | Mode::FindFile
-        | Mode::BufferSearch
-        | Mode::CommandPalette
-        | Mode::Xref
-        | Mode::ChoiceList
-        | Mode::WhichKey
-        | Mode::Minibuffer
-        | Mode::Confirm
-        | Mode::Survey
-        | Mode::Card
-        | Mode::CompanionPreview => true,
-        Mode::Custom(_) => false,
-    };
-    let built_in = [
-        Mode::Tree,
-        Mode::Picker,
-        Mode::Zoxide,
-        Mode::EntrySearch,
-        Mode::Isearch,
-        Mode::HeadingSearch,
-        Mode::TreeSearch,
-        Mode::MarkSearch,
-        Mode::FindFile,
-        Mode::BufferSearch,
-        Mode::CommandPalette,
-        Mode::Xref,
-        Mode::ChoiceList,
-        Mode::WhichKey,
-        Mode::Minibuffer,
-        Mode::Confirm,
-        Mode::Survey,
-        Mode::Card,
-        Mode::CompanionPreview,
-    ];
-    assert!(built_in.iter().all(|mode| listed(*mode)));
-    assert_eq!(MINOR_MODES, built_in);
-}
-
 /// A context in which every capability the mode could offer is on. Link
 /// previews and anchors exist only in document views, and a directory
 /// window always shows its live listing, as at run time.
@@ -186,7 +136,7 @@ fn registration_hides_no_command_m_x_can_run() {
     let mut checked = 0;
     for &mode in MODES {
         for (state, context) in contexts(mode) {
-            let stack = context.stack();
+            let stack = CommandStack::new(&context);
             for command in Command::all() {
                 if command.available(&context) && !unregistered_by_design(command) {
                     checked += 1;
@@ -203,10 +153,9 @@ fn registration_hides_no_command_m_x_can_run() {
 
 #[test]
 fn foreign_major_mode_commands_are_not_registered() {
-    let rust = CommandStack::new(&RUST_MODE, StackFacts::default());
-    let org = CommandStack::new(&ORG_MODE, StackFacts::default());
-    let markdown = CommandStack::new(&MARKDOWN_MODE, StackFacts::default());
-    let directory = CommandStack::new(&DIRECTORY_MODE, StackFacts::default());
+    let stack = |mode| CommandStack::new(&CommandContext::for_mode(mode));
+    let (rust, org) = (stack(&RUST_MODE), stack(&ORG_MODE));
+    let (markdown, directory) = (stack(&MARKDOWN_MODE), stack(&DIRECTORY_MODE));
     for command in [
         Command::OrgCycle,
         Command::SurveyMode,
@@ -230,50 +179,44 @@ fn foreign_major_mode_commands_are_not_registered() {
     // A buffer-local minor mode's commands are registered while it is on,
     // even when the focused tree's keymap wins.
     assert!(!org.registers(Command::SurveyYes));
-    let survey = CommandStack::new(
-        &ORG_MODE,
-        StackFacts {
-            survey: true,
-            tree_focused: true,
-            ..StackFacts::default()
-        },
-    );
+    let mut survey = CommandContext::for_mode(&ORG_MODE);
+    survey.survey_active = true;
+    survey.tree_focused = true;
+    let survey = CommandStack::new(&survey);
     assert!(survey.registers(Command::SurveyYes) && survey.registers(Command::CancelTree));
 }
 
 #[test]
-fn route_lookup_finds_the_owner_body_without_allocating() {
-    let facts = StackFacts {
-        survey: true,
-        native_search: Some(Mode::Isearch),
-        ..StackFacts::default()
-    };
-    // The routed list is built once, on first use.
-    assert!(routed(Command::SurveyYes));
-    let ((stack, found), allocations) = count_allocations(|| {
-        let stack = CommandStack::new(&ORG_MODE, facts);
-        let found = [
-            routed(Command::SurveyMode) && !routed(Command::ForwardChar),
-            stack.route(Command::SurveyYes).is_some(),
-            stack.route(Command::ForwardChar).is_none(),
-            CommandStack::new(&RUST_MODE, StackFacts::default())
-                .route(Command::SurveyMode)
-                .is_none(),
-        ];
-        (stack, found)
+fn route_lookup_finds_each_body_without_allocating() {
+    // The list is built once, on first use.
+    assert!(route(Command::SurveyYes).is_some());
+    let (found, allocations) = count_allocations(|| {
+        [
+            route(Command::SurveyMode).is_some(),
+            route(Command::OrgLinkPreviewMode).is_some(),
+            route(Command::ClosePreview).is_some(),
+            route(Command::ForwardChar).is_none(),
+        ]
     });
     assert_eq!(allocations, 0);
     assert_eq!(found, [true; 4]);
-    assert!(stack.route(Command::OrgLinkPreviewMode).is_some());
-    assert!(stack.route(Command::ClosePreview).is_some());
 }
 
 #[test]
 fn owner_names_the_registrar_of_a_mode_command() {
-    let name = |command| owner(command).map(|name| name.local);
-    assert_eq!(name(Command::IsearchCompleteWord), Some("isearch-mode"));
-    assert_eq!(name(Command::SurveyMode), Some("org-mode"));
-    assert_eq!(name(Command::OrgCycle), Some("outline-mode"));
-    assert_eq!(name(Command::PickerAccept), Some("directory-mode"));
+    let name = |command| owner(command);
+    assert_eq!(
+        name(Command::IsearchCompleteWord).as_deref(),
+        Some("core/isearch-mode")
+    );
+    assert_eq!(name(Command::SurveyMode).as_deref(), Some("core/org-mode"));
+    assert_eq!(
+        name(Command::OrgCycle).as_deref(),
+        Some("core/outline-mode")
+    );
+    assert_eq!(
+        name(Command::PickerAccept).as_deref(),
+        Some("core/directory-mode")
+    );
     assert_eq!(name(Command::ForwardChar), None);
 }
