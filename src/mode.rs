@@ -191,9 +191,20 @@ impl MajorMode {
         self.lineage().map(|mode| mode.commands)
     }
 
+    /// The modes a user enters that stand for this one: itself, or for a
+    /// base that is no command (`outline-mode`), the commands derived from it.
+    pub(crate) fn entered_as(&'static self) -> impl Iterator<Item = Name> {
+        let children = MODES.iter().filter(move |mode| {
+            self.doc.is_none() && mode.doc.is_some() && mode.parent.is_some_and(|p| p == self)
+        });
+        let own = (self.doc.is_some() || children.clone().next().is_none()).then_some(self.name);
+        own.into_iter().chain(children.map(|mode| mode.name))
+    }
+
     /// The major maps the keymap searches for this mode: its own, then each
     /// parent's that binds keys. A parent without keys (`outline-mode`,
-    /// `text-mode`) has no map, so leaving it out saves a lookup per key.
+    /// `text-mode`) has no map, so leaving it out saves a lookup per key;
+    /// keys bound into such a parent's map would therefore be ignored.
     pub(crate) fn keymap_names(&'static self) -> impl Iterator<Item = Name> {
         std::iter::once(self.name).chain(
             self.lineage()

@@ -203,20 +203,30 @@ fn route_lookup_finds_each_body_without_allocating() {
 }
 
 #[test]
-fn owner_names_the_registrar_of_a_mode_command() {
+fn owner_names_where_a_mode_command_works() {
     let name = |command| owner(command);
     assert_eq!(
         name(Command::IsearchCompleteWord).as_deref(),
         Some("core/isearch-mode")
     );
     assert_eq!(name(Command::SurveyMode).as_deref(), Some("core/org-mode"));
+    // A base that is no command is named by the modes derived from it.
     assert_eq!(
         name(Command::OrgCycle).as_deref(),
-        Some("core/outline-mode")
+        Some("core/org-mode or core/markdown-mode")
+    );
+    // Major modes come before the minor modes that host the same commands.
+    assert_eq!(
+        name(Command::EntrySearch).as_deref(),
+        Some("core/directory-mode")
     );
     assert_eq!(
-        name(Command::PickerAccept).as_deref(),
-        Some("core/directory-mode")
+        name(Command::EntryContentScope).as_deref(),
+        Some("core/directory-search-mode")
+    );
+    assert_eq!(
+        name(Command::RefreshInteractionStats).as_deref(),
+        Some("core/interaction-stats-mode")
     );
     assert_eq!(name(Command::ForwardChar), None);
 }

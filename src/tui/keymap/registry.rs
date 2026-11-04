@@ -112,14 +112,14 @@ minor_modes! {
     Picker => {
         PickerToggleSelection, PickerCollectFile, PickerClearSelection, PickerReviewSelection,
     }
+    EntrySearch => {
+        EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover, EntryPreviewClick,
+        EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
+    }
     // The zoxide menu hosts directory entries over any buffer.
     Zoxide => {
         ZoxideProjects, EntrySelectRow, EntrySearch, EntryNextMatch, EntryPreviousMatch,
         EntryParent, EntryRefresh, EntryHidden, EntryIgnore, EntryContentScope, EntryContentView,
-    }
-    EntrySearch => {
-        EntrySelectOrAcceptRow, EntryRootClick, EntryRootHover, EntryPreviewClick,
-        EntryPreviewHover, EntryToggleRoot, EntryContentScope, EntryContentView,
     }
     Isearch => { IsearchCompleteWord }
     HeadingSearch => {}
@@ -189,24 +189,25 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
         .map(|(_, run)| *run)
 }
 
-/// The registrar that owns `command` when it is not global, for a message
-/// that names where the command works.
+/// Where `command` works when it is not global, for a message that names
+/// it: the major mode that owns it, else the minor mode. A base mode that is
+/// no command (`outline-mode`) is named by the modes derived from it.
 pub(in crate::tui) fn owner(command: Command) -> Option<String> {
     let owns = |rows: &[Registered]| rows.iter().any(|row| row.command.is_same_command(command));
     if owns(GLOBAL) {
         return None;
     }
+    if let Some(mode) = crate::mode::MODES.iter().find(|mode| owns(mode.commands)) {
+        let names: Vec<_> = mode
+            .entered_as()
+            .map(|name| name.render(NameDisplay::Qualified))
+            .collect();
+        return Some(names.join(" or "));
+    }
     MINOR_MODES
         .iter()
         .find(|mode| owns(mode.rows()))
-        .map(|mode| mode.name())
-        .or_else(|| {
-            crate::mode::MODES
-                .iter()
-                .find(|mode| owns(mode.commands))
-                .map(|mode| mode.name)
-        })
-        .map(|name| name.render(NameDisplay::Qualified))
+        .map(|mode| mode.name().render(NameDisplay::Qualified))
 }
 
 /// The registrars of the window a [`CommandContext`] describes, innermost
