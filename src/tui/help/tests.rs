@@ -392,3 +392,94 @@ fn help_leaves_out_foreign_major_mode_commands() {
         assert!(help.contains("core/bury-buffer —"));
     }
 }
+
+/// The `M-x` rows (commands without a key) of the `*help*` buffer for a
+/// buffer at `path`, read from the rendered, ANSI-stripped rows.
+fn unbound_rows(path: &str) -> Vec<String> {
+    let help = Path::new(crate::mode::HELP_PATH);
+    let document = crate::document::OutlineDocument::from_projection(
+        mode_for(help),
+        help_source(&Keymap::document_defaults(), mode_for(Path::new(path))),
+    )
+    .unwrap();
+    let app = super::super::App::from_document(&document, help, 400, 40);
+    let mut names: Vec<String> = app
+        .rows()
+        .iter()
+        .map(|row| pere_text::strip_ansi(row))
+        .filter_map(|row| {
+            let (_, rest) = row.split_once("│ M-x core/")?;
+            Some(format!("core/{}", rest.split_whitespace().next()?))
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The commands each buffer's `*help*` lists by `M-x` alone: its mode
+/// lineage's and the global commands without a key, and every minor mode's
+/// (the picker's, and the zoxide menu's directory commands, in a Rust
+/// buffer too), but no other major mode's.
+#[test]
+fn unbound_rows_of_org_rust_and_directory_help() {
+    let common = [
+        "directory-refresh",
+        "directory-search",
+        "disable-theme",
+        "enable-theme",
+        "find-project-file",
+        "interaction-stats-dump",
+        "interaction-stats-memory-sampling-start",
+        "interaction-stats-memory-sampling-stop",
+        "line-wrap-reset",
+        "load-theme",
+        "outline-hide-entry",
+        "outline-narrow-to-subtree",
+        "outline-show-entry",
+        "picker-clear-selection",
+        "picker-review-selection",
+        "reload-buffer",
+        "set-frame-rate",
+        "shrink-window",
+        "toggle-damage-overlay",
+        "toggle-line-wrap",
+        "update-mode-content",
+    ];
+    let expected = |own: &[&str]| {
+        let mut names: Vec<String> = common
+            .iter()
+            .chain(own)
+            .map(|name| format!("core/{name}"))
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(unbound_rows("main.rs"), expected(&[]));
+    assert_eq!(
+        unbound_rows("a.org"),
+        expected(&[
+            "fill-column-reset",
+            "org-cycle",
+            "org-cycle-keyword-markers",
+            "org-enter",
+            "org-link-preview-mode",
+            "org-shifttab",
+            "org-toggle-level-numbers",
+            "outline-toggle-ids",
+            "set-fill-column",
+            "survey-mode",
+            "toggle-drawers",
+        ])
+    );
+    assert_eq!(
+        unbound_rows("*directory*.org"),
+        expected(&[
+            "org-enter",
+            "picker-accept",
+            "picker-cancel",
+            "picker-mode",
+            "recenter-or-reload",
+        ])
+    );
+}
