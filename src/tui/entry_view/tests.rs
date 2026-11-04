@@ -6573,3 +6573,48 @@ fn shared_filter_narrowing_allocations_do_not_grow_per_candidate() {
     };
     assert_eq!(run(16), run(4096));
 }
+
+#[test]
+fn first_directory_search_key_lays_the_listing_out_once() {
+    let fixture = FileFixture::new("first-key-layout");
+    std::fs::create_dir_all(fixture.0.join("sub")).unwrap();
+    for name in ["alpha", "beta"] {
+        std::fs::write(fixture.0.join(format!("{name}.org")), "text\n").unwrap();
+        std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
+    }
+    for width in [100, 54] {
+        let layout = App::new("* Owner\n", &fixture.0.join("owner.org"), width, 30).frame_layout();
+        let mut entries = fixture.entries();
+        // An `x d` opening focuses the root, which shows no preview.
+        entries.preferred_target = Some(EntryIdentity {
+            path: fixture.0.clone(),
+            location: None,
+            matched: false,
+        });
+        entries.fit(layout);
+        settle(&mut entries);
+        assert_eq!(entries.selected_target().unwrap().0, fixture.0);
+        // The first key selects a file and so adds its preview; clearing the
+        // query returns to the root and removes it.
+        for (query, selected) in [("a", fixture.0.join("alpha.org")), ("", fixture.0.clone())] {
+            let before = entries.layouts_started;
+            let size = entries.size;
+            if query.is_empty() {
+                entries.command(Command::InputDeleteBackward, key(KeyCode::Backspace));
+            } else {
+                entries.command(Command::InputSelfInsert, key(KeyCode::Char('a')));
+            }
+            settle(&mut entries);
+            assert_eq!(
+                entries.selected_target().unwrap().0,
+                selected,
+                "{width} {query:?}"
+            );
+            assert_eq!(entries.layouts_started - before, 1, "{width} {query:?}");
+            // The one layout used the allocation of the selection it made.
+            let entries_rect = entries.allocations(layout).entries;
+            assert_eq!(entries.size, (entries_rect.width, entries_rect.height));
+            assert_ne!(entries.size, size, "the preview moved: {width} {query:?}");
+        }
+    }
+}

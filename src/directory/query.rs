@@ -194,6 +194,22 @@ impl QueryFacts {
         };
         super::summary::format(facts, self, budget, columns, &plan, permit)
     }
+    /// The path a projection preferring `selected` selects, decided before
+    /// any layout work so its caller can size the listing for it first.
+    pub(crate) fn selection(
+        &self,
+        facts: &Facts,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<Option<PathBuf>, String> {
+        if self.fact_count != facts.len() {
+            return Err("Directory query belongs to another discovery snapshot".to_owned());
+        }
+        let source = super::summary::selected_source(self, selected, |path, eligible| {
+            facts.find_path(path, eligible, permit)
+        })?;
+        Ok(source.map(|entry| facts.path(entry)))
+    }
     #[cfg(test)]
     pub(super) fn count_layout(&self) {
         self.layout_calls

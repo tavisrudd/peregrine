@@ -965,3 +965,40 @@ fn retained_flat_preview_allocations_do_not_follow_entry_count() {
     };
     assert_eq!(measure(&small), measure(&large));
 }
+
+#[test]
+fn selection_before_layout_agrees_with_the_plan() {
+    let facts = flat_facts(240);
+    let permit = WorkerPermit::for_test();
+    let root = facts.root.clone();
+    let preferences = [
+        None,
+        Some(root.clone()),
+        Some(root.join("entry-0005.rs")),
+        Some(root.join("entry-0150.rs")),
+        Some(root.join("missing.rs")),
+    ];
+    for query in ["", "entry-00", "entry-015", "nothing"] {
+        let prepared = facts
+            .prepare_query_view(
+                &DirectoryQuery::parse(query),
+                ContentScope::Line,
+                false,
+                &permit,
+            )
+            .unwrap();
+        for selected in &preferences {
+            let selected = selected.as_deref();
+            let planned = facts
+                .project(&prepared, 10, 40, selected, &permit)
+                .unwrap()
+                .selected
+                .map(|entry| facts.path(entry));
+            assert_eq!(
+                prepared.selection(&facts, selected, &permit).unwrap(),
+                planned,
+                "{query:?} {selected:?}"
+            );
+        }
+    }
+}

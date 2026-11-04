@@ -492,6 +492,17 @@ pub(crate) trait EntryQuery: Send + Sync {
     fn status(&self) -> &str {
         ""
     }
+    /// The path [`Self::project`] will select for this preference, decided
+    /// before any layout, so the controller can size the listing for that
+    /// selection and lay it out once. `None` when the provider chooses only
+    /// while laying out; its controller then adopts the size at installation.
+    fn resolved_selection(
+        &self,
+        _selected: Option<&Path>,
+        _permit: &WorkerPermit,
+    ) -> Result<Option<Option<PathBuf>>, String> {
+        Ok(None)
+    }
     fn project(
         &self,
         budget: usize,
@@ -787,6 +798,18 @@ impl EntryQuery for DirectoryQueryProjection {
                 None => "",
             }
         }
+    }
+    fn resolved_selection(
+        &self,
+        selected: Option<&Path>,
+        permit: &WorkerPermit,
+    ) -> Result<Option<Option<PathBuf>>, String> {
+        if self.occurrences && self.facts.content_scope().is_some() {
+            return Ok(None);
+        }
+        self.facts
+            .selection(&self.snapshot, selected, permit)
+            .map(Some)
     }
     fn project(
         &self,
@@ -1357,6 +1380,9 @@ struct Prepared {
     chrome: Option<Arc<Retired<EntryChrome>>>,
     revision: u64,
     generation: u64,
+    /// The listing size these rows were laid out at, when the worker chose
+    /// it; otherwise the controller's size at request time.
+    size: Option<(usize, usize)>,
     projection: EntryProjection,
     selectable: Vec<usize>,
     matches: Vec<usize>,
@@ -1403,6 +1429,7 @@ impl Prepared {
             chrome: None,
             revision,
             generation: 0,
+            size: None,
             collection_status: String::new(),
             projection,
             selectable,
@@ -1743,15 +1770,81 @@ struct ProjectionRequest {
     revision: u64,
     generation: u64,
     size: (usize, usize),
+    /// Present once the window is fitted: the worker then sizes the listing
+    /// for the selection its query resolves, rather than the installed one.
+    listing: Option<ListingGeometry>,
     selected: Option<EntryIdentity>,
     initial: Option<PathBuf>,
     collection: Option<SelectionSnapshot>,
 }
+/// Everything the entry listing's allocation depends on except its selection
+/// and the query's preview placement. The installed rows and a projection
+/// worker that resolves its selection before layout share this one rule.
+#[derive(Clone, Copy)]
+struct ListingGeometry {
+    body: Rect,
+    navigation: bool,
+    show_root_preview: bool,
+    /// Without a selection, an empty query still shows the root focused.
+    starts_at_root: bool,
+}
+impl ListingGeometry {
+    /// `selects_root` is whether the selection is the root directory, `None`
+    /// without a selection. A selected root shows no preview.
+    fn allocate(
+        self,
+        selects_root: Option<bool>,
+        placement: EntryPreviewPlacement,
+    ) -> super::window::EntryPreviewLayout {
+        let root_selected = !self.show_root_preview && selects_root.unwrap_or(self.starts_at_root);
+        if self.navigation && !root_selected {
+            ResponsivePolicy::entry_preview(self.body, placement)
+        } else {
+            super::window::EntryPreviewLayout {
+                entries: self.body,
+                preview: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                },
+            }
+        }
+    }
+}
 impl ProjectionRequest {
+    /// The listing size for the selection this query will make. Choosing it
+    /// before layout keeps a selection that adds or removes the preview (the
+    /// first key leaving the focused root, or clearing back to it) from
+    /// laying the listing out once per size.
+    fn listing_size(
+        &self,
+        facts: &OwnedQuery,
+        permit: &WorkerPermit,
+    ) -> Result<(usize, usize), String> {
+        let Some(listing) = self.listing else {
+            return Ok(self.size);
+        };
+        let selected = self.selected.as_ref().map(|value| value.path.as_path());
+        let Some(resolved) = facts.query().resolved_selection(selected, permit)? else {
+            return Ok(self.size);
+        };
+        // An initial preference replaces the provider's selection after layout.
+        let selection = self.initial.clone().or(resolved);
+        let root = self.snapshot.root();
+        let entries = listing
+            .allocate(
+                selection.map(|path| path == root),
+                facts.preview_placement(),
+            )
+            .entries;
+        Ok((entries.width, entries.height))
+    }
     fn prepare(self, facts: &OwnedQuery, permit: &WorkerPermit) -> Result<Prepared, String> {
+        let size = self.listing_size(facts, permit)?;
         let mut projection = facts.project(
-            self.size.1.max(1),
-            self.size.0,
+            size.1.max(1),
+            size.0,
             self.selected.as_ref().map(|value| value.path.as_path()),
             permit,
         )?;
@@ -1765,6 +1858,7 @@ impl ProjectionRequest {
         }
         prepared.prefer_identity(self.selected.as_ref());
         prepared.generation = self.generation;
+        prepared.size = Some(size);
         Ok(prepared)
     }
 }
@@ -1810,6 +1904,9 @@ pub(super) struct EntryWindow {
     collection_entries: usize,
     #[cfg(test)]
     fitted_entries: usize,
+    /// Listing layouts started on a worker, whether fused with a query or not.
+    #[cfg(test)]
+    layouts_started: usize,
     collection: Option<SelectionSnapshot>,
     pending_selection: Option<Command>,
     review_origin: Option<ReviewOrigin>,
@@ -1988,6 +2085,8 @@ impl EntryWindow {
             collection_entries: 0,
             #[cfg(test)]
             fitted_entries: 0,
+            #[cfg(test)]
+            layouts_started: 0,
             pending_selection: None,
             review_origin: None,
             collection_status: String::new(),
@@ -2438,6 +2537,9 @@ impl EntryWindow {
             revision: self.revision,
             generation: self.projection_generation,
             size: self.size,
+            listing: self
+                .fitted_layout
+                .map(|layout| self.listing_geometry(layout)),
             selected: self
                 .startup_location
                 .as_ref()
@@ -2591,6 +2693,10 @@ impl EntryWindow {
         // Stop retaining it before that worker can change its byte count.
         self.query_history.borrow_mut().clear();
         let request = self.projection_request();
+        #[cfg(test)]
+        {
+            self.layouts_started += 1;
+        }
         self.job = Some(WorkerJob::spawn_waking("entry-projection", move |permit| {
             request.prepare(&facts, permit).map(Retired::new)
         }));
@@ -2612,6 +2718,10 @@ impl EntryWindow {
             .as_ref()
             .map(|session| session.data.clone());
         let request = self.projection_request();
+        #[cfg(test)]
+        {
+            self.layouts_started += 1;
+        }
         self.query_job = Some(WorkerJob::spawn_waking("entry-query", move |permit| {
             // Reuse this replacement worker for superseded facts rather
             // than starting a separate retirement thread on input. The
@@ -2936,23 +3046,18 @@ impl EntryWindow {
         AuxiliaryAllocation::content_only(preview, self.preview_above)
     }
     pub(super) fn allocations(&self, layout: FrameLayout) -> super::window::EntryPreviewLayout {
-        let root_selected = !self.show_root_preview
-            && self.selected_target().map_or_else(
-                || self.query.is_empty() && self.snapshot.initial_selection().is_some(),
-                |(path, directory)| *directory && path == self.snapshot.root(),
-            );
-        if self.presentation == EntryPresentation::Navigation && !root_selected {
-            ResponsivePolicy::entry_preview(layout.rects.body, self.preview_placement)
-        } else {
-            super::window::EntryPreviewLayout {
-                entries: layout.rects.body,
-                preview: Rect {
-                    x: 0,
-                    y: 0,
-                    width: 0,
-                    height: 0,
-                },
-            }
+        self.listing_geometry(layout).allocate(
+            self.selected_target()
+                .map(|(path, directory)| *directory && path == self.snapshot.root()),
+            self.preview_placement,
+        )
+    }
+    fn listing_geometry(&self, layout: FrameLayout) -> ListingGeometry {
+        ListingGeometry {
+            body: layout.rects.body,
+            navigation: self.presentation == EntryPresentation::Navigation,
+            show_root_preview: self.show_root_preview,
+            starts_at_root: self.query.is_empty() && self.snapshot.initial_selection().is_some(),
         }
     }
     fn root_row_text(
@@ -3120,6 +3225,11 @@ impl EntryWindow {
         self.tree.range_end = self.projection.rows.len();
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
         self.publication.accept_rows(accepted_generation);
+        // The installed rows own the listing size they were laid out at; only
+        // an allocation that differs from it needs another projection.
+        if let Some(size) = prepared.size {
+            self.size = size;
+        }
         if let Some(layout) = self.fitted_layout {
             if self.adopt_geometry(layout) {
                 // A new selection may add a preview and change the listing's

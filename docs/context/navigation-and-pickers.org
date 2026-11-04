@@ -1828,7 +1828,16 @@ facts and query, row budget and selected path. Width changes reformat that plan;
 height or selection changes replace it, and a new query or discovery revision
 owns a new plan. Projection workers synchronize construction and publish only
 completed plans. Bounded first-frame and preview discovery continue to use the
-same summary layout. Cross-revision reuse is reserved for
+same summary layout. The listing's allocation depends on its selection: a
+focused root shows no preview, so a query edit that moves the selection onto
+or off the root changes the listing size. A fitted window's projection request
+therefore carries its =ListingGeometry=, and the worker asks the query for the
+selection it will make (=EntryQuery::resolved_selection=, which the directory
+provider answers with the plan's own selection rule, =summary::selected_source=)
+before laying the listing out once at that selection's size. Installation
+adopts that size; a provider that cannot resolve its selection first keeps the
+installed-geometry check, which projects again when the allocation moved.
+Cross-revision reuse is reserved for
 [[file:../../notes/C794/index.org][the discovery completion card]].
 A directory none of whose children the summary shows carries =…= after its
 name on its own row (=FOLDED_MARKER= in =src/directory/summary.rs=), in the

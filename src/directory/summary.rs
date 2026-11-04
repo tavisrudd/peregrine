@@ -225,19 +225,10 @@ fn plan_with_topology(
             survivors.next();
         }
     }
-    let selected = selected
-        .map(|path| {
-            selected_entry(
-                &tree,
-                path,
-                |entry| (entry == 0 && query.root_selectable) || query.matches.contains(entry),
-                permit,
-            )
-        })
-        .transpose()?
-        .flatten()
-        .or_else(|| query.matches.iter().next())
-        .and_then(|entry| tree.local(entry));
+    let selected = selected_source(query, selected, |path, eligible| {
+        selected_entry(&tree, path, eligible, permit)
+    })?
+    .and_then(|entry| tree.local(entry));
     #[cfg(test)]
     query.count_layout();
     let Layout {
@@ -1265,6 +1256,25 @@ fn tree_prefix<'a>(
         branch,
     );
     (prefix.as_str(), ancestors, branch.is_some())
+}
+
+/// The selection rule of every plan: the requested path while it is the root
+/// of a query that keeps it selectable or one of the query's matches,
+/// otherwise the first match. `find` resolves a path to its earliest eligible
+/// source entry in whichever topology the caller holds; every eligible entry
+/// and its ancestors are in each, so they agree. Returns a source identity.
+pub(super) fn selected_source(
+    query: &QueryFacts,
+    selected: Option<&Path>,
+    find: impl FnOnce(&Path, &dyn Fn(usize) -> bool) -> Result<Option<usize>, String>,
+) -> Result<Option<usize>, String> {
+    let eligible =
+        |entry: usize| (entry == 0 && query.root_selectable) || query.matches.contains(entry);
+    Ok(selected
+        .map(|path| find(path, &eligible))
+        .transpose()?
+        .flatten()
+        .or_else(|| query.matches.iter().next()))
 }
 
 /// Selection lookup compares packed names without reconstructing paths.
