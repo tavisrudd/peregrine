@@ -87,11 +87,18 @@ pub(crate) struct QueryFacts {
     content: Vec<ContentMatch>,
     pending_content: bool,
     scope: Option<ContentScope>,
-    /// The retained listing whose content hits, all kept in `content`, a
-    /// refining content query may verify alone ([`content::ContentFacts::refinable`]).
-    refinable_listing: Option<Weak<content::Listing>>,
+    /// Set when a refining content query may search only this result's
+    /// hits, all kept in `content`, and skipped paths.
+    refinement: Option<ContentRefinement>,
     #[cfg(test)]
     content_candidates: Option<usize>,
+}
+
+/// The retained listing a [`content::ContentFacts::refinable`] result came
+/// from, and the paths it skipped before reading.
+struct ContentRefinement {
+    listing: Weak<content::Listing>,
+    skipped: Vec<PathBuf>,
 }
 
 /// Sorted source identities; an unfiltered listing needs no identity array.
@@ -156,8 +163,13 @@ impl QueryFacts {
         if self.scope.is_none() {
             return self.cache_retained_bytes();
         }
-        self.refinable_listing.as_ref()?;
-        let hits = self.content.iter().fold(0usize, |bytes, hit| {
+        let refinement = self.refinement.as_ref()?;
+        let skipped = refinement
+            .skipped
+            .iter()
+            .fold(0usize, |bytes, path| bytes.saturating_add(path.capacity()))
+            .saturating_add(refinement.skipped.capacity() * std::mem::size_of::<PathBuf>());
+        let hits = self.content.iter().fold(skipped, |bytes, hit| {
             bytes
                 .saturating_add(hit.path.capacity())
                 .saturating_add(hit.extract.capacity())
@@ -167,15 +179,16 @@ impl QueryFacts {
         });
         self.retained_bytes()?.checked_add(hits)
     }
-    /// The content hits a refining query over `listing` may verify alone.
-    pub(crate) fn refinable_content(
+    /// The content hits and skipped paths a refining query over `listing`
+    /// may search alone.
+    fn refinable_content(
         &self,
         listing: &Arc<content::Listing>,
-    ) -> Option<&[ContentMatch]> {
-        self.refinable_listing
+    ) -> Option<(&[ContentMatch], &[PathBuf])> {
+        self.refinement
             .as_ref()
-            .is_some_and(|base| base.ptr_eq(&Arc::downgrade(listing)))
-            .then_some(self.content.as_slice())
+            .filter(|refinement| refinement.listing.ptr_eq(&Arc::downgrade(listing)))
+            .map(|refinement| (self.content.as_slice(), refinement.skipped.as_slice()))
     }
     /// Files the content search searched, when it ran.
     #[cfg(test)]
@@ -503,10 +516,14 @@ impl Facts {
             ContentQuery::Active(predicate) => {
                 let hits = if let Some(RetainedContent { listing, .. }) = retained {
                     match previous {
-                        Some((_, previous)) => content::search_refined(
+                        Some((_, (hits, skipped))) => content::search_refined(
                             &self.root,
                             listing,
-                            previous.iter().map(|hit| hit.path.as_path()),
+                            hits.iter()
+                                .map(|hit| hit.path.strip_prefix(&self.root).map(Path::to_owned))
+                                .chain(skipped.iter().cloned().map(Ok))
+                                .collect::<Result<_, _>>()
+                                .map_err(|_| "Content search: a refined hit left its root")?,
                             &query.files,
                             predicate,
                             scope,
@@ -565,7 +582,7 @@ impl Facts {
             pending_content: matches!(query.content, ContentQuery::Pending),
             partial,
             scope: matches!(query.content, ContentQuery::Active(_)).then_some(scope),
-            refinable_listing: None,
+            refinement: None,
             #[cfg(test)]
             content_candidates: content.as_ref().map(|hits| hits.domain_files),
         };
@@ -590,9 +607,13 @@ impl Facts {
                     }
                 }
             }
-            prepared.refinable_listing = retained
-                .filter(|_| refinable)
-                .map(|retained| Arc::downgrade(retained.listing));
+            prepared.refinement =
+                retained
+                    .filter(|_| refinable)
+                    .map(|retained| ContentRefinement {
+                        listing: Arc::downgrade(retained.listing),
+                        skipped: hits.skipped,
+                    });
             resolved.sort_unstable_by_key(|(entry, hit)| (*entry, hit.byte));
             for (entry, hit) in resolved {
                 let start = prepared.content.len();

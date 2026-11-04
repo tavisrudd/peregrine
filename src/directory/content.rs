@@ -96,10 +96,14 @@ pub(crate) struct ContentFacts {
     pub(crate) matches: Vec<ContentMatch>,
     pub(crate) partial: bool,
     pub(crate) skipped_files: usize,
-    /// No bound was reached, and the whole listed domain fits the verified
-    /// byte bound. A refining query over the same listing then matches only
-    /// files among these, and its fresh scan would reach no bound that this
-    /// one did not, so verifying these files alone gives the fresh result.
+    /// Listed paths, relative to the root, skipped before reading because
+    /// they are not regular files or exceed the per-file byte bound.
+    pub(crate) skipped: Vec<PathBuf>,
+    /// No bound was reached, no read failed, and the whole listed domain fits
+    /// the verified byte bound. A refining query over the same listing then
+    /// matches only files among these, and its fresh scan skips only files in
+    /// `skipped` and reaches no bound this one did not, so searching these
+    /// matches and skipped paths alone gives the fresh result.
     pub(crate) refinable: bool,
     /// Listed files, after the file query and size checks, that the prefilter
     /// and verification searched.
@@ -191,28 +195,22 @@ pub(crate) fn search_retained(
     )
 }
 
-/// A query that refines the one which matched `previous` over `listing`
-/// verifies only those files. The caller proves the refinement (file and
-/// content queries, same scope and occurrence mode) and that the previous
-/// result was [`ContentFacts::refinable`] over this listing.
+/// A query that refines the one which produced `previous` over `listing`
+/// searches only that result's matched and skipped paths, relative to the
+/// root. The caller proves the refinement (file and content queries, same
+/// scope and occurrence mode) and that the previous result was
+/// [`ContentFacts::refinable`] over this listing.
 #[allow(clippy::too_many_arguments)] // Each input is one independent search fact.
-pub(crate) fn search_refined<'a>(
+pub(crate) fn search_refined(
     root: &Path,
     listing: &Listing,
-    previous: impl IntoIterator<Item = &'a Path>,
+    paths: Vec<PathBuf>,
     file_query: &Query,
     content_query: &Query,
     scope: ContentScope,
     occurrences: bool,
     permit: &WorkerPermit,
 ) -> Result<ContentFacts, String> {
-    let mut paths = Vec::new();
-    for path in previous {
-        let Ok(relative) = path.strip_prefix(root) else {
-            return Err("Content search: refined match is outside its root".to_owned());
-        };
-        paths.push(relative.to_owned());
-    }
     search_listing(
         root,
         ListingInput::Refined(listing, paths),
@@ -272,7 +270,7 @@ fn search_listing(
     partial |= limited;
     paths.sort();
     paths.dedup();
-    let mut skipped_files = 0;
+    let mut skipped = Vec::new();
     let mut domain_bytes = 0u64;
     let mut eligible_paths = Vec::with_capacity(paths.len());
     for path in paths {
@@ -284,7 +282,7 @@ fn search_listing(
             }
             _ => {
                 partial = true;
-                skipped_files += 1;
+                skipped.push(path);
             }
         }
     }
@@ -294,34 +292,44 @@ fn search_listing(
     // A refined domain inherits its base's proof that the whole listed domain
     // fits the verified byte bound; a fresh one measures it here. A listing
     // at its byte bound could let a prefilter's output reach that bound.
-    let domain_fits = !partial
+    // Skipped paths bound nothing: a refined search skips them again.
+    let domain_fits = !listing.partial
+        && !limited
         && listing.output.len() < limits.listing_bytes
         && (refined || domain_bytes < limits.verified_bytes as u64);
     if paths.is_empty() {
         return Ok(ContentFacts {
             partial,
-            skipped_files,
+            skipped_files: skipped.len(),
+            skipped,
             refinable: domain_fits,
             #[cfg(test)]
             domain_files,
             ..Default::default()
         });
     }
+    let mut prefilter_limited = false;
     // This compiler-owned pattern is only a superset. AND, negation, fuzzy
     // semantics and case remain the selected scope's predicate responsibility.
     if let Some(pattern) = contents.rg_prefilter() {
         let (eligible, limited) = prefilter(root, &paths, &pattern, limits.listing_bytes, permit)?;
         paths.retain(|path| eligible.contains(path));
         partial |= limited;
+        prefilter_limited = limited;
     }
     let mut result = verify_paths(root, &paths, &contents, scope, permit, limits)?;
-    result.partial |= partial;
-    result.skipped_files += skipped_files;
-    // A fresh refining scan stops after this many matching files even when
-    // only non-matching files follow, which a refined domain no longer holds.
+    // A read failure depends on which files the prefilter admits, so a
+    // refined search could miss one a fresh search reports. A fresh refining
+    // scan also stops after the match bound even when only non-matching
+    // files follow, which a refined domain no longer holds.
     result.refinable = domain_fits
+        && !prefilter_limited
         && !result.partial
+        && result.skipped_files == 0
         && result.matches.chunk_by(|a, b| a.path == b.path).count() < limits.matches;
+    result.partial |= partial;
+    result.skipped_files += skipped.len();
+    result.skipped = skipped;
     #[cfg(test)]
     {
         result.domain_files = domain_files;

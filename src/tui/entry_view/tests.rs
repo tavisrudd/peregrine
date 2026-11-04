@@ -5769,6 +5769,13 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
         }
         std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
     }
+    // Content search skips a file past its per-file byte bound, marking each
+    // content result partial; refined results must say so too.
+    std::fs::write(
+        fixture.0.join("alpha-large.org"),
+        "permit\n".repeat(700 * 1024),
+    )
+    .unwrap();
     // Discovery is still pending, so the first query's base belongs to the
     // incomplete snapshot that publication replaces below.
     let mut window = incomplete_window(&fixture);
@@ -5804,6 +5811,7 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
         };
         assert_eq!(rows(&window.projection.rows), rows(&fresh.rows), "{label}");
         assert_eq!(window.projection.matched, fresh.matched, "{label}");
+        assert_eq!(window.projection.partial, fresh.partial, "{label}");
         assert_eq!(window.projection.selected, fresh.selected, "{label}");
         let history = window.query_history.borrow();
         assert!(history.entries.len() <= QUERY_HISTORY_ENTRIES, "{label}");

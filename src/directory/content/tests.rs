@@ -990,6 +990,8 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
     tree.file("a.txt", "needle one\n");
     tree.file("b.txt", "needle two\n");
     tree.file("c.txt", "other text\n");
+    // Skipped before reading: the base and every refined search report it.
+    tree.file("d.txt", vec![b'n'; Limits::default().file_bytes + 1]);
     let permit = WorkerPermit::for_test();
     let files = Query::parse("");
     let with = |limits: Limits| {
@@ -1005,8 +1007,9 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
         .unwrap()
     };
     let base = with(Limits::default());
-    assert!(base.refinable && !base.partial);
+    assert!(base.refinable && base.partial);
     assert_eq!(base.matches.len(), 2);
+    assert_eq!(base.skipped, [PathBuf::from("d.txt")]);
     // Complete results that a fresh refining scan could still cut short: the
     // listed domain reaches the verified byte bound although the prefiltered
     // files do not, or the matching files reach the match bound.
@@ -1025,7 +1028,7 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
         },
     ] {
         let bounded = with(limits);
-        assert!(!bounded.partial && bounded.matches.len() == 2);
+        assert!(bounded.skipped_files == 1 && bounded.matches.len() == 2);
         assert!(!bounded.refinable);
     }
 
@@ -1044,7 +1047,11 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
     let refined = search_refined(
         &tree.0,
         &listing,
-        base.matches.iter().map(|hit| hit.path.as_path()),
+        base.matches
+            .iter()
+            .map(|hit| hit.path.strip_prefix(&tree.0).unwrap().to_owned())
+            .chain(base.skipped.iter().cloned())
+            .collect(),
         &files,
         &query,
         ContentScope::Line,
@@ -1061,6 +1068,9 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
     };
     assert_eq!(hits(&refined), hits(&fresh));
     assert_eq!(hits(&fresh).len(), 1);
-    assert_eq!((refined.partial, refined.refinable), (false, true));
+    for facts in [&fresh, &refined] {
+        assert_eq!((facts.partial, facts.skipped_files), (true, 1));
+        assert!(facts.refinable);
+    }
     assert_eq!((fresh.domain_files, refined.domain_files), (3, 2));
 }
