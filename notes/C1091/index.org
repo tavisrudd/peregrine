@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1091
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1075 research, 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a8e7-568e-75c4-b71c-8946370f6468
+:ADDED: [2026-11-04 Wed 16:31]
+:END:
+#+title: C1091 — Source views hold about 1.3 KiB per line
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a8e7-568e-75c4-b71c-8945a33733fd
+:ADDED: [2026-11-04 Wed 16:31]
+:END:
+
+Where: source views (any file shown in a source mode, and plain text). The
+C1075 research measured a 3 MB, 200,000-line file opened as plain text
+holding about 250 MiB of live Rust memory, roughly 1.3 KiB per line, about
+80 times the file's size; tree-sitter colours add only about 14 MiB on top.
+
+Why it matters: large files are common (generated code, logs, vendored
+sources); memory that scales this steeply limits what a phone-sized host or
+several open buffers can hold, and Tavis's memory rule asks for large memory
+use to be explained and reductions that cost no latency taken.
+
+Target: attribute the per-line bytes to their owners (line index, row
+layout, display cells, per-line caches), then cut what costs no latency and
+bring any latency-for-memory trade to Tavis with both measurements. Reuse:
+C1075's counting-allocator method and fixture generator recorded on that
+card.
+
+Origin: C1075 research, 2026-11-04.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a8e7-568e-75c4-b71c-894430f4a5ae
+:ADDED: [2026-11-04 Wed 16:31]
+:END:
+
+Research first: attribution recorded on this card before any source change.
+Gate: a named owner for each large per-line share, measured on a synthetic
+and a real large file.
+
+* TODO Per-line memory attribution
+:PROPERTIES:
+:ID: org:01a1a8e7-568e-75c4-b71c-894307a95844
+:ADDED: [2026-11-04 Wed 16:31]
+:END:
+
+Attribute the source view's per-line memory to its owners.
