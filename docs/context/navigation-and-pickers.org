@@ -561,7 +561,9 @@ window owners.
   without reconciling. Each entry carries its key, its live =BufferId= (none
   for a buffer unloaded to bound memory), an explicit =BufferOrigin= (file,
   generated, special, controller resource, standard input) from its
-  registered interpretation, and the window showing it. Temporary
+  registered interpretation, and the window showing it. A buffer visited
+  under several spellings is listed once, under the first spelling the
+  order reaches. Temporary
   interpretations (transient or closing on departure) are excluded, and a
   provisional preview registration is never canonical, so it is not listed.
   An unloaded file is listed only while it exists; an unloaded special
@@ -1146,6 +1148,29 @@ The first file keeps its launch spelling as the window's visit, with no
 UI-thread path resolution; the loader proves its canonical identity (window
 plan, =decision-resource-alias-identity=), so a symlinked launch returns from
 help or the =M-z= menu to the same buffer.
+
+Spellings of one file share one buffer. =BufferStore= indexes its canonical
+live buffers by the loader's proved =LocalIdentity= beside the raw-key map.
+When a fresh disk open of another spelling reaches =switch_buffer=,
+=reuse_alias= shows the live buffer at the point the open prepared: in place
+when the selected window shows it, otherwise a buried document or another
+window's view. When neither can show at once (a buried source view still
+needs its highlighting resumed, or a partial document lacks the target), the
+prepared candidate joins the same =BufferId= as its newest interpretation. A
+changed file keeps the live buffer for the file monitor's stale policy.
+Revision and provider resources carry no identity and never alias. Each
+window's raw visit (=WindowState::current_path= and =current_revision=)
+stays its own: =key=, =shows=, history, kills and parked keys use it, and
+=Navigation::visit_owner= finds the buffer an aliased visit names, borrowed
+and without I/O, for the =M-z= origin check (=shows_resource=) and the
+buffer list. Link follow and preview resolve the displayed resource's own
+relative links, and a relative =BASE-DIRECTORY= re-anchored by
+=LinkTarget::rebase=, from the visit (=origins::Snapshot::visited_elsewhere=);
+included members and mounted origins keep their authority. The two worker
+same-file checks share =target_selection::same_file=, which resolves only
+the candidate against the origin's proved identity. A saved mark whose
+buffer is gone follows its raw spelling as it resolves now: a retargeted
+symlink opens the new target at the saved line (Tavis, 2026-11-04).
 Multiple CLI files use =navigation::StartupBuffers=. After the first usable
 frame, a worker resolves and deduplicates extra paths, including aliases of
 the first file, then the window reserves

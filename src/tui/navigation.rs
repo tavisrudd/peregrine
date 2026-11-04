@@ -1764,8 +1764,18 @@ impl Navigation {
         {
             return Some(id);
         }
+        let id = self.visit_owner(&key.0, key.1.as_deref())?;
+        self.store.resource(id).ok()?;
+        self.store.is_canonical(id).then_some(id)
+    }
+
+    /// [`Self::visited_buffer`] borrowed, without reconciling the registry.
+    pub(super) fn visit_owner(&self, path: &Path, revision: Option<&str>) -> Option<BufferId> {
+        if let Some(id) = self.store.canonical_snapshot(path, revision) {
+            return Some(id);
+        }
         let visits = |state: &WindowState| {
-            (state.current_path == key.0 && state.current_revision == key.1)
+            (state.current_path == path && state.current_revision.as_deref() == revision)
                 .then_some(state.selected_id)
                 .flatten()
         };
@@ -1774,7 +1784,7 @@ impl Navigation {
                 self.buffers
                     .buried
                     .iter()
-                    .find(|entry| entry.key == *key)
+                    .find(|entry| entry.key.0 == path && entry.key.1.as_deref() == revision)
                     .and_then(|entry| entry.buffer.runtime())
                     .map(|runtime| runtime.buffer)
             })
@@ -1784,6 +1794,15 @@ impl Navigation {
                     .find_map(|window| visits(&window.state))
             })?;
         self.store.is_canonical(id).then_some(id)
+    }
+
+    /// Whether the selected window shows the buffer `key` names under any
+    /// spelling: its own visit, or a spelling another window or buried
+    /// entry visits the same buffer by. Borrowed, no I/O.
+    pub(super) fn shows_resource(&self, key: &BufferKey) -> bool {
+        self.shows(key)
+            || self.selected_id.is_some()
+                && self.visit_owner(&key.0, key.1.as_deref()) == self.selected_id
     }
 
     /// The file, revision and point on screen.

@@ -125,18 +125,28 @@ impl Navigation {
         tree_order: impl IntoIterator<Item = WindowRef>,
     ) -> SessionBuffers {
         let live: Vec<LiveBuffer<'_>> = self.store.live_buffers().collect();
-        let find = |key: KeyRef<'_>| live.iter().find(|buffer| resource_ref(buffer.key) == key);
-        let shown_by = |reference: WindowRef| -> Option<&ResourceKey> {
-            if reference == self.selected {
-                return self
-                    .selected_id
-                    .and_then(|id| self.store.resource_snapshot(id));
-            }
-            let window = self.attached_windows.get(&reference)?;
-            if !self.store.window_applicable(&window.attachment) {
-                return None;
-            }
-            self.store.resource_snapshot(window.state.selected_id?)
+        // Spellings of one file name one live buffer: a window's or buried
+        // entry's visit reaches it too, so it is listed once.
+        let find = |key: KeyRef<'_>| {
+            live.iter()
+                .find(|buffer| resource_ref(buffer.key) == key)
+                .or_else(|| {
+                    let id = self.visit_owner(key.0, key.1)?;
+                    live.iter().find(|buffer| buffer.id == id)
+                })
+        };
+        let shown_by = |reference: WindowRef| -> Option<KeyRef<'_>> {
+            let state = if reference == self.selected {
+                &self.primary
+            } else {
+                let window = self.attached_windows.get(&reference)?;
+                if !self.store.window_applicable(&window.attachment) {
+                    return None;
+                }
+                &window.state
+            };
+            state.selected_id?;
+            Some((&state.current_path, state.current_revision.as_deref()))
         };
         let peers: Vec<(WindowRef, &WindowState)> = tree_order
             .into_iter()
@@ -154,7 +164,6 @@ impl Navigation {
             + live.len();
         let peer_keys = peers.iter().flat_map(|(reference, state)| {
             shown_by(*reference)
-                .map(resource_ref)
                 .into_iter()
                 .chain(state.window_buffers.iter().map(key_ref))
         });
@@ -164,10 +173,17 @@ impl Navigation {
             live.iter().map(|buffer| resource_ref(buffer.key)),
             capacity,
         );
+        let mut listed = Vec::with_capacity(live.len());
         let entries = order
             .into_iter()
             .filter_map(|key| {
                 let loaded = find(key);
+                if let Some(buffer) = loaded {
+                    if listed.contains(&buffer.id) {
+                        return None;
+                    }
+                    listed.push(buffer.id);
+                }
                 let mode = loaded.map_or_else(|| mode_for(key.0), |buffer| buffer.interpretation);
                 if temporary(mode) || key.0 == Path::new("*frontend*") {
                     return None;
@@ -188,7 +204,12 @@ impl Navigation {
                 let shown_in = std::iter::once(self.selected)
                     .chain(peers.iter().map(|(reference, _)| *reference))
                     .find(|reference| {
-                        shown_by(*reference).is_some_and(|shown| resource_ref(shown) == key)
+                        shown_by(*reference).is_some_and(|shown| {
+                            shown == key
+                                || loaded.is_some_and(|buffer| {
+                                    self.visit_owner(shown.0, shown.1) == Some(buffer.id)
+                                })
+                        })
                     });
                 Some(BufferEntry {
                     key: (key.0.to_owned(), key.1.map(str::to_owned)),

@@ -385,7 +385,7 @@ impl BackgroundWork for Menu {
         Menu::capture_origin(self, nav);
     }
     fn applicable(&self, nav: &Navigation) -> bool {
-        self.owner == nav.selected_window_ref() && nav.shows(&self.origin)
+        self.owner == nav.selected_window_ref() && nav.shows_resource(&self.origin)
     }
     fn pending_work(&self) -> bool {
         self.validation.is_some() || self.entries.pending()

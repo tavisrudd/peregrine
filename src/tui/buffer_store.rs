@@ -713,6 +713,17 @@ impl BufferStore {
         self.reconcile(id).ok()?;
         Some(id)
     }
+    /// The canonical buffer for `key`, borrowed without reconciling owners.
+    pub(super) fn canonical_snapshot(
+        &self,
+        path: &std::path::Path,
+        revision: Option<&str>,
+    ) -> Option<BufferId> {
+        self.canonical
+            .iter()
+            .find(|(key, _)| key.0 == path && key.1.as_deref() == revision)
+            .map(|(_, id)| *id)
+    }
     pub(super) fn set_canonical(&mut self, id: BufferId) -> Result<(), IdentityError> {
         self.reconcile(id)?;
         let record = self.record(id)?;
