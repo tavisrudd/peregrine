@@ -304,10 +304,10 @@ impl State {
             }
             app.buffer.install_fresh_marks(marks);
         }
-        // Retain the minor-mode intent, not the old preview's origin, selection,
-        // cached providers or pending jobs. The next poll derives fresh facts
-        // from this replacement document. Geometry adoption moves the live
-        // companion separately and never constructs a replacement here.
+        // Retain the minor-mode intent here; installation hands the live
+        // passive companion over (App::take_reload_link_preview), and its next
+        // poll derives fresh facts from this replacement document. Geometry
+        // adoption moves the live companion separately.
         if self.link_preview_enabled != app.link_preview.is_some() {
             app.toggle_link_preview();
         }

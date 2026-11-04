@@ -422,6 +422,8 @@ impl Navigation {
             let mut state = previous.state;
             state.runtime = Some(runtime);
             let mut view = prepared.view;
+            let mut previous_view = previous.view;
+            view.keep_link_preview_from(&mut previous_view);
             if view.major_mode().entries().is_none() {
                 state.selection_session = None;
             }

@@ -3377,3 +3377,52 @@ fn c1030_staged_cursor_failed_output_revokes_pointer_and_permit() {
     assert_eq!(cursor_hit(&session), point);
     assert!(session.frame.input.pending_cursor.is_none());
 }
+
+/// A reload in the selected window gives the parked window a new revision.
+/// Its preview keeps its rows right after the reload and requests the
+/// replacement on its own, without its point moving.
+#[test]
+fn reload_keeps_the_parked_link_preview_and_refreshes_it() {
+    let fixture = Fixture::new("reload-parked-preview");
+    let (mut session, other) = parked_link_preview_split(&fixture, 210);
+    settle_highlighting(&mut session);
+    land_other_window(&mut session);
+    for _ in 0..2 {
+        publish_checked(&mut session, "warm split with a parked preview");
+    }
+    let before = preview_pane_text(&session, parked_preview_pane(&session, other));
+    assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
+    let app = parked_app(&mut session, other);
+    let line = app.current_mark().unwrap().source_line;
+    let generation = app.link_preview_generation().unwrap();
+    fs::write(
+        fixture.path("a.org"),
+        "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\nReloaded line.\n",
+    )
+    .unwrap();
+    let screen = session.frame.display.requested;
+    let visit = session.navigation.reload(screen.width, screen.height).unwrap();
+    session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
+    super::super::fit_shown_document(&mut session.navigation, screen);
+    land_other_window(&mut session);
+    session.poll_other_windows();
+    publish_checked(&mut session, "the frame right after the reload");
+    assert_eq!(
+        preview_pane_text(&session, parked_preview_pane(&session, other)),
+        before,
+        "the parked preview keeps its rows through the reload"
+    );
+    let app = parked_app(&mut session, other);
+    assert!(app.source.contains("Reloaded line."));
+    assert_eq!(app.current_mark().unwrap().source_line, line);
+    assert!(
+        app.link_preview_generation().unwrap() > generation,
+        "the new revision requests its preview without a point move"
+    );
+    settle_link_preview(app);
+    publish_checked(&mut session, "the refreshed preview");
+    assert_eq!(
+        preview_pane_text(&session, parked_preview_pane(&session, other)),
+        before
+    );
+}

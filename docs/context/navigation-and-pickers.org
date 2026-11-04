@@ -2717,7 +2717,7 @@ unlinked row retains it. The shared cursor visibility owner distinguishes real
 movement from no-op intent and projection-only proxy changes. Polling,
 preview wheel scrolling and geometry changes do not constitute point movement.
 The retained byte range is checked against the companion's prepared revision;
-content replacement and mode disable discard it with the companion. No viewport
+content replacement discards it and mode disable discards it with the companion. No viewport
 coordinates or provider ownership are copied into the retained link fact. The
 window supplies the selected link's displayed end as a scalar contents-width
 minimum. Enabled mode reserves the pane even without an eligible link. The
@@ -2728,10 +2728,14 @@ facade owns target intent and request identity; =AuxiliaryPreview= owns its
 provisional provider, cancellation, readiness and publication. Geometry stages
 carry scalar space intent and retain the live companion on adoption. Content
 replacement, including subscribed controller refresh, captures each window's
-mode-enabled intent and constructs a fresh companion for the new document;
-selected targets, origin proofs, providers and pending jobs belong to the old
-snapshot and are discarded. A mode toggle invalidates a pending replacement
-before its first poll changes placement. Hover is
+mode-enabled intent; installation hands every window's live passive companion,
+selected and parked, to its replacement view
+(=App::take_reload_link_preview=). Its cached requests and origin proofs belong
+to the old snapshot and are dropped when its next poll sees the new revision,
+while the shown provider stays until the replacement target is ready, without a
+point move; with no link at point it stays shown, as on an unlinked row. An
+inspection companion stays with its old document. A mode toggle invalidates a
+pending replacement before its first poll changes placement. Hover is
 revalidated against the same source link under the retained pointer after
 projection changes; moving the label away from that pointer clears hover. Shared
 frame policy chooses a right pane or a top pane, with origin chrome and

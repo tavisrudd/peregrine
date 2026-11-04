@@ -231,12 +231,11 @@ impl Companion {
         let changed = !same_link || visit_changed || self.revision.as_ref() != Some(&revision);
         if changed {
             self.offset = fact.as_ref().map(LinkKey::of);
+            // Cached requests resolve against the old preparation. The shown
+            // preview stays until its replacement is ready (no loading
+            // state), and without a link at point it remains selected.
             if self.revision.as_ref() != Some(&revision) {
                 self.requests.clear();
-            }
-            if self.revision.as_ref() != Some(&revision) {
-                self.selected = None;
-                self.preview.clear();
             }
             self.revision = Some(revision);
             self.selected = fact
@@ -544,6 +543,27 @@ impl App {
             self.link_preview = Some(Box::new(companion));
         }
     }
+    /// A content reload hands the window's passive link preview to the
+    /// replacement view, which keeps the mode. On its next poll the companion
+    /// sees the new revision, keeps its shown preview and requests the
+    /// replacement (`decision-no-loading-states`). Inspection companions
+    /// describe one prepared document and stay with it.
+    pub(super) fn take_reload_link_preview(&mut self) -> Option<Box<Companion>> {
+        self.link_preview.take_if(|companion| !companion.explicit)
+    }
+    pub(super) fn keep_reload_link_preview(&mut self, kept: Option<Box<Companion>>) {
+        let Some(mut companion) = kept else {
+            return;
+        };
+        if self
+            .link_preview
+            .as_ref()
+            .is_some_and(|companion| !companion.explicit)
+        {
+            companion.set_source_layout(self.source_layout);
+            self.link_preview = Some(companion);
+        }
+    }
     pub(super) fn explicit_preview(&self) -> bool {
         self.link_preview
             .as_ref()
@@ -835,6 +855,13 @@ impl App {
             .as_ref()
             .is_some_and(|preview| preview.waiting())
     }
+    /// How many preview requests the companion has made.
+    #[cfg(test)]
+    pub(super) fn link_preview_generation(&self) -> Option<u64> {
+        self.link_preview
+            .as_ref()
+            .map(|companion| companion.generation)
+    }
     /// The prepared offset of the link the companion last selected.
     #[cfg(test)]
     pub(super) fn link_preview_selected_offset(&self) -> Option<usize> {
@@ -846,6 +873,17 @@ impl App {
     pub(super) fn suspend_link_preview(&mut self) {
         if let Some(companion) = self.link_preview.as_mut() {
             companion.suspend();
+        }
+    }
+}
+
+impl super::navigation::Buffer {
+    /// Hand a reloaded window's link preview to its replacement view; see
+    /// [`App::take_reload_link_preview`].
+    pub(super) fn keep_link_preview_from(&mut self, previous: &mut Self) {
+        if let (Self::Document(next), Self::Document(previous)) = (self, previous) {
+            let kept = previous.app.take_reload_link_preview();
+            next.app.keep_reload_link_preview(kept);
         }
     }
 }

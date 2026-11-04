@@ -2928,7 +2928,9 @@ buffers. It is off by default.
 The preview follows the link under the mouse, including links in the header,
 then the link at point, then the first link on the current visual row. It does
 not look across other wrapped rows of the same source line. Enabled mode is
-window-local and survives buffer reloads and live provider refreshes.
+window-local and survives buffer reloads and live provider refreshes. Through a
+reload every window, selected or not, keeps showing its last preview until the
+replacement is ready, without moving point.
 
 If the preview already has a cursor-selected target when you hover a link, the
 last hovered preview stays visible when the pointer leaves. This also applies

@@ -3717,43 +3717,82 @@ fn compose(session: &mut SessionRuntime, width: usize) {
     session.draw_other_windows(layout).unwrap();
 }
 
-#[test]
-fn passive_companion_wheel_in_parked_window_preserves_focus_and_origin_points() {
-    let fixture = Fixture::new("passive-wheel-parked");
+/// A split of a document whose only link previews `b.org`, with the link
+/// preview on and settled in the parked right window, point on the link.
+fn parked_link_preview_split(fixture: &Fixture, width: usize) -> (SessionRuntime, WindowId) {
     fs::write(
         fixture.path("a.org"),
         "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\n",
     )
     .unwrap();
-    let width = 210;
-    let mut session = session(&fixture, width);
+    let mut session = session(fixture, width);
     session.run_window_command(ViewCommand::SplitWindowRight);
     let selected = session.frame.selection.selected();
     let other = session.frame.selection.windows().next(selected).unwrap();
     land_other_window(&mut session);
-    {
-        let app = parked_app(&mut session, other);
-        app.set_point_row(app.link_hits()[0].row);
-        app.toggle_link_preview();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            app.poll_link_preview(false, Duration::ZERO);
-            if app.reflow_pending() {
-                app.reflow(app.width, app.height);
-            }
-            // Loading no longer holds the host interaction. This wheel
-            // fixture needs the actual provider before staging its paint.
-            app.settle_inspection_for_test();
-            if !app.link_preview_waiting() && !app.reflow_pending() {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "parked link preview never settled"
-            );
-            std::thread::sleep(Duration::from_millis(1));
+    let app = parked_app(&mut session, other);
+    app.set_point_row(app.link_hits()[0].row);
+    app.toggle_link_preview();
+    settle_link_preview(app);
+    (session, other)
+}
+
+/// Poll a window's link preview, reflowing its host as the frame would,
+/// until its provider is displayed.
+fn settle_link_preview(app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.poll_link_preview(false, Duration::ZERO);
+        if app.reflow_pending() {
+            app.reflow(app.width, app.height);
         }
+        // Loading no longer holds the host interaction. These fixtures need
+        // the actual provider before staging its paint.
+        app.settle_inspection_for_test();
+        if !app.link_preview_waiting() && !app.reflow_pending() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "link preview never settled");
+        std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// The link preview pane of a parked window in the last frame's layout.
+fn parked_preview_pane(session: &SessionRuntime, window: WindowId) -> canvas::Rect {
+    session
+        .frame
+        .display
+        .others
+        .iter()
+        .find(|layout| layout.window == window)
+        .unwrap()
+        .link_preview
+        .unwrap()
+}
+
+/// The rows inside a link preview pane's border, as the canvas holds them.
+fn preview_pane_text(session: &SessionRuntime, pane: canvas::Rect) -> Vec<String> {
+    (pane.y + 1..pane.y + pane.height - 2)
+        .map(|row| {
+            session
+                .frame
+                .display
+                .canvas
+                .row_text(row)
+                .chars()
+                .skip(pane.x)
+                .take(pane.width)
+                .collect::<String>()
+        })
+        .collect()
+}
+
+#[test]
+fn passive_companion_wheel_in_parked_window_preserves_focus_and_origin_points() {
+    let fixture = Fixture::new("passive-wheel-parked");
+    let width = 210;
+    let (mut session, other) = parked_link_preview_split(&fixture, width);
+    let selected = session.frame.selection.selected();
     let point = parked_app(&mut session, other).source_point().cloned();
     let selected_point = session.navigation.app.source_point().cloned();
     let layout = draw_frame(&mut session, width);
@@ -3766,30 +3805,8 @@ fn passive_companion_wheel_in_parked_window_preserves_focus_and_origin_points() 
         .present(&mut Vec::new(), &mut session.frame.display.canvas)
         .unwrap();
     session.commit_other_entry_rows();
-    let pane = session
-        .frame
-        .display
-        .others
-        .iter()
-        .find(|layout| layout.window == other)
-        .unwrap()
-        .link_preview
-        .unwrap();
-    let body = |session: &SessionRuntime| {
-        (pane.y + 1..pane.y + pane.height - 2)
-            .map(|row| {
-                session
-                    .frame
-                    .display
-                    .canvas
-                    .row_text(row)
-                    .chars()
-                    .skip(pane.x)
-                    .take(pane.width)
-                    .collect::<String>()
-            })
-            .collect::<Vec<_>>()
-    };
+    let pane = parked_preview_pane(&session, other);
+    let body = |session: &SessionRuntime| preview_pane_text(session, pane);
     let before = body(&session);
     let event = mouse(
         MouseEventKind::ScrollDown,
