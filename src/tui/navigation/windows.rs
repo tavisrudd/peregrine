@@ -74,6 +74,16 @@ impl AttachedWindow {
             }
         }
     }
+    /// This window's views show its own spelling of its buffer.
+    pub(super) fn bind_visit(&mut self) {
+        if self.state.selected_id.is_none() || self.state.current_revision.is_some() {
+            return;
+        }
+        self.view.visit_as(&self.state.current_path);
+        if let Some(parked) = &mut self.parked {
+            parked.view.visit_as(&self.state.current_path);
+        }
+    }
     pub(super) fn take_parked_view(&mut self) -> Option<Buffer> {
         self.parked.take().map(|parked| parked.view)
     }

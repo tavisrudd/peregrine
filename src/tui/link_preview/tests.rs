@@ -1877,3 +1877,42 @@ fn armed_owned_hover_retention_polls_without_allocating() {
         .unwrap();
     assert!(std::sync::Arc::ptr_eq(&before, &after));
 }
+
+/// A preview request resolves from the window's spelling, so the same link
+/// asks again once the view shows its file under another spelling (window
+/// plan, =decision-resource-alias-identity=), and the cache never answers
+/// it with the other spelling's target.
+#[test]
+fn a_new_visit_spelling_requests_the_preview_again() {
+    let source = "#+STARTUP: showall\n* Origin\n[[*Alpha][alpha]]\n* Alpha\nAlpha body\n";
+    let path = std::path::Path::new("/notes/real/preview.org");
+    let mut resource =
+        crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+    std::sync::Arc::get_mut(&mut resource).unwrap().identity =
+        Some(crate::resource::LocalIdentity::new(path.to_owned()));
+    let document =
+        OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
+    let mut app = App::from_document(&document, path, 100, 30);
+    let link_row = app.link_hits()[0].row;
+    app.set_point_row(link_row);
+    app.toggle_link_preview();
+    app.poll_link_preview(false, Duration::ZERO);
+    let requested = |app: &App| {
+        app.link_preview
+            .as_ref()
+            .unwrap()
+            .selected
+            .as_ref()
+            .map(|target| target.key.0.clone())
+    };
+    assert_eq!(requested(&app).as_deref(), Some(path));
+    // The companion's pane narrows the host; lay it out again.
+    app.reflow(100, 30);
+    let alias = std::path::Path::new("/notes/alias/preview.org");
+    app.visit_as(alias);
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested(&app).as_deref(), Some(alias));
+    app.visit_as(path);
+    app.poll_link_preview(false, Duration::ZERO);
+    assert_eq!(requested(&app).as_deref(), Some(path));
+}

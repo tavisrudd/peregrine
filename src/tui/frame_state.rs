@@ -2224,6 +2224,7 @@ impl SessionRuntime {
 
     /// Collect finished background styling for every other visible window.
     pub(super) fn poll_other_windows(&mut self) -> bool {
+        self.navigation.bind_window_visits();
         let interval = self.frame.display.frame_rate.interval();
         let selected = self.frame.selection.selected();
         let mut changed = false;

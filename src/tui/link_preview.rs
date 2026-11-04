@@ -222,7 +222,13 @@ impl Companion {
             _ => false,
         };
         let revision = document.revision();
-        let changed = !same_link || self.revision.as_ref() != Some(&revision);
+        // A request is resolved from the window's spelling, so a window that
+        // now visits the file by another one asks again.
+        let visit_changed = self
+            .selected
+            .as_ref()
+            .is_some_and(|target| target.key.0.as_os_str() != path.as_os_str());
+        let changed = !same_link || visit_changed || self.revision.as_ref() != Some(&revision);
         if changed {
             self.offset = fact.as_ref().map(LinkKey::of);
             if self.revision.as_ref() != Some(&revision) {
@@ -251,6 +257,7 @@ impl Companion {
                         .find(|cached| {
                             cached.resolved_target == resolved_target
                                 && cached.target_text == label
+                                && cached.target.key.0.as_os_str() == path.as_os_str()
                                 && match (&cached.origin, &origin) {
                                     (Some(a), Some(b)) => {
                                         a.path == b.path

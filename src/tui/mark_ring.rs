@@ -243,7 +243,11 @@ pub(super) fn file_location(
         screen_offset: 0,
     });
     if let Some(origin) = app.source_origin(app.cursor) {
-        let resource_path = origin_path(&origin);
+        // The displayed file's own text keeps the spelling its window visits.
+        let visited = origin
+            .source
+            .visited_elsewhere(app.buffer.prepared_document().resource(), path);
+        let resource_path = if visited { path } else { origin_path(&origin) };
         if Arc::ptr_eq(
             &origin.source.resource,
             app.buffer.prepared_document().resource(),

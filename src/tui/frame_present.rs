@@ -152,6 +152,7 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
     mut storage: Storage,
 ) -> io::Result<Option<Draft<Ready, Storage>>> {
     let scratch = storage.as_mut();
+    runtime.navigation.bind_window_visits();
     if matches!(
         runtime.frame.input.cursor_publication,
         CursorPublicationState::Admitted(_)

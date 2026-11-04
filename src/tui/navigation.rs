@@ -359,6 +359,14 @@ impl Buffer {
         }
     }
 
+    /// Show this view's file under `visit` ([`Navigation::bind_window_visits`]).
+    pub(super) fn visit_as(&mut self, visit: &Path) {
+        match self {
+            Buffer::Document(document) => document.app.visit_as(visit),
+            Buffer::Source(view) => view.visit_as(visit),
+        }
+    }
+
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
         match self {
             Self::Document(document) => document.app.buffer.resource().clone(),
@@ -1716,18 +1724,24 @@ impl Navigation {
     /// identity, whatever window it was built or last shown in: the frame
     /// places and routes the selected window by the identity its view names
     /// (C675).
-    /// The selected view shows its file under the window's visit spelling.
-    /// Only an ordinary disk file can be visited under another spelling.
-    fn bind_visit(&mut self) {
-        let visit = &self.primary.current_path;
-        if self.primary.current_revision.is_some() {
-            return;
+    /// The one writer of each view's spelling: every window's view shows its
+    /// file under that window's raw visit (=WindowState::current_path=), the
+    /// one owner of the spelling (window plan,
+    /// =decision-resource-alias-identity=). The view keeps its per-window path
+    /// and label in step; navigation calls this after installing a view, and
+    /// the frame calls it before polling previews and painting, so a view
+    /// rebuilt from another window's (a reload, an attachment rebind, a view
+    /// installed in place) can never paint or preview another spelling.
+    pub(super) fn bind_window_visits(&mut self) {
+        let primary = &self.primary;
+        if primary.current_revision.is_none() {
+            match &mut self.source_view {
+                Some(view) => view.visit_as(&primary.current_path),
+                None => self.app.visit_as(&primary.current_path),
+            }
         }
-        match &mut self.source_view {
-            Some(view) if view.buffer.resource().identity.is_some() => view.visit_as(visit),
-            Some(_) => {}
-            None if self.app.buffer.resource().identity.is_some() => self.app.visit_as(visit),
-            None => {}
+        for window in self.attached_windows.values_mut() {
+            window.bind_visit();
         }
     }
 
@@ -2205,7 +2219,6 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
-        self.bind_visit();
         self.name_selected_window();
         self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
@@ -2274,6 +2287,7 @@ impl Navigation {
             }
         }
         self.rebind_attached_windows();
+        self.bind_window_visits();
     }
 
     /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
@@ -2787,20 +2801,25 @@ impl Navigation {
         let landing = windows::AttachedWindow::view_location(&candidate.payload);
         if self.selected_id == Some(id) {
             let left = (leave.history && !self.shows_transient()).then(|| self.location());
-            if let Some(view) = &mut self.source_view {
-                view.restore_external_mark(landing.source_mark());
-            } else if !land_on_mark(&mut self.app, landing.mark.clone()) {
-                return Some(next);
+            let landed = match &mut self.source_view {
+                Some(view) => {
+                    view.restore_external_mark(landing.source_mark());
+                    true
+                }
+                None => land_on_mark(&mut self.app, landing.mark.clone()),
+            };
+            if landed {
+                if let Some(location) = &left {
+                    self.remember(location.clone());
+                }
+                (self.primary.current_path, self.primary.current_revision) = key.clone();
+                self.bind_window_visits();
+                self.optional_dirty |= super::frame_state::FILE_SUBSCRIPTION_DIRTY
+                    | super::frame_state::DISK_CONTEXT_DIRTY;
+                self.record_shown(left, leave.step);
+                return None;
             }
-            if let Some(location) = &left {
-                self.remember(location.clone());
-            }
-            (self.primary.current_path, self.primary.current_revision) = key.clone();
-            self.bind_visit();
-            self.optional_dirty |= super::frame_state::FILE_SUBSCRIPTION_DIRTY
-                | super::frame_state::DISK_CONTEXT_DIRTY;
-            self.record_shown(left, leave.step);
-            return None;
+            return self.alias_interpretation(id, next);
         }
         let buried = self
             .buffers
@@ -2811,11 +2830,18 @@ impl Navigation {
         let live = match buried {
             Some(index) => {
                 let entry = self.buffers.buried.remove(index);
-                entry
+                if entry
                     .buffer
                     .runtime()
                     .is_some_and(|runtime| self.store.resource_applicable(runtime))
-                    .then(|| (Some(entry.key), self.admit_provider(entry.buffer)))
+                {
+                    Some((Some(entry.key), self.admit_provider(entry.buffer)))
+                } else {
+                    // A stale entry stays where it was; the buffer's other
+                    // owners decide its lifetime.
+                    self.buffers.bury_retained(entry);
+                    None
+                }
             }
             None => self
                 .attached_windows
@@ -2843,19 +2869,27 @@ impl Navigation {
                 self.buffers.bury(buried_key, live);
             }
         }
-        // No synchronously showable view (a buried source view still needs
-        // its highlighting resumed, or a partial document lacks the target):
-        // the prepared candidate becomes this buffer's newest interpretation.
+        self.alias_interpretation(id, next)
+    }
+
+    /// No live view of buffer `id` can show at once (a buried source view
+    /// still needs its highlighting resumed, a partial document lacks the
+    /// target, or the view is stale): the prepared candidate becomes the
+    /// buffer's newest interpretation. A buffer that died meanwhile leaves the
+    /// candidate a fresh open of its own.
+    fn alias_interpretation(&mut self, id: BufferId, next: OwnedBuffer) -> Option<OwnedBuffer> {
+        if self.store.resource(id).is_err() {
+            return Some(next);
+        }
         let Provider::Provisional(candidate) = next else {
-            unreachable!()
+            return Some(next);
         };
         let mode = candidate.payload.major_mode();
-        Some(
+        Some(Provider::Registered(
             self.store
                 .add_interpretation(id, candidate.payload, mode)
-                .map(Provider::Registered)
-                .expect("an aliased buffer stays live while its alias is admitted"),
-        )
+                .expect("buffer identity capacity"),
+        ))
     }
 
     /// Keep the window's buffer order after a switch: the buffer left keeps

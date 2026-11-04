@@ -210,7 +210,7 @@ fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
 }
 
 /// The file a followed link reaches from the document on screen.
-fn followed_path(
+pub(in crate::tui) fn followed_path(
     nav: &mut Navigation,
     document: &OutlineDocument,
     raw: &str,

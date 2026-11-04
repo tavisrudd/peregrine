@@ -855,4 +855,4 @@ fn execute_other(
 }
 
 #[cfg(test)]
-mod base_directory_tests;
+pub(super) mod base_directory_tests;

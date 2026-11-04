@@ -8197,7 +8197,9 @@ impl SourceView {
     /// visits (window plan, =decision-resource-alias-identity=): its link
     /// path, mark key and modeline label; the interpretation stays shared.
     pub(super) fn visit_as(&mut self, visit: &Path) {
-        if self.buffer.path == visit {
+        if self.buffer.resource.identity.is_none()
+            || self.buffer.path.as_os_str() == visit.as_os_str()
+        {
             return;
         }
         self.buffer.path = visit.to_owned();

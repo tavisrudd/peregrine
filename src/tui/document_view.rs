@@ -335,7 +335,10 @@ impl App {
     /// The view's own path and modeline label are the window's spelling;
     /// the prepared document, its origins and folds stay shared.
     pub(in crate::tui) fn visit_as(&mut self, visit: &Path) {
-        if self.entries.is_some() || self.buffer.path == visit {
+        if self.entries.is_some()
+            || self.buffer.resource().identity.is_none()
+            || self.buffer.path.as_os_str() == visit.as_os_str()
+        {
             return;
         }
         self.buffer.path = visit.to_owned();
