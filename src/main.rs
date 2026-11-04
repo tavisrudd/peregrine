@@ -70,6 +70,42 @@ pub(crate) const PROCESS_ALLOCATOR: Allocator = std::alloc::System;
 #[global_allocator]
 static GLOBAL: Allocator = PROCESS_ALLOCATOR;
 
+/// Tree-sitter's C library allocates its trees, parsers and queries with
+/// libc `malloc` unless told otherwise, so a freed whole-source tree stayed
+/// resident in a worker's glibc arena (C1075). Routing it to mimalloc puts
+/// those pages in the heap the pool collects after each job. The swap must
+/// precede every tree-sitter allocation, or mimalloc would free a glibc
+/// pointer; a load-time constructor runs before `main` and before the test
+/// harness starts its threads, so both the viewer and the unit tests get it
+/// from this one place. WASIX keeps its runtime allocator.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[used]
+#[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
+#[cfg_attr(not(target_os = "macos"), link_section = ".init_array")]
+static TREE_SITTER_ALLOCATOR: extern "C" fn() = {
+    extern "C" {
+        // mimalloc's own entry points, linked through the `mimalloc` crate.
+        fn mi_malloc(size: usize) -> *mut std::ffi::c_void;
+        fn mi_calloc(count: usize, size: usize) -> *mut std::ffi::c_void;
+        fn mi_realloc(ptr: *mut std::ffi::c_void, size: usize) -> *mut std::ffi::c_void;
+        fn mi_free(ptr: *mut std::ffi::c_void);
+    }
+    extern "C" fn route_tree_sitter_to_mimalloc() {
+        // SAFETY: runs once at load time, before any thread exists or any
+        // tree-sitter object is allocated; the four functions are one
+        // allocator's matching malloc/calloc/realloc/free.
+        unsafe {
+            tree_sitter::set_allocator(
+                Some(mi_malloc),
+                Some(mi_calloc),
+                Some(mi_realloc),
+                Some(mi_free),
+            )
+        };
+    }
+    route_tree_sitter_to_mimalloc
+};
+
 fn main() {
     let _ = tui::LAUNCHED.set(std::time::Instant::now());
     cli::run();

@@ -765,7 +765,14 @@ malloc gave each busy thread its own arena and rarely returned their freed
 pages, and jobs ran on many short-lived threads, so a long session's resident
 memory grew to several times its live heap. Capping glibc's arenas instead
 made workers share the UI thread's arena lock and lengthened frame tails; the
-measurements are on [[file:../../notes/C687/index.org][C687]]. mimalloc peaks
+measurements are on [[file:../../notes/C687/index.org][C687]]. Tree-sitter's C
+library allocates through mimalloc too: a load-time constructor beside the
+global allocator (=TREE_SITTER_ALLOCATOR=) calls =tree_sitter::set_allocator=
+before =main= and before the test harness starts, so no tree-sitter object can
+come from libc =malloc= first. With libc =malloc=, a freed whole-source tree
+stayed resident in the pool thread's glibc arena, which the pool's
+=mi_collect= cannot reach (about 50 to 140 MiB on 3 MB sources,
+[[file:../../notes/C1075/index.org][C1075]]). mimalloc peaks
 higher than glibc on one large parse (large vectors grow by copying), so the
 outline peak test allows 210 MiB. It is built with the =no_thp= feature: on
 Linux mimalloc otherwise madvises its arenas for transparent huge pages, and

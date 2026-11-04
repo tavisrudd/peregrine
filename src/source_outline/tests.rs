@@ -690,3 +690,39 @@ fn typescript_declare_module_lists_its_signatures_under_the_bare_name() {
     assert_eq!(resolve_target(&symbols, "symbol:Legacy/old"), Ok(Some(6)));
     assert_eq!(resolve_target(&symbols, "symbol:over"), Ok(Some(10)));
 }
+
+/// Tree-sitter's trees come from mimalloc, the heap pool workers collect
+/// after each job, not from libc `malloc`, whose per-thread arenas kept a
+/// freed whole-source tree resident (C1075).
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn tree_sitter_allocates_from_the_process_heap() {
+    extern "C" {
+        // mimalloc's own entry point, linked through the `mimalloc` crate.
+        fn mi_is_in_heap_region(ptr: *const std::ffi::c_void) -> bool;
+    }
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&tree_sitter_rust::LANGUAGE.into())
+        .unwrap();
+    let source = "fn shown() { let pair = (1, \"two\"); }\n".repeat(64);
+    let tree = parser.parse(&source, None).unwrap();
+    let root = tree.root_node().into_raw().id;
+    let tree = tree.into_raw();
+    let parser = parser.into_raw();
+    // SAFETY: mi_is_in_heap_region only compares an address with mimalloc's
+    // reserved regions; it does not dereference it.
+    let owned = |ptr: *const std::ffi::c_void| unsafe { mi_is_in_heap_region(ptr) };
+    let found = [
+        ("tree", owned(tree.cast())),
+        ("root subtree", owned(root)),
+        ("parser", owned(parser.cast())),
+    ];
+    // SAFETY: both pointers came from into_raw above and are released once.
+    drop(unsafe { tree_sitter::Tree::from_raw(tree) });
+    drop(unsafe { tree_sitter::Parser::from_raw(parser) });
+    assert_eq!(
+        found,
+        [("tree", true), ("root subtree", true), ("parser", true)]
+    );
+}
