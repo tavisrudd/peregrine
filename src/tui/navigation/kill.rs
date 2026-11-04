@@ -442,7 +442,7 @@ impl Navigation {
     }
 
     fn kill_target_current(&mut self, target: &TargetStamp) -> bool {
-        let id = self.store.canonical(&target.key.clone().into());
+        let id = self.visited_buffer(&target.key);
         match target.runtime {
             Some(runtime) => {
                 id == Some(runtime.buffer)
@@ -630,6 +630,7 @@ impl Navigation {
         }
         window.state.selected_id = Some(runtime.buffer);
         window.state.runtime = Some(runtime);
+        (window.state.current_path, window.state.current_revision) = shown.clone();
         window
             .state
             .file_history
@@ -713,8 +714,7 @@ impl Navigation {
         let armed = Arc::new(AtomicBool::new(true));
         for (key, indices) in groups {
             let runtime = self
-                .store
-                .canonical(&key.clone().into())
+                .visited_buffer(&key)
                 .and_then(|id| self.store.active_runtime(id));
             let target = TargetStamp {
                 resource: runtime.and_then(|runtime| self.store.resource_data(runtime.buffer)),

@@ -996,9 +996,6 @@ pub(super) struct Navigation {
     /// is on screen.
     pub(super) app: App,
     pub(super) source_view: Option<SourceView>,
-    /// The file on screen: the source file when `source_view` is shown.
-    pub(super) current_path: PathBuf,
-    pub(super) current_revision: Option<String>,
     /// The whole document `app` shows; `None` for the startup document.
     pub(super) switched_source: Option<OutlineDocument>,
     pub(super) stage_rx: Option<super::preparation::StageSlot>,
@@ -1472,6 +1469,8 @@ impl Navigation {
             store,
             primary: WindowState {
                 selected_id,
+                current_path,
+                current_revision,
                 ..WindowState::default()
             },
             selected: super::window::WindowRef::PRIMARY,
@@ -1479,8 +1478,6 @@ impl Navigation {
             displayed_identity: Some(displayed_identity),
             app,
             source_view: None,
-            current_path,
-            current_revision,
             switched_source: None,
             stage_rx,
             stage_wait: None,
@@ -1654,14 +1651,9 @@ impl Navigation {
             .map_or(self.app.buffer.major_mode(), |view| view.major_mode())
     }
 
+    /// The selected window's visit: the spelling its buffer is shown by.
     pub(super) fn key(&self) -> BufferKey {
-        match self
-            .selected_id
-            .and_then(|id| self.store.resource_snapshot(id))
-        {
-            Some(key) => (key.0.clone(), key.1.clone()),
-            None => (self.current_path.clone(), self.current_revision.clone()),
-        }
+        (self.current_path.clone(), self.current_revision.clone())
     }
 
     pub(super) fn selected_window_ref(&self) -> super::window::WindowRef {
@@ -1753,14 +1745,45 @@ impl Navigation {
         (parts.app, parts.source_view, parts.stage_rx)
     }
 
+    /// Whether the selected window shows `key`: its own visit, or the
+    /// spelling its buffer was registered by.
     pub(super) fn shows(&self, key: &BufferKey) -> bool {
-        match self
-            .selected_id
-            .and_then(|id| self.store.resource_snapshot(id))
+        (self.current_path == key.0 && self.current_revision == key.1)
+            || self
+                .selected_id
+                .and_then(|id| self.store.resource_snapshot(id))
+                .is_some_and(|selected| selected.0 == key.0 && selected.1 == key.1)
+    }
+
+    /// The canonical live buffer `key` names: its registered spelling, or a
+    /// window's or buried buffer's visit of an aliased buffer. Borrowed, no I/O.
+    pub(super) fn visited_buffer(&mut self, key: &BufferKey) -> Option<BufferId> {
+        if let Some(id) = self
+            .store
+            .canonical(&ResourceKey(key.0.clone(), key.1.clone()))
         {
-            Some(selected) => selected.0 == key.0 && selected.1 == key.1,
-            None => self.current_path == key.0 && self.current_revision == key.1,
+            return Some(id);
         }
+        let visits = |state: &WindowState| {
+            (state.current_path == key.0 && state.current_revision == key.1)
+                .then_some(state.selected_id)
+                .flatten()
+        };
+        let id = visits(&self.primary)
+            .or_else(|| {
+                self.buffers
+                    .buried
+                    .iter()
+                    .find(|entry| entry.key == *key)
+                    .and_then(|entry| entry.buffer.runtime())
+                    .map(|runtime| runtime.buffer)
+            })
+            .or_else(|| {
+                self.attached_windows
+                    .values()
+                    .find_map(|window| visits(&window.state))
+            })?;
+        self.store.is_canonical(id).then_some(id)
     }
 
     /// The file, revision and point on screen.
@@ -1992,8 +2015,8 @@ impl Navigation {
                 .current_mark()
                 .filter(|current| point && !marks.any(|mark| mark.same_location(current)));
             self.global_marks.leave_file(
-                &self.current_path,
-                self.current_revision.as_deref(),
+                &self.primary.current_path,
+                self.primary.current_revision.as_deref(),
                 if preserve {
                     self.app.buffer.marks().snapshot()
                 } else {
@@ -2114,10 +2137,17 @@ impl Navigation {
         }
         let id = identity.runtime().map(|runtime| runtime.buffer);
         if let Some(id) = id {
-            assert_eq!(
-                self.store.resource(id),
-                Ok(&ResourceKey(key.0.clone(), key.1.clone())),
-                "installed resource matches its registered identity"
+            let registered = self
+                .store
+                .resource(id)
+                .map(|registered| registered.0 == key.0 && registered.1 == key.1)
+                == Ok(true);
+            assert!(
+                registered
+                    || self
+                        .store
+                        .has_identity(id, payload.resource_data().identity.as_ref()),
+                "installed resource matches its registered identity or spelling"
             );
         }
         let placeholder = matches!(payload, Buffer::Source(_))
@@ -2186,7 +2216,8 @@ impl Navigation {
         if let Some(view) = &mut self.source_view {
             view.set_external_picker_rows(None);
         } else {
-            self.app.set_revision(self.current_revision.as_deref());
+            self.app
+                .set_revision(self.primary.current_revision.as_deref());
             self.app.picker_rows = None;
         }
         if let Some(view) = &mut self.source_view {
@@ -2195,8 +2226,13 @@ impl Navigation {
         } else if !self.partial_zoom && self.stage_rx.is_none() {
             if let Some(source) = self.switched_source.as_ref() {
                 let (width, height) = (self.app.width, self.app.height);
-                self.stage_rx =
-                    complete_partial(&mut self.app, source, &self.current_path, width, height);
+                self.stage_rx = complete_partial(
+                    &mut self.app,
+                    source,
+                    &self.primary.current_path,
+                    width,
+                    height,
+                );
                 if self.stage_rx.is_some() {
                     self.fold_return = None;
                 }
@@ -2653,6 +2689,10 @@ impl Navigation {
             self.echo("Prepared buffer is no longer live".to_owned());
             return false;
         }
+        let next = match self.reuse_alias(&key, next, leave) {
+            Some(next) => next,
+            None => return true,
+        };
         let ephemeral = self.major_mode().closes_on_departure();
         let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
         if leave.history {
@@ -2681,6 +2721,105 @@ impl Navigation {
         self.record_shown(left, leave.step);
         self.release_unloaded_marks();
         true
+    }
+
+    /// A fresh disk open of another spelling of a file a live buffer holds
+    /// shows that buffer instead, with its folds, marks and interpretation,
+    /// at the point the open prepared (window plan,
+    /// =decision-resource-alias-identity=). The window's visit becomes the
+    /// new spelling. Returns the provider to show, or `None` when the
+    /// selected window already showed the buffer and only its visit changed.
+    /// A changed file keeps the live buffer, which the file monitor marks
+    /// stale; the candidate never bypasses that reload policy.
+    fn reuse_alias(
+        &mut self,
+        key: &BufferKey,
+        next: OwnedBuffer,
+        leave: Leave,
+    ) -> Option<OwnedBuffer> {
+        let Provider::Provisional(candidate) = &next else {
+            return Some(next);
+        };
+        let resource = candidate.payload.resource_data();
+        let Some(id) = resource
+            .identity
+            .as_ref()
+            .filter(|_| key.1.is_none() && resource.authority.is_none())
+            .and_then(|identity| self.store.aliased(identity))
+        else {
+            return Some(next);
+        };
+        let landing = windows::AttachedWindow::view_location(&candidate.payload);
+        if self.selected_id == Some(id) {
+            let left = (leave.history && !self.shows_transient()).then(|| self.location());
+            if let Some(view) = &mut self.source_view {
+                view.restore_external_mark(landing.source_mark());
+            } else if !land_on_mark(&mut self.app, landing.mark.clone()) {
+                return Some(next);
+            }
+            if let Some(location) = &left {
+                self.remember(location.clone());
+            }
+            (self.primary.current_path, self.primary.current_revision) = key.clone();
+            self.optional_dirty |= super::frame_state::FILE_SUBSCRIPTION_DIRTY
+                | super::frame_state::DISK_CONTEXT_DIRTY;
+            self.record_shown(left, leave.step);
+            return None;
+        }
+        let buried = self
+            .buffers
+            .buried
+            .iter()
+            .position(|entry| entry.buffer.runtime().is_some_and(|r| r.buffer == id))
+            .filter(|&index| matches!(*self.buffers.buried[index].buffer, Buffer::Document(_)));
+        let live = match buried {
+            Some(index) => {
+                let entry = self.buffers.buried.remove(index);
+                entry
+                    .buffer
+                    .runtime()
+                    .is_some_and(|runtime| self.store.resource_applicable(runtime))
+                    .then(|| (Some(entry.key), self.admit_provider(entry.buffer)))
+            }
+            None => self
+                .attached_windows
+                .iter()
+                .find(|(_, window)| {
+                    window.state.selected_id == Some(id)
+                        && self.store.window_applicable(&window.attachment)
+                })
+                .map(|(reference, _)| *reference)
+                .and_then(|reference| self.reuse_attached_view(reference, id, None))
+                .map(|live| (None, live)),
+        };
+        if let Some((buried_key, mut live)) = live {
+            let landed = match live.payload_mut() {
+                Buffer::Document(document) => land_on_mark(&mut document.app, landing.mark.clone()),
+                Buffer::Source(view) => {
+                    view.restore_external_mark(landing.source_mark());
+                    true
+                }
+            };
+            if landed {
+                return Some(live);
+            }
+            if let Some(buried_key) = buried_key {
+                self.buffers.bury(buried_key, live);
+            }
+        }
+        // No synchronously showable view (a buried source view still needs
+        // its highlighting resumed, or a partial document lacks the target):
+        // the prepared candidate becomes this buffer's newest interpretation.
+        let Provider::Provisional(candidate) = next else {
+            unreachable!()
+        };
+        let mode = candidate.payload.major_mode();
+        Some(
+            self.store
+                .add_interpretation(id, candidate.payload, mode)
+                .map(Provider::Registered)
+                .expect("an aliased buffer stays live while its alias is admitted"),
+        )
     }
 
     /// Keep the window's buffer order after a switch: the buffer left keeps
@@ -3213,7 +3352,7 @@ impl Navigation {
     }
 
     fn forget_killed_buffer(&mut self, key: &BufferKey) {
-        if let Some(id) = self.store.canonical(&key.clone().into()) {
+        if let Some(id) = self.visited_buffer(key) {
             for window in self
                 .attached_windows
                 .values()

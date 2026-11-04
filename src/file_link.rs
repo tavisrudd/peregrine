@@ -112,6 +112,14 @@ impl LinkDirectory {
             value: path,
         })
     }
+    /// This recipe anchored on `to` instead of the resource directory `from`
+    /// it was prepared against, or `None` when its root is another directory.
+    fn rebased(&self, from: &Path, to: &Path) -> Option<std::sync::Arc<Self>> {
+        match &self.parent {
+            None => (self.value == from).then(|| Self::root(to.to_owned())),
+            Some(parent) => Some(Self::child(parent.rebased(from, to)?, self.value.clone())),
+        }
+    }
     pub(crate) fn resolve(&self, permit: &crate::worker::WorkerPermit) -> Result<PathBuf, String> {
         let mut parts = Vec::new();
         let mut current = Some(self);
@@ -193,6 +201,16 @@ impl LinkTarget {
     }
     pub(crate) fn has_base(&self) -> bool {
         self.file.as_ref().is_some_and(|file| file.base.is_some())
+    }
+    /// Re-anchor a relative authored base prepared against directory `from`
+    /// on `to`, the directory of the spelling a window visits (window plan,
+    /// =decision-resource-alias-identity=). Other bases are unchanged.
+    pub(crate) fn rebase(&mut self, from: &Path, to: &Path) {
+        if let Some(file) = &mut self.file {
+            if let Some(base) = file.base.as_ref().and_then(|base| base.rebased(from, to)) {
+                file.base = Some(base);
+            }
+        }
     }
     pub(crate) fn resolved_file(
         &self,

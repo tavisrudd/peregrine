@@ -208,3 +208,94 @@ fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
         "file:/project/other/index.org::*Destination"
     );
 }
+
+/// The file a followed link reaches from the document on screen.
+fn followed_path(
+    nav: &mut Navigation,
+    document: &OutlineDocument,
+    raw: &str,
+    link: &str,
+) -> PathBuf {
+    let facts = document_facts(
+        nav,
+        document,
+        LinkActivation {
+            link: link.into(),
+            prepared_offset: Some(raw.find(link).unwrap()),
+            external: false,
+            pointer: None,
+        },
+    );
+    let PreparedAction::ResolveFile {
+        target,
+        physical_origin,
+        descriptor,
+        prepared,
+    } = prepare(facts).action
+    else {
+        panic!("file action")
+    };
+    let job = link_transaction::start(
+        nav,
+        link_transaction::Request {
+            physical_origin,
+            target,
+            descriptor,
+            editor: false,
+            other: false,
+            prepared,
+        },
+    );
+    let Opened::LinkResolved(completion) =
+        crate::test_fixtures::poll_until(|| job.poll(), "link completion").unwrap()
+    else {
+        panic!("link completion")
+    };
+    let Some(navigation::LinkDestination::File { link, .. }) =
+        link_transaction::admit(nav, &mut MessageLog::default(), *completion)
+    else {
+        panic!("file destination")
+    };
+    link.path
+}
+
+/// One file prepared from its canonical spelling and shown through a
+/// symlinked one resolves relative links, and a relative `BASE-DIRECTORY`,
+/// from the spelling the window visits (window plan,
+/// =decision-resource-alias-identity=).
+#[cfg(unix)]
+#[test]
+fn relative_links_resolve_from_the_visited_spelling() {
+    let raw = "* Notes\n[[file:sib.org][sibling]]\n* Based\n:PROPERTIES:\n:BASE-DIRECTORY: sub\n:END:\n[[file:item.org][item]]\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("real/notes.org", raw.as_bytes()),
+        ("real/sib.org", b"* Real sibling\n"),
+        ("real/sub/item.org", b"* Real item\n"),
+        ("alias/sib.org", b"* Alias sibling\n"),
+        ("alias/sub/item.org", b"* Alias item\n"),
+    ]);
+    let real = fixture.path().join("real");
+    let alias = fixture.path().join("alias");
+    std::os::unix::fs::symlink(real.join("notes.org"), alias.join("notes.org")).unwrap();
+    let canonical = real.join("notes.org");
+    let document = OutlineDocument::from_source(crate::mode::mode_for(&canonical), raw, &canonical);
+    for (visit, directory) in [
+        (canonical.clone(), &real),
+        (alias.join("notes.org"), &alias),
+    ] {
+        let mut nav = Navigation::new(
+            App::from_document(&document, &canonical, 80, 24),
+            None,
+            false,
+            visit,
+        );
+        assert_eq!(
+            followed_path(&mut nav, &document, raw, "file:sib.org"),
+            directory.join("sib.org")
+        );
+        assert_eq!(
+            followed_path(&mut nav, &document, raw, "file:item.org"),
+            directory.join("sub/item.org")
+        );
+    }
+}

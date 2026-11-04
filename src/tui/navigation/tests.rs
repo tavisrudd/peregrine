@@ -6360,3 +6360,5 @@ fn selected_provider_access_tracks_the_live_view_without_refresh_or_allocation()
         .selected_named_command(super::super::keymap::Command::IsearchForward));
     assert!(nav.selected_view().selected_input_mode().is_some());
 }
+
+mod aliases;

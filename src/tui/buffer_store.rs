@@ -318,6 +318,9 @@ pub(super) struct LiveBuffer<'a> {
 
 struct BufferRecord {
     key: ResourceKey,
+    /// The worker-proved canonical address of the first admitted snapshot;
+    /// other spellings of the same file find this buffer through it.
+    identity: Option<crate::resource::LocalIdentity>,
     runtimes: Vec<Membership>,
     resource: Option<Arc<crate::resource::ResourceData>>,
     resource_epoch: u64,
@@ -333,6 +336,8 @@ pub(super) struct BufferStore {
     slots: Vec<Slot>,
     free: Vec<u32>,
     canonical: HashMap<ResourceKey, BufferId>,
+    /// Canonical live buffers by proved identity, maintained with `canonical`.
+    identities: HashMap<crate::resource::LocalIdentity, BufferId>,
     associations: HashMap<ResourceKey, Vec<BufferId>>,
     next_nonce: u64,
 }
@@ -356,7 +361,13 @@ impl BufferStore {
         slot.record.as_ref().ok_or(IdentityError::InvalidBuffer)
     }
     fn retire(&mut self, id: BufferId) -> Result<(), IdentityError> {
-        let key = self.record(id)?.key.clone();
+        let record = self.record(id)?;
+        let key = record.key.clone();
+        if let Some(identity) = record.identity.clone() {
+            if self.identities.get(&identity) == Some(&id) {
+                self.identities.remove(&identity);
+            }
+        }
         if self.canonical.get(&key) == Some(&id) {
             self.canonical.remove(&key);
         }
@@ -430,6 +441,7 @@ impl BufferStore {
             .push(id);
         self.slots[slot as usize].record = Some(BufferRecord {
             key: provisional.key,
+            identity: None,
             resource: None,
             resource_epoch: 0,
             active_nonce: None,
@@ -520,6 +532,9 @@ impl BufferStore {
             .resource
             .as_ref()
             .is_some_and(|previous| Arc::ptr_eq(previous, &resource));
+        if record.identity.is_none() && record.key.1.is_none() {
+            record.identity = resource.identity.clone();
+        }
         if !unchanged {
             record.resource_epoch = record
                 .resource_epoch
@@ -700,9 +715,34 @@ impl BufferStore {
     }
     pub(super) fn set_canonical(&mut self, id: BufferId) -> Result<(), IdentityError> {
         self.reconcile(id)?;
-        let key = self.record(id)?.key.clone();
+        let record = self.record(id)?;
+        let key = record.key.clone();
+        if let Some(identity) = record.identity.clone() {
+            self.identities.insert(identity, id);
+        }
         self.canonical.insert(key, id);
         Ok(())
+    }
+    /// The canonical live buffer another spelling of `identity` already
+    /// opened (window plan, =decision-resource-alias-identity=).
+    pub(super) fn aliased(
+        &mut self,
+        identity: &crate::resource::LocalIdentity,
+    ) -> Option<BufferId> {
+        let id = *self.identities.get(identity)?;
+        self.reconcile(id).ok()?;
+        self.is_canonical(id).then_some(id)
+    }
+    /// Whether `id`'s proved identity is `identity`, borrowed without I/O.
+    pub(super) fn has_identity(
+        &self,
+        id: BufferId,
+        identity: Option<&crate::resource::LocalIdentity>,
+    ) -> bool {
+        identity.is_some()
+            && self
+                .record(id)
+                .is_ok_and(|record| record.identity.as_ref() == identity)
     }
     pub(super) fn validate_return<T>(
         &mut self,

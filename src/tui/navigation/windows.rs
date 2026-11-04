@@ -9,6 +9,13 @@ pub(in crate::tui) struct WindowState {
     pub(in crate::tui) pick_invocation: Option<super::super::pick_invocation::Invocation>,
     pub(in crate::tui) selection_session: Option<super::super::selection::SelectionSession>,
     pub(in crate::tui) selected_id: Option<BufferId>,
+    /// The raw spelling this window visits its buffer by: the file on
+    /// screen, and the source file when a source view is shown. Spellings of
+    /// one file share the buffer, while each window keeps its own visit for
+    /// display, history and relative links (window plan,
+    /// =decision-resource-alias-identity=).
+    pub(in crate::tui) current_path: PathBuf,
+    pub(in crate::tui) current_revision: Option<String>,
     pub(in crate::tui) runtime: Option<RuntimeId>,
     pub(in crate::tui) file_history: Vec<FileMark>,
     /// The buffers this window showed, for `[` and `]`.
@@ -36,6 +43,11 @@ impl AttachedWindow {
     }
     fn location(&self) -> FileMark {
         let mut saved = Self::view_location(&self.view);
+        // The window's own spelling of its buffer, as the selected window's
+        // location keeps its visit.
+        if self.state.selected_id.is_some() {
+            saved.path.clone_from(&self.state.current_path);
+        }
         if self.view.is_memory_only() && self.view.major_mode().generator().is_none() {
             if let Some(runtime) = self.state.runtime {
                 saved.target = super::super::mark_ring::ReturnTarget::Retained(runtime.buffer);
@@ -128,6 +140,8 @@ impl Navigation {
                 state: WindowState {
                     selected_id: Some(runtime.buffer),
                     runtime: Some(runtime),
+                    current_path: self.current_path.clone(),
+                    current_revision: self.current_revision.clone(),
                     ..WindowState::default()
                 },
                 attachment,
@@ -139,7 +153,7 @@ impl Navigation {
         Ok(())
     }
     pub(super) fn reuse_attached_buffer(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
-        let id = self.store.canonical(&key.clone().into())?;
+        let id = self.visited_buffer(key)?;
         let store = &self.store;
         let reference = *self
             .attached_windows
@@ -195,7 +209,7 @@ impl Navigation {
         self.reuse_attached_view(reference, id, Some(prepared))
     }
 
-    fn reuse_attached_view(
+    pub(super) fn reuse_attached_view(
         &mut self,
         reference: WindowRef,
         id: BufferId,
@@ -507,8 +521,11 @@ impl Navigation {
 
     /// The buffer a parked window shows.
     pub(super) fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
-        let key = self.store.resource_snapshot(window.state.selected_id?)?;
-        Some((key.0.clone(), key.1.clone()))
+        self.store.resource_snapshot(window.state.selected_id?)?;
+        Some((
+            window.state.current_path.clone(),
+            window.state.current_revision.clone(),
+        ))
     }
 
     /// Open `reference` as a new window showing the selected buffer at the
@@ -769,6 +786,7 @@ impl Navigation {
             window.owner = None;
             window.state.selected_id = Some(runtime.buffer);
             window.state.runtime = Some(runtime);
+            (window.state.current_path, window.state.current_revision) = key.clone();
             let remembered = window
                 .state
                 .file_history

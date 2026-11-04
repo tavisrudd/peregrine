@@ -177,7 +177,7 @@ fn document_facts(
     startup: &OutlineDocument,
     activation: LinkActivation,
 ) -> LinkFacts {
-    let authored_target = nav
+    let mut authored_target = nav
         .app
         .buffer
         .prepared_document()
@@ -185,6 +185,23 @@ fn document_facts(
     let member = activation
         .prepared_offset
         .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
+    // The displayed resource's own text resolves from the spelling this
+    // window visits, not the one it was prepared from; included members and
+    // mounted origins keep their own authority.
+    let visited = member.as_ref().filter(|member| {
+        Arc::ptr_eq(&member.source.resource, nav.app.buffer.resource())
+            && member.source.resource.origin.is_none()
+            && member.source.path != nav.current_path
+    });
+    if let Some(prepared) = visited.map(|member| member.source.path.as_path()) {
+        if let (Ok(target), Some(from), Some(to)) = (
+            authored_target.as_mut(),
+            prepared.parent(),
+            nav.current_path.parent(),
+        ) {
+            target.rebase(from, to);
+        }
+    }
     let uri = (!activation.external)
         .then(|| {
             let client = crate::frontend::active();
@@ -198,7 +215,8 @@ fn document_facts(
             )
         })
         .flatten();
-    let path = member.as_ref().map_or_else(
+    let visited = visited.is_some();
+    let path = member.as_ref().filter(|_| !visited).map_or_else(
         || nav.current_path.clone(),
         |member| member.source.path.clone(),
     );
@@ -231,6 +249,7 @@ fn document_facts(
             .is_ok_and(|target| target.has_base());
     let physical_origin = member
         .as_ref()
+        .filter(|_| !visited)
         .and_then(|member| member.source.resource.backing_path.clone())
         .unwrap_or_else(|| path.clone());
     let descriptor = member
@@ -257,6 +276,16 @@ fn document_facts(
 }
 
 fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> LinkFacts {
+    // The view's own spelling yields to the one this window visits.
+    let origin = if nav
+        .source_view
+        .as_ref()
+        .is_some_and(|view| view.link_path() == origin)
+    {
+        nav.current_path.as_path()
+    } else {
+        origin
+    };
     LinkFacts {
         authored_target: Ok(crate::file_link::LinkTarget::new(&activation.link, None)),
         activation,
