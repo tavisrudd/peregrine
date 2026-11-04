@@ -1999,13 +1999,22 @@ whose content and file predicates both refine a completed content query's, in
 the same scope and occurrence mode over the same retained listing, searches
 only the files that query matched, plus the paths it skipped before reading
 (files past the per-file byte bound), which it skips and reports again.
-Narrowing gives the fresh result only when the base reached no bound: its
-listing, prefilter, match and retained-result bounds were not reached, no read
-failed, every hit resolved to an entry, and the listed files it searched total
-less than the verified byte bound, so no fresh refining scan could stop
-earlier. Other content bases are not retained. A content result
-never stands in for an identical later query; refining from it reads its files
-again. Content-separator changes and unproved edits use the full query path.
+A base is used only while it is younger than the retained-preview staleness
+window (=RETAINED_PREVIEW_AGE= in
+[[file-rev:153b10b75:src/tui/preview.rs][preview.rs]], user decision
+=decision-preview-staleness=), measured from when its search started on the
+entry window's injectable clock; an older base, a new search session or a
+widening searches every listed file again. Within that window a file whose
+contents start matching after the base was searched is not found, the same
+tolerance previews have. A base is retained only when it reached no bound:
+its listing, prefilter, match and retained-result bounds were not reached, no
+read failed, every hit resolved to an entry, and the listed files it searched
+total less than the verified byte bound, so a fresh refining scan of unchanged
+files could not stop earlier and gives the same rows. The partial flag can
+still differ in one case: an undecodable file that matched nothing in the base
+but passes the refining query's prefilter marks a fresh result partial, and the
+narrowed search never reads it. A content result never stands in for an
+identical later query; refining from it reads its files again. Content-separator changes and unproved edits use the full query path.
 Snapshot identity,
 revision, policy, scope and options guard reuse, and refresh or source-feedback
 changes invalidate it. A geometry projection releases the retained base before

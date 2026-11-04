@@ -296,22 +296,32 @@ impl Kept {
     }
 }
 
-const RETAINED_PREVIEW_AGE: Duration = Duration::from_secs(5);
+/// How old file contents a view may show without reading them again
+/// (`decision-preview-staleness`): retained previews, and the matches a
+/// refining directory content query narrows to.
+pub(super) const RETAINED_PREVIEW_AGE: Duration = Duration::from_secs(5);
 
 /// One clock shared by loads, validation and admission. Tests advance time
 /// explicitly; production has no timer or freshness polling.
 #[derive(Clone, Default)]
-struct PreviewClock {
+pub(super) struct PreviewClock {
     #[cfg(test)]
     injected: Option<Arc<std::sync::Mutex<Instant>>>,
 }
 impl PreviewClock {
-    fn now(&self) -> Instant {
+    pub(super) fn now(&self) -> Instant {
         #[cfg(test)]
         if let Some(now) = &self.injected {
             return *now.lock().unwrap();
         }
         Instant::now()
+    }
+    /// Replace the clock with one the test advances.
+    #[cfg(test)]
+    pub(super) fn inject(&mut self) -> Arc<std::sync::Mutex<Instant>> {
+        let now = Arc::new(std::sync::Mutex::new(Instant::now()));
+        self.injected = Some(now.clone());
+        now
     }
 }
 
@@ -1854,9 +1864,7 @@ impl Preview {
 
     #[cfg(test)]
     fn inject_clock(&mut self) -> Arc<std::sync::Mutex<Instant>> {
-        let now = Arc::new(std::sync::Mutex::new(Instant::now()));
-        self.clock.injected = Some(now.clone());
-        now
+        self.clock.inject()
     }
 
     /// Gate the ordinary loader, without replacing targets or host adapters.

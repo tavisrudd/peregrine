@@ -172,39 +172,19 @@ fn search_with_limits(
     )
 }
 
-pub(crate) fn search_retained(
-    root: &Path,
-    listing: &Listing,
-    file_query: &Query,
-    content_query: &Query,
-    scope: ContentScope,
-    occurrences: bool,
-    permit: &WorkerPermit,
-) -> Result<ContentFacts, String> {
-    search_listing(
-        root,
-        ListingInput::Retained(listing),
-        file_query,
-        content_query,
-        scope,
-        permit,
-        Limits {
-            occurrences,
-            ..Limits::default()
-        },
-    )
+/// A retained listing, searched whole or narrowed to some of its paths.
+pub(crate) struct Retained<'a> {
+    pub(crate) listing: &'a Listing,
+    /// A refining query's domain: a [`ContentFacts::refinable`] result's
+    /// matched and skipped paths over this listing, relative to the root. The
+    /// caller proves the refinement (file and content queries, same scope and
+    /// occurrence mode).
+    pub(crate) narrowed: Option<Vec<PathBuf>>,
 }
 
-/// A query that refines the one which produced `previous` over `listing`
-/// searches only that result's matched and skipped paths, relative to the
-/// root. The caller proves the refinement (file and content queries, same
-/// scope and occurrence mode) and that the previous result was
-/// [`ContentFacts::refinable`] over this listing.
-#[allow(clippy::too_many_arguments)] // Each input is one independent search fact.
-pub(crate) fn search_refined(
+pub(crate) fn search_retained(
     root: &Path,
-    listing: &Listing,
-    paths: Vec<PathBuf>,
+    retained: Retained<'_>,
     file_query: &Query,
     content_query: &Query,
     scope: ContentScope,
@@ -213,7 +193,7 @@ pub(crate) fn search_refined(
 ) -> Result<ContentFacts, String> {
     search_listing(
         root,
-        ListingInput::Refined(listing, paths),
+        ListingInput::Retained(retained),
         file_query,
         content_query,
         scope,
@@ -227,8 +207,7 @@ pub(crate) fn search_refined(
 
 enum ListingInput<'a> {
     Fresh(Policy),
-    Retained(&'a Listing),
-    Refined(&'a Listing, Vec<PathBuf>),
+    Retained(Retained<'a>),
 }
 
 fn search_listing(
@@ -254,8 +233,7 @@ fn search_listing(
             fresh = listing_with_limit(root, policy, limits.listing_bytes, permit)?;
             (&fresh, None)
         }
-        ListingInput::Retained(listing) => (listing, None),
-        ListingInput::Refined(listing, previous) => (listing, Some(previous)),
+        ListingInput::Retained(Retained { listing, narrowed }) => (listing, narrowed),
     };
     let refined = previous.is_some();
     let mut partial = listing.partial;
@@ -322,6 +300,11 @@ fn search_listing(
     // refined search could miss one a fresh search reports. A fresh refining
     // scan also stops after the match bound even when only non-matching
     // files follow, which a refined domain no longer holds.
+    //
+    // Known gap: an undecodable file that matched nothing here but passes a
+    // refining query's prefilter marks a fresh refining result partial; the
+    // refined search never reads it, so its partial flag can omit that file.
+    // Rows are identical, since such a file can never match.
     result.refinable = domain_fits
         && !prefilter_limited
         && !result.partial

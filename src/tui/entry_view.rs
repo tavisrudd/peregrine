@@ -35,7 +35,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// How often an entry host with outstanding row or acceptance work polls for
@@ -471,11 +471,12 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
     fn narrowing_retained_bytes(&self) -> Option<usize> {
         self.cache_retained_bytes()
     }
-    /// Whether this completed result may stand in for a later identical
-    /// query. A result read from file contents is kept only as a refinement
-    /// base, and a query narrowing from it reads those files again.
-    fn reusable_for_same_query(&self) -> bool {
-        true
+    /// Whether this result depends on file contents read when it ran. Such
+    /// a result never stands in for a later identical query, and serves as a
+    /// refinement base only within the retained-preview staleness window; a
+    /// query narrowing from it reads its files again.
+    fn reads_file_contents(&self) -> bool {
+        false
     }
     /// Source identities in the completed result, if the provider supports
     /// candidate narrowing for this query.
@@ -695,41 +696,42 @@ impl EntrySnapshot for crate::directory::Facts {
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         use crate::search_pattern::syntax::{ContentQuery, DirectoryQuery, QueryOptions};
         let parsed = DirectoryQuery::parse(query);
-        // A content query narrows to the files a completed content query
-        // matched when both its predicates imply that query's; the history
-        // keeps only bases of the same scope and occurrence mode.
-        let content_base = bases.iter().flatten().find_map(|(old, base)| {
-            let ContentQuery::Active(content) = &parsed.content else {
-                return None;
-            };
+        // A filename query tests only a proved base's survivors. A content
+        // query narrows to the files a completed content query matched when
+        // both its predicates imply that query's; the history keeps only
+        // bases of the same scope and occurrence mode.
+        let mut candidates = None;
+        let mut content_base = None;
+        for (old, base) in bases.iter().flatten() {
             let previous = DirectoryQuery::parse(old);
-            let ContentQuery::Active(old_content) = &previous.content else {
-                return None;
-            };
-            let proved =
-                content.refines(
-                    old_content,
-                    QueryOptions::default(),
-                    QueryOptions::default(),
-                ) && parsed
-                    .files
-                    .refines(&previous.files, QueryOptions::PATH, QueryOptions::PATH);
-            let base: &dyn std::any::Any = *base;
-            proved
-                .then(|| base.downcast_ref::<DirectoryQueryProjection>())
-                .flatten()
-                .map(|base| &base.facts)
-        });
-        let candidates = bases.iter().flatten().find_map(|(old, base)| {
-            let previous = DirectoryQuery::parse(old);
-            (parsed.content == previous.content
-                && !matches!(parsed.content, ContentQuery::Active(_))
-                && parsed
-                    .files
-                    .refines(&previous.files, QueryOptions::PATH, QueryOptions::PATH))
-            .then(|| base.candidate_indices())
-            .flatten()
-        });
+            if !parsed
+                .files
+                .refines(&previous.files, QueryOptions::PATH, QueryOptions::PATH)
+            {
+                continue;
+            }
+            match (&parsed.content, &previous.content) {
+                (ContentQuery::Active(content), ContentQuery::Active(old_content)) => {
+                    let base: &dyn std::any::Any = *base;
+                    content_base = content_base.or_else(|| {
+                        content
+                            .refines(
+                                old_content,
+                                QueryOptions::default(),
+                                QueryOptions::default(),
+                            )
+                            .then(|| base.downcast_ref::<DirectoryQueryProjection>())
+                            .flatten()
+                            .map(|base| &base.facts)
+                    });
+                }
+                (ContentQuery::Active(_), _) => {}
+                (content, old_content) if content == old_content => {
+                    candidates = candidates.or_else(|| base.candidate_indices());
+                }
+                _ => {}
+            }
+        }
         let listing = if matches!(parsed.content, ContentQuery::Active(_)) {
             session
                 .map(|session| {
@@ -805,8 +807,8 @@ impl EntryQuery for DirectoryQueryProjection {
             .refinement_retained_bytes()
             .map(|bytes| bytes.saturating_add(std::mem::size_of::<Self>()))
     }
-    fn reusable_for_same_query(&self) -> bool {
-        self.facts.content_scope().is_none()
+    fn reads_file_contents(&self) -> bool {
+        self.facts.content_scope().is_some()
     }
     fn candidate_indices(&self) -> Option<&[u32]> {
         self.facts.candidate_indices()
@@ -1686,14 +1688,18 @@ impl<K: PartialEq, D, V> BoundedQueryHistory<K, D, V> {
     }
 }
 
-type QueryHistory =
-    BoundedQueryHistory<QueryKey, std::sync::Weak<Retired<SnapshotOwner>>, OwnedQuery>;
+/// The snapshot a completed query belongs to, and when it started reading.
+struct QueryDomain {
+    snapshot: std::sync::Weak<Retired<SnapshotOwner>>,
+    searched_at: Instant,
+}
+type QueryHistory = BoundedQueryHistory<QueryKey, QueryDomain, OwnedQuery>;
 impl QueryHistory {
     fn exact(&self, key: &QueryKey, snapshot: &OwnedSnapshot) -> Option<OwnedQuery> {
         self.entries.iter().rev().find_map(|entry| {
             (entry.key.as_ref() == key
-                && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0))
-                && entry.value.query().reusable_for_same_query())
+                && entry.domain.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0))
+                && !entry.value.query().reads_file_contents())
             .then(|| entry.value.clone())
         })
     }
@@ -1701,17 +1707,23 @@ impl QueryHistory {
         &self,
         key: &QueryKey,
         snapshot: &OwnedSnapshot,
+        now: Instant,
     ) -> [Option<(Arc<QueryKey>, OwnedQuery)>; QUERY_HISTORY_ENTRIES] {
         let mut bases = std::array::from_fn(|_| None);
         let mut next = 0;
         for entry in self.entries.iter().rev() {
-            if entry.key.same_domain(
-                key.revision,
-                key.policy,
-                key.options,
-                key.directory_scope.as_deref(),
-                key.review,
-            ) && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0))
+            let fresh = !entry.value.query().reads_file_contents()
+                || now.saturating_duration_since(entry.domain.searched_at)
+                    <= super::preview::RETAINED_PREVIEW_AGE;
+            if fresh
+                && entry.key.same_domain(
+                    key.revision,
+                    key.policy,
+                    key.options,
+                    key.directory_scope.as_deref(),
+                    key.review,
+                )
+                && entry.domain.snapshot.ptr_eq(&Arc::downgrade(&snapshot.0))
             {
                 bases[next] = Some((entry.key.clone(), entry.value.clone()));
                 next += 1;
@@ -1719,11 +1731,22 @@ impl QueryHistory {
         }
         bases
     }
-    fn admit(&mut self, key: QueryKey, snapshot: &OwnedSnapshot, facts: OwnedQuery, bytes: usize) {
+    fn admit(
+        &mut self,
+        key: QueryKey,
+        snapshot: &OwnedSnapshot,
+        searched_at: Instant,
+        facts: OwnedQuery,
+        bytes: usize,
+    ) {
         let bytes = bytes
             .saturating_add(key.query.capacity())
             .saturating_add(key.directory_scope.as_ref().map_or(0, |s| s.capacity()));
-        self.admit_value(key, Arc::downgrade(&snapshot.0), facts, bytes);
+        let domain = QueryDomain {
+            snapshot: Arc::downgrade(&snapshot.0),
+            searched_at,
+        };
+        self.admit_value(key, domain, facts, bytes);
     }
 }
 
@@ -1918,6 +1941,8 @@ struct Queried {
     projection_generation: u64,
     projection: Result<Retired<Prepared>, String>,
     retained_bytes: Option<usize>,
+    /// When the query worker was started, before it read any file.
+    searched_at: Instant,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -1987,6 +2012,8 @@ pub(super) struct EntryWindow {
     query_facts: Option<OwnedQuery>,
     query_history: std::cell::RefCell<QueryHistory>,
     query_session: Option<QuerySession>,
+    /// Ages content refinement bases; tests advance it explicitly.
+    clock: super::preview::PreviewClock,
     startup_query_error: Option<String>,
     query_generation: u64,
     projection_generation: u64,
@@ -2200,6 +2227,7 @@ impl EntryWindow {
             query_facts: None,
             query_history: std::cell::RefCell::default(),
             query_session: None,
+            clock: Default::default(),
             startup_query_error: None,
             query_generation: 0,
             projection_generation: 0,
@@ -2719,7 +2747,10 @@ impl EntryWindow {
                     self.query_facts = Some(facts);
                     drop(retired_query);
                 } else {
-                    let bases = self.query_history.borrow().bases(&key, &snapshot);
+                    let bases =
+                        self.query_history
+                            .borrow()
+                            .bases(&key, &snapshot, self.clock.now());
                     self.spawn_query(key, snapshot, review, query, retired_query, bases);
                     return;
                 }
@@ -2767,6 +2798,7 @@ impl EntryWindow {
             .as_ref()
             .map(|session| session.data.clone());
         let request = self.projection_request();
+        let searched_at = self.clock.now();
         #[cfg(test)]
         {
             self.layouts_started += 1;
@@ -2817,6 +2849,7 @@ impl EntryWindow {
                 projection_generation,
                 projection,
                 retained_bytes,
+                searched_at,
             })
         }));
         self.dirty |= ENTRY_QUERY;
@@ -3641,6 +3674,7 @@ impl EntryWindow {
                                 self.query_history.borrow_mut().admit(
                                     key,
                                     &self.snapshot,
+                                    queried.searched_at,
                                     queried.facts.clone(),
                                     bytes,
                                 );

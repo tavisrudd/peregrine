@@ -159,7 +159,10 @@ fn listing_policy_raw_names_and_binary_inputs_share_discovery_rules() {
     let retained = listing(&tree.0, Policy::default(), &permit).unwrap();
     let retained = search_retained(
         &tree.0,
-        &retained,
+        Retained {
+            listing: &retained,
+            narrowed: None,
+        },
         &Query::parse(""),
         &Query::parse("needle"),
         ContentScope::Line,
@@ -908,7 +911,10 @@ fn retained_listing_reuses_the_broader_search_domain_across_edits() {
         let content = Query::parse(content);
         let retained = search_retained(
             &tree.0,
-            &listing,
+            Retained {
+                listing: &listing,
+                narrowed: None,
+            },
             &files,
             &content,
             scope,
@@ -950,7 +956,10 @@ fn retained_listing_reuses_the_broader_search_domain_across_edits() {
     let truncated = listing_with_limit(&tree.0, Policy::default(), 8, &permit).unwrap();
     let partial = search_retained(
         &tree.0,
-        &truncated,
+        Retained {
+            listing: &truncated,
+            narrowed: None,
+        },
         &Query::parse(""),
         &Query::parse("!missing"),
         ContentScope::Line,
@@ -965,7 +974,10 @@ fn retained_listing_reuses_the_broader_search_domain_across_edits() {
     tree.file("new.rs", "needle here\n");
     let retained = search_retained(
         &tree.0,
-        &listing,
+        Retained {
+            listing: &listing,
+            narrowed: None,
+        },
         &Query::parse(""),
         &Query::parse("needle"),
         ContentScope::Line,
@@ -1036,7 +1048,10 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
     let query = Query::parse("needle on");
     let fresh = search_retained(
         &tree.0,
-        &listing,
+        Retained {
+            listing: &listing,
+            narrowed: None,
+        },
         &files,
         &query,
         ContentScope::Line,
@@ -1044,14 +1059,18 @@ fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
         &permit,
     )
     .unwrap();
-    let refined = search_refined(
+    let narrowed = base
+        .matches
+        .iter()
+        .map(|hit| hit.path.strip_prefix(&tree.0).unwrap().to_owned())
+        .chain(base.skipped.iter().cloned())
+        .collect();
+    let refined = search_retained(
         &tree.0,
-        &listing,
-        base.matches
-            .iter()
-            .map(|hit| hit.path.strip_prefix(&tree.0).unwrap().to_owned())
-            .chain(base.skipped.iter().cloned())
-            .collect(),
+        Retained {
+            listing: &listing,
+            narrowed: Some(narrowed),
+        },
         &files,
         &query,
         ContentScope::Line,

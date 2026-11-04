@@ -515,31 +515,28 @@ impl Facts {
         let content = match &query.content {
             ContentQuery::Active(predicate) => {
                 let hits = if let Some(RetainedContent { listing, .. }) = retained {
-                    match previous {
-                        Some((_, (hits, skipped))) => content::search_refined(
-                            &self.root,
-                            listing,
-                            hits.iter()
-                                .map(|hit| hit.path.strip_prefix(&self.root).map(Path::to_owned))
+                    let narrowed = match previous {
+                        // Occurrence results hold several adjacent hits per file.
+                        Some((_, (hits, skipped))) => Some(
+                            hits.chunk_by(|a, b| a.path == b.path)
+                                .map(|group| {
+                                    group[0].path.strip_prefix(&self.root).map(Path::to_owned)
+                                })
                                 .chain(skipped.iter().cloned().map(Ok))
                                 .collect::<Result<_, _>>()
                                 .map_err(|_| "Content search: a refined hit left its root")?,
-                            &query.files,
-                            predicate,
-                            scope,
-                            occurrences,
-                            permit,
-                        )?,
-                        None => content::search_retained(
-                            &self.root,
-                            listing,
-                            &query.files,
-                            predicate,
-                            scope,
-                            occurrences,
-                            permit,
-                        )?,
-                    }
+                        ),
+                        None => None,
+                    };
+                    content::search_retained(
+                        &self.root,
+                        content::Retained { listing, narrowed },
+                        &query.files,
+                        predicate,
+                        scope,
+                        occurrences,
+                        permit,
+                    )?
                 } else {
                     let search = if occurrences {
                         content::search_occurrences

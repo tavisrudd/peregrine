@@ -5651,7 +5651,13 @@ fn completed_query_history_reuses_only_matching_bounded_identity() {
     let key = window.query_key.clone().unwrap();
     let facts = window.query_facts.clone().unwrap();
     let mut history = QueryHistory::default();
-    history.admit(key.clone(), &window.snapshot, facts.clone(), 128);
+    history.admit(
+        key.clone(),
+        &window.snapshot,
+        Instant::now(),
+        facts.clone(),
+        128,
+    );
     assert!(history.exact(&key, &window.snapshot).is_some());
 
     let same_size_replacement = OwnedSnapshot::new(snapshot);
@@ -5672,25 +5678,39 @@ fn completed_query_history_reuses_only_matching_bounded_identity() {
     for index in 0..QUERY_HISTORY_ENTRIES {
         changed = key.clone();
         changed.query.push_str(&index.to_string());
-        history.admit(changed.clone(), &window.snapshot, facts.clone(), 128);
+        history.admit(
+            changed.clone(),
+            &window.snapshot,
+            Instant::now(),
+            facts.clone(),
+            128,
+        );
     }
     assert!(history.exact(&key, &window.snapshot).is_none());
     assert!(history.exact(&changed, &window.snapshot).is_some());
     history.admit(
         key.clone(),
         &window.snapshot,
+        Instant::now(),
         facts.clone(),
         QUERY_HISTORY_BYTES / 2,
     );
     history.admit(
         changed.clone(),
         &window.snapshot,
+        Instant::now(),
         facts.clone(),
         QUERY_HISTORY_BYTES / 2,
     );
     assert!(history.exact(&key, &window.snapshot).is_none());
     assert!(history.exact(&changed, &window.snapshot).is_some());
-    history.admit(key.clone(), &window.snapshot, facts, QUERY_HISTORY_BYTES);
+    history.admit(
+        key.clone(),
+        &window.snapshot,
+        Instant::now(),
+        facts,
+        QUERY_HISTORY_BYTES,
+    );
     assert!(
         history.entries.is_empty(),
         "oversized query must not be retained"
@@ -5932,6 +5952,57 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
         "a content result never stands in for a later identical query"
     );
     drop(history);
+
+    // Whole-file scope and occurrence view narrow the same way.
+    let options = window.search_options;
+    for (scope, occurrences) in [
+        (crate::search_pattern::syntax::MatchScope::File, false),
+        (options.scope, true),
+    ] {
+        window.search_options.scope = scope;
+        window.search_options.occurrences = occurrences;
+        edit(&mut window, "#pe");
+        let mut previous = content_files(&window).1;
+        for query in ["#per", "#perm", "#permi"] {
+            edit(&mut window, query);
+            let (searched, matched) = content_files(&window);
+            assert!(searched <= previous, "{query} {scope:?} {occurrences}");
+            previous = matched;
+        }
+    }
+    window.search_options = options;
+
+    // A content edit that adds a match: a base older than the retained-preview
+    // window is not narrowed from, so the refining key reads every file.
+    let newly_matching = fixture.0.join("other-04.org");
+    let lists_newly_matching = |window: &EntryWindow| {
+        window.projection.rows.iter().any(|row| {
+            row.target
+                .as_ref()
+                .is_some_and(|target| target.0 == newly_matching)
+        })
+    };
+    let clock = window.clock.inject();
+    edit(&mut window, "#perm");
+    assert!(!lists_newly_matching(&window));
+    std::fs::write(&newly_matching, "permit\n").unwrap();
+    *clock.lock().unwrap() +=
+        super::super::preview::RETAINED_PREVIEW_AGE + Duration::from_millis(1);
+    edit(&mut window, "#permi");
+    assert!(lists_newly_matching(&window));
+
+    // Within the window, a base from an ended search session is not narrowed
+    // from either: clearing the query mid-burst starts a new listing.
+    let newly_matching = fixture.0.join("other-08.org");
+    std::fs::write(&newly_matching, "permit\n").unwrap();
+    let selected = window.selected_identity().map(|identity| identity.path);
+    window.query = String::new();
+    window.schedule();
+    window.query = "#permit".to_owned();
+    window.schedule();
+    settle(&mut window);
+    assert_fresh(&window, selected.as_deref(), "new session");
+    assert!(lists_newly_matching(&window));
 
     // A root change searches the new scope and narrows within it.
     window.directory_scope = Some(fixture.0.join("sub"));

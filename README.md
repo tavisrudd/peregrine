@@ -1428,7 +1428,10 @@ ripgrep prefiltering and verifies the complete predicate on coherent snapshots.
 Content work is bounded by eligible paths, per-file bytes, total verification
 bytes and retained result storage; a limited scan does not promise all matches.
 The file list is captured once per search session. Refresh the directory to
-pick up new filenames; content is checked again for each query.
+pick up new filenames; content is checked again for each query. A key that
+only narrows the content query within a few seconds searches just the files
+the previous key matched; a file edited to match meanwhile shows up on the next
+key after a pause, after a widening edit, or after `M-x directory-refresh`.
 
 The `Search:` prompt is always live and uses the usual minibuffer editing keys.
 Its `directory-search-prompt` face has the M-x prompt defaults. Directory-mode
