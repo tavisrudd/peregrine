@@ -213,6 +213,10 @@ pub(crate) fn outline_rows<'a>(
 /// below the window floor so text wraps instead of being clipped.
 pub(crate) const MIN_WINDOW_COLUMNS_FLOOR: usize = 4;
 
+/// The render width of a tree label: wide enough that a heading stays on
+/// one line, so the tree painter, not the renderer, cuts it to the pane.
+pub(crate) const UNWRAPPED_COLUMNS: usize = 1 << 14;
+
 pub(crate) fn render_width(columns: usize) -> usize {
     columns.saturating_sub(1).max(MIN_WINDOW_COLUMNS_FLOOR - 1)
 }

@@ -1606,6 +1606,13 @@ Tree-only views and viewport previews answer with their selected position.
   applied only to the individual span. Header pointer hover gives embedded links
   precedence over heading navigation and echoes their own target. The painter
   reuses its clipped hit spans without preparing another mapping.
+  The shared tree painter ends every row that does not fit with =…=
+  (=TreeElision::EveryRow=, the default of every tree). The =…= cell is inside
+  the recorded painted extent, so a click on it selects the row;
+  =EveryRowInertRoot= keeps the directory root path's =…= out of the extent.
+  Tree heading labels render unwrapped (=render::UNWRAPPED_COLUMNS=), so the
+  painter, not the renderer, cuts a long heading; headless =--tree= keeps its
+  own width.
   The shared tree painter stages the painted extent of each linked row; the
   presentation hand-off accepts it only after a successful frame. One lookup
   admits tree hover and link presses against cached spans and the visible

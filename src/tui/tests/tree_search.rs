@@ -410,11 +410,7 @@ fn tree_isearch_matches_only_its_rows_with_uncached_labels_at_tree_width() {
                 app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
             }
             let origin = app.tree_cache.as_ref().unwrap().cursor;
-            for (query, count) in [
-                ("body_only", 0),
-                ("Heading 79", 1),
-                ("unique_tail", usize::from(width == 54)),
-            ] {
+            for (query, count) in [("body_only", 0), ("Heading 79", 1), ("unique_tail", 1)] {
                 app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
                 for ch in query.chars() {
                     app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -553,14 +549,9 @@ fn large_tree_app(headings: usize, width: usize, path: &str) -> App {
 }
 
 /// Each projected entry's search label through the per-heading render path:
-/// one heading rendered alone at the tree width, then its fold marker.
+/// one heading rendered alone, unwrapped, then its fold marker.
 fn per_heading_labels(app: &App) -> Vec<String> {
     let tree = app.tree_cache.as_ref().unwrap();
-    let width = app
-        .frame_layout()
-        .companion
-        .map_or(app.frame_layout().rects.body, |tree| tree.body)
-        .width;
     (tree.range_start..tree.range_end)
         .map(|entry| {
             let node = tree.projection.node(entry).unwrap();
@@ -573,7 +564,6 @@ fn per_heading_labels(app: &App) -> Vec<String> {
                 app.literals.view(0..app.source.len()),
                 app.buffer.prepared_document().todo_keywords(),
                 &app.outline[node..node + 1],
-                width,
                 app.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,
                 app.paragraph_layout.headings().keyword_markers,
@@ -829,5 +819,34 @@ fn tree_search_keystroke_cost_harness() {
                 cpu.as_micros()
             );
         }
+    }
+}
+
+#[test]
+fn cut_heading_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
+    for (path, heading) in [("cut-tree.org", "*"), ("cut-tree.md", "#")] {
+        let long = "Long heading that cannot possibly fit a phone width tree pane";
+        let text = format!("{heading} Short\n{heading} {long}\n");
+        let mut app = App::new(&text, Path::new(path), 40, 12);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
+        app.reflow(40, 12);
+        let mut frame = Canvas::new(40, 12);
+        frame.begin_frame(40, 12);
+        app.draw(&mut frame).unwrap();
+        let rows: Vec<String> = (0..12)
+            .map(|y| {
+                pere_text::strip_ansi(&frame.row_text(y))
+                    .trim_end()
+                    .to_string()
+            })
+            .collect();
+        let cut = rows.iter().find(|row| row.contains("Long")).unwrap();
+        assert!(cut.ends_with('…'), "{rows:?}");
+        assert!(crate::tui::label_width(cut) <= 40, "{cut}");
+        let short = rows.iter().find(|row| row.contains("Short")).unwrap();
+        assert!(!short.contains('…'), "{short}");
     }
 }

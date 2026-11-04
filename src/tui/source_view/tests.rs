@@ -10924,3 +10924,38 @@ fn selected_source_capabilities_follow_prompt_and_commands() {
     assert!(view.link_flash_deadline().is_none());
     assert!(!view.expire_link_flash(Instant::now()));
 }
+
+#[test]
+fn cut_symbol_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
+    use super::super::outline_tree::OutlineTree;
+    let source = "fn run() {}\nfn a_symbol_name_far_too_long_for_the_tree_pane() {}\n";
+    let (mut view, path) = open_ready("outline-cut-rows", "rs", source, None);
+    view.wait_for_outline();
+    view.resize(80, 24);
+    let entries: Vec<_> = view
+        .outline
+        .iter()
+        .map(|symbol| {
+            let mut symbol = symbol.clone();
+            let mut text = String::new();
+            super::super::outline_tree::write_label(&symbol, false, &mut text);
+            symbol.label = text;
+            symbol
+        })
+        .collect();
+    assert_eq!(entries.len(), 2);
+    let tree = OutlineTree::new(2);
+    let viewport = TreeViewport {
+        body_start: 0,
+        height: 2,
+        width: 20,
+    };
+    let mut canvas = Canvas::new(20, 2);
+    tree.draw(&entries, &mut canvas, viewport, None, true, true);
+    let fits = pere_text::strip_ansi(&canvas.row_text(0));
+    let cut = pere_text::strip_ansi(&canvas.row_text(1));
+    assert!(!fits.contains('…'), "{fits}");
+    assert!(cut.trim_end().ends_with('…'), "{cut}");
+    assert_eq!(crate::tui::label_width(cut.trim_end()), 20, "{cut}");
+    std::fs::remove_file(path).unwrap();
+}

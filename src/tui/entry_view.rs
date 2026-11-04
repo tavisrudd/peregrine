@@ -9,7 +9,8 @@ use super::{
     motion::{OutlineLevels, PointMotion},
     navigation::{Buffer, BufferKey, DocumentBuffer, Leave, Navigation, OwnedBuffer},
     outline_tree::{
-        OutlineTree, TreeDrawing, TreeEntries, TreeGutter, TreeSelection, TreeViewport, TreeWindow,
+        OutlineTree, TreeDrawing, TreeElision, TreeEntries, TreeGutter, TreeSelection,
+        TreeViewport, TreeWindow,
     },
     preview::{
         AuxiliaryPreview, Landing, PreparationIdentity, PreviewOptions, Request, Target,
@@ -4679,8 +4680,13 @@ impl EntryWindow {
                 } else {
                     TreeSelection::None
                 },
-                // The root path row: a long path ends with `…`, never a silent cut.
-                elided_row: (!self.root_segments.targets.is_empty()).then_some(0),
+                // The root path row keeps an inert `…`; every other cut row ends
+                // with a selectable one.
+                elision: if self.root_segments.targets.is_empty() {
+                    TreeElision::EveryRow
+                } else {
+                    TreeElision::EveryRowInertRoot(0)
+                },
             },
             |row, end| {
                 if end > 0 {

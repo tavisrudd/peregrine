@@ -1441,9 +1441,6 @@ fn lazy_document_rows_match_the_whole_tree() {
             app.literals.view(0..app.source.len()),
             app.buffer.prepared_document().todo_keywords(),
             &app.outline,
-            app.frame_layout()
-                .companion
-                .map_or(width, |tree| tree.body.width),
             false,
             crate::render::Decorations::Terminal,
             app.paragraph_layout.headings().keyword_markers,
