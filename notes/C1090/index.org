@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1090
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1074 agent, 2026-11-04 (pre-existing)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a8a5-daae-7768-b76e-3b59a12f04ee
+:ADDED: [2026-11-04 Wed 15:20]
+:END:
+#+title: C1090 — Directory search status line is hard-cut at phone width
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a8a5-daae-7768-b76e-3b58a60e5e46
+:ADDED: [2026-11-04 Wed 15:20]
+:END:
+
+Where: the =x d= directory picker's status text beside its query (match
+count and flags such as "limited scan"), at 54 columns. Today the status is
+cut at the edge mid-word, for example "· limited scan · li".
+
+Why it matters: a cut flag reads as garbage on a phone, where the status is
+most useful.
+
+Target: when the status does not fit, drop whole lower-priority parts or end
+with an ellipsis, the way C1063 and C1078 end cut tree rows, with the match
+count kept first. Reuse: the shared fitting and ellipsis helpers used for the
+modeline and tree rows rather than a new cutter.
+
+Origin: noticed by the C1074 agent, 2026-11-04; pre-existing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a8a5-daae-7768-b76e-3b57d7e17e37
+:ADDED: [2026-11-04 Wed 15:20]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its status rendering, with their
+tests. Done when: a test at 54 columns shows no mid-word cut, and a tmux check
+at 100 and 54 columns.
+
+* TODO Fitted status line
+:PROPERTIES:
+:ID: org:01a1a8a5-daae-7768-b76e-3b562dd2fdcb
+:ADDED: [2026-11-04 Wed 15:20]
+:END:
+
+Fit the directory search status to the width without mid-word cuts.
