@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1089
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1046 agent, 2026-11-04 (seen on branch; main unchecked)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a875-77e8-7218-98a9-2866a199efd1
+:ADDED: [2026-11-04 Wed 14:27]
+:END:
+#+title: C1089 — Link preview mode turns off after q back to a buried document
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a875-77e8-7218-98a9-2865c664b117
+:ADDED: [2026-11-04 Wed 14:27]
+:END:
+
+Where: Org and Markdown document windows with the link preview minor mode on
+(=x p=, =org-link-preview-mode=). The C1046 agent saw that after =q= returns
+to a buried document, that window's link preview mode is off again, so its
+test turned it back on. It was seen while testing C1046's alias work; whether
+main before C1046 behaves the same was not checked.
+
+Why it matters: a buffer-local minor mode the user turned on should survive
+burying and returning to the buffer, as in Emacs.
+
+Target: the link preview mode's state belongs to the buffer and survives
+bury and return. First step: reproduce on the pre-C1046 main binary and on
+current main, to learn whether C1046 caused it.
+
+Origin: C1046 agent, 2026-11-04.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a875-77e8-7218-98a9-286484c71984
+:ADDED: [2026-11-04 Wed 14:27]
+:END:
+
+Allowed paths: =src/tui/link_preview.rs=, the bury and return path in
+=src/tui/navigation.rs= and their tests. Done when: a test shows the mode on
+after bury and =q= return, and a tmux check at 100 and 54 columns.
+
+* TODO Preview mode survives bury and return
+:PROPERTIES:
+:ID: org:01a1a875-77e8-7218-98a9-2863ea09dd35
+:ADDED: [2026-11-04 Wed 14:27]
+:END:
+
+Reproduce, find which owner drops the mode on bury or return, and keep it.
