@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1078
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, after C1063's opt-in elided row
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 12:45]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 13:24]
+  Note: 2a40f5ecb
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -62,11 +66,43 @@ heading row and a cut source-symbol row ending with an ellipsis, fitting rows
 unchanged; the tmux check at 100 and 54 columns; the fast instruction guard
 passes (tree drawing is on the draw path).
 
-* TODO Ellipsis on every cut tree row
+* DONE Ellipsis on every cut tree row
 :PROPERTIES:
 :ID: org:01a1a7ee-7a04-737c-aae9-f54fae104865
 :ADDED: [2026-11-04 Wed 11:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 13:15] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a1a0944b894ecf9ba
+:END:
 
 Make the ellipsis the default for every cut outline tree row, through the
 one elided painting path from C1063.
+
+Delivered in the C1078 commit on branch claude/C1078. The shared tree
+painter takes a per-drawing =TreeElision= policy in place of C1063's single
+=elided_row=: =EveryRow= is the default for the document tree, the source
+symbol tree and the directory picker tree, and =EveryRowInertRoot= keeps the
+directory root path's ellipsis out of the painted extent. The directory
+picker uses the same controller and option, so it elides every cut entry row
+too (supervisor's call); the ellipsis cell is part of an entry row's extent,
+so a click on it selects the row, and a test that expected the clipped cell to
+be inert now expects the selection.
+
+Org and Markdown heading labels used to be word-wrapped by the renderer to
+the tree width, keeping only the first line, so the painter never saw them as
+cut. The tree now renders its labels unwrapped (=render::UNWRAPPED_COLUMNS=
+in the tree's =outline_rows= call), so the painter cuts and elides them like
+source symbols. Headless =pere --tree= keeps its own width and its output is
+byte-identical to the deployed build. Tree search now matches the full
+heading label, not only the first wrapped line.
+
+Checked in tmux at 100 and 54 columns on an Org file and a Rust file with long
+headings and symbols; screenshots opened, rows end in an ellipsis, fitting
+rows are unchanged. The fast instruction guard passed (geometric ratio 0.9996,
+null deviation 0.0008). Full workspace tests passed on the rebased tip. The
+guard's motion workload may not exercise tree rows; the change adds no
+per-row work beyond a compare on the unchanged paint path.
+
+opus-5.5-medium
