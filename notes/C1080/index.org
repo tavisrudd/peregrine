@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1080
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1073 measurement, 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a818-4624-77e1-a4f8-866b0b784feb
+:ADDED: [2026-11-04 Wed 12:45]
+:END:
+#+title: C1080 — Picker typing content class measures a frozen fixture root
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a818-4624-77e1-a4f8-866a727c34ae
+:ADDED: [2026-11-04 Wed 12:45]
+:END:
+
+Where: the picker typing comparison (=scripts/bench_ab.py --picker-typing=,
+documented in =docs/context/measurement.org=), its =content= class, which
+types a content query in the =x d= directory picker over the repository
+checkout.
+
+Today the class searches the live checkout. During the C1073 comparison its
+match counts changed between rounds for every arm at once, because files in
+the checkout changed mid-run, so the receipt marked the class incomplete
+although no build differed.
+
+Why it matters: a comparison that loses parity whenever another agent edits
+notes cannot gate a card.
+
+Target: the content class runs against a fixed fixture root (a retained copy
+or a committed revision checked out once per run), so its match counts are
+stable across rounds. Reuse: the stable benchmark fixtures C980 moved to the
+main disk, and the large-tree class's existing fixture setup.
+
+Origin: C1073 measurement, 2026-11-04.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a818-4624-77e1-a4f8-8669831e806f
+:ADDED: [2026-11-04 Wed 12:45]
+:END:
+
+Allowed paths: =scripts/bench_ab.py= and its tests,
+=docs/context/measurement.org=. Done when: two consecutive runs of the content
+class keep parity while the checkout changes between rounds.
+
+* TODO Frozen content fixture
+:PROPERTIES:
+:ID: org:01a1a818-4623-730d-8789-403b3045af1b
+:ADDED: [2026-11-04 Wed 12:45]
+:END:
+
+Point the content class at a fixed fixture root and prove parity holds.

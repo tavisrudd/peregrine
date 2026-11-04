@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1078
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, after C1063's opt-in elided row
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a7ee-7a04-737c-aae9-f55271c6fbb0
 :ADDED: [2026-11-04 Wed 11:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-04 Wed 12:45]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
 #+title: C1078 — Outline tree rows end in an ellipsis by default
 #+date: 2026-11-04
