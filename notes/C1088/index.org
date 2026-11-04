@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1088
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1046 agent, 2026-11-04 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a858-ae83-72b0-a495-4fdf1151ba8c
+:ADDED: [2026-11-04 Wed 13:55]
+:END:
+#+title: C1088 — Other windows' link preview blank after a reload
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a858-ae83-72b0-a495-4fde89595295
+:ADDED: [2026-11-04 Wed 13:55]
+:END:
+
+Where: document windows with the link preview on (=x p=), in a split frame.
+After =M-x reload-buffer= in one window, the other window's link preview is
+blank until its point moves, and a parked window's preview is blank. Seen on
+main's binary as well as the C1046 branch.
+
+Why it matters: a blank preview pane is a loading state in effect, which the
+standing rule forbids (=decision-no-loading-states=: a pane keeps its
+previous complete content until the replacement is ready).
+
+Target: every window keeps showing its last complete preview through a
+reload, and requests its replacement without waiting for point to move.
+
+Reproduce: split a document (=C-x 3=), turn on =x p= in both windows, run
+=M-x reload-buffer= in one, then =C-x o=.
+
+Origin: found by the C1046 agent, 2026-11-04; pre-existing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a858-ae83-72b0-a495-4fdd4f89c7c6
+:ADDED: [2026-11-04 Wed 13:55]
+:END:
+
+Allowed paths: =src/tui/link_preview.rs=, the preview companion and the
+reload path that clears it, with their tests. Done when: a two-window test
+shows the other window's preview unchanged after a reload and refreshed
+without a point move, and a tmux check at 100 and 54 columns.
+
+* TODO Preview kept through reload
+:PROPERTIES:
+:ID: org:01a1a858-ae83-72b0-a495-4fdceb5bc0b3
+:ADDED: [2026-11-04 Wed 13:55]
+:END:
+
+Keep other windows' previews through a reload and refresh them.
