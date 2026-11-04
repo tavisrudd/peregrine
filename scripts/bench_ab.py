@@ -258,6 +258,32 @@ def prepare_typing_tree(paths: list[str]) -> Path:
     return staged_fixture(fixture_cache.root() / "typing-tree" / digest[:16], build)
 
 
+def prepare_content_tree(root: Path, rev: str) -> tuple[Path, str, str]:
+    """The committed tree at `root` in `rev`, checked out once under its tree id.
+
+    Content queries read file bodies, so the content class types in this copy
+    rather than the live checkout: edits, new files and later commits there do
+    not change its match counts. The same tree is reused by every later run.
+    """
+    def git(*argv: str) -> str:
+        return subprocess.run(["git", "-C", str(root), *argv], capture_output=True, check=True,
+                              text=True).stdout.strip()
+    commit = git("rev-parse", "--verify", f"{rev}^{{commit}}")
+    tree = git("rev-parse", "--verify", f"{commit}:{git('rev-parse', '--show-prefix')}")
+
+    def build(staging_root: Path) -> None:
+        # Archived from the top level: in a subdirectory, git archive would
+        # look for that subdirectory again inside the tree.
+        archive = subprocess.Popen(["git", "-C", git("rev-parse", "--show-toplevel"), "archive",
+                                    "--format=tar", tree],
+                                   stdout=subprocess.PIPE)
+        subprocess.run(["tar", "-x", "-C", str(staging_root)], stdin=archive.stdout, check=True)
+        archive.stdout.close()
+        if archive.wait():
+            raise RuntimeError(f"git archive {tree} failed in {root}")
+    return staged_fixture(fixture_cache.root() / "typing-content" / tree[:16], build), commit, tree
+
+
 def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
     """Deterministic filenames and body markers distinguish a candidate from its preview."""
     digest = hashlib.sha256(f"picker-v4 files={files} lines={lines}".encode()).hexdigest()
@@ -802,51 +828,59 @@ def run_picker_typing(args, arms: dict[str, Path], out: Path, env: dict) -> dict
         prefix = str(Path(source)) + "/"
         paths = [path.removeprefix(prefix) for path in listed[:int(count)]]
         roots.append(prepare_typing_tree(paths))
+    # The content class runs once, at a frozen copy of the first root's
+    # committed tree (the empty-file tree when no root is given): the large
+    # tree's bounded listing makes each content key a full read.
+    names = [name for name in TYPING_CLASSES
+             if not args.picker_typing_class or name in args.picker_typing_class]
+    cases_to_run = [(root, name) for root in roots for name in names if name != "content"]
+    content = None
+    if "content" in names and args.picker_typing:
+        content_root, commit, tree = prepare_content_tree(roots[0], args.picker_typing_content_rev)
+        content = {"source": str(roots[0]), "rev": args.picker_typing_content_rev,
+                   "commit": commit, "tree": tree, "root": str(content_root)}
+        cases_to_run.append((content_root, "content"))
+    elif "content" in names:
+        cases_to_run.append((roots[0], "content"))
     size = args.picker_sizes[0]
     state = out / "state"
     env = {**env, "XDG_CONFIG_HOME": str(state / "config"), "XDG_STATE_HOME": str(state / "state")}
     cases = {}
     with (out / "raw-typing.jsonl").open("w") as raw:
-        for root_index, root in enumerate(roots):
-            for name in TYPING_CLASSES:
-                # The content class runs at the first root only: the large
-                # tree's bounded listing makes each content key a full read.
-                if (name == "content" and root_index) or (
-                        args.picker_typing_class and name not in args.picker_typing_class):
-                    continue
-                key = f"{root}:{name}"
-                samples = {arm: [] for arm in ARMS}
-                failures = []
-                for round_index in range(args.rounds):
-                    for arm in ORDERS[round_index % len(ORDERS)]:
-                        try:
-                            row = typing_session(args, arms[arm], root, name, size, env,
-                                                 out / f"typing-{arm}.csv")
-                        except (OSError, RuntimeError, AssertionError, EOFError) as error:
-                            failures.append({"round": round_index, "arm": arm, "error": str(error)})
-                            row = {"error": str(error)}
-                        row.update(case=key, round=round_index, arm=arm, load1=os.getloadavg()[0])
-                        raw.write(json.dumps(row) + "\n")
-                        raw.flush()
-                        if "error" not in row:
-                            samples[arm].append(row)
-                    print(f"typing {key} round {round_index + 1}/{args.rounds}", file=sys.stderr)
-                queries = {json.dumps(row["queries"]) for rows in samples.values() for row in rows}
-                keys = len(TYPING_CLASSES[name][1])
-                per_key = {arm: [row["instructions"] / keys for row in rows]
-                           for arm, rows in samples.items()}
-                cases[key] = {
-                    "complete": not failures and len(queries) == 1
-                    and all(len(rows) == args.rounds for rows in samples.values()),
-                    "parity": len(queries) == 1, "queries": sorted(queries), "failures": failures,
-                    "measured_keys": keys,
-                    "instructions_per_key": {arm: summarize(values) for arm, values in per_key.items()},
-                    "candidate_vs_control": ratios(per_key["candidate"], per_key["control"]),
-                    "null_vs_control": ratios(per_key["control-null"], per_key["control"]),
-                }
+        for root, name in cases_to_run:
+            key = f"{root}:{name}"
+            samples = {arm: [] for arm in ARMS}
+            failures = []
+            for round_index in range(args.rounds):
+                for arm in ORDERS[round_index % len(ORDERS)]:
+                    try:
+                        row = typing_session(args, arms[arm], root, name, size, env,
+                                             out / f"typing-{arm}.csv")
+                    except (OSError, RuntimeError, AssertionError, EOFError) as error:
+                        failures.append({"round": round_index, "arm": arm, "error": str(error)})
+                        row = {"error": str(error)}
+                    row.update(case=key, round=round_index, arm=arm, load1=os.getloadavg()[0])
+                    raw.write(json.dumps(row) + "\n")
+                    raw.flush()
+                    if "error" not in row:
+                        samples[arm].append(row)
+                print(f"typing {key} round {round_index + 1}/{args.rounds}", file=sys.stderr)
+            queries = {json.dumps(row["queries"]) for rows in samples.values() for row in rows}
+            keys = len(TYPING_CLASSES[name][1])
+            per_key = {arm: [row["instructions"] / keys for row in rows]
+                       for arm, rows in samples.items()}
+            cases[key] = {
+                "complete": not failures and len(queries) == 1
+                and all(len(rows) == args.rounds for rows in samples.values()),
+                "parity": len(queries) == 1, "queries": sorted(queries), "failures": failures,
+                "measured_keys": keys,
+                "instructions_per_key": {arm: summarize(values) for arm, values in per_key.items()},
+                "candidate_vs_control": ratios(per_key["candidate"], per_key["control"]),
+                "null_vs_control": ratios(per_key["control-null"], per_key["control"]),
+            }
     return {"size": f"{size[0]}x{size[1]}", "cpu": args.cpu, "counter":
             "instructions:u over the viewer process tree, enabled only during measured keys",
-            "cases": cases}
+            "content_root": content, "cases": cases}
 
 
 class PickerTests(unittest.TestCase):
@@ -878,6 +912,41 @@ class PickerTests(unittest.TestCase):
             self.assertTrue((first / "README.md").is_file())
             self.assertTrue((first / "a/produce.rs").is_file())
             self.assertNotEqual(prepare_typing_tree(["b.md"]), first)
+
+    def test_content_tree_ignores_checkout_changes(self):
+        from unittest.mock import patch
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch.object(fixture_cache, "root", return_value=Path(directory) / "fixtures"):
+            checkout = Path(directory) / "checkout"
+            (checkout / "sub").mkdir(parents=True)
+            (checkout / "sub/README.md").write_text("# permit\n")
+            (checkout / "top.org").write_text("permission\n")
+
+            def git(*argv):
+                subprocess.run(["git", "-C", str(checkout), "-c", "user.name=t",
+                                "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *argv],
+                               check=True, capture_output=True)
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-qm", "one")
+            first, commit, _ = prepare_content_tree(checkout / "sub", "HEAD")
+            self.assertEqual(sorted(path.name for path in first.iterdir()), ["README.md"])
+            # Edits and untracked files in the checkout leave the copy and its
+            # path alone; a new commit at the same tree reuses it.
+            (checkout / "sub/README.md").write_text("# changed\n")
+            (checkout / "sub/new.org").write_text("permi\n")
+            git("commit", "-qm", "two", "--allow-empty")
+            again, second, _ = prepare_content_tree(checkout / "sub", "HEAD")
+            self.assertEqual(again, first)
+            self.assertNotEqual(second, commit)
+            self.assertEqual((again / "README.md").read_text(), "# permit\n")
+            self.assertFalse((again / "new.org").exists())
+            git("add", ".")
+            git("commit", "-qm", "three")
+            self.assertNotEqual(prepare_content_tree(checkout / "sub", "HEAD")[0], first)
+            self.assertEqual(prepare_content_tree(checkout / "sub", commit)[0], first)
 
     def test_picker_corpus_uses_short_visible_root(self):
         from unittest.mock import patch
@@ -1819,6 +1888,9 @@ def main() -> int:
                         "uses the frame barrier, the first --picker-sizes entry and pinned instruction counts")
     parser.add_argument("--picker-typing-class", action="append", choices=tuple(TYPING_CLASSES),
                         help="measure only these keystroke classes (repeatable; default all)")
+    parser.add_argument("--picker-typing-content-rev", metavar="REV", default="HEAD",
+                        help="type the content class in a cached copy of the first ROOT's tree at "
+                        "this committed revision (default HEAD, resolved once per run)")
     parser.add_argument("--picker-typing-tree", metavar="SOURCE:N",
                         help="also type in a cached tree of empty files at the first N paths "
                         "rg lists under SOURCE (real names, stable contents)")
