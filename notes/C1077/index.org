@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1077
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-04, revisiting C901's generated-row handling
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a7ee-1b11-73ac-aea2-fc5f21682b49
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+#+title: C1077 — Uniform access to generated and file-backed buffer rows
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a7ee-1b11-73ac-aea2-fc5e6a072de5
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Global: every view that shows rows a mode generates rather than reads from a
+file, such as the =Groups:= and =Depends on:= rows of a card's rendered
+header, folded-heading summaries, and generated buffers like =*help*= and
+=*log*=. Today the window cursor (point) is a source byte position, so rows
+without source positions are second-class: motion keys skip them, isearch
+reaches them only through a special landing path, and a mouse click on them
+does not move point. C901 added that special path so Enter after a search
+opens the second link on such a row; it works by moving the window cursor
+onto the generated row while source point stays put.
+
+Why it matters: each feature that should treat a row as text (motion,
+isearch, the mouse, link selection, marks, the current-line highlight) needs
+its own exception for generated rows, which is the separate system the
+architecture rules forbid. Tavis wants buffer text and rows to be uniformly
+accessible whether a file backs them or not, as in Emacs, where generated
+text is ordinary buffer text with properties.
+
+Target: a design in which point, motion, isearch, mouse targets and link
+selection address every displayed row through one position model, with
+file-backed positions mapping to source bytes where the mode proves the
+correspondence and generated text addressed directly. Pieces to study and
+reuse: the window point that keeps validated source bytes and affinity, the
+displayed-cell cursor motion and its producer correspondence, the painted
+extent and =src/tui/segment_targets.rs= pointer targets, the C901 branch
+=claude/C901= (=2114d77b1=), and the window plan's
+=decision-rendered-link-selection=, which this card supersedes.
+
+Origin: Tavis, 2026-11-04, reviewing C901.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a7ee-1b11-73ac-aea2-fc5d27e0af8b
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Research and design only: no source edits, builds or measurements. Output is
+a report under this card proposing the position model, the owners it changes,
+a migration order as card-sized slices, and the questions Tavis must decide.
+Gate: Tavis approves the design; implementation goes on follow-up cards.
+
+* TODO Uniform row model design
+:PROPERTIES:
+:ID: org:01a1a7ee-1b11-73ac-aea2-fc5ca45ec94e
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Survey how each subsystem treats generated rows today, compare with Emacs's
+model (buffer text with text properties, read-only and invisible regions,
+=cursor-intangible=, overlays and =display= strings), and propose one row and
+position model so that motion, isearch, the mouse and link selection need no
+generated-row special case. Write it as =report--uniform-rows.org= and list
+the decisions with recommendations. Stop after the report.

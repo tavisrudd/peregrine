@@ -1267,7 +1267,14 @@ and colour follow the source-view wrap sigil under card C895).
   without source positions, a search that lands on a link lets Enter select
   that rendered link, bound to the current projection, while source point is
   unchanged; full cursor motion over generated text needs its own design.
-  Work: [[file:../notes/C901/index.org][C901]].
+  Work: [[file:../notes/C901/index.org][C901]]. Superseded by
+  =decision-uniform-buffer-rows=.
+- <<decision-uniform-buffer-rows>> User direction, 2026-11-04: buffer text
+  and rows are uniformly accessible whether a file backs them or not, as in
+  Emacs. Motion keys, isearch and the mouse reach generated rows (such as a
+  card's =Groups:= and =Depends on:= rows) through the same position model as
+  file-backed rows, with no separate system for generated text. Design:
+  [[file:../notes/C1077/index.org][C1077]].
 
 - <<decision-resource-alias-identity>> User direction, 2026-11-01: one
   resource identity is the canonical logical path, resolved off the UI thread

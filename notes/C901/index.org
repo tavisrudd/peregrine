@@ -145,6 +145,13 @@ range without inventing bytes; the fact would need a second focus model or a
 change to =RowLink= production in =src/render=; or event-loop dispatch in
 =src/tui.rs= outside the =LineLinks= adapters would have to change.
 
+Hold (Tavis, 2026-11-04): the branch =claude/C901= stays unlanded. Tavis does
+not want a separate system for generated rows; motion keys, isearch and the
+mouse should reach them like any buffer text, as in Emacs
+(=decision-uniform-buffer-rows= in the window plan). The design is
+[[file:../C1077/index.org][C1077]]; this card resumes, is folded into its
+slices, or is cancelled once that design is approved.
+
 * TODO Destination regression
 :PROPERTIES:
 :ID: org:01a16a91-d990-75bb-9178-e7989f9dc62b

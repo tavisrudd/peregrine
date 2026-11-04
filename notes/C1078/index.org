@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1078
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-04, after C1063's opt-in elided row
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a7ee-7a04-737c-aae9-f55271c6fbb0
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+#+title: C1078 — Outline tree rows end in an ellipsis by default
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a7ee-7a04-737c-aae9-f5513c294890
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Where: the outline tree (the tree pane summoned beside a document or source
+view), whose rows are Org and Markdown headings and source symbols, drawn by
+the shared tree controller in
+[[file-rev:5499a8342:src/tui/outline_tree.rs][outline_tree.rs]].
+
+Today a row longer than the tree pane is cut hard at the pane edge, so at
+phone width a long heading looks complete when it is not. C1063 added an
+opt-in elided row (=TreeDrawing::elided_row=, one row index that ends with an
+ellipsis when cut); only the directory picker's root row and card link rows
+use it.
+
+Why it matters: a hard cut hides that text is missing, most often on a phone
+over SSH where the tree is narrow.
+
+Target: every outline tree row that does not fit ends with an ellipsis in its
+last cell, by default, for headings and source symbols alike, with the same
+highlight, selection and pointer targets as today (a click on the ellipsis
+selects the row). Reuse: C1063's elided painting path in =outline_tree.rs=
+(generalise the single =elided_row= index to a per-drawing policy rather than
+adding a second path) and the shared painted extent for pointer targets.
+
+Origin: Tavis, 2026-11-04, answering whether C1063's ellipsis should be the
+default for long tree rows.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a7ee-7a04-737c-aae9-f550400fedeb
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Allowed paths: =src/tui/outline_tree.rs= and its tests, its callers' drawing
+options in =src/tui/document_view/paint.rs= and =src/tui/entry_view.rs=, and
+=docs/context/navigation-and-pickers.org=. Done when: a test shows a cut
+heading row and a cut source-symbol row ending with an ellipsis, fitting rows
+unchanged; the tmux check at 100 and 54 columns; the fast instruction guard
+passes (tree drawing is on the draw path).
+
+* TODO Ellipsis on every cut tree row
+:PROPERTIES:
+:ID: org:01a1a7ee-7a04-737c-aae9-f54fae104865
+:ADDED: [2026-11-04 Wed 11:59]
+:END:
+
+Make the ellipsis the default for every cut outline tree row, through the
+one elided painting path from C1063.
