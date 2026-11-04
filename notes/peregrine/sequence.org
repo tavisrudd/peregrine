@@ -85,7 +85,6 @@ lowest risk to highest.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1074/index.org][C1074]] — Refined content query searches only the files that matched before.
 - [[file:../C1078/index.org][C1078]] — Outline tree rows end in an ellipsis by default (Tavis, 2026-11-04).
-- [[file:../C1077/index.org][C1077]] — Uniform access to generated and file-backed buffer rows (Tavis, 2026-11-04; research).
 - [[file:../C1075/index.org][C1075]] — Resident memory stays raised after tree-sitter colouring a large file.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
