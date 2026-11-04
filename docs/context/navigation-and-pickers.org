@@ -1992,10 +1992,19 @@ indices retire together in one worker job, keeping bulk storage release off the
 UI thread. Superseded query facts move into the replacement query worker for
 disposal, avoiding another retirement thread during input handling. The entry
 controller keeps at most one completed, byte-bounded query as a base while a
-replacement runs; a return to that exact query reuses its facts. A filename
-query that the shared parsed implication proof establishes as a refinement
-tests only the base's matching source identities. Content-separator changes,
-content searches and unproved edits use the full query path. Snapshot identity,
+replacement runs; a return to that exact filename query reuses its facts. A
+filename query that the shared parsed implication proof establishes as a
+refinement tests only the base's matching source identities. A content query
+whose content and file predicates both refine a completed content query's, in
+the same scope and occurrence mode over the same retained listing, searches
+only the files that query matched. Narrowing gives the fresh result only when
+the base reached no bound: its listing, prefilter, match and retained-result
+bounds were not reached, every hit resolved to an entry, and the listed files
+it searched total less than the verified byte bound, so no fresh refining scan
+could stop earlier. Other content bases are not retained. A content result
+never stands in for an identical later query; refining from it reads its files
+again. Content-separator changes and unproved edits use the full query path.
+Snapshot identity,
 revision, policy, scope and options guard reuse, and refresh or source-feedback
 changes invalidate it. A geometry projection releases the retained base before
 its cached plan can change size; attaching a peer does so before sharing the

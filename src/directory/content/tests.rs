@@ -983,3 +983,84 @@ fn retained_listing_reuses_the_broader_search_domain_across_edits() {
         .iter()
         .any(|hit| hit.path.ends_with("new.rs")));
 }
+
+#[test]
+fn refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound() {
+    let tree = Tree::new();
+    tree.file("a.txt", "needle one\n");
+    tree.file("b.txt", "needle two\n");
+    tree.file("c.txt", "other text\n");
+    let permit = WorkerPermit::for_test();
+    let files = Query::parse("");
+    let with = |limits: Limits| {
+        search_with_limits(
+            &tree.0,
+            Policy::default(),
+            &files,
+            &Query::parse("needle"),
+            ContentScope::Line,
+            &permit,
+            limits,
+        )
+        .unwrap()
+    };
+    let base = with(Limits::default());
+    assert!(base.refinable && !base.partial);
+    assert_eq!(base.matches.len(), 2);
+    // Complete results that a fresh refining scan could still cut short: the
+    // listed domain reaches the verified byte bound although the prefiltered
+    // files do not, or the matching files reach the match bound.
+    let domain = ["a.txt", "b.txt", "c.txt"]
+        .iter()
+        .map(|name| fs::metadata(tree.0.join(name)).unwrap().len() as usize)
+        .sum::<usize>();
+    for limits in [
+        Limits {
+            verified_bytes: domain,
+            ..Limits::default()
+        },
+        Limits {
+            matches: 2,
+            ..Limits::default()
+        },
+    ] {
+        let bounded = with(limits);
+        assert!(!bounded.partial && bounded.matches.len() == 2);
+        assert!(!bounded.refinable);
+    }
+
+    let listing = listing(&tree.0, Policy::default(), &permit).unwrap();
+    let query = Query::parse("needle on");
+    let fresh = search_retained(
+        &tree.0,
+        &listing,
+        &files,
+        &query,
+        ContentScope::Line,
+        false,
+        &permit,
+    )
+    .unwrap();
+    let refined = search_refined(
+        &tree.0,
+        &listing,
+        base.matches.iter().map(|hit| hit.path.as_path()),
+        &files,
+        &query,
+        ContentScope::Line,
+        false,
+        &permit,
+    )
+    .unwrap();
+    let hits = |facts: &ContentFacts| {
+        facts
+            .matches
+            .iter()
+            .map(|hit| (hit.path.clone(), hit.byte, hit.extract.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(hits(&refined), hits(&fresh));
+    assert_eq!(hits(&fresh).len(), 1);
+    assert_eq!((refined.partial, refined.refinable), (false, true));
+    assert_eq!((fresh.domain_files, refined.domain_files), (3, 2));
+}

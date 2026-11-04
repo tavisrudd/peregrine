@@ -868,14 +868,18 @@ fn content_hit_without_snapshot_identity_marks_partial() {
     assert!(prepared.partial);
     assert_eq!(prepared.matches.iter().count(), 1);
     assert_eq!(prepared.content.len(), 1);
-    let listing = content::listing(&tree.0, super::super::Policy::default(), &permit).unwrap();
+    let listing =
+        Arc::new(content::listing(&tree.0, super::super::Policy::default(), &permit).unwrap());
     let retained = facts
         .prepare_query_using(
             &DirectoryQuery::parse("# needle"),
             ContentScope::Line,
             false,
             None,
-            Some(&listing),
+            Some(crate::directory::RetainedContent {
+                listing: &listing,
+                base: None,
+            }),
             &permit,
         )
         .unwrap();

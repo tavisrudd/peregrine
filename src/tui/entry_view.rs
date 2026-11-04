@@ -463,13 +463,19 @@ pub(super) fn refining_candidates<'a>(
             .flatten()
     })
 }
-pub(crate) trait EntryQuery: Send + Sync {
+pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
     fn cache_retained_bytes(&self) -> Option<usize> {
         None
     }
     /// Query-history accounting may be stricter than speculative preparation.
     fn narrowing_retained_bytes(&self) -> Option<usize> {
         self.cache_retained_bytes()
+    }
+    /// Whether this completed result may stand in for a later identical
+    /// query. A result read from file contents is kept only as a refinement
+    /// base, and a query narrowing from it reads those files again.
+    fn reusable_for_same_query(&self) -> bool {
+        true
     }
     /// Source identities in the completed result, if the provider supports
     /// candidate narrowing for this query.
@@ -689,6 +695,31 @@ impl EntrySnapshot for crate::directory::Facts {
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         use crate::search_pattern::syntax::{ContentQuery, DirectoryQuery, QueryOptions};
         let parsed = DirectoryQuery::parse(query);
+        // A content query narrows to the files a completed content query
+        // matched when both its predicates imply that query's; the history
+        // keeps only bases of the same scope and occurrence mode.
+        let content_base = bases.iter().flatten().find_map(|(old, base)| {
+            let ContentQuery::Active(content) = &parsed.content else {
+                return None;
+            };
+            let previous = DirectoryQuery::parse(old);
+            let ContentQuery::Active(old_content) = &previous.content else {
+                return None;
+            };
+            let proved =
+                content.refines(
+                    old_content,
+                    QueryOptions::default(),
+                    QueryOptions::default(),
+                ) && parsed
+                    .files
+                    .refines(&previous.files, QueryOptions::PATH, QueryOptions::PATH);
+            let base: &dyn std::any::Any = *base;
+            proved
+                .then(|| base.downcast_ref::<DirectoryQueryProjection>())
+                .flatten()
+                .map(|base| &base.facts)
+        });
         let candidates = bases.iter().flatten().find_map(|(old, base)| {
             let previous = DirectoryQuery::parse(old);
             (parsed.content == previous.content
@@ -720,7 +751,12 @@ impl EntrySnapshot for crate::directory::Facts {
             options.scope,
             options.occurrences,
             candidates,
-            listing.as_deref(),
+            listing
+                .as_ref()
+                .map(|listing| crate::directory::RetainedContent {
+                    listing,
+                    base: content_base,
+                }),
             permit,
         )?;
         let search = match parsed.content {
@@ -760,7 +796,17 @@ impl EntryQuery for DirectoryQueryProjection {
     }
     fn narrowing_retained_bytes(&self) -> Option<usize> {
         self.facts.candidate_indices()?;
-        self.cache_retained_bytes()
+        // Content results are kept, in either occurrence mode, as refinement
+        // bases only; path results keep the speculative cache's exclusions.
+        if self.collect || (self.occurrences && self.search.is_none()) {
+            return None;
+        }
+        self.facts
+            .refinement_retained_bytes()
+            .map(|bytes| bytes.saturating_add(std::mem::size_of::<Self>()))
+    }
+    fn reusable_for_same_query(&self) -> bool {
+        self.facts.content_scope().is_none()
     }
     fn candidate_indices(&self) -> Option<&[u32]> {
         self.facts.candidate_indices()
@@ -1645,8 +1691,10 @@ type QueryHistory =
 impl QueryHistory {
     fn exact(&self, key: &QueryKey, snapshot: &OwnedSnapshot) -> Option<OwnedQuery> {
         self.entries.iter().rev().find_map(|entry| {
-            (entry.key.as_ref() == key && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0)))
-                .then(|| entry.value.clone())
+            (entry.key.as_ref() == key
+                && entry.domain.ptr_eq(&Arc::downgrade(&snapshot.0))
+                && entry.value.query().reusable_for_same_query())
+            .then(|| entry.value.clone())
         })
     }
     fn bases(

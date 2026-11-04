@@ -96,6 +96,15 @@ pub(crate) struct ContentFacts {
     pub(crate) matches: Vec<ContentMatch>,
     pub(crate) partial: bool,
     pub(crate) skipped_files: usize,
+    /// No bound was reached, and the whole listed domain fits the verified
+    /// byte bound. A refining query over the same listing then matches only
+    /// files among these, and its fresh scan would reach no bound that this
+    /// one did not, so verifying these files alone gives the fresh result.
+    pub(crate) refinable: bool,
+    /// Listed files, after the file query and size checks, that the prefilter
+    /// and verification searched.
+    #[cfg(test)]
+    pub(crate) domain_files: usize,
 }
 
 pub(crate) fn search(
@@ -182,9 +191,46 @@ pub(crate) fn search_retained(
     )
 }
 
+/// A query that refines the one which matched `previous` over `listing`
+/// verifies only those files. The caller proves the refinement (file and
+/// content queries, same scope and occurrence mode) and that the previous
+/// result was [`ContentFacts::refinable`] over this listing.
+#[allow(clippy::too_many_arguments)] // Each input is one independent search fact.
+pub(crate) fn search_refined<'a>(
+    root: &Path,
+    listing: &Listing,
+    previous: impl IntoIterator<Item = &'a Path>,
+    file_query: &Query,
+    content_query: &Query,
+    scope: ContentScope,
+    occurrences: bool,
+    permit: &WorkerPermit,
+) -> Result<ContentFacts, String> {
+    let mut paths = Vec::new();
+    for path in previous {
+        let Ok(relative) = path.strip_prefix(root) else {
+            return Err("Content search: refined match is outside its root".to_owned());
+        };
+        paths.push(relative.to_owned());
+    }
+    search_listing(
+        root,
+        ListingInput::Refined(listing, paths),
+        file_query,
+        content_query,
+        scope,
+        permit,
+        Limits {
+            occurrences,
+            ..Limits::default()
+        },
+    )
+}
+
 enum ListingInput<'a> {
     Fresh(Policy),
     Retained(&'a Listing),
+    Refined(&'a Listing, Vec<PathBuf>),
 }
 
 fn search_listing(
@@ -205,24 +251,35 @@ fn search_listing(
         }
     }
     let fresh;
-    let listing = match listing {
+    let (listing, previous) = match listing {
         ListingInput::Fresh(policy) => {
             fresh = listing_with_limit(root, policy, limits.listing_bytes, permit)?;
-            &fresh
+            (&fresh, None)
         }
-        ListingInput::Retained(listing) => listing,
+        ListingInput::Retained(listing) => (listing, None),
+        ListingInput::Refined(listing, previous) => (listing, Some(previous)),
     };
+    let refined = previous.is_some();
     let mut partial = listing.partial;
-    let (mut paths, limited) = listing_paths(&listing.output, &files, limits.files, permit)?;
+    let (mut paths, limited) = match previous {
+        Some(mut previous) => {
+            permit.check()?;
+            previous.retain(|path| listed_path_matches(path.as_os_str().as_bytes(), &files));
+            (previous, false)
+        }
+        None => listing_paths(&listing.output, &files, limits.files, permit)?,
+    };
     partial |= limited;
     paths.sort();
     paths.dedup();
     let mut skipped_files = 0;
+    let mut domain_bytes = 0u64;
     let mut eligible_paths = Vec::with_capacity(paths.len());
     for path in paths {
         permit.check()?;
         match std::fs::metadata(root.join(&path)) {
             Ok(metadata) if metadata.is_file() && metadata.len() <= limits.file_bytes as u64 => {
+                domain_bytes = domain_bytes.saturating_add(metadata.len());
                 eligible_paths.push(path);
             }
             _ => {
@@ -232,10 +289,21 @@ fn search_listing(
         }
     }
     let mut paths = eligible_paths;
+    #[cfg(test)]
+    let domain_files = paths.len();
+    // A refined domain inherits its base's proof that the whole listed domain
+    // fits the verified byte bound; a fresh one measures it here. A listing
+    // at its byte bound could let a prefilter's output reach that bound.
+    let domain_fits = !partial
+        && listing.output.len() < limits.listing_bytes
+        && (refined || domain_bytes < limits.verified_bytes as u64);
     if paths.is_empty() {
         return Ok(ContentFacts {
             partial,
             skipped_files,
+            refinable: domain_fits,
+            #[cfg(test)]
+            domain_files,
             ..Default::default()
         });
     }
@@ -249,6 +317,15 @@ fn search_listing(
     let mut result = verify_paths(root, &paths, &contents, scope, permit, limits)?;
     result.partial |= partial;
     result.skipped_files += skipped_files;
+    // A fresh refining scan stops after this many matching files even when
+    // only non-matching files follow, which a refined domain no longer holds.
+    result.refinable = domain_fits
+        && !result.partial
+        && result.matches.chunk_by(|a, b| a.path == b.path).count() < limits.matches;
+    #[cfg(test)]
+    {
+        result.domain_files = domain_files;
+    }
     Ok(result)
 }
 
@@ -271,12 +348,18 @@ fn listing_paths(
         if raw.is_empty() {
             continue;
         }
-        let label = pere_text::sanitize_label_owned(String::from_utf8_lossy(raw).into_owned());
-        if files.matches(&label) {
+        if listed_path_matches(raw, files) {
             paths.push(PathBuf::from(std::ffi::OsString::from_vec(raw.to_vec())));
         }
     }
     Ok((paths, partial))
+}
+
+/// The file query's verdict on one listed relative path.
+fn listed_path_matches(raw: &[u8], files: &Orderless) -> bool {
+    files.matches(&pere_text::sanitize_label_owned(
+        String::from_utf8_lossy(raw).into_owned(),
+    ))
 }
 
 fn verify_paths(

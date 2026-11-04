@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     ops::Range,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 /// One directory identity implementation for projected rows.
@@ -87,6 +87,11 @@ pub(crate) struct QueryFacts {
     content: Vec<ContentMatch>,
     pending_content: bool,
     scope: Option<ContentScope>,
+    /// The retained listing whose content hits, all kept in `content`, a
+    /// refining content query may verify alone ([`content::ContentFacts::refinable`]).
+    refinable_listing: Option<Weak<content::Listing>>,
+    #[cfg(test)]
+    content_candidates: Option<usize>,
 }
 
 /// Sorted source identities; an unfiltered listing needs no identity array.
@@ -143,6 +148,41 @@ impl QueryFacts {
         if !self.content.is_empty() {
             return None;
         }
+        self.retained_bytes()
+    }
+    /// The bytes a refinement base retains, content hits included; `None`
+    /// for a content result no refining query may narrow from.
+    pub(crate) fn refinement_retained_bytes(&self) -> Option<usize> {
+        if self.scope.is_none() {
+            return self.cache_retained_bytes();
+        }
+        self.refinable_listing.as_ref()?;
+        let hits = self.content.iter().fold(0usize, |bytes, hit| {
+            bytes
+                .saturating_add(hit.path.capacity())
+                .saturating_add(hit.extract.capacity())
+                .saturating_add(
+                    hit.extract_highlights.capacity() * std::mem::size_of::<(usize, usize)>(),
+                )
+        });
+        self.retained_bytes()?.checked_add(hits)
+    }
+    /// The content hits a refining query over `listing` may verify alone.
+    pub(crate) fn refinable_content(
+        &self,
+        listing: &Arc<content::Listing>,
+    ) -> Option<&[ContentMatch]> {
+        self.refinable_listing
+            .as_ref()
+            .is_some_and(|base| base.ptr_eq(&Arc::downgrade(listing)))
+            .then_some(self.content.as_slice())
+    }
+    /// Files the content search searched, when it ran.
+    #[cfg(test)]
+    pub(crate) fn content_candidates(&self) -> Option<usize> {
+        self.content_candidates
+    }
+    fn retained_bytes(&self) -> Option<usize> {
         let plan_bytes = self.plan.try_lock().ok()?.as_ref().map_or(0, |cached| {
             std::mem::size_of::<CachedPlan>()
                 .saturating_add(std::mem::size_of::<super::summary::Plan>())
@@ -399,6 +439,14 @@ fn compress_rows(triples: &mut Vec<(u32, u32, u32)>) -> (Vec<(u32, u32)>, Vec<u3
     (spans, nodes, offsets)
 }
 
+/// The session's retained listing, and the completed result a refining
+/// content query may narrow from (its refinement already proved).
+#[derive(Clone, Copy)]
+pub(crate) struct RetainedContent<'a> {
+    pub(crate) listing: &'a Arc<content::Listing>,
+    pub(crate) base: Option<&'a QueryFacts>,
+}
+
 impl Facts {
     pub(crate) fn prepare_query(
         &self,
@@ -436,7 +484,7 @@ impl Facts {
         scope: ContentScope,
         occurrences: bool,
         candidates: Option<&[u32]>,
-        listing: Option<&content::Listing>,
+        retained: Option<RetainedContent<'_>>,
         permit: &WorkerPermit,
     ) -> Result<QueryFacts, String> {
         permit.check()?;
@@ -445,18 +493,36 @@ impl Facts {
             return Err(matcher.errors().join("; "));
         }
         let mut partial = self.partial();
+        let previous = retained.and_then(|retained| {
+            let base = retained.base?;
+            Some((base, base.refinable_content(retained.listing)?))
+        });
+        // A refining query's entries are among the base's survivors too.
+        let candidates = candidates.or_else(|| previous?.0.candidate_indices());
         let content = match &query.content {
             ContentQuery::Active(predicate) => {
-                let hits = if let Some(listing) = listing {
-                    content::search_retained(
-                        &self.root,
-                        listing,
-                        &query.files,
-                        predicate,
-                        scope,
-                        occurrences,
-                        permit,
-                    )?
+                let hits = if let Some(RetainedContent { listing, .. }) = retained {
+                    match previous {
+                        Some((_, previous)) => content::search_refined(
+                            &self.root,
+                            listing,
+                            previous.iter().map(|hit| hit.path.as_path()),
+                            &query.files,
+                            predicate,
+                            scope,
+                            occurrences,
+                            permit,
+                        )?,
+                        None => content::search_retained(
+                            &self.root,
+                            listing,
+                            &query.files,
+                            predicate,
+                            scope,
+                            occurrences,
+                            permit,
+                        )?,
+                    }
                 } else {
                     let search = if occurrences {
                         content::search_occurrences
@@ -473,7 +539,7 @@ impl Facts {
                     )?
                 };
                 partial |= hits.partial;
-                Some(hits.matches)
+                Some(hits)
             }
             ContentQuery::Absent | ContentQuery::Pending => None,
         };
@@ -499,10 +565,16 @@ impl Facts {
             pending_content: matches!(query.content, ContentQuery::Pending),
             partial,
             scope: matches!(query.content, ContentQuery::Active(_)).then_some(scope),
+            refinable_listing: None,
+            #[cfg(test)]
+            content_candidates: content.as_ref().map(|hits| hits.domain_files),
         };
         if let Some(hits) = content {
-            let mut resolved = Vec::with_capacity(hits.len());
-            for hit in hits {
+            // Only a retained listing outlives this query for a later one to
+            // narrow over; every hit must resolve to a kept entry.
+            let mut refinable = hits.refinable && retained.is_some();
+            let mut resolved = Vec::with_capacity(hits.matches.len());
+            for hit in hits.matches {
                 let entry = self.find_path(
                     &hit.path,
                     |entry| matches!(self.kind(entry), EntryKind::File | EntryKind::Symlink),
@@ -512,9 +584,15 @@ impl Facts {
                     Some(entry) => {
                         resolved.push((entry, hit));
                     }
-                    _ => prepared.partial = true,
+                    _ => {
+                        prepared.partial = true;
+                        refinable = false;
+                    }
                 }
             }
+            prepared.refinable_listing = retained
+                .filter(|_| refinable)
+                .map(|retained| Arc::downgrade(retained.listing));
             resolved.sort_unstable_by_key(|(entry, hit)| (*entry, hit.byte));
             for (entry, hit) in resolved {
                 let start = prepared.content.len();

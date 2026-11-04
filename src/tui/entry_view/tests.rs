@@ -5752,9 +5752,20 @@ fn completed_base_reaches_the_next_query_worker() {
 fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     let fixture = FileFixture::new("query-refinement-parity");
     std::fs::create_dir_all(fixture.0.join("sub")).unwrap();
+    // Bodies vary so that each refined content key drops some files.
+    let bodies = [
+        "text\n",
+        "text\npermit\n",
+        "texture\npermission\n",
+        "perm\n",
+    ];
     for name in ["alpha", "alpine", "other"] {
         for index in 0..20 {
-            std::fs::write(fixture.0.join(format!("{name}-{index:02}.org")), "text\n").unwrap();
+            std::fs::write(
+                fixture.0.join(format!("{name}-{index:02}.org")),
+                bodies[index % bodies.len()],
+            )
+            .unwrap();
         }
         std::fs::write(fixture.0.join("sub").join(format!("{name}.org")), "text\n").unwrap();
     }
@@ -5856,6 +5867,63 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
     ] {
         edit(&mut window, query);
     }
+
+    // Content keys: a proved refinement of a complete content result
+    // searches only the files it matched, and its paths among its survivors.
+    let content_files = |window: &EntryWindow| {
+        let query: &dyn std::any::Any = window.query_facts.as_ref().unwrap().query();
+        let facts = &query
+            .downcast_ref::<DirectoryQueryProjection>()
+            .unwrap()
+            .facts;
+        (
+            facts.content_candidates().unwrap(),
+            facts.content_groups().count(),
+        )
+    };
+    let mut previous = None;
+    for (query, refines) in [
+        ("#pe", false),
+        ("#per", true),
+        ("#perm", true),
+        ("#permi", true),
+        ("#permis", true),
+        ("#perm", false),
+        ("#perm !mis", true),
+        ("al #perm", false),
+        ("alp #permi", true),
+        ("alp #permit", true),
+        ("alp #permitx", true),
+        ("alp #permit", false),
+        ("#text | permit", false),
+        ("#text", true),
+        ("#/te.t/", false),
+        ("#/te.t/ x", false),
+    ] {
+        edit(&mut window, query);
+        let (searched, matched) = content_files(&window);
+        match previous {
+            Some(previous) if refines => {
+                assert!(
+                    searched <= previous,
+                    "{query} searched {searched} of {previous}"
+                )
+            }
+            _ => assert!(
+                searched > matched || matched == 0,
+                "{query} searched {searched}"
+            ),
+        }
+        previous = Some(matched);
+    }
+    let history = window.query_history.borrow();
+    assert!(
+        history
+            .exact(window.query_key.as_ref().unwrap(), &window.snapshot)
+            .is_none(),
+        "a content result never stands in for a later identical query"
+    );
+    drop(history);
 
     // A root change searches the new scope and narrows within it.
     window.directory_scope = Some(fixture.0.join("sub"));
