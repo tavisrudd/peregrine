@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1081
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1046 agent finding, 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a81a-94d9-7761-a3fd-0d0bf0de0588
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+#+title: C1081 — Buffer list checks unloaded files on the UI thread
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a81a-94d9-7761-a3fd-0d0a9b92e733
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+
+Where: the buffer list (=C-x C-b= and the buffer switcher's candidates),
+built by =Navigation::buffer_list= in
+[[file-rev:ea972d4f2:src/tui/navigation/buffer_list.rs][buffer_list.rs]].
+
+Today, for each remembered buffer that is not loaded, the list calls
+=Path::is_file= on its path while building the rows, on the UI thread, to
+drop files that no longer exist. That is one blocking filesystem call per
+unloaded entry each time the list is built.
+
+Why it matters: =performance.org= keeps filesystem work off the UI thread; on
+a slow or network-mounted path (or the sacrificial cache SSD that drops under
+load) each call can stall input.
+
+Target: the list shows the last known state without touching the filesystem
+on the UI thread; existence is checked on a worker (for example with the
+file stamps navigation already keeps) and stale rows drop when that result
+arrives, with no loading state.
+
+Origin: found by the C1046 agent, 2026-11-04; pre-existing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a81a-94d9-7761-a3fd-0d09c6112269
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+
+Allowed paths: =src/tui/navigation/buffer_list.rs=, its tests, and the
+worker owner it reuses. Done when: a test shows the list builds without a
+filesystem call for unloaded entries and a deleted file drops after the
+worker result.
+
+* TODO Existence check off the UI thread
+:PROPERTIES:
+:ID: org:01a1a81a-94d9-7761-a3fd-0d080892d05b
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+
+Move the unloaded-file existence check off the UI thread.
