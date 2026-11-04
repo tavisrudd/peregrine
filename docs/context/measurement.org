@@ -1250,8 +1250,9 @@ every key, so each key's installed result precedes the next key. A probe query
 fences detached discovery, since match counts appear only once it completes.
 The counter covers the viewer's whole process tree (worker threads and child
 processes included) and is enabled only around a class's measured keys:
-appends (=rodu= after =p=), Backspace from =produ=, and content keys (=mi= of
-=#permi=, first root only). Fixed observation windows before and after the
+the first key (=p=, which moves the selection from the focused root to a file
+and so adds its preview), appends (=rodu= after =p=), Backspace from =produ=,
+and content keys (=mi= of =#permi=, first root only). Fixed observation windows before and after the
 measured keys let detached preview and metadata work land in the key that
 caused it. =--picker-typing-tree SOURCE:N= adds a cached tree of empty files at
 the first =N= paths =rg --files= lists under =SOURCE=: real names at a bounded

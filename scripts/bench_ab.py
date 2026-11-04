@@ -682,6 +682,9 @@ def run_picker(args, arms, out, env) -> dict:
 # measured keys.
 TYPING_OPEN = [("xd", 1, 0), ("e", 1, 0), ("\x7f", 1, 0)]
 TYPING_CLASSES = {
+    # The opening ends at an empty query with the root focused; the first key
+    # moves the selection to a file and adds its preview.
+    "first": ([], list("p")),
     "append": (list("p"), list("rodu")),
     "backspace": (list("produ"), ["\x7f"]),
     "content": (list("#per"), list("mi")),
@@ -851,6 +854,9 @@ class PickerTests(unittest.TestCase):
         runs, measured = typing_runs("append")
         self.assertEqual([runs[index][0] for index in measured], list("rodu"))
         self.assertEqual(runs[:len(TYPING_OPEN)], TYPING_OPEN)
+        runs, measured = typing_runs("first")
+        self.assertEqual([runs[index][0] for index in measured], ["p"])
+        self.assertEqual(measured.start, len(TYPING_OPEN))
         runs, measured = typing_runs("backspace")
         self.assertEqual([runs[index][0] for index in measured], ["\x7f"])
         self.assertEqual("".join(runs[index][0] for index in range(3, measured.start)), "produ")
