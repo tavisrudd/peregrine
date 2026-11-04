@@ -3438,7 +3438,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 
 | Face                            | Default                                  | Used for                                                               |
 |---------------------------------|------------------------------------------|------------------------------------------------------------------------|
-| `org-level-1`                   | #51afef bold                             | Level 1 headings.                                                      |
+| `org-level-1`                   | #afd7ff bold                             | Level 1 headings.                                                      |
 | `org-level-2`                   | #c57bdb                                  | Level 2 headings.                                                      |
 | `org-level-3`                   | #a991f1 bold                             | Level 3 headings.                                                      |
 | `org-level-4`                   | #7cc3f3 bold                             | Level 4 headings.                                                      |

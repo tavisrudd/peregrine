@@ -251,7 +251,7 @@ faces! {
     WHICH_KEY_PREFIX "which-key-prefix" = fg(189, 165, 238).bold();
     // Org and Markdown documents.
     /// Level 1 headings.
-    ORG_LEVEL_1 "org-level-1" = fg(81, 175, 239).bold();
+    ORG_LEVEL_1 "org-level-1" = fg(175, 215, 255).bold();
     /// Level 2 headings.
     ORG_LEVEL_2 "org-level-2" = fg(197, 123, 219);
     /// Level 3 headings.

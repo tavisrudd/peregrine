@@ -43,7 +43,7 @@ fn theme(name: &str, faces: &[(FaceId, FaceAttributes)]) -> Theme {
 fn default_sgr_strings_are_the_renderers_historic_literals() {
     let theme = default_theme();
     let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
-    assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;81;175;239m");
+    assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;175;215;255m");
     assert_eq!(ansi(ORG_LEVEL_2), "\x1b[38;2;197;123;219m");
     assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
     assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
