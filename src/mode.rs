@@ -191,6 +191,18 @@ impl MajorMode {
         self.lineage().map(|mode| mode.commands)
     }
 
+    /// The major maps the keymap searches for this mode: its own, then each
+    /// parent's that binds keys. A parent without keys (`outline-mode`,
+    /// `text-mode`) has no map, so leaving it out saves a lookup per key.
+    pub(crate) fn keymap_names(&'static self) -> impl Iterator<Item = Name> {
+        std::iter::once(self.name).chain(
+            self.lineage()
+                .skip(1)
+                .filter(|mode| !mode.keys.is_empty())
+                .map(|mode| mode.name),
+        )
+    }
+
     /// Whether this mode is `ancestor` or derives from it.
     #[cfg(test)]
     pub(crate) fn derives_from(&'static self, ancestor: &'static MajorMode) -> bool {

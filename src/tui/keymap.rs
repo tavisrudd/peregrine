@@ -1241,7 +1241,7 @@ impl Keymap {
                 .copied()
                 .map(Scope::Context)
                 .chain(minors.iter().rev().copied().map(Scope::Minor))
-                .chain(major.lineage_names().map(Scope::Major))
+                .chain(major.keymap_names().map(Scope::Major))
                 .chain(std::iter::once(Scope::Global))
         };
         if !self.state.active.iter().copied().eq(active()) {
@@ -1474,7 +1474,7 @@ impl Keymap {
                 .rev()
                 .copied()
                 .map(Scope::Minor)
-                .chain(major.lineage_names().map(Scope::Major))
+                .chain(major.keymap_names().map(Scope::Major))
                 .chain(std::iter::once(Scope::Global)),
         )
     }
