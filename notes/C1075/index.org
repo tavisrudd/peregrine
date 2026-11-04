@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1075
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C806 Go slice 2026-11-02: +60 MiB still resident 30 s after colouring a synthetic 3 MB Go file
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 15:44]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 16:55]
+  Note: 831ce7131
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -57,10 +61,15 @@ Allowed paths: research first, no source edits until the attribution is
 recorded on this card. Gate: a named owner for the retained bytes, measured
 on the synthetic file and a real file, for Python and Go.
 
-* TODO Resident memory stays raised after tree-sitter colouring a large file
+* DONE Resident memory stays raised after tree-sitter colouring a large file
 :PROPERTIES:
 :ID: org:01a1a034-8f7a-77fc-ae7b-13e0ae292622
 :ADDED: [2026-11-02 Mon 23:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 16:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:aeeec2e960a7e3af5
 :END:
 
 Attribute the retained resident memory after colouring a large file, and record the owner and whether it is reclaimable.
@@ -239,3 +248,52 @@ The attribution needs the temporary instrumentation described under
 Measurements: a sampler calling =mallinfo2= and then =malloc_trim(0)= at 30
 seconds. If the glibc free bytes it reports equal the RSS drop after the trim,
 the retained memory is freed tree memory. (opus-5.5-medium)
+
+** Fix
+:PROPERTIES:
+:ID: org:01a1a8fb-fe14-7158-990a-e55c7ea1dddb
+:ADDED: [2026-11-04 Wed 16:54]
+:END:
+Tree-sitter's C allocations now go to mimalloc (commit =831ce7131=). A
+load-time constructor beside the global allocator in
+[[file-rev:831ce7131:src/main.rs][main.rs]] (=TREE_SITTER_ALLOCATOR=, in
+=.init_array=, or =__mod_init_func= on macOS) calls =tree_sitter::set_allocator=
+with =mi_malloc=, =mi_calloc=, =mi_realloc= and =mi_free=. WASIX keeps its
+runtime allocator through the existing platform gate. The freed whole-source
+tree now lands in the pool thread's mimalloc heap, which the pool's forced
+collection after each job already returns.
+
+Supervisor's call: a constructor rather than a call at the top of =main=. The
+crate has one binary, =pere=, and its unit-test harness. The integration tests
+under =tests/= run that binary as a child process, and the workspace crates
+do not link tree-sitter. libtest offers no hook before it starts test threads,
+so a call in =main= could not cover the unit tests, and a test that parsed
+before the swap would free a glibc pointer through mimalloc. The constructor
+runs at load time in both binaries, before =main=, before any thread and before
+any tree-sitter object exists, so no parse can come first. Tests keep the
+counting global allocator; tree-sitter's C calls go straight to mimalloc
+and stay uncounted, as before, so the =count_allocations= tests are unchanged.
+
+Regression: =tree_sitter_allocates_from_the_process_heap= in
+=src/source_outline/tests.rs= checks with =mi_is_in_heap_region= that a parsed
+tree, its root subtree and the parser lie in mimalloc's heap. It does not
+depend on timing or on other tests. It fails with the constructor's section
+removed and passes with it.
+
+Fast instruction guard (=scripts/bench_fast.py= =1126a16ff= against
+=831ce7131=, core 21): pass on every workload, instruction ratios 0.9992 to
+1.0001, inside the A/A null.
+
+Resident check on retained release builds, unpinned, VmRSS 31 seconds after
+opening in a 100×30 terminal, two openings each:
+
+| File         | Arm                  | Peak (MiB)  | At 31 s (MiB) |
+|--------------+----------------------+-------------+---------------|
+| synthetic Go | main =1126a16ff=     | 416.4–417.6 | 409.0–409.0   |
+| synthetic Go | fix =831ce7131=      | 403.5–410.3 | 290.3–293.9   |
+| =opGen.go=   | main =1126a16ff=     | 221.8–224.5 | 220.8–222.0   |
+| =opGen.go=   | fix =831ce7131=      | 219.0–219.6 | 167.2–167.8   |
+
+The fix's resident size at 31 seconds matches the size after the
+diagnostic =malloc_trim= above (291 and 168 MiB), so the freed tree is no
+longer retained, and the peak is a little lower. (opus-5.5-medium)
