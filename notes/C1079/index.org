@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1079
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-04, link and level-1 heading colour question
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a7f0-8519-7141-8e83-9ef8dd287e97
+:ADDED: [2026-11-04 Wed 12:02]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-04 Wed 12:02]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:END:
+#+title: C1079 — Level-1 headings get their own colour, distinct from links
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a7f0-8519-7141-8e83-9ef70af0edd2
+:ADDED: [2026-11-04 Wed 12:02]
+:END:
+
+Where: the default theme's faces, used by Org and Markdown document views and
+the outline tree. Today the =org-level-1= face (level-1 headings) and the
+=link= face share the colour =#51afef= in
+[[file-rev:37cda0b8b:src/tui/faces.rs][faces.rs]], so a link inside a
+level-1 heading differs from the heading only by its underline.
+
+Why it matters: links in top-level headings are hard to see.
+
+Target: =org-level-1= becomes the pale sky blue =#afd7ff= (xterm colour 153,
+sampled from Tavis's reference screenshot), still bold; =link= keeps
+=#51afef= bold underline. Nothing else changes colour.
+
+Origin: Tavis, 2026-11-04, answering the shared-colour question left open
+when C1069 was cancelled.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a7f0-8519-7141-8e83-9ef667ae33dd
+:ADDED: [2026-11-04 Wed 12:02]
+:END:
+
+Allowed paths: =src/tui/faces.rs=, tests that assert the old level-1
+colour, the face table in =README.md=. Done when: the default
+=org-level-1= is =#afd7ff= bold, tests pass, and a screenshot at 100 and 54
+columns of an Org file with a link in a level-1 heading shows the two colours
+apart.
+
+* TODO Level-1 heading colour
+:PROPERTIES:
+:ID: org:01a1a7f0-8519-7141-8e83-9ef585b3deb7
+:ADDED: [2026-11-04 Wed 12:02]
+:END:
+
+Change the default =org-level-1= colour to =#afd7ff= and update its README
+row and any test that pins the old value.
