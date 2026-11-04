@@ -15,30 +15,35 @@ because their generated text is the buffer's prepared text, exactly as in
 Emacs. The rows that are second-class today are content rows that the TUI
 inserts into a file buffer's rendered output after rendering: the =Title:=
 row of an Org file with a distinct title, and a card view's =Groups:= and
-=Depends on:= rows. They have no bytes in the prepared
-text, so no cell on them carries a stop, and every behaviour that reaches
-them (search landing, the cursor's first move, reload, Enter, the window
-start) needs its own branch. No folded-heading summary text exists today; fold
-indicators are decoration, as are frames, rules and gutters.
+=Depends on:= rows. They have no bytes in the prepared text, so no cell on
+them carries a stop, and every behaviour that reaches them (search landing,
+the cursor's first move, reload, Enter, the window start) needs its own
+branch. No folded-heading summary text exists today; the renderer's other
+written text is classified below.
 
-The proposal keeps the position type and removes the exception at its source.
-One invariant: every content glyph a window paints is prepared text of its
-buffer; only decoration has no byte. A mode gets text into the prepared text
-in one of two ways, as an Emacs buffer does: the bytes come from the file, or
-the mode generates them into its projection (as generated buffers already
-do). Nothing inserts content rows after rendering. Under that invariant point,
-cursor motion, isearch, mouse targets, link selection, marks and the
-current-line highlight need no generated-row case, and the special cases
-listed below are deleted rather than generalised. The C901 branch is not
-merged; its regression tests become the acceptance tests of the card-row
-slice.
+The design keeps the position type and removes the exception at its source.
+One invariant: every readable glyph a window paints corresponds to prepared
+text of its buffer; only pure decoration (drawn borders, frames, gutters and
+glyph indicators) has no stop. The title and card rows render from the
+file's own bytes inside the hidden meta section, and their labels are not new
+text at all: =Title:=, =Groups:= and =Depends on:= are the file's
+=#+title:=, =:GROUPS:= and =:DEPENDS_ON:= keys shown with changed case and
+punctuation, mapped character by character through the renderer's existing
+replacement runs, so every label letter is a stop with an exact file byte.
+No synthetic bytes, no copy of the file and no second position system are
+needed. Display order governs motion, isearch and clicks; byte order governs
+identity, marks, the outline and editor handoff. When =d= paints the raw
+meta section beside the rendered rows, the window point carries which copy
+it is on. Plain output shows the same rendered rows, because they now come
+from the renderer that plain output already uses.
 
-For the card and title rows the recommendation is to present the file bytes
-they already show (the =#+title:= line and the meta drawer's =GROUPS= and
-=DEPENDS_ON= values) through ordinary renderer replacement and reordering,
-which needs no copy of the file and keeps exact source correspondence.
-Generated projection text stays the rule for future text that has no source
-at all. The decisions are in the last section.
+Under the invariant, point, cursor motion, isearch, mouse targets, link
+selection, marks and the current-line highlight need no generated-row case,
+and the special cases listed below are deleted rather than generalised. The
+C901 branch is abandoned; its regression tests become acceptance tests of
+the card-row slice. Tavis's answers of 2026-11-04 are recorded under the
+card's decisions and the window plan's =decision-uniform-buffer-rows=; the
+questions they opened are in the last section.
 
 * Inventory of generated-row handling
 :PROPERTIES:
@@ -55,7 +60,10 @@ which splices the =Title:= row from =org_title_row_in= and the card rows from
 runs and marks the new rows with =None= in =source_lines=. Their links are
 =Drawn::owned= entries whose targets live in
 [[file-rev:5cd8d6be4:src/render.rs][RenderOutput::owned_targets]] rather than
-in any text. Everything below follows from that.
+in any text. Plain output never shows them, because
+[[file-rev:5cd8d6be4:src/render.rs][render_document_named]] prints its own
+title and path header lines and the TUI splice happens outside the renderer.
+Everything below follows from that.
 
 ** Point model
 :PROPERTIES:
@@ -167,8 +175,54 @@ in any text. Everything below follows from that.
   row (=point_line= is =cursor=), so it already highlights generated rows; no
   change.
 - Region and copy: there is no region yet (the kill ring is future work), so
-  nothing to change; a region of two =PreparedPosition= values is uniform by
-  construction under this proposal.
+  nothing changes now; the ordering rule below says how a region will order
+  over rows shown out of file order.
+
+** Renderer-written readable text
+:PROPERTIES:
+:ID: org:01a1a89e-347c-71f3-a152-83975d360774
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+The renderer classifies every byte it emits through
+[[file-rev:5cd8d6be4:src/render/provenance.rs][provenance::Kind]]: =Copied=
+(file bytes), =Replacement= (shown differently but standing for real syntax,
+exposing that syntax's endpoints), =Hidden= (syntax shown as nothing),
+=Decoration= (no source) and =Appearance= (styling). Under Tavis's rule that
+all readable text is reachable and only pure decoration has no stop, the
+renderer-written text falls as follows.
+
+| Text                            | Kind today      | Class      |
+|---------------------------------+-----------------+------------|
+| Heading bullets (=●=, =○=)      | Replacement     | Readable   |
+| List bullets (=–=, =➤=, =•=)    | Replacement     | Readable   |
+| TODO marker replacing keyword   | Replacement     | Readable   |
+| TODO marker beside the keyword  | Decoration      | Indicator  |
+| Case-normalised keywords        | Replacement     | Readable   |
+| Link descriptions, inferred     | Copied or       | Readable   |
+| labels                          | Replacement     |            |
+| Link targets and brackets       | Hidden          | Hidden     |
+| Entities, scripts, math         | Replacement     | Readable   |
+| Block frame label (kind,        | Copied          | Readable   |
+| language)                       |                 |            |
+| Heading level numbers (=₂=)     | Decoration      | Indicator  |
+| Anchor flag (=🏳=)              | Decoration      | Indicator  |
+| Fold marks (=⤷=, =…=, =↴=)      | Decoration      | Indicator  |
+| Wrap mark (=↪=), continuation   | Decoration      | Decoration |
+| indent                          |                 |            |
+| Table borders and rule rows     | Decoration      | Decoration |
+| Block frames, source gutter     | Decoration      | Decoration |
+| =Title:=, =Groups:=,            | Spliced, no run | Readable   |
+| =Depends on:= rows              |                 |            |
+| Card row =…= cut and =, =       | Spliced, no run | Readable   |
+| separators                      |                 |            |
+
+Readable text other than the spliced rows already reaches point through its
+replacement or copied run. The open question is the "Indicator" class: single
+glyphs or digits that the renderer derives from structure rather than from
+any word in the file (a level number, the marker shown beside a keyword, the
+anchor flag, the fold marks). They read as signs rather than text, the way
+Emacs shows them through =display= strings and fringe bitmaps; the decision
+list asks whether they count as decoration.
 
 ** Already uniform, for comparison
 :PROPERTIES:
@@ -225,13 +279,14 @@ The difference that matters: peregrine renders a projection and then lays it
 out, so the displayed rows are a function of prepared text, width and folds.
 Emacs never has a displayed row that is not either buffer text or a display
 string. Peregrine's card rows are the analogue of an overlay =before-string=
-holding links, which Emacs cannot point into either; Tavis's direction is
-that such text should be buffer text instead. Peregrine also differs because
-its proven source correspondence is stricter than Emacs's: a position knows
-whether its byte was copied from the file or generated, and physical
+holding links, which Emacs cannot point into either. Tavis's rule goes
+further than Emacs in one respect: Emacs keeps point off =display= strings,
+while peregrine makes every readable glyph a stop, including a relabelled
+key. That works because a replacement run still names the real syntax it
+stands for. Peregrine's proven correspondence is also stricter than Emacs's:
+a position knows whether its byte was copied from the file, and physical
 consumers (editor handoff, saved marks, survey writes, picker locations) use
-only the copied form. That distinction already lives in =Origins= and needs
-no new type.
+only the copied form. That distinction already lives in =Origins=.
 
 * Proposed position model
 :PROPERTIES:
@@ -244,35 +299,154 @@ no new type.
 :ID: org:01a1a7fa-29c7-77da-9300-4a2e422401c9
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
-Every content glyph a window paints is prepared text of the buffer it shows,
-reached through the renderer's provenance runs. Decoration (frames, rules,
-gutters, wrap and fold sigils, truncation ellipses) carries no byte and is
-never a stop, as Emacs display strings are not. No code inserts content rows
-into a rendered output after rendering.
+Every readable glyph a window paints belongs to a provenance run that names
+prepared bytes (=Copied= or =Replacement=). Pure decoration carries no byte
+and is never a stop. No content rows are added after rendering: that splice
+is what makes rows flicker into place and shift the rows below them, so a
+real need for one is discussed with Tavis rather than refused by rote.
 
-A mode puts text into the prepared text in one of two ways:
+A mode gets readable text onto the screen in one of three ways, in order of
+preference:
 
-1. Presented file bytes: rows that show facts the file already holds are
-   rendered from those bytes, with replacement endpoints where the label
-   differs from the syntax (=#+title:= shown as =Title:=, =:GROUPS:= shown
-   as =Groups:=) and reordering where the display order differs from the
-   file. This is Emacs's =display= property over real text.
-2. Generated projection text: text with no source bytes is written by the
-   mode into its projection, with =Mapping::Anchor= origins naming the
-   source position it describes, as generated buffers and Markdown already
-   do. This is Emacs's inserted text.
+1. File bytes, possibly shown differently: copied text, and replacement runs
+   for relabelled syntax. This is Emacs's =display= property over real text,
+   and it covers every row that shows a fact the file holds.
+2. An anchored replacement: a short word the renderer writes that stands
+   for no syntax of its own is a =Replacement= run over the nearest real
+   syntax it describes (for example the keyword it follows). Each glyph is a
+   stop at that syntax's endpoints; the cell hint keeps the exact column
+   while the layout stands, and a reflow restores point to the run's start.
+3. Generated projection text: longer text with no source is written by the
+   mode into its projection with =Mapping::Anchor= origins, as generated
+   buffers and Markdown already do. This is Emacs's inserted text. It costs
+   an owned copy of the file and is used only where a feature needs it,
+   after discussion under the standing rule.
+
+** Labels on the title and card rows
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c95cf3254b
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+The labels are relabelled keys, so they take the first way. The renderer
+already normalises case with one replacement run per character, which gives
+each displayed character its own file byte. Applied to the three keys:
+
+| Shown         | File bytes       | Runs                                     |
+|---------------+------------------+------------------------------------------|
+| =Title:=      | =#+title:=       | =#+= hidden; letters per character;      |
+|               |                  | =:= copied                               |
+| =Groups:=     | =:GROUPS:=       | leading =:= hidden; letters per          |
+|               |                  | character; =:= copied                    |
+| =Depends on:= | =:DEPENDS_ON:=   | leading =:= hidden; letters per          |
+|               |                  | character; =_= replaced by a space;      |
+|               |                  | =:= copied                               |
+
+The title text, the card state (=TODO_STATE=) and every card ID are copied
+bytes of their values. Separators between IDs are copied where the file uses
+=, =, and a replacement of the separating whitespace where it uses spaces.
+The =…= cut disappears because the rows wrap. Every glyph on these rows is
+therefore a stop with an exact file byte, a click or search lands on it like
+any other text, and editor handoff opens the property line at the right
+column. Card IDs become links through the renderer's link classification and
+the shared link resolver (a card ID resolves to its sibling card's
+=index.org=), so =Drawn::owned= and =owned_targets= retire and Enter after a
+search for the second ID opens the second ID by its byte.
+
+** Ordering over rows out of file order
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c8b85d1952
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+The title row shows bytes that come after the meta drawer, and both sit in
+the hidden =meta= or =COMMENT meta= section, while the rows show at the top.
+Two orders coexist, each owning a fixed set of behaviours:
+
+- Display order owns cursor motion (it walks painted cells), isearch (its
+  corpus is the plain rows in display order, so the next match is the next
+  one shown, and the match count follows the screen), clicks and the
+  current-line highlight. None of these change.
+- Byte order owns identity: saved marks, history, reload transfer, editor
+  handoff, the outline and a future region's text (a region from the title
+  row to the =Groups:= row covers the bytes between them in the file, as
+  Emacs regions follow logical order even when display reorders).
+
+Two lookups assume rows are monotone in file order and must use the
+renderer's existing source-order index for reordered layouts (the one tables
+use) instead: byte to row (=row_for_position=, mark and search restoration)
+and line to row (=first_row_at_or_after=, line jumps). A line jump resolves
+the line to its first byte and that byte to its painted row, falling back to
+the first row at or after the line only when the byte is not painted.
+=source_lines= stays the monotone line index; the rendered metadata rows are
+not entered in it, so its binary searches stay valid.
+
+Byte order also places these rows inside the meta heading for outline
+questions. The rendered metadata rows count as front matter, as the outline's
+preamble entry already does for text before the first heading: no header
+breadcrumb, =TAB= changes no fold, narrowing treats them as the preamble, and
+outline motion from them goes to the first real heading.
+
+** Two painted copies under the metadata toggle
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c704f3b6f7
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+With =d= on, the raw =#+title:= line and the meta drawer are painted in file
+order as well as the rendered rows at the top, so their bytes appear twice.
+Both copies are readable text, so both have stops.
+
+- Point: the window point gains a copy selector beside its affinity, naming
+  the rendered copy or the raw copy of a byte inside the rendered metadata
+  ranges; for every other byte it is ignored. This is an occurrence of a
+  position, not a second position kind, as an included file's occurrence
+  already is in prepared text. Marks and state transfer carry it.
+- Which copy a byte alone means: the rendered copy, because it is always
+  painted, so a byte from a search endpoint, a link landing or an older mark
+  never depends on the =d= state.
+- Turning =d= off with point on the raw copy moves point to the rendered
+  copy of the same byte through the existing hidden-point proxy; turning =d=
+  back on with no motion in between restores the raw copy, as revealing a
+  fold restores point today.
+- Search reports and highlights both copies, each as its own occurrence in
+  display order, so the count includes both; landing on a match installs the
+  copy of the row it is on. Search reconstruction captures the selector, so
+  its rule of following only a unique correspondence keeps holding.
+- Click: a click on either copy puts point on that copy. A click on a card
+  ID in the rendered row opens it, as any link does; in the raw drawer the
+  IDs are shown as typed (see the open decisions).
+- Byte to row lookup takes the selector, so it stays unique.
+
+** Plain output
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c6f7816454
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+The rows come from the renderer, which =render_document_named= already
+calls for plain output, so plain output gains them without a second
+implementation and without an option to hide them. A card printed by
+=pere FILE= without a terminal, or with =--pretty=, shows =Groups:= and
+=Depends on:= rows at the top of the body, wrapped to the output width, with
+IDs printed as text (coloured as links with =--pretty=). =pere peek= of a
+heading is unchanged, because a heading section does not start the
+document. The existing plain header already prints the title and path, so
+whether the body also prints the =Title:= row is an open decision. Tests
+that print card fixtures change: the CLI query tests whose =member.org=
+fixture carries =GROUPS=, render tests over card fixtures, and the output
+style tests; agents and the =c= tool reading a card through =pere= see the
+new rows.
 
 ** How point addresses every row
 :PROPERTIES:
 :ID: org:01a1a7fa-29c7-77da-9300-4a2da17db7ad
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
-Point stays a =PreparedPosition= with affinity, and the window keeps its
-cell hint (=VisualPoint=) and preferred column. Every content row then has
-stops, so =set_point_row=, row motion, word motion, =C-a= and =C-e=, search
-landing and clicks reach it through the code they use for any other row.
-Decoration-only rows have no stops and are passed over, as Emacs passes over
-a line made only of a display string (see the decision on table rules).
+Point stays a =PreparedPosition= with affinity and, for rendered metadata
+bytes only, the copy selector; the window keeps its cell hint
+(=VisualPoint=) and preferred column. Every readable row then has stops, so
+=set_point_row=, row motion, word motion, =C-a= and =C-e=, search landing
+and clicks reach it through the code they use for any other row. A new
+window's point starts on the first row, the title row where there is one.
+Rows made only of decoration, such as table borders, have no stops and are
+passed over.
 
 ** How file-backed correspondence stays proven
 :PROPERTIES:
@@ -280,8 +454,8 @@ a line made only of a display string (see the decision on table rules).
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
 =PreparedPosition::copied_origin= remains the only proof of a file byte. For
-presented file bytes it holds, so editor handoff and store-link on a
-=Groups:= row open the meta drawer's =GROUPS= line, exactly. For generated
+the title and card rows it holds for every copied character; a relabelled
+label letter names its key byte. For an anchored replacement or generated
 projection text it is absent and =origin= returns the anchor, so a mark
 restores to the anchor's line and editor handoff opens there at column 1;
 nothing fabricates a column or writes to such a byte. The physical-coordinate
@@ -297,21 +471,29 @@ projection whose prepared lines differ from the file's.
 :END:
 Each behaviour extends exactly one existing owner:
 
-| Behaviour              | Owner it extends                    |
-|------------------------+-------------------------------------|
-| Title and card rows    | Org renderer metadata presentation  |
-|                        | (replacement, source-order index)   |
-| Card ID links          | Inline link classification and link |
-|                        | resolution; =Drawn::owned= retires  |
-| Text with no source    | The mode's projection, as           |
-|                        | =from_generated= buffers do         |
-| Invariant check        | =RenderOutput::index_rows_in=       |
-| Physical coordinates   | =PreparedPosition::origin=,         |
-|                        | =copied_origin=                     |
-| Point, motion, search, | Unchanged; generated-row branches   |
-| clicks                 | retire                              |
+| Behaviour              | Owner it extends                       |
+|------------------------+----------------------------------------|
+| Title and card rows    | Org renderer, presenting the meta      |
+|                        | section (shared by viewer and plain    |
+|                        | output)                                |
+| Labels                 | Per-character replacement runs of case |
+|                        | normalisation                          |
+| Card ID links          | Inline link classification and link   |
+|                        | resolution; =Drawn::owned= retires     |
+| Out-of-order lookups   | The renderer's source-order index      |
+| Front-matter treatment | The outline's preamble entry           |
+| Copy under =d=         | Window point (beside affinity) and the |
+|                        | hidden-point proxy                     |
+| Short sourceless words | Replacement runs over real syntax      |
+| Long sourceless text   | The mode's projection, as              |
+|                        | =from_generated= buffers do            |
+| Invariant check        | =RenderOutput::index_rows_in=          |
+| Physical coordinates   | =PreparedPosition::origin=,            |
+|                        | =copied_origin=                        |
+| Motion, search, clicks | Unchanged; generated-row branches      |
+|                        | retire                                 |
 
-Retiring, once the leading rows are gone: =prepend_org_leading_rows=,
+Retiring, once the spliced rows are gone: =prepend_org_leading_rows=,
 =org_title_row_in=, =org_card_link_rows=, =owned_targets=,
 =leading_unmapped_rows= and =App::leading_rows=, =start_below_leading_rows=,
 =unproven_content_row= and =nearest_start=, =Point::Leading= and
@@ -324,26 +506,29 @@ viewport preview and projection.
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
 Draw path: the three header rows gain ordinary stops, about 300 cell-proof
-writes at a few nanoseconds each, under a microsecond per full repaint, and
-about six 40-byte provenance runs. The chrome's per-relayout =format!= of
-those rows disappears, so warm relayout allocations should fall slightly.
-Motion path: unchanged code; the =nearest_start= branch disappears. Search:
-the corpus already contains these rows. Preparation for presented file bytes:
-none, because the prepared text stays the borrowed file. Generated
-projection text, where used, makes the prepared text an owned copy: one
-memcpy of the file on the preparation worker (about 0.2 ms per MB, under
-1 ms for the 3.46 MB fixture) and one extra copy of the file in memory, paid
-only by buffers that carry such text.
+writes at a few nanoseconds each, under a microsecond per full repaint. The
+per-character label runs add about 30 runs of 40 bytes, about 1.2 KB per
+layout, built once per relayout; the chrome's per-relayout =format!= of
+those rows disappears. Motion path: unchanged code; the =nearest_start=
+branch disappears, and the copy selector is one range check against at most
+four rendered metadata ranges, only when a byte is resolved to a row.
+Search: the corpus already contains these rows; under =d= it holds the raw
+copy too, a few extra rows. Lookups through the source-order index cost a
+binary search, as for tables. Preparation: none, because the prepared text
+stays the borrowed file. Generated projection text, if a later feature needs
+it, makes the prepared text an owned copy: one memcpy on the preparation
+worker (about 0.2 ms per MB, under 1 ms for the 3.46 MB fixture) and one
+extra copy of the file in memory, paid only by that buffer.
 
 ** What C901 becomes
 :PROPERTIES:
 :ID: org:01a1a7fa-29c7-77da-9300-4a291f5ce2b0
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
-The branch =claude/C901= is not merged.
+The branch =claude/C901= is abandoned.
 [[file-rev:557777560:src/tui/document_view/search.rs][RenderedLinkSelection]],
 =rendered_link_span= and =land_on_unpositioned_row= are a second, layout-bound
-focus model that this design makes unnecessary: once card IDs are prepared
+focus model that this design makes unnecessary: once card IDs are file
 bytes, search lands with an ordinary endpoint and =point_link_span= finds the
 second ID by its byte. Its tests in
 [[file-rev:557777560:src/tui/link_preview/tests.rs][the link preview tests]]
@@ -382,19 +567,29 @@ same reason: a stop without a byte cannot survive reflow, cannot become a
 mark and cannot be compared with other positions, so each consumer would need
 the generated-row case back.
 
-** Generated prefix in the prepared text for the card rows
+** Generated label text in the prepared text
 :PROPERTIES:
 :ID: org:01a1a7fa-29c7-77da-9300-4a25355dfddc
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
-Emit =Title:=, =Groups:= and =Depends on:= as generated projection text at
-the start of every card's prepared text. It would give these rows preamble
-semantics with no renderer reordering. Not recommended for these rows:
-prepending shifts every prepared byte of the file away from its source byte,
-which forces an owned copy of every Org file with a distinct title, and every
-consumer that today relies on Org prepared bytes equalling file bytes would
-need an audit. Their facts are in the file already, so presenting those bytes
-is cheaper and more exact. It remains the rule for text with no source.
+Write the labels (or whole rows) as generated projection text, either as a
+prefix of the prepared text or as a tail that the Org scanner does not
+parse. A prefix shifts every prepared byte of the file away from its file
+byte and forces an owned copy of every titled Org file; a tail keeps file
+bytes in place but still forces the copy and adds a region of prepared text
+that the scanner must skip. Both give the labels anchored rather than exact
+positions. Rejected because the labels are relabelled keys that the file
+already holds, which per-character replacement maps exactly at no cost.
+
+** Raw copy without stops under the metadata toggle
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c5495c19f5
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+Under =d=, keep stops only on the rendered rows and paint the raw section as
+decoration, so each byte has one stop and no selector is needed. Rejected:
+it breaks Tavis's rule that all readable text is reachable, and a click on
+the raw drawer would do nothing.
 
 ** A separate generated text segment per buffer
 :PROPERTIES:
@@ -412,36 +607,52 @@ under another name.
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
 
-Each slice is one card. Order matters: the guard first, so no new exception
-appears while the old ones are removed.
+Each slice is one card. The guard comes first so no new exception appears
+while the old ones go; the card rows come before the title row because they
+carry the C901 acceptance tests and the link change.
 
-1. Content-glyph invariant guard.
+1. Readable-glyph invariant guard.
    Allowed paths: =src/render.rs= (=index_rows_in=), =src/render/provenance.rs=,
    their tests, =docs/context/render.org=.
-   Done when: a test renders the card, title, table and generated-buffer
-   fixtures and fails if a painted non-decoration glyph has no provenance run,
-   with an explicit allowlist holding only today's leading rows; the guard
-   adds no work to release builds.
-2. Card rows from the meta drawer's bytes.
-   Allowed paths: =src/render.rs= and =src/render/= (metadata presentation,
-   replacement and reordering), =src/document/structure.rs= (card ID ranges),
-   =src/tui/link_resolution.rs= (card ID targets),
-   =src/tui/document_view/chrome.rs=, =src/tui/document_view/projection.rs=,
-   their tests, =README.md=, =docs/context/render.org=,
-   =docs/context/navigation-and-pickers.org=.
+   Done when: a test renders card, titled, table, block and generated-buffer
+   fixtures and fails if a painted glyph outside the decoration and indicator
+   classes has no =Copied= or =Replacement= run, with an allowlist holding
+   only today's spliced rows; the guard adds no work to release builds.
+2. Card rows rendered from the meta drawer.
+   Allowed paths: =src/render.rs= and =src/render/= (meta section
+   presentation, per-character label runs, source-order index use),
+   =src/document/structure.rs= (card ID ranges), =src/tui/link_resolution.rs=
+   (card ID targets), =src/tui/document_view/chrome.rs=,
+   =src/tui/document_view/projection.rs=, =src/tui/document_outline.rs=
+   (front-matter membership), =src/cli/tests.rs=, =tests/query_output.rs=,
+   =tests/output_style.rs=, their tests, =README.md=,
+   =docs/context/render.org=, =docs/context/navigation-and-pickers.org=.
    Done when: the ported C901 tests pass through ordinary point (search to
    the second ID, Enter opens it; identical labels by occurrence; passive
-   preview follows); Up, Down, =C-f=, =M-f= and a click reach every ID; the
-   rows belong to front matter for the header, folds and narrowing;
-   =Drawn::owned= and =owned_targets= are gone; the guard allowlist loses the
-   card rows; terminal check at desktop and phone width.
-3. Title row from the =#+title:= bytes, with the card state from the drawer.
-   Allowed paths: as slice 2, without link resolution.
-   Done when: =org_title_row_in= and =prepend_org_leading_rows= are gone, the
-   title row is reachable by motion, search and click, the guard allowlist is
-   empty, and opening a card or titled file still starts point on the first
-   row per the decision below.
-4. Leading-row special cases retire.
+   preview follows); motion, search and clicks reach every label letter and
+   ID; rows wrap; byte and line lookups go through the source-order index;
+   the rows are front matter for the header, =TAB= and narrowing; plain and
+   =--pretty= output show the rows and their tests are updated;
+   =Drawn::owned= and =owned_targets= are gone; with =d= on, byte lookups
+   resolve to the rendered copy (the selector comes in slice 4); terminal
+   check at desktop and phone width.
+3. Title row rendered from the =#+title:= line and the card state.
+   Allowed paths: as slice 2, without link resolution, plus
+   =src/tui/document_view.rs= (start on the first row).
+   Done when: =org_title_row_in= and =prepend_org_leading_rows= are gone;
+   the title row's label, state and title are reachable by motion, search
+   and click; a new window starts on it; plain output follows the open
+   title decision; the guard allowlist is empty.
+4. Copy selector for the metadata toggle.
+   Allowed paths: =src/tui/document_view/position.rs=,
+   =src/tui/cursor_visibility.rs=, =src/tui/state_transfer.rs=,
+   =src/tui/mark_ring.rs=, =src/tui/document_view/search.rs=,
+   =src/tui/document_view/search_transfer.rs=, =src/render.rs= (row lookup
+   by copy), their tests, =docs/context/drawing-and-input.org=.
+   Done when: with =d= on, motion, clicks and search land on either copy and
+   stay there across reflow; search counts and highlights both; =d= off and
+   on with no motion restores the raw copy; marks and reload keep the copy.
+5. Leading-row special cases retire.
    Allowed paths: =src/tui/document_view/position.rs=,
    =src/tui/document_view.rs=, =src/tui/cursor_dispatch.rs=,
    =src/tui/motion.rs=, =src/tui/state_transfer.rs=,
@@ -450,73 +661,87 @@ appears while the old ones are removed.
    =src/tui/document_view/viewport_preview.rs=,
    =src/tui/document_view/projection.rs=, =src/tui/interaction_diagnostics.rs=,
    their tests, =docs/context/drawing-and-input.org=.
-   Done when: =rg= finds none of the retired names; reload, geometry change and
-   search cancellation keep a point on a header row by its position; the
+   Done when: =rg= finds none of the retired names; reload, geometry change
+   and search cancellation keep a point on a header row by its position; the
    motion fast-build guard shows no regression.
-5. Physical coordinates through origins.
+6. Physical coordinates through origins.
    Allowed paths: =src/tui/document_view/position.rs=,
    =src/tui/store_link.rs=, =src/tui/external.rs=, their tests,
    =docs/context/file-info-and-external.org=.
    Done when: =prepared_line_column=, =editor_position= and =mark_for_line=
-   resolve through =origin= and =copied_origin=; a Markdown and an included-file
-   fixture hand the editor the file's line and column; an anchored byte hands
-   its anchor's line at column 1.
-6. Decoration rows policy, if Tavis chooses stops for source table rules.
-   Allowed paths: =src/render/= table writer and provenance, tests,
-   =docs/context/render.org=.
-   Done when: a rule line typed in the file exposes a replacement endpoint at
-   its line start and Up and Down land on it; renderer-inserted separators
-   stay without stops.
-7. Generated projection text for a mode, only when a first feature needs text
-   with no source (for example a backlinks list or a computed summary).
+   resolve through =origin= and =copied_origin=; a Markdown and an
+   included-file fixture hand the editor the file's line and column; a label
+   letter hands its key's line and column; an anchored byte hands its
+   anchor's line at column 1.
+7. Indicator glyphs, per the open decision.
+   Allowed paths: =src/render.rs=, =src/render/fused.rs=,
+   =src/render/provenance.rs=, their tests, =docs/context/render.org=.
+   Done when: each indicator in the inventory table is either a recorded
+   decoration class the guard accepts, or an anchored replacement over the
+   syntax it describes (a level number over the heading's stars, a marker
+   over its keyword, a fold mark over the folded element's opening line)
+   that motion, search and clicks reach.
+8. Generated projection text, only when a feature needs long text with no
+   source, after discussion with Tavis under the standing rule.
    Allowed paths: that mode's =Document= or =Provider= implementation,
    =src/document.rs= projection assembly, tests.
-   Done when: the feature's rows pass the guard with =Mapping::Anchor= origins
-   and need no change in point, motion, search or click code.
+   Done when: the feature's rows pass the guard with =Mapping::Anchor=
+   origins and need no change in point, motion, search or click code.
 
-* Decisions for Tavis
+* Decisions
 :PROPERTIES:
 :ID: org:01a1a7fa-29c7-77da-9300-4a2241c01a55
 :ADDED: [2026-11-04 Wed 12:12]
 :END:
 
-1. How the title and card rows become text.
-   Options: present the file's bytes with replacement and reordering;
-   generate a prefix into the projection.
-   Recommendation: present the file's bytes. No copy, exact editor handoff to
-   the property line, and no shift between prepared and file bytes.
-2. Card rows wider than the window.
-   Options: wrap like other text so every ID is reachable; keep the =…= cut,
-   leaving clipped IDs unreachable like any clipped glyph.
-   Recommendation: wrap, so the rows behave like text everywhere.
-3. Rows made only of decoration (table rules, inserted separators, block
-   frames).
-   Options: no stops, as Emacs skips display strings; stops on every such row;
-   stops only on rule lines typed in the file.
-   Recommendation: stops only on rule lines typed in the file (Emacs puts
-   point on a =|---|= line); renderer-inserted rows stay without stops.
-4. The =d= metadata switch with presented rows.
-   Options: =d= shows the raw =#+title:= line and meta drawer in place of the
-   presented rows; =d= shows both.
-   Recommendation: in place of, so one byte is never painted twice and
-   position lookup stays unique.
-5. Where a new window's point starts in a card or titled file.
-   Options: on the first row (the title), as Emacs starts at the beginning;
-   on the first row below the header rows, as today.
-   Recommendation: the first row. The reason for skipping them (no proven
-   cell) is gone.
-6. Plain output (=pere FILE= without a terminal, =--pretty=).
-   Options: show the presented title and card rows there too; keep them to
-   the viewer through an explicit renderer option.
-   Recommendation: keep them to the viewer through one explicit option, so
-   printed output and =pere peek= stay unchanged.
-7. The C901 branch.
-   Options: abandon it and port its tests to the card-row slice; merge it as
-   an interim fix.
-   Recommendation: abandon it; merging adds the second focus model this
-   design removes.
-8. A standing rule for future generated text.
-   Options: record "no content rows are inserted after rendering; text with
-   no source goes into the mode's projection" under
-   =decision-uniform-buffer-rows=; decide case by case.
-   Recommendation: record it, with the guard from the first slice enforcing it.
+** Decided 2026-11-04
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c4a9de1264
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+Tavis's answers, which this design follows: title and card rows render from
+the file's own bytes; wide card rows wrap; pure decoration has no stops and
+all readable text, generated labels included, is reachable; =d= shows the
+raw title line and meta drawer in addition to the rendered rows; a new
+window's point starts on the first row; plain output shows the =Groups:= and
+=Depends on:= rows; the C901 branch is abandoned and its tests ported; and
+no content rows are added after rendering, to avoid flicker and shifting
+rows, with any real need discussed with Tavis rather than refused by rote.
+
+** Open
+:PROPERTIES:
+:ID: org:01a1a89e-347b-75f6-9d7e-86c3a5047001
+:ADDED: [2026-11-04 Wed 15:11]
+:END:
+1. Indicator glyphs (heading level numbers, the TODO marker shown beside a
+   keyword, the anchor flag, fold marks).
+   Options: decoration, with no stops, as Emacs draws such signs through
+   display strings and the fringe; readable, each an anchored replacement
+   over the syntax it describes.
+   Recommendation: decoration. They are signs derived from structure, not
+   words; making them stops adds cursor positions that say nothing new, and
+   the syntax they mark is already reachable beside them.
+2. The =Title:= row in plain output, where the plain header already prints
+   the title and the path.
+   Options: the body shows the =Title:= row too and the header keeps its
+   title line (the title prints twice); the header's title line is replaced
+   by the body's =Title:= row, leaving the path line first; the body shows
+   only the card rows.
+   Recommendation: replace the header's title line with the body's =Title:=
+   row, so one implementation presents the title everywhere; the last option
+   needs the hiding option Tavis declined.
+3. Card IDs in the raw drawer under =d=.
+   Options: as typed (plain text, as the file shows them); links, like the
+   rendered row.
+   Recommendation: as typed. =d= means "show the file's metadata as it is",
+   and the rendered row a few lines up already holds the links.
+4. The canonical copy for a byte alone under =d=.
+   Options: the rendered copy always; the raw copy whenever =d= is on.
+   Recommendation: the rendered copy always, so a search endpoint, link
+   landing or saved mark lands in the same place whatever the toggle state.
+5. =--plain= markup (link targets and markers as typed).
+   Options: the card rows relabelled, as in default plain output; the keys
+   as typed (=:GROUPS: C779=).
+   Recommendation: relabelled. =--plain= keeps syntax visible inside text,
+   but these rows exist only as a presentation, and two spellings of one row
+   would need their own tests.
