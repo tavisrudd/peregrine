@@ -74,6 +74,12 @@ impl AttachedWindow {
             }
         }
     }
+    /// The view retained for the window's previous interpretation.
+    #[cfg(test)]
+    pub(in crate::tui) fn alternate_view(&self) -> Option<&Buffer> {
+        self.parked.as_ref().map(|parked| &parked.view)
+    }
+
     /// This window's views show its own spelling of its buffer.
     pub(super) fn bind_visit(&mut self) {
         if self.state.selected_id.is_none() || self.state.current_revision.is_some() {

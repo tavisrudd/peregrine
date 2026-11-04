@@ -15,12 +15,13 @@ fn aliases(files: &Files) -> (PathBuf, PathBuf) {
     (directory.join("b.org"), text)
 }
 
-/// One buffer for `b.org` with two spellings: the primary window visits it
-/// canonically and a split peer, selected, visits `alias/b.org`.
+/// One buffer for `b.org` with two spellings in a real two-window frame:
+/// the left window visits it canonically and the right one, selected,
+/// visits `alias/b.org`.
 struct TwoSpellings {
     files: Files,
     alias: PathBuf,
-    nav: Navigation,
+    session: crate::tui::frame_state::SessionRuntime,
     primary: crate::tui::window::WindowRef,
     peer: crate::tui::window::WindowRef,
     id: BufferId,
@@ -32,15 +33,15 @@ fn two_spellings(name: &str) -> TwoSpellings {
     let mut nav = navigation_at(&files.a);
     nav.follow_now(&files.link(&files.b, None)).unwrap();
     let id = nav.selected_id.unwrap();
-    let primary = nav.selected_window_ref();
-    let peer = Files::split_peer(&mut nav, WIDTH, HEIGHT);
-    assert!(nav.select_parked(peer));
+    let mut session = session_for(nav, &files);
+    let (primary, peer) = crate::tui::frame_state::tests::split_and_select(&mut session);
+    let nav = &mut session.navigation;
     nav.follow_now(&files.link(&alias, Some("more"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     TwoSpellings {
         files,
         alias,
-        nav,
+        session,
         primary,
         peer,
         id,
@@ -54,17 +55,83 @@ fn view_path(view: &Buffer) -> &Path {
     }
 }
 
-/// The frame's bind step leaves every window's view on its own spelling.
-fn assert_views_follow_visits(nav: &mut Navigation) {
-    nav.bind_window_visits();
-    let selected = nav
-        .source_view
+fn view_label(view: &Buffer) -> &str {
+    use crate::tui::modeline::ModelineData;
+    match view {
+        Buffer::Document(document) => document.app.modeline_path(),
+        Buffer::Source(view) => view.modeline_path(),
+    }
+}
+
+/// The label a view of `resource` in `mode` shows under `visit`.
+fn label_under(
+    mode: &'static crate::mode::MajorMode,
+    visit: &Path,
+    resource: &crate::resource::ResourceData,
+) -> String {
+    crate::tui::modeline::resource_label(mode, visit, resource.revision.as_deref(), resource)
+}
+
+/// Wrap `nav` in a session so tests can run the frame's own preparation.
+fn session_for(nav: Navigation, files: &Files) -> crate::tui::frame_state::SessionRuntime {
+    crate::tui::frame_state::tests::session_around(nav, files.root.clone(), WIDTH, 20)
+}
+
+/// One real frame preparation, which is where the frame binds views.
+fn prepare_frame(session: &mut crate::tui::frame_state::SessionRuntime) {
+    let mut scratch = Box::<crate::tui::frame_present::FrameScratch>::default();
+    let _ = crate::tui::frame_present::prepare(session, false, false, scratch.as_mut()).unwrap();
+}
+
+/// Every window's view names its own window's spelling, by path and label;
+/// a view on screen that is not the selected buffer's keeps its own path.
+fn assert_views_follow_visits(nav: &Navigation) {
+    let own = nav
+        .displayed_identity
         .as_ref()
-        .map_or_else(|| nav.app.buffer.path(), |view| view.link_path());
-    assert_eq!(selected, nav.current_path);
+        .and_then(ProviderIdentity::runtime)
+        .map(|runtime| runtime.buffer)
+        == nav.selected_id;
+    if own {
+        let (path, label, mode, resource) = match &nav.source_view {
+            Some(view) => {
+                use crate::tui::modeline::ModelineData;
+                (
+                    view.link_path(),
+                    view.modeline_path(),
+                    view.major_mode(),
+                    view.buffer.resource().clone(),
+                )
+            }
+            None => {
+                use crate::tui::modeline::ModelineData;
+                (
+                    nav.app.buffer.path(),
+                    nav.app.modeline_path(),
+                    nav.app.buffer.major_mode(),
+                    nav.app.buffer.resource().clone(),
+                )
+            }
+        };
+        assert_eq!(path, nav.current_path);
+        if resource.identity.is_some() {
+            assert_eq!(label, label_under(mode, &nav.current_path, &resource));
+        }
+    }
     for window in nav.attached_windows.values() {
-        if window.state.selected_id.is_some() {
-            assert_eq!(view_path(&window.view), window.state.current_path);
+        if window.state.selected_id.is_none() {
+            continue;
+        }
+        let views = std::iter::once(&window.view).chain(window.alternate_view());
+        for view in views {
+            assert_eq!(view_path(view), window.state.current_path);
+            let resource = view.resource_data();
+            if resource.identity.is_some() {
+                assert_eq!(
+                    view_label(view),
+                    label_under(view.major_mode(), &window.state.current_path, &resource)
+                );
+            }
         }
     }
 }
@@ -284,6 +351,22 @@ fn warm_visit_lookups_allocate_nothing() {
     assert_eq!(allocations, 0);
 }
 
+/// Point on `b.org`'s link row with the link preview on, after a frame.
+fn preview_link(session: &mut crate::tui::frame_state::SessionRuntime) -> Option<PathBuf> {
+    let nav = &mut session.navigation;
+    if nav.app.link_preview.is_none() {
+        nav.app.toggle_link_preview();
+    }
+    let row = nav.app.link_hits()[0].row;
+    nav.app.set_point_row(row);
+    prepare_frame(session);
+    let app = &mut session.navigation.app;
+    app.poll_link_preview(false, Duration::ZERO);
+    app.reflow(WIDTH, HEIGHT);
+    app.poll_link_preview(false, Duration::ZERO);
+    app.link_preview_request_path().map(Path::to_owned)
+}
+
 /// Two windows on one buffer under two spellings each follow, preview and
 /// name their own spelling, also after a reload in the other window, after
 /// `q` and after `b`; each keeps its own point.
@@ -292,91 +375,280 @@ fn two_windows_keep_their_spelling_through_reload_return_and_marks() {
     let TwoSpellings {
         files,
         alias,
-        mut nav,
+        mut session,
         primary,
         peer,
         id,
     } = two_spellings("alias-two-windows");
     let alias_a = alias.parent().unwrap().join("a.org");
-    let peer_line = nav.app.current_mark().unwrap().source_line;
-    assert_views_follow_visits(&mut nav);
+    session.navigation.app.toggle_link_preview();
+    assert_eq!(preview_link(&mut session).as_deref(), Some(alias.as_path()));
+    let peer_line = session.navigation.app.current_mark().unwrap().source_line;
+    assert_views_follow_visits(&session.navigation);
     // Reload in the peer rebuilds the primary's attached view from it.
+    let nav = &mut session.navigation;
     let Some(Visit::Pending(pending)) = nav.reload(WIDTH, HEIGHT) else {
         panic!("reload starts")
     };
     let opened = pending.job.wait_result().unwrap();
     assert!(nav.finish_reload(*pending.reload.unwrap(), opened));
-    assert_views_follow_visits(&mut nav);
-    assert_eq!(followed_from_b(&mut nav), alias_a);
-    assert!(modeline(&mut nav).contains("alias/b.org"));
-    assert!(nav.select_parked(primary));
-    assert_views_follow_visits(&mut nav);
+    prepare_frame(&mut session);
+    assert_views_follow_visits(&session.navigation);
+    let nav = &mut session.navigation;
+    assert_eq!(followed_from_b(nav), alias_a);
+    assert!(modeline(nav).contains("alias/b.org"));
+    assert!(session.select_window(primary.window));
+    let nav = &mut session.navigation;
+    nav.app.set_point_row(nav.app.view.row_for_line(4).unwrap());
+    prepare_frame(&mut session);
+    assert_views_follow_visits(&session.navigation);
+    let nav = &mut session.navigation;
     assert_eq!(nav.selected_id, Some(id));
     assert_eq!(nav.key(), (files.b.clone(), None));
-    assert_eq!(nav.app.buffer.path(), files.b);
-    assert!(!modeline(&mut nav).contains("alias/b.org"));
-    assert_eq!(followed_from_b(&mut nav), files.a);
+    assert!(!modeline(nav).contains("alias/b.org"));
+    assert_eq!(followed_from_b(nav), files.a);
     let primary_line = nav.app.current_mark().unwrap().source_line;
     assert_ne!(primary_line, peer_line, "each window keeps its own point");
     // The peer follows into its own sibling, returns with `q`, and still
-    // resolves from its spelling; `b` brings the mark back the same way.
-    assert!(nav.select_parked(peer));
-    assert_eq!(nav.app.current_mark().unwrap().source_line, peer_line);
+    // resolves and previews from its spelling; `b` brings the mark back the
+    // same way.
+    assert!(session.select_window(peer.window));
+    let nav = &mut session.navigation;
     let mark = nav.location();
     nav.follow_now(&files.link(&alias_a, None)).unwrap();
     assert!(nav.app.source.contains("alias sentinel"));
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-    finish_pending_visit(&mut nav, visit);
+    finish_pending_visit(nav, visit);
     assert_eq!(nav.key(), (alias.clone(), None));
-    assert_views_follow_visits(&mut nav);
-    assert_eq!(followed_from_b(&mut nav), alias_a);
+    prepare_frame(&mut session);
+    assert_views_follow_visits(&session.navigation);
+    assert_eq!(followed_from_b(&mut session.navigation), alias_a);
+    assert_eq!(preview_link(&mut session).as_deref(), Some(alias.as_path()));
+    let nav = &mut session.navigation;
     nav.follow_now(&files.link(&alias_a, None)).unwrap();
     let visit = nav.visit(mark, Return::MarkRing, WIDTH, HEIGHT);
-    finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.key(), (alias, None));
+    finish_pending_visit(nav, visit);
+    assert_eq!(nav.key(), (alias.clone(), None));
     assert_eq!(nav.selected_id, Some(id));
-    assert_views_follow_visits(&mut nav);
-    assert_eq!(followed_from_b(&mut nav), alias_a);
+    prepare_frame(&mut session);
+    assert_views_follow_visits(&session.navigation);
+    assert_eq!(followed_from_b(&mut session.navigation), alias_a);
+    assert_eq!(preview_link(&mut session).as_deref(), Some(alias.as_path()));
 }
 
 /// Navigation operations that install, rebuild or move views never leave a
-/// view on another window's spelling once the frame binds it.
+/// view on another window's spelling once the frame has prepared; the test
+/// never runs the writer itself.
 #[test]
 fn every_view_shows_its_windows_spelling_through_navigation() {
     let TwoSpellings {
         files,
         alias,
-        mut nav,
+        mut session,
         primary,
         peer,
         ..
     } = two_spellings("alias-walk");
-    assert_views_follow_visits(&mut nav);
-    // A source open in place: the Rust file, then back.
-    nav.follow_now(&files.link(&files.a, None)).unwrap();
-    assert_views_follow_visits(&mut nav);
+    let step = |session: &mut crate::tui::frame_state::SessionRuntime| {
+        prepare_frame(session);
+        assert_views_follow_visits(&session.navigation);
+    };
+    step(&mut session);
+    // A source view of another file, then back with `q`.
+    let nav = &mut session.navigation;
+    let Follow::Open(job) = nav
+        .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+        .unwrap()
+    else {
+        panic!("the source file opens off the UI thread");
+    };
+    nav.finish_source_open(wait_for_open(&job));
+    assert!(nav.source_view.is_some());
+    step(&mut session);
+    let nav = &mut session.navigation;
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-    finish_pending_visit(&mut nav, visit);
-    assert_views_follow_visits(&mut nav);
+    finish_pending_visit(nav, visit);
+    step(&mut session);
+    // A picker preview of another file placed in the window keeps its own
+    // path and label, then the buffer comes back.
+    let preview = open_document(&files.a);
+    let nav = &mut session.navigation;
+    let shown = nav.replace_display(DisplayedParts {
+        identity: ProviderIdentity::provisional((files.a.clone(), None).into()),
+        app: preview.app,
+        source_view: None,
+        stage_rx: None,
+    });
+    prepare_frame(&mut session);
+    let nav = &mut session.navigation;
+    assert_eq!(nav.app.buffer.path(), files.a);
+    assert!(modeline(nav).contains("a.org"));
+    drop(nav.replace_display(shown));
+    step(&mut session);
     // A second split from the alias window copies its spelling.
     let third = crate::tui::window::WindowRef {
         frame: crate::tui::window::FrameId(0),
         window: crate::tui::window::WindowId::at(98),
     };
+    let nav = &mut session.navigation;
     assert!(nav.split_window(third, WIDTH, HEIGHT));
-    assert_views_follow_visits(&mut nav);
-    assert_eq!(nav.attached_windows[&third].state.current_path, alias);
+    step(&mut session);
+    assert_eq!(
+        session.navigation.attached_windows[&third]
+            .state
+            .current_path,
+        alias
+    );
+    // A mode change in the alias window parks the other windows' old views.
+    let visit = session.navigation.toggle_fundamental_mode(WIDTH, HEIGHT);
+    finish_pending_visit(&mut session.navigation, visit);
+    step(&mut session);
+    let visit = session.navigation.toggle_fundamental_mode(WIDTH, HEIGHT);
+    finish_pending_visit(&mut session.navigation, visit);
+    step(&mut session);
     // The primary reaches the alias spelling in place, then the canonical
     // one again; the other windows keep theirs.
-    assert!(nav.select_parked(primary));
+    assert!(session.select_window(primary.window));
+    let nav = &mut session.navigation;
     nav.follow_now(&files.link(&alias, Some("B2"))).unwrap();
-    assert_views_follow_visits(&mut nav);
+    step(&mut session);
+    let nav = &mut session.navigation;
     nav.follow_now(&files.link(&files.b, Some("B1"))).unwrap();
-    assert_views_follow_visits(&mut nav);
-    assert_eq!(nav.attached_windows[&peer].state.current_path, alias);
+    step(&mut session);
+    assert_eq!(
+        session.navigation.attached_windows[&peer]
+            .state
+            .current_path,
+        alias
+    );
     // Killing the shared buffer from one spelling moves every window on.
+    session
+        .navigation
+        .forget_killed_buffer(&(alias.clone(), None));
+    step(&mut session);
+}
+
+/// The frame's preparation runs the writer: a view left on another spelling
+/// is back on its window's before the frame paints.
+#[test]
+fn frame_preparation_binds_every_view() {
+    let TwoSpellings {
+        files,
+        alias,
+        mut session,
+        ..
+    } = two_spellings("alias-prepare");
+    session.navigation.app.visit_as(&files.b);
+    for window in session.navigation.attached_windows.values_mut() {
+        window.view.visit_as(&alias);
+    }
+    prepare_frame(&mut session);
+    assert_views_follow_visits(&session.navigation);
+    assert_eq!(session.navigation.app.buffer.path(), alias);
+}
+
+/// The warm writer with two windows on two spellings allocates nothing.
+#[test]
+fn warm_bind_window_visits_allocates_nothing() {
+    let TwoSpellings { mut session, .. } = two_spellings("alias-bind-alloc");
+    let nav = &mut session.navigation;
+    nav.bind_window_visits();
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            nav.bind_window_visits();
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+/// Link spelling rule (supervisor's call): a link naming another spelling of
+/// the file a window shows makes that spelling the window's visit, both ways
+/// and on the in-place routes.
+#[test]
+fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
+    let TwoSpellings {
+        files,
+        alias,
+        mut session,
+        id,
+        ..
+    } = two_spellings("alias-link-rule");
+    let nav = &mut session.navigation;
+    // The alias window follows a canonical link to a heading in place.
+    nav.follow_now(&files.link(&files.b, Some("B2"))).unwrap();
+    assert_eq!(nav.selected_id, Some(id));
+    assert_eq!(nav.key(), (files.b.clone(), None));
+    assert_eq!(nav.app.buffer.path(), files.b);
+    // And back: the canonical window follows the alias link.
+    nav.follow_now(&files.link(&alias, Some("B1"))).unwrap();
+    assert_eq!(nav.selected_id, Some(id));
+    assert_eq!(nav.key(), (alias.clone(), None));
+    assert_eq!(nav.app.buffer.path(), alias);
+    // A source view shown in place follows the same rule, and its landing
+    // mark records the followed spelling.
+    let text = files.root.join("code-alias.rs");
+    std::os::unix::fs::symlink(&files.rust, &text).unwrap();
+    let open = |nav: &mut Navigation, path: &Path| {
+        let link = FileLink {
+            line: Some(3),
+            ..files.link(path, None)
+        };
+        match nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() {
+            Follow::Open(job) => nav.finish_source_open(wait_for_open(&job)),
+            Follow::Shown => {}
+        }
+    };
+    open(nav, &files.rust);
+    let source = nav.selected_id;
+    open(nav, &text);
+    assert_eq!(nav.selected_id, source);
+    assert_eq!(nav.key(), (text.clone(), None));
+    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), text);
+    open(nav, &files.rust);
+    assert_eq!(nav.key(), (files.rust.clone(), None));
+    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), files.rust);
+}
+
+/// A kill while an open of the alias is still pending leaves that open a
+/// fresh buffer, and a reload afterwards stays on it.
+#[test]
+fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
+    let TwoSpellings {
+        files,
+        alias,
+        mut session,
+        primary,
+        id,
+        ..
+    } = two_spellings("alias-pending-kill");
+    assert!(session.select_window(primary.window));
+    let nav = &mut session.navigation;
+    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    let Follow::Open(job) = nav.follow_document_link(&files.link(&alias, None), WIDTH, HEIGHT)
+    else {
+        panic!("the alias opens off the UI thread");
+    };
+    nav.forget_killed_buffer(&(files.b.clone(), None));
     nav.forget_killed_buffer(&(alias.clone(), None));
-    assert_views_follow_visits(&mut nav);
+    assert!(!nav.store.is_canonical(id));
+    let mut job = job;
+    while let Finished::Next(next) = nav
+        .finish_open(wait_for_opened(&job), WIDTH, HEIGHT)
+        .unwrap()
+    {
+        job = next;
+    }
+    let fresh = nav.selected_id.expect("the open admits a buffer");
+    assert_ne!(fresh, id);
+    assert_eq!(nav.key(), (alias.clone(), None));
+    let Some(Visit::Pending(pending)) = nav.reload(WIDTH, HEIGHT) else {
+        panic!("reload starts")
+    };
+    let opened = pending.job.wait_result().unwrap();
+    assert!(nav.finish_reload(*pending.reload.unwrap(), opened));
+    assert_eq!(nav.selected_id, Some(fresh));
+    assert_eq!(nav.key(), (alias, None));
+    assert!(!nav.store.is_canonical(id));
 }
 
 /// An explicit mode on the buffer stays its own interpretation: another

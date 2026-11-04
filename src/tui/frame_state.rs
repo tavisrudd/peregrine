@@ -3084,6 +3084,6 @@ impl FrameRuntime {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 #[cfg(test)]
 pub(in crate::tui) use tests::{rust_session, session, show, Fixture};

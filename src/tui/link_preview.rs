@@ -662,6 +662,13 @@ impl App {
         layout.sharing_rows(layout)
     }
 
+    /// The spelling the selected link preview request resolves from.
+    #[cfg(test)]
+    pub(in crate::tui) fn link_preview_request_path(&self) -> Option<&std::path::Path> {
+        let target = self.link_preview.as_ref()?.selected.as_ref()?;
+        Some(&target.key.0)
+    }
+
     pub(super) fn poll_link_preview(&mut self, covered: bool, interval: Duration) -> bool {
         let Some(mut companion) = self.link_preview.take() else {
             return false;

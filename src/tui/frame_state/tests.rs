@@ -2163,6 +2163,35 @@ fn session_on(fixture: &Fixture, file: &str, width: usize, minimum: usize) -> Se
     let document = fixture.document(file, width);
     let mut navigation = Navigation::new(document.app, None, false, fixture.path(file));
     navigation.switched_source = document.source;
+    session_around(navigation, fixture.path(""), width, minimum)
+}
+
+/// Split the selected window side by side through the frame and select the
+/// new window, as `C-x 3` then `C-x o` do; returns (left, right).
+pub(in crate::tui) fn split_and_select(
+    session: &mut SessionRuntime,
+) -> (window::WindowRef, window::WindowRef) {
+    let left = session.navigation.selected_window_ref();
+    assert!(session.split_window(window::Axis::Columns));
+    let right = session.frame.selection.windows().next(left.window).unwrap();
+    assert!(session.select_window(right));
+    (
+        left,
+        window::WindowRef {
+            frame: left.frame,
+            window: right,
+        },
+    )
+}
+
+/// A session whose frame shows `navigation` at `width` by 30, for tests
+/// that build their navigation elsewhere.
+pub(in crate::tui) fn session_around(
+    navigation: Navigation,
+    directory: PathBuf,
+    width: usize,
+    minimum: usize,
+) -> SessionRuntime {
     let mut frame = frame_with_minimum(0, width, minimum);
     frame.display.requested.height = 30;
     frame.display.surface = ScreenSize { width, height: 30 };
@@ -2170,7 +2199,7 @@ fn session_on(fixture: &Fixture, file: &str, width: usize, minimum: usize) -> Se
         editor: Default::default(),
         openers: Default::default(),
         navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
-            directory: fixture.path(""),
+            directory,
             project_root: None,
         }),
         navigation,

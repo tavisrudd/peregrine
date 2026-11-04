@@ -1720,10 +1720,6 @@ impl Navigation {
         replaced
     }
 
-    /// A view put on screen in the selected window takes that window's
-    /// identity, whatever window it was built or last shown in: the frame
-    /// places and routes the selected window by the identity its view names
-    /// (C675).
     /// The one writer of each view's spelling: every window's view shows its
     /// file under that window's raw visit (=WindowState::current_path=), the
     /// one owner of the spelling (window plan,
@@ -1732,9 +1728,18 @@ impl Navigation {
     /// the frame calls it before polling previews and painting, so a view
     /// rebuilt from another window's (a reload, an attachment rebind, a view
     /// installed in place) can never paint or preview another spelling.
+    /// A view on screen that is not the selected buffer's, such as a picker
+    /// preview placed in the window, keeps its own path.
     pub(super) fn bind_window_visits(&mut self) {
         let primary = &self.primary;
-        if primary.current_revision.is_none() {
+        let own = primary.selected_id.is_some()
+            && self
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                .map(|runtime| runtime.buffer)
+                == primary.selected_id;
+        if own && primary.current_revision.is_none() {
             match &mut self.source_view {
                 Some(view) => view.visit_as(&primary.current_path),
                 None => self.app.visit_as(&primary.current_path),
@@ -1745,6 +1750,10 @@ impl Navigation {
         }
     }
 
+    /// A view put on screen in the selected window takes that window's
+    /// identity, whatever window it was built or last shown in: the frame
+    /// places and routes the selected window by the identity its view names
+    /// (C675).
     fn name_selected_window(&mut self) {
         self.app.frame_id = self.selected.frame;
         self.app.window_id = self.selected.window;
@@ -2892,6 +2901,30 @@ impl Navigation {
         ))
     }
 
+    /// Link spelling rule (supervisor's call): a link that names another
+    /// spelling of the file the selected window shows makes that spelling the
+    /// window's visit, as =reuse_alias= does for a fresh open; the views
+    /// follow at once, before a landing mark records the location.
+    fn revisit_in_place(&mut self, key: &BufferKey) {
+        if key.1.is_some()
+            || self.primary.current_revision.is_some()
+            || self.primary.current_path.as_os_str() == key.0.as_os_str()
+        {
+            return;
+        }
+        let disk = self.source_view.as_ref().map_or_else(
+            || self.app.buffer.resource().identity.is_some(),
+            |view| view.buffer.resource().identity.is_some(),
+        );
+        if !disk {
+            return;
+        }
+        self.primary.current_path.clone_from(&key.0);
+        self.optional_dirty |=
+            super::frame_state::FILE_SUBSCRIPTION_DIRTY | super::frame_state::DISK_CONTEXT_DIRTY;
+        self.bind_window_visits();
+    }
+
     /// Keep the window's buffer order after a switch: the buffer left keeps
     /// the location it was left at. A step keeps the order; any other
     /// switch puts the buffer shown first and the buffer left after it.
@@ -3923,6 +3956,7 @@ impl Navigation {
                 "Prepared document belongs to an earlier displayed runtime",
             ));
         }
+        self.revisit_in_place(&(path.clone(), None));
         let before = self.app.current_mark();
         let whole = !holds_part(&self.app, &contents);
         if land_on_link(&mut self.app, target.as_ref().map(|t| (t, whole)), &pulse)? {
@@ -3970,7 +4004,10 @@ impl Navigation {
                     let line = line?;
                     self.global_marks.leave_source_with(view, true, preserve);
                     view.land_on_link(line, link.search.as_deref(), link.column);
-                    self.global_marks.source_landing(view);
+                    self.revisit_in_place(&key);
+                    if let Some(view) = &mut self.source_view {
+                        self.global_marks.source_landing(view);
+                    }
                     return Ok(Follow::Shown);
                 }
             }
@@ -4058,6 +4095,7 @@ impl Navigation {
                         )
                     {
                         self.source_view = Some(*view);
+                        self.revisit_in_place(&key);
                     } else {
                         let next = self.mode_provider(Buffer::Source(view).into_owned(&key));
                         self.show(key, next);
