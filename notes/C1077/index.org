@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1077
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, revisiting C901's generated-row handling
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a7ee-1b11-73ac-aea2-fc5f21682b49
 :ADDED: [2026-11-04 Wed 11:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-04 Wed 12:02]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
 #+title: C1077 — Uniform access to generated and file-backed buffer rows
 #+date: 2026-11-04
