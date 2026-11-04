@@ -75,21 +75,18 @@ pub(super) fn local_target(
     target: &crate::file_link::LinkTarget,
     source: &str,
     path: &Path,
+    identity: Option<&crate::resource::LocalIdentity>,
 ) -> Result<Option<crate::target_selection::InternalLink>, String> {
     permit.check()?;
     if !target.has_base() {
-        return crate::target_selection::internal_link(source, path, target.text())
+        return crate::target_selection::internal_link_of(source, path, identity, target.text())
             .map_err(|error| error.to_string());
     }
     let file = target.resolved_file(permit)?.expect("authored file target");
     if file.revision.is_some() || file.selector.is_empty() {
         return Ok(None);
     }
-    let same = file.filename == path
-        || match (file.filename.canonicalize(), path.canonicalize()) {
-            (Ok(candidate), Ok(path)) => candidate == path,
-            _ => false,
-        };
+    let same = crate::target_selection::same_file(&file.filename, path, identity);
     permit.check()?;
     if !same {
         return Ok(None);

@@ -1,10 +1,32 @@
 //! Source identity for prepared text, including copied and generated portions.
 use crate::resource::ResourceData;
-use std::{ops::Range, path::PathBuf, sync::Arc};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 #[derive(Clone)]
 pub(crate) struct Snapshot {
     pub(crate) path: PathBuf,
     pub(crate) resource: Arc<ResourceData>,
+}
+impl Snapshot {
+    /// Whether a window visiting `visit` shows this snapshot as `displayed`'s
+    /// own text prepared under another spelling. Its relative links then
+    /// resolve from the visit (window plan, =decision-resource-alias-identity=);
+    /// included members and mounted origins keep their own authority.
+    pub(crate) fn visited_elsewhere(&self, displayed: &Arc<ResourceData>, visit: &Path) -> bool {
+        Arc::ptr_eq(&self.resource, displayed)
+            && self.resource.origin.is_none()
+            && self.path != visit
+    }
+    /// Re-anchor `target`'s relative authored base from this spelling's
+    /// directory on the directory of `visit`.
+    pub(crate) fn rebase_on_visit(&self, target: &mut crate::file_link::LinkTarget, visit: &Path) {
+        if let (Some(from), Some(to)) = (self.path.parent(), visit.parent()) {
+            target.rebase(from, to);
+        }
+    }
 }
 #[derive(Clone)]
 pub(crate) enum Mapping {

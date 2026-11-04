@@ -43,7 +43,17 @@ impl PreparedContext {
                         .text()
                         .map_err(|error| error.to_string())
                 })?;
-        match super::link_resolution::local_target(permit, target, source, &self.document.path)? {
+        let resource = self.document.member.as_ref().map_or_else(
+            || self.document.full_source.resource(),
+            |member| &member.source.resource,
+        );
+        match super::link_resolution::local_target(
+            permit,
+            target,
+            source,
+            &self.document.path,
+            resource.identity.as_ref(),
+        )? {
             Some(InternalLink::Here(target)) => Ok(Some(target)),
             _ => Ok(None),
         }
@@ -188,19 +198,13 @@ fn document_facts(
     // The displayed resource's own text resolves from the spelling this
     // window visits, not the one it was prepared from; included members and
     // mounted origins keep their own authority.
-    let visited = member.as_ref().filter(|member| {
-        Arc::ptr_eq(&member.source.resource, nav.app.buffer.resource())
-            && member.source.resource.origin.is_none()
-            && member.source.path != nav.current_path
+    let visited = member.as_ref().is_some_and(|member| {
+        member
+            .source
+            .visited_elsewhere(nav.app.buffer.resource(), &nav.current_path)
     });
-    if let Some(prepared) = visited.map(|member| member.source.path.as_path()) {
-        if let (Ok(target), Some(from), Some(to)) = (
-            authored_target.as_mut(),
-            prepared.parent(),
-            nav.current_path.parent(),
-        ) {
-            target.rebase(from, to);
-        }
+    if let (true, Some(member), Ok(target)) = (visited, &member, authored_target.as_mut()) {
+        member.source.rebase_on_visit(target, &nav.current_path);
     }
     let uri = (!activation.external)
         .then(|| {
@@ -215,7 +219,6 @@ fn document_facts(
             )
         })
         .flatten();
-    let visited = visited.is_some();
     let path = member.as_ref().filter(|_| !visited).map_or_else(
         || nav.current_path.clone(),
         |member| member.source.path.clone(),

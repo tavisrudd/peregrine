@@ -359,23 +359,49 @@ pub(crate) fn lexical_file_selector<'a>(
     Some((candidate, search, same_file))
 }
 
+/// Whether `candidate` names the file `path` spells. It resolves on the
+/// owning worker, against the origin's proved identity when it has one, so
+/// only the candidate is resolved (window plan,
+/// =decision-resource-alias-identity=).
+pub(crate) fn same_file(
+    candidate: &Path,
+    path: &Path,
+    identity: Option<&crate::resource::LocalIdentity>,
+) -> bool {
+    if candidate == path {
+        return true;
+    }
+    #[cfg(test)]
+    tests::record_canonicalization();
+    let Ok(resolved) = candidate.canonicalize() else {
+        return false;
+    };
+    match identity {
+        Some(identity) => resolved == identity.path(),
+        None => path.canonicalize().is_ok_and(|path| resolved == path),
+    }
+}
+
 pub(crate) fn internal_link(
     source: &str,
     path: &Path,
+    target: &str,
+) -> io::Result<Option<InternalLink>> {
+    internal_link_of(source, path, None, target)
+}
+
+/// [`internal_link`] for an origin whose loader proved `identity`.
+pub(crate) fn internal_link_of(
+    source: &str,
+    path: &Path,
+    identity: Option<&crate::resource::LocalIdentity>,
     target: &str,
 ) -> io::Result<Option<InternalLink>> {
     let target = if target.starts_with("file:") {
         let Some((candidate, search, same_file)) = lexical_file_selector(path, target) else {
             return Ok(None);
         };
-        let same_file = same_file || {
-            #[cfg(test)]
-            tests::record_canonicalization();
-            match (candidate.canonicalize(), path.canonicalize()) {
-                (Ok(candidate), Ok(path)) => candidate == path,
-                _ => candidate == path,
-            }
-        };
+        let same_file = same_file || self::same_file(&candidate, path, identity);
         if !same_file {
             return Ok(None);
         }

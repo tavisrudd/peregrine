@@ -211,6 +211,20 @@ impl LinkPreparation {
         if crate::tui::is_web_link(self.link.text()) {
             return Err("External links have no passive preview".to_owned());
         }
+        // The displayed resource's own text resolves from the spelling the
+        // previewing window visits, as following it does.
+        let visit = &self.fallback.0;
+        let visited = self.source.as_ref().filter(|source| {
+            self.document
+                .as_ref()
+                .is_some_and(|document| source.visited_elsewhere(document.resource(), visit))
+        });
+        let rebased = visited.map(|source| {
+            let mut link = self.link.clone();
+            source.rebase_on_visit(&mut link, visit);
+            link
+        });
+        let link = rebased.as_ref().unwrap_or(&self.link);
         if self.source.is_none()
             && crate::tui::link_needs_source_base(self.link.text())
             && !self.link.has_base()
@@ -220,7 +234,8 @@ impl LinkPreparation {
         let path = self
             .source
             .as_ref()
-            .map_or(&self.fallback.0, |source| &source.path);
+            .filter(|_| visited.is_none())
+            .map_or(visit, |source| &source.path);
         let source = self.source.as_ref().map_or_else(
             || {
                 self.document
@@ -229,7 +244,11 @@ impl LinkPreparation {
             },
             |source| source.resource.text().map_err(|error| error.to_string()),
         )?;
-        match super::super::link_resolution::local_target(permit, &self.link, source, path)? {
+        let identity = self
+            .source
+            .as_ref()
+            .and_then(|source| source.resource.identity.as_ref());
+        match super::super::link_resolution::local_target(permit, link, source, path, identity)? {
             Some(InternalLink::Here(initial)) => {
                 let snapshot = self
                     .source
@@ -247,7 +266,7 @@ impl LinkPreparation {
                 };
                 Ok(Destination {
                     link: FileLink {
-                        path: snapshot.path.clone(),
+                        path: path.clone(),
                         revision: snapshot.resource.revision.clone(),
                         line: None,
                         search: None,
@@ -290,12 +309,13 @@ impl LinkPreparation {
                 }
                 let resource = self.source.as_ref().map(|source| &source.resource);
                 let base = resource
+                    .filter(|_| visited.is_none())
                     .and_then(|resource| resource.backing_path.as_deref())
                     .unwrap_or(path);
                 let file = crate::tui::link_resolution::resolve_file(
                     permit,
                     base,
-                    &self.link,
+                    link,
                     resource.and_then(|resource| resource.origin.as_deref()),
                 )
                 .map_err(|error| error.to_string())?

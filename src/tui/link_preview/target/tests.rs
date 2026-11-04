@@ -477,3 +477,45 @@ fn external_and_unmapped_relative_targets_fail_without_rows() {
         .unwrap()
         .contains("no source file position"));
 }
+
+/// Preview resolves the displayed file's own links from the spelling the
+/// previewing window visits, as following them does (window plan,
+/// =decision-resource-alias-identity=).
+#[cfg(unix)]
+#[test]
+fn preview_resolves_relative_links_from_the_visited_spelling() {
+    let raw = "* Notes\n[[file:sib.org][sibling]]\n* Based\n:PROPERTIES:\n:BASE-DIRECTORY: sub\n:END:\n[[file:item.org][item]]\n";
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("real/notes.org", raw.as_bytes()),
+        ("real/sib.org", b"* Real sibling\n"),
+        ("real/sub/item.org", b"* Real item\n"),
+        ("alias/sib.org", b"* Alias sibling\n"),
+        ("alias/sub/item.org", b"* Alias item\n"),
+    ]);
+    let real = fixture.path().join("real");
+    let alias = fixture.path().join("alias");
+    std::os::unix::fs::symlink(real.join("notes.org"), alias.join("notes.org")).unwrap();
+    let canonical = real.join("notes.org");
+    let document = OutlineDocument::from_source(crate::mode::mode_for(&canonical), raw, &canonical);
+    for (visit, directory, sibling, item) in [
+        (canonical.clone(), &real, "Real sibling", "Real item"),
+        (
+            alias.join("notes.org"),
+            &alias,
+            "Alias sibling",
+            "Alias item",
+        ),
+    ] {
+        for (link, path, body) in [
+            ("file:sib.org", directory.join("sib.org"), sibling),
+            ("file:item.org", directory.join("sub/item.org"), item),
+        ] {
+            let (buffer, key) = load(target(document.clone(), &visit, link)).unwrap();
+            assert_eq!(key.0, path);
+            let Buffer::Document(preview) = buffer else {
+                panic!("document preview")
+            };
+            assert!(preview.app.source.contains(body));
+        }
+    }
+}
