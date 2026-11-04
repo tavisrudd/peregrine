@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1073
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C664 closeout 2026-11-02: about 4.7 ms at 50,000 entries, never investigated
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59828db6-5852-4483-9239-6ca1a554d1b7
 :ID: org:01a1a00c-a3ce-7380-8d68-c3537ce4e07a
 :ADDED: [2026-11-02 Mon 23:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-04 Wed 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
 #+title: C1073 — Directory search lays out the listing twice on the first key
 #+date: 2026-11-02
