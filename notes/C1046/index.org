@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1046
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C890 limit found by codex-4, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -52,6 +52,13 @@ CLOCK: [2026-11-02 Mon 00:02]--[2026-11-02 Mon 00:06] => 0:04
   Note: Branch claude/C1046 (d223e608e cc9aab903) gate-clean, full tests not run on rebased tip. Tavis: symlinked saved mark whose target changed: refuse (rec.) or open new target?
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state WAITING → NEXT [2026-11-04 Wed 11:56]
+  Note: Tavis answered the mark question: follow the new link
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state NEXT → STARTED [2026-11-04 Wed 11:56]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
 #+title: C1046 — Symlinked and canonical spellings of one file share a resource identity
 #+date: 2026-11-01
@@ -93,12 +100,55 @@ Origin: codex-4's C890 limit, 2026-11-01.
 :ADDED: [2026-11-01 Sun 11:11]
 :END:
 
-Design proposal first; refine allowed paths and Done when items before code.
+Allowed production paths, limited to identity, admission and visit-context
+hunks: =src/loading.rs=, =src/resource.rs=, =src/tui/buffer_store.rs=,
+=src/tui/navigation.rs=, =src/tui/navigation/windows.rs=,
+=src/tui/navigation/buffer_list.rs=, =src/tui/bootstrap.rs=,
+=src/tui/async_open.rs=, =src/tui/zoxide.rs=, =src/tui/mark_ring.rs=,
+=src/tui/link_activation.rs=, =src/tui/link_transaction.rs=,
+=src/tui/link_resolution.rs=, =src/tui/link_preview/target.rs=,
+=src/target_selection.rs=, =src/file_link.rs=; and, for the visit-base
+binding only, =src/document.rs=, =src/document/origins.rs= and
+=src/document/structure.rs=. Their existing external test modules and the
+hosted-discovery loop fixture. Docs: README and the resource, navigation,
+render and drawing context docs where a contract changes.
 
-* TODO Alias identity design
+Not in scope: =src/tui.rs= dispatch extraction, tree or ranking changes, a new
+alias cache, fold or mark engine, source service, provider protocol, polling
+loop or preparation pipeline. Any other path needs a recorded grant first.
+
+Done when:
+- Loader fixtures reject mismatched descriptor, raw and canonical stamps
+  after controlled retarget and replacement, keep the identity through atomic
+  replacement at one address, keep hard links and renames distinct, and fail
+  cleanly on resolution errors and cancellation.
+- Navigation fixtures show one compatible =BufferId= with shared folds and
+  marks across spellings, independent window point, viewport and raw visit,
+  different-extension mode reuse, and separate revision, provider and
+  explicit-incompatible interpretations; kill, stale jobs, slot reuse,
+  reopen, refresh and replacement never resurrect an old runtime.
+- Two-window follow and preview reach each spelling's sentinel, also after
+  =q= and =b=.
+- The real =M-z=, help, =q= path restores the query and nonfirst selection at
+  100 and 54 columns (screenshots opened) and still rejects a replaced
+  origin runtime. C889's raw-choice and rank fixtures pass unchanged.
+- Warm identity comparisons and lookups allocate nothing and do no
+  filesystem work; one fast affected-path instruction guard with its A/A null.
+
+Stop and ask for: a changed origin or mark policy, ambiguous mode
+compatibility, synchronous resolution, merging live buffers, an extra owner,
+cache or pipeline, or a hunk outside the grant. Each slice keeps the
+two-approaches or about two hours limit.
+
+* DONE Alias identity design
 :PROPERTIES:
 :ID: org:01a19886-8eeb-7793-a7fb-112b975227b2
 :ADDED: [2026-11-01 Sun 11:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a6b5acb7f53e8815e
 :END:
 
 Propose a shared resource identity for aliased spellings and the owners that
@@ -154,6 +204,153 @@ comparison code; this is an estimate, not a target. Confirm exact allowed paths,
 stop conditions and acceptance gates with the supervisor before implementation,
 as the current scope explicitly requires their refinement. The design above
 contains the detailed lifecycle and test boundaries.
+
+*** Revision answering the plan review
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10fd9f007622
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+This revision answers the five refinements of the plan review below, inside
+Tavis's resource-alias decision; it does not reopen the identity policy.
+Reproduced on main =686d0d84d=: launching through a symlinked file, =M-z=,
+a query, a nonfirst choice, =M-x describe-bindings= and =q= leaves the echo
+"Menu is no longer available here". Startup canonicalizes the navigation key
+on the UI thread while the loaded resource keeps the raw spelling, so the
+menu origin and the returned visit name the file differently.
+Signed opus-5.5-medium.
+
+**** Resolve, admit and mode transaction
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10fc183fc778
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+- Identity value. A new =LocalIdentity= newtype in
+  [[file-rev:686d0d84d:src/resource.rs][the resource module]] holds one
+  =Arc<Path>= canonical logical path. =ResourceData= gains
+  =identity: Option<LocalIdentity>=. Only an ordinary disk snapshot (no pin,
+  no authority, not stdin, not virtual) carries it. Revision, controller,
+  generated and stdin resources have none and keep raw =ResourceKey=
+  identity exactly as today, so a revision or provider can never alias a
+  disk file.
+- Proof. [[file-rev:686d0d84d:src/loading.rs][The snapshot transaction]]
+  resolves =fs::canonicalize= of the raw path after the read and checks that
+  the canonical path's metadata gives the same =FileStamp= as the descriptor
+  before and after the read and the raw path. Any mismatch or resolution error
+  rejects the snapshot with the existing =SnapshotError::Changed=; no lexical
+  or guessed identity is ever installed. The mounted-origin canonicalization
+  reuses this one resolved value instead of resolving a second time.
+  Identity and freshness stay separate: =FileStamp= still proves the bytes.
+- Record and index. =BufferRecord= gains =identity: Option<LocalIdentity>=,
+  copied from the first admitted resource. =BufferStore= gains one index,
+  =identities: HashMap<LocalIdentity, BufferId>=, maintained exactly like the
+  existing =canonical= map: inserted by =set_canonical=, removed by =retire=,
+  and reconciled on lookup. Here "canonical" in the existing map still means
+  the chosen live buffer for one raw key. The index holds only live
+  buffers, so its size is bounded by live buffers and needs no alias arena.
+- Cold candidate. A provisional provider carries its raw =ResourceKey= as
+  today plus, once its worker returns, the envelope's resource with its
+  identity. The registry is consulted at UI admission, before
+  =Navigation::admit_provider= registers anything: if the candidate's identity
+  names a live canonical buffer, the candidate is never registered, so no two
+  leases are ever merged. Cancelled or stale jobs never reach admission;
+  their ordinary tickets already reject them.
+- Reuse rule. A match reuses the live buffer through the existing retained or
+  attached-buffer reuse path when the live record's resource has the same
+  =FileStamp= as the candidate (the worker-proved generation), and the
+  candidate is dropped. With a different stamp the live buffer is shown and
+  the existing stale and reload policy applies (=observe_disk= marks it stale;
+  =C-l= reloads through the existing reload owner); path equality never
+  blesses new bytes, and =admit_resource= keeps its =Arc::ptr_eq= epoch rule.
+- Mode. A candidate whose mode came from the automatic file-type rules
+  inherits the live buffer's active interpretation, so an alias with another
+  extension reuses the open compatible buffer. A candidate opened with an
+  explicit mode that differs from the live interpretation follows the existing
+  interpretation policy on the matched =BufferId= (=add_interpretation=), not
+  a new buffer. =OpenJob::start= may already have prepared a source view in
+  the automatic mode; the alias case discards that preparation (bounded,
+  rare) rather than adding a pre-admission resolver job. A document candidate
+  already passes the resolved-envelope boundary (=Opened::resolved=), which is
+  the only place a second step would go.
+- Assertion. =Navigation::show= asserts that the registered key equals the
+  visit key; it becomes "equal raw key, or equal proved identity", and the
+  window's visit keeps the raw key.
+
+**** Visit-context binding
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10fb8ee593c1
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+- Binding. Each window's visit is the raw =BufferKey= it already holds
+  (=current_path=, saved per window in =WindowState=). That raw visit path is
+  the one link base for the displayed resource. It is captured with the
+  activation or preview request on the UI thread (a borrowed path, no I/O) and
+  carried to the worker; the shared resource, its prepared origins and its
+  folds are never rewritten when another window shows another spelling.
+- Consumers. [[file-rev:686d0d84d:src/tui/link_activation.rs][Link activation]]
+  and [[file-rev:686d0d84d:src/tui/link_preview/target.rs][preview resolution]]
+  today fall back to =ResourceData.backing_path= or the prepared origin path.
+  Both use the captured visit base when the link's origin is the displayed
+  resource itself (=Arc::ptr_eq=) and that resource has no origin descriptor.
+  Included members, provider resources and physical editor origins
+  (=OriginDescriptor=) remain their own authorities, and the mounted-origin
+  fixture keeps its physical-authority assertions; nothing substitutes the
+  visit path into every origin.
+- Relative =BASE-DIRECTORY=. [[file-rev:686d0d84d:src/document/structure.rs][Authored directory recipes]]
+  resolve a relative declaration against the captured resource directory at
+  preparation. The recipe keeps the relative value and its resolved form for
+  the spelling it was prepared from; activation re-anchors a relative recipe
+  on the visit directory when the visit spelling differs. Absolute and
+  home-relative declarations are unchanged. If this requires changing the
+  mounted namespace contract, stop and ask.
+- Tests use distinct sentinels: =real/sib.org= and =alias/sib.org= with
+  =alias/notes.org= a symlink to =real/notes.org=; two windows follow and
+  preview the same relative link and a relative =BASE-DIRECTORY= link, and
+  each reaches its own directory's sentinel, also after =q= and =b= returns.
+
+**** Ordered slices and estimates
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10faa6406003
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+| Slice                          | Owners                                              | Production | Removed copies | Tests |
+|--------------------------------+-----------------------------------------------------+------------+----------------+-------|
+| Loader proof                   | loading, resource                                   | +40        | -5             | +120  |
+| Registry, admission, startup   | buffer_store, navigation, async_open, bootstrap     | +140       | -25            | +220  |
+| Visit context and consumers    | link_activation, link_preview, structure, same-file | +90        | -15            | +160  |
+| Hosted return, list and marks  | zoxide, buffer_list, mark_ring                      | +50        | -10            | +120  |
+Total about +320 production and -55 removed, so about +265 net. Estimates;
+a slice that exceeds its row by half records a revised estimate first.
+
+**** Duplication to consolidate
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f90f5732fc
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+- The mounted-origin canonicalization in the loader becomes the one proof.
+- Bootstrap's two UI-thread canonicalizations (the startup =FileLink= and
+  =start_path=) go; startup uses the raw argument and the loaded identity.
+  =StartupBuffers= deduplicates by the loaded identity instead of its own
+  =canonicalize=, keeping argument order, focus, first usable frame and the
+  buffer limit, and keeping each raw argument spelling.
+- =link_resolution::local_target= and =target_selection::internal_link= stop
+  canonicalizing the origin: they use the origin resource's identity and
+  resolve only the candidate, on the same worker.
+- =Navigation::shows=, the zoxide origin check and the buffer-list join
+  compare through one borrowed =Navigation= identity query; raw tree choices,
+  ranking and saved reopen addresses stay raw. Buffer-list order keeps its
+  invoking, peer and registry precedence. Project-root, survey-write,
+  help-path and test-root normalization are untouched.
+
+**** Saved resource marks
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f8bd5b3bf1
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+A resource-only saved mark (no live buffer) whose raw symlink now resolves to
+a different identity: recommend refusing replay into the different file and
+echoing that the mark's file changed; a fresh explicit open still admits the
+new target. Not covered by the decision, so it is a question for the
+supervisor below; it gates only the marks hunk of the last slice.
 
 ** Plan review 2026-11-02
 :PROPERTIES:
@@ -552,3 +749,122 @@ BufferId and ordinary fresh-open cases are distinct. Do not reopen the three
 resource-identity choices Tavis already made.
 
 Review completed in [[id:org:01a19b13-fa12-7164-8bcd-04c482735272][Plan review 2026-11-02]].
+
+* DONE Loader identity proof
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f7b5965a01
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-02 Mon 22:25] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7/agent:a6b5acb7f53e8815e
+:END:
+Add the canonical logical identity to ordinary disk snapshots in the loader
+transaction, with retarget, replacement, hard-link and failure fixtures, and
+reuse it for the mounted-origin canonicalization.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a19fdc-cd39-77fc-8f8e-89aee024f678
+:ADDED: [2026-11-02 Mon 22:23]
+:END:
+=ResourceData= carries an optional =LocalIdentity= (the canonical logical
+path). The loader's snapshot transaction resolves it after the read and
+accepts it only when the canonical path's metadata carries the descriptor's
+stamp; a resolution failure after the open rejects the snapshot as changed,
+and a platform without path resolution publishes no identity. Buffer loads
+prove it; bounded scans (previews, indexes, sidecars) skip the resolution
+unless a mounted origin needs it, and the mounted-origin path now reuses the
+one proved value. The raw spelling stays the backing path. Nothing compares
+identities yet; the registry slice is the first consumer.
+
+Coverage: relative, absolute, parent-directory and dot-dot spellings share
+one identity with their raw paths kept; hard links and renames stay distinct;
+atomic replacement keeps the identity with a new stamp; a symlink retarget or
+a broken target during the read, and cancellation, publish nothing; bounded
+scans prove nothing. Signed opus-5.5-medium.
+
+* TODO Registry, admission and startup
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f65bf6bea1
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+Index live buffers by proved identity in the buffer store, reuse a compatible
+live buffer at admission, inherit its mode for automatic aliases, and replace
+bootstrap's startup canonicalizations and the startup deduplicator.
+
+** Startup spelling
+:PROPERTIES:
+:ID: org:01a19fe7-c876-7733-9d34-c1c1abafd969
+:ADDED: [2026-11-02 Mon 22:35]
+:END:
+Delivered ahead of the registry hunk because it alone fixes the reported
+=M-z= case. Bootstrap no longer canonicalizes the launch path on the UI
+thread (the document startup's =start_path= and the source startup's
+=FileLink=); the window's visit is the launch spelling the resource was
+loaded from. Before, the navigation key was the canonical path while the
+loaded document kept the symlinked spelling, so =q= from help reopened the
+symlinked spelling as a second buffer and the menu's origin check rejected
+it. =StartupBuffers= resolves the first file on its own worker so an extra
+argument that aliases it is still deduplicated. Supervisor's call: until the
+registry hunk lands, opening the canonical spelling of a symlink-launched
+file later gives a second buffer, the mirror of today's behaviour.
+
+The loop-harness regression launches through a symlinked file at 100 and 54
+columns and requires the launch spelling as the visit and the =M-z= query and
+selection back after help and =q=; the hosted-discovery script is now shared
+with the canonical-launch test. Signed opus-5.5-medium.
+
+** State at the 2026-11-03 hard stop
+:PROPERTIES:
+:ID: org:01a1a060-7361-7167-8dff-080c2adf1208
+:ADDED: [2026-11-03 Tue 00:47]
+:END:
+Done: the loader identity proof and the startup spelling fix. The fast
+instruction guard on core 19 passed against =686d0d84d= with its A/A null.
+The full workspace tests have not yet run on the rebased tip.
+
+Next: the registry hunk (identity index in the buffer store, reuse of a
+compatible buried or attached buffer at =switch_buffer=, relaxed =show=
+assertion, =shows= and kill lookups through the record's identity). Land it
+together with the visit-context task: reusing a buffer from another spelling
+before link bases follow the visit would resolve relative links from the first
+spelling, which the decision rules out. Signed opus-5.5-medium.
+
+* TODO Visit context and link consumers
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f5e0dafd7c
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+Bind link follow and preview to each window's raw visit spelling, re-anchor
+relative =BASE-DIRECTORY=, and move the two same-file comparisons onto the
+proved identity.
+
+* TODO Hosted return, buffer list and marks
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f416cb264a
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+Compare the =M-z= origin, the buffer list and saved marks through the shared
+identity query, with the real hosted-return check at both widths.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19fd2-f7fe-70a7-b33d-10f3ebab4fd9
+:ADDED: [2026-11-02 Mon 22:12]
+:END:
+A resource-only saved mark (its buffer is gone) whose raw symlink now
+resolves to another file: options are (a) refuse replay and echo that the
+mark's file changed, a fresh explicit open still admits the new target; or
+(b) open the new target at the mark's fallback line and column. Recommend
+(a): a mark names the file it was set in, and (b) would land in unrelated
+text. Only the marks hunk of this task waits on the answer.
+Signed opus-5.5-medium.
+
+Answer (Tavis, 2026-11-04): option (b), follow the new link. A resource-only
+mark follows its raw spelling as it resolves now and opens the new target at
+the mark's saved line and column; it does not refuse. Recorded in the window
+plan's
+[[file-rev:1ee30cfd1:docs/window-and-position-plan-2026-09-28.org::decision-resource-alias-identity][resource-alias decision]].
+Name this policy in the marks acceptance test.

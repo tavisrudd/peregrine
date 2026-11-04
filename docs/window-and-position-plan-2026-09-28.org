@@ -1277,7 +1277,10 @@ and colour follow the source-view wrap sigil under card C895).
   point; already-live buffers are not merged arbitrarily. Relative links keep
   resolving from the visited spelling's directory, and an alias with another
   extension reuses the open compatible buffer. Raw spellings stay for tree,
-  ranking, display and reopening. Work:
+  ranking, display and reopening. User direction, 2026-11-04: a saved mark
+  whose buffer is gone follows its raw spelling as it resolves now; when a
+  symlink has been retargeted, following the mark opens the new target at the
+  mark's saved line and column rather than refusing. Work:
   [[file:../notes/C1046/index.org][C1046]].
 
 - <<decision-loop-refactor-growth>> User direction, 2026-11-01: in the event
