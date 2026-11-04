@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1046
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C890 limit found by codex-4, 2026-11-01
 :CREATED_BY: opus-5.5-medium
@@ -57,6 +57,10 @@ CLOCK: [2026-11-02 Mon 00:02]--[2026-11-02 Mon 00:06] => 0:04
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 - Card state NEXT → STARTED [2026-11-04 Wed 11:56]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 14:21]
+  Note: dab0a2440..04042f26f
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -785,10 +789,15 @@ atomic replacement keeps the identity with a new stamp; a symlink retarget or
 a broken target during the read, and cancellation, publish nothing; bounded
 scans prove nothing. Signed opus-5.5-medium.
 
-* TODO Registry, admission and startup
+* DONE Registry, admission and startup
 :PROPERTIES:
 :ID: org:01a19fd2-f7fe-70a7-b33d-10f65bf6bea1
 :ADDED: [2026-11-02 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a2d6367df911a4665
 :END:
 Index live buffers by proved identity in the buffer store, reuse a compatible
 live buffer at admission, inherit its mode for automatic aliases, and replace
@@ -832,19 +841,320 @@ together with the visit-context task: reusing a buffer from another spelling
 before link bases follow the visit would resolve relative links from the first
 spelling, which the decision rules out. Signed opus-5.5-medium.
 
-* TODO Visit context and link consumers
+** Registry and per-window visit
+:PROPERTIES:
+:ID: org:01a1a809-1664-70eb-ae45-79430da99bd3
+:ADDED: [2026-11-04 Wed 12:28]
+:END:
+Work in progress on the branch, not yet landable on its own (it lands with
+the visit-context task). The buffer store indexes its canonical live buffers
+by proved identity, beside the raw-key map and with the same retirement. A
+fresh disk open of another spelling of a live buffer shows that buffer at the
+point the open prepared: in place when the selected window already shows it,
+otherwise a buried document or another window's view of it. When no view can
+be shown at once (a buried source view still needs its highlighting resumed,
+or a partial document lacks the target) the prepared candidate joins the same
+buffer as its newest interpretation, so there is still one buffer id. A
+changed file keeps the live buffer; the file monitor marks it stale as for any
+visit. Revision and provider resources carry no identity and never alias.
+
+The raw visit now lives in each window's state rather than in the selected
+window's fields only, so two windows on one buffer keep their own spellings,
+and the visit moves with a window when it is selected. The selected window's
+key, the shows check, the kill lookups and parked windows' keys use the visit;
+a visit reaches its buffer through the raw-key map or, for an aliased visit,
+through the window or buried entry that holds it.
+
+Limits recorded: a link without a target that reaches a buried buffer through
+another spelling lands at the fresh open's point (the top), where a raw-key
+return keeps the buried point; a buried source buffer reached through another
+spelling comes back as a new interpretation, so its source folds do not carry.
+Signed opus-5.5-medium.
+
+* DONE Visit context and link consumers
 :PROPERTIES:
 :ID: org:01a19fd2-f7fe-70a7-b33d-10f5e0dafd7c
 :ADDED: [2026-11-02 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a2d6367df911a4665
 :END:
 Bind link follow and preview to each window's raw visit spelling, re-anchor
 relative =BASE-DIRECTORY=, and move the two same-file comparisons onto the
 proved identity.
 
-* TODO Hosted return, buffer list and marks
+** Follow bound to the visit
+:PROPERTIES:
+:ID: org:01a1a809-1663-728f-a01b-44c6cfa511cd
+:ADDED: [2026-11-04 Wed 12:28]
+:END:
+On the branch: following a link in a document resolves the displayed
+resource's own relative links from the spelling the window visits, when that
+differs from the spelling the document was prepared from. A relative
+=BASE-DIRECTORY= recipe is re-anchored on the visit directory at activation;
+absolute and home-relative declarations, included members and mounted origins
+keep their own authority. Source view links use the window's visit the same
+way. The regression prepares one file under =real/= and visits it through a
+symlink in =alias/=; a sibling link and a based link each reach the sentinel
+in the visited directory. Signed opus-5.5-medium.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1a809-1663-728f-a01b-44c5c1397a37
+:ADDED: [2026-11-04 Wed 12:28]
+:END:
+Link preview, the hover title and the document and source modelines read the
+path of the shared interpretation, which is the spelling the buffer was first
+prepared from. With alias reuse on, a window visiting =alias/notes.org= would
+follow a relative link into =alias/= while its preview shows the =real/=
+sibling, and its modeline would name =real/notes.org=. The decision rules out
+both. The window-local view that would need the visit is outside the grant.
+
+Options:
+- (a) Grant a window-local visit path on the document view and the source
+  view, set by navigation when it installs or attaches a view, and consumed
+  by the link preview request, the hover title request and the modeline path
+  label. Paths: =src/tui/document_view.rs=, =src/tui/document_view/chrome.rs=,
+  =src/tui/document_view/paint.rs=, =src/tui/link_preview.rs=,
+  =src/tui/hover_title.rs= and =src/tui/source_view.rs= (link path and
+  modeline only). Estimate about +50 production lines.
+- (b) No grant: reuse only when the visit's directory and file name match the
+  prepared spelling's, which covers no real alias and leaves the card's
+  sharing target undone.
+- (c) No grant: keep reuse and accept a modeline and preview that show the
+  first spelling until a follow-up card; follow and preview would disagree.
+
+Recommend (a): it is the one place the visit can reach the views, it keeps
+one preview and modeline implementation, and the binding stays a borrowed
+path with no I/O. The registry and follow work is committed as WIP on the
+branch; the hosted-return task does not depend on the answer.
+Signed opus-5.5-medium.
+
+Answer (supervisor's call, 2026-11-04): option (a), with one owner. The
+window's visit spelling already lives in =WindowState=; do not add a second
+copy of it on the document view and the source view. Preview requests, the
+hover title and the modelines borrow the spelling from the window that paints
+or asks, passed in where those owners already receive window facts. A cached
+copy on a view is allowed only if a measured cost demands it, recorded here.
+Allowed paths gain =src/tui/document_view.rs=,
+=src/tui/document_view/chrome.rs=, =src/tui/document_view/paint.rs=,
+=src/tui/link_preview.rs=, =src/tui/hover_title.rs= and
+=src/tui/source_view.rs= (link path and modeline only), with their tests.
+
+** Preview bound to the visit; same-file checks
+:PROPERTIES:
+:ID: org:01a1a81a-0ebe-7442-a816-4c7874c90d81
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+On the branch: the preview request resolves the displayed resource's own
+relative links, and a relative =BASE-DIRECTORY=, from the spelling in its
+request, through the same predicate follow uses
+(=origins::Snapshot::visited_elsewhere=). Its regression previews both
+links from the canonical and the symlinked spelling and reaches each
+directory's sentinel. The two worker same-file checks share
+=target_selection::same_file=, which resolves only the candidate against the
+origin's proved identity.
+
+The request still receives the shared interpretation's path, so this binding
+takes effect once the window's visit is passed in (question below).
+Signed opus-5.5-medium.
+
+** Question for supervisor: paint and poll call sites
+:PROPERTIES:
+:ID: org:01a1a81a-0ebe-7442-a816-4c775a299a12
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+Passing the window's visit in, as the answer above asks, needs the callers
+that hand a view its window facts, and those are outside the grant. The
+views' own entry points take no window state: the selected window is painted
+and its preview polled from =src/tui/frame_present.rs=, parked windows from
+=src/tui/frame_state.rs= (through the =Buffer= draw and poll methods in
+navigation), and the picker preview from =src/tui/preview.rs=. The modeline's
+clickable path segments also take the resource's backing path ahead of any
+supplied path in =src/tui/modeline.rs=, so the visit needs that precedence
+inverted there.
+
+Options:
+- (a) Grant one-line call-site hunks in =frame_present.rs= (selected draw and
+  preview poll), =frame_state.rs= (parked draw and polls) and =preview.rs=
+  (its own path), plus the segment-path precedence in =modeline.rs=. The
+  views gain a borrowed =visit: &Path= on =draw_in= and =poll_link_preview=;
+  about +40 production lines.
+- (b) A cached visit label on each view, set by navigation, justified as
+  avoiding the call sites; this is the second copy the answer rules out.
+
+Recommend (a). Everything else in the card is committed on the branch; the
+rebase, full workspace tests, terminal check and instruction guard wait for
+this hunk so they run once. Signed opus-5.5-medium.
+
+Answer (supervisor's call, 2026-11-04): option (a). Allowed paths gain
+one-line call-site hunks in =src/tui/frame_present.rs=,
+=src/tui/frame_state.rs= and =src/tui/preview.rs=, and the path precedence in
+=src/tui/modeline.rs= (the window's visit before =backing_path=). The views
+take a borrowed visit path on =draw_in= and =poll_link_preview=; no stored
+copy.
+
+** Views name the window's spelling
+:PROPERTIES:
+:ID: org:01a1a837-411a-72dd-baf4-370561bf1f4c
+:ADDED: [2026-11-04 Wed 13:19]
+:END:
+Delivered without the granted call-site hunks, for review: the modeline is
+painted from inside the generic window painter (=window::draw_windows= and
+=WindowPaint::paint_leaf= in =src/tui/window.rs=), which takes no visit, so
+passing a borrowed path to =draw_in= would not have reached it. Every view
+already keeps its own per-window copy of its path and modeline label (the
+document and source interpretations are cloned per window, with their
+shared state behind =Arc=). Navigation now sets that existing copy to the
+window's visit when it shows a view (=visit_as=); nothing new is stored, and
+the frame and preview callers are unchanged. The link preview request, the
+hover title and the modeline read that path, so the preview binding above
+takes effect. For an ordinary disk file the modeline's path segments use the
+view's spelling ahead of the backing path (=modeline::spelling=); mounted,
+provider and generated resources keep their backing path. If the review
+prefers the borrowed parameter, it needs =window.rs= and the =WindowPaint=
+implementations as well.
+
+Validation on the rebased tip: the full workspace tests pass, and clippy is
+clean. In a private terminal at 100 and 54 columns, launched through
+=alias/notes.org= (a symlink to =real/notes.org=): the link preview shows
+=alias/sib.org= and, under a relative =BASE-DIRECTORY=, =alias/sub/item.org=;
+following each link opens the alias sentinel, and =q= returns; =M-z= with a
+query and a nonfirst choice, then =describe-bindings= and =q=, restores the
+same query and selection. A 30-column window still lays out, and no external
+opener ran. The modeline label is compacted to its last components, so the
+terminal shows the same text for either spelling; the unit regression
+asserts the alias label.
+
+The fast instruction guard on core 19 against =9b6ee08d3=, with its A/A
+null, first flagged about 0.1% more UI-thread instructions per key in two
+54-column cases: the modeline check filtered for an absolute path on every
+frame. With the filter moved to the cached layout and the hit test, the
+rerun passes every case, with =src/tui.rs= improved by 0.1 to 0.2%.
+Signed opus-5.5-medium.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a1a84e-4bd3-7279-82ba-eaaa22978ae7
+:ADDED: [2026-11-04 Wed 13:44]
+:END:
+The fresh review found the visit stored twice and drifting: a reload or an
+attachment rebind rebuilt a parked view from the selected one, and two
+in-place installs bypassed the binding, so a window could paint and preview
+another window's spelling while following from its own.
+
+Chosen: one writer, not the borrowed painter parameter (supervisor's call).
+The borrow would have needed =window::draw_windows=, =WindowPaint= and every
+reader of a view's path to take the spelling: the modeline text and paint
+identity, the modeline hit test, the link preview request, the hover title,
+the source link origin, source mark keys and position paths. Missing any one
+of them repeats the defect. =Navigation::bind_window_visits= is instead the
+one writer of each view's per-window path and label; it runs after a view
+is shown and at the start of every frame and other-window poll, before any
+preview poll or paint. The regression walks show, split, reload in the other
+window, bury and return, in-place reuse of either spelling and kill, and
+checks every view against its window after the frame's bind step; a second
+regression follows, previews and reads the modeline in two windows on two
+spellings after a reload in the other window, after =q= and after =b=, with
+independent points. Saved locations of the displayed file's own text keep
+the visit too, which =q= and =b= rely on.
+
+Also fixed: the identity index re-keys when a refreshed snapshot proves a
+new canonical path (a retargeted symlink), never takes an entry another
+canonical buffer holds, and =aliased= checks the record's current identity;
+the link preview cache keys requests on the window's spelling, so a new
+spelling asks again; =reuse_alias= re-buries a stale entry, falls through to
+the shared-interpretation fallback when the shown buffer cannot land the
+target, and leaves the candidate a fresh open when the buffer died. Fixtures
+added for the explicit mode across spellings, the identity index through
+retarget, holder conflict, kill and slot reuse, and unproved resources.
+
+Limit recorded: a buried source view, including an explicit fundamental
+interpretation, cannot show before its highlighting resumes, so another
+spelling adds the automatic candidate as the buffer's newest
+interpretation; the explicit one stays separate and the buffer keeps one id.
+
+Grants and notes: =src/tui/navigation/kill.rs= is granted (supervisor's
+call) for the kill lookups through the visit. =BufferStore::canonical_snapshot=
+scans the raw-key map, so =shows_resource= and =visit_owner= cost O(live
+buffers) per call; they run on menu origin checks and the buffer list, not
+per frame, and allocate nothing. Signed opus-5.5-medium.
+
+Validation of the round on the rebased tip: the full workspace tests pass and
+clippy is clean. In a private terminal, two windows on one buffer (the
+canonical =real/notes.org= and, after following a self link, =alias/notes.org=)
+each follow the sibling link to their own directory's sentinel, also after a
+reload in the other window, side by side at 100 columns and top and bottom at
+54; the link preview in each window shows its own sibling at a wide frame.
+
+Fast guard on core 19 against =259e884ae=, run once: =render.org= at 54x30
+regresses by about 0.056% UI-thread instructions per key (roughly 80 of
+140,700); the other five cases pass or improve (=src/tui.rs= improved at
+170x48). Attribution: the new per-key work on that path is the frame's call
+to =bind_window_visits= at the start of =frame_present::prepare= (an identity
+and revision check, a byte comparison of the visit path, and the attached
+window loop). Stopped there per the supervisor's rule; the fix option is to
+run the writer only when navigation marks a view change rather than on every
+frame, which needs a decision. Signed opus-5.5-medium.
+
+Guard decision (supervisor's call, 2026-11-04): option (b), the 0.056% is
+accepted as the cost of a writer that cannot be skipped.
+
+** Review fix round 2
+:PROPERTIES:
+:ID: org:01a1a866-0d83-74ce-994e-c8aa6fe50a70
+:ADDED: [2026-11-04 Wed 14:10]
+:END:
+- The writer binds the selected window's view only when it belongs to the
+  selected buffer, so a picker preview placed in the window (the mark
+  picker's, for one) keeps the previewed file's path, label, links and hover.
+- Link spelling rule (supervisor's call): a link naming another spelling of
+  the file a window shows makes that spelling the window's visit on every
+  route, the fresh-open reuse and the three in-place ones (a document link
+  landing in the shown buffer, a source link landing in the shown view, and
+  a source view installed in place), before the landing mark records it.
+- The walk and two-window regressions now run the frame's own preparation
+  on a real two-window frame and never call the writer; they check each
+  view's path and label, parked views after a mode change, a source view and
+  a window preview of another file. A separate test shows preparation
+  repairs a drifted view, and a warm writer over two windows allocates
+  nothing. New fixtures: preview requests after =q= and =b=, and a kill
+  while an alias open is pending followed by a reload, through navigation.
+  The frame-state test session builder is shared, not copied.
+
+Validation on the rebased tip: full workspace tests pass, clippy is clean.
+In a private terminal launched through =alias/notes.org=, the mark picker's
+window preview of =alias/sib.org= names =sib.org= in the modeline at 100
+and 54 columns, and the window names =notes.org= again on escape. The
+writer's per-frame work gained only the displayed-identity comparison, so
+the guard was not rerun.
+
+Observed, outside this card: after =q= back to a buried document, the
+window's link preview mode is off again. Signed opus-5.5-medium.
+
+Landing fix (=04042f26f=): an in-place spelling change now takes the
+location it leaves first and records it, under the old spelling, in the =q=
+history, on every in-place route including a same-file link without a
+target; =q='s same-buffer return restores the saved spelling, and the
+link-rule test asserts that both ways. Found on the way: the modeline label's
+shared formatter (=paths::display_path=) resolves the path on the filesystem,
+so every spelling has the same label, and the earlier =visit_as= recomputed
+it on the UI thread. =visit_as= now leaves the label alone, and the modeline
+cache lays its path segments out again when the spelling changes, which is
+what names the spelling in the modeline. Full workspace tests pass on the
+rebased tip. Signed opus-5.5-medium.
+
+* DONE Hosted return, buffer list and marks
 :PROPERTIES:
 :ID: org:01a19fd2-f7fe-70a7-b33d-10f416cb264a
 :ADDED: [2026-11-02 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 13:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a2d6367df911a4665
 :END:
 Compare the =M-z= origin, the buffer list and saved marks through the shared
 identity query, with the real hosted-return check at both widths.
@@ -868,3 +1178,34 @@ the mark's saved line and column; it does not refuse. Recorded in the window
 plan's
 [[file-rev:1ee30cfd1:docs/window-and-position-plan-2026-09-28.org::decision-resource-alias-identity][resource-alias decision]].
 Name this policy in the marks acceptance test.
+
+** Origin, list and marks across spellings
+:PROPERTIES:
+:ID: org:01a1a81a-2744-7008-817f-55f882f6b067
+:ADDED: [2026-11-04 Wed 12:47]
+:END:
+On the branch: =Navigation::visit_owner= finds the buffer an aliased visit
+names, borrowed and without I/O (an allocation regression covers the warm
+lookup). The =M-z= menu's origin check accepts any spelling of the buffer
+the selected window shows, while its admission still requires the captured
+runtime, so a replaced runtime is still rejected. The buffer list names a
+buffer visited under several spellings once, under the first spelling its
+order reaches. The marks regression names Tavis's policy: a saved mark whose
+buffer is gone follows its symlink as it resolves now and opens the new
+target at the saved line. The terminal check waits on the paint question.
+Signed opus-5.5-medium.
+
+Guard decision (supervisor's call, 2026-11-04): option (b). The one visit
+writer runs at the start of each presented frame and costs about 0.056% of
+UI-thread instructions per key on =docs/context/render.org= at 54x30, about 80
+of 140,700; the other cases pass. Accepted as the price of a writer no
+install site can skip: a change flag would recreate the per-site class the
+review asked to remove, and the check runs only on presented frames, so an
+idle viewer pays nothing.
+
+Spelling rule for links (supervisor's call, 2026-11-04, from Tavis's
+=decision-resource-alias-identity=): following a link that names another
+spelling of the file already shown makes that spelling the window's visit,
+whichever route installs it (=reuse_alias= or an in-place install), so
+relative links, the modeline and saved locations then use the followed
+spelling.
