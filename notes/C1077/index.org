@@ -89,3 +89,27 @@ text with no source goes into the mode's projection as generated buffers'
 text already does, and the leading-row special cases and the C901 branch's
 rendered link selection retire. Its last section lists the decisions for
 Tavis.
+
+** Decisions 2026-11-04
+:PROPERTIES:
+:ID: org:01a1a896-77da-7264-9e4f-3f88d3a36292
+:ADDED: [2026-11-04 Wed 15:03]
+:END:
+Tavis's answers to the report's eight decisions:
+1. Title and card rows render from the file's own bytes, but the label bytes
+   (=Title:=, =Groups:=, =Depends on:=) are synthetic and the rows are shown
+   out of file order; the design must make that text reachable without a
+   second position system.
+2. Card rows wider than the window wrap.
+3. Pure decoration rows, such as table borders, have no stops. All readable
+   text is reachable by the cursor, generated labels included.
+4. The =d= toggle shows the raw =#+title:= line and meta drawer in addition
+   to the rendered rows (not instead of them); the design must say which
+   painted copy of those bytes holds point.
+5. A new window's point starts on the first row, as in Emacs.
+6. Plain output shows the =Groups:= and =Depends on:= rows too.
+7. The C901 branch is abandoned; its tests become acceptance tests.
+8. Standing rule: no content rows are added after rendering, to avoid
+   flicker and shifting rows; when a need arises, it is discussed with Tavis
+   rather than refused by rote.
+Recorded in the window plan's =decision-uniform-buffer-rows=.

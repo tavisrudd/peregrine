@@ -1281,8 +1281,18 @@ and colour follow the source-view wrap sigil under card C895).
   and rows are uniformly accessible whether a file backs them or not, as in
   Emacs. Motion keys, isearch and the mouse reach generated rows (such as a
   card's =Groups:= and =Depends on:= rows) through the same position model as
-  file-backed rows, with no separate system for generated text. Design:
-  [[file:../notes/C1077/index.org][C1077]].
+  file-backed rows, with no separate system for generated text. All readable
+  text is reachable by the cursor, including labels the renderer writes (such
+  as =Title:=, whose bytes are synthetic) and rows shown out of file order;
+  only pure decoration (drawn table borders, frames, gutters) has no stop.
+  Rows that show file facts render from the file's own bytes. The =d= toggle
+  shows the raw =#+title:= line and meta drawer in addition to the rendered
+  rows. A new window's point starts on the first row. Plain output
+  (=pere FILE= without a terminal, =pere peek=) shows the =Groups:= and
+  =Depends on:= rows too. Standing rule: no content rows are added after
+  rendering, to avoid flicker and shifting rows; when a need for one arises,
+  it is discussed with Tavis rather than refused by rote. Tavis, 2026-11-04.
+  Design: [[file:../notes/C1077/index.org][C1077]].
 
 - <<decision-resource-alias-identity>> User direction, 2026-11-01: one
   resource identity is the canonical logical path, resolved off the UI thread
