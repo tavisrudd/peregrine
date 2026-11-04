@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1079
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, link and level-1 heading colour question
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 12:02]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 12:18]
+  Note: caa81d6bf
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -52,11 +56,24 @@ colour, the face table in =README.md=. Done when: the default
 columns of an Org file with a link in a level-1 heading shows the two colours
 apart.
 
-* TODO Level-1 heading colour
+* DONE Level-1 heading colour
 :PROPERTIES:
 :ID: org:01a1a7f0-8519-7141-8e83-9ef585b3deb7
 :ADDED: [2026-11-04 Wed 12:02]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 12:18] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a4825875d81392c4e
+:END:
 
 Change the default =org-level-1= colour to =#afd7ff= and update its README
 row and any test that pins the old value.
+
+Result: the default =org-level-1= face is now =#afd7ff= bold; =link=,
+=directory-entry-directory= and =confirm-target= keep =#51afef=. The
+README face row and the face unit test that pinned the old escape
+sequence were updated. A screenshot at 100 and 54 columns of an Org file
+with a link inside a level-1 heading shows the pale sky blue heading text
+and bullet clearly apart from the deeper blue underlined link; level-2
+headings and body links are unchanged. Signed opus-5.5-medium.
