@@ -61,3 +61,248 @@ Audit global command ownership, define one mode-owned registration contract,
 and migrate major and minor mode commands through it. Consumers must enumerate
 commands through that contract rather than infer ownership from names. Review
 mode inheritance and active minor modes; retain C423 capability and state gates.
+
+** Ownership audit
+:PROPERTIES:
+:ID: org:01a19ed4-4cfc-70fc-bb66-e976d7f1665c
+:ADDED: [2026-11-02 Mon 17:34]
+:END:
+Audit of =5badfe2e7=. Every command is one variant of the flat =Command= enum
+in [[file-rev:5badfe2e7:src/tui/keymap.rs][keymap.rs (Command)]]. Its name comes from
+=Command::identity=, its doc from =Command::doc=, and its M-x eligibility from
+=Command::available= (C423). Registration today is three flat lists:
+=EXECUTABLE= (M-x and by-name lookup), =MODAL= (minor-mode commands, also
+named) and the test-only =KEYED= (key-only commands). =Mode::commands= and
+=Namespace::commands= infer ownership by filtering those lists on the name's
+mode or namespace part. Major-mode entry commands are =SetMajorMode=, built
+from the mode loader's documented descriptors
+([[file-rev:5badfe2e7:src/mode.rs][mode::commands]]).
+
+Consumers of the flat lists:
+- M-x ([[file-rev:5badfe2e7:src/tui/command_palette.rs][entries]]) lists
+  =Namespace::CORE.commands()= and every mode entry, then filters by
+  availability.
+- =*help*= ([[file-rev:5badfe2e7:src/tui/help.rs][help_source_for]]) lists each
+  minor mode's bindings and =Mode::commands=, then every =EXECUTABLE= command
+  whose name has no mode part as an "M-x" row, whatever the help origin's
+  mode. A Rust buffer's =*help*= therefore lists =core/org-cycle=,
+  =core/toggle-drawers=, =core/directory-search= and =core/survey-mode=.
+- By-name lookup: the scripting =Control::Execute= request in =run_core_loop=
+  and prepared buttons
+  ([[file-rev:5badfe2e7:src/tui/prepared_action.rs][App::prepared_button]]) scan
+  =Command::named()= plus the mode entries.
+- The executor ([[file-rev:5badfe2e7:src/tui/commands.rs][commands::execute]])
+  routes every command through one match, with Org- and document-only rows and
+  the viewport preview's =source_view.is_none()= gate in front. Its fallback
+  echoes "works only in" from the name's mode part.
+
+Classification by current bindings and availability:
+
+| Owner                               | Commands                                                                                                                                                                                                   |
+|-------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Global: session, buffers, windows   | kill/bury, previous/next buffer, project file, buffers, quit, suspend, M-x, themes, frame rate, zoxide jump, file info, store link, editor, reload, window commands, modeline path                         |
+| Global: generated-buffer entry      | =messages=, =describe-bindings=, =interaction-stats= (open =*log*=, =*help*=, =*interaction-stats*=)                                                                                                       |
+| Global: shared capabilities         | movement, marks, isearch, =consult-outline=, outline motion and folds, narrowing, tree toggle, link following (=org-enter= is bound by =fundamental-mode=), xref, line wrap, menu commands, damage overlay |
+| Global: mode entry                  | =SetMajorMode= for every documented major mode                                                                                                                                                             |
+| Org and Markdown (document outline) | =org-cycle=, =org-shifttab=, item motion, =org-toggle-level-numbers=, fill column, =org-anchor-backlinks=, =org-link-preview-mode=                                                                         |
+| Org lineage only                    | =toggle-drawers=, =org-cycle-keyword-markers=, =outline-toggle-ids=, =survey-mode= (Org is the only survey slot)                                                                                           |
+| Directory mode and its search minor | the =directory-*= commands and =picker-mode=                                                                                                                                                               |
+| Prepared-action modes               | =inspect-action= (interaction statistics and inspection modes, the two =actions= slots)                                                                                                                    |
+| Interaction statistics              | =interaction-stats-refresh-or-recenter=; memory sampling and dump are available everywhere today (open question below)                                                                                     |
+| Minor modes                         | tree accept/leave, picker collector, isearch word completion, minibuffer editing and preview, which-key, find-file, confirm, survey answers, zoxide, companion preview close                               |
+
+Names that do not match their owner, preserved as they are (the card keeps
+qualified names): =tree-mode-hide= and =tree-mode-select-and-hide= are bound
+in =fundamental-mode= and used from the contents window; =org-enter= and
+=mouse-follow-link= work in every buffer; =org-link-preview-mode= works in
+Markdown too. Registration records the real owner; the name stays.
+
+Two facts make the contract safe for M-x. Every minor-mode command that M-x
+lists today is available only while its minor mode is in the window's active
+stack (picker, survey, tree focus, native search, hosted menu), and every
+mode-specific major-mode command is available only in the modes that will
+register it. So enumerating through the active stack removes no command
+that M-x lists today; it removes foreign commands from =*help*= and by-name
+lookup. Picker accept and cancel under =pere pick= are the least direct case:
+the pick invocation opens a selection session, which activates the picker
+minor mode in a directory window; the existing C423 palette tests pin it
+during migration.
+
+** Registration contract design
+:PROPERTIES:
+:ID: org:01a19ed4-4cfc-70fc-bb66-e975b4194134
+:ADDED: [2026-11-02 Mon 17:34]
+:END:
+*** Recommended: per-owner command rows
+:PROPERTIES:
+:ID: org:01a19ed4-4cfc-70fc-bb66-e974f7a31909
+:ADDED: [2026-11-02 Mon 17:34]
+:END:
+A registrar is the global registry, a major mode, or a minor mode. Each owns
+one static slice of rows:
+
+#+begin_example
+/// A command a registrar owns, and the body that runs it when the owner
+/// supplies one; `None` runs the shared executor body.
+pub(crate) struct Registered { command: Command, run: Option<Route> }
+type Route = fn(Command, Invocation<'_>, &mut Executor<'_>) -> Executed;
+#+end_example
+
+- Major modes: a new descriptor field =commands: &'static [Registered]= in
+  =MajorMode=, next to =keys=: the commands the mode adds to the ones it
+  inherits. Shared family slices mirror the key tables: =OUTLINE_COMMANDS=
+  (Org and Markdown) as =OUTLINE_KEYS=, =ORG_COMMANDS= on Org (inherited by
+  =*log*=, =*help*=, statistics, inspection and =*files*=),
+  =DIRECTORY_COMMANDS=, and the prepared-action rows on statistics and
+  inspection. Generated-buffer modes are ordinary descriptors, so C1021 adds
+  rows to =INTERACTION_STATS_MODE=, =LOG_MODE= and =HELP_MODE= the same way.
+- Minor modes: =Mode::commands(self) -> &'static [Registered]= returns each
+  minor mode's slice. It replaces today's name filter and keeps the
+  established single match on =Mode= that =Mode::name= uses.
+- Global: one =GLOBAL= slice replaces =EXECUTABLE= and =MODAL=. Mode entries
+  stay generated from the loader (=SetMajorMode=). =KEYED= stays the test-only
+  list of key-only commands, which no registry lists, as today.
+- The tables live in a new =src/tui/keymap/registry.rs=, where the route
+  functions are visible; descriptors point at them by path, as =special:=
+  points at =crate::tui::help::HelpBuffer=. Routes need =Executor=, which is
+  private to the viewer; the fields of =Registered= stay private, so
+  =mode.rs= never names those types.
+- Names, docs and aliases do not move: =Command::identity= and =Command::doc=
+  stay the one naming and documentation source. Commands that share a name
+  (=FoldLevel(n)=, =FindFileChildDirectory(n)=) keep sharing it through
+  =is_same_command=. Registration changes who owns a command, never what it is
+  called.
+
+Composition: an active stack is the window's minor modes (the inline
+=MinorModes= that =activate_key_modes= already computes; at most three, so
+no allocation) and its major mode's lineage (the static parent chain). The
+registered commands of a window are its active minors' rows, then its
+lineage's rows innermost first, then =GLOBAL=, then the mode entries,
+deduplicated by =is_same_command=. A derived mode inherits its parents'
+rows, and may supply its own route for an inherited command; the innermost
+owner wins, the same shadowing order the keymap resolves keys in.
+
+Consumers:
+- Keymaps keep their bindings where they are now: descriptor =keys= and the
+  minor maps in =Keymap::document_defaults=. Key resolution is unchanged. A
+  new test asserts that every command a map binds is registered by that map's
+  owner, its lineage or =GLOBAL=, replacing the name inference.
+- M-x enumerates the invoking window's registered commands, then keeps
+  C423's =available= filter and the owner and runtime recheck on accept.
+- =*help*= lists the origin's lineage and =GLOBAL= "M-x" rows instead of all
+  =EXECUTABLE= rows, so foreign major-mode commands leave a Rust buffer's
+  help. It keeps listing every minor mode's bindings and rows, because those
+  modes are entered from the buffer (search, tree, pickers). Its areas stay
+  groups, orthogonal to owners, per =decision-mode-names=.
+- By-name lookup (scripting and prepared buttons) goes through
+  =Command::named()=, which becomes the union of every registrar's rows. The
+  scripting call site in =run_core_loop= does not change, and admission still
+  rejects a command its target cannot run.
+- The executor first asks the selected window's active stack for a route; a
+  row with a route runs it, and anything else falls to the existing match. The
+  "works only in" fallback names the registering owner instead of the name's
+  mode part. In this card the routed rows are =org-link-preview-mode=,
+  =org-anchor-backlinks=, =inspect-action=, =close-preview= and the survey
+  arm (=survey-mode= and the survey answers). Their match rows, and the
+  =is_survey= classifier if nothing else uses it, are deleted.
+
+Availability stays independent. Registration answers whether a command
+belongs to the window's mode stack; =Command::available= answers whether it can
+run now. Neither consults the other, and the exhaustive availability match
+keeps its capability checks even where a registration now implies them.
+
+Key dispatch cost: resolution is unchanged and allocates nothing. The
+executor's route lookup is a linear scan of static rows: at most three minor
+slices, a lineage at most five deep and the global slice, compared as =Copy=
+enums. There is no hashing, string comparison or allocation. That is at most
+about 150 comparisons, a few hundred instructions per executed command,
+below the fast guard's measured 0.9% detection bound for the motion cases.
+=scripts/bench_fast.py= against =5badfe2e7= on core 23 checks it at the
+migration gate. A test counts allocations of the route lookup. If the guard
+shows a cost, the global slice is skipped for commands that no routed row
+names.
+
+Growth: =EXECUTABLE=, =MODAL=, the two name filters, five or six executor rows
+and help's =EXECUTABLE= loops are deleted; the rows, the route lookup and the
+stack enumeration are added. Expected net production growth is under about
+60 lines, mostly row tables that replace list entries one for one. Payback:
+C1021 moves the statistics, log, help and store-link bodies onto routed rows
+and deletes their executor arms and the collector reply block in
+=run_core_loop=. Exact per-commit deltas go in the commit messages.
+
+C1021 then gives =INTERACTION_STATS_MODE= rows for its refresh command, and
+the statistics commands that stay global get routed =GLOBAL= rows. It routes
+=messages=, =describe-bindings=, =interaction-stats= and =store-link= to
+bodies in their own modules and deletes the arms. The executor exhaustiveness
+test from C1015 then iterates the registry's rows instead of =Command::all=.
+
+*** Alternatives considered
+:PROPERTIES:
+:ID: org:01a19ed4-4cfc-70fc-bb66-e9733f5bede3
+:ADDED: [2026-11-02 Mon 17:34]
+:END:
+- Per-mode command enums nested in =Command= (=Command::Org(OrgCommand)=).
+  The type system would enforce ownership. Rejected: it renames nearly every
+  =Command= use site, keymap table and test, and shared commands (the outline
+  family for Org and Markdown, entry commands for directory and hosted menus)
+  do not fit a tree of enums.
+- An exhaustive =Command::owner()= match beside =identity()=. It is the
+  smallest diff, but ownership would sit in one central match rather than
+  with the modes, many-owner commands need slices anyway, and no routes
+  reach the modes. It is name inference moved into another table.
+- A =ModeCommands= trait slot with an =execute= method per mode. That needs
+  two lists per mode (the commands and the body match) and per-mode dispatch
+  code; rows keep one list and one shared executor.
+- Enumerating every minor mode for M-x, with only major modes restricted.
+  It is lower risk but leaves foreign minor-mode commands registered; the
+  audit shows the active stack loses nothing that M-x lists today.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a19ed4-4cfc-70fc-bb66-e97289963c94
+:ADDED: [2026-11-02 Mon 17:34]
+:END:
+Approval is needed before migration. The decisions inside it:
+1. Approve the per-owner rows (recommended) over the alternatives above.
+2. Memory sampling start/stop and =interaction-stats-dump= are available in
+   every buffer today. Recommended: keep them in =GLOBAL= (their keys stay in
+   the statistics map), so M-x does not change and C1021 routes them through
+   =GLOBAL= rows. The alternative registers them only with
+   =interaction-stats-mode=, which removes them from M-x elsewhere.
+3. Toggles of buffer-local minor modes (=survey-mode=,
+   =org-link-preview-mode=, =picker-mode=). Recommended: register each with the
+   major family that supports its minor mode (Org, Org and Markdown,
+   directory), since availability already limits them to those modes. The
+   alternative keeps them in the shared mode-entry registry, which leaves
+   their executor rows in the match.
+4. The viewport preview gate. Recommended: leave it in front of =execute= in
+   this card and file a follow-up. Moving it means making the viewport
+   preview a minor mode in the active stack, which edits
+   =with_buffer_minor_modes= in =input_orchestration.rs= (C1022's region) and
+   changes what =*help*= lists. The alternative is to do it here after C1022
+   lands.
+5. M-x order changes: global commands, then the window's mode commands, then
+   minor-mode commands, then mode entries, instead of the current hand-ordered
+   =EXECUTABLE= list (entry and picker commands first). Recommended: accept.
+6. =*help*= of a buffer stops listing foreign major-mode commands as "M-x"
+   rows, and keeps every minor mode's rows. Recommended: accept; this is the
+   card's intended visible change.
+
+Answers (Tavis, 2026-11-04):
+1. Per-owner rows: agreed.
+2. Statistics commands stay in =GLOBAL=: yes.
+3. Buffer-local minor-mode toggles register with the major families that
+   support them: agreed, after a case analysis of every toggle and every
+   major mode showing no command loses a home. If a toggle belongs to a
+   family that has no common parent today, add a base mode to inherit from,
+   as Emacs does with =prog-mode=, =text-mode=, =special-mode= and
+   =fundamental-mode=, rather than listing it on each mode. Record the
+   analysis as a table under this task before migrating.
+4. Viewport preview check stays in front of =execute=; follow-up card:
+   agreed.
+5. M-x order: follow Vertico's =vertico-sort-history-alpha=. With an empty
+   query, commands from the M-x history come first, most recent first, then
+   the rest alphabetically; the order does not group by owner. Registration
+   only filters the list, as Emacs's =read-extended-command-predicate= does.
+   While typing, the existing matcher's ranking decides as it does today.
+6. =*help*= drops foreign major-mode rows: ok.
