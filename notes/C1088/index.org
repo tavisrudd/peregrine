@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1088
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent, 2026-11-04 (pre-existing on main)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a858-ae83-72b0-a495-4fdf1151ba8c
 :ADDED: [2026-11-04 Wed 13:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-04 Wed 14:27]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
 #+title: C1088 — Other windows' link preview blank after a reload
 #+date: 2026-11-04
