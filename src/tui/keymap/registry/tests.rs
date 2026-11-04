@@ -248,9 +248,12 @@ fn route_lookup_finds_the_owner_body_without_allocating() {
         native_search: Some(Mode::Isearch),
         ..StackFacts::default()
     };
+    // The routed list is built once, on first use.
+    assert!(routed(Command::SurveyYes));
     let ((stack, found), allocations) = count_allocations(|| {
         let stack = CommandStack::new(&ORG_MODE, facts);
         let found = [
+            routed(Command::SurveyMode) && !routed(Command::ForwardChar),
             stack.route(Command::SurveyYes).is_some(),
             stack.route(Command::ForwardChar).is_none(),
             CommandStack::new(&RUST_MODE, StackFacts::default())
@@ -260,7 +263,7 @@ fn route_lookup_finds_the_owner_body_without_allocating() {
         (stack, found)
     });
     assert_eq!(allocations, 0);
-    assert_eq!(found, [true; 3]);
+    assert_eq!(found, [true; 4]);
     assert!(stack.route(Command::OrgLinkPreviewMode).is_some());
     assert!(stack.route(Command::ClosePreview).is_some());
 }

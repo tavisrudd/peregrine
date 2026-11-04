@@ -58,8 +58,10 @@ pub(super) fn execute(
     }
     // A body the window's innermost registrar supplies runs in place of
     // the shared match below.
-    if let Some(route) = command_stack(ex.runtime).route(command) {
-        return route(command, inv, ex);
+    if keymap::registry::routed(command) {
+        if let Some(route) = command_stack(ex.runtime).route(command) {
+            return route(command, inv, ex);
+        }
     }
     let runtime = &mut *ex.runtime;
     match command {

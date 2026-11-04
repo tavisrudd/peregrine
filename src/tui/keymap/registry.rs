@@ -195,6 +195,24 @@ pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
     every_row().map(Registered::command)
 }
 
+/// Whether any registrar supplies a body for `command`. The executor asks
+/// this before it builds a window's stack, so commands without routes (all
+/// motion) pay one scan of a short list built on first use.
+pub(in crate::tui) fn routed(command: Command) -> bool {
+    static ROUTED: std::sync::OnceLock<Vec<Command>> = std::sync::OnceLock::new();
+    ROUTED
+        .get_or_init(|| {
+            let mut routed = Vec::new();
+            for row in every_row().filter(|row| row.run.is_some()) {
+                if !routed.contains(&row.command) {
+                    routed.push(row.command);
+                }
+            }
+            routed
+        })
+        .contains(&command)
+}
+
 /// The registrar that owns `command` when it is not global, for a message
 /// that names where the command works.
 pub(in crate::tui) fn owner(command: Command) -> Option<Name> {
