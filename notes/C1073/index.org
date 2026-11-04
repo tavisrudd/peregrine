@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1073
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C664 closeout 2026-11-02: about 4.7 ms at 50,000 entries, never investigated
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 11:58]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 12:38]
+  Note: 8f3b08bff 0e26b1379
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -56,10 +60,166 @@ tests, =docs/context/navigation-and-pickers.org=. Gate: one layout per first
 key shown by a test counter; the picker typing comparison on the large tree
 shows the first key cheaper with no other key worse beyond the A/A null.
 
-* TODO Directory search lays out the listing twice on the first key
+* DONE Directory search lays out the listing twice on the first key
 :PROPERTIES:
 :ID: org:01a1a00c-a3cd-75a8-9172-0f65584263e0
 :ADDED: [2026-11-02 Mon 23:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 12:37] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a3eb4d8dc291ff4a5
+:END:
 
 Find why the first key lays out twice, remove the duplicate at its owner, and prove it with a layout counter.
+
+** Cause
+:PROPERTIES:
+:ID: org:01a1a7f7-8d3e-76e9-974c-b2a4fc787348
+:ADDED: [2026-11-04 Wed 12:09]
+:END:
+The duplicate is not specific to the first key: it happens on every query
+edit that moves the =x d= selection onto or off the root directory row. An
+=x d= opening selects the root, which shows no preview, so the listing owns
+the whole body. The first key's projection is laid out at that full-body
+size, but its result selects a matching file. Installing it
+(=EntryWindow::install_projection=) adopts the file's preview geometry
+through =adopt_geometry=, the listing size changes, and =schedule_for= lays
+the listing out again at the narrower size. At 100 columns the listing goes
+from 100 to 40 columns (same height); at 54 columns from 28 to 14 rows, so
+the second layout also plans a different row budget. Backspace back to an
+empty query reverses it and lays out twice too.
+
+The geometry depends on the selection, and the selection is chosen inside
+the provider's projection. The directory provider already resolves its
+selection before any layout work: =summary::plan= in
+=src/directory/summary.rs= picks the selected entry first and only then
+calls =layout_in=, and =QueryFacts::project_reusing= in
+=src/directory/query.rs= caches that plan by budget and selection. Before the
+fix, the regression test below counted two layouts for the key and for the
+Backspace at both widths.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1a810-2cb5-735f-b576-1c5eeb66f09d
+:ADDED: [2026-11-04 Wed 12:36]
+:END:
+The first key, and the Backspace that clears back to the focused root, now
+lay the listing out once, with the same rows, highlights and selection.
+
+- Fix (branch =claude/C1073=, commit 8f3b08bff): a fitted window's
+  projection request carries its =ListingGeometry= (body, presentation, root
+  preview flag, empty-query root focus). The projection worker asks the query
+  for the selection it will make, through the defaulted
+  =EntryQuery::resolved_selection=, and lays out once at that selection's
+  allocation. The directory provider answers through the new
+  =QueryFacts::selection=, which shares the plan's selection rule, now the one
+  function =summary::selected_source= used by =summary::plan= as well.
+  =EntryWindow::allocations= uses the same =ListingGeometry= rule, and
+  installation adopts the laid-out size, so only an allocation that really
+  moved projects again. Providers that cannot resolve a selection first, and
+  the occurrence listing, keep the existing re-projection at installation.
+- Measurement (commit 0e26b1379): the picker typing comparison gains a
+  =first= class that measures =p= right after the opening's empty query.
+- Coverage: =first_directory_search_key_lays_the_listing_out_once= counts
+  worker layouts (a test-only counter) for the first key and for the clearing
+  Backspace at 100 and 54 columns, and checks the listing size matches its
+  selection's allocation and moved.
+  =selection_before_layout_agrees_with_the_plan= checks the pre-layout selection equals the plan's for empty, narrowing and
+  non-matching queries with root, matching, non-matching and missing
+  preferences. The differential test
+  =directory_query_edits_install_the_same_rows_as_a_fresh_query= still passes.
+- Line deltas: production +168 −32 (including the test-only counter), tests
+  +82, bench script +6, docs +13 −3.
+
+** Measurement
+:PROPERTIES:
+:ID: org:01a1a810-2cb5-735f-b576-1c5def40ddbb
+:ADDED: [2026-11-04 Wed 12:36]
+:END:
+Picker typing comparison, =bench_ab.py --picker-typing= on this repository's
+root and =--picker-typing-tree ~/src:60000=, 100×30, pinned to core 21, six
+interleaved rounds per class. Control is main =dfb4050d2=, candidate the fix
+commit before rebase (=d8acd92eb=), both native release builds with rustc
+1.99.0. Counts are user-mode instructions of the whole viewer process tree per
+measured key; ratios are paired medians with their range.
+
+| Workload              | Keys             | Control/key | Candidate/key | Candidate÷control | A/A null          |
+|-----------------------+------------------+-------------+---------------+-------------------+-------------------|
+| Large tree, first key | =p=              | 302.7 M     | 276.5 M       | 0.92 (0.89–0.96)  | 0.99 (0.99–1.06)  |
+| Large tree, append    | =rodu=           | 49.7 M      | 52.4 M        | 1.06 (0.99–1.08)  | 1.04 (0.95–1.07)  |
+| Large tree, Backspace | =produ→prod=     | 164.7 M     | 167.2 M       | 0.98 (0.96–1.08)  | 0.98 (0.92–1.09)  |
+| Repository, first key | =p=              | 98.5 M      | 97.5 M        | 1.01 (0.87–1.07)  | 0.97 (0.88–1.01)  |
+| Repository, append    | =rodu=           | 14.2 M      | 13.4 M        | 0.97 (0.69–1.05)  | 0.92 (0.48–1.40)  |
+| Repository, Backspace | =produ→prod=     | 17.0 M      | 17.0 M        | 1.00              | 1.00              |
+| Repository, content   | =mi= of =#permi= | 321.8 M     | 317.1 M       | 1.00 (0.94–1.02)  | 1.01 (0.94–1.02)  |
+
+The large-tree first key is about 26 M instructions (8 %) cheaper, outside its
+null. That is the removed second layout; the rest of that key is the full
+scan, highlighting and the file preview. On the repository root the duplicate
+layout is small next to the preview, and the ratio stays inside its null. No
+other key moved beyond its null: the large-tree append median sits within the
+null's spread, and the only added work per key is one path lookup before
+layout. The content class's per-round query results agree across all three
+arms, but the repository's own content match counts changed between the
+first and second round, which marks the class as lacking cross-round parity.
+That is a change in the measured checkout during the run, not an arm
+difference.
+
+UI check (private tmux, candidate build): =x d= from README.md, typing =p=
+at 100 columns shows the listing at 40 columns beside the preview with
+compacted labels and highlights; Backspace returns to the focused root at full
+width; at 54 columns =pr= stacks the preview above a 14-row listing, and a
+=#perm= content query lists its hits. The 54-column selection matches the
+control build's for the same keys. Screenshots at both widths were opened.
+
+Full workspace tests pass on the rebased tip (0e26b1379 on main
+b919b3ea0), with clippy and rustfmt clean. (opus-5.5-medium)
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1a7f7-8d3e-76e9-974c-b2a30cbc4264
+:ADDED: [2026-11-04 Wed 12:09]
+:END:
+Removing the duplicate at its owner needs a small change outside the allowed
+paths, and the gate's comparison does not measure the affected key.
+
+1. Code outside =src/tui/entry_view*=. Options:
+   - A (recommended): the projection request carries both listing sizes
+     (with and without a preview) and the provider chooses after its
+     selection. =EntryQuery= gains a defaulted method that resolves the
+     selection before layout (providers that cannot say keep today's
+     behaviour); =DirectoryQueryProjection= implements it through a new
+     =QueryFacts= method that reuses the selection rule now inline in
+     =summary::plan= (extracted to one function both call). Touches
+     =src/directory/summary.rs= and =src/directory/query.rs=, about 30
+     production lines.
+   - B: entry_view only. The worker re-projects at the corrected size when
+     the result's selection changes the allocation. It saves the extra round
+     trip and one stale frame but keeps two layouts, so it fails the
+     one-layout gate.
+   - C: entry_view only. Reserve the preview allocation even when the root
+     is selected. One layout, but a user-visible change: the root-focused
+     listing gets narrower or shorter with an empty preview pane.
+2. Measurement. =bench_ab.py --picker-typing= measures =rodu= after =p=,
+   Backspace from =produ= and =mi= of =#permi=; none of those keys moves the
+   selection to or from the root, so the doubled key is never measured.
+   Recommended: add a =first= class to =TYPING_CLASSES= in
+   =scripts/bench_ab.py= (empty prefix, measured =p=; the open sequence
+   already ends at an empty query with the root selected), a few lines plus
+   its doc sentence in =docs/context/measurement.org=.
+
+Recommendation: A plus the =first= class, with =src/directory/summary.rs=,
+=src/directory/query.rs=, =scripts/bench_ab.py= and
+=docs/context/measurement.org= added to the allowed paths.
+(opus-5.5-medium)
+
+Answer (supervisor's call, 2026-11-04): option A. The projection request
+carries both listing sizes and the provider chooses after resolving the
+selection, through a defaulted =EntryQuery= method; the directory provider
+implements it by sharing the one selection rule now inline in
+=summary::plan=. This extends the existing provider owner rather than adding
+an entry-view workaround. Add the =first= typing class to
+=scripts/bench_ab.py= (empty prefix, =p= measured) as the gate's measured key.
+Allowed paths gain =src/directory/summary.rs=, =src/directory/query.rs= and
+their tests, =scripts/bench_ab.py= and =docs/context/measurement.org=.
