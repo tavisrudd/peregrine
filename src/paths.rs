@@ -12,6 +12,16 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
+/// Replaces the file at `path` with `contents` through a temporary file
+/// beside it, renamed into place, so a reader never sees a partial file.
+pub(crate) fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let temporary = path.with_extension(format!("tmp.{}", std::process::id()));
+    fs::write(&temporary, contents)?;
+    fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = fs::remove_file(&temporary);
+    })
+}
+
 /// One immutable startup path capture, shared with the environment owner.
 pub(crate) struct StartupPaths {
     pub(crate) home: Option<PathBuf>,

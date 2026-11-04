@@ -611,7 +611,11 @@ mod overlays {
                 .echo("Close the current prompt before M-x".to_owned());
             return Ok(Some(Redraw));
         }
-        let mut palette = CommandPalette::for_context(&runtime.frame.input.keymap, &context);
+        let mut palette = CommandPalette::for_context(
+            &runtime.frame.input.keymap,
+            &context,
+            runtime.frame.command_history.names(),
+        );
         palette.suspended_host = suspended_host;
         palette.adjust_viewport(
             &mut runtime.navigation.app,

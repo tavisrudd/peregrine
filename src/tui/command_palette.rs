@@ -32,13 +32,15 @@ struct Entry {
     binding: String,
     detail: &'static str,
     command: ViewCommand,
+    /// Where the command is in the `M-x` history; `usize::MAX` when not.
+    rank: usize,
 }
 
 /// Every command `M-x` offers: the ones the invoking window's registrars
 /// own, then each major mode that is a command, which sets the buffer's
 /// mode; each once, and only while it can run, as Emacs's
 /// `read-extended-command-predicate` filters.
-fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
+fn entries(keymap: &Keymap, context: &CommandContext, history: &[String]) -> Vec<Entry> {
     let bindings = CommandBindings::for_hosted(keymap, context.mode, context.hosted_mode);
     let stack = super::keymap::registry::CommandStack::new(context);
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
@@ -56,7 +58,26 @@ fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
             ));
         }
     }
+    sort_history_alpha(&mut entries, history);
     entries
+}
+
+/// The order of an empty query, as Vertico's `vertico-sort-history-alpha`:
+/// the commands of the `M-x` history (qualified names, most recent first),
+/// then the rest alphabetically by the name shown, never grouped by owner.
+/// Typing then filters this order without changing it.
+fn sort_history_alpha(entries: &mut [Entry], history: &[String]) {
+    for entry in entries.iter_mut() {
+        entry.rank = history
+            .iter()
+            .position(|name| name == entry.qualified())
+            .unwrap_or(usize::MAX);
+    }
+    entries.sort_by(|left, right| {
+        left.rank
+            .cmp(&right.rank)
+            .then_with(|| left.name.cmp(&right.name))
+    });
 }
 
 impl Entry {
@@ -74,7 +95,6 @@ impl Entry {
     }
 
     /// The fully qualified name, from the match text.
-    #[cfg(test)]
     fn qualified(&self) -> &str {
         &self.search_text[self.name.len() + 1..]
     }
@@ -92,6 +112,7 @@ impl Entry {
             binding,
             detail,
             command,
+            rank: usize::MAX,
         }
     }
 }
@@ -140,10 +161,16 @@ impl CommandPalette {
     /// there.
     #[cfg(test)]
     pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode) -> Self {
-        Self::for_context(keymap, &CommandContext::for_mode(mode))
+        Self::for_context(keymap, &CommandContext::for_mode(mode), &[])
     }
 
-    pub(super) fn for_context(keymap: &Keymap, context: &CommandContext) -> Self {
+    /// The palette for the window `context` describes, ordered by
+    /// `history`, the `M-x` history's qualified names, most recent first.
+    pub(super) fn for_context(
+        keymap: &Keymap,
+        context: &CommandContext,
+        history: &[String],
+    ) -> Self {
         let mut palette = Self {
             matches: Vec::new(),
             filter_history: Default::default(),
@@ -157,7 +184,7 @@ impl CommandPalette {
             input_cursor: 0,
             selected: 0,
         };
-        palette.set_entries(entries(keymap, context));
+        palette.set_entries(entries(keymap, context, history));
         palette
     }
 

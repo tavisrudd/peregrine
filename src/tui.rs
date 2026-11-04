@@ -48,6 +48,7 @@ mod buffer;
 mod buffer_store;
 mod canvas;
 mod cell_map;
+mod command_history;
 mod command_palette;
 mod commands;
 mod config;
@@ -5780,6 +5781,9 @@ fn run_core_loop(
                 }
                 runtime.frame.display.redraw.request();
             }
+            if let Some(failure) = runtime.frame.command_history.poll() {
+                runtime.messages.push_error(failure);
+            }
             if let Some(result) = runtime.frame.interaction_dump.poll() {
                 crate::event_trace::record_work(
                     crate::event_trace::WorkKind::Collected,
@@ -7946,6 +7950,10 @@ fn run_core_loop(
                                     break 'turn Ok(Redraw);
                                 }
                                 interaction_context::trigger(ViewCommand::MenuAccept);
+                                runtime
+                                    .frame
+                                    .command_history
+                                    .record(command.identity().render(NameDisplay::Qualified));
                                 Some(command)
                             }
                         }

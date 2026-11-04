@@ -126,7 +126,7 @@ fn palette_lists_capabilities_instead_of_command_names_or_bindings() {
         // Binding an unsupported command must not grant its capability.
         map.bind_kbd("C-x C-z", ViewCommand::EntryNextMatch)
             .unwrap();
-        let palette = CommandPalette::for_context(&map, &context);
+        let palette = CommandPalette::for_context(&map, &context, &[]);
         let has = |command| palette.entries.iter().any(|entry| entry.command == command);
         assert_eq!(has(ViewCommand::OrgCycle), cycle, "{}", mode.label);
         assert_eq!(has(ViewCommand::FoldEntry), folds, "{}", mode.label);
@@ -185,7 +185,7 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
                 runtime: None,
             });
             for command in [ViewCommand::Start, ViewCommand::End] {
-                let mut palette = CommandPalette::for_context(&map, &context);
+                let mut palette = CommandPalette::for_context(&map, &context, &[]);
                 palette.query = command.identity().render(NameDisplay::Qualified);
                 palette.refresh();
                 assert_eq!(palette.selected_command(), Some(command), "{}", mode.label);
@@ -196,7 +196,7 @@ fn boundary_commands_follow_owner_eligibility_with_rebound_keys() {
                 for search in [None, Some(Mode::Isearch), Some(Mode::HeadingSearch)] {
                     context.window_input = false;
                     context.native_search = search;
-                    let hidden = CommandPalette::for_context(&map, &context);
+                    let hidden = CommandPalette::for_context(&map, &context, &[]);
                     assert!(!hidden.entries.iter().any(|entry| entry.command == command));
                     assert!(!palette.accepts(command, &context));
                 }
@@ -221,7 +221,7 @@ fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
         let context = super::CommandContext::for_mode(&ORG_MODE);
         for command in [ViewCommand::End, ViewCommand::Start] {
             let origin = app.cursor;
-            let mut palette = CommandPalette::for_context(&map, &context);
+            let mut palette = CommandPalette::for_context(&map, &context, &[]);
             palette.query = command.identity().render(NameDisplay::DropCore);
             palette.refresh();
             palette.adjust_viewport(&mut app, &mut view, 30);
@@ -236,7 +236,7 @@ fn boundary_palette_acceptance_and_cancellation_preserve_document_marks() {
                 Action::Cancel
             );
             assert_eq!(app.cursor, origin);
-            let mut palette = CommandPalette::for_context(&map, &context);
+            let mut palette = CommandPalette::for_context(&map, &context, &[]);
             palette.query = command.identity().render(NameDisplay::DropCore);
             palette.refresh();
             palette.adjust_viewport(&mut app, &mut view, 30);
@@ -272,7 +272,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         runtime: None,
     });
     let keymap = Keymap::document_defaults();
-    let mut palette = CommandPalette::for_context(&keymap, &context);
+    let mut palette = CommandPalette::for_context(&keymap, &context, &[]);
     for command in [
         ViewCommand::AcceptTree,
         ViewCommand::HideTree,
@@ -289,7 +289,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
     context.survey_active = true;
     context.multiple_windows = true;
     context.update_supported = true;
-    palette = CommandPalette::for_context(&keymap, &context);
+    palette = CommandPalette::for_context(&keymap, &context, &[]);
     for command in [
         ViewCommand::AcceptTree,
         ViewCommand::HideTree,
@@ -302,7 +302,7 @@ fn state_commands_require_the_invoking_state_and_revalidate_before_effects() {
         assert!(palette.accepts(command, &context));
     }
     context.tree_focused = false;
-    palette = CommandPalette::for_context(&keymap, &context);
+    palette = CommandPalette::for_context(&keymap, &context, &[]);
     assert!(palette
         .entries
         .iter()
@@ -327,7 +327,7 @@ fn read_only_survey_keeps_navigation_and_hides_answer_mutations() {
     let mut context = super::CommandContext::for_mode(&ORG_MODE);
     context.survey_active = true;
     context.survey_writable = false;
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
     let has = |command| palette.entries.iter().any(|entry| entry.command == command);
     assert!(has(ViewCommand::SurveyMode));
     assert!(has(ViewCommand::SurveyNextUnanswered));
@@ -350,7 +350,7 @@ fn resource_incompatibilities_hide_actions_without_hiding_ordinary_file_commands
     context.link_supported = false;
     context.editor_supported = false;
     context.info_supported = false;
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
     for action in actions {
         assert!(!palette.entries.iter().any(|entry| entry.command == action));
     }
@@ -379,7 +379,7 @@ fn availability_inventory_checks_allocate_nothing() {
 fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     let mut context = super::CommandContext::for_mode(&crate::mode::DIRECTORY_MODE);
     context.entries_live = true;
-    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
     for (query, command) in [
         ("core/directory-next-match", ViewCommand::EntryNextMatch),
         (
@@ -394,7 +394,7 @@ fn qualified_directory_commands_and_content_scope_keep_safe_named_dispatch() {
     assert!(ViewCommand::IsearchForward.available(&context));
     assert!(ViewCommand::PageDown.available(&context));
     context.window_input = false; // A frame overlay, not the directory query, owns input.
-    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+    let palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
     assert!(!palette
         .entries
         .iter()
@@ -554,7 +554,7 @@ fn handle_edits_the_query_and_returns_the_chosen_command() {
     let mut view = None;
     let mut palette = palette_for(&ORG_MODE);
     palette.adjust_viewport(&mut app, &mut view, 24);
-    for ch in "&log".chars() {
+    for ch in "messages".chars() {
         assert_eq!(
             palette.handle(
                 key(KeyCode::Char(ch)),
@@ -566,7 +566,7 @@ fn handle_edits_the_query_and_returns_the_chosen_command() {
             Action::Keep
         );
     }
-    assert_eq!(palette.query, "&log");
+    assert_eq!(palette.query, "messages");
     assert_eq!(
         palette.handle(
             key(KeyCode::Enter),
@@ -860,7 +860,8 @@ fn m_x_runs_the_narrowing_commands_by_name() {
         ] {
             let mut context = super::CommandContext::for_mode(mode);
             context.narrowed = command == ViewCommand::Widen;
-            let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context);
+            let mut palette =
+                CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
             for ch in query.chars() {
                 palette.handle(
                     key(KeyCode::Char(ch)),
@@ -946,7 +947,13 @@ fn drawn_rows(palette: &mut CommandPalette, width: usize) -> Vec<String> {
 
 #[test]
 fn narrow_frames_give_names_priority_over_the_key_column() {
-    let mut palette = palette_for(&ORG_MODE);
+    // History puts the short-key and long-pointer rows on the first page.
+    let history = [
+        "core/kill-buffer".to_owned(),
+        "core/modeline-open-path".to_owned(),
+    ];
+    let context = super::CommandContext::for_mode(&ORG_MODE);
+    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &history);
     let pointer = "<modeline-filename> <down-mouse-1>";
     assert!(
         palette.entries.iter().any(|entry| entry.binding == pointer),
@@ -1009,4 +1016,50 @@ fn key_cells_pad_or_elide_to_their_width() {
     // A wide character that would straddle the edge is left out.
     assert_eq!(super::push_cell(&mut label, "C-界x", 4), 4);
     assert_eq!(label, "C-… ");
+}
+
+/// With an empty query, `M-x` lists its history first, most recent first,
+/// then the rest alphabetically by the shown name; typing filters that
+/// order without regrouping it.
+#[test]
+fn empty_query_orders_history_first_then_alphabetically() {
+    let names = |palette: &CommandPalette| -> Vec<String> {
+        palette
+            .matches
+            .iter()
+            .map(|&index| palette.entries[index].name.clone())
+            .collect()
+    };
+    let map = Keymap::document_defaults();
+    let context = super::CommandContext::for_mode(&ORG_MODE);
+    let plain = CommandPalette::for_context(&map, &context, &[]);
+    let listed = names(&plain);
+    let mut sorted = listed.clone();
+    sorted.sort();
+    assert_eq!(listed, sorted);
+    assert!(listed.len() > 50);
+
+    let history = [
+        "core/widen".to_owned(),
+        "core/org-cycle".to_owned(),
+        "core/no-such-command".to_owned(),
+        "core/describe-bindings".to_owned(),
+    ];
+    let mut palette = CommandPalette::for_context(&map, &context, &history);
+    let listed = names(&palette);
+    // `widen` is unavailable without narrowing, so it is not listed at all.
+    assert_eq!(listed[..2], ["org-cycle", "describe-bindings"]);
+    let mut rest = listed[2..].to_vec();
+    rest.sort();
+    assert_eq!(listed[2..], rest[..]);
+
+    palette.query = "o".to_owned();
+    palette.refresh();
+    let typed = names(&palette);
+    let positions: Vec<_> = typed
+        .iter()
+        .map(|name| listed.iter().position(|shown| shown == name).unwrap())
+        .collect();
+    assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(typed[0], "org-cycle");
 }

@@ -1876,11 +1876,7 @@ pub(crate) fn state_path(faces: &Path) -> PathBuf {
 /// Writes `stack` to the state file at `path`, through a temporary file
 /// renamed into place.
 pub(crate) fn write_state(path: &Path, stack: &ThemeStack) -> std::io::Result<()> {
-    let temporary = path.with_extension(format!("tmp.{}", std::process::id()));
-    std::fs::write(&temporary, stack.to_toml())?;
-    std::fs::rename(&temporary, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&temporary);
-    })
+    crate::paths::replace_file(path, stack.to_toml().as_bytes())
 }
 
 #[cfg(not(test))]

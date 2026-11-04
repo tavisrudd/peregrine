@@ -1034,6 +1034,7 @@ pub(super) fn initialize<'a>(
         frame: frame_state::FrameRuntime {
             optional_dirty: frame_state::BACKGROUND_NOTICES_DIRTY | frame_state::DISK_FAILURE_DIRTY,
             optional_deadline: None,
+            command_history: super::command_history::CommandHistory::open(state_dir.clone()),
             interaction_dump: super::interaction_dump::Controller::new(state_dir),
             point_information: Default::default(),
             hover_title: Default::default(),

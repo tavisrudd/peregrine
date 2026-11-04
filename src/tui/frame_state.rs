@@ -56,6 +56,8 @@ pub(super) struct FrameRuntime {
     pub point_information: super::point_information::Controller,
     pub hover_title: super::hover_title::Controller,
     pub interaction_dump: super::interaction_dump::Controller,
+    /// The `M-x` history, read and written on workers.
+    pub command_history: super::command_history::CommandHistory,
 }
 
 pub(super) enum WakeInput<'a> {

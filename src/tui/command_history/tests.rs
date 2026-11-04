@@ -1,0 +1,119 @@
+use super::*;
+use std::sync::Mutex;
+use std::thread::ThreadId;
+use std::time::{Duration, Instant};
+
+static WRITERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+/// Called by the write job: which thread wrote.
+pub(super) fn note_writer_thread() {
+    WRITERS.lock().unwrap().push(std::thread::current().id());
+}
+
+/// Poll until no read or write runs; the failures `poll` reported.
+fn settle(history: &mut CommandHistory) -> Vec<String> {
+    let start = Instant::now();
+    let mut failures = Vec::new();
+    loop {
+        failures.extend(history.poll());
+        if !history.busy() {
+            return failures;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "history never settled"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn records_most_recent_first_distinct_and_bounded() {
+    let mut history = CommandHistory::open(None);
+    for index in 0..LIMIT + 5 {
+        history.record(format!("core/command-{index}"));
+    }
+    history.record("core/command-104".to_owned());
+    history.record("core/command-50".to_owned());
+    assert_eq!(history.names().len(), LIMIT);
+    assert_eq!(history.names()[0], "core/command-50");
+    assert_eq!(history.names()[1], "core/command-104");
+    assert_eq!(
+        history
+            .names()
+            .iter()
+            .filter(|name| *name == "core/command-50")
+            .count(),
+        1
+    );
+    assert!(!history.names().contains(&"core/command-0".to_owned()));
+}
+
+#[test]
+fn history_round_trips_through_workers_and_the_newest_write_wins() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("peregrine");
+    let mut history = CommandHistory::open(Some(state.clone()));
+    // Commands accepted before the read lands stay first.
+    history.record("core/widen".to_owned());
+    assert!(settle(&mut history).is_empty());
+    for name in ["core/next-line", "core/help", "core/widen"] {
+        history.record(name.to_owned());
+    }
+    assert!(settle(&mut history).is_empty());
+    let text = std::fs::read_to_string(state.join(FILE)).unwrap();
+    assert_eq!(text, "core/widen\ncore/help\ncore/next-line\n");
+    let writers = WRITERS.lock().unwrap().clone();
+    assert!(!writers.is_empty());
+    assert!(
+        !writers.contains(&std::thread::current().id()),
+        "written on the UI thread"
+    );
+
+    // The next session reads it, and its own commands come first.
+    let mut next = CommandHistory::open(Some(state));
+    next.record("core/org-cycle".to_owned());
+    assert!(settle(&mut next).is_empty());
+    assert_eq!(
+        next.names(),
+        [
+            "core/org-cycle",
+            "core/widen",
+            "core/help",
+            "core/next-line"
+        ]
+    );
+}
+
+#[test]
+fn a_missing_or_corrupt_file_is_tolerated() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut missing = CommandHistory::open(Some(dir.path().join("absent")));
+    assert!(settle(&mut missing).is_empty());
+    assert!(missing.names().is_empty());
+
+    std::fs::write(
+        dir.path().join(FILE),
+        b"core/help\n\n\xff\xfe junk\ncore/help\n",
+    )
+    .unwrap();
+    let mut corrupt = CommandHistory::open(Some(dir.path().to_owned()));
+    assert!(settle(&mut corrupt).is_empty());
+    assert_eq!(corrupt.names()[0], "core/help");
+    assert_eq!(corrupt.names().len(), 2);
+}
+
+#[test]
+fn a_failure_is_reported_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // A directory where the file belongs: reads and writes both fail.
+    std::fs::create_dir_all(dir.path().join(FILE)).unwrap();
+    let mut history = CommandHistory::open(Some(dir.path().to_owned()));
+    let mut failures = settle(&mut history);
+    for name in ["core/help", "core/widen"] {
+        history.record(name.to_owned());
+        failures.extend(settle(&mut history));
+    }
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("M-x history not"), "{failures:?}");
+}

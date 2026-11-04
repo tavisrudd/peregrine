@@ -206,7 +206,8 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
         keymap.feed(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL)),
         Resolution::Command(Command::EntryParent)
     );
-    let mut palette = super::super::command_palette::CommandPalette::for_context(&keymap, &context);
+    let mut palette =
+        super::super::command_palette::CommandPalette::for_context(&keymap, &context, &[]);
     for query in ["zoxide-select-row", "directory-search-select-or-accept-row"] {
         palette.query = query.to_owned();
         palette.refresh();

@@ -631,6 +631,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         point_information: Default::default(),
         hover_title: Default::default(),
         interaction_dump: Default::default(),
+        command_history: Default::default(),
         selection: window::Frame::with_min_columns(FrameId(id), WindowId::FIRST, minimum),
         input: FrameInput {
             suspended_menu: None,

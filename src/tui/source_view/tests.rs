@@ -7692,7 +7692,7 @@ fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
             ("beginning-of-buffer", Command::Start, 1),
         ] {
             let origin = view.as_ref().unwrap().current_mark();
-            let mut palette = CommandPalette::for_context(&map, &context);
+            let mut palette = CommandPalette::for_context(&map, &context, &[]);
             test_support::type_query(&mut palette, name, &mut app, &mut view, layout);
             assert_eq!(palette.selected_command(), Some(command));
             assert_eq!(
@@ -7701,7 +7701,7 @@ fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
             );
             assert_eq!(view.as_ref().unwrap().point, origin.line);
             assert!(view.as_ref().unwrap().marks.is_empty());
-            let mut palette = CommandPalette::for_context(&map, &context);
+            let mut palette = CommandPalette::for_context(&map, &context, &[]);
             test_support::type_query(&mut palette, name, &mut app, &mut view, layout);
             assert_eq!(
                 test_support::palette_key(
