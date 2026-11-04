@@ -29,6 +29,8 @@ pub(crate) fn buffer_label(
 /// The spelling a view's modeline path segments name: the window's own for an
 /// ordinary disk file (window plan, =decision-resource-alias-identity=), the
 /// resource's backing path for mounted, provider and generated resources.
+/// Callers that need an absolute path filter it; the cached modeline does
+/// so only when it lays the text out again.
 pub(super) fn spelling<'a>(
     view: &'a Path,
     resource: &'a crate::resource::ResourceData,
@@ -38,7 +40,6 @@ pub(super) fn spelling<'a>(
     } else {
         resource.backing_path.as_deref()
     }
-    .filter(|path| path.is_absolute())
 }
 
 /// Capture provider naming with the immutable resource, not a UI-time lookup.

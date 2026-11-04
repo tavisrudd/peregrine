@@ -8320,6 +8320,7 @@ fn paint_syntax_slice<C: canvas::RowCanvas>(
 impl super::ModelineData for SourceView {
     fn modeline_resource_path(&self) -> Option<&Path> {
         super::modeline::spelling(&self.buffer.path, &self.buffer.resource)
+            .filter(|path| path.is_absolute())
     }
     fn modeline_revision(&self) -> Option<&str> {
         self.buffer.resource.revision.as_deref()

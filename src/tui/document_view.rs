@@ -350,6 +350,7 @@ impl App {
     /// The spelling the modeline's path segments name.
     pub(in crate::tui) fn modeline_spelling(&self) -> Option<&Path> {
         modeline::spelling(self.buffer.path(), self.buffer.resource())
+            .filter(|path| path.is_absolute())
     }
 
     /// Label the buffer as `revision` of its file, as the source view does.
