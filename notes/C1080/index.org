@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1080
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1073 measurement, 2026-11-04
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 14:27]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 15:18]
+  Note: 8e1e1eb8b
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -55,10 +59,63 @@ Allowed paths: =scripts/bench_ab.py= and its tests,
 =docs/context/measurement.org=. Done when: two consecutive runs of the content
 class keep parity while the checkout changes between rounds.
 
-* TODO Frozen content fixture
+* DONE Frozen content fixture
 :PROPERTIES:
 :ID: org:01a1a818-4623-730d-8789-403b3045af1b
 :ADDED: [2026-11-04 Wed 12:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 14:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a1ea9ffb83455b1ba
+:END:
 
 Point the content class at a fixed fixture root and prove parity holds.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1a881-4a5f-702b-b952-0e67e0da1889
+:ADDED: [2026-11-04 Wed 14:40]
+:END:
+The content class now types once, in a frozen copy of the first
+=--picker-typing= root's committed tree, instead of the live checkout. The new
+=--picker-typing-content-rev REV= option (default =HEAD=, resolved to one
+commit per run) names the revision; =git archive= checks that tree out under
+=typing-content/TREE= in the fixture directory on the main disk, through the
+same staged, atomically published fixture helper as the large-tree class, and
+later runs of the same tree reuse it. The receipt's =content_root= records the
+revision, commit, tree id and copy. Without a root, the class keeps typing in
+the large-tree copy. The other classes still type in the live roots. Branch
+commit =435ec4137=; the option is documented in
+[[file-rev:8e1e1eb8b:docs/context/measurement.org][measurement.org]].
+
+A copy is about 90 MB per tree. Passing one revision across cards reuses one
+copy; a run at a new =HEAD= adds another.
+
+** Parity evidence
+:PROPERTIES:
+:ID: org:01a1a881-4a5f-702b-b952-0e66f9144f8b
+:ADDED: [2026-11-04 Wed 14:40]
+:END:
+Release build of main =7e4ca23e7= on both arms (an A/A comparison, since
+the change is in the script only), core 21, three rounds per run, 100×30.
+A loop created a new untracked Org file containing =permit= and appended a
+=permit= line to the tracked README every second for the whole of each run.
+
+| Script               | Run | Complete | Distinct results over nine sessions |
+|----------------------+-----+----------+-------------------------------------|
+| main (live checkout) |   1 | no       |                                   9 |
+| frozen tree          |   1 | yes      |                                   1 |
+| frozen tree          |   2 | yes      |                                   1 |
+
+Under the same churn the live-checkout class saw =#permi= grow from 493 to
+514 matches across its nine sessions; both frozen runs reported the same
+counts in every session (=#perm= 507, =#permi= 491). The unit test
+=test_content_tree_ignores_checkout_changes= covers edits, untracked files and
+new commits at an unchanged tree, a subdirectory root and an explicit
+revision.
+
+Checks: =python3 -m unittest scripts.bench_ab=. No Rust file changed, so the
+workspace tests were not rerun on this tip (its Rust tree is main's).
+
+Signed: opus-5.5-medium
