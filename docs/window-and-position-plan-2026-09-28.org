@@ -1274,7 +1274,9 @@ and colour follow the source-view wrap sigil under card C895).
   as Emacs's =read-extended-command-predicate= does, and orders them as
   Vertico's =vertico-sort-history-alpha=: =M-x= history first, most recent
   first, then the rest alphabetically, never grouped by owner. Statistics
-  commands stay global. Work: [[file:../notes/C424/index.org][C424]].
+  commands stay global. The history persists across sessions in the
+  state directory (Tavis, 2026-11-04), written asynchronously off the UI
+  thread. Work: [[file:../notes/C424/index.org][C424]].
 - <<decision-uniform-buffer-rows>> User direction, 2026-11-04: buffer text
   and rows are uniformly accessible whether a file backs them or not, as in
   Emacs. Motion keys, isearch and the mouse reach generated rows (such as a
