@@ -1163,7 +1163,12 @@ window's raw visit (=WindowState::current_path= and =current_revision=)
 stays its own: =key=, =shows=, history, kills and parked keys use it, and
 =Navigation::visit_owner= finds the buffer an aliased visit names, borrowed
 and without I/O, for the =M-z= origin check (=shows_resource=) and the
-buffer list. Link follow and preview resolve the displayed resource's own
+buffer list. Showing a view in a window gives the view's own path and
+modeline label the visit (=visit_as=), the per-window copy every view
+already keeps, so the modeline, the link preview request and the hover title
+name the window's spelling; for an ordinary disk file the modeline's path
+segments use it ahead of the backing path (=modeline::spelling=). Link follow
+and preview resolve the displayed resource's own
 relative links, and a relative =BASE-DIRECTORY= re-anchored by
 =LinkTarget::rebase=, from the visit (=origins::Snapshot::visited_elsewhere=);
 included members and mounted origins keep their authority. The two worker

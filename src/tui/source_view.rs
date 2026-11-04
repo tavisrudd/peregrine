@@ -8193,12 +8193,29 @@ impl SourceView {
         Ok(())
     }
 
+    /// Show this window's view under `visit`, the raw spelling its window
+    /// visits (window plan, =decision-resource-alias-identity=): its link
+    /// path, mark key and modeline label; the interpretation stays shared.
+    pub(super) fn visit_as(&mut self, visit: &Path) {
+        if self.buffer.path == visit {
+            return;
+        }
+        self.buffer.path = visit.to_owned();
+        self.buffer.path_label = super::modeline::resource_label(
+            self.buffer.major_mode,
+            visit,
+            self.buffer.resource.revision.as_deref(),
+            &self.buffer.resource,
+        );
+    }
+
     fn modeline_text(&mut self, width: usize) -> &str {
         self.modeline.text_with_options(
             &self.buffer.path_label,
             self.buffer.major_mode,
             width,
             super::modeline::ModelineOptions {
+                resource_path: super::modeline::spelling(&self.buffer.path, &self.buffer.resource),
                 resource: Some(&self.buffer.resource),
                 stale: self.buffer.resource.stale(),
                 ..super::modeline::ModelineOptions::default()
@@ -8302,10 +8319,7 @@ fn paint_syntax_slice<C: canvas::RowCanvas>(
 
 impl super::ModelineData for SourceView {
     fn modeline_resource_path(&self) -> Option<&Path> {
-        self.resource
-            .backing_path
-            .as_deref()
-            .filter(|path| path.is_absolute())
+        super::modeline::spelling(&self.buffer.path, &self.buffer.resource)
     }
     fn modeline_revision(&self) -> Option<&str> {
         self.buffer.resource.revision.as_deref()

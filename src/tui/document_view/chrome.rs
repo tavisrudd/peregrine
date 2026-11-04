@@ -471,11 +471,7 @@ impl ModelineData for App {
         if let Some(entries) = &self.entries {
             return entries.modeline_resource_path();
         }
-        self.buffer
-            .resource()
-            .backing_path
-            .as_deref()
-            .filter(|path| path.is_absolute())
+        self.modeline_spelling()
     }
     fn modeline_revision(&self) -> Option<&str> {
         if self.entries.is_some() {

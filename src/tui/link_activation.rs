@@ -279,16 +279,6 @@ fn document_facts(
 }
 
 fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> LinkFacts {
-    // The view's own spelling yields to the one this window visits.
-    let origin = if nav
-        .source_view
-        .as_ref()
-        .is_some_and(|view| view.link_path() == origin)
-    {
-        nav.current_path.as_path()
-    } else {
-        origin
-    };
     LinkFacts {
         authored_target: Ok(crate::file_link::LinkTarget::new(&activation.link, None)),
         activation,

@@ -1716,6 +1716,21 @@ impl Navigation {
     /// identity, whatever window it was built or last shown in: the frame
     /// places and routes the selected window by the identity its view names
     /// (C675).
+    /// The selected view shows its file under the window's visit spelling.
+    /// Only an ordinary disk file can be visited under another spelling.
+    fn bind_visit(&mut self) {
+        let visit = &self.primary.current_path;
+        if self.primary.current_revision.is_some() {
+            return;
+        }
+        match &mut self.source_view {
+            Some(view) if view.buffer.resource().identity.is_some() => view.visit_as(visit),
+            Some(_) => {}
+            None if self.app.buffer.resource().identity.is_some() => self.app.visit_as(visit),
+            None => {}
+        }
+    }
+
     fn name_selected_window(&mut self) {
         self.app.frame_id = self.selected.frame;
         self.app.window_id = self.selected.window;
@@ -2190,6 +2205,7 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        self.bind_visit();
         self.name_selected_window();
         self.mode_runtime_owner().resume_runtime();
         self.displayed_identity = Some(identity);
@@ -2780,6 +2796,7 @@ impl Navigation {
                 self.remember(location.clone());
             }
             (self.primary.current_path, self.primary.current_revision) = key.clone();
+            self.bind_visit();
             self.optional_dirty |= super::frame_state::FILE_SUBSCRIPTION_DIRTY
                 | super::frame_state::DISK_CONTEXT_DIRTY;
             self.record_shown(left, leave.step);

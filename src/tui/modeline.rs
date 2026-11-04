@@ -26,6 +26,21 @@ pub(crate) fn buffer_label(
     pere_text::sanitize_label_owned(label)
 }
 
+/// The spelling a view's modeline path segments name: the window's own for an
+/// ordinary disk file (window plan, =decision-resource-alias-identity=), the
+/// resource's backing path for mounted, provider and generated resources.
+pub(super) fn spelling<'a>(
+    view: &'a Path,
+    resource: &'a crate::resource::ResourceData,
+) -> Option<&'a Path> {
+    if resource.identity.is_some() && resource.origin.is_none() {
+        Some(view)
+    } else {
+        resource.backing_path.as_deref()
+    }
+    .filter(|path| path.is_absolute())
+}
+
 /// Capture provider naming with the immutable resource, not a UI-time lookup.
 pub(crate) fn resource_label(
     major_mode: &'static MajorMode,
@@ -555,10 +570,15 @@ impl ModelineCache {
             self.revision = self.revision.wrapping_add(1);
             self.text.clear();
             let original_path = options.resource_path;
+            // The window's spelling, when the view supplies one, names the
+            // path segments before the resource's backing path.
             let resource_path = options
-                .resource
-                .and_then(|resource| resource.backing_path.as_deref())
-                .or(options.resource_path)
+                .resource_path
+                .or_else(|| {
+                    options
+                        .resource
+                        .and_then(|resource| resource.backing_path.as_deref())
+                })
                 .filter(|path| path.is_absolute());
             let options = ModelineOptions {
                 resource_path,

@@ -330,6 +330,28 @@ impl App {
         Self::from_document(&document, path, width, height)
     }
 
+    /// Show this window's view of a disk file under `visit`, the raw spelling
+    /// its window visits (window plan, =decision-resource-alias-identity=).
+    /// The view's own path and modeline label are the window's spelling;
+    /// the prepared document, its origins and folds stay shared.
+    pub(in crate::tui) fn visit_as(&mut self, visit: &Path) {
+        if self.entries.is_some() || self.buffer.path == visit {
+            return;
+        }
+        self.buffer.path = visit.to_owned();
+        self.buffer.path_label = modeline::resource_label(
+            self.buffer.major_mode(),
+            visit,
+            self.buffer.resource().revision.as_deref(),
+            self.buffer.resource(),
+        );
+    }
+
+    /// The spelling the modeline's path segments name.
+    pub(in crate::tui) fn modeline_spelling(&self) -> Option<&Path> {
+        modeline::spelling(self.buffer.path(), self.buffer.resource())
+    }
+
     /// Label the buffer as `revision` of its file, as the source view does.
     pub(super) fn set_revision(&mut self, revision: Option<&str>) {
         if revision.is_some() {

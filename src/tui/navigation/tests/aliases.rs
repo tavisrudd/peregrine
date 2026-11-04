@@ -35,6 +35,10 @@ fn spellings_share_one_buffer_and_folds_but_keep_their_visit() {
     assert!(nav.shows(&(alias.clone(), None)) && nav.shows(&(files.b.clone(), None)));
     assert!(nav.app.folded.contains(&0));
     assert_eq!(nav.file_history.last().unwrap().path, files.b);
+    // The window's view, its modeline and its link preview name the visit.
+    assert_eq!(nav.app.buffer.path(), alias);
+    let modeline = pere_text::strip_ansi(nav.app.modeline_text(WIDTH));
+    assert!(modeline.contains("alias/b.org"), "{modeline}");
 
     // Buried: leaving for a.org buries the buffer under its alias visit; the
     // canonical spelling opens fresh, proves the same identity and shows the
