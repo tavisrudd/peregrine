@@ -97,6 +97,7 @@ lowest risk to highest.
 :END:
 
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
+- [[file:../C1082/index.org][C1082]] — Viewport preview becomes a minor mode on the window stack (after C424).
 - [[file:../C762/index.org][C762]] — Views prepare the pages above and below while idle (after C960).
 - [[file:../C969/index.org][C969]] — Input queue delay when other work occupies the cores (Tavis, 2026-10-28; research).
 - [[file:../C806/index.org][C806]] — Tree-sitter colours for the remaining shipped-query grammars (Go landed; JSON next).

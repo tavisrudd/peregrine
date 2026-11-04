@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1082
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C424 answer 4, Tavis 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a836-44f1-71f1-99ba-f076c9acc13b
+:ADDED: [2026-11-04 Wed 13:18]
+:DEPENDS_ON: C424
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C424 [2026-11-04 Wed 13:18]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:END:
+#+title: C1082 — Viewport preview becomes a minor mode on the window stack
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a836-44f1-71f1-99ba-f0750b64f152
+:ADDED: [2026-11-04 Wed 13:18]
+:END:
+
+Where: global command dispatch, for the viewport preview (the preview a
+window shows of another buffer without switching to it). Today the command
+executor in =src/tui/commands.rs= starts with a check that the viewport
+preview is not showing a source view, ahead of every command, because the
+preview is not part of the window's active mode stack. C424 registers
+commands with the modes that own them and left this check in front of
+=execute=, by Tavis's answer of 2026-11-04.
+
+Why it matters: a check in front of every command is the kind of special
+case the mode-owned registration removes; as a minor mode, the preview's
+commands and restrictions would come from its registration like every other
+mode, and =*help*= and =M-x= would list them the same way.
+
+Target: the viewport preview is a minor mode in the window's active stack,
+entered and left with the preview; its check leaves the front of =execute=.
+Reuse: C424's per-owner command rows and minor-mode registration, and
+=with_buffer_minor_modes= in =src/tui/input_orchestration.rs=, which builds
+the active minor-mode set.
+
+Origin: C424 answer 4 (Tavis, 2026-11-04).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a836-44f1-71f1-99ba-f074288accba
+:ADDED: [2026-11-04 Wed 13:18]
+:END:
+
+Depends on C424 landing. Allowed paths: =src/tui/commands.rs=,
+=src/tui/input_orchestration.rs=, =src/tui/keymap/= and the viewport preview
+owner, with their tests; =README.md= and the drawing and navigation context
+docs where =*help*= changes. Done when: the check is gone from =execute=, the
+preview's commands come from its registration, and =*help*= shows the mode
+while a preview is shown.
+
+* TODO Viewport preview minor mode
+:PROPERTIES:
+:ID: org:01a1a836-44f1-71f1-99ba-f0735accb4e8
+:ADDED: [2026-11-04 Wed 13:18]
+:END:
+
+Make the viewport preview a minor mode and delete its executor check.
