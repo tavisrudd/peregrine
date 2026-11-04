@@ -532,9 +532,11 @@ impl BufferStore {
             .resource
             .as_ref()
             .is_some_and(|previous| Arc::ptr_eq(previous, &resource));
-        if record.identity.is_none() && record.key.1.is_none() {
-            record.identity = resource.identity.clone();
-        }
+        // The identity follows each admitted snapshot: a retargeted symlink
+        // refreshed through its raw key names another file now.
+        let retargeted =
+            (!unchanged && record.key.1.is_none() && record.identity != resource.identity)
+                .then(|| std::mem::replace(&mut record.identity, resource.identity.clone()));
         if !unchanged {
             record.resource_epoch = record
                 .resource_epoch
@@ -548,7 +550,33 @@ impl BufferStore {
             .find(|member| member.nonce == runtime.nonce)
             .ok_or(IdentityError::InvalidRuntime)?;
         member.resource_epoch = Some(record.resource_epoch);
+        if let Some(previous) = retargeted {
+            if let Some(previous) = previous {
+                if self.identities.get(&previous) == Some(&runtime.buffer) {
+                    self.identities.remove(&previous);
+                }
+            }
+            if self.is_canonical(runtime.buffer) {
+                self.index_identity(runtime.buffer);
+            }
+        }
         Ok(())
+    }
+
+    /// Index `id` under its record's identity unless another canonical live
+    /// buffer already holds that entry; two live buffers are never merged.
+    fn index_identity(&mut self, id: BufferId) {
+        let Some(identity) = self
+            .record(id)
+            .ok()
+            .and_then(|record| record.identity.clone())
+        else {
+            return;
+        };
+        let holder = self.identities.get(&identity).copied();
+        if holder.is_none_or(|holder| holder == id || !self.is_canonical(holder)) {
+            self.identities.insert(identity, id);
+        }
     }
 
     pub(super) fn activate(&mut self, runtime: RuntimeId) -> Result<(), IdentityError> {
@@ -726,12 +754,9 @@ impl BufferStore {
     }
     pub(super) fn set_canonical(&mut self, id: BufferId) -> Result<(), IdentityError> {
         self.reconcile(id)?;
-        let record = self.record(id)?;
-        let key = record.key.clone();
-        if let Some(identity) = record.identity.clone() {
-            self.identities.insert(identity, id);
-        }
+        let key = self.record(id)?.key.clone();
         self.canonical.insert(key, id);
+        self.index_identity(id);
         Ok(())
     }
     /// The canonical live buffer another spelling of `identity` already
@@ -742,7 +767,7 @@ impl BufferStore {
     ) -> Option<BufferId> {
         let id = *self.identities.get(identity)?;
         self.reconcile(id).ok()?;
-        self.is_canonical(id).then_some(id)
+        (self.is_canonical(id) && self.has_identity(id, Some(identity))).then_some(id)
     }
     /// Whether `id`'s proved identity is `identity`, borrowed without I/O.
     pub(super) fn has_identity(
