@@ -473,6 +473,8 @@ pub(super) struct ModelineCache {
     key: Option<(&'static MajorMode, usize, u64, bool, bool)>,
     text: String,
     resource_path: Option<std::path::PathBuf>,
+    /// The spelling the caller supplied for `resource`'s path segments.
+    spelling: Option<std::path::PathBuf>,
     resource: Option<std::sync::Arc<crate::resource::ResourceData>>,
     laid_out_hover: Option<usize>,
     segments: super::segment_targets::PathTargets,
@@ -539,8 +541,14 @@ impl ModelineCache {
     ) -> &str {
         let generation = faces::generation();
         let icon = options.icon.map(|icon| (icon.glyph, icon.face));
+        // The window's spelling names the path segments, so a new spelling of
+        // the same resource lays the text out again.
         let same_resource = match (&self.resource, options.resource) {
-            (Some(old), Some(new)) => std::sync::Arc::ptr_eq(old, new),
+            (Some(old), Some(new)) => {
+                std::sync::Arc::ptr_eq(old, new)
+                    && self.spelling.as_deref().map(Path::as_os_str)
+                        == options.resource_path.map(Path::as_os_str)
+            }
             (None, None) => self.resource_path.as_deref() == options.resource_path,
             _ => false,
         };
@@ -604,6 +612,7 @@ impl ModelineCache {
             }
             .map(Path::to_owned);
             self.resource = options.resource.cloned();
+            self.spelling = original_path.map(Path::to_owned);
             self.laid_out_hover = self.segments.hover;
             self.path.clear();
             self.path.push_str(path);

@@ -2904,8 +2904,10 @@ impl Navigation {
     /// Link spelling rule (supervisor's call): a link that names another
     /// spelling of the file the selected window shows makes that spelling the
     /// window's visit, as =reuse_alias= does for a fresh open; the views
-    /// follow at once, before a landing mark records the location.
-    fn revisit_in_place(&mut self, key: &BufferKey) {
+    /// follow at once, before a landing mark records the location. A
+    /// followed link (`remember`) leaves the old spelling's location in the
+    /// `q` history, so `q` restores that spelling.
+    fn revisit_in_place(&mut self, key: &BufferKey, remember: bool) {
         if key.1.is_some()
             || self.primary.current_revision.is_some()
             || self.primary.current_path.as_os_str() == key.0.as_os_str()
@@ -2918,6 +2920,10 @@ impl Navigation {
         );
         if !disk {
             return;
+        }
+        if remember && !self.shows_transient() {
+            let left = self.location();
+            self.remember(left);
         }
         self.primary.current_path.clone_from(&key.0);
         self.optional_dirty |=
@@ -3227,6 +3233,7 @@ impl Navigation {
                 .is_some_and(|runtime| runtime.buffer == id),
         };
         if same_owner && self.shows(&key) {
+            self.revisit_in_place(&key, false);
             if let Some(view) = &mut self.source_view {
                 view.restore_external_mark(saved.source_mark());
                 view.pulse_current_line();
@@ -3683,6 +3690,7 @@ impl Navigation {
         if link.search.is_none() && self.source_view.is_none() && self.shows(&key) {
             // The file on screen and no target to find: nothing to read.
             let before = self.app.current_mark();
+            self.revisit_in_place(&key, true);
             self.app.pulse_link_target("");
             self.app.record_link_jump(before);
             return Follow::Shown;
@@ -3956,8 +3964,8 @@ impl Navigation {
                 "Prepared document belongs to an earlier displayed runtime",
             ));
         }
-        self.revisit_in_place(&(path.clone(), None));
         let before = self.app.current_mark();
+        self.revisit_in_place(&(path.clone(), None), true);
         let whole = !holds_part(&self.app, &contents);
         if land_on_link(&mut self.app, target.as_ref().map(|t| (t, whole)), &pulse)? {
             self.app.record_link_jump(before);
@@ -4004,7 +4012,7 @@ impl Navigation {
                     let line = line?;
                     self.global_marks.leave_source_with(view, true, preserve);
                     view.land_on_link(line, link.search.as_deref(), link.column);
-                    self.revisit_in_place(&key);
+                    self.revisit_in_place(&key, true);
                     if let Some(view) = &mut self.source_view {
                         self.global_marks.source_landing(view);
                     }
@@ -4095,7 +4103,7 @@ impl Navigation {
                         )
                     {
                         self.source_view = Some(*view);
-                        self.revisit_in_place(&key);
+                        self.revisit_in_place(&key, true);
                     } else {
                         let next = self.mode_provider(Buffer::Source(view).into_owned(&key));
                         self.show(key, next);

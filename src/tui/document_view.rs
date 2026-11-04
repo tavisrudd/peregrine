@@ -332,7 +332,7 @@ impl App {
 
     /// Show this window's view of a disk file under `visit`, the raw spelling
     /// its window visits (window plan, =decision-resource-alias-identity=).
-    /// The view's own path and modeline label are the window's spelling;
+    /// The view's own path is the window's spelling;
     /// the prepared document, its origins and folds stay shared.
     pub(in crate::tui) fn visit_as(&mut self, visit: &Path) {
         if self.entries.is_some()
@@ -341,13 +341,11 @@ impl App {
         {
             return;
         }
+        // The label stays: the shared formatter names a file by its resolved
+        // path, so every spelling's label is the same, and recomputing it
+        // would probe the filesystem here. The modeline's path segments name
+        // the spelling ([`modeline::spelling`]).
         self.buffer.path = visit.to_owned();
-        self.buffer.path_label = modeline::resource_label(
-            self.buffer.major_mode(),
-            visit,
-            self.buffer.resource().revision.as_deref(),
-            self.buffer.resource(),
-        );
     }
 
     /// The spelling the modeline's path segments name.

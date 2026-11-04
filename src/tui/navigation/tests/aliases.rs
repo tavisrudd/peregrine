@@ -574,16 +574,38 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
         ..
     } = two_spellings("alias-link-rule");
     let nav = &mut session.navigation;
-    // The alias window follows a canonical link to a heading in place.
+    // The alias window follows a canonical link to a heading in place, and
+    // `q` restores the alias spelling, visit and modeline.
     nav.follow_now(&files.link(&files.b, Some("B2"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     assert_eq!(nav.key(), (files.b.clone(), None));
     assert_eq!(nav.app.buffer.path(), files.b);
-    // And back: the canonical window follows the alias link.
+    assert!(!modeline(nav).contains("alias/b.org"));
+    let visit = nav
+        .bury_buffer(WIDTH, HEIGHT)
+        .expect("the alias visit is in history");
+    finish_pending_visit(nav, visit);
+    assert_eq!(nav.selected_id, Some(id));
+    assert_eq!(nav.key(), (alias.clone(), None));
+    nav.bind_window_visits();
+    assert_eq!(nav.app.buffer.path(), alias);
+    assert!(modeline(nav).contains("alias/b.org"));
+    // And back: the canonical spelling follows the alias link, and `q`
+    // restores the canonical spelling.
+    nav.follow_now(&files.link(&files.b, Some("B2"))).unwrap();
     nav.follow_now(&files.link(&alias, Some("B1"))).unwrap();
     assert_eq!(nav.selected_id, Some(id));
     assert_eq!(nav.key(), (alias.clone(), None));
     assert_eq!(nav.app.buffer.path(), alias);
+    let visit = nav
+        .bury_buffer(WIDTH, HEIGHT)
+        .expect("the canonical visit is in history");
+    finish_pending_visit(nav, visit);
+    assert_eq!(nav.key(), (files.b.clone(), None));
+    nav.bind_window_visits();
+    assert!(!modeline(nav).contains("alias/b.org"));
+    nav.follow_now(&files.link(&alias, Some("B1"))).unwrap();
+    assert_eq!(nav.key(), (alias.clone(), None));
     // A source view shown in place follows the same rule, and its landing
     // mark records the followed spelling.
     let text = files.root.join("code-alias.rs");

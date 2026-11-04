@@ -8202,13 +8202,9 @@ impl SourceView {
         {
             return;
         }
+        // The label names the resolved file, the same for every spelling;
+        // the modeline's path segments name the spelling.
         self.buffer.path = visit.to_owned();
-        self.buffer.path_label = super::modeline::resource_label(
-            self.buffer.major_mode,
-            visit,
-            self.buffer.resource.revision.as_deref(),
-            &self.buffer.resource,
-        );
     }
 
     fn modeline_text(&mut self, width: usize) -> &str {
