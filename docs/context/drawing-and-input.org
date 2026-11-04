@@ -2263,7 +2263,11 @@ the background pass's attachment. No authority is cached across passes.
   metadata remains available. A changed placed layout retires only its
   affected producer rectangles. Unchanged windows retain their own body and
   chrome records across a peer's tree toggle, resize or focus change; old
-  allocations that disappeared become gaps to clear. Whole-layout equality
+  allocations that disappeared become gaps to clear. A body or chrome record
+  is kept only when the retained frame protected its exact rectangle, so a
+  matching record never stands in for cleared cells; a link preview's
+  provider records name its host window under the preview's own layout and
+  repaint whenever that window's layout changes. Whole-layout equality
   only accelerates the unchanged case. Uncovered row spans are indexed only
   when protected producer geometry or surface dimensions change. Frame
   dividers use their own frame-scoped records, keyed by hover state and exact

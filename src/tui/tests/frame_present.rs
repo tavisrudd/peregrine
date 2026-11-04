@@ -3378,6 +3378,31 @@ fn c1030_staged_cursor_failed_output_revokes_pointer_and_permit() {
     assert!(session.frame.input.pending_cursor.is_none());
 }
 
+/// Switching windows changes only which window is active: retained frames
+/// must still equal a full repaint, which paints each parked link preview.
+#[test]
+fn window_switch_keeps_parked_link_preview_rows() {
+    let fixture = Fixture::new("switch-parked-preview");
+    let (mut session, other) = parked_link_preview_split(&fixture, 210);
+    settle_highlighting(&mut session);
+    land_other_window(&mut session);
+    for _ in 0..2 {
+        publish_checked(&mut session, "warm split with a parked preview");
+    }
+    let before = preview_pane_text(&session, parked_preview_pane(&session, other));
+    assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
+    session.run_window_command(ViewCommand::OtherWindow);
+    land_other_window(&mut session);
+    publish_checked(&mut session, "select the previewing window");
+    session.run_window_command(ViewCommand::OtherWindow);
+    land_other_window(&mut session);
+    publish_checked(&mut session, "park the previewing window again");
+    assert_eq!(
+        preview_pane_text(&session, parked_preview_pane(&session, other)),
+        before
+    );
+}
+
 /// A reload in the selected window gives the parked window a new revision.
 /// Its preview keeps its rows right after the reload and requests the
 /// replacement on its own, without its point moving.

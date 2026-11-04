@@ -1079,6 +1079,16 @@ impl Canvas {
             .filter_map(move |layout| super::window::divider_header_patch(layout, divider))
     }
 
+    /// Whether the retained frame kept `rect`'s cells from the accepted image.
+    /// A matching accepted record alone is no proof: a region the new layout
+    /// no longer allocates to its owner (a link preview's, whose layout is
+    /// not its window's) was cleared as a gap.
+    fn protects(&self, rect: Rect) -> bool {
+        self.protected_bodies
+            .iter()
+            .any(|(protected, _)| *protected == rect)
+    }
+
     /// Later frame layers cannot lend their overpainted pixels to a window.
     fn frame_covers(layout: &super::window::FrameLayout, rect: Rect, echo: bool) -> bool {
         [
@@ -1401,6 +1411,7 @@ impl Canvas {
                         == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
             });
         let keep = self.body.presented
+            && self.protects(rect)
             && !self
                 .revoked_regions
                 .iter()
@@ -1561,6 +1572,7 @@ impl Canvas {
             })
             .filter(|_| {
                 self.body.presented
+                    && self.protects(body)
                     && !self
                         .revoked_regions
                         .iter()
