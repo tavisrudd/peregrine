@@ -4962,6 +4962,12 @@ pub(crate) struct EntryCapabilities {
 }
 
 impl EntryCapabilities {
+    /// A host that narrows to directories, as the zoxide menu does.
+    #[cfg(test)]
+    pub(crate) const NARROWING: Self = Self {
+        narrows_directories: true,
+    };
+
     fn operation(self, command: Command) -> Option<EntryOperation> {
         Some(match command {
             Command::EntrySelectRow | Command::EntrySelectOrAcceptRow => EntryOperation::SelectRow,

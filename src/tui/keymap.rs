@@ -9,6 +9,8 @@ use std::{collections::HashMap, sync::Arc};
 
 use super::window::WindowId;
 
+pub(crate) mod registry;
+
 /// Text from CSI-u without alternate key codes is reported as an unshifted
 /// character plus Shift. Terminals that provide the shifted key code arrive
 /// here with the correct character and no Shift modifier.
@@ -452,19 +454,6 @@ impl Mode {
     }
 
     const SUFFIX: &'static str = "-mode";
-
-    /// The commands only this mode's map binds, for `*help*` and for
-    /// customizing a mode's commands together.
-    pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named().filter(move |command| command.identity().mode == Some(self))
-    }
-}
-
-impl Namespace {
-    /// The commands of this namespace (`M-x` lists them).
-    pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named().filter(move |command| command.identity().namespace == self)
-    }
 }
 
 /// A qualified name split at its last `/`: the segments of the namespace
@@ -1881,134 +1870,6 @@ impl Command {
         }
     }
 
-    /// The commands `M-x` offers besides the major modes, in the order it
-    /// lists them. Each has a name from [`Command::identity`].
-    pub(super) const EXECUTABLE: &'static [Command] = &[
-        Self::PickerMode,
-        Self::PickerToggleSelection,
-        Self::PickerCollectFile,
-        Self::PickerClearSelection,
-        Self::PickerReviewSelection,
-        Self::PickerAccept,
-        Self::PickerCancel,
-        Self::EntrySearch,
-        Self::EntryNextMatch,
-        Self::EntryPreviousMatch,
-        Self::EntrySelectRow,
-        Self::EntrySelectOrAcceptRow,
-        Self::EntryRootClick,
-        Self::EntryRootHover,
-        Self::EntryPreviewClick,
-        Self::EntryPreviewHover,
-        Self::EntryParent,
-        Self::EntryToggleRoot,
-        Self::EntryRefresh,
-        Self::EntryHidden,
-        Self::EntryIgnore,
-        Self::EntryContentScope,
-        Self::EntryContentView,
-        Self::KillBuffer,
-        Self::BuryBuffer,
-        Self::ToggleFundamentalMode,
-        Self::OrgLinkPreviewMode,
-        Self::FindDefinition,
-        Self::OrgAnchorBacklinks,
-        Self::FindReferences,
-        Self::ZoxideJump,
-        Self::ZoxideProjects,
-        Self::OpenProjectFile,
-        Self::OpenMarkedBuffer,
-        Self::SplitWindowBelow,
-        Self::SplitWindowRight,
-        Self::OtherWindow,
-        Self::DeleteWindow,
-        Self::DeleteOtherWindows,
-        Self::BalanceWindows,
-        Self::EnlargeWindow,
-        Self::ShrinkWindow,
-        Self::ShrinkWindowHorizontally,
-        Self::EnlargeWindowHorizontally,
-        Self::ShrinkWindowIfLargerThanBuffer,
-        Self::MouseDragModeLine,
-        Self::ModelineOpenPath,
-        Self::ModelineHoverPath,
-        Self::MouseDragVerticalLine,
-        Self::ShowLog,
-        Self::InteractionStats,
-        Self::RefreshInteractionStats,
-        Self::InspectAction,
-        Self::ClosePreview,
-        Self::DumpInteractionStats,
-        Self::StartMemorySampling,
-        Self::StopMemorySampling,
-        Self::ToggleDamageOverlay,
-        Self::Help,
-        Self::PreviousBuffer,
-        Self::NextBuffer,
-        Self::Suspend,
-        Self::FileInfo,
-        Self::StoreLink,
-        Self::EditInEditor,
-        Self::SearchHeadings,
-        Self::IsearchForward,
-        Self::ToggleTree,
-        Self::CancelTree,
-        Self::AcceptTree,
-        Self::SelectAndHideTree,
-        Self::HideTree,
-        Self::ShowMarks,
-        Self::ToggleDrawers,
-        Self::FoldChildren,
-        Self::UnfoldChildren,
-        Self::FoldMoreLevels,
-        Self::FoldFewerLevels,
-        Self::OrgEnter,
-        Self::OpenLinkOtherWindow,
-        Self::ToggleFold,
-        Self::FoldEntry,
-        Self::UnfoldEntry,
-        Self::OrgCycle,
-        Self::OrgShifttab,
-        Self::Recenter,
-        Self::RecenterOrReload,
-        Self::ReloadBuffer,
-        Self::UpdateModeContent,
-        Self::LoadTheme,
-        Self::EnableTheme,
-        Self::DisableTheme,
-        Self::OrgToggleLevelNumbers,
-        Self::OrgCycleKeywordMarkers,
-        Self::OutlineToggleIds,
-        Self::SetFillColumn,
-        Self::FillColumnReset,
-        Self::ToggleLineWrap,
-        Self::SetFrameRate,
-        Self::LineWrapReset,
-        Self::SurveyMode,
-        Self::IsearchReverse,
-        Self::IsearchCompleteWord,
-        Self::ForwardChar,
-        Self::BackwardChar,
-        Self::ForwardWord,
-        Self::BackwardWord,
-        Self::BeginningOfLine,
-        Self::EndOfLine,
-        Self::Start,
-        Self::End,
-        Self::LineDown,
-        Self::LineUp,
-        Self::PageDown,
-        Self::HalfPageDown,
-        Self::HalfPageUp,
-        Self::NextSibling,
-        Self::PreviousSibling,
-        Self::UpHeading,
-        Self::NarrowToSubtreeToggle,
-        Self::NarrowToSubtree,
-        Self::Widen,
-        Self::PopMark,
-    ];
-
     /// The commands that only their keys run: `M-x` cannot start them
     /// (they need a key sequence, a picker or a prompt), so it does not
     /// list them, but each has a name all the same.
@@ -2028,66 +1889,25 @@ impl Command {
         Self::MenuCancel,
     ];
 
-    /// The commands only one minor mode's map binds: their names carry
-    /// the mode (`find-file-toggle-root`).
-    const MODAL: &'static [Command] = &[
-        Self::WhichKeyPreviousPage,
-        Self::WhichKeyNextPage,
-        Self::WhichKeyHelp,
-        Self::InputSelfInsert,
-        Self::InputStart,
-        Self::InputEnd,
-        Self::InputBackwardChar,
-        Self::InputForwardChar,
-        Self::InputBackwardWord,
-        Self::InputForwardWord,
-        Self::InputDeleteWord,
-        Self::InputCapitalizeWord,
-        Self::InputLowercaseWord,
-        Self::InputUppercaseWord,
-        Self::InputKillLine,
-        Self::InputKillAll,
-        Self::InputKillBackwardWord,
-        Self::InputDeleteBackward,
-        Self::InputDeleteForward,
-        Self::PreviewScrollUp,
-        Self::PreviewScrollDown,
-        Self::PreviewOpenPoint,
-        Self::PreviewHover,
-        Self::MouseFollowLink,
-        Self::FindFileParentDirectory,
-        Self::FindFileChildDirectory(1),
-        Self::FindFileAnchorDirectory,
-        Self::FindFileToggleRoot,
-        Self::FindFileToggleHidden,
-        Self::FindFilePreviousRoot,
-        Self::FindFileNextRoot,
-        Self::ConfirmYes,
-        Self::ConfirmNo,
-        Self::SurveyYes,
-        Self::SurveyNo,
-        Self::SurveyOther,
-        Self::SurveyClear,
-        Self::SurveyNextUnanswered,
-        Self::SurveyPreviousUnanswered,
-        Self::SelectionStart,
-        Self::SelectionEnd,
-    ];
-
     /// Every command, including the major-mode commands exposed by the loader.
     #[cfg(test)]
     pub(super) fn all() -> impl Iterator<Item = Self> {
-        Self::EXECUTABLE
-            .iter()
-            .chain(Self::MODAL)
-            .chain(Self::KEYED)
-            .copied()
+        let mut all: Vec<Self> = Vec::new();
+        for command in Self::named()
+            .chain(Self::KEYED.iter().copied())
             .chain(crate::mode::commands().map(Self::SetMajorMode))
+        {
+            if !all.contains(&command) {
+                all.push(command);
+            }
+        }
+        all.into_iter()
     }
 
-    /// The commands `M-x` lists: the ones it can run.
+    /// Every command a registrar owns ([`registry`]), which run by name:
+    /// from `M-x`, scripting and prepared buttons. Several owners repeat.
     pub(super) fn named() -> impl Iterator<Item = Self> {
-        Self::EXECUTABLE.iter().chain(Self::MODAL).copied()
+        registry::every_command()
     }
 
     /// The command's identity, as Emacs names a command (Emacs's own name
@@ -2278,20 +2098,6 @@ impl Command {
         }
     }
 
-    /// The commands of `core/survey-mode`, and the command that toggles it.
-    pub(super) fn is_survey(self) -> bool {
-        matches!(
-            self,
-            Self::SurveyMode
-                | Self::SurveyYes
-                | Self::SurveyNo
-                | Self::SurveyOther
-                | Self::SurveyClear
-                | Self::SurveyNextUnanswered
-                | Self::SurveyPreviousUnanswered
-        )
-    }
-
     /// Focus and visibility actions owned by the shared companion interface.
     pub(super) fn companion_action(self) -> bool {
         matches!(
@@ -2425,6 +2231,22 @@ pub(super) struct CommandContext {
 }
 
 impl CommandContext {
+    /// The invoking window's registrars, read from the same facts.
+    pub(super) fn stack(&self) -> registry::CommandStack {
+        registry::CommandStack::new(
+            self.mode,
+            registry::StackFacts {
+                hosted: self.hosted_mode,
+                native_search: self.native_search,
+                entries: self.entries_live,
+                tree_focused: self.tree_focused,
+                survey: self.survey_active,
+                selection: self.picker_active,
+                companion_preview: self.explicit_preview,
+            },
+        )
+    }
+
     pub(super) fn for_mode(mode: &'static MajorMode) -> Self {
         Self {
             mode,

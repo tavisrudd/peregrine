@@ -2619,6 +2619,11 @@ ones are in `core`: `*help*` and the frame reports write `core/next-line` and
 (for now); typing `core/` in `M-x` still matches. The names elsewhere in this
 README are written without the prefix. `M-x` lists only the commands it can start from a prompt,
 which excludes those that need a key sequence or a picker's own keys.
+Each command belongs to a mode, as in Emacs: the global commands, a major
+mode's (inherited by the modes derived from it, as Org and Markdown derive
+from `outline-mode`) or a minor mode's. `M-x` lists the commands of the
+buffer's major mode, its active minor modes and the global ones, and `*help*`
+leaves out the commands of other major modes.
 The list is limited to commands supported by the current major mode, input
 state and resource: directory navigation stays in directory-mode, Org cycling stays in document
 modes, and source outlines retain their fold commands. Tree acceptance requires

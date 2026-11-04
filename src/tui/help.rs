@@ -7,6 +7,7 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
+use super::keymap::registry::CommandStack;
 use super::keymap::{key_order, Command, Keymap, Mode, Scope};
 use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
@@ -256,7 +257,11 @@ const AREAS: &[Area] = &[
     Area {
         title: "Selection collector",
         intro: "M-x core/picker-mode toggles multi-selection in an ordinary entry window. TAB toggles the focused target and advances; M-RET collects its file. Filtering and root navigation retain the collection. In pere pick, Enter validates and returns the collection, or the focused target when empty; Escape cancels without results. Directories remain navigation actions. core/picker-accept and core/picker-cancel provide named invocation commands.",
-        commands: &[Command::PickerMode],
+        commands: &[
+            Command::PickerMode,
+            Command::PickerAccept,
+            Command::PickerCancel,
+        ],
         mode: Some(Mode::Picker),
     },
     Area {
@@ -559,9 +564,7 @@ pub(super) fn help_source_for(
             Row::add(&mut rows, command, keys, Some(minor));
         }
         for command in minor.commands() {
-            if Command::EXECUTABLE.contains(&command)
-                && !rows.iter().any(|row| row.command.is_same_command(command))
-            {
+            if !rows.iter().any(|row| row.command.is_same_command(command)) {
                 Row::add(
                     &mut rows,
                     command,
@@ -571,10 +574,10 @@ pub(super) fn help_source_for(
             }
         }
     }
-    for &command in Command::EXECUTABLE {
-        if command.identity().mode.is_none()
-            && !rows.iter().any(|row| row.command.is_same_command(command))
-        {
+    // The commands of this buffer's mode and the modes it derives from, and
+    // the global ones; a foreign major mode's commands are not listed.
+    for command in CommandStack::buffer_commands(mode) {
+        if !rows.iter().any(|row| row.command.is_same_command(command)) {
             Row::add(
                 &mut rows,
                 command,

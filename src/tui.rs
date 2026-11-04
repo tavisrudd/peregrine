@@ -4593,6 +4593,7 @@ struct ScreenSize {
 /// palette replaces their input state. No preparation or text scan occurs here.
 fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandContext {
     let nav = &runtime.navigation;
+    let facts = stack_facts(runtime);
     let mut context = keymap::CommandContext::for_mode(nav.major_mode());
     context.owner = Some(keymap::CommandOwner {
         window: window::WindowRef {
@@ -4605,29 +4606,16 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
             .and_then(buffer_store::ProviderIdentity::runtime),
     });
     context.hosted_entries = runtime.frame.input.overlay.entry_capabilities();
-    context.hosted_mode = runtime
-        .frame
-        .input
-        .overlay
-        .key_mode()
-        .filter(|_| context.hosted_entries.is_some());
+    context.hosted_mode = facts.hosted;
     context.window_input = runtime.frame.input.overlay.is_none()
         && nav
             .input_mode()
             .is_none_or(|mode| matches!(mode, KeyMode::Tree | KeyMode::EntrySearch));
-    context.native_search = window_minor_mode(nav).filter(|mode| {
-        matches!(
-            mode,
-            KeyMode::Isearch | KeyMode::HeadingSearch | KeyMode::TreeSearch
-        )
-    });
-    context.entries_live = nav.source_view.is_none() && nav.app.entries.is_some();
-    context.picker_active = nav.primary.selection_session.is_some();
+    context.native_search = facts.native_search;
+    context.entries_live = facts.entries;
+    context.picker_active = facts.selection;
     context.pick_invocation = nav.primary.pick_invocation.is_some();
-    context.tree_focused = nav.source_view.as_ref().map_or_else(
-        || window::CompanionView::tree_focused(&nav.app),
-        window::CompanionView::tree_focused,
-    );
+    context.tree_focused = facts.tree_focused;
     context.tree_visible = nav.source_view.as_ref().map_or_else(
         || window::CompanionView::companion(&nav.app).is_some_and(|tree| tree.shown),
         |view| window::CompanionView::companion(view).is_some_and(|tree| tree.shown),
@@ -4636,7 +4624,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         || nav.partial_zoom || nav.app.narrowed_to.is_some(),
         SourceView::narrowed,
     );
-    context.survey_active = survey::active(nav);
+    context.survey_active = facts.survey;
     let survey = survey::support(nav);
     context.survey_readable = survey.readable;
     context.survey_writable = survey.writable;
@@ -4651,7 +4639,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
     context.reload_supported = resource.can_reload();
     context.link_supported = point.link_supported();
     context.anchor_supported = nav.source_view.is_none() && nav.app.anchor_link_span().is_some();
-    context.explicit_preview = nav.source_view.is_none() && nav.app.explicit_preview();
+    context.explicit_preview = facts.companion_preview;
     context.link_preview_supported =
         nav.source_view.is_none() && buffer::LineLinks::supports_link_preview(&nav.app);
     context.editor_supported = point.editor_supported();
@@ -4666,6 +4654,36 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         && !context.multiple_windows
         && runtime.frame.display.surface.width > 2 * runtime.frame.selection.min_columns();
     context
+}
+
+/// The state that selects the selected window's command registrars.
+fn stack_facts(runtime: &frame_state::SessionRuntime) -> keymap::registry::StackFacts {
+    let nav = &runtime.navigation;
+    let overlay = &runtime.frame.input.overlay;
+    keymap::registry::StackFacts {
+        hosted: overlay
+            .key_mode()
+            .filter(|_| overlay.entry_capabilities().is_some()),
+        native_search: window_minor_mode(nav).filter(|mode| {
+            matches!(
+                mode,
+                KeyMode::Isearch | KeyMode::HeadingSearch | KeyMode::TreeSearch
+            )
+        }),
+        entries: nav.source_view.is_none() && nav.app.entries.is_some(),
+        tree_focused: nav.source_view.as_ref().map_or_else(
+            || window::CompanionView::tree_focused(&nav.app),
+            window::CompanionView::tree_focused,
+        ),
+        survey: survey::active(nav),
+        selection: nav.primary.selection_session.is_some(),
+        companion_preview: nav.source_view.is_none() && nav.app.explicit_preview(),
+    }
+}
+
+/// The selected window's command registrars, for the executor's routes.
+fn command_stack(runtime: &frame_state::SessionRuntime) -> keymap::registry::CommandStack {
+    keymap::registry::CommandStack::new(runtime.navigation.major_mode(), stack_facts(runtime))
 }
 
 fn run_major_mode_command(

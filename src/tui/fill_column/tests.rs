@@ -157,7 +157,7 @@ fn another_window_of_the_buffer_follows_the_override() {
 
 #[test]
 fn both_commands_are_in_m_x_and_have_no_key() {
-    use crate::command_name::{NameDisplay, Namespace};
+    use crate::command_name::NameDisplay;
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::tui::{help::keys_of, keymap::Keymap};
     let map = Keymap::document_defaults();
@@ -165,7 +165,7 @@ fn both_commands_are_in_m_x_and_have_no_key() {
         (Command::SetFillColumn, "core/set-fill-column"),
         (Command::FillColumnReset, "core/fill-column-reset"),
     ] {
-        assert!(Namespace::CORE.commands().any(|listed| listed == command));
+        assert!(Command::named().any(|listed| listed == command));
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
         for mode in [&ORG_MODE, &MARKDOWN_MODE] {
             assert_eq!(keys_of(&map, mode, command), "", "{name}");

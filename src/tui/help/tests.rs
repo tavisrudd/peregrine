@@ -364,3 +364,31 @@ fn help_exposes_zoxide_jump_with_qualified_name() {
     assert!(text.contains("core/zoxide-jump"));
     assert!(text.contains("M-z"));
 }
+
+/// `*help*` lists the commands of the buffer's own mode lineage and the
+/// global ones, and every minor mode's, but not another major mode's.
+#[test]
+fn help_leaves_out_foreign_major_mode_commands() {
+    let rust = help_for("main.rs");
+    let org = help_for("a.org");
+    for name in [
+        "core/org-cycle",
+        "core/toggle-drawers",
+        "core/survey-mode",
+        "core/picker-mode",
+        "core/interaction-stats-refresh-or-recenter",
+        "core/org-link-preview-mode",
+    ] {
+        assert!(!rust.contains(&format!("{name} —")), "{name}");
+    }
+    for name in ["core/org-cycle", "core/survey-mode", "core/toggle-drawers"] {
+        assert!(org.contains(&format!("{name} —")), "{name}");
+    }
+    assert!(!org.contains("core/picker-mode —"));
+    // Minor modes are entered from any buffer: their rows stay.
+    for help in [&rust, &org] {
+        assert!(help.contains("core/survey-yes —"));
+        assert!(help.contains("core/isearch-complete-word —"));
+        assert!(help.contains("core/bury-buffer —"));
+    }
+}

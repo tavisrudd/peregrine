@@ -56,6 +56,11 @@ pub(super) fn execute(
     if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
         return Ok(Some(turn));
     }
+    // A body the window's innermost registrar supplies runs in place of
+    // the shared match below.
+    if let Some(route) = command_stack(ex.runtime).route(command) {
+        return route(command, inv, ex);
+    }
     let runtime = &mut *ex.runtime;
     match command {
         Quit => Ok(Some(runtime.request_user_quit(Instant::now()))),
@@ -73,25 +78,6 @@ pub(super) fn execute(
         SetMajorMode(mode) => buffers::set_major_mode(mode, ex),
         ToggleFundamentalMode => buffers::toggle_fundamental_mode(inv, ex),
         Execute => overlays::execute_extended_command(runtime),
-        command if command.is_survey() => {
-            survey::dispatch(
-                &mut runtime.navigation,
-                &mut runtime.frame.input.overlay,
-                command,
-                runtime.frame.display.requested,
-                ex.pending_visit,
-            );
-            Ok(Some(Redraw))
-        }
-        ClosePreview => {
-            runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
-            Ok(Some(Continue))
-        }
-        InspectAction => view::inspect_action(runtime),
-        OrgLinkPreviewMode => {
-            runtime.navigation.app.toggle_link_preview();
-            Ok(Some(Redraw))
-        }
         OrgEnter => links::follow_link(runtime, ex.source, false),
         OpenLinkOtherWindow => links::follow_link(runtime, ex.source, true),
         command if command.companion_action() => view::companion(command, inv, ex),
@@ -122,7 +108,6 @@ pub(super) fn execute(
         }
         ShowFileMarks => overlays::marks(runtime, ex.source, MarkRing::Buffer),
         ShowMarks => overlays::marks(runtime, ex.source, MarkRing::Global),
-        OrgAnchorBacklinks => overlays::anchor_backlinks(runtime),
         FindDefinition | FindReferences => {
             start_xref_search(runtime, command);
             Ok(Some(Redraw))
@@ -253,6 +238,63 @@ pub(super) fn entry_window(
 }
 
 /// Frame, window and terminal lifetime.
+/// The bodies registrars supply for their commands
+/// ([`keymap::registry::Route`]).
+pub(super) mod routes {
+    use super::*;
+
+    pub(in crate::tui) fn survey(
+        command: ViewCommand,
+        _inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        let runtime = &mut *ex.runtime;
+        survey::dispatch(
+            &mut runtime.navigation,
+            &mut runtime.frame.input.overlay,
+            command,
+            runtime.frame.display.requested,
+            ex.pending_visit,
+        );
+        Ok(Some(Redraw))
+    }
+
+    pub(in crate::tui) fn close_preview(
+        _command: ViewCommand,
+        _inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        let runtime = &mut *ex.runtime;
+        runtime.frame.display.redraw |= runtime.navigation.app.close_explicit_preview();
+        Ok(Some(Continue))
+    }
+
+    pub(in crate::tui) fn inspect_action(
+        _command: ViewCommand,
+        _inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        view::inspect_action(ex.runtime)
+    }
+
+    pub(in crate::tui) fn link_preview_mode(
+        _command: ViewCommand,
+        _inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        ex.runtime.navigation.app.toggle_link_preview();
+        Ok(Some(Redraw))
+    }
+
+    pub(in crate::tui) fn anchor_backlinks(
+        _command: ViewCommand,
+        _inv: Invocation<'_>,
+        ex: &mut Executor<'_>,
+    ) -> Executed {
+        overlays::anchor_backlinks(ex.runtime)
+    }
+}
+
 mod windows {
     use super::*;
 
@@ -837,9 +879,9 @@ mod view {
         if inv.key.is_some() {
             return Ok(None);
         }
-        if let Some(mode) = command.identity().mode {
+        if let Some(owner) = keymap::registry::owner(command) {
             let name = command.identity().render(NameDisplay::Qualified);
-            let mode = mode.name().render(NameDisplay::Qualified);
+            let mode = owner.render(NameDisplay::Qualified);
             runtime
                 .navigation
                 .echo(format!("{name} works only in {mode}"));

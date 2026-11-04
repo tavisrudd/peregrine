@@ -12,7 +12,7 @@ use super::{
     search_ui::{draw_query_prompt, draw_result},
     selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
-use crate::command_name::{NameDisplay, Namespace};
+use crate::command_name::NameDisplay;
 #[cfg(test)]
 use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyEventKind};
@@ -34,17 +34,29 @@ struct Entry {
     command: ViewCommand,
 }
 
-/// Every command `M-x` offers: the fixed ones, then each major mode that is
-/// a command, which sets the buffer's mode.
+/// Every command `M-x` offers: the ones the invoking window's registrars
+/// own, then each major mode that is a command, which sets the buffer's
+/// mode; each once, and only while it can run, as Emacs's
+/// `read-extended-command-predicate` filters.
 fn entries(keymap: &Keymap, context: &CommandContext) -> Vec<Entry> {
     let bindings = CommandBindings::for_hosted(keymap, context.mode, context.hosted_mode);
+    let stack = context.stack();
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
-    Namespace::CORE
-        .commands()
-        .chain(modes)
-        .filter(|command| command.available(context))
-        .map(|command| Entry::new(command, command.identity(), bindings.keys_of(command)))
-        .collect()
+    let mut entries: Vec<Entry> = Vec::new();
+    for command in stack.commands().chain(modes) {
+        if command.available(context)
+            && !entries
+                .iter()
+                .any(|entry| entry.command.is_same_command(command))
+        {
+            entries.push(Entry::new(
+                command,
+                command.identity(),
+                bindings.keys_of(command),
+            ));
+        }
+    }
+    entries
 }
 
 impl Entry {

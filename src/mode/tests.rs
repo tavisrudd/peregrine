@@ -413,6 +413,7 @@ fn capabilities_are_inherited_along_the_parent_chain() {
         [
             "core/log-mode",
             "core/org-mode",
+            "core/outline-mode",
             "core/text-mode",
             "core/fundamental-mode"
         ]
@@ -479,11 +480,21 @@ fn every_mode_is_registered_once_with_a_unique_name() {
         assert!(!mode.label.is_empty(), "{mode:?}");
         // Ordinary file modes and entry factories are interactive mode
         // commands; other generated buffers open through their own command.
-        assert_eq!(
-            mode.doc.is_some(),
-            !mode.is_special() || mode.entries().is_some(),
-            "{mode:?}"
-        );
+        // A base that no file type picks, only other modes derive from
+        // (`outline-mode`), may be no command.
+        let base = !RULES.iter().any(|(_, picked)| std::ptr::eq(*picked, *mode))
+            && MODES.iter().any(|child| {
+                child
+                    .parent
+                    .is_some_and(|parent| std::ptr::eq(parent, *mode))
+            });
+        if !(base && mode.doc.is_none()) {
+            assert_eq!(
+                mode.doc.is_some(),
+                !mode.is_special() || mode.entries().is_some(),
+                "{mode:?}"
+            );
+        }
     }
     assert!(commands().any(|mode| mode == &ORG_MODE));
     assert!(commands().any(|mode| mode == &DIRECTORY_MODE));

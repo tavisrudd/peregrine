@@ -1048,6 +1048,24 @@ Tree-only views and viewport previews answer with their selected position.
   =core/minibuffer-self-insert= command, with an explicit text payload.
   =search_ui::insert_query= consumes typed or pasted insertion input once;
   adapters retain refresh and acceptance effects. Missing input inserts nothing.
+- =src/tui/keymap/registry.rs=: who registers each named command. The
+  global registry, each major mode (its descriptor's =commands=, beside
+  =keys=) and each minor mode (=Mode::rows=) own a static slice of rows; a
+  row may carry the body that runs the command (a route) in place of the
+  executor's shared match. A window's registrars (=CommandStack=) are its
+  active minor modes, innermost first, then its major mode's lineage, then
+  the global rows; buffer-local minor modes (tree focus, survey, selection,
+  companion preview) count whenever their state is on, independent of which
+  keymap wins. M-x lists the stack's commands filtered by
+  =Command::available=; =*help*= lists the lineage's and the global ones;
+  scripting and prepared buttons look a name up among every registrar's
+  rows; =commands::execute= runs the innermost route first, without
+  allocating, and its "works only in" message names the registering owner.
+  =core/outline-mode=, the doc-less base of Org and Markdown under
+  =text-mode=, owns their shared outline commands. Key-only commands
+  (=KEYED=) and mode entries need no registrar; a test checks that every
+  binding names a command its map's owner, lineage or the global registry
+  owns.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
@@ -1055,8 +1073,10 @@ Tree-only views and viewport previews answer with their selected position.
   comes from mode-map metadata and has a descriptive label rather than a
   fabricated concrete key; one row combines it with any explicit paste binding.
   The separate input prose describes only pointer interactions.
-  Executable global commands without bindings appear with their M-x invocation,
-  including core/bury-buffer.
+  Commands without bindings that the buffer's mode, the modes it derives
+  from or the global registry own appear with their M-x invocation,
+  including core/bury-buffer; every minor mode's commands are listed too,
+  but a foreign major mode's are not.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
   controls dropped), using the neutral =text::escape_end= sequence grammar. Row effects (current line, matches, hover, pulse) are

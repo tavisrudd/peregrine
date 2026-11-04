@@ -25,6 +25,7 @@ use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
 use crate::ts_highlight::TreeSitterColour;
+use crate::tui::keymap::registry::{self, Registered};
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
     ctags::Ctags,
@@ -60,6 +61,9 @@ pub(crate) struct MajorMode {
     /// The keys this mode adds to the keys it inherits; a key bound here
     /// shadows the same key in a parent's map.
     pub(crate) keys: &'static [KeyBinding],
+    /// The commands this mode registers besides the ones it inherits, as
+    /// `keys` adds keys (see [`crate::tui::keymap::registry`]).
+    pub(crate) commands: &'static [Registered],
     icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
     weak_content_detection: bool,
@@ -109,6 +113,7 @@ impl MajorMode {
         parent: None,
         close_on_departure: false,
         keys: &[],
+        commands: &[],
         icon: None,
         weak_content_detection: false,
         document: None,
@@ -179,6 +184,11 @@ impl MajorMode {
     /// their maps.
     pub(crate) fn lineage_names(&'static self) -> impl Iterator<Item = Name> {
         self.lineage().map(|mode| mode.name)
+    }
+
+    /// The command rows of this mode, then of each mode it derives from.
+    pub(crate) fn registered(&'static self) -> impl Iterator<Item = &'static [Registered]> {
+        self.lineage().map(|mode| mode.commands)
     }
 
     /// Whether this mode is `ancestor` or derives from it.
@@ -1383,6 +1393,17 @@ pub(crate) static CONF_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// The base of the outline document modes, Org and Markdown, as Emacs's
+/// `org-mode` derives from `outline-mode`. It owns their shared commands;
+/// with no doc it is not a command, and its keys stay with Org and Markdown.
+pub(crate) static OUTLINE_MODE: MajorMode = MajorMode {
+    name: Name::core("outline-mode"),
+    label: "Outline",
+    parent: Some(&TEXT_MODE),
+    commands: registry::OUTLINE_COMMANDS,
+    ..MajorMode::BASE
+};
+
 pub(crate) static ORG_MODE: MajorMode = MajorMode {
     name: Name::core("org-mode"),
     label: "Org",
@@ -1393,8 +1414,9 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
 
         listing: faces::DIRECTORY_ENTRY_ORG,
     }),
-    parent: Some(&TEXT_MODE),
+    parent: Some(&OUTLINE_MODE),
     keys: &ORG_KEYS,
+    commands: registry::ORG_COMMANDS,
     document: Some(&crate::document::OrgDocument),
     elements: Some(&OrgElements),
     preparation: Some(&crate::query::Preparation),
@@ -1414,7 +1436,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
 
         listing: faces::DIRECTORY_ENTRY_MARKDOWN,
     }),
-    parent: Some(&TEXT_MODE),
+    parent: Some(&OUTLINE_MODE),
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::MarkdownDocument),
     elements: Some(&OrgElements),
@@ -1858,6 +1880,7 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     name: Name::core("interaction-stats-mode"),
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
+    commands: registry::INTERACTION_STATS_COMMANDS,
     keys: &[
         ("m", Command::StartMemorySampling),
         ("M", Command::StopMemorySampling),
@@ -1923,6 +1946,7 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     // entries own the visible rows without inheriting Org commands or queries.
     document: Some(&crate::document::OrgDocument),
     entries: Some(&crate::directory::DirectorySource),
+    commands: registry::DIRECTORY_COMMANDS,
     keys: &[
         (
             "<directory-row> <down-mouse-1>",
@@ -2021,6 +2045,7 @@ pub(crate) static MODES: &[&MajorMode] = &[
     &CPP_MODE,
     &GO_MODULE_MODE,
     &TEXT_MODE,
+    &OUTLINE_MODE,
     &YAML_MODE,
     &CONF_MODE,
     &ORG_MODE,

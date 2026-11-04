@@ -772,10 +772,14 @@ fn m_x_keeps_every_other_namespace_prefix() {
 fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
     let keymap = Keymap::document_defaults();
     let palette = palette_for(&ORG_MODE);
-    for command in ViewCommand::EXECUTABLE
-        .iter()
-        .filter(|command| command.available(&super::CommandContext::for_mode(&ORG_MODE)))
-    {
+    let context = super::CommandContext::for_mode(&ORG_MODE);
+    let listed: Vec<_> = context
+        .stack()
+        .commands()
+        .filter(|command| command.available(&context))
+        .collect();
+    assert!(listed.contains(&ViewCommand::OrgCycle));
+    for command in &listed {
         let name = command.identity().render(NameDisplay::DropCore);
         let entry = palette
             .entries

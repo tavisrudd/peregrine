@@ -333,8 +333,8 @@ fn interaction_statistics_uses_global_recenter_and_snapshot_binding() {
             .render(NameDisplay::Qualified),
         "core/interaction-stats"
     );
-    assert!(Command::EXECUTABLE.contains(&Command::InteractionStats));
-    assert!(Command::EXECUTABLE.contains(&Command::RefreshInteractionStats));
+    assert!(Command::named().any(|named| named == Command::InteractionStats));
+    assert!(Command::named().any(|named| named == Command::RefreshInteractionStats));
     assert_eq!(
         Command::RefreshInteractionStats
             .identity()
@@ -395,7 +395,7 @@ fn interaction_dump_is_an_explicit_global_named_command() {
         command.identity().render(NameDisplay::Qualified),
         "core/interaction-stats-dump"
     );
-    assert!(Command::EXECUTABLE.contains(&command));
+    assert!(Command::named().any(|named| named == command));
     let map = Keymap::document_defaults();
     assert!(map.where_is(Scope::Global, command).is_empty());
     for mode in [
@@ -1281,8 +1281,8 @@ fn zoxide_projects_command_is_scoped_to_its_menu() {
 }
 
 /// A command exclusive to one minor map is named after that mode. A
-/// mode-owned command may also be bound elsewhere, but its owner must
-/// declare and bind it.
+/// command named after a mode may also be bound elsewhere, but that mode
+/// must bind it. Who registers it is the registry's (see its tests).
 #[test]
 fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
     let map = Keymap::document_defaults();
@@ -1321,13 +1321,7 @@ fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
                         .starts_with(&format!("{}-", mode.stem())),
                     "{command:?}"
                 );
-                assert!(mode
-                    .commands()
-                    .any(|listed| listed.is_same_command(command)));
             } else if let Some(owner) = id.mode {
-                assert!(owner
-                    .commands()
-                    .any(|listed| listed.is_same_command(command)));
                 assert!(
                     map.bindings(Scope::Minor(owner))
                         .iter()
@@ -1471,11 +1465,8 @@ fn a_qualified_name_splits_at_its_last_slash() {
 }
 
 #[test]
-fn built_ins_are_all_in_core_and_commands_list_by_namespace() {
-    assert!(Namespace::CORE
-        .commands()
-        .any(|command| command == Command::FindFileToggleRoot));
-    assert_eq!(EXT_SUB.commands().count(), 0);
+fn built_ins_are_all_in_core() {
+    assert!(Command::named().any(|command| command == Command::FindFileToggleRoot));
     for command in Command::all() {
         assert_eq!(command.identity().namespace, Namespace::CORE);
     }
@@ -1736,7 +1727,7 @@ fn horizontal_source_keys_preserve_minibuffer_precedence() {
                 map.feed(KeyEvent::new(code, modifiers)),
                 Resolution::Command(command)
             );
-            assert!(Command::EXECUTABLE.contains(&command));
+            assert!(Command::named().any(|named| named == command));
             assert!(command.changes_visibility());
         }
         for minor in [Mode::Isearch, Mode::FindFile, Mode::CommandPalette] {
@@ -2229,7 +2220,7 @@ fn org_enter_is_named_and_leaves_tree_and_fold_bindings_available() {
         Command::OrgEnter.identity().render(NameDisplay::Qualified),
         "core/org-enter"
     );
-    assert!(Command::EXECUTABLE.contains(&Command::OrgEnter));
+    assert!(Command::named().any(|named| named == Command::OrgEnter));
     assert!(!Command::OrgEnter.changes_visibility());
 }
 
@@ -2328,7 +2319,10 @@ fn z_toggles_narrowing_in_every_buffer_and_tree() {
         Command::NarrowToSubtree,
         Command::Widen,
     ] {
-        assert!(Command::EXECUTABLE.contains(&command), "{command:?}");
+        assert!(
+            Command::named().any(|named| named == command),
+            "{command:?}"
+        );
     }
     assert_eq!(
         Command::NarrowToSubtreeToggle
@@ -2780,7 +2774,7 @@ fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
         (Command::PickerCancel, "core/picker-cancel"),
     ] {
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
-        assert!(Command::EXECUTABLE.contains(&command));
+        assert!(Command::named().any(|named| named == command));
     }
 }
 
