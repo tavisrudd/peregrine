@@ -77,3 +77,11 @@ model (buffer text with text properties, read-only and invisible regions,
 position model so that motion, isearch, the mouse and link selection need no
 generated-row special case. Write it as =report--uniform-rows.org= and list
 the decisions with recommendations. Stop after the report.
+
+The design is in [[file:report--uniform-rows.org][the uniform rows report]]. It
+keeps point a prepared-text position and makes every painted content glyph
+prepared text: the title and card rows present the file bytes they show,
+text with no source goes into the mode's projection as generated buffers'
+text already does, and the leading-row special cases and the C901 branch's
+rendered link selection retire. Its last section lists the decisions for
+Tavis.
