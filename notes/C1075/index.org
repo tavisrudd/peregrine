@@ -64,3 +64,178 @@ on the synthetic file and a real file, for Python and Go.
 :END:
 
 Attribute the retained resident memory after colouring a large file, and record the owner and whether it is reclaimable.
+
+** Attribution
+:PROPERTIES:
+:ID: org:01a1a8e4-ca8e-75c7-93b1-013f63df8491
+:ADDED: [2026-11-04 Wed 16:28]
+:END:
+The retained memory is allocator retention, not kept data and not a leak.
+Tree-sitter's C library allocates its syntax trees with glibc =malloc=,
+because the process never calls =tree_sitter::set_allocator=; only Rust
+allocations go to the process allocator, mimalloc
+([[file-rev:7aac6fcea:src/main.rs][Allocator in main.rs]]). The whole parse in
+[[file-rev:7aac6fcea:src/tui/source_view/highlight.rs][parse_whole]] runs on a
+pool thread, which glibc serves from a per-thread arena of 64 MiB heaps. When
+the tree is dropped, glibc keeps the freed chunks in that arena instead of
+returning them to the kernel. The pool's forced =mi_collect= after each job
+only collects mimalloc pages, so nothing releases them. In every unpinned
+run, a =malloc_trim(0)= call 30 seconds after opening returned the retained
+part completely, and afterwards the resident size matched the live heap.
+
+The kept data is small. The colour runs (=ColourRuns=, 8 bytes per run) take
+2.7 MiB for either synthetic file and under 1.5 MiB for the real ones. No tree,
+query cursor or parser outlives =parse_whole=: glibc's in-use bytes fall from
+the tree's size to 0.1 MiB as soon as the tree drops. The Rust live heap does
+not change after the parse finishes, so nothing leaks.
+
+How much stays depends on thread scheduling. Run unpinned, every file kept
+the whole freed tree. Pinned to one core, glibc trimmed the two synthetic
+trees by itself and kept the real files' trees; in that pinned =opGen.go= run
+the late =malloc_trim(0)= released nothing either, so glibc's arena layout,
+not the file, decides what a trim can return. C637's "settled back"
+Python observation and C806's "no increase" for =opGen.go= are both cases of
+this. For =opGen.go=, main most likely kept a tree of the same size: before
+the Go slice, the outline parse on main parsed the same whole tree, also
+through glibc, and main settled at the same 221 MiB as the slice, whose
+resident size falls to 168 MiB after a trim. Main was not instrumented, so
+this is inferred from the matching figures.
+
+The synthetic files are not different in kind. They keep more because their
+trees are larger: very short lines with dense tokens give about 39 to 43 tree
+bytes per source byte, against 18 to 24 bytes for the real files. The tree
+size, not the colour runs, sets the retained amount.
+
+** Measurements
+:PROPERTIES:
+:ID: org:01a1a8e4-ca8e-75c7-93b1-013ebf3a5876
+:ADDED: [2026-11-04 Wed 16:28]
+:END:
+Release build of =7aac6fcea= with temporary instrumentation (not committed):
+a counting wrapper around the global allocator for live Rust bytes,
+=mallinfo2= for glibc bytes, timestamps inside =parse_whole=, and a sampler
+thread reading =/proc/self/status= every second that called =malloc_trim(0)=
+at 30 seconds. Each viewer opened its file in a private 100×30 tmux terminal,
+unpinned. Each value is the mean of two openings, which agreed within 2 MiB.
+
+| File (size)                 | Freed tree kept by glibc (MiB) | Runs (MiB) | Live Rust heap (MiB) | RSS at 30 s (MiB) | RSS after =malloc_trim= (MiB) |
+|-----------------------------+--------------------------------+------------+----------------------+-------------------+-------------------------------|
+| synthetic Go (3.0 MB)       |                          112.4 |        2.7 |                264.2 |             403.7 |                         291.4 |
+| =opGen.go= (3.0 MB)         |                           52.6 |        0.7 |                148.4 |             221.1 |                         168.6 |
+| synthetic Python (3.4 MB)   |                          139.4 |        2.7 |                212.4 |             366.3 |                         227.0 |
+| stdlib Python (3.5 MB)      |                           78.6 |        1.3 |                136.7 |             234.1 |                         156.0 |
+
+The kept tree equals the tree's size at the end of the parse. The external
+comparison of retained builds (main =86642d6bf= against the Go slice
+=68295cbf2=, VmRSS read from =/proc= 31 seconds after opening the synthetic
+Go file) reproduces C806's observation unpinned and shows why it varied
+pinned:
+
+| Arm   | Unpinned peak (MiB) | Unpinned at 31 s (MiB) | Pinned to core 21 at 31 s (MiB) |
+|-------+---------------------+------------------------+---------------------------------|
+| main  |         302.7–309.3 |            295.8–296.2 |                     296.7–297.3 |
+| slice |         415.5–416.8 |            395.2–396.5 |                     285.4–294.6 |
+
+Two ways to release the tree were tried with the same instrumented build. The
+times are the wall time of =parse_whole= from the start of parsing until the
+tree is dropped (plus the trim), unpinned, two openings each. They show the
+direction only; they are not a pinned benchmark.
+
+| File             | Arm                  | Peak (MiB) | RSS at 30 s (MiB) | Whole-parse time (ms) |
+|------------------+----------------------+------------+-------------------+-----------------------|
+| synthetic Go     | today                |      411.8 |             403.7 |               642–714 |
+| synthetic Go     | tree-sitter on mi    |      400.0 |             286.6 |               514–515 |
+| synthetic Go     | =malloc_trim= after  |      414.6 |             290.2 |               802–812 |
+| =opGen.go=       | today                |      222.0 |             221.1 |               328–333 |
+| =opGen.go=       | tree-sitter on mi    |      219.8 |             169.0 |               288–289 |
+| =opGen.go=       | =malloc_trim= after  |      221.6 |             168.3 |               348–350 |
+| synthetic Python | today                |      374.4 |             366.3 |               629–756 |
+| synthetic Python | tree-sitter on mi    |      362.4 |             226.6 |               460–644 |
+| synthetic Python | =malloc_trim= after  |      371.9 |             224.7 |               608–775 |
+| stdlib Python    | today                |      236.3 |             234.1 |               558–558 |
+| stdlib Python    | tree-sitter on mi    |      231.3 |             155.7 |               421–435 |
+| stdlib Python    | =malloc_trim= after  |      236.3 |             156.0 |               480–591 |
+
+"Tree-sitter on mi" called =tree_sitter::set_allocator= with mimalloc's
+=mi_malloc=, =mi_calloc=, =mi_realloc= and =mi_free= as the first statement
+of =main=. "=malloc_trim= after" called =malloc_trim(0)= on the worker after
+dropping the tree. The trim alone took 17 to 49 ms.
+
+A separate observation, unrelated to colouring: the live Rust heap of an
+open 3 MB source is large even without colours. The synthetic Go file opened
+as plain text (=.txt=) kept 250.6 MiB of live Rust heap, about 1.3 KiB per
+line, against 264.2 MiB with Go colours. This per-line cost belongs to the
+source view, not to the tree-sitter pipeline, and should get its own card.
+
+** Proposed fix
+:PROPERTIES:
+:ID: org:01a1a8e4-ca8e-75c7-93b1-013dac203e20
+:ADDED: [2026-11-04 Wed 16:28]
+:END:
+Route tree-sitter's allocations through mimalloc: call
+=tree_sitter::set_allocator(mi_malloc, mi_calloc, mi_realloc, mi_free)= once
+at the top of =main= on native builds, next to the =Allocator= choice, before
+any thread starts or any tree-sitter object exists. WASIX keeps its runtime
+allocator and skips the call. The tree then lives in the pool thread's
+mimalloc heap, which the pool's existing forced collection after each job
+already returns. One allocator then owns every allocation, as the allocator
+decision in =docs/context/background-work.org= intends. No per-mode or
+per-parse code is needed.
+
+This fix trades nothing. Retained memory falls to the live heap for every file
+measured (−117 MiB on the synthetic Go file, −52 MiB on =opGen.go=, −140 MiB
+and −78 MiB on the Python files), the peak falls by 2 to 12 MiB, and the whole
+parse got faster, not slower (about 13 to 28 per cent in these unpinned runs;
+handing over the runs and freeing the tree took 11 to 32 ms instead of 38 to
+118 ms). Because it does not
+trade latency against memory, it needs no decision from Tavis under the memory
+rule. It does change the process allocator's scope, so the supervisor should
+confirm it.
+
+Risks to check in the fix: =set_allocator= must run before any tree-sitter
+allocation, since a glibc pointer freed through =mi_free= would crash. The
+counting-allocator tests do not see C allocations today, and allocation
+counts must not change. Window parses on the syntax service thread, which
+does not collect, then depend on mimalloc's delayed purge. The fix card needs a
+pinned instruction-count guard (=scripts/bench_fast.py=) and an outline peak
+check, which the measurements above do not replace.
+
+Rejected alternative: =malloc_trim(0)= after =parse_whole=. It releases the
+same memory, but it costs 17 to 49 ms of worker time per whole parse, it
+walks every glibc arena, and it is glibc-specific. It also leaves every
+other tree-sitter parse (outline-only modes, window parses, previews) with the
+same retention.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a1a8e4-ca8e-75c7-93b1-013cfcf999ac
+:ADDED: [2026-11-04 Wed 16:28]
+:END:
+Fixtures. The synthetic shapes match C806's and C637's. The stdlib file is
+the CPython 3.13 =Lib/*.py= modules concatenated in name order up to 3.5 MB.
+=opGen.go= is =src/cmd/compile/internal/ssa/opGen.go= from Go 1.26.7.
+
+#+begin_src sh
+# Writes synthetic.go (40,000 small functions) and synthetic.py (25,000)
+python3 - <<'PY'
+go = ["package main\n\n"] + [f"// f{i:05d}\nfunc f{i:05d}(a int, b string) int {{\n\treturn a + len(b) + {i}\n}}\n\n" for i in range(40000)]
+open("synthetic.go", "w").write("".join(go))
+py = [f'def function_{i:05d}(alpha, beta=1):\n    """Return a value."""\n    total = alpha + beta * {i}\n    return str(total) + "suffix"  # {i}\n\n\n' for i in range(25000)]
+open("synthetic.py", "w").write("".join(py))
+PY
+#+end_src
+
+The external comparison needs only retained builds and =/proc=:
+
+#+begin_src sh
+scripts/retain-bin.sh 86642d6bf   # main before the Go slice
+scripts/retain-bin.sh 68295cbf2   # the Go slice
+# Open each in a private tmux terminal at 100x30, unpinned, with scratch
+# XDG_CONFIG_HOME and XDG_STATE_HOME; read VmHWM and VmRSS from
+# /proc/PID/status 31 seconds after opening.
+#+end_src
+
+The attribution needs the temporary instrumentation described under
+Measurements: a sampler calling =mallinfo2= and then =malloc_trim(0)= at 30
+seconds. If the glibc free bytes it reports equal the RSS drop after the trim,
+the retained memory is freed tree memory. (opus-5.5-medium)
