@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1077
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, revisiting C901's generated-row handling
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,12 @@
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 - Card state STARTED → WAITING [2026-11-04 Wed 12:14]
   Note: Design report ready; eight decisions for Tavis
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state WAITING → NEXT [2026-11-04 Wed 15:05]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state NEXT → STARTED [2026-11-04 Wed 15:05]
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
