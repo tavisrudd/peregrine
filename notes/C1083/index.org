@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1083
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1046 full test run, 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a839-c942-70ac-9abf-b4c7bbd588a3
+:ADDED: [2026-11-04 Wed 13:22]
+:END:
+#+title: C1083 — Snapshot hold cancellation test hits its watchdog under load
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a839-c942-70ac-9abf-b4c689e7a4e8
+:ADDED: [2026-11-04 Wed 13:22]
+:END:
+
+Global, test suite only. The loop-harness test
+=snapshot_hold_cancellation_keeps_later_input_in_order= in
+=src/tui/tests/loop_harness.rs= hit its 10-second watchdog once during a
+parallel full workspace run on the C1046 branch (2026-11-04). It passed alone
+and in two other full runs.
+
+Why it matters: a flake that costs a full run blocks every card's final gate.
+
+Target: reproduce in about 30 full parallel runs; if it reproduces, find
+whether the watchdog is too tight under load or the test waits on the wrong
+condition, and fix that; if not, park this card with what to record next
+time (the full panic and producer state).
+
+Origin: C1046 full test run, 2026-11-04.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a839-c942-70ac-9abf-b4c5fe8285db
+:ADDED: [2026-11-04 Wed 13:22]
+:END:
+
+Allowed paths: =src/tui/tests/loop_harness.rs= and the harness it uses. Done
+when: about 30 full parallel runs pass, or the card is parked with the
+recorded evidence.
+
+* TODO Reproduce the watchdog timeout
+:PROPERTIES:
+:ID: org:01a1a839-c942-70ac-9abf-b4c4dd08b248
+:ADDED: [2026-11-04 Wed 13:22]
+:END:
+
+Reproduce the watchdog timeout and fix its cause, or park with evidence.
