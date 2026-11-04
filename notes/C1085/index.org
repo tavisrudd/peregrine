@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1085
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1046 review, 2026-11-04 (pre-existing)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a841-72d1-740e-8c03-ae1fbf30c25c
+:ADDED: [2026-11-04 Wed 13:30]
+:DEPENDS_ON: C1046
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1046 [2026-11-04 Wed 13:30]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:END:
+#+title: C1085 — Window lookup by resource compares keys, not visits
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a841-72d1-740e-8c03-ae1e5bd007d6
+:ADDED: [2026-11-04 Wed 13:30]
+:END:
+
+Where: global window navigation. =window_showing_resource= in
+=src/tui/navigation/windows.rs= finds the window that shows a resource by
+comparing registered buffer keys. Since C1046, one buffer can be shown under
+several spellings (a symlink and its target), each window keeping its own
+visit spelling, so a key comparison can miss a window that shows the buffer
+under another spelling.
+
+Why it matters: callers that should reuse or focus an existing window may
+open a second one instead.
+
+Target: classify this lookup with the other equality consumers C1046 moved
+onto the shared identity (=Navigation::visit_owner=) and compare through it.
+
+Origin: C1046 review, 2026-11-04; pre-existing, unclassified by C1046.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a841-72d1-740e-8c03-ae1d79008759
+:ADDED: [2026-11-04 Wed 13:30]
+:END:
+
+Depends on C1046. Allowed paths: =src/tui/navigation/windows.rs= and its
+tests. Done when: a test with a buffer shown under an alias spelling finds
+its window.
+
+* TODO Identity-based window lookup
+:PROPERTIES:
+:ID: org:01a1a841-72d1-740e-8c03-ae1c17461859
+:ADDED: [2026-11-04 Wed 13:30]
+:END:
+
+Compare windows through the shared identity.

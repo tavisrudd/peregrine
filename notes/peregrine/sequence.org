@@ -87,6 +87,8 @@ lowest risk to highest.
 - [[file:../C1080/index.org][C1080]] — Picker typing content class measures a frozen fixture root.
 - [[file:../C1081/index.org][C1081]] — Buffer list checks unloaded files on the UI thread.
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
+- [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
+- [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
 - [[file:../C1075/index.org][C1075]] — Resident memory stays raised after tree-sitter colouring a large file.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
