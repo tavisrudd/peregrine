@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1086
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C424 review round 1, 2026-11-04
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a853-63b1-7778-9373-0f47fa70f11a
+:ADDED: [2026-11-04 Wed 13:49]
+:DEPENDS_ON: C424
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C424 [2026-11-04 Wed 13:50]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:END:
+#+title: C1086 — One rule for a window's active minor modes
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a853-63b1-7778-9373-0f4658832b03
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+Where: global command dispatch and key resolution. Two places decide which
+minor modes are active in a window: =with_buffer_minor_modes= and
+=active_minor_modes= in =src/tui/input_orchestration.rs=, which work from
+runtime state for key resolution, and =CommandStack::new= in
+=src/tui/keymap/registry.rs=, added by C424, which works from
+=CommandContext= flags to decide which commands =M-x= and =*help*= list. They
+differ on purpose in one case (survey mode still counts while the tree is
+focused, so its answers stay in =M-x=).
+
+Why it matters: two copies of one rule drift; a minor mode added to one and
+not the other gets keys without =M-x= rows or the reverse, which the
+architecture rules forbid.
+
+Target: one function derives the active minor-mode set from one source of
+facts, with the survey-under-tree difference expressed as an explicit option
+of that function.
+
+Origin: C424 review round 1, 2026-11-04.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a853-63b1-7778-9373-0f45c75b14fa
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+Depends on C424. Allowed paths: =src/tui/input_orchestration.rs=,
+=src/tui/keymap/registry.rs= and their tests. Done when: one function owns
+the rule, both callers use it, and the existing key-resolution and registry
+tests pass unchanged.
+
+* TODO Active minor-mode rule merge
+:PROPERTIES:
+:ID: org:01a1a853-63b1-7778-9373-0f44c310029f
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+Merge the two active-minor-mode rules into one.

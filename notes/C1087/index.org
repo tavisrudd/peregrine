@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1087
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C424 agent, 2026-11-04 (pre-existing)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:ID: org:01a1a853-63fa-7723-8750-ccfad7522d53
+:ADDED: [2026-11-04 Wed 13:49]
+:DEPENDS_ON: C424
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C424 [2026-11-04 Wed 13:50]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+:END:
+#+title: C1087 — Help lists a major-mode bound command twice
+#+date: 2026-11-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1a853-63fa-7723-8750-ccf938aac552
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+Where: the =*help*= buffer. A command bound to a key in the buffer's own major
+mode map (for example =org-cycle= on =TAB= in an Org buffer) appears twice:
+once in the key table with its key and again as an "M-x" row of commands
+reached only through =M-x=.
+
+Why it matters: the duplicate row says the command has no key, which is
+wrong, and lengthens help on a phone screen.
+
+Target: a command with a key in the listed maps appears only with its key;
+the "M-x" rows list only commands no listed map binds. Reuse: the help text
+test C424 added for Org, Rust and directory buffers.
+
+Origin: noticed by the C424 agent, 2026-11-04; pre-existing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1a853-63fa-7723-8750-ccf820508161
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+Depends on C424. Allowed paths: =src/tui/help.rs= and its tests. Done when the
+help text test shows each bound command once, with its key.
+
+* TODO Single help row per command
+:PROPERTIES:
+:ID: org:01a1a853-63fa-7723-8750-ccf71ab5c224
+:ADDED: [2026-11-04 Wed 13:49]
+:END:
+
+List each bound command once in help.
