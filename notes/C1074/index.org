@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1074
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C664 closeout 2026-11-02: content narrowing over prior matches was never implemented
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-04 Wed 14:27]
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-04 Wed 15:38]
+  Note: 7dc764a93 a006276e9 d5c546231
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :END:
@@ -60,10 +64,171 @@ Allowed paths: =src/search_pattern.rs= and =src/search_pattern/*=,
 Gate: differential parity with a fresh content query; the picker typing
 comparison shows refining content keys cheaper; no new matcher or index.
 
-* TODO Refined content query searches only the files that matched before
+* DONE Refined content query searches only the files that matched before
 :PROPERTIES:
 :ID: org:01a1a00c-a413-7231-aaee-29748381b08c
 :ADDED: [2026-11-02 Mon 23:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-04 Wed 15:17] \\
+  Agent: opus-5.5-medium
+  Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b/agent:a1ea9ffb83455b1ba
+:END:
 
 Restrict a refining content query to the previous result's files through the existing history owner and implication proof, with parity tests.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1a8a1-1e41-73dc-9a91-f57b23bfe934
+:ADDED: [2026-11-04 Wed 15:14]
+:END:
+In the =x d= directory picker, a =#= content query whose content predicate
+and file predicate both refine the last completed content query's (the
+existing =Query::refines= proof, unchanged) searches only the files that query
+matched, plus the paths it skipped before reading, and tests only its
+surviving entries. The base is the existing =BoundedQueryHistory= entry: a
+completed content result is now admitted there, with its hits counted in its
+bytes, and the same scope, occurrence mode and snapshot guards apply. A base
+serves only while younger than the shared five-second retained-preview window
+(=decision-preview-staleness=). No new matcher, index or cache owner. Branch
+commits =7dc764a93=, =a006276e9= and the review fix =d5c546231= (rebased onto
+main =153b10b75=); the behaviour is described in
+=docs/context/navigation-and-pickers.org= and the README's content-search
+paragraph.
+
+** Parity argument
+:PROPERTIES:
+:ID: org:01a1a8a1-1e41-73dc-9a91-f57a3f9df2cd
+:ADDED: [2026-11-04 Wed 15:14]
+:END:
+Supervisor's call, recorded here: a narrowed result equals a fresh one when
+the base proved the fresh refining scan cannot stop earlier. A content result
+is a refinement base only when all of these hold:
+- it came from the session's retained listing (identified by a weak pointer,
+  so a restarted session never reuses an old base), and that listing was
+  neither truncated nor at its byte bound;
+- the listing record bound, the prefilter output bound, the match-file bound
+  and the retained-result bound were not reached, and no read failed during
+  verification;
+- every hit resolved to a tree entry;
+- the listed files it searched, after size checks, total less than the
+  verified byte bound. A fresh refining scan reads a subset of that domain, so
+  it cannot reach that bound either.
+
+Within those conditions, every file a refining query matches was matched by
+the base, and the files it matches are verified in the same order with the
+same results, so the match, occurrence and retained-result bounds stop both
+searches at the same file, for files whose contents did not change. Files
+skipped for size (two vendored parser sources at the repository root, which
+make every root content query a limited scan) are carried in the base and
+skipped again, so the partial flag and skipped count agree too. Cancellation
+discards a query, and the history keeps the last completed base.
+
+One partial-flag gap remains and is documented, with identical rows: an
+undecodable file that matched nothing in the base but passes the refining
+query's prefilter marks a fresh result partial, and the narrowed search never
+reads it.
+
+Staleness (review fix, supervisor's call applying
+=decision-preview-staleness=): a file edited to start matching after the base
+was searched is missed by narrowing. A base is therefore used only while
+younger than =RETAINED_PREVIEW_AGE=, measured from when its search started on
+the entry window's clock (the preview clock, shared and injectable in tests);
+an older base, a new search session or a widening edit searches every listed
+file again. A content result never serves an identical later query
+(=EntryQuery::reads_file_contents=); refining from it reads its files again.
+
+** Tests
+:PROPERTIES:
+:ID: org:01a1a8a1-1e41-73dc-9a91-f579d1862cf9
+:ADDED: [2026-11-04 Wed 15:14]
+:END:
+- =directory_query_edits_install_the_same_rows_as_a_fresh_query= now uses
+  varied bodies and an oversized file, adds content refinements, widenings,
+  AND groups, negation, alternatives, file-plus-content refinements and
+  regular expressions, and compares rows, match counts, selection and the
+  partial flag with a fresh query after every key. It also checks that each
+  proved refinement searched no more files than the base matched, and that a
+  content result is never reused for an identical query. Disabling narrowing,
+  or dropping the skipped paths, makes it fail.
+- =refined_search_matches_a_fresh_one_only_from_a_result_within_every_bound=
+  checks the bound conditions and a refined search against a fresh one with a
+  skipped oversized file.
+
+** Measurement
+:PROPERTIES:
+:ID: org:01a1a8a1-1e41-73dc-9a91-f578a85cf2c3
+:ADDED: [2026-11-04 Wed 15:14]
+:END:
+Picker typing comparison (=bench_ab.py --picker-typing=, the C1080 script,
+content class on the frozen tree of the C1080 branch), roots the C1080
+worktree and =--picker-typing-tree ~/src:60000=, 100×30, core 21, six
+rounds. Control main =7e4ca23e7=, candidate =1cd93541c= (the second commit
+before rebase), native release builds, rustc 1.99.0. Instructions per measured
+key, medians:
+
+| Workload                 | Control | Candidate | Candidate÷control | A/A null         |
+|--------------------------+---------+-----------+-------------------+------------------|
+| Content =mi= of =#permi= | 316.7 M | 267.2 M   | 0.84 (0.84–0.86)  | 1.00 (0.99–1.01) |
+| Repository, first key    | 99.8 M  | 103.6 M   | 1.00 (0.90–1.19)  | 1.01 (0.83–1.18) |
+| Repository, append       | 12.6 M  | 16.9 M    | 1.22 (0.97–2.12)  | 1.02 (0.83–2.07) |
+| Repository, Backspace    | 17.3 M  | 17.3 M    | 1.00 (0.99–1.00)  | 1.00 (0.99–1.01) |
+| Large tree, first key    | 291.2 M | 289.0 M   | 1.00 (0.98–1.04)  | 0.99 (0.92–1.07) |
+| Large tree, append       | 49.7 M  | 51.5 M    | 1.03 (1.01–1.06)  | 1.02 (0.95–1.04) |
+| Large tree, Backspace    | 153.9 M | 149.2 M   | 0.97 (0.93–1.03)  | 1.00 (0.99–1.03) |
+
+Refining content keys are about 49 M instructions (16 %) cheaper, well
+outside the null; match counts agree in every session. The rest of each
+content key is the excerpt layout, highlighting and the preview, which
+narrowing does not change. No path class moved beyond its null: the
+repository append class is small and noisy in both arms, and a repeat run of
+the append classes gave 0.81 (null 0.77) at the repository and 1.02 (null
+0.995, range 0.96–1.05) on the large tree. Path queries run the same code as
+before apart from one trait call in the exact-reuse check.
+
+** UI check
+:PROPERTIES:
+:ID: org:01a1a8a1-1e41-73dc-9a91-f5771b85ce06
+:ADDED: [2026-11-04 Wed 15:14]
+:END:
+Private tmux, debug build of the branch, =x d= from the worktree's README.md.
+At 100 and 54 columns =#perm= lists 507 matches and =#permi= 490, each a
+limited scan as before; the tree, excerpts and preview highlights are
+correct, and Backspace restores 507. With occurrences on (=M-t=), =#perm=
+shows 4550 and =#permit= 4264 occurrence rows, the same as the control
+build. Screenshots at both widths were opened.
+
+Signed: opus-5.5-medium
+
+Staleness (supervisor's call, 2026-11-04, applying Tavis's
+=decision-preview-staleness=): a content result serves as a narrowing base
+only while it is younger than the five-second retained-preview window
+(=RETAINED_PREVIEW_AGE= in =src/tui/preview.rs=, shared rather than copied);
+an older base falls back to a fresh content search. This bounds how long a
+file that newly matches can be missed while the user keeps narrowing.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a1a8b6-c1d8-7216-9a82-69675db21186
+:ADDED: [2026-11-04 Wed 15:38]
+:END:
+Commit =d5c546231=. Content bases expire with the retained-preview window, as
+above; the README now says that narrowed keys within a few seconds reuse the
+previous matches and that a pause, widening or directory refresh searches
+everything again. The narrowed domain is passed to the one =search_retained=
+entry point (the separate refined-search function is gone), each base query
+is parsed once for both path and content narrowing, and occurrence-mode hits
+are deduplicated per file before building the domain.
+
+The differential test now also covers whole-file scope and occurrence view
+(each narrowing at least once), a content edit that adds a match followed by
+aging the base past the window, and a base from an ended search session
+within the window (a query cleared and retyped in one burst). Disabling the
+age check or the listing identity check makes it fail.
+
+Content-class rerun on the frozen fixture (core 21, six rounds, control main
+=7e4ca23e7=, candidate =d5c546231=): 314.7 M to 271.0 M instructions per
+key, 0.86 (0.85–0.87), A/A null 1.01 (0.99–1.01), matching counts in every
+session. The saving holds. Full workspace tests pass on the rebased tip.
+
+Signed: opus-5.5-medium
