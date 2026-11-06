@@ -87,3 +87,234 @@ does the guest add over native, and which part (copy in, guest compute, fact
 lowering) dominates? Also record which current trait methods could not be
 expressed in WIT and whether each is an optimization (allowed to stay
 native-only) or a capability (must gain a WIT form).
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b3a1ad7318b0
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+Parity holds and the cost is the guest's compute, not the boundary. The
+JSON symbol outline served by a Wasm guest is identical to the built-in's on
+every tracked JSON file and on synthetic documents up to 4 MB, whole and cut
+mid-file. A whole guest job costs 1.8 to 2.2 times the built-in outline. Of
+that job, 94 to 98 % is the parse and walk running as Wasm; copying the text
+in, packing, lifting the answer out and decoding it into host symbols
+together cost 2 to 6 %. The decoded facts are the same host =Vec<Symbol>=, so
+the warm tree redraw allocates nothing and makes no guest call.
+
+- Route: the guest compiles the host's own walk, =src/source_outline/data.rs=,
+  unchanged, over tree-sitter and the same =tree-sitter-json= 0.24.8 grammar.
+  This is the most faithful choice: any difference is the boundary's, error
+  recovery on broken files included, and the compute ratio compares the same
+  code. A hand-written parser would have been simpler to build but would
+  compare two algorithms and only agree on valid JSON.
+- The host adapter, =GuestOutline=, implements the =Symbols= trait. A mode
+  derived from =core/json-mode= that overrides only its symbol outline (the
+  derivation extensions will use) runs through the unchanged generic code:
+  =source_outline::parse=, the outline worker, the prepared outline, the tree.
+- The answer crosses as one packed record of a =list<u32>= and a UTF-8 byte
+  heap, per the C1095 rule. The WIT draft is =spike/wit/outline/outline.wit=.
+- The one real caveat is the source view. It parses a file once for colours
+  and lets the built-in outline walk that tree (=tree_symbols=). A guest
+  cannot receive the tree, so its marginal cost there is a whole second parse
+  against the built-in's walk alone: 5.5 to 11 times, about 0.86 s of extra
+  worker time on a 4 MB file. It stays on a worker and never touches a frame,
+  but it is the price of =tree_symbols= being native-only.
+- The trait audit found one method, =language=, that is not an outline
+  method at all but a grammar handle other capabilities borrow. A guest
+  outline therefore changes =M-.= backend selection for its mode (see the
+  audit). That is a capability leak to fix before extensions can override
+  outlines.
+
+*** Overhead per job
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b3a0883f4dc1
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+Medians over interleaved rounds on CPU 20. "Built-in" is
+=Grammar::symbols= of =core/json-mode=; "guest job" is one fresh instance
+from the warm pool, one =symbols= call and the decode. "Parse only" is the
+tree-sitter parse the source view already makes for colours.
+
+| Input                       | Bytes     | Symbols | Built-in | Parse only | Guest job | Job ratio | Rounds |
+|-----------------------------+-----------+---------+----------+------------+-----------+-----------+--------|
+| =docs/logo/hero_cw.json=    | 1,810     | 30      | 150 µs   | 121 µs     | 328 µs    | 2.18      | 401    |
+| tree-sitter-nu node types   | 99,092    | 1,475   | 5.88 ms  | 4.60 ms    | 11.9 ms   | 2.03      | 61     |
+| synthetic, 1 MB             | 1,000,219 | 48,492  | 139 ms   | 95.8 ms    | 259 ms    | 1.86      | 21     |
+| synthetic, 4 MB             | 4,000,092 | 191,063 | 570 ms   | 380 ms     | 1,053 ms  | 1.85      | 11     |
+
+The A/A null (the built-in arm run twice per round) stayed within 1.003 to
+1.021. Built-in arms vary by 2 to 8 % between p10 and p90 on the large
+inputs; the guest arms by under 2 %.
+
+*** Phases of a guest job
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39f4dbdc94c
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+The probe interface splits one job into separate calls on one instance.
+Shares are of the phase sum.
+
+| Input       | Instantiate | Copy in | Compute  | Pack    | Lift out | Decode  | Drop    | Boundary share |
+|-------------+-------------+---------+----------+---------+----------+---------+---------+----------------|
+| 1.8 KB      | 2.7 µs      | 4.7 µs  | 316 µs   | 1.0 µs  | 0.3 µs   | 1.6 µs  | 4.5 µs  | 4.5 %          |
+| 99 KB       | 15 µs       | 27 µs   | 11.6 ms  | 36 µs   | 8.3 µs   | 109 µs  | 68 µs   | 2.2 %          |
+| 1 MB        | 42 µs       | 261 µs  | 249 ms   | 1.58 ms | 0.30 ms  | 4.25 ms | 2.20 ms | 3.4 %          |
+| 4 MB        | 49 µs       | 925 µs  | 982 ms   | 7.30 ms | 8.22 ms  | 32.9 ms | 8.32 ms | 5.5 %          |
+
+- Compute dominates everywhere. It is the guest running tree-sitter and the
+  walk as Wasm: 1.7 to 2.1 times the built-in. The same guest source built
+  natively with the guest's tree-sitter 0.27.1 runs within 4 to 11 % of the
+  host's 0.26.13 build, so the gap is execution in Wasm, not the runtime
+  version. Epoch interruption checks are included and were not separated;
+  C1095 measured 1.26 to 1.48 for call-heavy code.
+- Copying text in is about 0.23 ns per byte. Lifting the packed answer out
+  took 0.3 ms for the 6 MB answer of the 1 MB input (with outliers near 4 ms
+  from fresh host pages) and 8.2 ms for the 24 MB answer of the 4 MB input.
+- Decode is mostly the host allocating each symbol's strings, which the
+  built-in also does inside its walk, so it is not all boundary cost.
+- Drop is the pool returning the instance's grown linear memory; it is
+  roughly proportional to the guest heap the parse used.
+- The packed answer is about 125 bytes per JSON symbol. The qualified name
+  repeats every ancestor label and dominates the text heap on deep files; the
+  host could rebuild it from parent links if the contract said so.
+
+*** Conformance
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39ebdb0666c
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+- One suite of contract assertions (container paths, named array entries,
+  aliases, depth and end lines, decoded and truncated keys, the nesting limit
+  and its marker at 4,000 levels, inputs with no containers) runs against both
+  implementations and passes for both.
+- The corpus test compares every =git ls-files '*.json'= file and synthetic
+  documents of 3 KB and 300 KB, each whole and cut at eight points, through
+  the trait and through the generic =source_outline::parse=; all identical.
+  The =outline-conform= entry adds a 4 MB document: 144 cases, 453,735
+  symbols, no mismatch. The tracked corpus is small (13 files, 211 KB), which
+  is why the synthetic documents and cut points are there.
+- A decode test checks that a truncated record, a range past the text heap
+  and an unknown span role are each rejected.
+
+*** Warm path
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39d9d0eb77d
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+The test =warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest=
+opens a 40 KB JSON file in a source view twice, once in =core/json-mode= and
+once in the guest-backed mode, at 100 and 54 columns. Each outline is
+installed through the normal worker path, then 40 tree moves are drawn and
+presented per sweep. Both modes allocate zero times in the warm sweep, the
+guest's call counter does not move during it, and the two installed outlines
+are equal. The guest is called only by the outline job, never per frame.
+
+*** Trait audit
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39c829b3c37
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+The trait is =Symbols= in =src/mode.rs=; its answer type is =Symbol= in
+=src/source_outline.rs=.
+
+| Method or field           | In WIT?          | Class           | Notes                                                       |
+|---------------------------+------------------+-----------------+-------------------------------------------------------------|
+| =symbols=                 | yes, =symbols=   | capability      | The contract itself; packed answer                          |
+| =bounded_symbols=         | yes, optional    | optimization    | =none= is always correct; generic code parses the whole     |
+| =tree_symbols=            | no               | optimization    | Borrows a host tree; generic code falls back to =symbols=   |
+| =pieces=                  | no               | optimization    | Hint for host parsing with =language=; locals use it        |
+| =requires_worker=         | no               | adapter policy  | The adapter always answers true                             |
+| =language=                | no               | capability leak | Grammar handle that tags, locals and ctags read; see below  |
+| =Symbol.preamble=         | no               | host-owned      | Set by the host's preamble entry, never by a mode           |
+| =Symbol= label spans      | yes              | capability      | Keyword and name ranges for label faces                     |
+
+=language= returns a host =tree_sitter::Language=, which no guest can supply.
+Besides letting the source view share one parse (an optimization), other
+code reads it as the mode's grammar: =MajorMode::tags= and
+=MajorMode::locals= take their grammar from it, and =xref-ctags= applies
+only when it is absent. So a mode whose outline comes from a guest loses
+tags and locals resolution and gains =xref-ctags=; for the guest-backed JSON
+mode, =M-.= would consult a =tags= file where the built-in does not. That is
+an ability that depends on the outline's linkage, which the extension
+contract decision forbids. Sketch of the fix: move the grammar out of
+=Symbols= into its own mode slot, which tags, locals, ctags and the colour
+pass read; an extension names a host-bundled grammar there, for example a
+=syntax= interface with =grammar: func() -> option<string>= or a manifest
+field. With that slot, the host can also give a guest-backed mode the shared
+parse back: when the guest names the grammar the colour pass already uses,
+=tree_symbols= stays a built-in-only optimization and nothing else changes.
+
+=bounded_symbols= has a WIT form, but today's =resolve_bounded= skips any
+outline that requires a worker, so the host would never call it for a guest.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39b450e48f2
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+- Tree-sitter 0.26 cannot run as this guest. On =wasm32-unknown-unknown= it
+  compiles a separate C heap from =tree-sitter-language= 0.1.7 that traps in
+  =stack__iter= once a parse passes a few kilobytes, and
+  =tree-sitter-language= 0.1.8 and later refuse that build. Tree-sitter 0.27.1
+  forwards C allocation to Rust's allocator and works. A shipped guest
+  toolchain therefore needs tree-sitter 0.27 or later, ahead of the host's
+  current pin.
+- Building the guest needs an unwrapped clang and =llvm-ar= for the
+  grammar's C code, plus the libc shim headers from =tree-sitter-language=.
+  The component has no imports, so the host needs no WASI. It is 210 KB; its
+  precompiled form 605 KB.
+- A guest's memory is bounded by the pool's per-instance limit, set to 1 GiB
+  here. The 4 MB document fits; the 64 MB limit of the C1095 harness would not
+  have held its tree. A shipped host needs a policy for files whose tree
+  exceeds the limit (the guest traps and the adapter answers no outline).
+- The adapter takes a fresh instance per job. At 2.7 to 49 µs including
+  instantiation, that is affordable, and leaves no guest state between jobs.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b327-549b-7429-9d61-b39aaa062145
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+- Toolchain: rustc 1.99.0 (b940084d7 2026-09-28) for host and guest;
+  Wasmtime 50.0.1 with features =runtime=, =std=, =component-model=,
+  =pooling-allocator= and =cranelift= for precompiling; =wit-bindgen= 0.46;
+  =wasm-tools= 1.249.0; clang 21.1.8. Host release profile with thin LTO;
+  guest release with full LTO and =opt-level= 3. AMD Ryzen AI 9 HX 370,
+  Linux 7.2.14, CPU 20 (a Zen 5c core) under =taskset= and =choom -n 1000=.
+  Load average 1.9 to 3.8 during the runs; no other build ran.
+- Arms alternate order each round; timings are =Instant= around each step
+  in one process. No instruction counts: the ratios are large next to the
+  null and the spreads.
+- One capability and one language. JSON's outline is cheap to walk next to
+  its parse; a mode whose walk dominates would show a different split, but
+  the boundary cost per symbol would stay as measured.
+- The spike sets a far epoch deadline instead of arming the 1 ms ticker and
+  permit callback that C1095 measured; the epoch checks themselves are on.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b327-549a-711c-96d1-0ee5bb5b137e
+:ADDED: [2026-11-06 Fri 16:17]
+:END:
+Code is on branch =claude/C1096=, which does not merge; tip =13df3edd6=.
+Commit =48619b121= adds the WIT draft =spike/wit/outline/outline.wit=, the
+guest in =spike/outline-guest= with its build script
+=spike/build-outline-guest.sh=, the host adapter =src/ext_outline.rs= with
+its tests, and the warm-path test in =src/tui/source_view/tests.rs=;
+=13df3edd6= adds the parse-only arm.
+
+#+begin_src sh
+git switch claude/C1096
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+rustup target add wasm32-unknown-unknown      # once, for the pinned toolchain
+spike/build-outline-guest.sh                  # guest component and its .cwasm
+# Conformance and the warm-path allocation test, guest tests included.
+scripts/guarded-cargo test --features ext-wasmtime-compile --bin pere -- --include-ignored ext_outline warm_guest_outline
+# Corpus parity with a 4 MB document; prints one JSON object.
+target/release/pere __ext-spike outline-conform target/ext-guest/outline.cwasm $(git ls-files '*.json') synthetic:3000 synthetic:300000 synthetic:4000000
+# Interleaved phase timings: ROUNDS then inputs (paths or synthetic:BYTES).
+pere_m() { choom -n 1000 -- taskset -c 20 target/release/pere __ext-spike outline-measure target/ext-guest/outline.cwasm "$@"; }
+pere_m 401 docs/logo/hero_cw.json; pere_m 61 vendor/tree-sitter-nu/src/node-types.json
+pere_m 21 synthetic:1000000; pere_m 11 synthetic:4000000
+#+end_src
