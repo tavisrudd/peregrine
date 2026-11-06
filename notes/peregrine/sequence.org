@@ -107,6 +107,7 @@ lowest risk to highest.
 :END:
 
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
+- [[file:../C1103/index.org][C1103]] — Route keymap-bypassing input through named commands (after C1021 and C424).
 - [[file:../C1082/index.org][C1082]] — Viewport preview becomes a minor mode on the window stack (after C424).
 - [[file:../C1086/index.org][C1086]] — One rule for a window's active minor modes (after C424).
 - [[file:../C1087/index.org][C1087]] — Help lists a major-mode bound command twice (after C424).

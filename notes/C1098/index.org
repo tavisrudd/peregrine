@@ -80,3 +80,41 @@ interface and the library-versus-command calling rule.
 Measurable question: which built-in commands cannot be written as typed
 effects over a snapshot, and why? Each such command is either a missing
 effect to add or a justified core-only item.
+
+Result: every command on =main= at =d39fc388e= is classified in
+=report--command-effects.org= beside this card
+([[id:org:01a1b2de-884e-754e-b609-2e500ab55428][its summary]]). The gate's
+questions are answered there; the main points:
+
+- About a third of the commands are expressible today with the base effects
+  (move point, set folds, visit, arrange windows, message, set a variable,
+  open a picker, start a job, prompt, run a command). About half need one named
+  new effect from a short shared list
+  ([[id:org:01a1b2de-884d-7694-ae96-e4430edc203a][effect vocabulary draft]]):
+  picker selection, acceptance and root changes, minibuffer input editing,
+  narrowing, scrolling, recentering, mark popping, buffer lifetime and history
+  steps, major and minor modes, link following, the outline tree companion,
+  panels, themes, clipboard, pick collection and quit. Pointer-bound commands
+  also need a core-resolved pointer hit in the invocation context.
+- About one in eight are core-only
+  ([[id:org:01a1b2de-884d-7694-ae96-e4448f1e4dce][core-only commands]]): the
+  per-keystroke cursor primitives (movement correspondence), divider drags and
+  pointer hovers (per pointer motion over the presented frame), the which-key
+  prefix pages (keymap resolution state), the survey answers (writing a viewed
+  file) and suspend (terminal ownership). Each names what extensions use for
+  the same ability.
+- The external-tool interface is a set of typed operations (=tools/git=,
+  =tools/search=, =tools/zoxide=, =tools/open=, and possibly a per-program
+  =tools/exec=) implemented once on =WorkerPermit::run=, shared with built-ins,
+  linked only when granted, and reached from commands through =StartJob= with a
+  continuation. Library code is pure, deterministic over snapshot generations
+  and stateless, linked by component composition and called directly; commands
+  are only ever invoked through the dispatcher by =RunCommand=.
+- Several input paths bypass the executor or the keymap (pointer-bound command
+  bodies, the file information overlay, the text prompt, wheel and body clicks,
+  the find-file side channel), and theme acceptance still writes its state file
+  on the UI thread. These need a card before effect work can govern them.
+- [[id:org:01a1b2de-884d-7694-ae96-e4333f970176][Questions for the user]] cover
+  toggles as absolute effects, the pointer-hit contract, the synchronous
+  budget, survey write-back, raw execution, the reach of =RunCommand= and
+  whether to card the bypasses now.

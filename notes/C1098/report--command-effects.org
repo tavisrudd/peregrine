@@ -1,0 +1,605 @@
+#+title: Built-in command effect coverage
+#+date: 2026-11-06
+
+* Summary
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e500ab55428
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+Every built-in command on =main= at =d39fc388e= is classified below against the
+effect model of [[file:../C1094/index.org][the extension API design]]: a command
+receives a read-only snapshot and an invocation context and returns a list of
+typed effects, which the owners of session, frame, window and buffer state apply
+through the one dispatcher.
+
+- About a third of the commands are expressible today with the base vocabulary
+  the design report names: move point, set folds, visit a buffer, arrange
+  windows, show a message, set a variable, open a picker, start a job, prompt,
+  run a command by name.
+- About half need one named new effect. The new effects are few and shared by
+  many commands: picker selection, acceptance and root changes, minibuffer
+  input editing, narrowing, scrolling and recentering, buffer lifetime and
+  history steps, major and minor mode changes, link following, the outline
+  tree companion, theme changes, clipboard, and quit with an outcome.
+- About one in eight are core-only. Each is kept there by a timing class or an
+  invariant, never by who may write it: the per-keystroke cursor primitives
+  (movement correspondence), divider drags and pointer hovers (per pointer
+  motion over the presented frame), the which-key prefix pages (keymap
+  resolution state), the survey answers (writing a viewed file) and suspend
+  (terminal ownership). Each has an effect or a fact contribution that gives
+  extensions the same ability.
+- Pointer-bound commands need no new effect but a new invocation-context field:
+  a pointer hit that core resolves against the presented frame.
+- The audit found several input paths that bypass the command executor or the
+  keymap entirely. They are listed under [[id:org:01a1b2de-884d-7694-ae96-e435a3ee2182][Dispatcher and keymap bypasses]];
+  they matter because an effect dispatcher can only govern what reaches it.
+
+The two interfaces the user asked for are drafted under
+[[id:org:01a1b2de-884d-7694-ae96-e43e3ac09915][External tool host interface]] and [[id:org:01a1b2de-884d-7694-ae96-e43ae4eb024e][Library code and commands]]: typed tool
+operations granted per extension and run through =WorkerPermit::run=, and a
+rule that only pure library functions are called directly while commands are
+always invoked through the dispatcher by a =RunCommand= effect.
+
+* Method and classes
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4ff9407d11
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+The command list is the =Command= enum in
+[[file-rev:d39fc388e:src/tui/keymap.rs][keymap.rs (Command)]], which also supplies
+each identity, doc string and the =EXECUTABLE= and =MODAL= registries that
+=*help*= and =M-x= read. Parameterized variants count once: =SetMajorMode=
+stands for every mode-entry command (=core/org-mode= and the rest), =FoldLevel=
+for =f 1= to =f 5=, and =FindFileChildDirectory= for =M-o= and =M-1= to =M-4=.
+Bodies were read from [[file-rev:d39fc388e:src/tui/commands.rs][commands.rs (execute)]],
+the loop in [[file-rev:d39fc388e:src/tui.rs][tui.rs (run_core_loop, selected_body_mouse)]],
+[[file-rev:d39fc388e:src/tui/frame_state.rs][frame_state.rs (run_window_command, auxiliary_input)]]
+and the owners they call.
+
+| Class | Meaning                                                                                                                         |
+|-------+---------------------------------------------------------------------------------------------------------------------------------|
+| A     | Expressible today: a short list of base effects computed from the snapshot                                                      |
+| B     | Expressible once the named new effect (or invocation-context field) exists                                                      |
+| C     | Core-only: a timing class or invariant keeps the implementation in core; the row names what extensions use for the same ability |
+
+"Expressible" means an extension could implement an equivalent command. Any
+extension can already invoke any built-in command, core-only ones included,
+through =RunCommand=, so invocation parity is never the question.
+
+A command that toggles state is written as an absolute effect computed from the
+snapshot ("fold node 12", not "toggle the fold at point"). The generation check
+then drops a toggle computed from a stale snapshot instead of applying it twice,
+and absolute effects coalesce.
+
+* Classification by area
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4ea7b16b55
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+** Windows and frame
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4db0976893
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                                               | Class | Effects                                                        | Notes                                                                                         |
+|------------------------------------------------------------------------------------------------------------------------+-------+----------------------------------------------------------------+-----------------------------------------------------------------------------------------------|
+| =split-window-below=, =split-window-right=, =other-window=, =delete-window=, =delete-other-windows=, =balance-windows= | A     | =WindowLayout= (split, select, delete, delete others, balance) | Body in =run_window_command=; the stage and pending-open waits are dispatcher holds, not body |
+| =enlarge-window=, =shrink-window= and the horizontal pair                                                              | A     | =WindowLayout= resize by axis and delta                        | The frame tree enforces window minima                                                         |
+| =shrink-window-if-larger-than-buffer=                                                                                  | B     | =WindowLayout= fit-to-buffer                                   | Needs the displayed row count, a layout fact the snapshot does not carry                      |
+| =mouse-drag-mode-line=, =mouse-drag-vertical-line=                                                                     | C     | (resize by =WindowLayout=)                                     | Per pointer-motion stream against presented geometry; see core-only list                      |
+
+** Buffers, modes and session
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4cd9b3985d
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                     | Class | Effects                                     | Notes                                                                                  |
+|--------------------------------------------------------------+-------+---------------------------------------------+----------------------------------------------------------------------------------------|
+| =messages=, =describe-bindings=                              | A     | =Visit= a generated buffer                  | =*help*= also suspends a hosted menu: a picker-owner rule the dispatcher keeps         |
+| =kill-buffer=, =bury-buffer=                                 | B     | =BufferLifetime= kill or bury               | In a split, =q= on the last buffer quits the window; the owner decides, as today       |
+| =previous-buffer=, =next-buffer=                             | B     | =StepHistory= by delta                      | A held key continues from a cancelled step: the dispatcher passes it in the invocation |
+| =toggle-fundamental-mode=, every mode-entry command          | B     | =SetMajorMode=                              | The toggle computes the target mode from the snapshot                                  |
+| =reload-buffer=, =recenter-or-reload=, =update-mode-content= | B     | =Refresh= (reload, mode update), =Recenter= | Freshness checks run on workers in the owner, never in the command                     |
+| =save-buffers-kill-terminal=                                 | B     | =Quit= with outcome                         | Quit from a pick invocation carries the pick result                                    |
+
+** Point and movement
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4b16b7141d
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                                                                                                                                                              | Class | Effects                            | Notes                                                                                                                     |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------+------------------------------------+---------------------------------------------------------------------------------------------------------------------------|
+| =forward-char=, =backward-char=, =forward-word=, =backward-word=, =beginning-of-line=, =end-of-line=, =next-line=, =previous-line=                                                                                                    | C     | (=MovePoint= to a source position) | Displayed-cell movement through =cursor_dispatch=; see core-only list                                                     |
+| =beginning-of-buffer=, =end-of-buffer=, =next-item-or-heading=, =previous-item-or-heading=, =outline-forward-same-level=, =outline-backward-same-level=, =outline-up-heading=, =survey-next-unanswered=, =survey-previous-unanswered= | A     | =MovePoint= with mark              | Targets come from the outline and item facts in the snapshot; =up-heading= may also widen a partial zoom (=SetNarrowing=) |
+| =pop-to-mark-command=                                                                                                                                                                                                                 | B     | =PopMark=                          | Pops the ring and undoes a fold jump; ring mutation is owner state                                                        |
+| =scroll-up-command=, =scroll-up-half-command=, =scroll-down-half-command=                                                                                                                                                             | B     | =Scroll= by page or half page      | Physical page keys go to the scroll-burst ramp, which stays core                                                          |
+| =recenter-top-bottom=                                                                                                                                                                                                                 | B     | =Recenter= (cycle)                 | Cycling depends on repeated invocation: needs the repeat field                                                            |
+
+** Folds, drawers and narrowing
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4af67c368b
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                                                                                                                                   | Class | Effects                           | Notes                                                                     |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------+-----------------------------------+---------------------------------------------------------------------------|
+| =org-cycle=, =org-shifttab=, =toggle-fold=, =outline-hide-entry=, =outline-show-entry=, =fold-children=, =unfold-children=, =outline-show-levels=, =outline-show-more-levels=, =outline-show-fewer-levels= | A     | =SetFolds=, sometimes =MovePoint= | Folds belong to the buffer; =org-cycle= in body text moves to the heading |
+| =toggle-drawers=                                                                                                                                                                                           | A     | =SetVariable= (buffer-local)      | Org only, per the drawers decision                                        |
+| =outline-narrow-to-subtree=, =widen=, =outline-narrow-to-subtree-toggle=                                                                                                                                   | B     | =SetNarrowing=                    | Narrowing is the window's zoom                                            |
+
+Visibility commands wait while a large document is still rendering. That wait is
+an admission hold the dispatcher applies before the command runs.
+
+** Display settings, themes and diagnostics
+:PROPERTIES:
+:ID: org:01a1b2de-884e-754e-b609-2e4945a251f1
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                       | Class | Effects                                       | Notes                                                                                |
+|--------------------------------------------------------------------------------+-------+-----------------------------------------------+--------------------------------------------------------------------------------------|
+| =org-toggle-level-numbers=, =outline-toggle-ids=, =org-cycle-keyword-markers=  | A     | =SetVariable= (global)                        | Session heading display                                                              |
+| =toggle-line-wrap=, =line-wrap-reset=, =fill-column-reset=                     | A     | =SetVariable=, =ResetVariable= (buffer-local) |                                                                                      |
+| =set-fill-column=                                                              | A     | =Prompt= then =SetVariable=                   | The variable's validator clamps to 20–500; the echo reports a clamp                  |
+| =set-frame-rate=                                                               | A     | =OpenPicker= then =SetVariable= (frame)       |                                                                                      |
+| =toggle-damage-overlay=, =interaction-stats-memory-sampling-start= and =-stop= | A     | =SetVariable= (frame, global) with a watcher  | Once these become declared variables; today they are presenter and collector methods |
+| =load-theme=, =enable-theme=, =disable-theme=                                  | B     | =SetFaces= (provisional, commit, revert)      | Live preview while the picker moves; persistence is the owner's worker write         |
+| =interaction-stats=, =interaction-stats-refresh-or-recenter=                   | B     | =StartJob= (statistics snapshot), =Visit=     | The snapshot is a host operation over core telemetry; refresh needs the repeat field |
+| =interaction-stats-dump=                                                       | B     | =StartJob= (statistics dump)                  | Writes a new file in the state directory, a core-owned store                         |
+
+** Links, previews and actions
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e4493d48e059
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                | Class | Effects                                           | Notes                                                                                        |
+|-------------------------------------------------------------------------+-------+---------------------------------------------------+----------------------------------------------------------------------------------------------|
+| =org-enter=, =open-link-other-window=                                   | B     | =FollowLink=                                      | Composite over the link transaction: resolution, marks, landing pulse, confirmation for URLs |
+| =mouse-follow-link=                                                     | B     | =FollowLink= with the pointer hit                 | Alt sends the link to the editor                                                             |
+| =org-link-preview-mode=, =close-preview=                                | B     | =SetMinorMode=                                    |                                                                                              |
+| =inspect-action=                                                        | B     | =RunCommand= (buttons), =ShowPanel= (chart cells) |                                                                                              |
+| =store-link=                                                            | B     | =SetClipboard=                                    | The link text is pure library code over mode and point                                       |
+| =open-in-editor=                                                        | B     | host tool =editor.open=                           | A terminal-session editor needs the terminal lease, which stays core                         |
+| =org-anchor-backlinks=, =xref-find-definitions=, =xref-find-references= | A     | =StartJob=, =OpenPicker= with an xref source      | Xref backends are candidate sources under the design report's contract                       |
+
+** Searches and pickers that open
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e448181b2c5d
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                   | Class | Effects                                              | Notes                                                                                         |
+|--------------------------------------------------------------------------------------------+-------+------------------------------------------------------+-----------------------------------------------------------------------------------------------|
+| =isearch-forward=, =isearch-backward=, =consult-outline=                                   | B     | =StartSearch=                                        | Starting is an effect; the per-keystroke step and its result holds stay with the search owner |
+| =isearch-complete-word=                                                                    | B     | =EditInput=                                          |                                                                                               |
+| =execute-extended-command=                                                                 | A     | =OpenPicker= (command source), accept = =RunCommand= | Revalidation of the chosen command against its owner is dispatcher admission                  |
+| =find-project-file=, =consult-buffers=, =consult-mark-ring=, =consult-mark=, =zoxide-jump= | A     | =OpenPicker= with the matching source                | Project files and zoxide sources run host tools                                               |
+| =file-info=                                                                                | B     | =ShowPanel=, host tool =git.log=                     | Today a modal overlay with its own raw key handling                                           |
+
+** Minibuffer, menus, confirmation and prefix help
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e44710965e5a
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                                                                        | Class | Effects              | Notes                                                                                                                                       |
+|-------------------------------------------------------------------------------------------------------------------------------------------------+-------+----------------------+---------------------------------------------------------------------------------------------------------------------------------------------|
+| =minibuffer-self-insert= and every other =minibuffer-= input movement, kill and case command                                                    | B     | =EditInput=          | Pure functions of query text and cursor; keystroke rate, see [[id:org:01a1b2de-884d-7694-ae96-e436e6309749][Synchronous budget candidates]] |
+| =menu-next=, =menu-previous=, =menu-next-wrapping=, =menu-previous-wrapping=, =minibuffer-select-first-result=, =minibuffer-select-last-result= | B     | =PickerSelect=       |                                                                                                                                             |
+| =menu-accept=, =menu-cancel=                                                                                                                    | B     | =PickerFinish=       | Acceptance runs the picker's continuation command                                                                                           |
+| =confirm-yes=, =confirm-no=                                                                                                                     | A     | answer to a =Prompt= |                                                                                                                                             |
+| =which-key-previous-page=, =which-key-next-page=, =which-key-help=                                                                              | C     | none needed          | Keymap prefix state; see core-only list                                                                                                     |
+
+** Directory view and find-file
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e44668f2e0d1
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                                                                                         | Class | Effects                                 | Notes                                                                    |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------+-----------------------------------------+--------------------------------------------------------------------------|
+| =directory-toggle-hidden=, =directory-toggle-ignore=                                                                                                             | A     | =SetVariable= (global discovery policy) |                                                                          |
+| =directory-search-content-scope=, =directory-search-content-view=                                                                                                | A     | =SetVariable= (window-local)            |                                                                          |
+| =directory-parent=, =directory-search-toggle-root=                                                                                                               | A     | =Visit= a directory root                |                                                                          |
+| =directory-refresh=                                                                                                                                              | B     | =Refresh=                               |                                                                          |
+| =directory-search=                                                                                                                                               | B     | =SetMinorMode= (focus the query)        |                                                                          |
+| =directory-next-match=, =directory-previous-match=                                                                                                               | B     | =PickerSelect=                          |                                                                          |
+| =zoxide-select-row=, =directory-search-select-or-accept-row=, =directory-search-root-click=, =directory-search-preview-click=                                    | B     | =PickerSelect= or =Visit=, pointer hit  | Double-click timing is in the pointer hit                                |
+| =directory-search-root-hover=, =directory-search-preview-hover=                                                                                                  | C     | (hover facts)                           | Per pointer motion                                                       |
+| =find-file-parent-directory=, =find-file-child-directory=, =find-file-file-directory=, =find-file-toggle-root=, =find-file-previous-root=, =find-file-next-root= | B     | =PickerSetRoot=                         | Today they bypass the executor through a side channel to the file picker |
+| =find-file-toggle-hidden=, =zoxide-toggle-projects=                                                                                                              | A     | =SetVariable= (picker-local)            |                                                                          |
+
+** Pick invocation, outline tree, pointer previews and survey
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e44565e9011d
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                                                              | Class | Effects                          | Notes                                                       |
+|-------------------------------------------------------------------------------------------------------+-------+----------------------------------+-------------------------------------------------------------|
+| =picker-mode=                                                                                         | B     | =SetMinorMode=                   |                                                             |
+| =picker-toggle-selection=, =picker-collect-file=, =picker-clear-selection=, =picker-review-selection= | B     | =EditCollection=                 | The collection is session state for =pere pick=             |
+| =picker-accept=, =picker-cancel=                                                                      | B     | =Quit= with pick outcome         | Core validates the records before they reach the caller     |
+| =toggle-tree=, =tree-leave=, =tree-accept=, =tree-select-and-hide=, =tree-hide=                       | B     | =Companion=                      | Cancel restores the position saved when the tree took focus |
+| =minibuffer-preview-scroll-up= and =-down=, =minibuffer-preview-open-point=, =modeline-open-path=     | B     | =Scroll= or =Visit=, pointer hit |                                                             |
+| =minibuffer-preview-hover=, =modeline-hover-path=                                                     | C     | (hover facts)                    | Per pointer motion                                          |
+| =survey-mode=                                                                                         | B     | =SetMinorMode=                   |                                                             |
+| =survey-yes=, =survey-no=, =survey-other=, =survey-clear=                                             | C     | none                             | Writes the viewed file; see core-only list                  |
+| =suspend-frame=                                                                                       | C     | none                             | Terminal ownership; see core-only list                      |
+
+* Core-only commands
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e4448f1e4dce
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                       | Kept by                                                                                                                                                                                                                                            | What extensions use instead                                               |
+|------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------|
+| Cursor primitives (cell, word, row, line edge) | Per-keystroke movement correspondence: each resolves against presented cells with a preferred column, held-key ramps and a pending cursor, and consumes the one motion publication per keystroke ([[file:../C569/index.org][the dispatcher card]]) | =MovePoint= to a source position; =RunCommand= on the primitive           |
+| Divider drags                                  | Per pointer-motion stream over presented geometry; the drag state lives between events, and the frame tree owns ratios and minima                                                                                                                  | =WindowLayout= resize                                                     |
+| Pointer hovers                                 | Per pointer motion over the presented frame, visual only                                                                                                                                                                                           | Hover targets and titles contributed as prepared facts (annotation spans) |
+| Which-key pages and prefix help                | The pending key sequence is keymap resolution state, inside input decode                                                                                                                                                                           | Bindings and doc strings, which the prefix menu already shows             |
+| Survey answers (yes, no, other, clear)         | Viewing never edits viewed files except survey write-back (window plan, =decision-survey-writes=), guarded by compare-before-write and an answer generation                                                                                        | The extension's own state store                                           |
+| Suspend                                        | The presenter is the sole terminal writer; releasing the terminal, stopping the process and restoring the screen are terminal ownership                                                                                                            | None needed; =RunCommand= can request it                                  |
+
+Several commands outside class C keep a core-only part: the physical page-key
+burst ramp, the incremental-search step and its result holds, =M-x= acceptance
+revalidation, theme persistence, the link transaction and the editor's terminal
+lease. Each is reached through an effect, never reimplemented by the command.
+
+* Effect vocabulary draft
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e4430edc203a
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+All references follow =decision-command-dispatch-authority=: fixed records,
+interned identities, and generation-checked arena references for variable
+payloads, so admission allocates nothing.
+
+| Identity or reference                                | Shape                                                 |
+|------------------------------------------------------+-------------------------------------------------------|
+| =WindowRef=                                          | frame id, window id, generation                       |
+| =BufferRef=                                          | buffer runtime id, generation                         |
+| =SourcePos=                                          | =BufferRef=, byte offset, affinity                    |
+| =OutlineNodeRef=                                     | =BufferRef= with outline generation, node index       |
+| =LinkRef=                                            | =BufferRef= with prepared generation, prepared offset |
+| =CommandId=, =ModeId=, =VarId=, =SourceId=, =FaceId= | interned qualified names                              |
+| =Text=                                               | arena reference to bytes, with length and generation  |
+
+"Idempotent" means applying the effect twice equals applying it once.
+"Supersedable" means a newer effect of the same kind and key replaces a pending
+one, so the owner may coalesce.
+
+** Base effects
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e442bf15e77d
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Effect         | Fields                                                                                                                               | Owner                   | Idempotent                                    | Supersedable                        |
+|----------------+--------------------------------------------------------------------------------------------------------------------------------------+-------------------------+-----------------------------------------------+-------------------------------------|
+| =MovePoint=    | =WindowRef=, target =SourcePos=, push mark, pulse                                                                                    | window                  | yes                                           | yes, per window                     |
+| =SetFolds=     | =BufferRef=, list of (=OutlineNodeRef=, folded, children or subtree), or a level, or a whole-buffer state                            | buffer                  | yes                                           | yes, per node                       |
+| =Visit=        | =WindowRef=, target (resource, =BufferRef= or generated buffer name), landing =SourcePos=, history push or replace                   | window                  | no                                            | yes, per window (newest visit wins) |
+| =WindowLayout= | frame id, operation: split (axis), select (=WindowRef= or next), delete, delete others, balance, resize (axis, delta), fit to buffer | frame                   | select, delete, balance yes; split, resize no | no                                  |
+| =Message=      | =Text=, level (echo, warning, error)                                                                                                 | session (echo, =*log*=) | no                                            | echo yes; log no                    |
+| =SetVariable=  | =VarId=, scope (global, frame, =BufferRef=, =WindowRef=), typed value; =ResetVariable= drops the local value                         | owner of the scope      | yes                                           | yes, per variable and scope         |
+| =OpenPicker=   | =SourceId=, initial query =Text=, preview policy, accept =CommandId=, cancel =CommandId=                                             | frame (input overlay)   | no                                            | no; refused over an open picker     |
+| =StartJob=     | job kind id, request =Text= or record, deadline class, continuation =CommandId=, supersession key                                    | session (worker pool)   | no                                            | yes, per key                        |
+| =Prompt=       | kind (text, yes-or-no, choice), label, initial =Text=, validator, continuation =CommandId=                                           | frame (minibuffer)      | no                                            | no                                  |
+| =RunCommand=   | =CommandId=, prefix argument, argument record                                                                                        | dispatcher              | no                                            | no                                  |
+
+** New effects
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e44113a7d120
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Effect           | Fields                                                                                                | Owner                     | Idempotent                | Supersedable     | Commands that need it                                         |
+|------------------+-------------------------------------------------------------------------------------------------------+---------------------------+---------------------------+------------------+---------------------------------------------------------------|
+| =PickerSelect=   | picker owner ref, to: delta with wrap flag, index, first or last                                      | frame (input overlay)     | index forms yes; delta no | yes, deltas sum  | menu motion, directory matches and row clicks                 |
+| =PickerFinish=   | picker owner ref, accept or cancel                                                                    | frame (input overlay)     | yes                       | no               | menu accept and cancel                                        |
+| =PickerSetRoot=  | picker owner ref, root: path, parent, child (n), anchor, toggle, history step                         | frame (input overlay)     | path form yes             | yes              | find-file root commands                                       |
+| =EditInput=      | input owner ref, replaced range, inserted =Text=, new cursor                                          | frame (minibuffer)        | no                        | no               | every minibuffer input command, isearch complete word         |
+| =SetNarrowing=   | =WindowRef=, =OutlineNodeRef= or none to widen                                                        | window                    | yes                       | yes              | narrow, widen, toggle, up-heading partial widen               |
+| =Scroll=         | =WindowRef=, pane (body, tree, preview), unit (page, half page, rows)                                 | window                    | no                        | yes, amounts sum | paging, preview scroll                                        |
+| =Recenter=       | =WindowRef=, place (cycle, center, top, bottom)                                                       | window                    | fixed places yes          | yes              | recenter, recenter-or-reload, statistics refresh              |
+| =PopMark=        | =WindowRef=, ring (buffer or global)                                                                  | window and session rings  | no                        | no               | pop mark                                                      |
+| =StepHistory=    | =WindowRef=, delta                                                                                    | window                    | no                        | yes, deltas sum  | previous and next buffer                                      |
+| =BufferLifetime= | =BufferRef=, kill or bury                                                                             | session (buffer store)    | yes                       | no               | kill and bury buffer                                          |
+| =SetMajorMode=   | =BufferRef=, =ModeId=                                                                                 | buffer                    | yes                       | yes              | every mode-entry command, fundamental toggle                  |
+| =SetMinorMode=   | owner (=BufferRef= or =WindowRef=), =ModeId=, on or off                                               | buffer or window          | yes                       | yes              | link preview, close preview, survey, picker, directory search |
+| =Refresh=        | =BufferRef=, kind (reload resource, mode update, directory facts)                                     | buffer                    | yes                       | yes              | reload, update mode content, directory refresh                |
+| =FollowLink=     | =WindowRef=, =LinkRef=, placement (current or other window), external flag                            | window (link transaction) | no                        | yes, per window  | link following by key and pointer                             |
+| =Companion=      | =WindowRef=, show, focus, hide, accept or cancel                                                      | window                    | yes                       | yes              | outline tree commands                                         |
+| =ShowPanel=      | =WindowRef=, content =BufferRef= or generated buffer, placement                                       | window                    | yes                       | yes              | file info, chart-cell inspection                              |
+| =SetFaces=       | operation (load base, enable overlay, disable overlay), theme id, stage (provisional, commit, revert) | session (faces)           | yes                       | yes              | theme commands                                                |
+| =SetClipboard=   | =Text=, copy kind                                                                                     | frame (presenter)         | yes                       | yes              | store link                                                    |
+| =EditCollection= | toggle target, add file, clear, review                                                                | session (pick collection) | clear yes; toggle no      | no               | picker collection commands                                    |
+| =Quit=           | outcome (normal, or pick records)                                                                     | session                   | yes                       | yes              | quit, picker accept and cancel                                |
+
+** Invocation context additions
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e440e5f463c5
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Field         | Meaning                                                                                                 | Needed by                                        |
+|---------------+---------------------------------------------------------------------------------------------------------+--------------------------------------------------|
+| Pointer hit   | Core-resolved target against the presented frame: region, =SourcePos= or row id, =LinkRef=, click count | every click-bound command                        |
+| Repeat        | Whether this invocation repeats the previous admitted command, as Emacs's =last-command=                | recenter cycling, statistics refresh-or-recenter |
+| Continuation  | A cancelled step or mode toggle this input superseded                                                   | buffer history steps, fundamental toggle         |
+| Event payload | The character or pasted text of the triggering input                                                    | self-insert                                      |
+
+* Commands that run external tools
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43f68e7dabb
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+| Commands                                                   | Tool and call site                                                                                                                                                                                                         | Runs through                                                   |
+|------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------|
+| =open-in-editor=, Alt with =mouse-follow-link=             | The configured editor (=PERE_EDITOR= and fallbacks, =emacsclient= by default), with a =--pere-editor-describe= probe ([[file-rev:d39fc388e:src/tui/external/editor.rs][editor.rs (Handoff)]])                              | Editor handoff; detached, background-await or terminal session |
+| Link following, =confirm-yes=                              | URL opener (=xdg-open= or =open=) after confirmation; =emacsclient= for Org link types peregrine does not open itself ([[file-rev:d39fc388e:src/tui/external.rs][external.rs (OpenerRequests, follow_link_with_program)]]) | Opener requests and =WorkerPermit::run_bounded=                |
+| Link following and visits of =git:= resources              | =git show=, =git cat-file=, =delta= ([[file-rev:d39fc388e:src/git_resource.rs][git_resource.rs]]); =git ls-files= for duplicate IDs ([[file-rev:d39fc388e:src/paths.rs][paths.rs (git_tracked)]])                          | =WorkerPermit::run= and =run_command= with deadlines           |
+| =file-info=                                                | =git log= for the file ([[file-rev:d39fc388e:src/tui/file_info/fetch.rs][fetch.rs (git_log)]])                                                                                                                             | =WorkerPermit::run=                                            |
+| Project file picker and find-file root commands            | =rg --files= ([[file-rev:d39fc388e:src/tui/file_picker.rs][file_picker.rs (rg_files)]])                                                                                                                                    | =WorkerPermit::run= with the scan deadline                     |
+| Directory view content conditions                          | =rg= content search ([[file-rev:d39fc388e:src/directory/content.rs][content.rs]])                                                                                                                                          | =WorkerPermit::run=                                            |
+| =zoxide-jump=, zoxide projects                             | zoxide database read, with =zoxide query --list= as fallback ([[file-rev:d39fc388e:src/tui/zoxide/database.rs][database.rs]])                                                                                              | Worker job with permit checks                                  |
+| =xref-find-definitions=, =xref-find-references=, backlinks | =rg= for dumb-jump search ([[file-rev:d39fc388e:src/xref/dumb_jump.rs][dumb_jump.rs]]); =ra-multiplex= for the language server ([[file-rev:d39fc388e:src/xref/lsp.rs][lsp.rs]])                                            | =WorkerPermit::run=                                            |
+| =store-link= and other copies                              | No process: OSC 52 through the presenter; a =tmux refresh-client= service job follows ([[file-rev:d39fc388e:src/tui/presenter.rs][presenter.rs (set_clipboard, refresh_tmux_clients)]])                                    | Presenter                                                      |
+| =suspend-frame=                                            | No process: stops itself with the terminal released                                                                                                                                                                        | Terminal ownership                                             |
+
+* External tool host interface
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43e3ac09915
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+Extensions never spawn processes. They call typed tool operations that the host
+implements on top of =WorkerPermit::run=, and only the operations the user
+granted are linked.
+
+** Operations
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43dafc74d1e
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+Each operation is a WIT function with typed inputs and typed, bounded outputs.
+The host builds the argument vector itself, never through a shell, and parses
+the output into records, so a guest cannot inject flags or depend on a tool's
+text format.
+
+| Interface      | Operations (sketch)                                                                                                                  | Result                                                    |
+|----------------+--------------------------------------------------------------------------------------------------------------------------------------+-----------------------------------------------------------|
+| =tools/git=    | =repository-of(path)=, =log(repo, path?, limit)=, =show(repo, revision, path?)=, =ls-files(repo, paths)=, =blame(repo, path, lines)= | records (commit id, author, date, subject), bounded bytes |
+| =tools/search= | =files(root, hidden, ignore, globs)=, =content(root, pattern, flags, limit)=                                                         | paths; matches with line and column                       |
+| =tools/zoxide= | =query(filter)=                                                                                                                      | ranked directories                                        |
+| =tools/open=   | =open-url(url)= (always behind the confirmation prompt), =open-in-editor(path, line, column)=                                        | started or refused                                        |
+| =tools/exec=   | =run(program-id, arguments, stdin?)= for a program the user named in the grant                                                       | exit status, bounded stdout and stderr                    |
+
+Built-in commands call the same operations: =git_log= in the file information
+fetcher becomes the implementation of =tools/git.log=, and =rg_files= of
+=tools/search.files=. That keeps capability parity: there is one implementation,
+and the native linkage only skips the guest adapter.
+
+** Mapping onto workers and deadlines
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43c2a368281
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+- A command never calls a tool inline. It returns =StartJob= naming the tool
+  operation and a continuation command; the host runs the operation as a
+  =WorkerJob=, and the continuation receives the typed result (or a typed
+  error: denied, timed out, cancelled, failed with stderr summary) against a
+  fresh snapshot.
+- A capability job that already runs on a worker (an xref source, a resource
+  provider, a generated buffer) may call a tool import synchronously. The host
+  implementation receives that job's =&WorkerPermit=, so the child runs under
+  =min(operation deadline, job deadline)=, dropping the job kills and reaps the
+  child, and the epoch deadline covers the guest around it.
+- Every operation has a fixed deadline class and output cap in host
+  configuration (as =GIT_DEADLINE= and =GIT_OUTPUT_BYTES= are today); a grant
+  may lower them, never raise them past the host ceiling.
+- Interactive tools that need the terminal (a terminal-session editor) are not
+  grantable as such; =open-in-editor= uses the user's configured editor policy,
+  and the terminal lease stays core.
+- In the browser demo every operation reports the explicit unavailable error.
+
+** Allowlist as a capability
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43b33176abb
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+- The extension manifest imports the operations it wants, for example
+  =peregrine:tools/git.{log,show}= with a scope request such as "the
+  repository of the current buffer" or "repositories under declared roots".
+- The user's grant lives in the configuration image beside the extension's
+  content hash and names the granted operations and scopes. The linker links
+  granted imports to the host and ungranted ones to a stub that returns
+  =denied=, so an extension can degrade instead of failing to instantiate.
+- Scope checks run in the host on the worker: canonicalize the path, confirm it
+  is inside a granted root or the granted repository, then run.
+- =tools/exec= grants are per program: an absolute path (or a name resolved once
+  at grant time), an optional fixed argument prefix, a cleared environment and
+  a working directory inside a granted root. It exists only as an escape hatch;
+  see the questions below.
+- =describe-extension= shows grants, and each child process is a telemetry span
+  attributed to the extension and operation.
+
+* Library code and commands
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e43ae4eb024e
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+** What is library code
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e439aab9ed9b
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+A library function is an export of an extension's component, in an interface
+the manifest marks =library=, that satisfies all of these:
+
+- Its inputs are values and read-only snapshot handles; it returns values.
+- It imports no host capability with side effects or ambient inputs: no tools,
+  clock, randomness, state store, clipboard or network. Pure host imports
+  (snapshot reads, interning lookups, other libraries) are allowed.
+- It is deterministic: the same arguments over snapshots of the same
+  generations give the same result. That makes results cacheable by
+  (content hash, arguments, generations) and lets the host instantiate a pure
+  library several times to run calls in parallel.
+- It keeps no instance state between calls.
+
+A library may compute effect values as plain data, for example "the =SetFolds=
+that shows level 3", because effects are inert until a command returns them.
+Only a command hands effects to the dispatcher.
+
+** How an extension imports another's library
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e4388e30ab1e
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+The manifest names the imported interface with a version range, such as
+=vendor:org-tools/links@1=. When the startup image is built, the host links the
+import to the providing extension's export by component composition, pinned to
+that extension's content hash. A library call runs inside the caller's job: its
+time counts against the caller's deadline and its memory against the caller's
+call budget. Because a library imports nothing with authority, calling one
+grants the caller nothing it was not granted, which avoids confused-deputy
+escalation. Built-in pure code can be exported in the same world (Org link
+syntax, the store-link formatter, outline queries), so extensions reuse core
+logic without reimplementing it.
+
+** How commands are invoked
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e437b90672d9
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+Commands are registered by name and never exported as callable functions. A
+command that wants another command returns =RunCommand= with the command's id,
+a prefix argument and, optionally, the argument record its interactive spec
+would otherwise prompt for, as =call-interactively= does in Emacs.
+
+- The dispatcher admits it as an internal-origin interaction after the
+  preceding effects of the same list have been applied, against the snapshot
+  as it then is. Admission, availability, cancellation and generation checks
+  apply exactly as for a key.
+- The call returns nothing to the caller. A caller that needs the outcome adds a
+  continuation command; the dispatcher invokes it with a completion record:
+  applied, refused (unavailable here), dropped as stale, or trapped.
+- The interactive spec runs only when arguments are absent, so a caller can
+  supply them and avoid a prompt.
+- The existing =deferred_command= slot with a synthetic null key, which buttons,
+  =inspect-action= and the divider's other bindings use today, is the native
+  ancestor of =RunCommand= and should become it.
+
+* Synchronous budget candidates
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e436e6309749
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+The user asked which commands would need a small synchronous budget on the UI
+thread. Only keystroke-rate commands would: minibuffer input editing, picker
+selection motion, structural jumps held down (item and sibling motion) and
+paging. All of them are native today and stay native unless an extension
+replaces one. A guest command lands in the same frame when it finishes within
+a millisecond or two, so the recommendation is no synchronous budget until the
+[[file:../C1099/index.org][deferred guest command spike]] measures a rebinding
+of one of these that misses its frame.
+
+* Dispatcher and keymap bypasses
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e435a3ee2182
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+These paths matter for the effect model because effects can only be governed
+for input that reaches the executor through a keymap.
+
+- Pointer-bound commands run outside =commands::execute=. Links, prepared
+  actions, preview close and backlinks are resolved through the keymap and
+  admitted, then executed inline in =selected_body_mouse= in
+  [[file-rev:d39fc388e:src/tui.rs][tui.rs]], and the preview commands in
+  =auxiliary_input= in [[file-rev:d39fc388e:src/tui/frame_state.rs][frame_state.rs]].
+  The close-preview and inspect-action bodies duplicate the executor's arms.
+- The file information overlay reads raw keys with fixed bindings (=s= cycles
+  its skin, =q=, =Esc= and =C-g= close) in
+  [[file-rev:d39fc388e:src/tui/file_info.rs][file_info.rs (handle)]]; skin
+  cycling has no command name.
+- The text prompt used by =set-fill-column= and the survey's other answer reads
+  raw keys in [[file-rev:d39fc388e:src/tui/text_prompt.rs][text_prompt.rs (handle)]]
+  and edits through =source_view::edit_query=, a second copy of the minibuffer
+  input commands.
+- Body wheel scrolling, body clicks that set point, tree clicks and header
+  clicks have no named command; they reach the scroll-burst path and the
+  views' mouse handlers as raw events. Unresolved raw events also reach the
+  choice list, xref, file and mark pickers, and paste goes through its own
+  dispatch. Telemetry already labels these "legacy handler" dispositions.
+- The find-file root commands leave the executor through a side channel
+  (=picker_command=) and run when the file picker later consumes the event.
+- =interaction-stats-refresh-or-recenter=, the entry-window step and the
+  search-result holds run in the loop before =execute=.
+- Theme acceptance writes the face state file on the UI thread
+  ([[file-rev:d39fc388e:src/tui/theme_picker.rs][theme_picker.rs (accept)]]),
+  a boundary [[file:../C569/index.org][the dispatcher card]] already lists.
+- =ChoiceEffects= in [[file-rev:d39fc388e:src/tui/choice_list.rs][choice_list.rs]]
+  is already a small effect sink (echo, log, frame rate) for choice-list
+  clients: the closest existing analogue of the effect list.
+
+* Interaction with mode command registration
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e434cc471a8b
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+[[file:../C424/index.org][Mode command registration]], in flight on its own
+branch, moves some bodies (survey, close preview, link preview, inspect action,
+backlinks) into registrar rows with routes of the form
+=fn(&mut SessionRuntime, Command) -> Executed=. It does not change any class
+above. Its routes are the natural seam for effect-returning bodies: a route of
+the form =fn(&Snapshot, Invocation) -> Effects= is the same row with a
+different signature. The branch also persists =M-x= history across sessions,
+which adds a core state-store write to =execute-extended-command=; an extension
+equivalent would use its own state store.
+
+* Questions for the user
+:PROPERTIES:
+:ID: org:01a1b2de-884d-7694-ae96-e4333f970176
+:ADDED: [2026-11-06 Fri 14:58]
+:END:
+
+1. Toggles: should toggle commands always be written as absolute effects
+   computed from the snapshot, so a stale toggle is dropped by the generation
+   check (recommended), or may owners accept toggle effects?
+2. Pointer commands: is a core-resolved pointer hit in the invocation context
+   the right contract, with hovers staying core-only and extensions supplying
+   hover targets as facts?
+3. Synchronous budget: agree that none is needed until the deferred guest
+   command spike shows a keystroke-rate rebinding missing its frame?
+4. Survey write-back: should it stay core-only, or should a narrowly granted
+   "write this answer to this file" operation exist for extensions, at the cost
+   of a second exception to the viewing rule?
+5. Raw execution: should =tools/exec= with a per-program grant exist at all, or
+   should extensions get typed operations only, with new operations added to
+   the host as needed?
+6. =RunCommand= reach: may an extension invoke every built-in command,
+   including quit and suspend, or should those need a grant?
+7. Bypasses: should routing the pointer-bound commands, the file information
+   overlay and the text prompt through the executor and keymap become a card
+   now, ahead of any effect work?
