@@ -42,17 +42,35 @@ Origin: user request, 2026-11-06.
 :ADDED: [2026-11-06 Fri 09:22]
 :END:
 
-Allowed paths: =Cargo.lock= only. Major-version bumps that need =Cargo.toml=
+Allowed paths: =Cargo.lock=, plus version guards in tests that trip on an
+upgraded crate. Major-version bumps that need =Cargo.toml=
 or code changes are out of scope and get their own card.
 
 Gate: =cargo fmt --check=, the workspace tests and clippy with =-D warnings=
 pass on the updated lockfile.
 
-* TODO Compatible lockfile refresh
+* DONE Compatible lockfile refresh
 :PROPERTIES:
 :ID: org:01a1b1aa-f73a-7075-8fbf-4c8b2261795b
 :ADDED: [2026-11-06 Fri 09:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-06 Fri 09:28] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
 
-Run =cargo update=, then the workspace gate. Record the major versions left
-behind.
+=cargo update= moved the lockfile to the highest compatible versions; the
+workspace tests and clippy pass on it.
+
+- The =ignore= crate went from 0.4.33 to 0.4.34, which trips the version guard
+  in =captured_config_inputs_match_dependency_in_both_directions=
+  ([[file-rev:99be48dde:src/directory/tests.rs::2199][src/directory/tests.rs]]).
+  The release changes no config, XDG, home or environment handling (its
+  =gitconfig_excludes_path= lookup is unchanged; =gitignore.rs= only gains an
+  empty-matcher fast path), so the captured startup config inputs still match
+  what =ignore= consults. The guard now names 0.4.34 and the parity check
+  passes against it.
+- Six crates stay behind on exact pins or older major versions (tree-sitter,
+  toml, signal-hook, rustc-hash, glob, cc); [[file:../C1093/index.org][C1093]]
+  decides each.

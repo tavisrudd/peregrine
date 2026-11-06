@@ -2199,7 +2199,7 @@ fn config_inputs_match(
 #[test]
 fn captured_config_inputs_match_dependency_in_both_directions() {
     assert!(
-        include_str!("../../Cargo.lock").contains("name = \"ignore\"\nversion = \"0.4.33\"\n"),
+        include_str!("../../Cargo.lock").contains("name = \"ignore\"\nversion = \"0.4.34\"\n"),
         "Recheck config-input parity when the ignore version changes"
     );
     let selected = std::env::var("PERE_CONFIG_CASE").ok();

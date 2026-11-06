@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1093
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1092 lockfile refresh (2026-11-06): cargo update left six crates behind their latest releases
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b1b0-7029-71f4-b45c-d7edde909142
+:ADDED: [2026-11-06 Fri 09:28]
+:END:
+#+title: C1093 — Major dependency bumps held back by the lockfile refresh
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b0-7029-71f4-b45c-d7ecb8c51504
+:ADDED: [2026-11-06 Fri 09:28]
+:END:
+
+Global (build only). The compatible lockfile refresh in
+[[file:../C1092/index.org][C1092]] took every semver-compatible release, but
+=cargo update= left these crates behind because [[file-rev:99be48dde:Cargo.toml][Cargo.toml]]
+pins them exactly or names an older major version:
+
+| Crate       | Locked  | Latest | Why held                                          |
+|-------------+---------+--------+---------------------------------------------------|
+| tree-sitter | 0.26.13 | 0.27.1 | major; grammar crates must accept the new ABI     |
+| toml        | 0.9.12  | 1.2.1  | major version                                     |
+| signal-hook | 0.3.18  | 0.4.6  | major version                                     |
+| rustc-hash  | 1.1.0   | 2.1.3  | exact pin (==1.1.0), reason not recorded          |
+| glob        | 0.3.3   | 0.3.4  | exact pin (==0.3.3), reason not recorded          |
+| cc          | 1.2.67  | 1.11.1 | build-only; held by tree-sitter grammars and sys crates |
+
+Staying behind means missing upstream fixes and making each later jump larger.
+Target: decide per crate whether to bump, and land each bump that is worth it
+as its own commit with the workspace gate passing. tree-sitter is the largest:
+the vendored grammars (=vendor/tree-sitter-lean4=, =vendor/tree-sitter-nu=)
+and the pinned grammar crates must all build against the new runtime, and
+outline and highlight output must not change. Find out why glob and
+rustc-hash are pinned (=git log -S= on Cargo.toml) before lifting either pin.
+
+Origin: found by the C1092 lockfile refresh, 2026-11-06.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b0-7029-71f4-b45c-d7eb54481a76
+:ADDED: [2026-11-06 Fri 09:28]
+:END:
+
+Allowed paths: =Cargo.toml=, =Cargo.lock=, and the code each bump forces.
+Gate per bump: the workspace tests and clippy pass; tree-sitter output parity
+for the tree-sitter bump.
+
+* TODO Per-crate bump decisions
+:PROPERTIES:
+:ID: org:01a1b1b0-7029-71f4-b45c-d7eac5bd14ce
+:ADDED: [2026-11-06 Fri 09:28]
+:END:
+
+Record a bump-or-hold decision for each crate in the table, then land the
+bumps one per commit.
