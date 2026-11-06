@@ -41,6 +41,14 @@ simple format such as JSON or TOML, define it as a WIT interface, serve it from
 both the native implementation and a guest, run one shared conformance test
 suite against both, and measure the guest's overhead on large files.
 
+The Wasmtime cost baseline on [[file:../C1095/index.org][C1095]] found that a
+typed =list<record>= costs about 22 ns per record through the generated
+bindings, while the same data packed as a little-endian =list<u32>= or byte
+list costs under 1 ns per record. Bulk answers such as an outline therefore
+cross the boundary packed; the spike branch =claude/C1095= has the host and
+guest scaffolding (=src/ext_spike.rs=, =spike/=) to start from, with the
+viewer linking the Wasmtime runtime only and precompiling done outside it.
+
 Reuse: the =Symbols= trait and its native implementations in
 [[file-rev:16fa7c681:src/mode.rs][mode.rs]]; the outline worker path that already
 calls it off the UI thread; =WorkerPermit= for cancellation and deadlines.

@@ -936,6 +936,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-06 Fri 09:28] [[file:../C1092/index.org][C1092]] — 90b9d3996
 - [2026-11-06 Fri 10:52] [[file:../C1094/index.org][C1094]] — 35e5602d4, df630c059
 - [2026-11-06 Fri 15:00] [[file:../C1098/index.org][C1098]] — 1f42ccc5b
+- [2026-11-06 Fri 15:43] [[file:../C1095/index.org][C1095]] — 6743ca527; spike branch claude/C1095 kept, not merged
 * meta
 :PROPERTIES:
 :LANE:     peregrine

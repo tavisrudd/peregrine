@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1095
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-06 Fri 14:47]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-06 Fri 15:43]
+  Note: 6743ca527; spike branch claude/C1095 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -70,10 +74,15 @@ under =scripts/bench_fast.py=; an infinite-loop guest is stopped by its epoch
 deadline without delaying UI input; the note ends with a go or no-go and the
 reason.
 
-* TODO Wasmtime cost table
+* DONE Wasmtime cost table
 :PROPERTIES:
 :ID: org:01a1b1b9-1d04-746c-8687-986f9b32b6f1
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-06 Fri 15:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measurable questions, each answered with a number and its spread:
