@@ -10,7 +10,6 @@
 :ID: org:01a1b1b9-1d4f-72f7-a41a-0807c67a128e
 :ADDED: [2026-11-06 Fri 09:37]
 :END:
-#+filetags: :parked:
 #+title: C1096 — One capability served natively and by a Wasm guest
 #+date: 2026-11-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

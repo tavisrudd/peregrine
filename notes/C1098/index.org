@@ -10,7 +10,6 @@
 :ID: org:01a1b1b9-1de2-73ed-a9d9-711aa8c985f3
 :ADDED: [2026-11-06 Fri 09:37]
 :END:
-#+filetags: :parked:
 #+title: C1098 — Effect coverage audit of built-in commands
 #+date: 2026-11-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
@@ -38,6 +37,15 @@ reason (for example, it runs on every keystroke inside the movement
 correspondence, or it enforces a dispatcher invariant). The result is the
 effect vocabulary draft and the justified core-only list.
 
+The audit also answers two points from the user's answers to the design
+report ([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]): how extensions run external tools through a
+user-granted allowlist, preferably as a higher-level host interface (such as
+"git log for this repository") rather than a raw process call; and how pure
+library code that extensions share and call directly differs from registered
+commands, which are always invoked through the dispatcher in the style of
+Emacs's =call-interactively=. Classify the built-in commands that run
+external tools, and draft both interfaces.
+
 Reuse: the command list generated for =*help*= from the keymap in
 [[file-rev:16fa7c681:src/tui/help.rs][help.rs]]; the dispatcher work recorded on
 [[file:../C569/index.org][the dispatcher and nonblocking UI card]].
@@ -55,7 +63,8 @@ report beside it.
 
 Gate: every built-in command is classified; each proposed effect has a typed
 shape and an owner; each core-only command names the timing class or
-invariant that keeps it there.
+invariant that keeps it there. The note drafts the external-tool host
+interface and the library-versus-command calling rule.
 
 * TODO Command effect classification
 :PROPERTIES:

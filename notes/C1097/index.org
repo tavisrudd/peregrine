@@ -10,7 +10,6 @@
 :ID: org:01a1b1b9-1d96-7597-8893-d1b3ea872f3f
 :ADDED: [2026-11-06 Fri 09:37]
 :END:
-#+filetags: :parked:
 #+title: C1097 — Runtime-registered names, commands and modes
 #+date: 2026-11-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

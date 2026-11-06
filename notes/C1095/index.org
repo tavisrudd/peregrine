@@ -10,7 +10,6 @@
 :ID: org:01a1b1b9-1d04-746c-8687-9872ecb29113
 :ADDED: [2026-11-06 Fri 09:37]
 :END:
-#+filetags: :parked:
 #+title: C1095 — Wasmtime host cost baseline for extensions
 #+date: 2026-11-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
