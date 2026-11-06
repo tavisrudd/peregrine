@@ -84,3 +84,181 @@ pool; round-trip time of one call passing and returning a list of fixed
 records of a few sizes; slowdown of a compute loop under epoch interruption;
 time from deadline to trap; resident memory per idle instance. Stop when the
 table is complete or a cost is clearly disqualifying.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4bf43bd0dade
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+Go: Wasmtime fits as the native extension engine, on four conditions that
+follow from the numbers below.
+
+- The viewer links the Wasmtime runtime only. Cranelift adds 11 MB and most
+  of the load-time cost; precompiling belongs in a separate image-builder
+  executable or a child process started by =config-reload=, not in =pere=.
+- The engine and instances start lazily, on the first trigger and off the UI
+  thread, as the target architecture already says. First use in a process
+  costs 0.3 to 0.5 ms; every later instance from the warm pool costs about
+  1.5 µs, so a fresh instance per job is affordable for pure capabilities.
+- Bulk answers cross the boundary as packed little-endian word or byte lists
+  that the host adapter decodes, not as =list<record>=. A typed record list
+  costs about 22 ns per record each way through the generated bindings; the
+  same 16-byte records packed as =list<u32>= cost under 1 ns. The extension
+  WIT in [[file:../C1096/index.org][C1096]] should follow that rule for fact tables.
+- The epoch ticker runs at 1 ms only while a call is in flight. A runaway
+  guest then traps within one tick plus about 7 µs, and UI-side latency is the
+  same as for a native worker spinning on the same cores.
+
+With no extension used, the feature-built binary makes exactly the same system
+calls, and =scripts/bench_fast.py= sees no change. A finer interleaved
+=perf stat= does see a load-time cost from the larger position-independent
+binary, whose loader applies 12,439 more relative relocations and dirties the
+pages they patch. It adds 2.9 % user instructions and about 0.14 ms to a 1.9 ms =--print= run (runtime only:
+0.7 % and 0.05 ms). Linking a position-dependent executable removes it
+entirely; see the startup table.
+
+*** Cost table
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4bf3cb384e5b
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+Release profile unless stated; CPU 20 for in-process figures (a Zen 5c core,
+3.3 GHz maximum) and CPU 22 for startup counters. Where repeated batches
+disagreed by more than their own spread, a row gives the range across batches.
+
+| Question                                         | Without feature | With feature (runtime and Cranelift) | Runtime only       | Spread and sample                                   |
+|--------------------------------------------------+-----------------+--------------------------------------+--------------------+-----------------------------------------------------|
+| Clean release build, 8 jobs                      | 152 s           | 198 s (+46 s, +30 %)                 | not measured clean | one build each                                      |
+| Stripped binary size                             | 44.9 MB         | 56.9 MB (+12.0 MB, +27 %)            | 46.0 MB (+1.1 MB)  | exact                                               |
+| Relative relocations applied at load             | 33,406          | 45,845                               | 35,900             | exact                                               |
+| Startup system calls, =--print README.md=        | 2,427 to 2,428  | 2,428 to 2,429, same per call        | not measured       | =strace -f -c=, three runs each                     |
+| Startup user instructions, small Org =--print=   | 5,325,000       | 5,479,900 (+2.9 %)                   | 5,360,400 (+0.7 %) | min to max within 0.04 %; A/A null +0.003 %         |
+| Startup page faults                              | 679             | 735                                  | 691                | min to max within 3 %                               |
+| Startup task clock                               | 1.88 to 1.90 ms | 2.04 ms                              | 1.94 ms            | median of 8 rounds × 20 runs, interleaved           |
+| Interactive startup, first frame, 100 columns    | 10.47 ms        | 10.95 ms, ratio 1.011                | not measured       | A/A null ratio 1.066; six rounds, =bench_ab.py=     |
+| Motion instructions per key (six cases)          | baseline        | ratio 0.9998 to 1.0004               | not measured       | null 0.9997 to 1.0002; =bench_fast.py= gate passes  |
+| Engine creation with a 128-slot pool             | none            | 155 to 214 µs                        | same code          | three batches of 30 processes; p90 within +15 %     |
+| Load a 65 KB precompiled component from a file   | none            | 117 to 178 µs                        | same code          | same batches                                        |
+| Link and pre-instantiate                         | none            | 9 to 21 µs                           | same code          | same batches                                        |
+| First instantiation, cold                        | none            | 31 to 54 µs                          | same code          | same batches                                        |
+| First call after it                              | none            | 12 to 20 µs                          | same code          | same batches                                        |
+| Whole first use, engine to first result          | none            | 324 to 489 µs                        | same code          | same batches; the slowest batch ran during builds   |
+| Resident memory added by first use               | none            | 1.2 to 4.6 MB                        | same code          | mostly binary pages touched; varies with page cache |
+| Instantiate from the warm pool                   | none            | 1.44 to 1.71 µs                      | same code          | p90 1.79 µs, max 97 µs; 2,000 per run, two runs     |
+| Warm instantiate plus first call                 | none            | 2.67 to 2.93 µs                      | same code          | p90 3.6 µs                                          |
+| Precompile the 17 KB component with Cranelift    | none            | 16 to 20 ms                          | cannot             | two runs                                            |
+| Scalar call round trip                           | none            | 60 ns                                | same code          | p90 70 ns; 5,000 calls                              |
+| =list<record>= round trip, 1 / 64 / 4096 records | none            | 141 ns / 1.53 µs / 91.6 µs           | same code          | p90 151 ns / 1.56 µs / 93.9 µs                      |
+| Packed =list<u32>=, same records                 | none            | 121 ns / 180 ns / 3.72 µs            | same code          | p90 131 ns / 201 ns / 3.74 µs                       |
+| Epoch slowdown, tight loop                       | none            | 1.000                                | same code          | p10 to p90 0.999 to 1.003; 14 interleaved rounds    |
+| Epoch slowdown, call-heavy recursion             | none            | 1.26 to 1.48                         | same code          | p10 1.19, p90 1.49; plain guest is bimodal          |
+| Deadline to trap after the epoch tick            | none            | 6.3 µs                               | same code          | p10 5.8, p90 8.7, max 65 µs; 200 traps              |
+| Resident memory per idle instance                | none            | 10.3 to 10.7 KB                      | same code          | 64 instances; 18.8 KB after one 64-record call      |
+| UI channel lag, runaway guest on a worker        | none            | median 2.3 to 3.4 µs                 | same code          | p90 3.1 to 6.4 µs; six runs of about 1,130 pings    |
+| UI channel lag, native spin on a worker          | none            | median 2.7 to 3.5 µs                 | same code          | p90 3.4 to 7.0 µs; six runs                         |
+
+The tight loop is the guest's xorshift loop of 100 million steps, 183 ms in
+every arm: native, guest without epoch checks and guest with them. The
+call-heavy kernel is naive recursive Fibonacci of 34: native 14.4 to 15.3 ms,
+guest without epoch checks 15.1 to 18.1 ms (two modes across rounds), guest
+with epoch checks a steady 22.3 ms. Wasmtime checks the epoch on every
+function entry and loop back edge, so the second kernel is close to its worst
+case.
+
+*** Startup arms
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4bf271082b47
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+Interleaved =perf stat -r 20=, eight rounds, of =pere --print= on a
+four-line Org file. "Static" is a position-dependent executable built with
+=-C relocation-model=static= and an explicit =--target=, so procedural
+macros stay position-independent. RELR (=-z pack-relative-relocs=) only
+encodes the same relocations more compactly and saved 18,000 instructions.
+
+| Arm                           | User instructions | Page faults | Task clock |
+|-------------------------------+-------------------+-------------+------------|
+| Without feature               | 5,325,000         | 679         | 1.90 ms    |
+| Without feature, A/A null     | 5,325,155         | 679         | 1.88 ms    |
+| Runtime only                  | 5,360,400         | 691         | 1.94 ms    |
+| Runtime and Cranelift         | 5,479,900         | 735         | 2.04 ms    |
+| Without feature, static       | 4,855,900         | 535         | 1.63 ms    |
+| Runtime and Cranelift, static | 4,862,300         | 539         | 1.63 ms    |
+
+The same instruction difference appears for =pere --version=, which exits
+before any viewer work, so the cost is the loader's and not code on the
+startup path. The feature adds no shared library and no load-time constructor
+(=.init_array= is unchanged).
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4bf1ef02526e
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+- Engine creation reserves 554 GB of inaccessible address space for 128
+  instance slots (4 GiB plus guard regions per linear memory) and reads the
+  cgroup =cpu.max= chain through the standard library's parallelism probe:
+  about 30 file system calls in all. Both are harmless on 64-bit Linux, but
+  the reservation fails under a low =ulimit -v=; the pool's memory reservation
+  setting can shrink it.
+- The trivial guest builds for =wasm32-unknown-unknown= with =wit-bindgen=
+  0.46 and is wrapped by =wasm-tools component new=. It has no imports at all,
+  so the host needs no WASI crate. The component is 17 KB and its precompiled
+  form 65 KB.
+- In the worker harness the guest call runs inside a =WorkerJob= with a
+  1.5 s deadline. The store's epoch callback asks the job's =WorkerPermit=
+  whether to continue on every 1 ms tick, so dropping the job or passing its
+  deadline traps the guest; every run ended the job 1.3 to 2.2 ms after the
+  deadline.
+- UI-side lag with no worker job at all was higher (median 5 to 19 µs) than
+  with a spinning job, because idle cores sleep more deeply. Maximums of a few
+  hundred microseconds occurred equally with the native and the guest spin:
+  the harness puts four threads on two cores.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4bf004f646b5
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+- Toolchain: rustc 1.99.0 (b940084d7 2026-09-28), Wasmtime 50.0.1 with
+  features =runtime=, =std=, =component-model=, =pooling-allocator=, plus
+  =cranelift= in the compile arm; =wasm-tools= 1.249.0; AMD Ryzen AI 9 HX 370,
+  Linux 7.2.14, performance governor. Load average 1 to 2.5 throughout; other
+  agents' builds overlapped some in-process runs, which is why several rows
+  give ranges across batches.
+- Spike code is on branch =claude/C1095=, which does not merge. Commit
+  =245dbac59= adds the host module =src/ext_spike.rs= behind the
+  =ext-wasmtime= and =ext-wasmtime-compile= features, the guest in
+  =spike/ext-guest= and its WIT in =spike/wit/spike.wit=. Commit =5261c27d8=
+  turns the compile feature on by default; it is the candidate arm of the
+  =bench_fast.py= and =bench_ab.py --startup-only= comparisons against
+  =f99999f7d=. Commit =2aaf71cb0= turns it off again and adds
+  =spike/measure.sh=. The hidden =pere __ext-spike= entry, checked in =main=
+  before the command line is parsed, keeps the host linked.
+- Clean build times are single builds with the host build lock held, so no
+  other build ran alongside; they carry perhaps ±10 % noise. The runtime-only arm was built
+  incrementally on top of the Cranelift arm, so its build time is not
+  comparable.
+- In-process timings use =Instant= around each step on one pinned core. They
+  include no instruction counts; the startup rows are the counter evidence.
+- The guest is trivial. Real extensions will have larger code, so loading and
+  first instantiation will grow with code size; warm instantiation and call
+  overhead should not.
+- The UI lag harness stands in for the input listener with a thread that
+  publishes a timestamp over =ui_channel= every millisecond; it does not
+  drive the real event loop or a terminal.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b306-5791-7185-8f10-4befd6cefca5
+:ADDED: [2026-11-06 Fri 15:41]
+:END:
+#+begin_src sh
+git switch claude/C1095                       # spike branch, code at 2aaf71cb0
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+rustup target add wasm32-unknown-unknown      # once, for the pinned toolchain
+spike/build-guest.sh                          # guest component and its .cwasm
+spike/measure.sh                              # in-process rows, one JSON object per line
+# No-extension startup gate: feature arm against its base.
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py f99999f7d 5261c27d8 --cpu 18
+#+end_src
