@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1095
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
 :ID: org:01a1b1b9-1d04-746c-8687-9872ecb29113
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-06 Fri 14:47]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 #+title: C1095 — Wasmtime host cost baseline for extensions
 #+date: 2026-11-06
