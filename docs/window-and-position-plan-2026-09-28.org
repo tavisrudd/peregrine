@@ -1318,6 +1318,34 @@ and colour follow the source-view wrap sigil under card C895).
   capability does not qualify; the universal overlay trait was cancelled on
   that ground. The group follows the re-plan recorded on the group card. Work:
   [[file:../notes/C1009/index.org][C1009]].
+- <<decision-extension-contract>> User direction, 2026-11-06, answering the
+  extension API design report on [[file:../notes/C1094/index.org][C1094]]:
+  - One world means one contract with two linkages: built-in modes and
+    commands implement each extensible behaviour's contract natively in Rust,
+    and extensions implement the same contract as Wasm components behind a
+    host adapter. Capability parity holds: anything a built-in can do, an
+    extension can do through the same contract or a typed effect. A
+    native-only method may only speed up something the contract already
+    offers; it never adds an ability extensions lack.
+  - Extension commands run off the UI thread by preference. A small
+    synchronous budget on the UI thread is worth investigating: what it would
+    look like and which commands would need it.
+  - The browser demo may report extensions as unavailable in the short term.
+  - Extensions may replace a built-in mode for a file type and may derive
+    from built-in modes, overriding single capabilities.
+  - Extensions may run external tools only through a user-granted allowlist,
+    preferably through a higher-level host interface (for example "run git
+    log on this repository") rather than a raw process call.
+  - Wasm is the focus for now. Excluding native shared-library extensions is
+    not final.
+  - Generating the controller frontend protocol from the same interface
+    definitions is likely but undecided.
+  - Pure functional library code may be shared between extensions and called
+    directly. Registered commands are invoked through the dispatcher, in the
+    style of Emacs's =call-interactively=, never called directly.
+  - The configuration and =M-:= scripting language is decided as late as
+    possible. Start with whatever is easiest to bootstrap and give a good
+    developer experience around it.
 
 
 ** Compiled startup image
