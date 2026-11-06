@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1098
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-06 Fri 14:47]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-06 Fri 15:00]
+  Note: 1f42ccc5b
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -71,10 +75,15 @@ shape and an owner; each core-only command names the timing class or
 invariant that keeps it there. The note drafts the external-tool host
 interface and the library-versus-command calling rule.
 
-* TODO Command effect classification
+* DONE Command effect classification
 :PROPERTIES:
 :ID: org:01a1b1b9-1de2-73ed-a9d9-711794128812
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-06 Fri 15:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measurable question: which built-in commands cannot be written as typed
