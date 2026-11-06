@@ -39,6 +39,10 @@ unavailable in the browser demo. The extension contract is asynchronous and
 never needs the guest to call back into the host mid-frame, which keeps the
 first two paths possible.
 
+The user accepts reporting extensions as unavailable in the browser demo in
+the short term ([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]), so this spike waits until the
+native extension host exists.
+
 Reuse: the browser build and observers in =browser-demo/=; the platform
 module that already gates browser differences
 ([[file-rev:16fa7c681:src/platform.rs][platform.rs]]); the outline capability from

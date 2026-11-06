@@ -38,6 +38,11 @@ a compiled Lisp), compared on component size, instantiation time, memory,
 call latency, edit-to-reload time and how naturally the generated bindings
 read.
 
+The user wants the language decided as late as possible, starting with
+whatever is easiest to bootstrap and building a good developer experience
+around it ([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]). This spike therefore weighs bootstrap
+effort and the edit-to-reload loop first and does not end in a final choice.
+
 Reuse: the WIT interface drafted by the native and guest parity spike; the
 Wasmtime cost baseline harness.
 
@@ -54,9 +59,9 @@ Spike branch that does not merge; the deliverable is a comparison
 table and a recommendation for the user to decide.
 
 Gate: all three variants pass the same behaviour test; the table records the
-measured costs and the edit-to-reload loop for each; the note states which
-language serves configuration and =M-:=, and which serves packaged
-extensions.
+measured costs and the edit-to-reload loop for each; the note recommends
+which language to bootstrap configuration and =M-:= with, and what keeps the
+later final choice open.
 
 * TODO Same extension in three languages
 :PROPERTIES:

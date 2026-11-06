@@ -33,11 +33,11 @@ already mostly follow this shape (prepared fold facts, worker outlines,
 syntax spans), so opening it to extensions costs little on the hot path and
 removes the reason to force a feature into core Rust.
 
-The rule that keeps the two linkages from drifting into two worlds: a
-native-only trait method may make something faster, never make something
-possible. Anything a built-in can do, an extension can request through the
-same contract or a typed effect, and the few things that stay core-only are
-justified by their timing class or by an invariant they enforce, not by who
+The rule that keeps the two linkages from drifting into two worlds is
+capability parity: a native-only trait method may only speed up something the
+contract already offers; it never adds an ability extensions lack. Anything
+a built-in can do, an extension can request through the same contract or a
+typed effect, and the few things that stay core-only are justified by their timing class or by an invariant they enforce, not by who
 may write them.
 
 Eight spikes are proposed, parked for the user to promote:
@@ -368,7 +368,7 @@ calls the trait.
   a borrowed internal type. The rule that resolves this: a trait may keep
   native-only optional methods that make something faster (for example,
   =Symbols::tree_symbols= reusing a parse the source view made anyway), but
-  generic code must work without them, so they never make something possible.
+  generic code must work without them, so they never add a capability.
   The parity spike checks which current methods are optimizations and which
   are capabilities that need a WIT form.
 - Verdict: recommended.
@@ -507,8 +507,8 @@ features may exist. Built-in modes are bound by the same rows.
 :END:
 
 1. Is "one contract, two linkages" the intended reading of one world, with
-   the rule that native-only methods may make something faster but never make
-   something possible?
+   capability parity: native-only methods may only speed up what the contract
+   already offers?
 2. Should guest commands always run off the UI thread, landing in the same
    frame when they finish quickly, as recommended, or may a tiny synchronous
    budget on the UI thread be allowed for keystroke-rate commands?
@@ -528,6 +528,10 @@ features may exist. Built-in modes are bound by the same rows.
    only through the dispatcher, or should composition wait?
 9. Which scripting path should configuration and =M-:= use: an interpreter
    component, a compiled typed Lisp, or TypeScript?
+
+The user answered these on 2026-11-06; the answers are recorded as
+=decision-extension-contract= in the
+[[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][window plan]].
 
 * Spikes
 :PROPERTIES:

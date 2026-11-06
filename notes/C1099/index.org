@@ -37,6 +37,10 @@ stopped by its epoch deadline and reported in =*log*= with a typed timeout,
 while the previous frame stays on screen. Interactive prompts are effects with
 a continuation, so a guest never waits on the minibuffer.
 
+The user prefers off-thread guest commands but asked for an investigation of
+a small synchronous budget on the UI thread: what it would look like and which
+commands would need it ([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]).
+
 Reuse: the worker-to-UI notifying channel and doorbell from
 [[file-rev:16fa7c681:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]];
 generation-checked adoption used by previews; =scripts/frame_check.py= for
@@ -58,7 +62,9 @@ Gate: with a guest that sometimes loops forever and sometimes answers in a
 few milliseconds, typing and scrolling stay responsive in a private tmux
 session; =scripts/frame_check.py= reports no mixed frames; the deadline trap
 appears in =*log*= and the interaction statistics attribute the time to the
-extension; a superseded command's effects are never applied.
+extension; a superseded command's effects are never applied; the note says
+whether any command class needs a synchronous UI-thread budget, and what
+budget and fallback it would take.
 
 * TODO Deferred guest command adoption
 :PROPERTIES:
@@ -68,4 +74,6 @@ extension; a superseded command's effects are never applied.
 
 Measurable questions: the latency from key to adopted guest effects
 for a fast guest command, against the same command native; the time from
-deadline to stop for a runaway guest; and whether any frame mixes states.
+deadline to stop for a runaway guest; whether any frame mixes states; and
+which commands, if any, cannot meet the frame budget off thread and would need
+a small synchronous budget.
