@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1094
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-11-06): review docs, cards and code on Wasm extensions and the extension API; propose a target design and next-step spikes
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b1b5-7e68-71f3-9c04-2d0ccba191a8
+:ADDED: [2026-11-06 Fri 09:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-06 Fri 09:33]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1094 — Extension API target design
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b5-7e68-71f3-9c04-2d0b94e5c843
+:ADDED: [2026-11-06 Fri 09:33]
+:END:
+
+Global: the extension and customization model for every mode, command and
+UI surface. Today peregrine has no extension API. Everything, including
+commands, major modes and keymaps, is Rust in the core, though the object
+model (session, frames, windows, buffers, modes, namespaced named commands and
+keymaps) is shaped like Emacs's so that it could later be opened to
+extensions. The browser demo already builds peregrine itself to Wasm, which is
+why Wasm is the leading candidate for running extensions. Without a designed
+API, each new customization need either lands as core Rust or as a one-off
+hook, and the choice of API shape will constrain the core's performance
+discipline in ways that are expensive to undo later.
+
+Target: a design in which the core stays fast Rust under the rules in
+=performance.org= (frame budget, no allocation in hot loops, bounded and
+cancellable background work), while extensions are safe (sandboxed, unable to
+crash or stall the UI), easy to write, and performant. Extensions should face
+no arbitrary limits, so that a feature is not forced into core Rust merely
+because the API cannot express it. The design must weigh "one world, not two"
+tradeoffs: whether built-in modes and commands use the same API that
+extensions do (as in Emacs, where Lisp extends everything), and what that
+costs in speed and complexity. The aim is Emacs-grade extensibility without
+Emacs's costs (a single-threaded global state, unbounded hooks on hot paths,
+no isolation).
+
+Reuse: the namespaced command and keymap model (window plan,
+=decision-mode-names=), the per-behaviour mode traits described in AGENTS.md,
+=WorkerJob=/=WorkerPermit= for bounded background work, the Wasm browser
+build (=docs/context/browser-demo.org=), and the resource provider schemes
+(=docs/context/resource-providers.org=).
+
+Origin: user request, 2026-11-06.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b5-7e68-71f3-9c04-2d0ab5f3e998
+:ADDED: [2026-11-06 Fri 09:33]
+:END:
+
+Research only: no code changes. Output is
+=notes/C1094/report--extension-api-design.org= plus follow-up spike cards.
+Gate: the report states the target design, the main alternatives that were
+rejected and why, and the "one world, not two" tradeoffs, and proposes ranked
+spikes, each with a measurable question.
+
+* TODO Survey, target design and spikes
+:PROPERTIES:
+:ID: org:01a1b1b5-7e67-769a-a55f-baa4ba941de1
+:ADDED: [2026-11-06 Fri 09:33]
+:END:
+
+Survey existing docs, cards and code on Wasm, extensions and customization;
+write the report; propose spikes. Spike cards are drafted for the user to
+approve and stay parked until promoted.
