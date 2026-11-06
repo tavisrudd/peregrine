@@ -42,6 +42,11 @@ and the pinned grammar crates must all build against the new runtime, and
 outline and highlight output must not change. Find out why glob and
 rustc-hash are pinned (=git log -S= on Cargo.toml) before lifting either pin.
 
+The C1096 spike found a further reason to move: tree-sitter 0.26 cannot run
+inside a Wasm guest (its Wasm build traps once a parse passes a few KB), so
+extension guests need 0.27 or later, and a host on the same version keeps one
+grammar ABI.
+
 Origin: found by the C1092 lockfile refresh, 2026-11-06.
 
 * Scope and gate

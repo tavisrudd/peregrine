@@ -51,7 +51,8 @@ baseline comes first; the parity spike reuses its harness. The registry
 spike and the effect audit may run beside them; the registry spike follows
 C424, which reshapes mode command registration.
 
-- [[file:../C1097/index.org][C1097]] — Runtime-registered names, commands and modes (after C424).
+- [[file:../C1105/index.org][C1105]] — Grammar handle leaves the Symbols trait.
+- [[file:../C1097/index.org][C1097]] — Runtime-registered names, commands and modes (after C424 and C1105).
 
 
 

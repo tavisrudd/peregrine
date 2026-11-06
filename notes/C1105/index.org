@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1105
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1096 parity spike (2026-11-06): a guest-backed outline silently changes which M-. backends apply
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b328-2a12-75cf-8b4f-6fec62ef0997
+:ADDED: [2026-11-06 Fri 16:18]
+:END:
+#+title: C1105 — Grammar handle leaves the Symbols trait
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b328-2a12-75cf-8b4f-6feb727daab5
+:ADDED: [2026-11-06 Fri 16:18]
+:END:
+
+Global, for source views and =M-.= (find definition). The =Symbols= trait in
+[[file-rev:621cc6693:src/mode.rs::677][mode.rs]], which a major mode implements to
+answer its symbol outline, also carries =language()=, the mode's tree-sitter
+grammar handle. Other features borrow that handle: the tags and locals
+definition lookups take their grammar from it, and the ctags lookup applies
+only when it is absent. So the way a mode's outline is supplied decides which
+=M-.= backends the mode gets.
+
+The parity spike on [[file:../C1096/index.org][C1096]] showed the cost: a mode
+whose outline comes from a Wasm extension has no grammar handle, so it
+silently loses tags and locals lookups and gains ctags. That breaks the user's
+capability-parity decision
+([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]):
+an extension-backed outline must not change unrelated abilities. The handle
+also blocks parse sharing: the source view parses each file once for colours
+and lets the built-in outline reuse that tree, which a guest cannot do today,
+so a guest outline costs a second full parse on the worker.
+
+Target: the grammar becomes its own per-mode capability, separate from the
+outline. The tags, locals and ctags selection, and the colour parse, ask that
+capability, not =Symbols=. An extension mode can name a grammar bundled with
+the host (the spike sketched =grammar: func() -> option<string>= in its WIT
+draft), which also lets the host hand a guest the already-parsed tree's
+outputs instead of reparsing.
+
+Reuse: the existing =Symbols= implementations and =tree_symbols= reuse path;
+the definition backends' selection code; the spike's WIT draft on branch
+=claude/C1096= (=spike/wit/outline/outline.wit=).
+
+Origin: found by the C1096 parity spike, 2026-11-06. Lands before the
+runtime registry spike (C1097).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b328-2a12-75cf-8b4f-6fea389afc35
+:ADDED: [2026-11-06 Fri 16:18]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/source_outline*=, the definition lookup
+and highlight code that read the grammar, and the source-view context doc.
+Gate: no behaviour change for built-in modes (same =M-.= backends per mode, a
+test pins the selection); the grammar is reachable without =Symbols=; the
+workspace gate and the instruction guard pass.
+
+* TODO Grammar as its own mode capability
+:PROPERTIES:
+:ID: org:01a1b328-2a12-75cf-8b4f-6fe995d8907c
+:ADDED: [2026-11-06 Fri 16:18]
+:END:
+
+Move the grammar handle to its own mode capability and point every reader at
+it.
