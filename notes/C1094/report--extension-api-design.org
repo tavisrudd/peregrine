@@ -1,0 +1,557 @@
+#+title: Extension API target design
+#+date: 2026-11-06
+
+* Summary
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f00730f41b0f
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Peregrine has no extension API today. Commands, major modes, keymaps and
+faces are all Rust in the core. The object model was shaped so that it could
+be opened later: modes are records of per-behaviour capability slots, names
+are namespaced, and every interaction is a named command. The window plan
+already holds binding user decisions on extensions: they run in-process as
+sandboxed WebAssembly components, off the UI thread, under budgets, with no
+ambient authority, receiving snapshots and returning effects.
+
+The recommended target is *one contract, two linkages*. Every extensible
+behaviour is defined once as a capability contract that can be written in
+WIT, the WebAssembly component interface language. A built-in mode or command
+implements the Rust form of that contract directly, with no overhead. An
+extension implements the same contract in a WebAssembly guest; a host adapter
+wraps the guest as one more implementation of the same Rust trait. Generic
+code (movement, folding, previews, the tree, history) is written once against
+the trait and never knows which kind it is calling.
+
+What makes this affordable is that the contract is shaped by *when code
+runs*, not by who wrote it. Mode capabilities are answered in batch on
+workers and published as compact fact tables; commands run off the UI thread
+on a snapshot and return typed effects; nothing, built-in or extension, runs
+mode code inside the per-cell paint, input decode or presenter. Built-ins
+already mostly follow this shape (prepared fold facts, worker outlines,
+syntax spans), so opening it to extensions costs little on the hot path and
+removes the reason to force a feature into core Rust.
+
+The rule that keeps the two linkages from drifting into two worlds: a
+native-only trait method may make something faster, never make something
+possible. Anything a built-in can do, an extension can request through the
+same contract or a typed effect, and the few things that stay core-only are
+justified by their timing class or by an invariant they enforce, not by who
+may write them.
+
+Eight spikes are proposed, parked for the user to promote:
+[[file:../C1095/index.org][the Wasmtime host cost baseline]],
+[[file:../C1096/index.org][one capability served natively and by a guest]],
+[[file:../C1097/index.org][runtime-registered names, commands and modes]],
+[[file:../C1098/index.org][the effect coverage audit]],
+[[file:../C1099/index.org][deferred guest commands under deadlines]],
+[[file:../C1100/index.org][the range annotation provider]],
+[[file:../C1101/index.org][the guest language comparison]] and
+[[file:../C1102/index.org][extension execution in the browser demo]].
+
+* Current state
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f006da7cea73
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+** Binding user decisions
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f005d208555b
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+These decisions in the window plan bind the design. The report builds on
+them and does not reopen them, except where an open question says so.
+
+| Decision                                                                                                                                      | What it fixes                                                                                                                                                                                                                                                                                         |
+|-----------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]                                 | In-process sandboxed Wasm components with typed interfaces; never out of process, raw JavaScript or a JVM; off the UI thread under time and memory budgets; generation-checked results; no ambient access, capabilities declared and granted; pinned by content hash; typed guest languages preferred |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-commands][decision-commands]]                                     | Extension commands the Emacs way: named, documented, interactive spec, in =M-x= and help, bindable; =M-:= evaluates in the sandbox; explicit namespace                                                                                                                                                |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][decision-mode-names]]                                 | Every interaction is a named command in a mode's keymap; every name qualified by a namespace, as data                                                                                                                                                                                                 |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-immutable][decision-immutable]]                                   | Extensions receive read-only snapshots and return effects                                                                                                                                                                                                                                             |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-variables][decision-variables]]                                   | Declared variables with global, buffer-local and window-local values; every update a validated, audited effect                                                                                                                                                                                        |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-introspection][decision-introspection]]                           | =describe-= and =customize-= from the registries; =M-.= to the definition of anything on screen                                                                                                                                                                                                       |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]                                       | Ready in 7 ms, first frame in 16 ms with configuration and extensions installed; one compiled startup image; lazy extension loading; =config-reload= swaps only after checks pass                                                                                                                     |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-command-dispatch-authority][decision-command-dispatch-authority]] | One dispatcher for keys, pointer, =M-x=, extensions and scripting; serializable commands and effects with interned identities, no allocation during admission                                                                                                                                         |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-controller-frontend][decision-controller-frontend]]               | A parent process may supply resources over a duplex channel; protocol callbacks and Wasm guests call the same host operations                                                                                                                                                                         |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-browser-wasm][decision-browser-wasm]]                             | The browser demo is peregrine compiled to Wasm; unsupported host integrations report explicit unavailable errors                                                                                                                                                                                      |
+| [[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-no-loading-states][decision-no-loading-states]]                   | No loading state anywhere; a pane keeps its previous complete content until the replacement is ready                                                                                                                                                                                                  |
+
+The render ADR adds an extension boundary: an extension may publish faces,
+window- or buffer-scoped annotation sources and projection features through
+a typed API; an annotation source answers a bounded range request with
+immutable spans, a generation and a deadline; nothing is called per cell or
+line ([[file-rev:16fa7c681:docs/adr-0001-render-system.org][ADR 0001]],
+section "Extension boundary"). Performance rule 7 in
+[[file-rev:16fa7c681:performance.org][performance.org]] forbids extension
+instantiation before the first frame.
+
+The [[file-rev:16fa7c681:docs/architecture-review-2026-09-26.org][architecture review]]
+proposed opaque, generation-checked handles (=Buffer=, =Window=, =Frame=,
+=Mode=, =Keymap=, =Command=, =SourcePos=, =OutlineNode=, =Face=), callbacks
+only at command and lifecycle boundaries, a host API versioned independently
+of the guest language, and a prototype measuring cold start, dispatch, memory
+and reload before choosing a language. It warns against freezing incidental
+internals and against letting extensions replace the renderer. The
+[[file:../C252/index.org][controller frontend card]] and its design report
+reach the same conclusion from the Zellij plugin model: guests supply commands
+and small mode capabilities; the shared renderer paints.
+
+** Code seams
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f004b42b3cb0
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+| Seam               | Today                                                                                                                                                                              | Gap for extensions                                                                                    |
+|--------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------|
+| Major modes        | =static MajorMode= records with optional =&'static dyn= capability slots and a parent chain ([[file-rev:16fa7c681:src/mode.rs][mode.rs]])                                          | Static lifetime; several trait methods take borrowed internals (=OutlineDocument=, tree-sitter nodes) |
+| Names              | =Namespace=, =Name= and =CommandName= hold static strings ([[file-rev:16fa7c681:src/command_name.rs][command_name.rs]])                                                            | No runtime registration; needs interned identities                                                    |
+| Commands           | Closed =Command= enum; one =execute= routes by =match= and mutates =SessionRuntime= directly ([[file-rev:16fa7c681:src/tui/commands.rs][commands.rs]])                             | No descriptor registry; no effect vocabulary                                                          |
+| Keymaps            | Immutable shared =KeyBindings= per scope; =Mode::Custom= and =Context::Custom= placeholders "for the planned extension host" ([[file-rev:16fa7c681:src/tui/keymap.rs][keymap.rs]]) | Bindings built once from static tables                                                                |
+| Generated buffers  | =Special= and =Generator= capabilities make =*help*= and =*log*= from =SessionData=                                                                                                | =generate= runs on the UI thread with a cheap =version= poll; a guest needs a worker form             |
+| Faces              | =FaceId= into a theme table ([[file-rev:16fa7c681:src/tui/faces.rs][faces.rs]]); =RowFace= and =SourceFace= spans                                                                  | Face registration is static                                                                           |
+| Background work    | =WorkerJob= and =WorkerPermit= with cancellation and in-process deadlines ([[file-rev:16fa7c681:src/worker.rs][worker.rs]])                                                        | Reusable as is for guest calls                                                                        |
+| Worker to UI       | One notifying channel and doorbell, sub-microsecond hop ([[file-rev:16fa7c681:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]])                                     | Reusable as is: off-thread guest commands add no meaningful wake latency                              |
+| Resource providers | Controller schemes over a socket; immutable loading envelopes ([[file-rev:16fa7c681:docs/context/resource-providers.org][resource providers doc]])                                 | The same provider contract can be served by a guest                                                   |
+| Configuration      | =config.toml= read once at startup ([[file-rev:16fa7c681:src/tui/config.rs][config.rs]])                                                                                           | Not yet the declared-variable model or a startup image                                                |
+
+** Hot paths
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f0035ce51fee
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+These run per frame, per row, per cell or per keystroke and must stay free of
+guest calls, allocation and locks: input decoding and keymap trie lookup; the
+canvas paint sweep and span merge
+([[file-rev:16fa7c681:src/tui/canvas.rs][canvas.rs]]); the presenter diff
+([[file-rev:16fa7c681:src/tui/presenter.rs][presenter.rs]]); cursor motion and
+display correspondence; scroll and wheel handling; the =Generator::version=
+check on every loop pass. Everything an extension contributes must reach these
+paths as data that was prepared earlier.
+
+* Prior art
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f0022efbc2c1
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+| System        | Model                                                                                                                                                                                    | Lesson for peregrine                                                                                                                                   |
+|---------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Emacs         | Most of the editor in Lisp; one global heap and thread; hooks and advice on any function, including redisplay hooks such as =post-command-hook= and jit-lock                             | Total reach and introspection are the goal; unbounded synchronous hooks, global mutable state and no isolation are the costs to avoid                  |
+| Neovim        | In-process LuaJIT plus msgpack-RPC remote plugins; [[https://neovim.io/doc/user/api.html#nvim_set_decoration_provider()][decoration providers]] called per redraw for visible ranges     | Range-scoped decoration is the right boundary; synchronous Lua on redraw still lets a plugin stall the UI                                              |
+| VS Code       | Extensions in a separate host process; async API; contribution points declared in a manifest                                                                                             | Async-by-default and declarative contributions work; a separate weaker API forbids whole classes of extension (no custom editors in the core renderer) |
+| Zed           | Wasm components on Wasmtime, interfaces in WIT versioned per release ([[https://zed.dev/blog/zed-decoded-extensions][Zed decoded: extensions]], [[https://zed.dev/extensions/wit][WIT]]) | Component model and versioned WIT worlds give a stable typed ABI; Zed's surface is narrow (languages, themes, slash commands), the "two worlds" risk   |
+| Helix         | Steel (a Scheme in Rust) plugin system, still unmerged as a draft ([[https://github.com/helix-editor/helix/pull/8675][helix#8675]])                                                      | An embedded interpreter is easy to integrate but long-running design debate shows the cost of retrofitting extensibility                               |
+| Lapce, Zellij | WASI plugins; Zellij guests paint their own panes ([[https://zellij.dev/documentation/plugin-lifecycle][plugin lifecycle]])                                                              | Guest-painted panes are useful for custom UI but must be retained surfaces, not per-frame calls                                                        |
+| Kakoune       | No extension language; shell expansions and a client protocol                                                                                                                            | Composing external processes is cheap to build but has no sandbox or typed API                                                                         |
+
+Runtime facts the design relies on:
+
+- Wasmtime offers deterministic fuel metering and cheaper epoch interruption;
+  its documentation puts epoch overhead around ten percent of guest compute,
+  with fuel costing more ([[https://docs.wasmtime.dev/examples-interrupting-wasm.html][Interrupting Wasm execution]]).
+  Peregrine needs deadlines, not determinism, so epochs fit.
+- A host call into or out of a Wasmtime guest is estimated in single-digit
+  nanoseconds by its maintainers ([[https://bytecodealliance.github.io/zulip-archive/stream/217126-wasmtime/topic/.E2.9C.94.20Host.20call.20performance.html][Zulip thread]]);
+  the real cost is copying and lowering arguments, which is why the contract
+  passes batches of fixed records, not per-item calls. Wasmtime's
+  =benches/call.rs= measures this; the cost baseline spike runs it here.
+- The component model gives the guest no view of host memory: data crosses
+  by copy. "No copy per frame" therefore means copy once per prepare job and
+  publish facts into host arrays, not shared memory.
+- Inside the browser demo peregrine is itself a WASIX guest of Wasmer's
+  browser runtime, where Wasmtime cannot run. wasmi, a pure-Rust interpreter
+  with fuel, can be compiled into the guest but has no native component model
+  support ([[https://github.com/wasmi-labs/wasmi/discussions/703][wasmi#703]]).
+  The alternative is a bridge through the browser's own engine.
+- Tree-sitter can load grammars compiled to Wasm through Wasmtime, which lets
+  an extension ship a grammar without native code.
+
+* Target architecture
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f001a18f4926
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+** Process, thread and sandbox model
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-f000b70ab1be
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+#+begin_example
+ UI thread (unchanged hot paths)            Extension host (workers)
+ ┌──────────────────────────────┐           ┌─────────────────────────────────┐
+ │ input ─ keymap ─ dispatcher ─┼─ command ─▶ guest command on snapshot        │
+ │      ▲            │          │           │   epoch deadline, memory limit  │
+ │      │      adopt effects ◀──┼─ effects ─┤                                 │
+ │      │      (generation ok)  │           │ guest capability jobs           │
+ │ paint ◀─ fact tables, spans,─┼◀─ facts ──┤   outline, links, elements,     │
+ │          faces, surfaces     │           │   annotations, providers,       │
+ └──────────────────────────────┘           │   completion, generated buffers │
+                                            └─────────────────────────────────┘
+          built-in modes and commands implement the same contracts natively
+#+end_example
+
+- One Wasmtime engine per session, created lazily on the first trigger that
+  needs a guest (mode activation, command invocation, provider request), never
+  before the first frame.
+- Each extension is a component pinned by content hash, precompiled when the
+  startup image is built, so loading is a file map and instantiation, not a
+  compile.
+- Each extension has one stateful instance used as an actor: calls to it are
+  serialized on worker threads. A capability the manifest marks as pure (no
+  instance state) may be instantiated several times from the pooling allocator
+  to run jobs in parallel.
+- Every guest call runs through =WorkerJob= with a =WorkerPermit=: dropping the
+  job cancels it, and an epoch deadline traps a guest that does not return.
+  The epoch ticker is armed while any guest call is in flight and disarmed
+  after, following the trigger-armed rule in performance.org.
+- Each instance has a memory limit through Wasmtime's resource limiter. A trap
+  ends that call only; the extension stays loaded, the previous surface stays
+  on screen, and the failure goes to =*log*= with its owning context. Repeated
+  traps quarantine the extension until reload.
+- All guest output is validated before adoption: ranges inside the snapshot,
+  UTF-8 boundaries, record counts within declared bounds, known face and
+  command identities. The adapter is a fuzz target.
+
+** What an extension can define
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-efff5f717994
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+| Contribution                | Contract shape                                                                                         | Timing class                    |
+|-----------------------------+--------------------------------------------------------------------------------------------------------+---------------------------------|
+| Commands                    | Name, doc string, interactive spec, implementation returning typed effects                             | Command time, off-thread        |
+| Keymaps                     | Bindings in global, major, minor and region-context scopes, by fully qualified command name            | Data, compiled into the image   |
+| Major and minor modes       | A mode record with a parent and capability slots; a derived mode overrides single slots                | Data plus capability jobs       |
+| Mode capability answers     | Outline or symbols, elements, links, regions, comment boundaries, keyword faces, row projection policy | Prepare time, batch on workers  |
+| Document projection         | Source text to the Org projection the shared renderer reads, as Markdown does today                    | Prepare time                    |
+| Faces and themes            | Named faces with inheritance; themes as face tables                                                    | Data                            |
+| Annotation sources          | Spans for a requested range and generation, cached with a prefetch margin                              | Prepare time, range-scoped      |
+| Generated buffers           | Projection text from a session-data snapshot, regenerated on a declared trigger                        | Prepare time                    |
+| Resource providers          | URI schemes answering reads with immutable envelopes, as controller providers do                       | Prepare time                    |
+| Completion and xref sources | Candidate batches and target resolution for the shared pickers                                         | Prepare time, cancellable       |
+| Event subscriptions         | Coalesced lifecycle events (buffer opened, mode activated, idle after command) by subscription mask    | After publication, never inline |
+| Custom panes                | A generated buffer with its own mode and keymap, or a retained cell surface for a requested size       | Prepare time, redraw on request |
+| Variables                   | Declared, typed, documented variables with local overrides                                             | Data, effects for updates       |
+| Grammars                    | Tree-sitter grammars compiled to Wasm                                                                  | Prepare time                    |
+
+Custom UI needs no per-frame guest call. A pane is either a generated buffer,
+which then gets movement, search, folds and previews for free from the
+generic code, or, for visualizations that are not text, a cell surface the
+guest renders for a given size and generation. The compositor blits the
+retained surface; the guest renders again only when it asks for a redraw or
+the size changes.
+
+** Reaching buffers without copying per frame
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-effef90d7845
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+A guest sees buffers through WIT resource handles: a buffer snapshot handle
+with methods for length, bounded byte or line ranges, the prepared outline
+and the mode's existing facts. Handles carry a generation; a stale handle
+fails with a typed error. A prepare job copies the text it needs into guest
+memory once, in bounded chunks for large files, and returns facts as lists of
+fixed records (offsets, kind, depth, interned label identities). The adapter
+lowers them once into the same host arrays a native implementation fills.
+After that the UI reads native memory. Per-frame cost is zero by
+construction, and the existing allocation regressions stay valid.
+
+Labels and other strings from guests are interned into a session-lifetime
+table; built-in names stay static entries in the same table, so dispatch and
+rendering still compare small identities and do not allocate.
+
+** Commands and effects
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-effde26278ab
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+A guest command receives an invocation context (frame, window, buffer
+snapshot, prefix argument, the triggering event) and returns a list of typed
+effects: move point, set folds, visit a buffer, split or select a window, set a
+variable, show a message, open a picker with a candidate source, start a job,
+prompt with a continuation, run another command by name. The dispatcher admits
+the effects through the same owners that apply built-in commands' changes, and
+drops them if a newer input or generation superseded the command.
+
+The UI thread does not wait. Because the worker-to-UI hop is sub-microsecond,
+a guest command that finishes within a millisecond or two lands in the same
+frame as a native one would; a slower one leaves the previous frame on screen
+(no loading state) and lands when ready; one that passes its deadline is
+trapped and reported. A prompt is an effect with a continuation, so a guest
+never blocks on the minibuffer.
+
+Built-in commands keep mutating state directly for now. The anti-limit rule
+needs only that the effect vocabulary covers everything built-in commands do,
+which the effect coverage audit checks.
+
+* One world, not two
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-effcbe4c27a7
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+The question is whether built-ins and extensions share one interface, and at
+what cost. Four options were weighed.
+
+** Option A: scripted core
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-effb09180813
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Write most of the core in the extension language, as Emacs does with Lisp;
+the Rust part becomes a small runtime.
+
+- Speed: every hot path crosses into guest code or an interpreter. Per-row
+  and per-cell work, the 8 ms frame budget and the zero-allocation redraw
+  rule become unenforceable. Startup must instantiate the core's guest before
+  the first frame, which conflicts with decision-startup.
+- Debuggability: one language and one introspection story, which is Emacs's
+  real strength.
+- Stability: every internal function becomes de facto API; Emacs's advice
+  culture shows how that freezes internals.
+- Verdict: rejected. It buys uniformity by giving up the product's main
+  metric.
+
+** Option B: two worlds
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-effa53c9e356
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Keep built-ins on internal Rust traits and give extensions a separate,
+narrower plugin API of contribution points, as VS Code and Zed do.
+
+- Speed: built-ins stay fast; extensions are fast within what the API allows.
+- Debuggability: two models to learn; built-in behaviour cannot be read as an
+  example of extension code.
+- Stability: the plugin API is small and stable, but built-ins never use it,
+  so it rots and drifts, and every new built-in capability is a new request to
+  "expose it to plugins".
+- Limits: whatever the plugin API omits must be core Rust. This is exactly the
+  arbitrary limitation the user wants to avoid.
+- Verdict: rejected as the default.
+
+** Option C: one contract, two linkages (recommended)
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-eff9248d703c
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Define every extensible behaviour once as a contract that WIT can express.
+Built-ins implement the Rust trait; guests implement the WIT form; a host
+adapter makes each guest an implementation of the Rust trait. Generic code
+calls the trait.
+
+- Speed: built-ins pay nothing. Guests pay a copy in and a lowering out per
+  prepare job and a worker hop per command, never per frame. The contract is
+  shaped by timing class, which matches what native modes already do.
+- Debuggability: one model. A built-in mode is a working example of the
+  contract. =describe-mode= and =M-.= show either a Rust source location or the
+  extension's source. Guest calls appear as spans in the interaction
+  statistics with the extension named, which answers the Emacs question of
+  which package made it slow.
+- Stability: the WIT world is versioned (=peregrine:ext@0.x=); the Rust traits
+  remain free to change, because the adapter layer absorbs churn between the
+  internal trait and the published WIT version.
+- Cost: trait signatures are constrained. A capability method may not require
+  a borrowed internal type. The rule that resolves this: a trait may keep
+  native-only optional methods that make something faster (for example,
+  =Symbols::tree_symbols= reusing a parse the source view made anyway), but
+  generic code must work without them, so they never make something possible.
+  The parity spike checks which current methods are optimizations and which
+  are capabilities that need a WIT form.
+- Verdict: recommended.
+
+** Option D: everything through Wasm, built-ins included
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-eff8ba2f252e
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Compile built-in modes to Wasm components and run them through the same host,
+so there is literally one linkage.
+
+- Speed: built-ins pay the guest costs on large files for nothing; startup
+  needs an instance before the first frame for every file type.
+- Value: it would prove the contract is complete. That proof is obtained more
+  cheaply by a conformance suite run against both linkages, and by porting one
+  small built-in capability as the parity spike does.
+- Verdict: rejected for shipped built-ins; kept as a test technique.
+
+** How Option C stays one world in practice
+:PROPERTIES:
+:ID: org:01a1b1bc-550a-751c-bbef-eff7f2da9673
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+- Conformance suites per capability run against the native and the guest
+  implementation of the same mode.
+- Built-in modes are allowed to derive from each other and override single
+  capability slots, the same mechanism extensions use; extensions can derive
+  from built-in modes (=user/my-org-mode= from =core/org-mode= with different
+  keyword faces) and can register a mode for a file type rule, replacing the
+  built-in choice.
+- Every built-in command is either expressible as effects or on the justified
+  core-only list; the effect coverage audit keeps that list complete and
+  current.
+- The controller frontend protocol is generated from the same WIT world, so
+  a parent process, a guest and a built-in call the same host operations, as
+  decision-controller-frontend requires.
+- Emacs-style advice on arbitrary functions is replaced by explicit
+  mechanisms: rebinding, mode derivation with slot override, event
+  subscriptions and declared variables. Each is bounded and introspectable.
+
+* Performance discipline for extensions
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d4268a04c027
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+| Rule                       | Mechanism                                                                                                     |
+|----------------------------+---------------------------------------------------------------------------------------------------------------|
+| No guest code on hot paths | The contract has no per-row, per-cell or per-keystroke method; extensions contribute data to those paths      |
+| Never block the UI         | Every guest call is a worker job; the UI adopts results through the notifying channel                         |
+| No loading states          | Previous complete content stays until guest results are ready; only a deadline overrun is reported            |
+| Bounded time               | Epoch deadlines per call class, set from configuration with defaults; the permit cancels on supersession      |
+| Bounded memory             | A resource limiter per instance; bounded record counts per answer                                             |
+| Caching of answers         | Fact tables keyed by buffer content generation, extension content hash and the generation of variables read   |
+| Batching                   | One call per job returns a list of records; range requests cover the viewport plus a prefetch margin          |
+| Coalescing                 | Event subscriptions are coalesced and delivered after frame publication, never inline in input handling       |
+| Startup                    | Registration metadata, bindings and faces live in the startup image; instances start on first trigger         |
+| Trigger-armed work         | Generated buffers declare their triggers instead of a polled version; the epoch ticker runs only during calls |
+| Attribution                | Guest calls are telemetry spans with the extension and capability named; =describe-extension= shows its cost  |
+| Measured changes           | Host changes follow the measurement recipe; new guest-facing adoption paths get allocation regressions        |
+
+* Safety
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d425d33fe336
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+- Capabilities are WIT imports. An extension's world lists what it imports;
+  the host links only what the user granted. Defaults: read the snapshots it
+  is handed, its own key-value state, its own log. Grantable, scoped as
+  narrowly as possible: reading other buffers, reading files under a declared
+  root through a read-only WASI preopen, a clock, the clipboard, running a
+  named external tool through the host's =run_command= with deadlines and
+  an allowlist, and network access to declared hosts. Grants live in the
+  configuration image and are shown by =describe-extension=.
+- No host operation writes a viewed file. The survey write-back stays a core
+  command, as decision-survey-writes describes.
+- Crash isolation is the sandbox plus validation: a guest cannot corrupt host
+  memory, and its output is checked before adoption. Extensions are pinned by
+  content hash; a changed hash requires the user to accept the new version.
+- The browser demo keeps its explicit unavailable errors for capabilities its
+  runtime cannot supply.
+
+* Ease
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d4244b7254c8
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+- Languages. Rust first, because WIT bindings and debugging are most mature
+  there. Then one scripting path for configuration and =M-:=: either an
+  interpreter shipped as one shared guest component, so small scripts need no
+  compile step, or a compiled typed Lisp. TypeScript through a component
+  toolchain is the third candidate; its runtime makes components large and
+  instantiation slower, which the language spike measures.
+- Hot reload. Extensions keep durable state in the host's state store, not in
+  instance memory, so reloading is: compile and check the new component,
+  instantiate it, swap it in atomically, let in-flight calls on the old
+  instance finish or cancel. =config-reload= does the same for the image.
+- Configuration as an extension. User configuration is a guest in the =user=
+  namespace evaluated when the startup image is built; its bindings,
+  variables and faces become image data, so startup cost does not grow with
+  configuration.
+- Introspection. =describe-command=, =describe-mode=, =describe-variable= and
+  =describe-extension= read the registries; =M-.= jumps to an extension's
+  source through its manifest; guest panics carry symbolized backtraces into
+  =*log*=; Wasmtime's debug information supports a native debugger when
+  needed.
+
+* Core-only, with reasons
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d42315d0a236
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+| Stays core-only                                   | Reason                                                                      | What an extension does instead                                      |
+|---------------------------------------------------+-----------------------------------------------------------------------------+---------------------------------------------------------------------|
+| Presenter, canvas paint, compositor               | Per-cell, sole terminal writer (ADR 0001); 8 ms budget and zero allocation  | Faces, spans, annotation sources, retained surfaces                 |
+| Input decoding, keymap resolution, the dispatcher | Per keystroke; the dispatcher enforces admission and publication invariants | Bindings, commands, region-context maps                             |
+| Cursor motion and display correspondence          | Per keystroke; frame consistency rules                                      | Facts that define boundaries; commands that move point by effect    |
+| Scheduler, worker pool, generation adoption       | It is the enforcement mechanism for every budget                            | Declares jobs and deadlines through the contract                    |
+| Startup image loader                              | Runs before the first frame                                                 | Contributes image data at build time                                |
+| The Org renderer                                  | Shared by every document mode; performance-critical layout                  | Projects its format to Org text, as Markdown does, or supplies rows |
+| Writing viewed files                              | The viewer's read-only rule                                                 | Writes its own state through the state store                        |
+
+Every row restricts when code runs or who enforces an invariant, never which
+features may exist. Built-in modes are bound by the same rows.
+
+* Open questions for the user
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d42227ba61d0
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+1. Is "one contract, two linkages" the intended reading of one world, with
+   the rule that native-only methods may make something faster but never make
+   something possible?
+2. Should guest commands always run off the UI thread, landing in the same
+   frame when they finish quickly, as recommended, or may a tiny synchronous
+   budget on the UI thread be allowed for keystroke-rate commands?
+3. Is the browser demo allowed to report extensions as unavailable until the
+   browser spike shows a path worth carrying?
+4. May extensions replace a built-in mode for a file type and derive from
+   built-in modes, overriding single capabilities?
+5. Should extensions be allowed to run external tools at all, through the
+   host with a user-granted allowlist, or is that reserved for built-ins and
+   controller processes?
+6. Native extensions (shared libraries) are excluded by decision-extensions.
+   Is that final, with tree-sitter grammars compiled to Wasm as the answer for
+   language packs?
+7. Should the controller frontend protocol be generated from the same WIT
+   world, making the WIT world the one schema for host operations?
+8. May one extension call another's exported commands or capabilities, and
+   only through the dispatcher, or should composition wait?
+9. Which scripting path should configuration and =M-:= use: an interpreter
+   component, a compiled typed Lisp, or TypeScript?
+
+* Spikes
+:PROPERTIES:
+:ID: org:01a1b1bc-5509-739e-8941-d42114a73ed2
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+
+Ranked by how much later work depends on the answer. All are parked until
+promoted; each runs on a branch that does not merge, and its deliverable is a
+result note.
+
+| Rank | Card                                                               | Measurable question                                                                                            | Size               | Gate                                                                       |
+|------+--------------------------------------------------------------------+----------------------------------------------------------------------------------------------------------------+--------------------+----------------------------------------------------------------------------|
+|    1 | [[file:../C1095/index.org][Wasmtime host cost baseline]]           | Build size, no-extension startup, load and instantiate, call round trip, epoch overhead, deadline stop, memory | Two to three days  | Cost table; unchanged no-extension startup; go or no-go on Wasmtime        |
+|    2 | [[file:../C1096/index.org][Native and guest capability parity]]    | Overhead factor of a guest outline capability over native, and which phase dominates                           | Three to five days | Same outlines on the corpus; zero per-frame change; WIT gaps classified    |
+|    3 | [[file:../C1097/index.org][Runtime-registered names and commands]] | Can registration become dynamic without key-dispatch cost, allocation or help-output change                    | About a week       | Identical help and =M-x=; instruction guard null; zero warm allocation     |
+|    4 | [[file:../C1098/index.org][Effect coverage audit]]                 | Which built-in commands cannot be written as typed effects over a snapshot, and why                            | One to two days    | Every command classified; effects typed; core-only items justified         |
+|    5 | [[file:../C1099/index.org][Deferred guest commands]]               | Key-to-effect latency against native; deadline-to-stop time; any mixed frames                                  | Three to four days | Responsive tmux run; clean =frame_check.py=; traps attributed in telemetry |
+|    6 | [[file:../C1100/index.org][Range annotation provider]]             | Zero guest calls and allocation on warm scroll; prefetch margin needed to hide guest latency                   | Three to four days | No =source_scroll_harness= regression; no mixed span generations           |
+|    7 | [[file:../C1101/index.org][Guest language comparison]]             | Size, instantiation, memory and edit-to-reload time per language                                               | About a week       | Same behaviour test in each; recommendation for the user                   |
+|    8 | [[file:../C1102/index.org][Browser extension path]]                | Latency and build-size cost of interpreter, host bridge or unavailable                                         | Three to five days | Recorded costs; one recommended path                                       |
+
+The first two spikes decide whether the design holds: if Wasmtime's costs or
+the guest overhead on prepare-time capabilities are disqualifying, revisit
+the runtime choice before anything else. The registry and effect work can
+start in parallel with them, since it improves the core regardless of
+extensions.

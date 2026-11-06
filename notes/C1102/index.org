@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1102
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1f10-7643-93f2-169715b267b4
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1102 — Extension execution in the browser demo
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1f10-7643-93f2-1696d834bede
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Browser demo: whether extensions can run where peregrine itself is
+the WebAssembly guest. The browser build compiles the viewer to
+=wasm32-wasmer-wasi= and runs it in Wasmer's browser runtime
+([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-browser-wasm][decision-browser-wasm]],
+[[file-rev:16fa7c681:docs/context/browser-demo.org][browser platform doc]]). A
+native engine such as Wasmtime cannot run inside that guest, and the browser
+subset already reports host integrations it cannot supply as explicitly
+unavailable.
+
+Target: decide among three paths and record the evidence: an interpreter
+compiled into the guest (for example wasmi, which is pure Rust and has fuel
+metering but no native component model support), a bridge in which the
+browser host instantiates the extension with the browser's own engine and
+exchanges calls with the guest asynchronously, or reporting extensions as
+unavailable in the browser demo. The extension contract is asynchronous and
+never needs the guest to call back into the host mid-frame, which keeps the
+first two paths possible.
+
+Reuse: the browser build and observers in =browser-demo/=; the platform
+module that already gates browser differences
+([[file-rev:16fa7c681:src/platform.rs][platform.rs]]); the outline capability from
+the native and guest parity spike as the workload.
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked last.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1f10-7643-93f2-1695244e5749
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Spike branch that does not merge; the deliverable is the result note
+and a recommendation.
+
+Gate: for each path tried, the browser build size change and the latency of
+the outline capability on a fixed file are recorded; the note recommends one
+path or confirms the unavailable error, with the reason.
+
+* TODO Browser extension path decision
+:PROPERTIES:
+:ID: org:01a1b1b9-1f10-7643-93f2-16947053b5e7
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable question: what latency and build-size cost does each browser
+path impose on the outline capability, and is any of them worth carrying
+before the native extension host exists?

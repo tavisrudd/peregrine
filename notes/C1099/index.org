@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1099
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1e31-71b0-9221-2cc3ebeb93f0
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1099 — Deferred guest commands under deadlines
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1e31-71b0-9221-2cc21e7f4d80
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Global: running an extension command when a key, mouse action or
+=M-x= names it. The window plan requires that nothing an extension does blocks
+or crashes the UI loop and that extension results apply only if their
+generation still matches ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]),
+and the viewer never shows a loading state
+([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-no-loading-states][decision-no-loading-states]]).
+Native commands today run synchronously on the UI thread.
+
+Target: a guest command runs on an extension worker with a deadline; the UI
+thread keeps handling input; the command's effects are adopted through the
+dispatcher when they arrive, in the same frame when they arrive quickly, and
+dropped if a newer input or generation superseded them. A runaway guest is
+stopped by its epoch deadline and reported in =*log*= with a typed timeout,
+while the previous frame stays on screen. Interactive prompts are effects with
+a continuation, so a guest never waits on the minibuffer.
+
+Reuse: the worker-to-UI notifying channel and doorbell from
+[[file-rev:16fa7c681:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]];
+generation-checked adoption used by previews; =scripts/frame_check.py= for
+frame consistency; the interaction telemetry spans
+([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-interaction-telemetry][decision-interaction-telemetry]]).
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked fifth. Depends on the Wasmtime cost baseline
+and the runtime registry prototype.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1e31-71b0-9221-2cc146539fc0
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Spike branch that does not merge; the deliverable is the result note.
+
+Gate: with a guest that sometimes loops forever and sometimes answers in a
+few milliseconds, typing and scrolling stay responsive in a private tmux
+session; =scripts/frame_check.py= reports no mixed frames; the deadline trap
+appears in =*log*= and the interaction statistics attribute the time to the
+extension; a superseded command's effects are never applied.
+
+* TODO Deferred guest command adoption
+:PROPERTIES:
+:ID: org:01a1b1b9-1e31-71b0-9221-2cc0e2ccad2e
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable questions: the latency from key to adopted guest effects
+for a fast guest command, against the same command native; the time from
+deadline to stop for a runaway guest; and whether any frame mixes states.

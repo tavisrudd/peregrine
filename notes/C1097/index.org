@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1097
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1d96-7597-8893-d1b3ea872f3f
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1097 — Runtime-registered names, commands and modes
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1d96-7597-8893-d1b287414345
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Global: the registries of names, commands, keymaps and major modes.
+Today every name is static: =Namespace= holds =&'static [&'static str]=,
+=Name= and =CommandName= hold =&'static str= in
+[[file-rev:16fa7c681:src/command_name.rs][command_name.rs]] and
+[[file-rev:16fa7c681:src/tui/keymap.rs][keymap.rs]]; =Command= is a closed enum
+routed by one =match= in [[file-rev:16fa7c681:src/tui/commands.rs][commands.rs]];
+modes are =static MajorMode= records; and =Mode::Custom(u32)= and
+=Context::Custom(u32)= exist as placeholders marked for "the planned extension
+host". An extension cannot add a command, mode or namespace without a change
+to the core.
+
+Extensions must register commands with doc strings that appear in =M-x= and
+=*help*= ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-commands][decision-commands]]), under their own
+namespace ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][decision-mode-names]]), through the
+one dispatcher ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-command-dispatch-authority][decision-command-dispatch-authority]]),
+which requires interned identities and no allocation during admission.
+
+Target: names become interned identities in a session-lifetime table whose
+built-in entries are still static; commands become entries in a descriptor
+registry (name, doc, interactive spec, scope, implementation that is either a
+native function or a guest export); modes can be registered at load time and
+derive from a built-in parent, overriding single capability slots. Key
+dispatch, =M-x= and =*help*= output must not change for built-ins.
+
+Reuse: the shared immutable =KeyBindings= built once per session; the
+=MajorMode= parent chain; the one name renderer =NameDisplay::render=.
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked third.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1d96-7597-8893-d1b1d7a3204b
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Exploratory branch that does not merge; the deliverable is a measured
+prototype and a note on the migration shape, for a later implementation card.
+
+Gate: =*help*= and =M-x= candidate output are identical for built-ins; key
+dispatch shows no instruction regression under =scripts/bench_fast.py= with an
+A/A null; the warm key-dispatch allocation regression stays at zero; a test
+registers a command, a binding and a derived mode at runtime and invokes them
+by key and by =M-x=.
+
+* TODO Dynamic registry prototype
+:PROPERTIES:
+:ID: org:01a1b1b9-1d96-7597-8893-d1b0473da8f8
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable question: can names, commands and modes be registered at
+runtime with no change to key-dispatch cost or allocation, and no change to
+built-in help and =M-x= output? Record which static assumptions resisted the
+change and what the full migration would touch.

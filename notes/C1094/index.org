@@ -77,3 +77,25 @@ spikes, each with a measurable question.
 Survey existing docs, cards and code on Wasm, extensions and customization;
 write the report; propose spikes. Spike cards are drafted for the user to
 approve and stay parked until promoted.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b1bc-751a-72d3-9736-3cf8fa89512f
+:ADDED: [2026-11-06 Fri 09:41]
+:END:
+The report, =report--extension-api-design.org= in this card's directory,
+recommends one capability contract with two linkages: built-ins implement the
+Rust traits natively, extensions implement the same contracts as WebAssembly
+components wrapped by host adapters, and the contract is shaped by timing
+class so no guest code runs on per-frame or per-keystroke paths. It weighs a
+scripted core, a separate plugin API and all-Wasm built-ins against that
+recommendation, lists the justified core-only areas and open questions for
+the user, and ranks eight spikes, all parked:
+[[file:../C1095/index.org][Wasmtime host cost baseline]],
+[[file:../C1096/index.org][native and guest capability parity]],
+[[file:../C1097/index.org][runtime-registered names, commands and modes]],
+[[file:../C1098/index.org][effect coverage audit]],
+[[file:../C1099/index.org][deferred guest commands]],
+[[file:../C1100/index.org][range annotation provider]],
+[[file:../C1101/index.org][guest language comparison]] and
+[[file:../C1102/index.org][browser extension path]].

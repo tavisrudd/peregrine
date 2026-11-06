@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1100
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1e79-7443-bef7-aa7dc71ae56c
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1100 — Range annotation provider for extensions
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1e79-7443-bef7-aa7cdbc43a5b
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Source views and document windows: extension-supplied styling over
+visible text, such as highlighting words, marking lines or adding inline
+annotations. The render ADR already describes the boundary: an extension may
+publish a window- or buffer-scoped annotation source that answers a bounded
+range request with immutable spans, a generation and a deadline, and is never
+called per cell or per line in the compositor
+([[file-rev:16fa7c681:docs/adr-0001-render-system.org][ADR 0001, Extension boundary]]).
+Nothing implements it, and the window plan notes Neovim's decoration provider
+as the model and warns that callbacks on the paint path would break the input
+deadline.
+
+Target: an annotation source capability whose spans are requested for the
+viewport plus a prefetch margin on a worker, cached per buffer generation and
+range, and merged into the single paint sweep as another sorted span stream,
+so scrolling within the cached margin calls no guest code.
+
+Reuse: =SourceFace= and =RowFace= span records and the named face table
+(=FaceId= in [[file-rev:16fa7c681:src/tui/faces.rs][faces.rs]]); the viewport
+prefetch and cancellation already used for syntax highlighting; the
+=source_scroll_harness= in the measurement recipe.
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked sixth.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1e79-7443-bef7-aa7bdbc3b8dc
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Spike branch that does not merge; the deliverable is the result note.
+
+Gate: with a guest annotation source active, =source_scroll_harness= shows no
+regression in the draw path against a retained binary; scrolling inside the
+prefetch margin makes no guest call; a slow source leaves the previous spans
+visible and never paints a frame that mixes span generations.
+
+* TODO Viewport annotation spans
+:PROPERTIES:
+:ID: org:01a1b1b9-1e79-7443-bef7-aa7ae325a26a
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable question: can range-scoped extension spans keep the warm
+scroll path at zero guest calls and zero allocation, and how large must the
+prefetch margin be to hide guest latency during fast scrolling?

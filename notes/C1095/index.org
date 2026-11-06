@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1095
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1d04-746c-8687-9872ecb29113
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1095 — Wasmtime host cost baseline for extensions
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1d04-746c-8687-98714596eb4b
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Global: the extension host that would run sandboxed WebAssembly
+extensions inside the native viewer. Today peregrine embeds no WebAssembly
+runtime, and the window plan decides that extensions run in-process as
+sandboxed WebAssembly components ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]),
+while startup must stay ready within 7 ms and paint within 16 ms with
+extensions installed ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]).
+
+Nobody has measured what embedding a runtime costs this binary: build time and
+size, the startup path when no extension is used, loading a precompiled
+component from the startup image directory, instantiating it, a host-to-guest
+call that passes a small list of fixed records, interrupting a runaway guest
+by epoch deadline, and resident memory per instance. Every later design
+choice (lazy instantiation, one instance per extension, off-thread calls)
+rests on these numbers, so they come first.
+
+Target: a table of those costs for Wasmtime with the component model, the
+pooling instance allocator and epoch interruption, measured on this host
+against the current binary, with a go or no-go on Wasmtime as the native
+engine.
+
+Reuse: =WorkerJob= and =WorkerPermit= in
+[[file-rev:16fa7c681:src/worker.rs][worker.rs]] for the off-thread call and its
+deadline; the worker-to-UI result hop in
+[[file-rev:16fa7c681:src/worker/ui_channel.rs][ui_channel]], which already wakes the
+UI thread in under a microsecond; the startup and instruction guards in
+[[file-rev:16fa7c681:docs/context/measurement.org][the measurement recipe]].
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked first.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1d04-746c-8687-9870fec8ec02
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Spike on a branch that does not merge; the deliverable is the result note
+under the task. A feature-gated host crate or module and a trivial guest
+component are enough. No change to main.
+
+Gate: the cost table is recorded with the toolchain and Wasmtime versions;
+the no-extension startup path shows no added system calls or measurable time
+under =scripts/bench_fast.py=; an infinite-loop guest is stopped by its epoch
+deadline without delaying UI input; the note ends with a go or no-go and the
+reason.
+
+* TODO Wasmtime cost table
+:PROPERTIES:
+:ID: org:01a1b1b9-1d04-746c-8687-986f9b32b6f1
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable questions, each answered with a number and its spread:
+binary size and clean build time added by the feature; startup system calls
+and time with the feature built but no extension installed; time to load a
+precompiled component from a file and instantiate it, cold and from a warm
+pool; round-trip time of one call passing and returning a list of fixed
+records of a few sizes; slowdown of a compute loop under epoch interruption;
+time from deadline to trap; resident memory per idle instance. Stop when the
+table is complete or a cost is clearly disqualifying.

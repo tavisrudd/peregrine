@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1101
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1ec5-723a-b4ef-2810e16bf5a8
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1101 — Extension guest language comparison
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1ec5-723a-b4ef-280f72ec46a8
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Global: the languages extension authors write in. The window plan
+prefers typed guest languages, names TypeScript as a strong candidate if the
+toolchain enforces immutability at the boundary, and welcomes a fast typed Lisp
+compiled to WebAssembly ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]);
+=M-:= evaluates an expression in the sandbox
+([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-commands][decision-commands]]). Configuration is to be an
+extension compiled into the startup image
+([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]). No language has been tried.
+
+Target: the same small extension (one command with a doc string, a derived
+mode that overrides one capability such as keyword faces, and a generated
+buffer) written in Rust, in TypeScript through a component toolchain, and in
+one Lisp candidate (an interpreter shipped as one shared guest component, or
+a compiled Lisp), compared on component size, instantiation time, memory,
+call latency, edit-to-reload time and how naturally the generated bindings
+read.
+
+Reuse: the WIT interface drafted by the native and guest parity spike; the
+Wasmtime cost baseline harness.
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked seventh. Its result goes to the user as a
+language decision.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1ec5-723a-b4ef-280eda593456
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Spike branch that does not merge; the deliverable is a comparison
+table and a recommendation for the user to decide.
+
+Gate: all three variants pass the same behaviour test; the table records the
+measured costs and the edit-to-reload loop for each; the note states which
+language serves configuration and =M-:=, and which serves packaged
+extensions.
+
+* TODO Same extension in three languages
+:PROPERTIES:
+:ID: org:01a1b1b9-1ec5-723a-b4ef-280dead21f78
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable question: what do component size, cold instantiation,
+memory and edit-to-reload time cost in each language, and does an interpreter
+component make =M-:= and configuration practical without a compile step?

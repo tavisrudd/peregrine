@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1098
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1094 extension API design (2026-11-06)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:afc5cc5534fc70e36
+:ID: org:01a1b1b9-1de2-73ed-a9d9-711aa8c985f3
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+#+filetags: :parked:
+#+title: C1098 — Effect coverage audit of built-in commands
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b1b9-1de2-73ed-a9d9-71195c9aea4e
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Global: the set of typed effects a command may return. The design
+card's rule against arbitrary limits is that anything a built-in command can
+do, an extension command can also request, as a typed effect applied by the
+owner of the state ([[file-rev:16fa7c681:docs/window-and-position-plan-2026-09-28.org::decision-immutable][decision-immutable]]:
+extensions receive read-only snapshots and return effects). Today built-in
+commands mutate session state directly through =SessionRuntime= in
+[[file-rev:16fa7c681:src/tui/commands.rs][commands.rs]], so nobody knows which of
+them could be expressed as effects and which need something more.
+
+Target: a classification of every built-in command into: expressible today as
+a short list of effects over a snapshot (move point, set folds, visit a
+buffer, split a window, show a message, set a variable, start a job, prompt);
+expressible once a named new effect exists; or genuinely core-only, with the
+reason (for example, it runs on every keystroke inside the movement
+correspondence, or it enforces a dispatcher invariant). The result is the
+effect vocabulary draft and the justified core-only list.
+
+Reuse: the command list generated for =*help*= from the keymap in
+[[file-rev:16fa7c681:src/tui/help.rs][help.rs]]; the dispatcher work recorded on
+[[file:../C569/index.org][the dispatcher and nonblocking UI card]].
+
+Origin: [[file:../C1094/index.org][the extension API design card]] and its report =report--extension-api-design.org=, spike ranked fourth. Research only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b1b9-1de2-73ed-a9d9-711890df5b4f
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Research only: no code. The deliverable is a table in this card or a
+report beside it.
+
+Gate: every built-in command is classified; each proposed effect has a typed
+shape and an owner; each core-only command names the timing class or
+invariant that keeps it there.
+
+* TODO Command effect classification
+:PROPERTIES:
+:ID: org:01a1b1b9-1de2-73ed-a9d9-711794128812
+:ADDED: [2026-11-06 Fri 09:37]
+:END:
+
+Measurable question: which built-in commands cannot be written as typed
+effects over a snapshot, and why? Each such command is either a missing
+effect to add or a justified core-only item.
