@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1106
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-11-06): minimize Wasm serialization and speed up guest execution, measured on the C1096 harness
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b359-335e-731a-ac31-7fa15200a4ee
+:ADDED: [2026-11-06 Fri 17:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-06 Fri 17:12]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1106 — Guest boundary and execution tuning
+#+date: 2026-11-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b359-335e-731a-ac31-7fa0ce7930bd
+:ADDED: [2026-11-06 Fri 17:12]
+:END:
+
+Global: the extension host that runs sandboxed WebAssembly extensions in the
+native viewer. The parity spike on [[file:../C1096/index.org][C1096]] served the
+JSON source-view outline both natively and from a Wasm guest running the same
+code. A guest job costs 1.8 to 2.2 times the built-in. About 95% of the guest's
+time is tree-sitter and the outline walk running as Wasm (1.7 to 2.1 times
+native); the boundary costs 2 to 6%, and its largest phase is decoding, mostly
+the host allocating a string per symbol name. In the source view the guest
+also pays a second full parse that the built-in avoids by reusing the colour
+parse.
+
+Extension speed decides how much work users can move out of the core without
+paying for it, which is what the user's capability-parity decision relies on
+([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]).
+
+Target: measure how close a guest can get to native, and what a declarative
+extension saves, by trying each lever against the C1096 baseline on the same
+inputs (1.8 KB, 99 KB, 1 MB and 4 MB JSON):
+
+- Boundary: symbol names returned as byte ranges into the text instead of
+  strings; the host reading the packed answer directly from guest linear
+  memory and decoding straight into its fact tables, skipping the lift copy.
+- Guest execution: a per-job arena (bump) allocator in place of the default
+  Wasm allocator; guest build tuning (opt-level 3, LTO, one codegen unit,
+  =simd128=, tree-sitter C built optimized with SIMD, =wasm-opt -O3=);
+  confirm the engine keeps guard-page bounds-check elision (32-bit memories,
+  guard regions kept).
+- Declarative: the same JSON outline produced from a tree-sitter query file
+  run natively by the host, against both the native outline and the guest.
+
+Reuse: the C1096 spike branch =claude/C1096= (guest in =spike/=, host adapter
+=GuestOutline=, conformance and corpus tests, phase timing, the
+=warm_guest_outline_tree_redraw...= allocation test); the C1095 harness and
+=spike/measure.sh=; the measurement recipe in =docs/context/measurement.org=.
+
+Origin: user request, 2026-11-06, after the C1096 results.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b359-335e-731a-ac31-7f9fef9e302b
+:ADDED: [2026-11-06 Fri 17:12]
+:END:
+
+Spike on a branch that does not merge; the deliverable is the result note.
+
+Gate: every lever is measured with the C1096 phase breakdown and an A/A null,
+with outlines still identical on the C1096 conformance and corpus tests; the
+note gives the per-lever and combined guest-to-native ratio, the boundary share
+after the boundary levers, and the declarative query arm's cost against native
+and guest, and recommends which levers become host and guest-toolchain
+defaults.
+
+* TODO Lever measurements
+:PROPERTIES:
+:ID: org:01a1b359-335e-731a-ac31-7f9e9005b310
+:ADDED: [2026-11-06 Fri 17:12]
+:END:
+
+Measure each lever alone, then the best combination. Stop when the table is
+complete or a lever proves infeasible, recording why.
