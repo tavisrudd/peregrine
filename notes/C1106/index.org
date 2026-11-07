@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1106
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-11-06): minimize Wasm serialization and speed up guest execution, measured on the C1096 harness
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-06 Fri 17:12]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-06 Fri 18:08]
+  Note: 655022e38; spike branch claude/C1106 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -76,10 +80,15 @@ after the boundary levers, and the declarative query arm's cost against native
 and guest, and recommends which levers become host and guest-toolchain
 defaults.
 
-* TODO Lever measurements
+* DONE Lever measurements
 :PROPERTIES:
 :ID: org:01a1b359-335e-731a-ac31-7f9e9005b310
 :ADDED: [2026-11-06 Fri 17:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-06 Fri 18:08] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measure each lever alone, then the best combination. Stop when the table is
