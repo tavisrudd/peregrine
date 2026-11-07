@@ -89,3 +89,261 @@ For each language, also measure the REPL round trip from submitting an
 expression to its result: compile time with Cranelift and with Winch where the
 language compiles to Wasm, and the gain from a build-time snapshot of the
 guest's initialized state (Wizer) for interpreter guests.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63e22569f695
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+Recommendation: bootstrap configuration and =M-:= with an interpreter
+shipped as one shared guest component and snapshotted at build time. Steel
+Scheme fits that today: an expression evaluates in 0.13 ms on a warm instance,
+an edited extension reloads by evaluating its source in 2 to 3 ms with no
+build and no Wasm compile, a fresh process reaches its first answer in
+0.66 ms, and a live instance costs about 1.5 MB. Users need no toolchain at
+all for configuration: the guest evaluates source text. Write packaged
+extensions, and anything that runs per keystroke over text, in Rust: its
+component is 36 KB, instantiates from the warm pool in 2.3 µs, answers calls
+in under a microsecond and rebuilds in about 0.6 s. Keep TypeScript as the
+typed scripting candidate in the same shared-runtime shape (one JavaScript
+engine component compiled once, extensions loaded as bundled scripts), which
+measured faster still on =eval= (15 µs) and reload (0.3 ms), but which needs
+a type stripper and =tsc= on the user's side and a 12 MB engine.
+
+All three variants pass the same behaviour test against the same host and
+the same WIT world. What keeps the final choice open:
+
+- The contract is the WIT world, not a language. The host adapter
+  ([[file-rev:9524a4791:src/ext_lang.rs][ext_lang.rs]]) has no language branch;
+  each language's glue lives inside its guest (the Steel value converter, the
+  TypeScript build script).
+- Every interpreter answers the same =eval= export, so =M-:= is one host
+  command whatever the guest. A compiled language answers an error and the
+  host compiles the expression instead.
+- The snapshot is a generic build step (Wizer over any core module, then the
+  WIT embedded again), so the image builder treats every interpreter alike.
+- Interpreters are about 340 to 680 times slower than Rust on a byte-scanning
+  capability (keyword faces over 64 KB: 68 ms in Steel, 136 ms in
+  TypeScript, 0.20 ms in Rust). Per-keystroke capabilities over large text
+  should be Rust or declarative data the host runs natively (as the C1106
+  query arm does), whichever scripting language wins.
+
+*** Comparison
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63e1e67877a9
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+Medians on one pinned core (AMD Ryzen AI 9 HX 370, CPU 21, =choom -n 1000=),
+load average 3.1 to 3.7 from a parallel build on other cores. Spreads (10th to
+90th percentile) are within 10 % of the median except where noted. "Steel" is
+the Wizer snapshot with the extension source evaluated; the last column is the
+same component without a snapshot. Cold figures are fresh processes from a
+precompiled artifact; warm figures are pooled instances in one process.
+
+| Measure                                     | Rust         | TypeScript      | Steel           | Steel, no snapshot |
+|---------------------------------------------+--------------+-----------------+-----------------+--------------------|
+| Component size                              | 36 KB        | 12.0 MB         | 22.2 MB         | 4.5 MB             |
+| Precompiled artifact (Cranelift)            | 117 KB       | 36.9 MB         | 30.0 MB         | 11.6 MB            |
+| Cranelift compile, one core                 | 51 ms        | 10.2 s          | 3.8 s           | 2.5 s, all cores   |
+| Winch compile, one core                     | 7.7 ms       | 1.18 s          | 0.42 s          | not measured       |
+| Cold: engine to first answer                | 0.41 ms      | 1.82 ms         | 0.66 ms         | 184 ms             |
+| Cold: of which deserialize                  | 0.15 ms      | 0.73 ms         | 0.28 ms         | 0.33 ms            |
+| Cold: process memory added                  | 3.3 MB       | 8.2 MB          | 6.5 MB          | 25.9 MB            |
+| Warm instantiate                            | 2.3 µs       | 3.3 µs          | 2.3 µs          | 39 µs              |
+| Warm instantiate and registration call      | 5.8 µs       | 289 µs          | 76 µs           | 189 ms             |
+| Memory per live instance after registration | 23 KB        | 1.57 MB         | 1.49 MB         | 18.3 MB            |
+| Same, after a 4 KB keyword faces call       | 37 KB        | 1.90 MB         | 2.60 MB         | 18.3 MB            |
+| Call: =describe=                            | 0.57 µs      | 67 µs           | 3.0 µs          | 3.0 µs             |
+| Call: =run-command=                         | 0.44 µs      | 28 µs           | 2.1 µs          | 2.2 µs             |
+| Call: keyword faces, 55 bytes               | 0.43 µs      | 131 µs          | 61 µs           | 63 µs              |
+| Call: keyword faces, 4 KB                   | 13 µs        | 8.6 ms          | 4.4 ms          | 4.9 ms             |
+| Call: keyword faces, 64 KB                  | 0.20 ms      | 136 ms          | 68 ms           | 74 ms              |
+| =M-:= one-liner, warm                       | 60 ms (host) | 15 µs           | 0.13 ms         | 0.14 ms            |
+| Edit to running, development loop           | 0.6 s        | 0.3 ms + strip  | 2.2 ms          | 2.2 ms             |
+| Edit to running, rebuilt component          | 0.6 s        | 13 s (4.1 s)    | 21 s (17 s)     | 19 s               |
+
+- Steel's warm spreads are wider: the 4 KB and 64 KB faces calls run 15 to
+  17 % above the median at the 90th percentile, and the unsnapshotted
+  registration call 28 %.
+- TypeScript's warm registration call (289 µs) is the pool resetting and
+  touching the engine's snapshotted heap on first use; Steel's (76 µs) is the
+  same effect at a smaller heap.
+- Edit to running, development loop: Rust is =cargo build= of the guest
+  crate (0.43 s) plus =wasm-tools component new=, then 51 ms Cranelift (8 ms
+  Winch) and 0.2 ms to instantiate and register. TypeScript is the extension
+  bundled as a script and evaluated into a running engine instance (0.32 ms;
+  0.70 ms including a fresh instance and registration) after =esbuild= strips
+  types (under 10 ms as a process); =tsc= type checking adds 0.4 to 0.5 s when
+  wanted. Steel evaluates the edited source into a running instance (2.2 ms;
+  3.05 ms from a fresh instance of the bare snapshot, which holds the booted
+  engine and no extension).
+- Edit to running, rebuilt component, with the Winch figure in brackets:
+  TypeScript is 2.9 s to type check, bundle and componentize (which runs
+  Wizer over SpiderMonkey) plus the compile. Steel is 16 s of =cargo= (the
+  source is embedded, so the LTO link of the interpreter reruns), 0.9 s of
+  Wizer and the compile; a build that hands the source to the snapshot step
+  instead of embedding it would drop the 16 s.
+- weval ahead-of-time compilation of the TypeScript guest (=build.sh ts-aot=)
+  halves its compute (keyword faces over 4 KB: 4.4 ms; =describe=: 53 µs) at
+  15.1 MB of component, 43 MB of artifact, a 5.3 s build and 2.3 ms cold.
+
+*** REPL round trip
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63e032d8433c
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+| Language   | Path                                                     | Round trip                         |
+|------------+----------------------------------------------------------+------------------------------------|
+| Steel      | =eval= in the guest, warm instance                       | 0.13 ms                            |
+| TypeScript | =eval= in the guest, warm instance, JavaScript only      | 15 µs                              |
+| TypeScript | type strip with =esbuild= first                          | under 10 ms process, 0.36 ms warm  |
+| Rust       | =rustc= to a core module with =run() -> i64=             | 57 to 62 ms                        |
+| Rust       | then Cranelift compile                                   | 0.31 ms                            |
+| Rust       | or Winch compile                                         | 0.28 ms                            |
+| Rust       | then instantiate and call                                | 7 µs                               |
+
+- The Rust figure is a lower bound: the expression has no extension API in
+  scope. Building against the guest's bindings is a =cargo= build against
+  prebuilt dependencies, about the 0.43 s of the development loop.
+- For a 292-byte module both compilers cost about 0.3 ms, mostly fixed engine
+  work, so the compiler choice does not matter for =M-:= in a compiled
+  language; =rustc= dominates. On whole components Winch compiles 6.6 to
+  9 times faster than Cranelift. Its code runs slower; that was not measured.
+- Wizer for interpreter guests: Steel's first answer drops from 184 ms to
+  0.66 ms, a fresh pooled instance with registration from 189 ms to 76 µs,
+  and memory per instance from 18.3 MB to 1.5 MB, because every instance
+  copies the snapshot's booted heap on write instead of booting its own.
+  The price is size: 4.5 MB of component becomes 22.2 MB, and 11.6 MB of
+  artifact 30.0 MB. componentize-js always snapshots, so TypeScript has no
+  unsnapshotted arm.
+
+*** How the bindings read
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63df332884f2
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+Rust (=wit-bindgen= 0.46): the world becomes a trait with plain types, and
+=result= becomes =Result=. Nothing to learn beyond the WIT.
+
+#+begin_src rust
+impl Guest for Demo {
+    fn run_command(name: String, args: Vec<String>) -> Result<Vec<Buffer>, String> {
+#+end_src
+
+TypeScript (=jco guest-types= 1.41): plain interfaces and functions;
+=list<u32>= becomes =Uint32Array=, and the =err= arm of a =result= is a thrown
+value. A one-line =satisfies typeof Ext= in the module checks it implements
+the whole world. Two traps: every record's doc comment is emitted twice, and
+WIT offsets are UTF-8 bytes while JavaScript strings index UTF-16 units, so
+the guest must encode text before reporting positions.
+
+#+begin_src typescript
+export function runCommand(name: string, args: readonly string[]): Buffer[] {
+  if (name !== "demo/hello") throw `unknown command ${name}`;
+#+end_src
+
+Steel: there is no binding generator. Records cross as positional lists that
+a Rust converter, written once per world in the shared interpreter
+component, turns into WIT values. A typed mapping (WIT records as Steel
+structs, checked at the boundary) would be a generator we write and own.
+
+#+begin_src scheme
+(define (run-command name args)
+  (if (equal? name "demo/hello")
+      (let ([who (if (null? args) "world" (car args))])
+        (list 'ok (list "*demo-hello*"
+                        (string-append "Hello, " who "!\nKeywords: TODO FIXME NOTE\n"))))
+      (list 'err (string-append "unknown command " name))))
+#+end_src
+
+*** Immutability at the TypeScript boundary
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63deb327acf6
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+The component model copies every argument into the guest and every result
+out of it, so no guest, in any language, can mutate a host value; that part
+of the requirement holds by construction. What remains is whether the type
+checker stops a TypeScript extension mutating its own copies. The generated
+types do not (=Array<T>=, mutable interface fields), but an implementation
+that declares its parameters =readonly= still passes the conformance check,
+so a small post-processing step over the generated declarations
+(=readonly= fields, =ReadonlyArray=) would make =tsc= enforce it at no
+runtime cost. Nothing enforces it at run time inside the guest.
+
+*** The Lisp pick
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63ddeb29b737
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+Steel ([[https://github.com/mattwparas/steel][steel-core]] 0.8.3) is a Scheme
+with a bytecode virtual machine written in Rust and built for embedding; the
+Helix editor uses it for its plugin system. It builds with the same =cargo=
+and =wasm32-unknown-unknown= target as the Rust guest, so the interpreter
+component needed no C toolchain and no WASI imports. It is dynamically typed
+(it has contracts, not static types), which falls short of the stated
+preference for typed guests.
+
+Runners-up:
+
+- Janet: a small C interpreter with built-in image marshalling, so a
+  snapshot comes for free. It needs a C toolchain for Wasm and a WASI
+  adapter.
+- Fennel on Lua: Lua compiled to Wasm and the Fennel compiler run inside it.
+  Mature and small, but two languages and the same C toolchain.
+- tulisp: an Emacs Lisp dialect interpreter in Rust, closest to Emacs
+  configuration habits, much less mature than Steel.
+- Guile Hoot: Scheme compiled to Wasm with garbage collection. It targets
+  browsers; no component model output, and Wasmtime's GC proposal support is
+  partial.
+- Typed Lisps (Carp, Coalton): no practical path to a Wasm component today.
+
+*** Bootstrap effort and friction
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63dc8491a1bf
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+- Rust: no friction; the existing guest build carried over.
+- TypeScript: the componentize-js 0.23 command line cannot read a WIT path,
+  because a newer WASI shim it depends on preopens no directories; the build
+  calls its JavaScript API with the WIT text instead
+  ([[file-rev:9524a4791:spike/lang/ts/build.mjs][build.mjs]]). With every
+  WASI feature disabled the component imports nothing, so the host needs no
+  WASI. About 25 minutes.
+- Steel: on =wasm32-unknown-unknown= its random-seed dependency pulled in
+  JavaScript bindings; the guest supplies a fixed seed through getrandom's
+  custom backend. Wizer drops the component type section, so the build
+  embeds the WIT again after the snapshot. About 25 minutes. Steel's
+  standard time functions would trap in this sandbox if called; the test
+  does not call them.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b7f5-3fa0-75dd-a96b-63dbe98d7594
+:ADDED: [2026-11-07 Sat 14:41]
+:END:
+
+Code tip =9524a4791= on branch =claude/C1101=. The WIT world is
+[[file-rev:9524a4791:spike/lang/wit/lang.wit][lang.wit]]; the three guests
+are under =spike/lang/=; the behaviour test is =lang-test= in
+[[file-rev:9524a4791:src/ext_lang.rs][ext_lang.rs]].
+
+#+begin_src sh
+scripts/guarded-cargo build --release --features ext-wasmtime-winch  # host with Cranelift and Winch
+(cd spike/lang/ts && npm ci)              # componentize-js, jco, esbuild, tsc
+spike/lang/build.sh all                   # three guests, the Steel snapshots, precompiled artifacts
+spike/lang/build.sh ts-aot                # optional weval variant
+CPU=21 spike/lang/measure.sh              # behaviour test and every measurement, JSON lines
+spike/lang/repl-rust.sh '(1..=10).map(|x: i64| x * x).sum::<i64>()'  # compiled M-: path
+#+end_src
+
+Versions: Wasmtime 50.0.1, rustc 1.99.0, wit-bindgen 0.46, steel-core
+0.8.3, componentize-js 0.23.0, jco 1.41.0, TypeScript 5.9.3, esbuild 0.25.12,
+Node 22.21.1, wasm-tools 1.249.0, Wizer 10.0.0.
