@@ -1346,11 +1346,16 @@ and colour follow the source-view wrap sigil under card C895).
   - The configuration and =M-:= scripting language is decided as late as
     possible. Start with whatever is easiest to bootstrap and give a good
     developer experience around it.
-  - The viewer keeps the Wasm compiler (Cranelift) in its binary, because a
-    REPL (=M-:=) that compiles expressions needs it at run time (user,
-    2026-11-07). Installed extensions are still compiled ahead of time and
-    cached by content hash; the compiler runs on a worker, never on the UI
-    thread, and costs nothing at startup beyond what the linker imposes.
+  - The viewer starts with the Wasm compiler (Cranelift) linked into its
+    binary, because a REPL (=M-:=) that compiles expressions needs it at run
+    time (user, 2026-11-07). Installed extensions are still compiled ahead of
+    time and cached by content hash; the compiler runs on a worker, never on
+    the UI thread, and costs nothing at startup beyond what the linker
+    imposes. The path to a smaller binary stays open: compiling sits behind
+    one narrow interface that takes Wasm bytes and engine settings and
+    returns a serialized compiled artifact, and the runtime only ever loads
+    such artifacts, so a separate compile-helper process can later replace
+    the linked compiler without touching the runtime or its callers.
 
 
 ** Compiled startup image
