@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1115
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-de35-737b-98b1-7ee33fcdb274
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1115 — Extension commands and derived modes in the registry
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-de35-737b-98b1-7ee24a83c268
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+=M-x=, =*help*=, keymaps and the mode loader, for extensions. After the command
+card ([[file:../C1113/index.org][C1113]]) an extension command runs only
+through test injection, and after the outline card
+([[file:../C1112/index.org][C1112]]) an extension outline overrides a built-in
+mode's capability without a mode name of its own. The user's decisions
+require extension commands that appear in =M-x= with completion and help and
+can be bound to keys
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-commands][decision-commands]]),
+names qualified by the extension's namespace
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][decision-mode-names]]),
+and extensions that may derive from built-in modes, overriding single
+capabilities, or replace a built-in mode for a file type
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]).
+
+Names, commands and modes are static today: =Namespace=, =Name= and
+=CommandName= hold static strings in
+[[file-rev:b49ceae2a:src/command_name.rs][command_name.rs]], commands are the
+closed =Command= enum in [[file-rev:b49ceae2a:src/tui/keymap.rs][keymap.rs]],
+and modes are =static MajorMode= records, with =Mode::Custom= placeholders kept
+for the extension host. [[file:../C424/index.org][C424]] (in flight) moves
+mode-specific commands to per-owner rows; the spike on
+[[file:../C1097/index.org][C1097]] prototypes runtime-registered interned
+names, a command descriptor registry and runtime derived modes, and its
+implementation will be a later card.
+
+Target: command descriptors from the manifest (name, doc string, interactive
+spec) registered at runtime under the extension's namespace, listed in =M-x=
+and =*help*=, bindable by fully qualified name, and invoked through the
+dispatcher on the C1113 path; derived modes named in the extension's
+namespace (for example a child of =core/json-mode= overriding only the
+outline) selectable by file type rule, replacing the C1112 interim override;
+=describe-mode= naming the extension as the source of an overridden
+capability. How registration metadata reaches startup without extra file
+reads (the compiled startup image, or a bounded registration record written
+at install) is settled with C1097's result.
+
+Reuse: the C1097 registry and its implementation card; C424's per-owner
+command rows; the manifest of [[file:../C1111/index.org][C1111]]; the C1113
+command path.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-de35-737b-98b1-7ee113643175
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: settled when the C1097 implementation card exists; expected
+=src/command_name.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=, the mode loader,
+=src/ext/=, =README.md= and the navigation and extensions context docs.
+
+Depends on the C1097 implementation card, [[file:../C424/index.org][C424]],
+[[file:../C1112/index.org][C1112]] and [[file:../C1113/index.org][C1113]].
+
+Gate: =M-x= and =*help*= list the fixture's commands with their doc strings
+under its namespace; a key bound to one invokes it; =*help*= and =M-x= output
+for built-ins is unchanged; key dispatch shows no instruction regression under
+=scripts/bench_fast.py= with an A/A null; the warm key-dispatch allocation
+regression stays at zero; a real-terminal check at desktop and phone width.
+
+* TODO Registry entries for extensions
+:PROPERTIES:
+:ID: org:01a1b855-de35-737b-98b1-7ee09733ab58
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Once the C1097 registry has an implementation card, refine this card's paths
+and register extension commands and derived modes through it. Stop at the
+gate.

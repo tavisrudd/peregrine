@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1114
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-ddef-7432-9396-14e34a939529
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1114 — Extension startup guard and default-on decision
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-ddef-7432-9396-14e246e08f82
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Global: startup of the native viewer, and whether the deployed build carries
+the extension host. Rule 7 in [[file-rev:b49ceae2a:performance.org][performance.org]]
+and
+[[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]
+require readiness within 7 ms and a first frame within 16 ms with
+configuration and extensions installed, no extension instantiation before the
+first frame, and system-call counts as evidence for any startup change.
+
+The cost baseline on [[file:../C1095/index.org][C1095]] found that a binary
+built with Wasmtime but using no extension makes exactly the same system calls
+and shows no change under =scripts/bench_fast.py=, but its loader applies
+12,439 more relative relocations: 2.9 % more user instructions and about
+0.14 ms on a small =--print= run with Cranelift linked (0.05 ms with the
+runtime alone). A position-dependent executable removes that cost entirely;
+whether to give up address randomization for it is the user's decision on
+[[file:../C1104/index.org][C1104]]. The compile cache spike on
+[[file:../C1107/index.org][C1107]] measured 49 MB unstripped for a runtime-only
+viewer against 66 MB with the compiler.
+
+The earlier extension cards keep the =ext= feature off by default. Before the
+deployed build can carry it, the startup cost must be measured with
+extensions configured, and the user must choose.
+
+Target:
+- Measure an =ext= build with the JSON outline extension
+  ([[file:../C1112/index.org][C1112]]) and the command fixture
+  ([[file:../C1113/index.org][C1113]]) configured, against a default build of
+  the same revision: system calls (=strace -f -c=) for =--print= and for
+  interactive startup to the first frame, the fast-build instruction guard,
+  a retained =scripts/bench_ab.py --startup-only= comparison with an A/A null,
+  stripped binary size and clean build time.
+- A regression test that no engine creation, manifest read or instantiation
+  happens before the first frame flush, using counters in the host checked
+  from the startup harness.
+- A recommendation to the user: turn =ext= on in the Nix package and
+  =make deploy=, or keep it off; with the C1104 option noted beside it.
+- If the user accepts: flip the default, move the leaf crate into the default
+  workspace gate, and record the decision under "User decisions" in the window
+  plan with an anchor.
+
+Reuse: the measurement recipe in
+[[file-rev:b49ceae2a:docs/context/measurement.org][measurement.org]]; the
+startup timing in [[file-rev:b49ceae2a:src/tui/startup_timing.rs][startup_timing.rs]];
+the C1095 startup arms as the comparison shape.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07, from the C1095 startup arms.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-ddef-7432-9396-14e1ca99f1e4
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =Cargo.toml= features, =flake.nix=, the =Makefile=, the host's
+startup counters in =src/ext/= and the startup harness test,
+=docs/context/measurement.org=, =docs/context/extensions.org=, and the window
+plan's "User decisions".
+
+Depends on [[file:../C1112/index.org][C1112]] and
+[[file:../C1113/index.org][C1113]]. [[file:../C1104/index.org][C1104]] is
+independent: it changes the size of the loader cost, not whether this card can
+measure it.
+
+Gate: the measurements are recorded with their A/A null; the regression test
+lands; the user's choice is recorded; if the default flips, the Nix build and
+=make deploy= work.
+
+* TODO Startup measurement and decision
+:PROPERTIES:
+:ID: org:01a1b855-ddef-7432-9396-14e0e373c33b
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Measure, land the regression test, and put the default-on question to the
+user with the figures. Stop at the user's answer.

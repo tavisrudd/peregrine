@@ -1,0 +1,108 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1111
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-dd15-7630-8315-6678085925c3
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1111 — Extension manifest, namespace and grants
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-dd15-7630-8315-6677eadbfaa2
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Global: how an installed extension is described, named and granted rights.
+Nothing describes an extension today. The user's decisions require that each
+extension names its namespace explicitly and that its commands and modes are
+qualified by it as built-ins are by =core=
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-commands][decision-commands]],
+[[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-mode-names][decision-mode-names]]);
+that an extension has no ambient access, declares capabilities in its manifest
+and gets only what the user grants, scoped narrowly, and is pinned by content
+hash
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]);
+and that registration metadata belongs in the compiled startup image while
+extensions load lazily
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]).
+
+The guest language spike on [[file:../C1101/index.org][C1101]] registered
+commands through a =describe= export called after instantiation. That cannot
+feed anything needed before the first frame, since rule 7 in
+[[file-rev:b49ceae2a:performance.org][performance.org]] forbids instantiating
+an extension then. The outline card ([[file:../C1112/index.org][C1112]]) and
+the command card ([[file:../C1113/index.org][C1113]]) need to know which
+component provides what, under which name and with which rights, without new
+startup file reads or instantiation.
+
+Target, kept minimal:
+- A manifest file (TOML) beside each component: the namespace (required,
+  valid namespace syntax, never =core=), the component file, its SHA-256 pin,
+  the capabilities it provides (for now: a symbol outline for a named built-in
+  mode, and command names with doc strings), and the grants it requests
+  (none exist yet).
+- Activation from =config.toml=, which startup already reads: a list of
+  extension directories. No manifest is read at startup; the host reads and
+  validates manifests on a worker at the first trigger (the first outline job
+  for a mode an extension provides, or the first extension command). Startup
+  stays unchanged until the startup image takes over registration metadata.
+- The pin check: the component's SHA-256 must equal the manifest's pin. A
+  mismatch refuses the extension with a =*log*= entry; a flow for accepting a
+  changed hash is later work. The verified hash becomes the cache's content
+  key ([[file:../C1109/index.org][C1109]]), so warm loads skip hashing.
+- Grants: the host links only imports the user granted. This card offers no
+  imports at all, so a component that imports anything fails to link with an
+  error naming the import; the rule is in place for the first grantable
+  import.
+- A guest that also exports a =describe= function is checked against its
+  manifest at load; a disagreement refuses it.
+
+Reuse:
+- [[file-rev:b49ceae2a:src/command_name.rs][Namespace and Name]] for namespace
+  validation.
+- [[file-rev:b49ceae2a:src/tui/config.rs][the configuration reader]] for the
+  extension list.
+- The =manifest= record in the C1101 WIT draft
+  ([[file-rev:9524a4791:spike/lang/wit/lang.wit][lang.wit]]) as a field list.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-dd15-7630-8315-6676fab9ae0a
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =src/ext/= (the manifest module), =src/tui/config.rs= (the
+extension list), =README.md= (the configuration key),
+=docs/context/extensions.org=.
+
+Depends on [[file:../C1109/index.org][C1109]].
+
+Gate:
+- Tests for a valid manifest; a missing namespace and the =core= namespace;
+  a wrong pin; an unknown capability; and a fixture guest with one import,
+  refused at link time with the import named.
+- With extensions listed in =config.toml=, startup makes the same system calls
+  as without the list (=strace -f -c= on =--print= and on interactive startup
+  to the first frame) and reads no manifest before the first trigger.
+- Checks per =AGENTS.md=, including the =ext= feature build.
+
+* TODO Manifest, pin and grant check
+:PROPERTIES:
+:ID: org:01a1b855-dd15-7630-8315-667547d5bfaf
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Define the manifest, the configuration list, lazy validation on a worker, the
+pin check and the import rule. Stop at the gate.

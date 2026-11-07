@@ -70,3 +70,216 @@ measurable acceptance; the plan names what stays out of the first slice.
 
 Read the spike results and the spike code, then write the plan and draft the
 slice cards.
+
+** Plan summary
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-968b01898f65
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+The first production cut is the parked cards C1109 to C1114, landing in the
+order below. It ends with a feature-gated host that compiles and caches
+artifacts with mandatory checksums, runs guests on workers under deadlines,
+serves the JSON symbol outline from a guest through the =Symbols= trait, and
+runs one extension command whose typed effects are adopted at the executor
+boundary, with a measured startup guard and a default-on question for the
+user. C1115, the first card after the cut, puts extension commands and
+derived modes into =M-x=, keymaps and the mode loader once the runtime
+registry from C1097 has an implementation card. Everything stays behind the
+=ext= feature, off by default, until the user answers C1114.
+
+** Slice order
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-968a165307f2
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+#+begin_example
+C1109 host crate, compile interface, artifact cache
+ ├─▶ C1110 engine, pooled instances, deadlines ──┬─▶ C1112 guest outline   (also C1105, C1111)
+ └─▶ C1111 manifest, namespace, grants ──────────┴─▶ C1113 guest command   (also the C1099 result)
+
+C1112 + C1113 ─────────────────────────────▶ C1114 startup guard, default-on decision
+C1112 + C1113 + C1097 implementation + C424 ─▶ C1115 registry entries for extensions
+#+end_example
+
+C1110 and C1111 can run in parallel once C1109 lands, and so can C1112 and
+C1113; both pairs share =src/ext/= and the WIT package, so their branches
+rebase on each other. The default-feature instruction guard
+(=scripts/bench_fast.py=) runs on every slice that touches the main crate; the
+full startup comparison is C1114's job.
+
+** Slices
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-9689695e9060
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+- [[file:../C1109/index.org][C1109]] host crate, compile interface and artifact cache ::
+  Lands a workspace leaf crate, =crates/pere-ext=, holding the engine
+  settings, the one-method compile interface with in-process Cranelift, the
+  artifact load functions and the cache, plus an =ext= feature in the main
+  crate (off by default), a worker wrapper that compiles misses on a
+  low-priority =WorkerJob=, and the new context doc
+  =docs/context/extensions.org=. The cache uses C1107's layout
+  (=wasm/<settings>-<engine12>/<sha256>.cwasm= with a =.sum= beside it),
+  keys on the full pinned Wasmtime version without Wasmtime's compatibility
+  hash, verifies the checksum on the very bytes it loads, and writes through
+  a unique temporary file and rename. It lifts =Compile=, =InProcess=,
+  =ArtifactCache= and =Settings= from =claude/C1107= with those fixes and
+  leaves the helper, Winch and measurement code behind. No dependencies.
+  Acceptance: a default build has no Wasmtime in its dependency graph;
+  restart, flipped-byte, truncated, missing-checksum and wrong-mode cases are
+  refused and recompiled off the calling thread; concurrent writers leave one
+  loadable entry.
+- [[file:../C1110/index.org][C1110]] engine, pooled instances and deadlines on workers ::
+  Lands the lazily created session engine (pooling allocator, 32-bit
+  memories with guard regions as an asserted invariant, memory limit,
+  fallback to on-demand allocation), one =InstancePre= per component, a fresh
+  instance per call, one parked epoch ticker armed only while a call is in
+  flight, and the single guest-call wrapper with the =Permit= and =Budget=
+  deadline policies, typed traps, =*log*= entries, quarantine and interaction
+  statistics attributed to the extension. It rewrites the C1095 worker harness
+  (per-call ticker thread, far deadlines elsewhere) into that wrapper and
+  takes the engine configuration from C1107 and C1106. Depends on C1109.
+  Acceptance: a runaway guest stops within its deadline plus two ticks and
+  within two ticks of its job being dropped; the ticker records no ticks
+  while idle; the UI thread never creates the engine; traps name the
+  extension in =*log*= and in the statistics.
+- [[file:../C1111/index.org][C1111]] manifest, namespace and grants ::
+  Lands a minimal manifest beside each component (namespace, component file,
+  SHA-256 pin, provided capabilities, requested grants), activation by a list
+  of extension directories in =config.toml=, validation on a worker at the
+  first trigger, the pin check feeding the cache's content key, and the rule
+  that only granted imports are linked, with no grantable imports yet.
+  Registration comes from the manifest, not from C1101's =describe= call,
+  so it can later move into the compiled startup image. Depends on C1109.
+  Acceptance: refusal tests for a bad namespace, a wrong pin, an unknown
+  capability and an ungranted import; startup with extensions listed makes
+  the same system calls as without and reads no manifest before the first
+  trigger.
+- [[file:../C1112/index.org][C1112]] guest outline through the host adapter ::
+  Lands the =peregrine:ext@0.1.0= outline interface with a generic range
+  encoding (names as byte ranges into the host's text, nothing
+  format-specific derived by the host), =GuestOutline= implementing =Symbols=
+  with the in-place =WasmList= read and full validation, the JSON outline
+  guest as a committed fixture built with the keep-buffers allocator, and a
+  decoder property test. It lifts the adapter, the in-place lift, the range
+  decode, the conformance and corpus tests and the guest's range walk and
+  =keep= allocator from =claude/C1106=, and the warm-path allocation test from
+  =claude/C1096=. Depends on C1105, C1110 and C1111. Acceptance: identical
+  outlines on the conformance suite and the JSON corpus (whole and cut, up to
+  4 MB); zero allocations and zero guest calls on the warm tree redraw; the
+  same =M-.= backends as the built-in mode; the guest-to-built-in job ratio
+  recorded with an A/A null; a real-terminal check if the interim activation
+  route is accepted.
+- [[file:../C1113/index.org][C1113]] guest command effects through the dispatcher ::
+  Lands the =command= interface (invocation with window and buffer
+  references, point, prefix argument, a bounded text copy and the outline
+  node table), the effect subset =Message=, =MovePoint= and absolute =SetFolds=
+  as fixed records from the C1098 vocabulary, validation, worker execution
+  under a =Budget= deadline, and adoption at the existing executor boundary
+  through the owners built-in commands use, dropped when superseded. It is
+  invoked only through test injection and the scripted harness until C1115.
+  It reuses C1101's command call shape and Rust guest, C1098's field shapes
+  and C1099's adoption rules. Depends on C1110, C1111 and the C1099 result
+  note. Acceptance: effects equal to the native operation's; superseded
+  results never applied; a runaway command trapped and named; no mixed frames
+  under =scripts/frame_check.py=; zero allocations on admission; latency
+  recorded against native.
+- [[file:../C1114/index.org][C1114]] startup guard and default-on decision ::
+  Lands a regression test that nothing in the extension host runs before the
+  first frame flush, and the measurement of an =ext= build with both fixture
+  extensions configured against a default build: system calls, the
+  fast-build instruction guard, a retained startup comparison with an A/A
+  null, binary size and build time. It then asks the user whether the
+  deployed build carries the feature, with C1104's non-PIE option beside the
+  loader cost. Depends on C1112 and C1113. Acceptance: figures recorded, test
+  landed, the user's choice recorded in the window plan.
+- [[file:../C1115/index.org][C1115]] extension commands and derived modes in the registry ::
+  First card after the cut. Registers manifest commands with doc strings in
+  =M-x=, =*help*= and keymaps under the extension's namespace, and named
+  derived modes that replace C1112's interim override. Depends on the C1097
+  implementation card, C424, C1112 and C1113. Acceptance: built-in help and
+  =M-x= output unchanged, key dispatch instruction guard null, warm dispatch
+  allocation zero, extension commands listed and bindable.
+
+** Spike code: lift or rewrite
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-968851ee970d
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+| Spike code                                                    | Branch         | Verdict                                                                                                                      |
+|---------------------------------------------------------------+----------------+------------------------------------------------------------------------------------------------------------------------------|
+| =Compile=, =InProcess=, =ArtifactCache= in =src/ext_cache.rs= | =claude/C1107= | Lift into C1109; checksum mandatory on the loaded bytes, compatibility hash out of the key, unique temporary file, no panics |
+| =Settings= in =src/ext_cache/settings.rs=                     | =claude/C1107= | Lift into C1109 without Winch                                                                                                |
+| =pere-wasm-compile= helper and its protocol                   | =claude/C1107= | Keep on the branch for the later helper card                                                                                 |
+| Measurement code (=measure.rs=, =__ext-spike= entry, scripts) | all            | Leave; production measures through tests and the standard harnesses                                                          |
+| Worker harness with the permit-asking epoch callback          | =claude/C1095= | Rewrite in C1110 as the one guest-call wrapper and a parked ticker                                                           |
+| =GuestOutline= in =src/ext_outline.rs=                        | =claude/C1106= | Lift the adapter's structure into C1112; replace its engine profiles with the C1110 engine                                   |
+| =PackedView=, =decode_ranges= in =tune.rs=                    | =claude/C1106= | Lift into C1112; generalize the JSON-specific label flags; leave the query arm and phase timing                              |
+| Conformance, corpus and decode tests                          | =claude/C1106= | Lift into C1112                                                                                                              |
+| Warm-path allocation test in =source_view/tests.rs=           | =claude/C1096= | Lift into C1112                                                                                                              |
+| Outline guest (=ranges.rs=, =keep= allocator)                 | =claude/C1106= | Lift as C1112's fixture; drop the probe interface and the bump allocator                                                     |
+| =outline.wit= draft                                           | =claude/C1106= | Rewrite as the =peregrine:ext@0.1.0= outline interface, ranges only                                                          |
+| =MajorMode::derive_symbols= (leaked mode record)              | =claude/C1096= | Leave; named derived modes come through the registry in C1115                                                                |
+| =ext_lang.rs= host and the Rust guest                         | =claude/C1101= | Reuse the call shape and guest skeleton in C1113; its WIT world is not the API                                               |
+| Steel and TypeScript guests                                   | =claude/C1101= | Out of the cut; inputs to the later scripting card                                                                           |
+
+** Outside the first cut
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-9687c1314d87
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+| Item                                                                    | Why it waits                                                                                   | Where it goes                                                                                                            |
+|-------------------------------------------------------------------------+------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------|
+| =M-:= REPL and the Steel interpreter guest                              | Needs a registered command and an =eval= interface; the language choice stays late by decision | A scripting card after C1115, from C1101's recommendation of a snapshotted interpreter shipped as one shared guest       |
+| TypeScript guests                                                       | A 12 MB engine component and a type-strip toolchain on the user's side                         | The same scripting card, as the alternative shared runtime                                                               |
+| Compile helper process                                                  | The linked compiler was decided first; C1107 proved the helper as a drop-in replacement        | A later card when binary size or compiler memory matters; C1109's leaf crate keeps the helper small                      |
+| Second execution-mode engine (epoch checks off)                         | Its 14 to 21 % gain matters only for compute-heavy guests                                      | A later card, with the on-demand allocator per C1107                                                                     |
+| Asynchronous yield deadline policy                                      | Needs asynchronous instantiation; no long-running guest yet                                    | With the first long-running guest capability                                                                             |
+| Extensions in the browser demo                                          | The decision allows "unavailable" for now                                                      | [[file:../C1102/index.org][C1102]], parked                                                                               |
+| Range annotation providers                                              | The spike is still running                                                                     | [[file:../C1100/index.org][C1100]]'s result, then its own slice                                                          |
+| Runtime registry: =M-x=, keys, named derived modes                      | [[file:../C1097/index.org][C1097]] has not landed                                              | [[file:../C1115/index.org][C1115]]                                                                                       |
+| External tool operations                                                | The raw-execution question is open, and no import is grantable yet                             | A later card from the [[id:org:01a1b2de-884d-7694-ae96-e43e3ac09915][external tool interface draft]] in the C1098 report |
+| Range-based fact table for =Symbol=                                     | A change to every built-in outline; decoding into =Vec<Symbol>= keeps most of the gain (C1106) | A later card if outline decode matters for built-ins                                                                     |
+| Shared parse for guest outlines                                         | Needs C1105's grammar slot and a contract for handing over parse outputs                       | A later card after C1105                                                                                                 |
+| Stateful instances, host state store, hot reload, =config-reload=       | Not needed for one pure capability and one stateless command                                   | Later cards when promoted                                                                                                |
+| =describe-extension=, accepting a changed hash, cache eviction, fuzzing | Follow the first working cut                                                                   | Later cards when promoted                                                                                                |
+| Synchronous UI-thread budget for commands                               | [[file:../C1099/index.org][C1099]] answers whether any command needs one                       | The C1099 result                                                                                                         |
+
+** Open decisions
+:PROPERTIES:
+:ID: org:01a1b85b-4ed9-71a1-8bde-9686ef36580a
+:ADDED: [2026-11-07 Sat 16:32]
+:END:
+
+Existing questions, only where they block:
+- The non-PIE build on [[file:../C1104/index.org][C1104]] (address
+  randomization traded for about 0.25 ms of startup) blocks no slice. It
+  changes how large the loader cost is that C1114 reports, so the user may
+  answer it before or alongside C1114.
+- The effect audit lists seven questions for the user
+  ([[id:org:01a1b2de-884d-7694-ae96-e4333f970176][questions for the user]]),
+  not six. None blocks C1109 to C1114: C1113 uses only absolute effects (the
+  recommended answer to the toggle question), no =RunCommand=, no pointer-bound
+  commands and no synchronous budget. Later work they block: the reach of
+  =RunCommand= blocks a =RunCommand= effect; raw execution blocks external
+  tool operations; the pointer-hit contract and the bypass routing block
+  pointer-bound extension commands; the synchronous budget waits for C1099.
+  Survey write-back does not touch this plan.
+
+New questions this plan raises, each recorded on its card:
+- C1109: keep the leaf crate's Wasmtime dependency out of the default
+  workspace gate (built only by =make test-ext=) until the default-on
+  decision. Recommended, since otherwise every build on this host pays for
+  Wasmtime.
+- C1110: commit built guest fixtures (small binaries with recorded hashes)
+  so tests need no Wasm toolchain.
+- C1112: the interim activation route, in which a manifest's outline
+  overrides a built-in mode's outline capability without a new mode name
+  until C1115. It blocks only the user-visible part of C1112; without it the
+  adapter lands reachable from tests only.
+- C1114: whether the deployed build carries the =ext= feature.

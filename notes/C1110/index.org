@@ -1,0 +1,149 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1110
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-dccf-717f-b6ea-5a67350be261
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1110 — Extension engine, pooled instances and deadlines on workers
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-dccf-717f-b6ea-5a66cfbc5294
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Global: running WebAssembly extension code in the native viewer. After the
+host crate card ([[file:../C1109/index.org][C1109]]) the viewer can compile and
+cache artifacts but cannot run them. The user's decisions fix how guest code
+runs: off the UI thread, under time and memory budgets, with results applied
+only if their generation still matches
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extensions][decision-extensions]]);
+no extension instantiation before the first frame (rule 7 in
+[[file-rev:b49ceae2a:performance.org][performance.org]]); optional work armed
+by its trigger, never polled (rule 8).
+
+The spikes measured each piece:
+- The cost baseline on [[file:../C1095/index.org][C1095]]: engine creation with
+  an instance pool 0.16 to 0.21 ms; instantiation from the warm pool about
+  1.5 µs; a runaway guest trapped within one 1 ms epoch tick plus about 7 µs;
+  a guest call inside a =WorkerJob= ended 1.3 to 2.2 ms after the job's
+  deadline when the store's epoch callback asked the job's =WorkerPermit= on
+  every tick; UI channel lag under a runaway guest equal to that under a
+  native worker spinning on the same cores.
+- The tuning spike on [[file:../C1106/index.org][C1106]]: 32-bit guest
+  memories inside pool slots with Wasmtime's default reservation and guard
+  regions let Cranelift drop bounds checks, worth 1.7 to 1.9 times; the epoch
+  checks cost 14 to 21 % of a tuned guest job.
+- The compile cache spike on [[file:../C1107/index.org][C1107]]: deadline
+  policies (trap, or extend through the epoch deadline callback) are set per
+  store and need no recompile; a pooled engine reserves about 68 GB of address
+  space for 16 slots, which fails under a low =ulimit -v=.
+
+This card is the one place that enforces budgets for every guest call: the
+outline capability ([[file:../C1112/index.org][C1112]]) and extension commands
+([[file:../C1113/index.org][C1113]]) call only through it.
+
+Target:
+- One runtime engine per session (epoch interruption on, component model,
+  pooling allocator with a small pool, 32-bit memories with the default
+  reservation and guard regions kept, a per-instance memory limit), created
+  lazily inside a worker job on the first trigger that needs a guest. The UI
+  thread never creates it. If the pool cannot reserve its address space, the
+  engine falls back to the on-demand allocator and says so in =*log*=.
+- One =InstancePre= per loaded component, cached by extension. A fresh store
+  and instance per call, for pure capabilities and for commands alike;
+  long-lived stateful instances are later work.
+- One guest-call wrapper in =src/ext/= that every capability and command uses.
+  It takes the job's =WorkerPermit=, sets the store's deadline policy, arms the
+  epoch ticker for the call's duration, records the call for telemetry, and
+  maps a trap to a typed error (deadline, cancelled, memory limit, guest
+  trap). Two policies: =Permit=, the default, extends one tick at a time while
+  the permit is neither cancelled nor past its deadline and traps otherwise;
+  =Budget=, which traps after a fixed time. The asynchronous yield policy
+  stays out.
+- One epoch ticker thread, parked while no guest call is in flight and woken
+  by the first call to start through an in-flight count held by a guard
+  object; it ticks every millisecond while calls run and never wakes while
+  idle.
+- A trap ends only that call: the extension stays loaded, the caller keeps its
+  previous complete result (no loading state,
+  [[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-no-loading-states][decision-no-loading-states]]),
+  and =*log*= gets one entry naming the extension's namespace, the capability
+  or command, and the reason. Repeated consecutive traps quarantine the
+  extension for the rest of the session.
+- Telemetry: each guest call is a worker task in the interaction statistics,
+  attributed to the extension's namespace and the capability or command.
+  =WorkerJob= labels are =&'static str= today, so the task record needs an
+  extension attribute rather than a formatted label.
+- Guest fixtures for the tests (a spin loop, deep recursion, an allocation
+  that passes the memory limit, a panic): sources under
+  =crates/pere-ext/guests/=, outside the workspace, with a build script; the
+  built components are committed with their SHA-256 recorded, so tests need no
+  Wasm toolchain. Committing small binaries to Git is a choice to confirm with
+  the user.
+
+Reuse:
+- [[file-rev:2aaf71cb0:src/ext_spike.rs][the worker harness in ext_spike.rs]]
+  on branch =claude/C1095=: the guest call inside =WorkerJob::spawn_with_deadline=
+  with an epoch callback asking =WorkerPermit::current()=; its per-call ticker
+  thread becomes the one parked ticker. Its guest =spike/ext-guest= seeds the
+  fixtures.
+- [[file-rev:05ff1e2d9:src/ext_cache/settings.rs][Settings::runtime_config]] on
+  branch =claude/C1107=, and the engine profiles (=config=) in
+  [[file-rev:de1fe4b88:src/ext_outline.rs][ext_outline.rs]] on branch
+  =claude/C1106=.
+- [[file-rev:b49ceae2a:src/worker.rs][WorkerJob::spawn_with_deadline, WorkerPermit::current and WorkerPermit::check]].
+- [[file-rev:b49ceae2a:src/tui/interaction_collector.rs][the interaction collector]]
+  for the task attribute.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07, from the C1095, C1106 and C1107 results.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-dccf-717f-b6ea-5a65b9b27d2c
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =crates/pere-ext/=, =src/ext.rs=, =src/ext/=, =src/worker.rs=
+only for a task attribute, =src/tui/interaction_collector.rs= and the
+statistics report for the extension attribute, =docs/context/extensions.org=,
+=docs/context/background-work.org=.
+
+Depends on [[file:../C1109/index.org][C1109]].
+
+Gate:
+- A guest that loops forever is trapped within its deadline plus two ticks;
+  dropping its =WorkerJob= traps it within two ticks; UI channel lag under it
+  stays within the native-spin control of the C1095 harness.
+- The ticker records no ticks over an idle period after calls finish, and a
+  test proves an unrelated input turn does not enter the extension host.
+- Under the test harness the UI thread never creates the engine or an
+  instance.
+- A memory-limit trap and a guest panic each give one typed error and one
+  =*log*= entry naming the extension; a quarantined extension is not called
+  again.
+- The interaction statistics show a guest call as a worker task attributed to
+  its extension.
+- Warm instantiation plus a trivial call recorded as evidence (C1095: 2.7 to
+  2.9 µs), not as a floor. Checks per =AGENTS.md=, including the =ext= feature
+  build.
+
+* TODO Engine, pool, ticker and call wrapper
+:PROPERTIES:
+:ID: org:01a1b855-dccf-717f-b6ea-5a64e5a94e99
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Build the lazy engine, the instance cache, the parked epoch ticker and the
+guest-call wrapper with its two policies, trap reporting and telemetry, with
+the fixtures that prove them. Stop at the gate.

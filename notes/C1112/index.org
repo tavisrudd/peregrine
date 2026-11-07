@@ -1,0 +1,146 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1112
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-dd5f-7593-8c58-ffebdd64372d
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1112 — Guest outline through the host adapter
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-dd5f-7593-8c58-ffeadeb2cb3d
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Source views: the outline tree, the =M-t= symbol picker, the header
+breadcrumb and =symbol:= link resolution, for a mode whose symbol outline
+comes from a WebAssembly extension. Today every outline comes from a built-in
+implementation of the =Symbols= trait in
+[[file-rev:b49ceae2a:src/mode.rs][mode.rs (Symbols)]], run by the outline worker
+through [[file-rev:b49ceae2a:src/source_outline.rs][source_outline.rs]].
+
+The parity spike on [[file:../C1096/index.org][C1096]] served the JSON outline
+from a guest that compiles the host's own walk, behind a host adapter
+(=GuestOutline=) that implements =Symbols=, so the generic outline code did
+not change; outlines were identical on every tracked JSON file and on
+synthetic documents up to 4 MB, whole and cut, and the warm tree redraw
+allocated nothing and made no guest call. The tuning spike on
+[[file:../C1106/index.org][C1106]] brought a guest job to 1.54 to 2.04 times the
+built-in, with the boundary at 1.1 to 1.4 % of a job above 99 KB, by two
+levers: symbol names returned as byte ranges into the host's text, and the
+host reading the packed answer in place from guest memory. Reading in place
+needs the guest to keep handed-over buffers until its instance is dropped,
+because the bindings' post-return otherwise frees them; that is a contract
+beyond WIT which the guest's allocator supplies. C1096 also found that
+=Symbols= carries the mode's grammar handle (=language=), so a guest outline
+silently changes which =M-.= backends a mode gets;
+[[file:../C1105/index.org][C1105]] moves the grammar to its own capability.
+
+This is the first capability served through "one contract, two linkages"
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]])
+in production; it proves capability parity on real files.
+
+Target:
+- A WIT package, =peregrine:ext@0.1.0=, with an =outline= interface whose
+  answer is a generic range encoding: per entry its line, end line, depth,
+  flags, name as a byte range into the source (or into a small heap when the
+  name is not a verbatim slice), the label as either the name or a heap
+  range, and label spans. The host derives nothing format-specific: the
+  C1106 encoding's JSON flags (array entries labelled =[index]=) become heap
+  labels or a generic label form, and the qualified-name separator is part of
+  the answer. =bounded-symbols= stays out, since the bounded resolver skips
+  outlines that need a worker.
+- =GuestOutline= in =src/ext/= implementing =Symbols=: it requires a worker,
+  has no grammar (after C1105), calls through the guest-call wrapper of
+  [[file:../C1110/index.org][C1110]] with the =Permit= policy, lifts the
+  answer in place as =WasmList= views, validates every record (ranges inside
+  the source or heap, UTF-8 boundaries, depth steps, counts within bounds) and
+  decodes into today's =Vec<Symbol>=. A violation or a trap gives no outline
+  from that job; the previous outline stays and =*log*= names the extension.
+  A guest that frees a handed-over buffer early cannot harm the host (the view
+  reads guest linear memory, bounds-checked by Wasmtime); validation rejects
+  the garbled answer.
+- Activation before the runtime registry exists: an outline that a manifest
+  ([[file:../C1111/index.org][C1111]]) provides for a built-in mode overrides
+  that mode's outline capability, resolved at the one place the outline job
+  asks the mode for its symbols, on the worker, only in the =ext= build. The
+  mode keeps its built-in name until [[file:../C1115/index.org][C1115]] gives
+  extensions named derived modes. This route needs the user's OK; without it,
+  the adapter lands reachable from tests only and activation waits for C1115.
+- The JSON outline guest as a fixture: sources under =crates/pere-ext/guests/=
+  compiling the host's =src/source_outline/data.rs= walk over tree-sitter 0.27
+  (0.26 cannot run as a guest, per C1096), with the keep-buffers allocator;
+  release build at =opt-level= 3, full LTO, one codegen unit, C at =-O3=; no
+  =simd128=, =wasm-opt= or bump allocator, none of which measured above noise.
+- A property test over the decoder.
+
+Reuse, from branch =claude/C1106= (code tip =de1fe4b88=) unless noted:
+- [[file-rev:de1fe4b88:src/ext_outline.rs][GuestOutline]]: the adapter's
+  structure; its engine profiles give way to the C1110 engine.
+- [[file-rev:de1fe4b88:src/ext_outline/tune.rs][PackedView, decode_ranges and Exports]]:
+  the in-place lift and the range decode. Left out: the query arm, phase
+  timing and the boundary and encoding switches.
+- [[file-rev:de1fe4b88:src/ext_outline/tests.rs][the conformance, corpus and decode tests]].
+- [[file-rev:de1fe4b88:spike/outline-guest/src/ranges.rs][ranges.rs]] and
+  [[file-rev:de1fe4b88:spike/outline-guest/src/alloc.rs][alloc.rs]] (the =keep=
+  allocator) in the outline guest; the probe interface stays behind.
+- [[file-rev:de1fe4b88:spike/wit/outline/outline.wit][outline.wit]] as the
+  starting draft for the range encoding.
+- [[file-rev:13df3edd6:src/tui/source_view/tests.rs][warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest]]
+  on branch =claude/C1096=.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07, from the C1096 and C1106 results.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-dd5f-7593-8c58-ffe9b9b11404
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =crates/pere-ext/= (the WIT package and the guest fixture),
+=src/ext/=, =src/source_outline.rs= only for the override resolution,
+=src/tui/source_view/tests.rs= for the warm-path test,
+=docs/context/extensions.org=, =docs/context/source-view.org=.
+
+Depends on [[file:../C1105/index.org][C1105]] (without it a guest outline
+changes the mode's =M-.= backends), [[file:../C1110/index.org][C1110]] and
+[[file:../C1111/index.org][C1111]].
+
+Gate:
+- One conformance suite passes against the built-in and the guest; corpus
+  parity on every tracked JSON file and synthetic documents of 3 KB, 300 KB
+  and 4 MB, whole and cut at eight points, gives identical outlines.
+- The warm tree redraw makes zero allocations and zero guest calls at 100 and
+  54 columns.
+- The overridden mode's =M-.= backend selection equals the built-in's
+  (C1105's pinning test).
+- The decoder rejects truncated, out-of-range and non-UTF-8 answers; a trap
+  leaves the previous outline in place.
+- The guest-to-built-in job ratio on the C1096 inputs is recorded with an A/A
+  null as evidence (C1106 tuned: 1.54 to 2.04).
+- If activation is accepted: a real-terminal check per
+  =docs/context/ui-testing.org= at desktop and phone width shows the tree,
+  =M-t= and the header from the guest outline, equal to the built-in mode on
+  the same file.
+- The default-feature instruction guard (=scripts/bench_fast.py=) shows no
+  change; checks per =AGENTS.md=, including the =ext= feature build.
+
+* TODO Outline contract, adapter and fixture
+:PROPERTIES:
+:ID: org:01a1b855-dd5f-7593-8c58-ffe85b7e222e
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Define the generic range encoding, lift the adapter and in-place decode,
+build the fixture guest, and port the conformance, corpus and warm-path tests.
+Ask the user about the activation route before wiring it. Stop at the gate.

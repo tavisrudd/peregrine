@@ -1,0 +1,137 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1113
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-dda9-77a1-affb-ed0d9150258a
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1113 — Guest command effects through the dispatcher
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-dda9-77a1-affb-ed0ca847c456
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Global: running an extension command and applying what it returns. Today
+built-in commands mutate session state directly in the executor
+([[file-rev:b49ceae2a:src/tui/commands.rs][execute, Invocation and Executor in commands.rs]]);
+no typed effects exist. The user's decisions require one dispatcher for every
+command source, extensions and test injection included, with serializable
+commands and effects made of fixed records, interned identities and
+generation-checked references, and no allocation during admission
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-command-dispatch-authority][decision-command-dispatch-authority]];
+[[file:../C569/index.org][C569]] owns the broader dispatcher); extensions
+receive read-only snapshots and return effects
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-immutable][decision-immutable]]);
+and extension commands run off the UI thread by preference
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]).
+
+The effect audit on [[file:../C1098/index.org][C1098]] drafted the vocabulary
+([[id:org:01a1b2de-884d-7694-ae96-e4430edc203a][effect vocabulary draft]]),
+including the base effects =Message=, =MovePoint= and =SetFolds=, and
+recommends writing toggles as absolute effects computed from the snapshot, so
+the generation check drops a stale one instead of applying it twice. The
+deferred guest command spike on [[file:../C1099/index.org][C1099]], still
+running, measures key-to-effect latency against native, deadline-to-stop
+time, mixed frames, and whether any command needs a synchronous budget. The
+language spike on [[file:../C1101/index.org][C1101]] showed a command call path
+whose host adapter has no per-language branch.
+
+The first extension command proves the path that will later carry every
+extension command, and grounds the vocabulary in working code before more
+effects are added.
+
+Target:
+- A =command= interface in =peregrine:ext@0.1.0=: run a command by name with
+  an invocation (window and buffer references with generations, point as a
+  byte offset with affinity, the prefix argument, a bounded copy of the
+  buffer's sanitized text, and the prepared outline's node table), returning
+  a list of effects or an error.
+- An effect subset as fixed records: =Message= (text in a bounded arena, a
+  level), =MovePoint= (window reference, target byte offset, whether to push
+  the mark), =SetFolds= (buffer reference, outline generation, node indices
+  with their folded state). Validation before adoption: references match the
+  invocation, positions lie inside the snapshot on UTF-8 boundaries, node
+  indices exist in that outline generation, counts stay within bounds.
+- The call runs in a =WorkerJob= through the guest-call wrapper of
+  [[file:../C1110/index.org][C1110]] with a =Budget= deadline; its result wakes
+  the UI and is adopted at the existing executor boundary, through the same
+  owner methods built-in commands use (point and mark ring, fold state, echo
+  area). A newer input or a generation change drops it. No loading state; a
+  deadline overrun gives one message naming the command.
+- Invocation only through the dispatcher's test injection and the scripted
+  loop harness until the registry card ([[file:../C1115/index.org][C1115]])
+  lists extension commands in =M-x= and keymaps. No command source outside the
+  dispatcher.
+- Admission allocates nothing; a full message arena drops the message with a
+  counted error, never a fallback allocation.
+- A Rust guest fixture with two commands (move point to the next line holding
+  a word; fold every outline node deeper than a level) and a runaway variant.
+
+User decisions: none of the open questions in the effect audit
+([[id:org:01a1b2de-884d-7694-ae96-e4333f970176][questions for the user]])
+blocks this card, because it uses only absolute effects, no =RunCommand=, no
+pointer-bound commands and no synchronous budget.
+
+Reuse:
+- [[file-rev:9524a4791:src/ext_lang.rs][ext_lang.rs]] and
+  [[file-rev:9524a4791:spike/lang/rust/src/lib.rs][the Rust guest]] on branch
+  =claude/C1101=: the command call shape and guest skeleton. Its WIT world,
+  which returns buffers and registers through =describe=, is not the API.
+- The C1098 vocabulary for field shapes and owners; the C1099 result for the
+  adoption and supersession rules and its =scripts/frame_check.py= run.
+- The guest-call wrapper of C1110; the executor in =commands.rs=.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07, from the C1098 audit and the C1101 spike.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-dda9-77a1-affb-ed0bb6dc6ae3
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =crates/pere-ext/= (the WIT interface and the guest fixture),
+=src/ext/=, =src/tui/commands.rs= and its tests for adoption at the executor
+boundary, the scripted loop harness, =docs/context/extensions.org=,
+=docs/context/navigation-and-pickers.org=.
+
+Depends on [[file:../C1110/index.org][C1110]],
+[[file:../C1111/index.org][C1111]] and the result note of
+[[file:../C1099/index.org][C1099]]. [[file:../C569/index.org][C569]] does not
+block it: adoption sits at the executor boundary, which C569's dispatcher will
+absorb.
+
+Gate:
+- In tests, the guest's effects leave the same point, mark ring and folds as
+  the equivalent native operation.
+- A superseded result is never applied (a newer key; a changed buffer
+  generation).
+- A runaway command is trapped within its budget plus two ticks, named in
+  =*log*= and in the interaction statistics; input stays responsive in a
+  private tmux session driven by the scripted harness, and
+  =scripts/frame_check.py= reports no mixed frames.
+- The admission path's allocation count is zero.
+- Latency from injection to adopted effects is recorded against the native
+  equivalent, beside C1099's figure.
+- Checks per =AGENTS.md=, including the =ext= feature build; the default-feature
+  instruction guard shows no change.
+
+* TODO Command interface, effects and adoption
+:PROPERTIES:
+:ID: org:01a1b855-dda9-77a1-affb-ed0a0b0e0935
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Define the command interface and the three effects, run the guest command on
+a worker, validate and adopt its effects at the executor boundary, and build
+the fixture. Stop at the gate.

@@ -1,0 +1,144 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1109
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1108 extension host slice plan (2026-11-07)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
+:ID: org:01a1b855-dc8a-7779-90fd-8d6018bd9815
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+#+filetags: :parked:
+#+title: C1109 — Extension host crate, compile interface and artifact cache
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b855-dc8a-7779-90fd-8d5f23a3e6db
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Global: the WebAssembly extension host in the native viewer, which has no
+code on =main= yet. The compile cache spike on
+[[file:../C1107/index.org][C1107]] built, on an unmerged branch, the narrow
+compile interface the user asked for: Wasm bytes and engine settings in, a
+serialized compiled artifact out, with the runtime only ever loading such
+artifacts, so that a separate compile-helper process can later replace the
+Cranelift compiler linked into the viewer
+([[file-rev:b49ceae2a:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]).
+It also built a cache of compiled artifacts and found that Wasmtime's own load
+check covers the artifact header and engine metadata but not the code: of 2000
+single-bit flips in a cached artifact, 5 crashed the process with SIGSEGV
+inside =deserialize= and 1 panicked in Wasmtime. A cache without its own
+checksum can therefore crash the viewer from one damaged file.
+
+Every later extension slice (the engine, the outline capability, extension
+commands) loads compiled artifacts, so this card decides where they live,
+what invalidates them, and how they get compiled without ever compiling on the
+UI thread. It also decides where host code lives, so that the default build
+stays free of Wasmtime until the user chooses otherwise: Wasmtime with
+Cranelift added about 12 MB to the stripped binary and 46 s to a clean
+release build in the cost baseline on [[file:../C1095/index.org][C1095]].
+
+Target:
+- A workspace leaf crate, =crates/pere-ext=, holds the code that needs only
+  Wasmtime: the engine settings, the =Compile= trait with its in-process
+  Cranelift implementation behind a crate feature, the artifact load
+  functions and the artifact cache. The main crate gains an =ext= feature,
+  off by default, that depends on it. Host adapters that need viewer types
+  (worker jobs, symbols, effects) live in the main crate under =src/ext.rs=
+  and =src/ext/=. A later compile helper binary can then depend on the leaf
+  crate alone instead of the whole viewer (the spike's helper was 17 MB).
+- The cache layout recommended by C1107:
+  =$XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.cwasm=,
+  with a =.sum= file beside it holding the artifact's SHA-256. =<settings>=
+  names execution mode, compiler and kind (=deadline-cranelift-component=).
+  =<engine12>= hashes the full pinned Wasmtime version, the target and the
+  settings, and not Wasmtime's compatibility hash, which only builds with a
+  compiler can compute (the spike code still mixes it in when the compiler is
+  linked; the recommendation reverses that). Wasmtime records only its major
+  version in an artifact, so the full version must be in the key.
+- The checksum is always verified, on the bytes that are actually loaded:
+  read once, verify, then deserialize from those bytes or that open file, so
+  a file replaced between the check and the load cannot slip through. Writes
+  go to a unique temporary file in the same directory and are renamed into
+  place, the =.sum= first; a crash between the two renames leaves an entry
+  that fails its check and is recompiled, never one that loads unchecked.
+  A refused entry is removed and recompiled.
+- The cache API is synchronous and meant to run on a worker: a lookup (read,
+  verify, load) and a compile-and-store. The main crate's wrapper runs a
+  miss through =WorkerJob::spawn_low_priority=, never on the calling thread.
+  Missing =HOME=, an unwritable cache directory or a failed compile are
+  error values, never panics.
+- The pinned Wasmtime version used in the key is a constant checked by a test
+  against the locked version, so an upgrade starts a new directory instead of
+  silently reusing old ones.
+- The content hash is an input: the manifest card
+  ([[file:../C1111/index.org][C1111]]) supplies the hash computed at install
+  time, so a warm load skips hashing the Wasm (139 µs of a 226 µs warm load
+  for the outline guest in C1107).
+- A new context doc, =docs/context/extensions.org=, with a =#+routes:= line
+  for the crate and =src/ext*=, and rows in the routing tables of =AGENTS.md=
+  and =performance.org=.
+
+Reuse, from branch =claude/C1107= (code tip =05ff1e2d9=):
+- [[file-rev:05ff1e2d9:src/ext_cache.rs][Compile, InProcess, ArtifactCache, write_atomic and content_hash]]:
+  the compile interface and the cache to lift, with the changes above.
+- [[file-rev:05ff1e2d9:src/ext_cache/settings.rs][Settings]]: execution mode,
+  compiler and kind, and the compile and runtime configurations; drop Winch,
+  which C1107 advises against linking.
+- [[file-rev:05ff1e2d9:src/ext_cache/tests.rs][the cache tests]]: restart,
+  stale engine and damaged-file cases.
+- Left on the branch: the compile helper
+  ([[file-rev:05ff1e2d9:src/bin/pere-wasm-compile.rs][pere-wasm-compile]]),
+  the measurement code, Winch and the incremental compile cache.
+- [[file-rev:b49ceae2a:src/worker.rs][WorkerJob and WorkerPermit]] for the
+  off-thread compile.
+
+Origin: the extension host slice plan on [[file:../C1108/index.org][C1108]],
+2026-11-07, from the C1107 result.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b855-dc8a-7779-90fd-8d5ed54c1a43
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Allowed paths: =crates/pere-ext/=, =Cargo.toml= and =Cargo.lock= (workspace
+member, optional dependency, =ext= feature), =src/main.rs= (module
+declaration), =src/ext.rs= and =src/ext/= (the worker wrapper only), the
+=Makefile= (an extension test target), =docs/context/extensions.org=, the
+routing tables in =AGENTS.md= and =performance.org=, and
+=docs/context/measurement.org= if the new target is described there.
+
+Workspace layout to confirm with the user before landing: either the leaf
+crate joins the default workspace gate, so every =--workspace= build compiles
+Wasmtime, or its Wasmtime dependency stays behind a crate feature that only
+=make test-ext= turns on until the default-on decision on
+[[file:../C1114/index.org][C1114]]. The plan recommends the second.
+
+Gate:
+- A default build (=ext= off) has no Wasmtime in its dependency graph and an
+  unchanged binary size.
+- Tests: an artifact compiled in process loads through a freshly created cache
+  object (a restart); a byte flipped a third into the file, a truncated file,
+  a missing or wrong =.sum= and an artifact for another execution mode are
+  each refused and recompiled; the compile never runs on the calling thread;
+  two concurrent compile-and-store calls for one entry leave one loadable
+  entry.
+- =cargo fmt --check=, clippy with =-D warnings= over the crate with its
+  features, and the tests covering the change; the workspace gate on the tip.
+
+* TODO Leaf crate, compile interface and cache
+:PROPERTIES:
+:ID: org:01a1b855-dc8a-7779-90fd-8d5d38c69d2c
+:ADDED: [2026-11-07 Sat 16:26]
+:END:
+
+Lift the C1107 cache and settings into the leaf crate with the changes in
+Context, add the main-crate feature and the worker wrapper, and write the
+context doc. Stop at the gate; the engine and instance pool are
+[[file:../C1110/index.org][C1110]].
