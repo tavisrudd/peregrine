@@ -84,3 +84,268 @@ defaults.
 
 Measure each lever alone, then the best combination. Stop when the table is
 complete or a lever proves infeasible, recording why.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac6e0589834
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+
+A tuned guest job costs 1.54 to 2.04 times the built-in JSON outline, down
+from 1.80 to 2.14, and 1.30 to 1.79 times with epoch interruption off. Two
+levers carry almost all of the gain: names as byte ranges into the host's
+text, which shrinks both the guest's walk and the boundary, and the epoch
+checks, which cost 14 to 21 % of the tuned job. After the boundary levers the
+boundary is 1.1 to 1.4 % of a job above 99 KB (4.7 % at 1.8 KB, where the
+fixed instance cost dominates). The remaining gap, 1.28 to 1.66 times without
+epochs, is Cranelift running tree-sitter's parse loop. Guard-region
+bounds-check elision is on and worth 1.7 to 1.9 times. Allocator, SIMD and
+=wasm-opt= changes measure as noise. The declarative query arm reproduces the
+built-in outline exactly on every whole file but costs 1.85 to 2.29 times
+native, slower than the tuned guest from 99 KB up.
+
+Every guest arm (17 combinations of build, engine profile and boundary)
+produced outlines identical to the built-in on the C1096 corpus with a 4 MB
+document, whole and cut at eight points: 144 cases, 453,735 symbols, no
+mismatch. The conformance suite, the corpus test and the warm-path test
+(zero allocations, no guest call) pass for the tuned boundaries.
+
+*** Guest job over native, per lever
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac56311a26f
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+Medians of one whole guest job (fresh pooled instance, call, lift, decode,
+drop) over the built-in =Grammar::symbols=, interleaved in one process per
+set. Each set carries its own baseline row; compare a lever with the
+baseline of its set.
+
+| Set       | Arm                                          | 1.8 KB | 99 KB | 1 MB | 4 MB |
+|-----------+----------------------------------------------+--------+-------+------+------|
+| boundary  | baseline (C1096 build and boundary)          |   2.11 |  2.02 | 1.83 | 1.78 |
+| boundary  | 1. ranges, decoded into =Vec<Symbol>=        |   2.03 |  1.88 | 1.63 | 1.57 |
+| boundary  | 1. ranges, decoded into a fact table         |   2.03 |  1.86 | 1.58 | 1.53 |
+| boundary  | keep allocator, copied lift (null for 2)     |   2.21 |  2.01 | 1.84 | 1.78 |
+| boundary  | 2. in-place view, C1096 encoding             |   2.22 |  1.99 | 1.82 | 1.77 |
+| boundary  | 1+2. ranges, view, fact table                |   2.13 |  1.85 | 1.61 | 1.52 |
+| execution | baseline                                     |   2.06 |  2.02 | 1.81 | 1.81 |
+| execution | 3. bump allocator                            |   1.99 |  1.96 | 1.83 | 1.80 |
+| execution | 4. =simd128= in Rust                         |   2.10 |  1.99 | 1.81 | 1.81 |
+| execution | 4. =-msimd128= in C                          |   2.15 |  1.97 | 1.82 | 1.81 |
+| execution | 4. =simd128= in both                         |   2.17 |  1.96 | 1.81 | 1.82 |
+| execution | 4. =wasm-opt -O3=                            |   2.19 |  1.98 | 1.82 | 1.82 |
+| execution | 4. without LTO, 16 codegen units             |   2.34 |  2.09 | 1.93 | 1.94 |
+| execution | 4. =opt-level= 2                             |   2.41 |  2.18 | 1.88 | 1.89 |
+| execution | 5. no guard region (explicit bounds checks)  |   3.92 |  3.66 | 3.18 | 3.14 |
+| execution | epoch interruption off                       |   1.92 |  1.62 | 1.52 | 1.47 |
+| combined  | baseline                                     |   2.14 |  2.06 | 1.80 | 1.80 |
+| combined  | ranges, view, =Vec<Symbol>=                  |   2.05 |  1.89 | 1.64 | 1.58 |
+| combined  | ranges, view, fact table (tuned)             |   2.04 |  1.85 | 1.59 | 1.54 |
+| combined  | tuned with the bump allocator                |   2.02 |  1.81 | 1.58 | 1.53 |
+| combined  | tuned, epoch interruption off                |   1.79 |  1.53 | 1.35 | 1.30 |
+| combined  | baseline, epoch interruption off             |   1.92 |  1.67 | 1.52 | 1.48 |
+| combined  | declarative query, run natively              |   1.85 |  2.29 | 2.29 | 2.29 |
+
+The A/A null (the built-in run twice per round) stayed between 0.96 and
+1.04 except one 1.10 on the 1.8 KB input of the execution set. Job spreads
+(p10 to p90 over the median) are 1 to 3 % from 1 MB up, 4 to 8 % at 99 KB
+and up to 20 % at 1.8 KB, so differences under about 5 % at 1.8 KB are noise.
+
+*** Phases after the boundary levers
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac43d64530e
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+The tuned arm (ranges, in-place view, fact table, keep allocator) beside
+the baseline from the combined set. Boundary share is every phase except
+compute over the phase sum.
+
+| Input  | Arm      | Instantiate | Copy in | Compute | Pack    | Lift out | Decode  | Drop    | Boundary share |
+|--------+----------+-------------+---------+---------+---------+----------+---------+---------+----------------|
+| 1.8 KB | baseline | 3.9 µs      | 5.0 µs  | 345 µs  | 1.8 µs  | 0.8 µs   | 2.4 µs  | 5.0 µs  | 5.2 %          |
+| 1.8 KB | tuned    | 4.2 µs      | 4.9 µs  | 321 µs  | 0.4 µs  | 0.5 µs   | 0.4 µs  | 5.4 µs  | 4.7 %          |
+| 99 KB  | baseline | 23 µs       | 29 µs   | 11.6 ms | 40 µs   | 9.5 µs   | 164 µs  | 87 µs   | 2.9 %          |
+| 99 KB  | tuned    | 23 µs       | 29 µs   | 11.0 ms | 6.1 µs  | 3.3 µs   | 14 µs   | 56 µs   | 1.2 %          |
+| 1 MB   | baseline | 36 µs       | 251 µs  | 251 ms  | 1.54 ms | 307 µs   | 6.32 ms | 2.16 ms | 4.1 %          |
+| 1 MB   | tuned    | 32 µs       | 213 µs  | 230 ms  | 175 µs  | 5.7 µs   | 389 µs  | 1.84 ms | 1.1 %          |
+| 4 MB   | baseline | 49 µs       | 948 µs  | 992 ms  | 6.78 ms | 7.95 ms  | 34 ms   | 8.36 ms | 5.5 %          |
+| 4 MB   | tuned    | 43 µs       | 894 µs  | 897 ms  | 665 µs  | 6.4 µs   | 3.68 ms | 7.50 ms | 1.4 %          |
+
+- What is left is fixed or proportional to the text: copying the text in
+  (0.22 ns per byte) and the pool returning the guest's grown memory on drop.
+  Neither depends on the encoding.
+- Compute falls 5 to 10 % with ranges because the guest's walk no longer
+  builds a label, qualified name and name string per entry.
+
+*** Boundary levers
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac3d7a6331a
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+- Ranges (lever 1). Each entry crosses as seven words (line, end line,
+  depth, flags, position, name offset, name length); the name is a byte range
+  of the host's text unless it is not a verbatim slice (escapes, control
+  characters, over 72 characters, the nesting marker), which goes to a small
+  heap. The host rebuilds labels, aliases and qualified names from flags,
+  position and depth. The answer drops from about 125 to 28 bytes per entry.
+  The walk is =spike/outline-guest/src/ranges.rs=, a range-emitting copy of
+  the host's =data.rs= JSON walk that visits the same nodes; the layout is
+  documented on =probe= in =spike/wit/outline/outline.wit=.
+- Decoding ranges into the host's =Vec<Symbol>= still allocates every
+  string (30 ms of the 4 MB job). Decoding into the range-based =FactTable=
+  (one =Vec= of plain records and the small heap, every name still checked
+  as UTF-8) takes 3.7 ms. Using it needs a host type change: =Symbol= would
+  hold its name as a range into the buffer's text (or a side heap) with a
+  parent index, and derive the label, aliases and qualified name on demand
+  for the tree, =M-t=, the header and =symbol:= link resolution. Built-in
+  outlines could produce the same table and save the same allocations.
+- In-place view (lever 2). The host lifts the same WIT function's
+  =packed-symbols= record as =WasmList= views (a host struct deriving
+  =ComponentType= and =Lift= with the record's field names) and decodes
+  straight from guest memory, so the typed interface is unchanged. The catch
+  is ownership: Wasmtime runs the guest's post-return before the call
+  returns, and the bindings' post-return frees the returned lists, so a view
+  would read freed memory. The guest must keep handed-over buffers until the
+  instance drops; the spike's =keep= allocator skips freeing them and the
+  bump allocator never frees. That is a contract beyond WIT that a guest SDK
+  would supply. Lift out falls from 8 ms to 6 µs at 4 MB, under 1 % of the
+  job; the keep allocator itself measures as null.
+
+*** Execution levers
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac212dd215a
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+- Bump allocator (lever 3). Tree-sitter 0.27's C allocations go through the
+  Rust global allocator on this target, so one bump allocator covers both and
+  =ts_set_allocator= is not needed. Compute falls 1 to 3 %, but growing
+  buffers that are not the latest allocation copy instead of extending, and
+  the larger memory footprint doubles the drop (17 ms against 9 ms at 4 MB
+  with the C1096 encoding). The job is a wash at 1 MB and above.
+- Build tuning (lever 4). C1096's build already used =opt-level= 3, full
+  LTO, one codegen unit and C at =-O3=; from 99 KB up they are worth 3 to 7 %
+  over no LTO and 4 to 8 % over =opt-level= 2. =simd128= (Rust, C or both; 466 and 262
+  SIMD instructions appear) and =wasm-opt -O3= (binaryen 129; needs its
+  feature flags passed because the stripped module has no target-features
+  section) are within 1 % of the baseline from 99 KB up.
+- Guard regions (lever 5). The guest's memory is 32-bit (=(memory 17)=).
+  The default profile keeps Wasmtime's 64-bit defaults inside pool slots: a
+  4 GiB reservation and a 32 MiB guard region, so Cranelift elides bounds
+  checks. With the reservation cut to the 1 GiB memory limit and no guard
+  region, the compiled guest grows from about 95,000 to 142,000 instructions
+  (compares from 4,800 to 13,600) and the job is 1.7 to 1.9 times slower.
+- Epoch interruption. The checks add about 18,000 instructions to the
+  compiled guest (77,000 without). On the tuned guest they cost 1.14 (1.8 KB),
+  1.21 (99 KB), 1.18 (1 MB) and 1.19 (4 MB) times the job, on the baseline
+  1.07 to 1.25. This is the largest remaining lever, but epochs are what lets
+  the host cancel a guest or stop it at its deadline.
+
+*** Declarative arm
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac1ece19176
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+=spike/queries/json-outline.scm= is three query patterns: a container under
+a key, a container in an array, and an object in an array named by one of
+its string-valued keys (=#any-of?=). A small generic mapping in
+=src/ext_outline/tune.rs= turns captures into host symbols: entries in
+document order, depth and parents by containment, the first name a match
+supplies, labels cut at 72 characters, a nesting limit with its marker,
+JSON string decoding of names, and positions counted among the container's
+named children.
+
+- Exactness. It passes the C1096 conformance suite (escaped and long keys,
+  named entries, the nesting limit at 4,000 levels) and matches the built-in
+  on all 16 whole inputs. On cut files it differs in 26 of 128 cases, always
+  by listing more: the built-in walks only from the document's first value
+  through objects and arrays, while a query also matches pairs and arrays
+  inside error-recovery nodes.
+- What the query cannot say. The position label =[n]=, the choice of the
+  first naming key, JSON string decoding, qualified names, depth, label
+  truncation and the nesting limit all live in the mapping. Key matching is
+  on the raw text, so an escaped key such as ="name"= would not name
+  an entry where the built-in decodes it first (not in the corpus).
+- Cost. 1.85 times native at 1.8 KB, faster than the guest there, and 2.29
+  times from 99 KB up, slower than the tuned guest. Query matching is the
+  cost: the parse and the matches alone take 1,016 ms at 4 MB against 380 ms
+  for the parse, three times the built-in's 211 ms walk; the mapping adds
+  340 ms, mostly sorting and building strings.
+
+*** Recommendations
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2ac08890bfdf
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+- Host defaults: make names-as-ranges the outline contract and decode
+  bulk answers in place from guest memory. Move the host's =Symbol= to a
+  range-based fact table if outline decode matters for built-ins too;
+  decoding ranges into today's =Vec<Symbol>= already keeps most of the gain
+  (1.58 against 1.54 at 4 MB). Keep guard regions and 32-bit guest memories
+  as invariants of the engine configuration. Keep epoch interruption on for
+  cancellation and deadlines, and count its 14 to 21 % in the extension
+  budget; it is the next thing to revisit if guest speed matters more than
+  preemption.
+- Guest toolchain defaults: keep =opt-level= 3, full LTO, one codegen unit
+  and C at =-O3=; supply an allocator that keeps handed-over buffers until
+  the instance drops, so in-place reads are safe. Do not add =simd128=,
+  =wasm-opt= or a bump allocator: none measured above noise, and =simd128=
+  narrows the engines a guest can run on.
+- Declarative outlines are exact for well-formed files and need no guest,
+  but a query-driven outline is not a speed win on large files in this form.
+  It suits small or simple outlines; a faster form would need the mapping to
+  walk captures in order without sorting, or the query to be narrower.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2abfe81f25ee
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+- Toolchain: rustc 1.99.0 (b940084d7 2026-09-28) for host and guest;
+  Wasmtime 50.0.1 (=runtime=, =std=, =component-model=, =pooling-allocator=,
+  =cranelift= for precompiling); =wit-bindgen= 0.46.0; =wasm-tools= 1.249.0;
+  binaryen 129; clang 21.1.8; tree-sitter 0.27.1 in the guest and 0.26.13 in
+  the host. Host release profile with thin LTO. AMD Ryzen AI 9 HX 370, Linux
+  7.2.14, CPU 20 (a Zen 5c core) under =taskset= and =choom -n 1000=; load
+  average 1.1 to 2.8 during the runs, no other build running.
+- Inputs as in C1096: =docs/logo/hero_cw.json= (1.8 KB),
+  =vendor/tree-sitter-nu/src/node-types.json= (99 KB) and the synthetic
+  documents of 1 MB and 4 MB generated in process (=synthetic:BYTES=).
+  Rounds 401, 61, 21 and 11; arm order reverses every other round.
+- Timings are =Instant= around each step in one process; no instruction
+  counts, since the levers that matter are far above the null and the
+  spreads. The engine-profile arms run components precompiled for that
+  profile.
+- The baseline is the C1096 guest source with the range exports added but
+  unused; its numbers match C1096's within the noise.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b38c-25ce-7610-8c90-2abe7f6d8ca5
+:ADDED: [2026-11-06 Fri 18:07]
+:END:
+Code is on branch =claude/C1106=, which does not merge; code tip
+=de1fe4b88=. It adds the range walk and allocators to the guest
+(=spike/outline-guest/src/ranges.rs=, =alloc.rs=), the variant build
+script =spike/build-outline-variant.sh=, the measurement script
+=spike/measure-c1106.sh=, the query =spike/queries/json-outline.scm=, and
+the host side in =src/ext_outline/tune.rs= with tests in
+=src/ext_outline/tests.rs=.
+
+#+begin_src sh
+git switch claude/C1106
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+rustup target add wasm32-unknown-unknown      # once, for the pinned toolchain
+# Guest variants: NAME then knobs; each writes target/ext-guest/NAME/.
+spike/build-outline-variant.sh base
+for v in keep bump; do spike/build-outline-variant.sh $v $v; done
+spike/build-outline-variant.sh simdrust simd-rust
+spike/build-outline-variant.sh simdc simd-c
+spike/build-outline-variant.sh simd simd-rust simd-c
+spike/build-outline-variant.sh wasmopt wasm-opt
+spike/build-outline-variant.sh nolto nolto
+spike/build-outline-variant.sh o2 o2
+# Conformance, tuned boundaries and the warm-path allocation test.
+scripts/guarded-cargo test --release --features ext-wasmtime-compile --bin pere -- --include-ignored ext_outline warm_guest_outline
+# The three measurement sets; one JSON file per set and input.
+for set in boundary execution combined; do spike/measure-c1106.sh $set ~/.cache/peregrine/C1106; done
+#+end_src
