@@ -43,6 +43,15 @@ whatever is easiest to bootstrap and building a good developer experience
 around it ([[file-rev:df630c059:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]). This spike therefore weighs bootstrap
 effort and the edit-to-reload loop first and does not end in a final choice.
 
+The viewer keeps the Wasm compiler in its binary so a REPL can compile
+expressions at run time (user, 2026-11-07). The REPL path differs by language:
+an interpreter guest evaluates an expression with no Wasm compile, while a
+language that compiles to Wasm compiles each expression through the host's
+Cranelift or its fast baseline compiler, Winch. The C1095 baseline measured
+the cost of linking Cranelift: 12 MB of binary and about 0.14 ms of startup,
+all of it dynamic-loader relocation (see C1104 for the non-PIE link that
+removes it).
+
 Reuse: the WIT interface drafted by the native and guest parity spike; the
 Wasmtime cost baseline harness.
 
@@ -72,3 +81,7 @@ later final choice open.
 Measurable question: what do component size, cold instantiation,
 memory and edit-to-reload time cost in each language, and does an interpreter
 component make =M-:= and configuration practical without a compile step?
+For each language, also measure the REPL round trip from submitting an
+expression to its result: compile time with Cranelift and with Winch where the
+language compiles to Wasm, and the gain from a build-time snapshot of the
+guest's initialized state (Wizer) for interpreter guests.
