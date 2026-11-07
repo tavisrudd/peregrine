@@ -95,3 +95,275 @@ execution-mode engine is cheap enough to offer.
 
 Build the interface, both implementations and the cache, then measure.
 Stop when the gate questions are answered.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4ea3d791f6a8
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+Spike code is on branch =claude/C1107= (does not merge), code tip
+=05ff1e2d9=. Every gate question has an answer: artifacts from the
+in-process compiler and from the helper are byte-identical and load
+interchangeably, including into a viewer built without any compiler; the
+cache survives restarts, rejects stale and damaged files and recompiles
+them on a worker job; the costs are below.
+
+*** Recommendations
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4ea252739127
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+- Cache layout: one file per artifact,
+  =$XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.cwasm=,
+  written to a temporary name and renamed into place, with a SHA-256 of
+  the artifact in a =.sum= file beside it that is checked before loading.
+  =<settings>= names execution mode, compiler and kind
+  (=deadline-cranelift-component=); =<engine12>= hashes the pinned Wasmtime
+  version, the target and the settings. Leave Wasmtime's own compatibility
+  hash out of the key: only builds with a compiler can compute it, so it
+  would split the cache between a viewer with the compiler and one without.
+  Wasmtime's load check catches everything the key misses (another CPU
+  feature set, an older major version), and the cache then recompiles over
+  the same path. A Wasmtime upgrade starts a new directory; delete the
+  others whole.
+- Always verify the checksum. Wasmtime's load check covers the header and
+  the engine metadata, not the code: of 2000 single-bit flips in the
+  outline guest's artifact, 1983 loaded and instantiated, 5 crashed the
+  process with SIGSEGV inside =deserialize= and 1 panicked in Wasmtime. The
+  check costs 0.41 ms for a 631 KB artifact, on the worker that loads it.
+- Compute the content hash at install time and keep it with the installed
+  extension. Hashing the 222 KB outline guest is 139 µs of the 226 µs warm
+  load; with the hash known, a warm load is a map plus checks, 0.09 ms.
+- Default compiler: Cranelift for installed extensions and for the =M-:=
+  REPL. Installed extensions compile once and run about 1.8 times faster
+  under Cranelift than under Winch. A REPL-sized module compiles in
+  0.43 ms under Cranelift against 0.31 ms under Winch, a difference no one
+  notices, and Winch artifacts need a separate engine (Winch's calling
+  convention is part of the engine settings). Do not link Winch unless
+  REPL modules grow to tens of kilobytes, where it compiles five times
+  faster.
+- The helper process is a proven replacement path: 0.94 ms to start, about
+  0.1 ms per request over in-process at REPL size and within the spread at
+  outline size, identical output. It also keeps compiler memory out of the
+  viewer, which retained 51 MB of resident memory after the in-process
+  compiles of this run, while the helper returns everything when it exits.
+  Linking the compiler in first, as decided, costs nothing the helper
+  cannot later take back.
+- Offer a second execution-mode engine: creating one takes 1.2 ms and adds
+  0.3 MB resident, though a pooled engine reserves 68 GB of address space
+  (sixteen 4 GiB memory slots with guards). Give the epoch-off engine the
+  on-demand allocator or a small pool unless many instances run in it.
+  Deadline policies (trap, extend, yield) are per store and need no
+  recompile; their cost did not show above noise. The cost of deadlines is
+  the compiled-in check, 28 % on the call-heavy kernel here, which is what
+  the second engine removes.
+- Incremental compilation suits extension development (edit and reload):
+  recompiling after a one-function edit takes 44 ms instead of 222 ms. It
+  gains nothing for installed extensions, which the artifact cache already
+  covers. A persistent incremental store would need a file-backed store
+  (not built); the in-memory one held 0.95 MB for the 211 KB guest.
+
+*** Compile interface
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4ea16ebd4981
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+The interface is one trait method, Wasm bytes and settings in, serialized
+artifact out ([[file-rev:05ff1e2d9:src/ext_cache.rs][Compile]]). The in-process implementation
+([[file-rev:05ff1e2d9:src/ext_cache.rs][InProcess]]) keeps one compile engine per settings value; the helper
+([[file-rev:05ff1e2d9:src/bin/pere-wasm-compile.rs][pere-wasm-compile]]) is a separate binary target that shares the settings code,
+speaks a length-prefixed protocol over stdin and stdout, starts on the
+first request and exits after an idle timeout; the client restarts it
+transparently. The runtime only ever calls =deserialize= or
+=deserialize_file=. The helper's compile engine has no instance pool and
+still matches the viewer's pooled runtime engine: the pool is not part of
+the compatibility hash.
+
+Times in milliseconds, median with 10th to 90th percentile, 21 interleaved
+rounds. =expr= is an 82-byte core module (an add and a loop), =spike= the
+C1095 guest component (17.5 KB), =outline= the C1096 JSON outline guest
+component (222 KB).
+
+| Step                                  | expr             | spike            | outline       |
+|---------------------------------------+------------------+------------------+---------------|
+| In-process compile, warm engine       | 0.59 (0.54–0.62) | 18.9 (18.2–19.4) | 215 (213–235) |
+| Helper request, warm helper           | 0.69 (0.68–0.74) | 19.2 (19.1–19.8) | 221 (218–232) |
+| Helper first request (engine created) | 1.45 (1.25–1.53) | 19.9 (19.7–20.5) | 224 (220–234) |
+| Load from bytes                       |             0.05 |             0.15 |          0.36 |
+| Load from file (mapped)               |            0.035 |            0.071 |         0.121 |
+| Artifact size                         | 14 KB            | 65 KB            | 631 KB        |
+
+- Helper start to first answer: 0.94 ms (0.84–1.08). Resident memory:
+  3.1 MB idle after start, 10.9 MB after compiling =expr=, 12.8 MB after
+  =spike=, 21.1 MB after =outline=, peak 30.6 MB. With a 200 ms idle
+  timeout it exited after 202 ms and the next request started it again.
+- Compiling through an artifact instead of straight into a loaded
+  component (=precompile= and =deserialize= against =Component::new=) costs
+  the load step, 0.04 to 0.36 ms, which is below the compile's own spread:
+  the paired difference had a median of 6 µs, 71 µs and 330 µs from bytes
+  and about zero from a mapped file.
+- A viewer built with only the Wasmtime runtime (no Cranelift, Winch or
+  incremental cache) is 49 MB unstripped against 66 MB for the spike
+  build; the helper binary is 17 MB.
+
+*** Cache
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4ea0acce9159
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+[[file-rev:05ff1e2d9:src/ext_cache.rs][ArtifactCache]] =ensure= maps a cached file; on a miss or a rejected file it
+spawns a low-priority =WorkerJob= that compiles through whichever =Compile=
+it holds, writes the artifact atomically, and then maps the file like a
+hit. Tests assert that the calling thread never compiles.
+
+Times in microseconds unless marked, 21 rounds; restarts are 21 fresh
+processes after the in-process runs filled the cache.
+
+| Path                                        | expr    | spike   | outline |
+|---------------------------------------------+---------+---------+---------|
+| Cold: miss, worker compile, write, map      | 0.94 ms | 20.0 ms | 223 ms  |
+| Warm, same process                          |      24 |      63 |     226 |
+| Warm, same process, checksum verified       |      41 |     122 |     671 |
+| Warm after restart (cache lookup only)      |     153 |     119 |     259 |
+| Of which: SHA-256 of the Wasm               |     1.6 |    12.7 |     139 |
+| Runtime-only build: cold through the helper | 2.8 ms  | 20.2 ms | 224 ms  |
+| Runtime-only build: warm after restart      |      74 |      65 |     204 |
+
+The runtime engine itself takes 1.5 to 1.7 ms to create in a fresh
+process; it is not in the restart row.
+
+Stale and damaged entries, on the outline guest's artifact:
+
+| Damage                             | Without checksum                     | With checksum                   |
+|------------------------------------+--------------------------------------+---------------------------------|
+| Truncated to half                  | refused: invalid ELF section headers | refused: checksum               |
+| ELF header byte flipped            | refused: unsupported ELF header      | refused: checksum               |
+| Byte flipped a third into the file | loaded and used                      | refused: checksum               |
+| Wasmtime major version changed     | refused: incompatible version        | refused: checksum               |
+| Artifact for the epoch-off engine  | refused: compiled without epoch      | refused: compiled without epoch |
+
+Every refusal removed the file and recompiled it on a worker (223 to
+234 ms), and the next lookup hit. Wasmtime records only its major version
+("50") in an artifact, so the pinned full version belongs in the key.
+
+Engine compatibility: the hash is the same for a compile engine and a
+pooled runtime engine with the same settings, and differs between epoch
+on and off and between Cranelift and Winch. Each of the four settings
+loads only its own artifacts.
+
+*** Incremental compilation and Winch
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4e9f8cf409f3
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+Cranelift's incremental cache with an in-memory store, on the outline
+guest printed to text and parsed back (=base=) and the same with one
+constant changed in one function (=edit=); 11 interleaved rounds, ms.
+
+| Compile                        | Median | 10th–90th |
+|--------------------------------+--------+-----------|
+| Plain, base                    |    218 | 215–228   |
+| Plain, edit                    |    222 | 218–227   |
+| Incremental, base, empty store |    227 | 225–241   |
+| Incremental, base again        |     50 | 50–52     |
+| Incremental, edit after base   |     44 | 43–45     |
+
+The store held 363 entries in 0.95 MB; the edit hit 391 of 410 lookups.
+Incremental output is byte-identical to a plain compile. About 45 ms stays
+even when every function hits: trampolines, component adapters and
+serialization are not cached. Compiles are single-threaded (Wasmtime's
+parallel compilation is not enabled).
+
+Winch against Cranelift, 11 interleaved rounds:
+
+| Measure                                      | Cranelift | Winch   | Winch / Cranelift |
+|----------------------------------------------+-----------+---------+-------------------|
+| Compile =expr=                               | 0.44 ms   | 0.31 ms |              0.70 |
+| Compile =spike=                              | 18.4 ms   | 3.5 ms  |              0.19 |
+| Compile =outline=                            | 227 ms    | 21.3 ms |             0.094 |
+| Artifact =outline=                           | 631 KB    | 869 KB  |               1.4 |
+| REPL round trip =expr= (compile, load, call) | 0.48 ms   | 0.33 ms |              0.69 |
+| =fib(30)= in =spike=                         | 3.3 ms    | 4.6 ms  |              1.39 |
+| =spin= 20 M steps in =spike=                 | 36.7 ms   | 36.7 ms |              1.00 |
+| Outline job, 1.8 KB file                     | 0.33 ms   | 0.62 ms |              1.86 |
+| Outline job, 99 KB file                      | 12.1 ms   | 22.2 ms |              1.83 |
+| Outline job, 1 MB file                       | 264 ms    | 467 ms  |              1.77 |
+
+=spin= is a serial xorshift chain bound by instruction latency, so both
+compilers reach the same floor. On the outline guest Winch saves 205 ms
+of compile and loses about 200 ms on every megabyte outlined.
+
+*** Execution-mode engines
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4e9e00120729
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+| Engine                       | =Engine::new= | Drop    | Resident | Address space |
+|------------------------------+---------------+---------+----------+---------------|
+| Default (epoch on, pooled)   | 1.15 ms       | 0.64 ms | +0.3 MB  | +68 GB        |
+| Second (epoch off, pooled)   | 1.18 ms       | 0.64 ms | +0 MB    | +68 GB        |
+| Third (epoch off, on-demand) | 4 µs          | 0.4 µs  | +0 MB    | +0 GB         |
+
+Loading and instantiating the outline guest added 0.5 to 1.4 MB in each
+engine. Deadline policies on one artifact compiled with epoch checks, a
+1 ms epoch ticker running, 11 rounds, ms:
+
+| Kernel       | Far deadline | Extend each tick | Yield each tick | Epoch-off engine |
+|--------------+--------------+------------------+-----------------+------------------|
+| =spin= 100 M |        184.0 |            183.8 |           183.8 |            183.3 |
+| =fib(32)=    |          8.6 |              8.6 |             8.6 |              6.7 |
+
+- Extend: =epoch_deadline_callback= returning =Continue(1)= ran once per
+  tick (176 times in the =spin= run). Yield: =epoch_deadline_async_yield_and_update=
+  with =call_async= driven by a no-op waker returned =Pending= once per
+  tick; the store then needs =instantiate_async= as well.
+- Trap: a one-tick deadline with =epoch_deadline_trap= stopped a runaway
+  guest in 1.0 ms. A callback that extends ten times and then interrupts
+  stopped it at 10.5 ms.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4e9d7f9bcefc
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+- Toolchain: rustc 1.99.0 (b940084d7 2026-09-28); Wasmtime 50.0.1 with
+  =runtime=, =std=, =component-model=, =pooling-allocator=, plus
+  =cranelift=, =winch=, =incremental-cache= and =async= in the spike build
+  (feature =ext-cache=); =wasm-tools= 1.249.0. Host release profile with
+  thin LTO. AMD Ryzen AI 9 HX 370, Linux 7.2.14, CPU 20 (a Zen 5c core)
+  under =taskset= and =choom -n 1000=; load average 1.8 to 3.6, with
+  another agent's builds queued on the shared build lock.
+- Guests: the C1106 =base= outline build and the C1095 spike guest; the
+  edited guest and =expr= come from
+  [[file-rev:05ff1e2d9:spike/make-c1107-inputs.sh][spike/make-c1107-inputs.sh]].
+- Timings are =Instant= around each step in one process, arms alternating
+  order each round. No instruction counts: the decisions rest on
+  differences far above the spreads. The helper shares CPU 20 with the
+  viewer, as it would on a loaded phone.
+- The corruption run flips one pseudo-random bit per child process, so a
+  crash is counted rather than ending the run. The memory figure for the
+  in-process viewer is resident growth over the whole helper comparison,
+  which includes allocator retention.
+- Not built: a file-backed incremental store, cache eviction, and
+  concurrent writers of the same entry beyond the atomic rename.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b7ff-2c19-70d7-8777-4e9c6ebdc4aa
+:ADDED: [2026-11-07 Sat 14:51]
+:END:
+#+begin_src sh
+git switch claude/C1107
+scripts/guarded-cargo build --release --features ext-cache --bins
+spike/build-guest.sh                   # the C1095 spike guest component
+spike/build-outline-variant.sh base    # the C1106 base outline guest
+spike/make-c1107-inputs.sh             # one-function edit and the tiny module
+spike/measure-c1107.sh OUTDIR          # JSON per measurement, caches under OUTDIR
+# Tests (the helper binary must be built first, as above):
+scripts/guarded-cargo test --release --features ext-cache ext_cache -- --include-ignored
+# The runtime-only viewer, compiling through the helper:
+scripts/guarded-cargo build --release --features ext-wasmtime --bin pere
+XDG_CACHE_HOME=OUTDIR/rt target/release/pere __ext-spike cache-ensure \
+  target/ext-guest/expr.wasm target/ext-guest/spike.component.wasm \
+  target/ext-guest/base/outline.component.wasm
+#+end_src
