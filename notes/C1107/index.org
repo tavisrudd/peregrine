@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1107
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-11-07): spike the compile cache in parallel with the guest language comparison
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 14:02]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 14:52]
+  Note: 895146fac; spike branch claude/C1107 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -87,10 +91,15 @@ listed in Context with spreads, and recommends the cache layout, the default
 compiler for the REPL and for installed extensions, and whether a second
 execution-mode engine is cheap enough to offer.
 
-* TODO Compile interface and cache prototype
+* DONE Compile interface and cache prototype
 :PROPERTIES:
 :ID: org:01a1b7d1-3f56-7744-942d-774f2e5d252c
 :ADDED: [2026-11-07 Sat 14:01]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 14:52] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build the interface, both implementations and the cache, then measure.
