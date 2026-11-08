@@ -950,6 +950,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-07 Sat 21:13] [[file:../C1125/index.org][C1125]] — ce424ea98; spike branch claude/C1125 kept, not merged
 - [2026-11-07 Sat 21:49] [[file:../C1127/index.org][C1127]] — c911115f0; spike branch claude/C1127 kept, not merged
 - [2026-11-07 Sat 21:55] [[file:../C1128/index.org][C1128]] — 16dc9957d; spike branch claude/C1128 kept, not merged
+- [2026-11-07 Sat 21:55] [[file:../C1124/index.org][C1124]] — 10f591f0f; spike branch claude/C1124 kept, not merged
 * meta
 :PROPERTIES:
 :LANE:     peregrine

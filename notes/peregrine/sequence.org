@@ -75,6 +75,8 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
+- [[file:../C1131/index.org][C1131]] — Built-in JSON outline memory blowup on crafted nesting (untrusted file can exhaust memory).
+
 
 ** 2. Small fixes
 :PROPERTIES:

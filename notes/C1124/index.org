@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1124
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 2 (2026-11-07): guest answers are untrusted input to host decoders
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 19:54]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 21:55]
+  Note: 10f591f0f; spike branch claude/C1124 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -64,10 +68,15 @@ with its coverage noted; each finding is fixed on the branch with a
 regression input or recorded with its cause; the note lists the validation
 rules for the production slices (C1112, C1113 and a later annotation slice).
 
-* TODO Decoder fuzzing
+* DONE Decoder fuzzing
 :PROPERTIES:
 :ID: org:01a1b914-0067-76eb-834d-71683c47ee89
 :ADDED: [2026-11-07 Sat 19:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 21:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build a harness per decoder, fuzz, fix findings, write the rules.

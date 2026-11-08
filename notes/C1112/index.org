@@ -83,6 +83,16 @@ Target:
   =simd128=, =wasm-opt= or bump allocator, none of which measured above noise.
 - A property test over the decoder.
 
+
+The decoder fuzzing spike ([[file:../C1124/index.org][C1124]]) found that the
+spike outline decoders accepted out-of-range lines, extents and starts, and
+that answers naming one long range many times blew up host memory. Its result
+note lists the validation rules this slice's decoder must follow: whole
+records, rejected unknown flags, line and extent bounds, at most one entry
+per text byte, names capped at 1 KiB, decoding into the range fact table with
+copied bytes charged to a budget, and one handle per node on the shared-parse
+route. Guest tree-sitter queries must never compile in the viewer process: a
+malformed query aborts it.
 Reuse, from branch =claude/C1106= (code tip =de1fe4b88=) unless noted:
 - [[file-rev:de1fe4b88:src/ext_outline.rs][GuestOutline]]: the adapter's
   structure; its engine profiles give way to the C1110 engine.
