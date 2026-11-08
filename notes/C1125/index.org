@@ -69,3 +69,235 @@ numbers for limits, input caps and pool sizing.
 :END:
 
 Measure, force limit failures, recommend.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b203e5a9118c
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+*** Policy
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b2023160e95c
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+- Limit each instance through a Wasmtime =ResourceLimiter= on its store, in
+  trap mode: refused growth raises a host error the adapter recognises
+  (=LimitExceeded=), instead of a failed =memory.grow= that Rust and Steel
+  guests turn into an anonymous =unreachable= trap. Both modes end the
+  request the same way for every guest measured; only trap mode tells the
+  host why.
+- Default limit 64 MiB of linear memory per instance; an extension's
+  manifest may ask for up to 256 MiB, which is also the pool's
+  =max_memory_size= ceiling. The Steel interpreter declares 19 MiB before it
+  runs (its snapshot image), so its limit is 64 MiB as well; =M-:= keeps the
+  journal replay it already has.
+- Size limits on linear memory, not resident memory: the limiter sees
+  declared sizes (the Steel snapshot declares 19 MiB and touches about 4 MiB),
+  and the pool decommits every page when an instance drops.
+- Per-request input caps, checked by the host before it copies anything in:
+  - range requests (annotations): the requested range, which the host
+    already bounds to the screen plus its margin; no further cap is needed,
+    since even a 16 MB range fits in 26 MiB;
+  - whole-file requests over the shared parse (outline node stream): 4 MiB
+    of text by default, 16 MiB for an extension granted 256 MiB;
+  - whole-file requests where the guest parses itself: 1 MiB by default,
+    4 MiB with 256 MiB. A grammar the host bundles should take the shared
+    route instead: it needs a fifth of the memory.
+  - A cap is a multiple of the limit learned per capability, not a fixed
+    byte count: the host records the peak-to-input ratio of each successful
+    job and declines a request whose projected peak exceeds the limit.
+- What the user sees when a capability declines a file or hits its limit:
+  nothing changes in the view. The capability answers "unavailable" for
+  that buffer generation, the built-in or previous answer stays in place
+  (no placeholder, per [[file-rev:18264b6ad:docs/window-and-position-plan-2026-09-28.org::decision-no-loading-states][decision-no-loading-states]]), and one =*log*= line
+  names the extension, the capability, the file and the reason, for
+  example =ext/json-outline: outline unavailable for big.json (16.0 MB
+  over the 4 MiB input cap)= or =(guest memory limit of 64 MiB reached)=.
+  The refusal is remembered per extension, capability and buffer until the
+  buffer's generation changes, so scrolling and redraws never retry it.
+  Explicit commands (=M-:=, an extension command) also echo the reason, as
+  the prototype now does.
+- Pool slots: keep the 4 GiB reservation and 32 MiB guard per memory, since
+  explicit bounds checks cost 1.7 to 1.9 times the job (C1106). The
+  reservation is address space only: 4.03 GiB per slot whatever the memory
+  limit, no resident cost and 0.15 to 0.17 ms to create for any slot count.
+  Size the pool by concurrency, not memory: 16 slots per engine (64.5 GB of
+  address space) covers one job per worker plus live interpreters. An
+  exhausted pool refuses the next instance at once ("maximum concurrent limit
+  of 16 for component instances reached"), so the adapter queues jobs on a
+  semaphore of the slot count rather than treating that as a failure.
+- A session-wide budget belongs in the same limiter: each meter charges a
+  shared counter, and growth that would take live guest memory past 512 MiB
+  is refused like a per-instance limit. With 16 slots at 64 MiB the worst
+  case is 1 GiB of guest memory, more than this host should give away.
+- Memory protection keys, which would let slots share guard space, are not
+  available: Wasmtime 50 enables them only on Intel processors, and this host
+  is AMD (it reports =pku= and =ospke=).
+
+*** Guest memory against input
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b2019482222a
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+Peak linear memory of one job; host growth is the process's peak resident
+growth during the job (guest pages it touched plus host buffers). The
+stream route's host parse is measured apart because the source view already
+holds that tree for colours.
+
+| Input | Annotation | Outline stream | Outline own parse | Steel, read lines | Steel, hold lines |
+|-------+------------+----------------+-------------------+-------------------+-------------------|
+| 4 KB  | 1.1 MiB    | 1.1 MiB        | 1.3 MiB           | 19.1 MiB          | 19.1 MiB          |
+| 64 KB | 1.2 MiB    | 1.7 MiB        | 3.7 MiB           | 19.1 MiB          | 19.1 MiB          |
+| 1 MB  | 2.6 MiB    | 9.4 MiB        | 42 MiB            | 19.1 MiB          | 19.1 MiB          |
+| 4 MB  | 7.2 MiB    | 34 MiB         | 162 MiB           | 19.1 MiB          | 21.8 MiB          |
+| 16 MB | 25 MiB     | 129 MiB        | 638 MiB           | not run           | 41 MiB            |
+
+| Input | Annotation host | Stream host job | Stream host parse | Own parse host | Steel hold host |
+|-------+-----------------+-----------------+-------------------+----------------+-----------------|
+| 1 MB  | 1.3 MB          | 31 MB           | 32 MB             | 57 MB          | 6.5 MB          |
+| 4 MB  | 5.6 MB          | 106 MB          | 81 MB             | 212 MB         | 14 MB           |
+| 16 MB | 25 MB           | 422 MB          | 552 MB            | 903 MB         | 49 MB           |
+
+- Per input byte at 16 MB: annotation 1.5, the stream route 7.9, the own
+  parse 39 (the guest's tree), Steel holding every line 1.4 above its base.
+- The stream route's host job is three times its guest: the node stream
+  (13 MB at 4 MB) and the answer decoded into =Vec<Symbol>= with a string
+  per entry. Decoding into the range table C1121 recommends would cut most
+  of the latter.
+- The own parse took 6.4 s at 16 MB and the stream route 1.1 s, on a loaded
+  host; times here are indications only.
+- The Steel instance's 19 MiB is the declared size of its snapshot memory;
+  reading lines one at a time never grows it, and holding them grows it only
+  once the strings pass the snapshot's free space.
+
+*** Limit behaviour
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b2001402cd1f
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+Each guest ran a 4 MB input under a cap below its peak, in both modes, then
+forty more capped jobs (more than the 16 slots) and one uncapped job.
+
+| Guest             | Cap    | Grow mode: guest sees -1, host gets                     | Trap mode: host gets        |
+|-------------------+--------+---------------------------------------------------------+-----------------------------|
+| Annotation        | 4 MiB  | =unreachable= trap (Rust allocation failure abort)      | =LimitExceeded= error       |
+| Outline stream    | 16 MiB | =unreachable= trap                                      | =LimitExceeded= error       |
+| Outline own parse | 64 MiB | =unreachable= trap (tree-sitter allocates through Rust) | =LimitExceeded= error       |
+| Steel =M-:=       | 32 MiB | =unreachable= trap; instance replaced, journal replayed | same, replaced and replayed |
+
+- No guest measured recovers from a failed =memory.grow=: Rust's allocator
+  aborts, and Steel is Rust. Grow mode only helps a guest written to handle
+  allocation failure.
+- A trapped component instance cannot be entered again; every capability
+  adapter already takes a fresh instance per request, and the interpreter
+  restarts. A core module, by contrast, stays usable after a limiter trap.
+- Slots come back: all forty capped jobs failed cleanly with no pool error,
+  the uncapped job after them succeeded, and the pool's resident pages
+  returned to zero after every job (23 MB resident while a 16 MB annotation
+  instance was live, none after). Resident growth that stays after a job is
+  the host allocator keeping freed trees and decoded answers, not the pool.
+- Table growth behaves the same way: a refusal returns -1 from =table.grow=
+  in grow mode and traps with =LimitExceeded= in trap mode. None of the
+  guests grows a table; their tables are fixed at instantiation, where the
+  pool's =table_elements= limit applies.
+- A cap below a guest's declared initial memory fails instantiation, not a
+  call: the Steel interpreter cannot run under 19 MiB.
+- Viewer check (=M-:= with =PERE_REPL_MEMORY_MB=32=, release build, 100 and
+  54 columns): =(define big (make-vector 4000000 0))= echoes "Interpreter
+  trapped: guest memory limit of 32.00 MiB refused growth to 80.12 MiB;
+  restarted, 1 replayed", =*log*= records it at error level, keys moved point
+  right after, and =(+ keep 1)= then answered 8 from the replayed
+  definition.
+
+*** Pool reservation
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b1ff96a14525
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+| Slots | Profile                     | Address space | Per slot | Resident added | Create  |
+|-------+-----------------------------+---------------+----------+----------------+---------|
+| 16    | 4 GiB reservation and guard | 64.5 GB       | 4.03 GiB | 1.8 MB         | 0.17 ms |
+| 64    | 4 GiB reservation and guard | 258 GB        | 4.03 GiB | 1.7 MB         | 0.17 ms |
+| 128   | 4 GiB reservation and guard | 516 GB        | 4.03 GiB | 1.7 MB         | 0.17 ms |
+| 16    | 256 MiB, no guard           | 4.0 GB        | 256 MiB  | 1.6 MB         | 0.16 ms |
+| 128   | 256 MiB, no guard           | 32 GB         | 256 MiB  | 1.5 MB         | 0.15 ms |
+| 16    | memory protection keys      | refused       |          |                |         |
+
+The pool's =max_memory_size= does not change the reservation while the
+4 GiB guard layout stays; only a smaller =memory_reservation= does, and that
+compiles bounds checks into every guest. The resident cost is the same for
+every slot count.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b1feff4fb28a
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+- The host's own colour parse of a 16 MB JSON file grew the process by
+  552 MB, 33 times the text. The built-in source view has no whole-file size
+  cap for tree-sitter, so a large file costs the host far more than any
+  guest measured here.
+- Wasmtime calls the limiter at memory creation with a current size of
+  zero, so one meter sees instantiation and growth alike.
+- The prototype's =M-:= echo now names the limit instead of the
+  =unreachable= trap; the meter knows the cause even in grow mode.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b1fd488d1340
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+- Wasmtime 50.0.1 with =pooling-allocator=, =cranelift= and
+  =memory-protection-keys=; rustc 1.99.0; release host build. Guests as built
+  by the C1121, C1100 and C1116 scripts on this branch. AMD Ryzen AI 9 HX 370,
+  Linux 7.2.14, CPU 21 under =taskset= and =choom -n 1000=, with other agents
+  building at times.
+- Guest peaks come from the limiter, so they are exact declared sizes.
+  Host growth uses =VmHWM= after resetting it through =clear_refs=, so it
+  includes guest pages touched in the pool; the pool's resident pages are
+  summed from =smaps= over its address range.
+- Synthetic inputs: the C1096 JSON generator for the outline; Rust-like lines
+  with one =TODO= each for annotations and the Steel buffer.
+- One run per size: memory is deterministic for these inputs.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b958-b1ce-7689-ad0e-b1fc45c214fc
+:ADDED: [2026-11-07 Sat 21:09]
+:END:
+
+Code is on branch =claude/C1125=, which does not merge: the C1121 branch
+merged with main, =claude/C1116= and =claude/C1100=, plus
+[[file-rev:a2c08c3f3:src/ext_limits.rs][ext_limits.rs]] and the meters in
+[[file-rev:a2c08c3f3:src/ext_outline/shared.rs][shared.rs]] and
+[[file-rev:a2c08c3f3:src/ext_repl.rs][ext_repl.rs]]; code tip =a2c08c3f3=.
+
+#+begin_src sh
+git switch claude/C1125
+scripts/guarded-cargo build --release --features ext-wasmtime-compile,ext-mpk
+spike/build-outline-variant.sh shared keep shared   # outline guest, both routes
+spike/build-annotate-guest.sh                       # annotation guest
+spike/lang/build.sh repl                            # Steel interpreter snapshot
+p() { choom -n 1000 -- taskset -c 21 target/release/pere __ext-spike "$@"; }
+o=target/ext-guest/shared/outline.cwasm a=target/ext-guest/annotate/plain.cwasm r=target/lang/repl.cwasm
+# Memory against input: one JSON row per size.
+p limits-scale annotate $a 4k 64k 1m 4m 16m
+p limits-scale outline-stream $o 4k 64k 1m 4m 16m
+p limits-scale outline-own $o 4k 64k 1m 4m 16m
+p limits-scale repl-hold $r 4k 64k 1m 4m 16m
+# Forced limits: GUEST ARTIFACT SIZE CAP_MB grow|trap.
+p limits-force outline-own $o 4m 64 trap
+p limits-force repl-alloc $r 4m 32 grow
+p limits-table                    # table.grow and memory.grow refusals
+p limits-exhaust $a               # the seventeenth live instance
+p limits-pool 16 guard 256        # reservation: SLOTS guard|reserve|mpk MAX_MB
+# Viewer: M-: (define big (make-vector 4000000 0)), then g l for *log*.
+PERE_REPL_ARTIFACT=$PWD/$r PERE_REPL_MEMORY_MB=32 target/release/pere README.md
+#+end_src
