@@ -82,6 +82,20 @@ User decisions: none of the open questions in the effect audit
 blocks this card, because it uses only absolute effects, no =RunCommand=, no
 pointer-bound commands and no synchronous budget.
 
+The deferred-command spike on [[file:../C1099/index.org][C1099]] confirmed the
+off-thread model: a fast guest command lands in the first frame after its key
+(0.13 ms median), a runaway is stopped within about one epoch tick past its
+deadline, typing stays responsive while a guest spins, and no command class
+needs a synchronous UI-thread budget. Its design findings bind this slice:
+- Repeats of the same command must queue in order, or arrive as a count, not
+  cancel each other: under "latest wins", twenty held-key repeats arriving in
+  one read moved point one row.
+- Unrelated input should cancel a superseded guest call, not only discard its
+  result, so a runaway does not keep a core busy until its deadline.
+- Chained commands need a queue; the single =deferred_command= slot refuses a
+  second run-command.
+- Snapshots must carry source positions, not only display rows.
+
 Reuse:
 - [[file-rev:9524a4791:src/ext_lang.rs][ext_lang.rs]] and
   [[file-rev:9524a4791:spike/lang/rust/src/lib.rs][the Rust guest]] on branch
