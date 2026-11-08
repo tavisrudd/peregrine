@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1121
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike queue (2026-11-07): C1096 found guest outlines reparse in source views at 5.5-11x the built-in
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 17:58]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 18:41]
+  Note: 80ed182cb; spike branch claude/C1121 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -68,10 +72,15 @@ conformance and corpus tests; the note gives each route's cost against the
 built-in walk and the guest's own parse, the boundary share, and recommends
 the contract shape for sharing the parse, including what C1105 must expose.
 
-* TODO Shared-parse routes
+* DONE Shared-parse routes
 :PROPERTIES:
 :ID: org:01a1b8a9-8553-74e2-b049-5800e4ed5842
 :ADDED: [2026-11-07 Sat 17:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 18:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build and measure each route; stop when the table is complete.

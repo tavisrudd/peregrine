@@ -45,6 +45,23 @@ the host (the spike sketched =grammar: func() -> option<string>= in its WIT
 draft), which also lets the host hand a guest the already-parsed tree's
 outputs instead of reparsing.
 
+The shared-parse spike ([[file:../C1121/index.org][C1121]]) showed that a
+guest outline built from the host's parse, passed as a pruned preorder node
+stream, costs about what the built-in walk costs, and cuts a guest outline's
+extra worker time in a 4 MB source view from 912 ms to 156 ms. For that the
+grammar capability must provide:
+1. the tree-sitter =Language= with a stable identity (name and version), as a
+   mode capability separate from =Symbols=, so an extension mode can name a
+   grammar the host bundles;
+2. the source view's tree-sharing check keyed on that capability; today
+   =highlight.rs= shares the colour tree only when =Symbols::language()=
+   equals the colour grammar, so an extension outline must instead declare
+   which grammar its =tree_symbols= accepts;
+3. kind and field name lookup on the grammar (=node_kind_for_id=,
+   =node_kind_is_named=, =field_id_for_name=), so an adapter maps a guest's
+   names once and rejects names the grammar lacks;
+4. the existing rule that =tree_symbols= receives a whole-file parse.
+
 Reuse: the existing =Symbols= implementations and =tree_symbols= reuse path;
 the definition backends' selection code; the spike's WIT draft on branch
 =claude/C1096= (=spike/wit/outline/outline.wit=).
