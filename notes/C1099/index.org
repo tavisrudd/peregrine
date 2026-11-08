@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1099
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 17:40]
+  Note: 8be1386f8; spike branch claude/C1099 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -70,10 +74,15 @@ extension; a superseded command's effects are never applied; the note says
 whether any command class needs a synchronous UI-thread budget, and what
 budget and fallback it would take.
 
-* TODO Deferred guest command adoption
+* DONE Deferred guest command adoption
 :PROPERTIES:
 :ID: org:01a1b1b9-1e31-71b0-9221-2cc0e2ccad2e
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 17:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measurable questions: the latency from key to adopted guest effects
