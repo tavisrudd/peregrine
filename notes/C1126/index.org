@@ -69,3 +69,253 @@ reload latency and recommends the swap protocol for the production host.
 :END:
 
 Build reload for the annotation and outline capabilities, test the failure paths, measure.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc938378e42
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+Spike code is on branch =claude/C1126= (does not merge), code tip
+=6b8ebc113=. Every gate question has an answer. A named command,
+=core/extensions-reload=, reloads the extension in =PERE_EXT_DIR= while its
+annotation spans and JSON outline are on screen. The new version compiles
+off the UI thread through the C1107 artifact cache, is checked, has its
+outputs staged while the window keeps painting the old ones, and then both
+outputs change in one poll. =scripts/frame_check.py= found no frame mixing
+versions, no loading text and no blank flash in 811 frames at 100 and 54
+columns, across nine reloads per width, four of them broken versions. Each
+broken version (bad Wasm, an unknown face, memory over the instance pool
+limit, a trap on its first real request, outputs past the staging deadline)
+left the old version running and wrote an =ERROR= entry to =*log*=. Reload
+to the first frame of the new version takes about 250 ms on a cache miss,
+almost all of it Cranelift compiling the outline guest, and about 5 ms on a
+cache hit.
+
+*** Recommended swap protocol
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc83103d3ec
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+For the production host, reload is a staged two-phase commit keyed by
+extension generation:
+
+1. Prepare on a worker, never the UI thread: read the components, take each
+   artifact from the cache by content hash (compile and store on a miss),
+   link against the world (=instantiate_pre=), instantiate once, resolve
+   every named face or other host identifier, and make one small call per
+   capability. Unchanged content (same hash) stops here with an =INFO=
+   entry. Any failure stops here with an =ERROR= entry naming the component
+   and the step; the committed version is untouched.
+2. Stage per consumer: each window that shows the extension's outputs asks
+   the candidate, on a worker, for exactly the outputs it shows (spans for
+   the rows on screen plus the margin, the buffer's outline) and keeps
+   painting the committed version's outputs meanwhile. Stage all of one
+   window's outputs in one job so they land together. A trap or malformed
+   answer rejects the candidate like a preparation failure.
+3. Commit at a frame boundary: when every visible consumer has staged, the
+   candidate becomes the committed version and every consumer adopts its
+   staged outputs before the next frame is composed. Consumers hold the
+   version by =Arc=; requests still in flight from the old version are
+   cancelled, and answers that land anyway are dropped because their
+   generation no longer matches.
+4. A newer reload supersedes the candidate at any step. A staging deadline
+   (2 s in the spike) rejects a candidate whose outputs do not arrive,
+   rather than swap partially; that is the only case that reports
+   lateness, as =decision-no-loading-states= allows.
+5. Startup is a reload from no version, so first load and reload share
+   every path; a window opened after a reload catches up with the
+   committed version through the same staging, without the commit vote.
+
+The commit point is what rules out mixed frames by construction, the same
+argument as C1100's whole-set replacement: no frame paints from a version
+that is not committed, and adoption replaces every output of a window in
+one step. Echo nothing when the command starts; report the outcome when the
+new version is on screen or has failed.
+
+*** Reload latency
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc796aebb0c
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+=reload_latency_harness= (release, ten reloads each) drives a JSON window
+at 100x30 with the Wasm guests, alternating versions; a miss uses a fresh
+cache directory, a hit returns to a version compiled earlier into the same
+cache. Times in ms, median (min–max):
+
+| Phase                         | Cache miss          | Cache hit        |
+|-------------------------------+---------------------+------------------|
+| Command to first new frame    | 251.5 (165.3–268.5) | 5.2 (3.4–5.5)    |
+| Prepare, total                | 245.2 (161.0–262.7) | 0.71 (0.53–1.02) |
+| Annotation guest from cache   | 22.4 (14.6–23.5)    | 0.09 (0.07–0.17) |
+| Outline guest from cache      | 222.3 (145.6–238.3) | 0.21 (0.14–0.34) |
+| Link, instantiate, smoke call | 0.50 (0.39–0.61)    | 0.16 (0.14–0.25) |
+| Staging both outputs          | 5.5 (3.8–6.2)       | 4.2 (2.7–4.4)    |
+
+- A miss is Cranelift compiling the two components one after the other
+  (the outline guest carries tree-sitter and the JSON grammar). Compiling
+  them in parallel would bring a miss down to the larger of the two.
+- A hit is dominated by staging, mostly the outline guest parsing the
+  whole 400-entry document; the cache lookup maps the artifact in well
+  under a millisecond.
+- The debug viewer in tmux reported 277 to 635 ms on a miss and 7 to 11 ms
+  on a hit, the same shape.
+- Host load average 2.8 to 4.3 during the runs (other agents' builds).
+
+*** Frame consistency
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc63ac6f306
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+=frame_check.py --reload-guests= runs the viewer on a generated JSON
+document whose lines carry =TODO= or =FIXME=. Version 1 of the annotation
+guest paints =TODO= on the =link-hover= background, version 2 paints
+=FIXME= on =picker-collected=; version 2 of the outline guest writes symbol
+labels in capitals, so the header breadcrumb names the outline version. A
+frame mixes versions when it shows both backgrounds, or one background with
+the other version's header. The run reloads v2, v1 (while scrolling), the
+trapping, garbage, unknown-face and oversized-memory versions, then v2, v1
+and v2 back to back during wheel and page scrolling.
+
+| Width | Frames | Findings | Frames with spans of one version | With none |
+|-------+--------+----------+----------------------------------+-----------|
+|   100 |    407 |        0 |                              368 |        39 |
+|    54 |    404 |        0 |                              363 |        41 |
+
+- Versions appeared in the order v1, v2, v1, v2 at both widths: the four
+  broken versions never reached the screen, and in the last back-to-back
+  pair the v1 reload was superseded and v2 reported unchanged.
+- Frames with no spans are the startup frames before the first version
+  commits (the built-in outline, no annotations) and frames with the =M-x=
+  minibuffer covering the rows.
+- In tmux at 100x30 (tree beside the contents) and 54x30 (contents alone):
+  the tree labels, the header breadcrumb and the spans changed together on
+  reload; =*log*= held one =INFO= line per committed version with its
+  phases and one =ERROR= line per broken version.
+
+*** Failure classes as reported in =*log*=
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc54cfd6ee7
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+| Broken version                     | Where it fails                 | Entry text after "keeping VERSION:"                            |
+|------------------------------------+--------------------------------+----------------------------------------------------------------|
+| Bytes that are not Wasm            | Compile                        | =annotate.wasm: compile: failed to parse …=                    |
+| Component for another world        | Link (=instantiate_pre=)       | =annotate.wasm: link: …=                                       |
+| Names a face the host lacks        | Validation after instantiation | =annotate.wasm: names unknown face "no-such-face"=             |
+| Initial memory over the pool limit | Artifact load into the engine  | =annotate.wasm: load: … exceeds the limit …=                   |
+| Traps on a range over 200 bytes    | Staging (first real request)   | =annotate: wasm trap: wasm `unreachable` instruction executed= |
+| Outputs slower than the deadline   | Staging deadline               | =its outputs missed the staging deadline=                      |
+
+- The oversized-memory guest was meant to fail at instantiation, but
+  Wasmtime checks pool limits when it deserializes the artifact into a
+  pooled engine. The C1107 cache treats that refusal as a corrupt file:
+  it deletes the artifact, so every reload of such a version recompiles
+  it. Production should tell "incompatible with this engine's limits"
+  apart from "corrupt" and keep a negative entry instead.
+- The spike shows no failure at instantiation proper; linking and
+  instantiation run in one preparation step, so the reporting path is the
+  same.
+
+*** Design as built
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc43e4a0e5f
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+#+begin_example
+ M-x core/extensions-reload ──> Host::request_reload ── WorkerJob: prepare
+                                                          read, cache/compile,
+                                                          link, instantiate,
+                                                          faces, smoke calls
+ poll ──> Host::poll ──> candidate (or ERROR, keep committed)
+ source view poll ──> stage_extension ── WorkerJob: candidate's spans for
+                                          visible ± margin + outline
+          staged ──> Host::commit ──> AnnotationLayer::swap + install_outline
+                                      (one poll; old in-flight request
+                                       cancelled, stale answers dropped)
+ draw ──> Host::frame_drawn ──> INFO "on screen N ms after reload"
+#+end_example
+
+- [[file-rev:6b8ebc113:src/ext_reload.rs][src/ext_reload.rs]]: the
+  version record, the =OutlineSource= capability (errors, unlike the
+  mode's =Symbols=), and the =Host= state machine: committed version,
+  candidate, preparing job, outcomes and messages. Thread-local on the UI
+  thread; workers only see =Arc= versions.
+- [[file-rev:6b8ebc113:src/ext_reload/wasm.rs][src/ext_reload/wasm.rs]]:
+  the preparer over =annotate.wasm= and =outline.wasm=, one engine and
+  instance pool shared by every version.
+- [[file-rev:6b8ebc113:src/tui/annotation.rs][src/tui/annotation.rs]]:
+  the layer holds its source by =Arc= with an extension generation, tags
+  each answer with it, drops answers from another generation and swaps
+  source and first set in one step.
+- [[file-rev:6b8ebc113:src/tui/source_view.rs][src/tui/source_view.rs]]:
+  =poll_extension=, =stage_extension= and =adopt_extension=; the window
+  restores the built-in outline when a version drops the outline
+  capability.
+- [[file-rev:6b8ebc113:src/tui/source_view/ext_reload_tests.rs][ext_reload_tests.rs]]:
+  the protocol with native stand-in versions: old outputs held whole until
+  the swap, both outputs on one version after every poll, the old version's
+  in-flight answer never applied, preparation and staging failures, the
+  staging deadline, supersession and unchanged content.
+
+*** Not covered: a command in flight
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc3d22043f8
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+The C1099 deferred command adoption was not brought over. Recommended
+design: a guest command runs against the version it was dispatched to and
+holds that version by =Arc=. Its effects answer user input, so dropping them
+at a swap would lose an action the user asked for; instead the commit waits
+for the extension's in-flight commands to finish or hit their deadline,
+and commands dispatched while a candidate stages go to the committed
+version. Displayed outputs are never held for commands, since they are
+staged separately.
+
+*** Limits and observations
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc28e1a33fb
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+- One source view per frame exists today, so the commit point is that
+  window's poll. With several windows the commit must wait for every
+  visible consumer at the frame boundary, and the host needs a consumer
+  registry for that vote.
+- Only source views consume annotations, and only the window that staged
+  an outline installs it: peers sharing the buffer keep their outline
+  until they stage their own.
+- Annotations in Org and Markdown windows, file watching (the command is
+  the only trigger) and epoch deadlines on staging calls are out of scope.
+- The spike inherits six guard-test failures from the C1100 and C1107
+  branches it merges (context routes, TUI imports from outside the TUI,
+  mode names outside the loader, environment reads after startup, unnamed
+  threads) and adds entries to some of them; a production slice must move
+  the annotation capability out of =src/tui= and read its configuration at
+  startup.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b955-3778-73cc-894c-ebc1565ec8a0
+:ADDED: [2026-11-07 Sat 21:05]
+:END:
+
+#+begin_src sh
+git switch claude/C1126
+# Versioned and broken guest components (target/ext-guest/reload).
+spike/build-reload-guests.sh
+# Protocol tests, and the Wasm preparer against the guests.
+scripts/guarded-cargo test --features ext-wasmtime-compile --bin pere ext_reload -- --include-ignored --skip harness
+# Reload latency, cache miss and hit.
+scripts/guarded-cargo test --release --features ext-wasmtime-compile --bin pere reload_latency_harness -- --ignored --nocapture
+# Frame consistency across reloads at 100 and 54 columns.
+scripts/guarded-cargo build --features ext-wasmtime-compile --bin pere
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte p.wcwidth ])' \
+  --command python3 scripts/frame_check.py --binary target/debug/pere --reload-guests target/ext-guest/reload
+#+end_src
