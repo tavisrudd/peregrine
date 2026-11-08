@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1119
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1116 spike (2026-11-07): a deadline trap discards the Steel instance and its definitions
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,11 @@
 :ID: org:01a1b8a0-309c-767e-9d2e-3e41e2c4c4b5
 :ADDED: [2026-11-07 Sat 17:47]
 :END:
-#+filetags: :parked:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-07 Sat 17:48]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
 #+title: C1119 — REPL interrupt that keeps the interpreter environment
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
