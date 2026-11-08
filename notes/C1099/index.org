@@ -81,3 +81,261 @@ for a fast guest command, against the same command native; the time from
 deadline to stop for a runaway guest; whether any frame mixes states; and
 which commands, if any, cannot meet the frame budget off thread and would need
 a small synchronous budget.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-69424d97eb46
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+Go for off-thread guest commands, with no synchronous UI-thread budget.
+Spike code is on branch =claude/C1099= (does not merge), code tip
+=de0fdf5f0=. A guest command bound to a key runs on an extension worker
+under a per-store epoch deadline, answers a typed effect list, and the UI
+thread adopts it through the dispatcher in the turn after it arrives. The
+first frame drawn after the key already shows the effects: the command asks
+for no redraw of its own, so nothing is painted until the answer lands. Every
+gate item holds:
+
+- A fast guest command reaches the screen in 0.13 ms at the median and
+  0.25 to 0.54 ms at the 95th percentile, key to completed frame. The same
+  command compiled natively takes 0.02 to 0.03 ms; the built-in line motion
+  takes 0.05 to 0.08 ms. All are under a tenth of the 8 ms frame budget.
+- A runaway guest stops 0.2 to 1.1 ms after its deadline with the 1 ms
+  epoch tick, 0.07 to 0.19 ms with a 100 µs tick. =*log*= gets a typed
+  =WARN= entry (=demo/spin stopped: deadline after 200.2 ms (deadline
+  200 ms)=), the echo area says the command timed out (the one loading-state
+  exception), and the previous frame stays on screen meanwhile.
+- Typing and scrolling while a guest spins for 8 s on a worker are no slower
+  than without it (line motion p95 0.18 against 0.29 ms at 100 columns,
+  0.14 against 0.29 ms at 54).
+- The frame checks of =scripts/frame_check.py=, run over a key plan that
+  mixes guest, native and built-in motion with runaways, find no mixed frame
+  in a source file or in =README.md= at 100 and 54 columns, with the frame
+  hold on, off, and in the synchronous mode. The one finding on =README.md=
+  (row 2, the logo line) reproduces with the stock scroll run and no
+  extension key; it is not the spike's.
+- The interaction statistics list each extension command by its qualified
+  name, with its whole time: =demo/spin= at 201 ms, =demo/maybe-spin= from
+  5.3 ms (answered) to 201 ms (stopped), =demo/next-line= beside
+  =core/next-line=.
+- Superseded effects never apply: five slow guest moves each followed at
+  once by a built-in move moved point five rows, not ten, and all five
+  answers were dropped at adoption.
+
+*** Synchronous budget
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-6941e1854b28
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+No command class needs one. Off-thread adoption costs about 0.05 to 0.1 ms
+more than running the same guest on the UI thread, which is noise against
+the 8 ms budget, and the keystroke-rate classes the effect audit named
+(line motion, paging; minibuffer editing and picker motion are the same
+size of work over a smaller snapshot) all land well inside one frame.
+
+A budget would look like this, and was built to measure it
+(=PERE_SPIKE_SYNC_US=): once the guest is loaded, run the call on the UI
+thread under a store deadline equal to the budget; on a trap, start it again
+from the same snapshot on the worker with what is left of the command's
+deadline. Its costs outweigh the 0.05 ms it saves:
+
+- A command that misses the budget blocks the UI thread for the whole
+  budget plus up to one epoch tick (2.15 ms for a 2 ms budget; 1.05 ms for a
+  0.5 ms budget with a 1 ms tick), then runs again from scratch:
+  =demo/maybe-spin= answered in 7.1 to 7.8 ms instead of 5.5 ms.
+- Input cannot preempt it, and a runaway costs every key a full budget
+  until a registry marks the command slow.
+- A useful sub-millisecond budget needs a finer epoch tick (100 µs gives
+  0.06 to 0.12 ms overrun), which costs a ticker wake-up every 100 µs while
+  any guest runs.
+
+If a measured case ever needs one, the better design is not a rerun but
+Wasmtime's asynchronous epoch yield: poll the call's future on the UI thread
+until the budget, then hand the suspended future to the worker to finish.
+That keeps the work done so far. It was not built.
+
+What held-key ramps do need instead is coalescing, below.
+
+*** Measurements
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-6940fb443991
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+Key to completed frame from the interaction statistics (decoder ingress to
+frame flush), median and 95th percentile, release build on the shared host
+(load 3 to 4 from parallel builds), keys every 30 ms and every 12 ms
+through a private tmux server, two runs per width:
+
+| Command                       | Linkage           | 100 cols p50 | 100 cols p95 | 54 cols p50  | 54 cols p95  |
+|-------------------------------+-------------------+--------------+--------------+--------------+--------------|
+| =demo/next-line=              | guest, worker     | 0.13 ms      | 0.25 ms      | 0.13–0.18 ms | 0.27–0.54 ms |
+| =demo/next-line=              | guest, sync 2 ms  | 0.08 ms      | 0.18 ms      | 0.12 ms      | 0.43 ms      |
+| =demo/native-next-line=       | native, same path | 0.02 ms      | 0.05 ms      | 0.03–0.05 ms | 0.13 ms      |
+| =core/next-line=              | built-in cursor   | 0.08 ms      | 0.16 ms      | 0.05–0.07 ms | 0.16 ms      |
+| =demo/page-down=              | guest, worker     | 0.24 ms      | 0.31 ms      | 0.23 ms      | 0.33 ms      |
+| =demo/native-page-down=       | native, same path | 0.13 ms      | 0.16 ms      | 0.06–0.18 ms | 0.13–0.24 ms |
+| =core/scroll-up-half-command= | built-in page     | 0.10 ms      | 0.17 ms      | 0.13 ms      | 0.18 ms      |
+
+Dispatch to adoption on the UI thread, from the spike's own samples
+(=PERE_SPIKE_SAMPLES=): guest on the worker 0.09 to 0.10 ms median, 0.17 to
+0.39 ms p95, of which the guest call is 0.05 to 0.07 ms and the UI thread
+spends under 5 µs; native 1 to 7 µs; guest in the synchronous mode 0.03 to
+0.05 ms, all of it on the UI thread. The first call in a process also
+creates the engine and loads the component on the worker: 0.9 to 1.3 ms to
+adoption, once as much as 25 ms with a cold page cache.
+
+In-process bench (=pere __ext-spike cmd-bench=, CPUs 18 to 21, 2000
+interleaved rounds of =demo/next-line=):
+
+| Arm                                             | Median       | p10 to p90      |
+|-------------------------------------------------+--------------+-----------------|
+| Native mirror                                   | 0.03 µs      | 0.03 to 0.04 µs |
+| Guest on the calling thread                     | 12.4 µs      | 9.3 to 15.9 µs  |
+| — of which instantiate (fresh pooled)           | 11.7 µs      | 11.2 to 13.1 µs |
+| — store set-up / epoch ticker wake              | 1.2 / 0.1 µs |                 |
+| Guest through =LatestWorker=, request to result | 29.7 µs      | 24.8 to 33.7 µs |
+| — queue to the pool thread                      | 7.1 µs       | 2.8 to 11.2 µs  |
+
+| Runaway stop                             | 1 ms tick             | 100 µs tick           |
+|------------------------------------------+-----------------------+-----------------------|
+| Worker, past a 20 / 50 / 200 ms deadline | 1.03 / 0.56 / 0.35 ms | 0.09 / 0.09 / 0.14 ms |
+| A newer request over a running spin      | 0.20 ms               | 0.07 ms               |
+| UI thread, past a 0.5 / 1 / 2 ms budget  | 0.55 / 0.05 / 0.10 ms | 0.10 / 0.06 / 0.12 ms |
+| In the viewer, 200 ms and 8 s deadlines  | 0.2 to 6.7 ms (log)   |                       |
+
+Responsiveness while a guest spins for 8 s (=PERE_SPIKE_RUNAWAY_MS=8000=),
+100 line moves at 30 ms, 20 pages, 100 line moves at 12 ms:
+
+| Width | Command                       | Quiet p50 / p95 | Spinning p50 / p95 |
+|-------+-------------------------------+-----------------+--------------------|
+| 100   | =core/next-line=              | 0.12 / 0.29 ms  | 0.09 / 0.18 ms     |
+| 100   | =core/scroll-up-half-command= | 0.22 / 0.32 ms  | 0.10 / 0.16 ms     |
+| 54    | =core/next-line=              | 0.08 / 0.29 ms  | 0.08 / 0.14 ms     |
+| 54    | =core/scroll-up-half-command= | 0.11 / 0.21 ms  | 0.09 / 0.14 ms     |
+
+The spinning runs are not slower; a busy core probably keeps the clocks up.
+
+*** How it is built
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-693f03d41a53
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+- [[file-rev:de0fdf5f0:spike/cmd/wit/cmd.wit][cmd.wit]]: one export,
+  =run(name, snapshot) -> result<list<effect>, string>=. The snapshot is the
+  selected window's rows (point, top, the rows point may take, height), an
+  invocation count and the buffer name. Effects: =move-point(row)=
+  (absolute, so a stale answer cannot apply twice), =message(level, text)=,
+  =run-command(name)=. The guest is
+  [[file-rev:de0fdf5f0:spike/cmd/guest/src/lib.rs][spike/cmd/guest]] in Rust.
+- [[file-rev:de0fdf5f0:src/ext_cmd.rs][ext_cmd.rs]]: the host types, the native
+  mirror of the guest's commands, and the Wasmtime host. Each call gets a
+  fresh pooled instance and a store whose data carries its deadline; the
+  epoch callback traps on the deadline or when the worker permit is
+  cancelled, and records which. One ticker thread advances the epoch while
+  any call is in flight and parks otherwise.
+- [[file-rev:de0fdf5f0:src/tui/ext_command.rs][tui/ext_command.rs]]: static
+  registration (=SPECS=), the session's =ExtRuntime= (a =LatestWorker=, the
+  request in flight with its witness, samples), =execute= from the
+  dispatcher, =poll= from the loop's collection pass, and =adopt=, which
+  applies each effect through the owner the native command uses
+  (=PointMotion::move_point=, the echo area and message log, the dispatcher's
+  =deferred_command= slot). Wiring: =Command::Extension= in the keymap, one
+  arm in =commands::execute=, a supersede call beside the controller's in
+  =input_orchestration=, =ExtRuntime::pending= in the interaction readiness
+  predicate (so the key's interaction stays open until adoption), a
+  frame hold while an answer is due within =PERE_SPIKE_HOLD_US= (4 ms), and a
+  typed =ExtensionStopped= log entry.
+- The witness is the selected window, buffer path and window rows at
+  dispatch; any difference at adoption drops the effects. A real host
+  compares buffer, window and fold generations instead.
+
+*** Design findings
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-693ed809cdc1
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+- Held-key bursts need coalescing, not latest-wins. Repeats spaced wider
+  than the guest's run time all land (20 of 20 at 12 ms for a 5 ms guest).
+  Twenty repeats delivered in one read moved point one row, where the
+  built-in moves twenty: each repeat cancelled the one before. Same-command
+  repeats should never cancel each other: either run them serially, each on
+  the snapshot the previous one's effects produced, or pass the repeat count
+  as the prefix argument, as the audit's "deltas sum" coalescing for
+  =Scroll= and =PickerSelect= already proposes. Minibuffer editing must be
+  serial and ordered, never superseded.
+- Supersession by unrelated input should cancel, not only drop. The spike
+  drops the effects but lets the call run to its deadline unless
+  =PERE_SPIKE_CANCEL_ON_INPUT= is set, so the =*log*= trap stays observable;
+  that cost a core for 8 s in the runaway runs. A host should cancel as soon
+  as the witness proves the answer cannot apply.
+- =run-command= needs a queue: the dispatcher's one =deferred_command= slot
+  refuses a second command (logged as a warning).
+- Snapshots should carry source positions, not display rows: =demo/where=
+  reported "row 3 of 4156" in a 3754-line file, because window rows count
+  wrapped display rows. The effect vocabulary's =SourcePos= is the right
+  unit.
+- Prompts as effects with a continuation were not built. The shape that fits
+  this host: a =prompt= effect names a continuation command and carries an
+  opaque state token; the answer arrives as a new invocation of that command
+  with the token and a fresh snapshot, so the guest holds no stack across the
+  wait and the generation check applies again.
+- What the runtime registry ([[file:../C1097/index.org][C1097]]) has to
+  supply per command: qualified name, doc string, default key, linkage
+  (guest or native), deadline class, and whether repeats coalesce or must
+  stay ordered; per session, an owner for the worker, the request in flight
+  and invocation counts. Help needs an area per extension namespace: the
+  built-in tests that require every bound command to be in =core= and in a
+  help area skip extension commands here.
+
+*** Surprises and open questions
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-693d5305145d
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+- Instantiating the guest from the pool costs 10 to 16 µs per call here,
+  against 1.5 to 2.3 µs for the C1095 and C1101 guests. Keeping 64 KB or
+  2 MB of each pool slot resident changed nothing; sampling profiles are not
+  available on this host (=perf_event_paranoid= 2), so the cause is open. It
+  does not matter at this size, but a per-worker instance reused across
+  calls of a pure command would remove it.
+- In the viewer the guest call takes 0.05 to 0.1 ms against 0.017 ms in the
+  hot bench loop: the pool thread wakes cold for each key.
+- The frame hold barely matters: the frame checks give the same frame counts
+  with the hold at 0 and at 4 ms, because a guest command requests no redraw
+  until its answer is adopted. The hold only covers a redraw something else
+  requested in the same turn.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b898-b0e3-7188-8743-693c0a4f500b
+:ADDED: [2026-11-07 Sat 17:39]
+:END:
+
+#+begin_src sh
+git switch claude/C1099
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+spike/cmd/build.sh                       # guest component and target/cmd-guest/cmd.cwasm
+# In-process bench; PERE_SPIKE_TICK_US sets the epoch tick (default 1000).
+choom -n 1000 -- taskset -c 18-21 target/release/pere __ext-spike cmd-bench target/cmd-guest/cmd.cwasm 2000
+# Viewer runs on a private tmux server. SPIKE_SCRATCH holds xdg/config,
+# xdg/state and bin/xdg-open (a logging stub); stats pages and samples land there.
+export SPIKE_SCRATCH=$(mktemp -d)
+mkdir -p $SPIKE_SCRATCH/xdg/config $SPIKE_SCRATCH/xdg/state $SPIKE_SCRATCH/bin
+P="F5:1:200,F5:80:30,F6:80:30,Down:80:30,F8:20:60,F9:20:60,NPage:20:60,F5:120:12,F6:120:12,Down:120:12"
+python3 spike/cmd/scenario.py async100 100 "$P"
+python3 spike/cmd/scenario.py sync100 100 "$P,Cces:1:400,Ccem:6:300" PERE_SPIKE_SYNC_US=2000
+python3 spike/cmd/scenario.py quiet100 100 "Down:100:30,NPage:20:60,Down:100:12"
+python3 spike/cmd/scenario.py spin100 100 "Cces:1:100,Down:100:30,NPage:20:60,Down:100:12" PERE_SPIKE_RUNAWAY_MS=8000
+python3 spike/cmd/samples.py $SPIKE_SCRATCH/samples-*.jsonl
+python3 spike/cmd/supersede.py           # superseded effects and held-key bursts
+# Frame consistency over the extension keys (needs pyte):
+PERE_SPIKE_GUEST=$PWD/target/cmd-guest/cmd.cwasm nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [p.pyte p.wcwidth])' \
+  -c python3 spike/cmd/ext_frames.py .
+#+end_src
