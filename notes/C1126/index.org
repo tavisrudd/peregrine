@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1126
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 2 (2026-11-07): config-reload swap deferred by the C1108 slice plan
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 19:54]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 21:06]
+  Note: 77ca78bd6; spike branch claude/C1126 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -62,10 +66,15 @@ no mixed frames (frame_check.py) and no loading state; a broken new version
 leaves the old one running with an explicit =*log*= entry; the note records
 reload latency and recommends the swap protocol for the production host.
 
-* TODO Reload protocol prototype
+* DONE Reload protocol prototype
 :PROPERTIES:
 :ID: org:01a1b914-0107-7476-829d-b79317346447
 :ADDED: [2026-11-07 Sat 19:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 21:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build reload for the annotation and outline capabilities, test the failure paths, measure.
