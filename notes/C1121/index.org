@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1121
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Spike queue (2026-11-07): C1096 found guest outlines reparse in source views at 5.5-11x the built-in
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b8a9-8553-74e2-b049-5803eb55af60
+:ADDED: [2026-11-07 Sat 17:57]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-07 Sat 17:58]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1121 — Guest outline from the host's parse
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b8a9-8553-74e2-b049-5802c793c366
+:ADDED: [2026-11-07 Sat 17:57]
+:END:
+
+Source views, for any major mode whose outline comes from a Wasm extension.
+The source view parses each file once with tree-sitter for colours, and the
+built-in outline reuses that tree (=tree_symbols=). A guest outline cannot
+receive the host's tree, so it parses the file again inside Wasm: the parity
+spike on [[file:../C1096/index.org][C1096]] measured that at 5.5 to 11 times the
+built-in's walk, about 0.86 s of extra worker time on a 4 MB JSON file. The
+tuning spike ([[file:../C1106/index.org][C1106]]) found Wasm execution, not the
+boundary, dominates guest cost, so skipping the guest's parse is the largest
+remaining lever. [[file:../C1105/index.org][C1105]] plans to make the grammar
+its own mode capability, which is the precondition for sharing the parse.
+
+Target: measure ways for a guest to build its outline from the host's parse
+instead of its own:
+- the host runs a tree-sitter query from the extension (data) natively and
+  passes the guest a packed capture list (node kind, byte range, capture
+  index), and the guest only maps captures to symbols;
+- the host serializes a pruned node stream (preorder kinds and ranges,
+  optionally filtered to named nodes or a kind allowlist the guest declares)
+  for the guest to walk;
+- the guest calls host functions to walk the host's tree through handles
+  (per-node calls), as a lower bound on what chatty access costs.
+Compare each against the guest's own parse and against the built-in, on the
+C1096 inputs, with outlines identical.
+
+Reuse: the C1106 spike branch =claude/C1106= (tuned guest, names as byte
+ranges, in-place reads, conformance and corpus tests, phase timing); the
+declarative query arm from C1106, which already maps captures to symbols
+natively; the source view's colour parse.
+
+Origin: spike queue after C1096 and C1106, 2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b8a9-8553-74e2-b049-58017409d952
+:ADDED: [2026-11-07 Sat 17:57]
+:END:
+
+Spike on a branch that does not merge; the deliverable is the result note.
+Gate: each route produces outlines identical to the built-in on the C1096
+conformance and corpus tests; the note gives each route's cost against the
+built-in walk and the guest's own parse, the boundary share, and recommends
+the contract shape for sharing the parse, including what C1105 must expose.
+
+* TODO Shared-parse routes
+:PROPERTIES:
+:ID: org:01a1b8a9-8553-74e2-b049-5800e4ed5842
+:ADDED: [2026-11-07 Sat 17:57]
+:END:
+
+Build and measure each route; stop when the table is complete.
