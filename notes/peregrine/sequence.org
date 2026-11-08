@@ -154,6 +154,7 @@ lowest risk to highest.
 - [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
 - [[file:../C59/index.org][C59]] — Typed style runs for document code blocks.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
+- [[file:../C1129/index.org][C1129]] — M-x key column crowds out names at phone width.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
 - [[file:../C1123/index.org][C1123]] — JSON outline walks with one tree-sitter cursor.
 - [[file:../C1117/index.org][C1117]] — frame_check flags the README logo row.

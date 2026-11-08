@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1129
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1127 spike (2026-11-07): at 54 columns the M-x key column truncates command names and drops descriptions, on main too
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b97d-d11f-76f4-9e3a-199eae1976ca
+:ADDED: [2026-11-07 Sat 21:49]
+:END:
+#+title: C1129 — M-x key column crowds out names at phone width
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b97d-d11f-76f4-9e3a-199dac967913
+:ADDED: [2026-11-07 Sat 21:49]
+:END:
+
+The =M-x= command palette. Its key column is sized for the longest key
+binding of any listed command. At phone width (54 columns) that column pushes
+command names right until they are cut off (for example =split-window-r…=),
+and the description column disappears. The C1127 prompt spike saw this on
+main with the installed =pere=, not only on its branch. Phone use over SSH is
+a primary target, and truncated names make =M-x= hard to use there.
+
+Target: at narrow widths the command name keeps priority. Cap or drop the key
+column (or show the key after the name, or only for the selected row) so
+names show in full at 54 columns and descriptions return when there is room,
+while the desktop layout stays as it is.
+
+Reuse: the palette's column layout and the =unicode-width= measurement it
+already uses; the picker layout rules in the navigation context doc.
+
+Origin: found by the C1127 spike, 2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b97d-d11f-76f4-9e3a-199c4b9ccfcb
+:ADDED: [2026-11-07 Sat 21:49]
+:END:
+
+Allowed paths: the =M-x= palette under =src/tui/=, its tests, the
+navigation context doc. Gate: names are not truncated at 54 columns for the
+common commands; a test asserts the narrow layout on ANSI-stripped text; tmux
+check at 100 and 54 columns with screenshots opened.
+
+* TODO Narrow palette layout
+:PROPERTIES:
+:ID: org:01a1b97d-d11f-76f4-9e3a-199b5ea7ac92
+:ADDED: [2026-11-07 Sat 21:49]
+:END:
+
+Change the column allocation at narrow widths, test, check in tmux.

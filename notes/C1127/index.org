@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1127
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 2 (2026-11-07): C1099 left interactive prompts as a design paragraph
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 21:14]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 21:49]
+  Note: c911115f0; spike branch claude/C1127 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -64,10 +68,15 @@ phone width through the shared minibuffer and picker; cancel and a stale
 generation are handled; the note recommends the prompt effect, continuation
 and interactive-spec shapes for the production command slice.
 
-* TODO Prompt continuation prototype
+* DONE Prompt continuation prototype
 :PROPERTIES:
 :ID: org:01a1b95c-c3ec-715d-8cf9-9dfd9a8110c5
 :ADDED: [2026-11-07 Sat 21:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 21:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build the three prompt kinds with continuations, test cancel and staleness, measure.
