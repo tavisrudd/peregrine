@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1128
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Spike round 2 (2026-11-07): decision-introspection must cover extensions
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b95c-c446-7212-812c-92e92226f2f8
+:ADDED: [2026-11-07 Sat 21:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-07 Sat 21:14]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1128 — Introspection of extension commands and sources
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b95c-c446-7212-812c-92e8f4c12e88
+:ADDED: [2026-11-07 Sat 21:13]
+:END:
+
+Global: =describe-= commands, =*help*= and =M-.= (go to definition). The
+window plan requires =describe-= and =customize-= from the registries and
+=M-.= to the definition of anything on screen
+([[file-rev:197a687ae:docs/window-and-position-plan-2026-09-28.org::decision-introspection][decision-introspection]]).
+Today these cover only built-ins compiled into the viewer. An extension
+command, mode or face is a Wasm component built elsewhere: the viewer knows
+its name and doc string from registration but not where its source lives.
+Without introspection extensions are second-class, the opposite of capability
+parity ([[file-rev:197a687ae:docs/window-and-position-plan-2026-09-28.org::decision-extension-contract][decision-extension-contract]]),
+and users cannot answer which extension did something.
+
+Target: on a spike branch, =describe-command= and a new =describe-extension=
+for an extension (name, namespace, version and content hash, capabilities
+granted, commands, modes and faces it provides, recent traps and time from
+interaction statistics), and =M-.= on an extension command name jumping to
+the guest source definition. Try source locations from a custom section the
+guest build embeds (a small name-to-file-and-line table generated at build
+time) and from DWARF in the component; compare size, build effort and
+accuracy. Cover an interpreter guest too: a Steel definition made in =M-:=
+should be describable and =M-.= should reach where it was defined.
+
+Reuse: the guests and static registration on =claude/C1099= and
+=claude/C1116=; the existing =*help*= and xref machinery; the interaction
+statistics.
+
+Origin: spike round 2, 2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b95c-c446-7212-812c-92e7d363479f
+:ADDED: [2026-11-07 Sat 21:13]
+:END:
+
+Spike on a branch that does not merge; the deliverable is the result note.
+Gate: describe and =M-.= work for a Rust guest command and a Steel definition
+in a private tmux session; the note compares the source-location routes and
+recommends the metadata an extension must ship and the registry fields the
+production host keeps.
+
+* TODO Introspection prototype
+:PROPERTIES:
+:ID: org:01a1b95c-c446-7212-812c-92e633bfe529
+:ADDED: [2026-11-07 Sat 21:13]
+:END:
+
+Build describe-extension and M-. for guest definitions, compare source-location routes.
