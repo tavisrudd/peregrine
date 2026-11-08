@@ -80,3 +80,181 @@ session versus fresh per evaluation) and what host API the REPL needs first.
 
 Build the minibuffer command, the persistent interpreter instance and the
 host queries, then measure.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b886-b638-712b-955d-7888da65c001
+:ADDED: [2026-11-07 Sat 17:19]
+:END:
+Recommendation: keep one persistent interpreter instance per session. The
+viewer holds it and moves it onto a pool worker for each evaluation; when an
+expression runs past its deadline or traps, replace the instance with a fresh
+one from the Wizer snapshot and replay the inputs that evaluated without
+error. A warm evaluation costs 0.15 ms on the persistent instance against
+0.69 ms on a fresh instance per expression, and a fresh instance keeps
+definitions only by replaying them (2.5 ms for 10 definitions, 19 ms for 100),
+so per-expression instances lose on both latency and semantics. One instance
+costs about 4 to 5 MB, so one per session, not one per window.
+
+First host API the REPL needs, in order:
+
+1. Read-only queries answered from the snapshot captured at submission:
+   buffer name, line of point, line count and one line of text. Capture is a
+   reference count on the buffer's immutable resource, so it costs nothing
+   on the UI thread whatever the buffer size.
+2. Effects returned as data: =message= records into the store and the viewer
+   applies it after =eval= returns, through one dispatcher function. The next
+   effects are a named command invocation (=call-interactively= through the
+   dispatcher) and setting a declared variable
+   ([[file-rev:c4b9dd687:docs/window-and-position-plan-2026-09-28.org::decision-variables][decision-variables]]).
+3. An interrupt that keeps the environment. Today a stopped expression costs
+   the instance and its definitions come back by replay (see Findings).
+4. Introspection for completion and help: the guest already exports
+   =completions= over Steel's global names; the prompt does not call it yet.
+
+Gate: met. =M-:= evaluates expressions in a running viewer, checked in a
+private tmux session at 100 and 54 columns with screenshots; definitions
+persist between evaluations; a runaway expression is stopped after one
+second, or at once by =C-g=, while input keeps being handled.
+
+*** What was built
+:PROPERTIES:
+:ID: org:01a1b886-b638-712b-955d-78875f8eec9a
+:ADDED: [2026-11-07 Sat 17:19]
+:END:
+- =M-:= runs =core/eval-expression=, a named global command with a doc
+  string, also listed by =M-x=. It opens a one-row prompt (=Eval:=) in
+  =core/eval-expression-mode= layered over =core/minibuffer-mode=, so the
+  shared named input commands edit it through the keymap; =text_prompt.rs=
+  is not used. =RET= evaluates, =ESC= and =C-g= cancel. History steps with
+  =M-p= and =M-n= (new =core/minibuffer-previous-history-element= and
+  =next-history-element= in the minibuffer map) and with the arrows in the
+  eval-expression map.
+- The evaluation runs as a =WorkerJob= on a pool thread. A dedicated
+  deadline thread sleeps on a channel while idle; during an evaluation it
+  bumps the engine epoch at the one-second deadline, or at once on =C-g=,
+  which traps the guest. An evaluation still running after 250 ms says so in
+  the echo area; a faster one shows only its result.
+- The value or the interpreter's error goes to the echo area; =*log*= gets
+  the expression, the value and its timing. A stopped expression reports how
+  many inputs were replayed.
+- The Steel guest gained a =repl= world
+  ([[file-rev:a731e29de:spike/lang/wit/repl.wit][repl.wit]]) beside the C1101
+  =ext= world in the same interpreter crate; host imports are registered as
+  Steel functions before the Wizer snapshot (Wizer accepts imports that
+  initialization does not call). Host side:
+  [[file-rev:a731e29de:src/ext_repl.rs][ext_repl.rs]]; viewer side:
+  [[file-rev:a731e29de:src/tui/eval_expression.rs][eval_expression.rs]].
+
+*** Measurements
+:PROPERTIES:
+:ID: org:01a1b886-b638-712b-955d-7886745c42cf
+:ADDED: [2026-11-07 Sat 17:19]
+:END:
+Release build, AMD Ryzen AI 9 HX 370. Harness figures are medians on CPU 21
+under =choom -n 1000= with load average 2.8 to 4.5 from other agents' builds;
+10th to 90th percentile spreads are within 5 % except where noted. Viewer
+figures are from the =*log*= timing of a release viewer in tmux, unpinned:
+from the accepting =RET= to the result applied on the UI thread, which then
+draws it in the same turn.
+
+| Measure                                         | Value                                        |
+|-------------------------------------------------+----------------------------------------------|
+| Viewer, =RET= to result, warm                   | 0.53 ms (evaluation 0.50 ms)                 |
+| Viewer, =RET= to result, first use              | 2.6 ms (load 0.93 ms, first evaluation 1.65) |
+| Viewer, first use within 0.1 s of startup       | 16.6 ms                                      |
+| Harness, warm evaluation of =(+ 1 2)=           | 0.150 ms                                     |
+| Harness, warm =(line-text (point-line))=        | 0.150 ms                                     |
+| Harness, fresh instance and evaluation          | 0.69 ms (90th percentile 0.76 ms)            |
+| Fresh instance and replay of 10 definitions     | 2.5 ms                                       |
+| Fresh instance and replay of 100 definitions    | 19.0 ms                                      |
+| Cold process: load artifact                     | 0.63 ms                                      |
+| Cold process: instantiate                       | 0.054 ms                                     |
+| Cold process: first evaluation                  | 1.36 ms                                      |
+| Cold process: to first answer                   | 2.05 ms                                      |
+| Cold process without snapshot: to first answer  | 191 ms                                       |
+| Runaway: stopped past its deadline              | 0.1 ms (one run of five 1.4 ms)              |
+| Runaway: restart and replay of one input        | 1.4 ms                                       |
+
+| Memory                                          | Value                                        |
+|-------------------------------------------------+----------------------------------------------|
+| Viewer resident set before the first =M-:=      | 35.0 MB                                      |
+| After the first evaluation                      | 41.9 MB (+6.9 MB)                            |
+| After 17 evaluations                            | 42.9 MB                                      |
+| Cold process, added by engine and instance      | 11.7 MB (28.1 MB without snapshot)           |
+| Per live instance after one evaluation          | 4.2 MB                                       |
+| Per instance after 20 definitions, 10k list     | 4.8 MB                                       |
+| Snapshot component, precompiled artifact        | 22.2 MB, 30.1 MB                             |
+| Component without snapshot, artifact            | 4.5 MB, 11.6 MB                              |
+
+- In the tmux check a key sent during a runaway evaluation moved point
+  within 8 ms (the polling interval), and =C-g= 0.1 s into a runaway ended it
+  0.11 s after submission.
+- Warm evaluation in the viewer (0.5 ms) is slower than the harness's hot
+  loop (0.15 ms): the worker wakes after an idle gap with cold caches. It is
+  still a small part of a frame.
+- The first use right after startup (16.6 ms) competes with the startup
+  render and outline workers; two seconds later the same first use takes
+  2.6 ms.
+
+*** Findings
+:PROPERTIES:
+:ID: org:01a1b886-b638-712b-955d-788599a4bb54
+:ADDED: [2026-11-07 Sat 17:19]
+:END:
+- A trapped component instance cannot be entered again, so the epoch
+  deadline costs the environment. The journal replay restores it (1.4 ms for
+  one input, about 0.18 ms per definition), but replays every successful
+  input, including ones with effects (their effects are dropped) and ones
+  whose meaning depended on the buffer at the time. Steel itself has an
+  interrupt flag (=Engine::with_interrupted=) that unwinds to an error and
+  keeps the environment, but the flag lives in guest memory, and the
+  component API gives the host no access to a component's core memory and
+  forbids entering the instance while it runs. Ways to keep state: a core
+  module guest whose epoch callback writes the flag, or a Steel change that
+  polls a host import every N instructions. Worth a card before =M-:= ships.
+- Per-instance memory is 4.2 MB, against 1.5 MB after registration in
+  C1101: each =eval= runs Steel's compiler, which grows its heap.
+- Prefer starting the load when the prompt opens rather than at startup:
+  instantiation (under 1 ms) then overlaps typing, and a session that never
+  uses =M-:= pays nothing. Prewarming at startup would cost about 7 MB of
+  resident memory for every session.
+- The first evaluation cannot be interrupted by =C-g= before the runtime
+  exists, because the runtime loads inside that first job; loading at prompt
+  open removes that gap too.
+- The viewer has no shared minibuffer history; the =M-:= controller holds its
+  own list. A real history belongs to the shared minibuffer, one list per
+  prompt kind.
+- The precompiled artifact is a file the build script writes
+  (=target/lang/repl.cwasm=, or =PERE_REPL_ARTIFACT=); the viewer does not
+  compile it at run time (Cranelift takes 3.7 s). The checksummed artifact
+  cache of C1107 is the path for a shipped build.
+- The =M-:= state sits on the frame runtime beside the other frame-owned
+  deadlines, although it is session state; with more frames it moves to the
+  session.
+- Echo messages are also recorded in =*log*=, so each evaluation logs the
+  timed detail line and the echoed value.
+- =message= returns its text, so the echoed value shows it, as Emacs's does.
+- Steel's time functions still trap in the sandbox (C1101); a REPL user will
+  hit this with =(current-time)=-style calls.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b886-b638-712b-955d-78848a13c8d6
+:ADDED: [2026-11-07 Sat 17:19]
+:END:
+Code tip =15dd2d424= on branch =claude/C1116=. The workspace tests pass on
+the default build except three source-scan checks that already failed on the
+branch base for the earlier spike modules (context routes for the
+=src/ext_*.rs= files, mode names in =ext_lang.rs=, an unnamed thread in
+=ext_spike.rs=); the new spike files join the unrouted list.
+
+#+begin_src sh
+scripts/guarded-cargo build --release --features ext-wasmtime-compile  # host and viewer
+spike/lang/build.sh repl            # guest, Wizer snapshot, precompiled artifacts in target/lang/
+CPU=21 spike/lang/measure-repl.sh   # behaviour test and harness measurements, JSON lines
+target/release/pere README.md       # then M-: (+ 1 2), M-: (define (sq x) (* x x)), M-: (sq 12)
+#+end_src
+
+=spike/lang/build.sh repl= precompiles with =target/release/pere=; any build
+of this branch with =ext-wasmtime-compile= produces a compatible artifact.
