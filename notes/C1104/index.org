@@ -64,3 +64,233 @@ startup gain; the Nix build and =make deploy= still work.
 :END:
 
 Measure on a branch first (allowed before the user's decision); land only if the user accepts the ASLR tradeoff.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600e05e6dec9
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+The non-PIE build is confirmed on current main
+([[file-rev:37ef2f80a:Cargo.toml][37ef2f80a]]): it removes all 33,379 relative
+relocations the loader applies at each start, which cuts small-file =--print=
+startup by 8.9% of user instructions, 22% of page faults and about 0.31 ms of
+task clock (1.90 ms to 1.59 ms). =pere --version= drops by 26% of
+instructions, about 0.22 ms. Output is identical and steady-state rendering is
+unchanged. The cost is a fixed executable image address (no ASLR for the
+image, its code and data, and a weaker brk heap); libraries, the stack and
+mimalloc's mmap arenas stay randomized.
+
+The deployed Nix package starts the viewer through a Bash wrapper script made
+by =wrapProgram=, which costs about 12.4 million user instructions and 2.3 ms
+per launch: roughly seven times the non-PIE gain, with no security cost to
+remove. A binary wrapper (=makeBinaryWrapper=) or setting the runtime =PATH=
+in the process is the better first step for startup time. That is a separate
+card for the coordinator; the non-PIE decision is unchanged by it.
+
+RELR packing (=-z pack-relative-relocs=) keeps ASLR but gains only 0.3% of
+instructions; it is the only option measured here with no security cost.
+
+** Startup gain
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600d4dacdb03
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+Interleaved =perf stat -r 30=, 16 rounds with rotating and reversed arm
+order, pinned to CPU 20, ASLR on, load average 3.6 on 24 cores with no
+compiler running. Every arm is the same source revision (main at 37ef2f80a)
+built as a native release; only the link differs. Medians, with min to max
+over rounds in brackets.
+
+Small four-line Org file, =pere --print=:
+
+| Arm                              | User instructions | Ratio  | Page faults | Task clock (ms)     | Wall (ms)           |
+|----------------------------------+-------------------+--------+-------------+---------------------+---------------------|
+| PIE control                      | 5,230,144         | 1.0000 | 680         | 1.900 [1.880–2.010] | 2.179 [2.158–2.312] |
+| PIE control, A/A null            | 5,230,340         | 1.0000 | 679         | 1.890 [1.880–2.110] | 2.166 [2.135–2.407] |
+| Static relocation model, non-PIE | 4,763,240         | 0.9107 | 533         | 1.590 [1.570–1.880] | 1.832 [1.783–2.182] |
+| PIC code linked =-no-pie=        | 4,818,102         | 0.9212 | 542         | 1.555 [1.490–1.630] | 1.752 [1.696–1.839] |
+| PIE with RELR                    | 5,213,120         | 0.9967 | 670         | 1.800 [1.780–2.020] | 2.016 [1.999–2.280] |
+
+=pere --version= (exits before any viewer work, so this is loader cost):
+
+| Arm                              | User instructions | Ratio  | Page faults | Task clock (ms)     | Wall (ms)           |
+|----------------------------------+-------------------+--------+-------------+---------------------+---------------------|
+| PIE control                      | 1,556,805         | 1.0000 | 389         | 0.935 [0.920–2.240] | 1.128 [1.107–2.767] |
+| PIE control, A/A null            | 1,556,926         | 1.0001 | 389         | 0.935 [0.920–1.030] | 1.128 [1.114–1.262] |
+| Static relocation model, non-PIE | 1,157,014         | 0.7432 | 240         | 0.715 [0.710–1.630] | 0.878 [0.863–2.038] |
+| PIC code linked =-no-pie=        | 1,146,044         | 0.7362 | 248         | 0.705 [0.690–0.750] | 0.852 [0.830–0.923] |
+| PIE with RELR                    | 1,541,132         | 0.9899 | 378         | 0.910 [0.890–1.330] | 1.082 [1.056–1.588] |
+
+The A/A null sits at 1.0000 and instruction spreads are under 0.02%, so the
+instruction and fault differences are far outside noise. Wall and task clock spreads
+overlap only in their tails. An earlier ten-round pass at load average 8
+gave the same instruction and fault figures.
+
+Where the time goes: the PIE image carries an 805 KB =.rela.dyn= table and a
+540 KB =.data.rel.ro= section that the loader must read and then write
+(dirtying about 132 copy-on-write pages) before =main=. The non-PIE link
+resolves both at link time, so neither is touched at start. Glibc's
+=LD_DEBUG=statistics= shows 33,383 relative relocations for PIE and 4 for
+non-PIE. RELR still applies all 33,379 relocations from a compact bitmap, so
+it saves the table read but not the writes.
+
+The two non-PIE arms are equivalent within noise. The PIC-code arm keeps the
+compiler's output identical to the PIE build and changes only the link; the
+static relocation model also changes code generation (absolute addressing,
+=.text= 303 KB smaller, the executable 1.07 MB smaller), which removes a
+further 55,000 instructions on =--print= but showed no wall-time advantage.
+
+** Steady state and interactive startup
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600c0c42ad70
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+- Rendering throughput: =scripts/bench_ab.py= default workloads, control
+  against the static arm, six rounds on CPU 20, per-copy figures (twice the
+  document minus once, which removes startup). Output parity held on all 14
+  document and width cases. Candidate to control user-instruction ratios
+  ranged from 0.9959 to 1.0057 across documents (A/A null within 0.9998 to
+  1.0003): code-layout noise in both directions, no systematic change.
+- Interactive first frame: =bench_ab.py --startup-only=, six rounds per width.
+  First-frame medians were 9.4 to 10.2 ms on both arms. Candidate to control
+  median ratios were 1.10 at 100 columns and 0.97 at 54, against A/A null
+  ratios of 1.05 and 1.04: the 0.3 ms gain is below this harness's
+  resolution. It shows no regression and cannot confirm the gain; the
+  counter rows above are the evidence.
+
+** ASLR cost
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600bd10300c1
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+Checked by starting the viewer twice per arm in a private tmux server and
+reading =/proc/PID/maps= (=randomize_va_space= is 2):
+
+| Mapping              | PIE run 1      | PIE run 2      | Non-PIE run 1  | Non-PIE run 2  |
+|----------------------+----------------+----------------+----------------+----------------|
+| Executable image     | 617fcc4a1000   | 5953c5c86000   | 00200000       | 00200000       |
+| brk heap             | 618000ae3000   | 5953d8d56000   | 1d785000       | 29e27000       |
+| libc                 | 75c9218d4000   | 72b66ef77000   | 70eb2ead6000   | 7f42b226b000   |
+| Dynamic loader       | 75c921c0c000   | 72b66f2af000   | 70eb2ee0e000   | 7f42b25a3000   |
+| Stack                | 7ffce7e7e000   | 7ffc4dc2d000   | 7fff5639e000   | 7fff1aeac000   |
+
+In plain terms:
+- Lost: the executable image loads at the same address, 0x200000, on every
+  run. Its 14 MB of code, its read-only data and its writable globals are
+  at known addresses. An attacker who finds a memory-corruption bug can build
+  a return-oriented chain from peregrine's own code without first leaking a
+  pointer, which PIE otherwise forces them to do.
+- Weakened: the brk heap is still randomized, but only within 32 MiB of a
+  fixed base, instead of following the randomized image. Most allocations do
+  not use it: mimalloc takes its arenas from =mmap=.
+- Kept: shared libraries, the dynamic loader, the stack, the vDSO and every
+  =mmap= region keep full randomization. Non-executable memory and full
+  RELRO (=BIND_NOW=, read-only GOT) are unchanged, so GOT overwrites stay
+  blocked.
+- Exposure: peregrine opens untrusted files (Org, Markdown and source from
+  any repository) and parses some of them in C (tree-sitter grammars,
+  Oniguruma) as well as Rust. A memory-safety bug there is the case where
+  image ASLR matters. Every mainstream distribution builds executables as PIE
+  by default for this reason.
+
+** Configuration change
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600a01e8b9b9
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+If the tradeoff is accepted, the deployed build needs one line in
+[[file-rev:37ef2f80a:flake.nix][flake.nix]]:
+
+#+begin_example
+RUSTFLAGS = "-C target-cpu=native -C relocation-model=static";
+#+end_example
+
+=-C link-arg=-no-pie= in place of the relocation model gives the same startup
+gain and keeps code generation identical to today's. Either flag must reach
+only the final executable. Without an explicit =--target=, Cargo also applies
+=RUSTFLAGS= to procedural macros and build scripts, and both flags break the
+procedural macro link: the static model fails with =R_X86_64_32S ...
+recompile with -fPIC=, and =-no-pie= fails with =undefined symbol: main=
+(checked on a minimal crate with one procedural macro). With =--target
+x86_64-unknown-linux-gnu=, host artifacts keep the default flags.
+
+So that retained controls keep matching deploys,
+[[file-rev:37ef2f80a:scripts/retain-bin.sh][retain-bin.sh]] would add the same
+flag and pass =--target= (its executable then lands under
+=target/x86_64-unknown-linux-gnu/release/=). The measurement branch
+=claude/C1104= carries this as an experimental =--link-arm LABEL= option with
+=PERE_EXTRA_RUSTFLAGS=. A =.cargo/config.toml= entry is not useful: both the
+flake and =retain-bin.sh= set =RUSTFLAGS=, which replaces config
+=rustflags=, and =[build] target= would move every local build's output
+directory. Dev and test builds gain nothing from the change.
+
+** Nix package
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-600940fa1bbe
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+- Feasible as above; not built through Nix in this measurement.
+- The locked nixpkgs's =cargoBuildHook= always passes =--target
+  @rustcTargetSpec@=, so the flake's =RUSTFLAGS= already reaches only target
+  artifacts; the flag needs no build-script workaround there.
+- The flake's rustc is 1.98.1 (the workspace pins 1.99.0); both support
+  =-C relocation-model=static= and =-C link-arg=-no-pie=, which are stable.
+- The locked nixpkgs cc-wrapper has no =pie= hardening flag, so nothing
+  re-adds =-pie= after rustc's =-no-pie=.
+- =make deploy= is untouched by the decision itself; it builds whatever the
+  flake says.
+
+** Alternatives
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-6008f1d745c2
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+| Option                                               | Keeps image ASLR | Startup effect, small =--print=                |
+|------------------------------------------------------+------------------+------------------------------------------------|
+| =-C relocation-model=static=, explicit =--target=    | No               | −8.9% instructions, −147 faults, −0.31 ms      |
+| PIC code, =-C link-arg=-no-pie=, explicit =--target= | No               | −7.9% instructions, −138 faults, −0.35 ms      |
+| RELR, =-C link-arg=-Wl,-z,pack-relative-relocs=      | Yes              | −0.3% instructions, −10 faults, about −0.1 ms  |
+| Static PIE, =-C target-feature=+crt-static=          | Yes              | Not measured; cannot link here                 |
+| Prelinking                                           | Not applicable   | Not available                                  |
+| Binary wrapper instead of =wrapProgram=              | Yes              | −12.4 million instructions, −2.3 ms (deployed) |
+
+- The two non-PIE options need the same explicit =--target= (see
+  "Configuration change"); the static model also shrinks the executable by
+  1.07 MB, while PIC code linked =-no-pie= keeps code generation identical to
+  the PIE build.
+- RELR needs glibc 2.36 or later (2.42 here) and no target change. Its wall
+  gain is small but real in this run, from not reading the 805 KB relocation
+  table; it is the only link option with no security cost.
+- Static PIE keeps ASLR but self-relocates the same 33,379 entries at start,
+  so it can save only the loading of libc, libm and libgcc_s. The toolchain's
+  C environment here has no =libc.a=; the Nix package would need
+  =glibc.static=, and static glibc has caveats for name-service lookups.
+- Prelinking is gone: glibc 2.36 removed prelink support, and it never applied
+  to PIE.
+- Lazy binding would not help: the image has only 377 symbol relocations.
+- The binary wrapper is not a link option; it is the largest startup win found
+  here (see "Result").
+
+** Reproduce
+:PROPERTIES:
+:ID: org:01a1b8b6-d50d-713d-8fdc-60070a879183
+:ADDED: [2026-11-07 Sat 18:12]
+:END:
+#+begin_src sh
+# Control: native PIE release of main at 37ef2f80a.
+scripts/retain-bin.sh 37ef2f80a
+# Candidate: same revision, non-PIE, built for an explicit target.
+git worktree add --detach ~/.cache/peregrine/worktrees/c1104-nopie 37ef2f80a
+cd ~/.cache/peregrine/worktrees/c1104-nopie
+RUSTFLAGS="-C target-cpu=native -C relocation-model=static" \
+  CARGO_TARGET_DIR=~/.cache/peregrine/target-c1104 \
+  scripts/guarded-cargo build --locked --release \
+  --target x86_64-unknown-linux-gnu --bin pere
+readelf -h ~/.cache/peregrine/target-c1104/x86_64-unknown-linux-gnu/release/pere | grep Type  # EXEC
+# Interleave arms (swap the order every round); compare medians over rounds.
+for arm in CONTROL CANDIDATE CONTROL; do
+  taskset -c 20 perf stat -r 30 -e instructions:u,page-faults,task-clock \
+    "$arm" --print SMALL.org >/dev/null
+done
+# Image base across runs: start the viewer twice, read /proc/PID/maps.
+#+end_src
