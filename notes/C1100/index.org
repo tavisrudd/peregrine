@@ -70,3 +70,279 @@ visible and never paints a frame that mixes span generations.
 Measurable question: can range-scoped extension spans keep the warm
 scroll path at zero guest calls and zero allocation, and how large must the
 prefetch margin be to hide guest latency during fast scrolling?
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f164a94f70bc
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+Spike code is on branch =claude/C1100= (does not merge), code tip
+=867a6a0a2=. Every gate question has an answer. Range-scoped spans keep the
+warm scroll path at zero source calls and zero allocations, for the
+built-in source and for the Wasm guest alike. A source that answers within
+5 ms needs no more than the smallest margin tried (15 lines beyond each
+screen edge); a 50 ms source needs a margin of 120 lines (four screens at
+30 rows) to hide its latency during held page keys. No frame mixed two
+annotation sets in a frame check with a slow source, and held spans stay
+visible while the next answer is pending. The draw path has no frame over
+budget, but it is not free: about 1 µs per arrow frame, none per wheel
+frame and 3 µs per page frame at the median, and a 60 to 70 µs tail on the frames where a
+request is issued or adopted, mostly the guest call preempting the UI on
+the benchmark's single pinned core.
+
+*** Recommendations
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f16339524be5
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+- Margin: request the rows on screen plus four screens of lines beyond
+  each edge (120 lines at 30 rows), and ask again when fewer than two
+  screens remain (the low-water mark at half the margin). The rule behind
+  it: the low-water mark must exceed scroll speed times source latency.
+  Held page keys moved about 530 lines a second here, so a 50 ms source
+  needs a low-water mark above 27 lines; 30 was marginal (one exposed
+  frame), 60 clean. A guest call over 270 lines costs about 50 µs, so a
+  generous margin is cheap; scale it with each source's measured latency
+  rather than fixing it.
+- Keep the shape: one request in flight per window, one immutable set per
+  buffer generation, replaced whole, with a repaint of every row on
+  adoption. That is what makes mixed frames impossible by construction.
+- Pin or lower the priority of annotation jobs away from the UI core, as
+  syntax workers already should be; the adoption tail halves with a
+  second core.
+- Cache the rows-on-screen line range per viewport change instead of
+  recomputing the frame layout in every scroll's demand check; that check
+  is the likely source of the 1 µs per frame.
+- Tie annotation readiness to the existing reload and jump holds: today a
+  far jump or a reload shows rows without spans until the answer lands
+  (an exposed frame, not a loading state, but the same pop-in the syntax
+  hold already avoids).
+
+*** Margin against latency
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f162a0646f71
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+Frames that showed rows outside the held set during real-time scrolling of
+a generated Rust file at 100×30, for the Wasm guest with no added latency
+(about 30 µs per request) and with 5 ms and 50 ms of added worker latency.
+Held arrow and page keys repeat at 40 Hz; wheel flicks are 30 ticks 8 ms
+apart, three times. Each cell is exposed frames over frames painted; the
+low-water mark is half the margin.
+
+| Margin (lines) | Guest, arrow | Guest, page | Guest, wheel | 5 ms, page | 50 ms, arrow | 50 ms, page | 50 ms, wheel |
+|----------------+--------------+-------------+--------------+------------+--------------+-------------+--------------|
+|             15 | 0/87         | 0/79        | 0/100        | 0/79       | 0/87         | 56/59       | 0/100        |
+|             30 | 0/84         | 0/59        | 0/95         | 0/59       | 0/82         | 19/57       | 0/94         |
+|             60 | 0/82         | 0/53        | 0/92         | 0/53       | 0/80         | 1/49        | 0/92         |
+|            120 | 0/81         | 0/47        | 0/91         | 0/47       | 0/80         | 0/46        | 0/91         |
+|            240 | 0/81         | 0/45        | 0/91         | 0/45       | 0/80         | 0/44        | 0/91         |
+|            480 | 0/80         | 0/42        | 0/90         | 0/42       | 0/80         | 0/40        | 0/90         |
+
+- 5 ms arrow and wheel runs were clean at every margin, like the guest's.
+- At 50 ms and a 15-line margin, page keys outran the source in almost
+  every frame (worst frame 28 of 30 rows exposed); at 30 lines up to 13
+  rows; at 60 one frame with 10 rows.
+- Source calls per run fall with the margin: for the page run 39 calls at
+  15 lines, 13 at 60, 7 at 120 and 2 at 480, over about 530 lines. No
+  answer was dropped. The slowest frame in any run was 145 µs.
+
+*** Warm path
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f161e6143043
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+=warm_scroll_inside_the_annotation_margin_neither_calls_the_source_nor_allocates=
+and its guest twin (=..._never_calls_the_guest=, ignored, needs the guest
+build) count allocations with =count_allocations= over arrow and page
+sweeps at 100 and 54 columns, with spans painted on screen: zero
+allocations, zero source calls and zero requests, on wrapped and unwrapped
+rows. Inside the margin a frame compares a few integers and looks each
+painted row's spans up as a slice of the held set. The test first waits
+for the view's own reflow job; without that wait a late reflow publication
+lands inside the measured sweep and allocates (unrelated to annotations).
+
+*** Draw path against main
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f16099fecfeb
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+=source_scroll_harness= through =bench_ab.py=, control =350b4c618= (main),
+candidate =8a728251f= (spike with the Wasm host built in and the guest
+active), A/A null, six rounds, core 5. Frame time medians in µs over
+rounds, control / candidate / null, settled sweeps of =src/tui.rs=:
+
+| Case         | Dense guest, p50 | Dense guest, p95  | Task-word guest, p50 | Task-word guest, p95 |
+|--------------+------------------+-------------------+----------------------+----------------------|
+| 100×30 arrow | 12 / 13 / 12     | 15 / 17 / 15      | 12 / 13 / 12         | 15 / 17 / 15         |
+| 100×30 page  | 35 / 38 / 35     | 43 / 108.5 / 43.5 | 35 / 38 / 35.5       | 43.5 / 102 / 43.5    |
+| 100×30 wheel | 13 / 13 / 13     | 15 / 16 / 15      | 13 / 13 / 13         | 15 / 16.5 / 15       |
+| 54×30 arrow  | 10 / 11 / 10     | 12 / 13 / 12      | 10 / 11 / 10         | 12 / 13 / 12         |
+| 54×30 page   | 29.5 / 32 / 29   | 34 / 99.5 / 33.5  | 29 / 32 / 29         | 33 / 88.5 / 33       |
+| 54×30 wheel  | 11 / 11 / 11     | 12 / 13.5 / 12    | 11 / 11 / 11         | 12 / 13 / 12         |
+
+- No frame over 8 ms in any settled case on either arm; cold cases match
+  the control within the null's spread.
+- The dense guest marks =self=, =let=, =fn= and =pub= as well, so most
+  rows carry several spans; the task-word guest marks only =TODO=,
+  =FIXME=, =XXX= and =HACK=. The medians agree, so painting spans is not
+  the cost; the per-frame demand check and request frames are.
+- The page p95 tail is the frames that issue or adopt a request (69
+  adoptions in 320 page steps at the default 60-line margin). With a
+  480-line margin the page p95 falls from 115 to 52 µs; on two cores
+  instead of one it falls to 65 to 70 µs, so most of it is the guest call
+  preempting the UI thread on the shared pinned core.
+- Frame hashes differ by design (the candidate paints spans); =--print=
+  output matched on every corpus path, with user instruction ratios between
+  0.9997 and 1.0005, so the built-in Wasm host costs nothing on the print
+  path.
+- Host load: 2.6 to 4.0 during the dense run; 5.8 to 11.6 during the
+  task-word run (another agent's build), which affects its tails more than
+  its medians.
+
+*** Mixed frames and slow sources
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f15f2e3e1df2
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+- =scripts/frame_check.py= with =FRAME_CHECK_ANNOTATIONS=1= and the viewer's
+  =PERE_ANNOTATE_ALTERNATE=1= (each adopted set painted in one of two
+  backgrounds by its sequence), a 50 ms source and a 30-line margin, scroll
+  and jump runs at 100 and 54 columns: 1,119 frames, none showing two sets;
+  40 frames showed no set (rows outside the held lines, before the first
+  answer or after a far jump). The one finding in each run, the first
+  frames colouring =fn function_1= differently, appears with annotations
+  off and on the deployed main build too (see Observations).
+- In tmux with a 400 ms source at 100×30 and 54×30: two page keys past the
+  low-water mark keep every task word painted while the request is
+  pending; jumping past the held lines shows the rows plain until the
+  answer lands, then painted; search matches paint over annotation spans;
+  wrapped continuation rows and a 30×10 window paint spans in the right
+  columns.
+- =a_slow_annotation_source_keeps_the_previous_spans_until_the_next_set_lands=
+  checks the same in a unit test: held spans visible while pending, a new
+  sequence and a new paint revision (full repaint) on adoption.
+
+*** Design as built
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f15e8176dea5
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+#+begin_example
+ scroll / jump ──> request_visible ──> AnnotationLayer::demand (O(1) check)
+                                          │ near the held edge, none in flight
+                                          v
+                               WorkerJob: lines [top - M, bottom + M]
+                                 source.annotate(bytes) ── guest or built-in
+                                 validate, split into per-line spans
+                                          │ wake
+ poll ──> AnnotationLayer::poll ──> adopt whole set (same buffer generation)
+                                     └─> paint_changed: every row repainted
+ draw row ──> layer.row(text, line) -> &[LineSpan] ──> patch after syntax,
+                                                      before search matches
+#+end_example
+
+- [[file-rev:2c8b2a6b7:src/tui/annotation.rs][src/tui/annotation.rs]]:
+  the =AnnotationSource= capability (one method, =annotate(text)=), the
+  built-in linkage =TaskWords=, =AnnotationSet= (spans indexed by line,
+  holding the text's =Arc= as its generation identity) and the
+  window-owned =AnnotationLayer=.
+- [[file-rev:2c8b2a6b7:src/ext_annotate.rs][src/ext_annotate.rs]]: the
+  Wasm adapter. It loads the component on its first request, on the
+  worker, resolves the guest's face names in the host face table once, and
+  takes a fresh pooled instance per request. A request over 30 lines costs
+  13 µs and over 270 lines 49 µs (about 13 µs fixed plus 2.8 ns per byte),
+  from =pere __ext-spike annotate-time=.
+- [[file-rev:2c8b2a6b7:spike/wit/annotate/annotate.wit][annotate.wit]]:
+  =faces= once, then =annotate(text) -> list<u32>=, three words per span;
+  the host rejects disorder, overruns, split characters and unknown faces.
+- Source view merge: the row loop asks the layer for the row's spans and
+  patches them after the syntax runs. Rows drawn from typed syntax runs
+  use bytes as columns, as the syntax painter does; other rows take the
+  character-mapped write that search matches already use, through the
+  shared =patch_byte_span_with= (=search_ui.rs=). Linked comment rows are
+  left out in the spike.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f15d6ac6a92b
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+- Warm source frames are not polled by the event loop at all once the
+  whole-file syntax cache is complete, so a viewport check placed in
+  =SourceView::poll= alone never runs while scrolling. The demand check
+  runs from =request_visible=, which every viewport change calls, and a
+  request arms result collection the way other source jobs do.
+- The layer is window-owned and generic over the buffer's text and line
+  starts, but only the source view calls it. Document views (Org and
+  Markdown) would need the same three calls in their row painter; nothing
+  in the layer is source-specific.
+- Adopting a set repaints every body row (=paint_changed=). Row-level
+  invalidation of only the rows whose spans changed would remove most of
+  the adoption cost, at the price of reintroducing the mixed-frame risk
+  the full repaint rules out.
+- Pre-existing, unrelated: =frame_check.py= reports row 1 of a Rust file
+  (=fn function_1(value: usize) -> usize {=) drawn with two colourings in
+  the first frames of the scroll and jump runs, on the deployed main build
+  as well; likely the tree-sitter colours replacing the first syntect
+  colours after startup.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f15c4a1cefcb
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+- Latency is added on the worker before the guest call
+  (=PERE_ANNOTATE_DELAY_MS=), not inside the guest; from the UI's side the
+  two are the same.
+- The margin harness drives =SourceView= directly (handle, poll, draw) in
+  real time, at one height (30 rows); margins scale with height.
+- Input speeds are the viewer's own: a held page key moved about 13 lines
+  per press at 30 rows, a wheel tick about one line. Faster repeat rates
+  need proportionally larger low-water marks.
+- Wasmtime 50.0.1, Rust 1.99.0, release profile with =target-cpu=native=.
+- The spike does not cover buffer reloads under a slow source beyond the
+  generation check (a set for other text is never painted), deadlines and
+  traps (C1099 territory), or document views.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b8a8-6459-706e-b77b-f15b2dab2fe8
+:ADDED: [2026-11-07 Sat 17:56]
+:END:
+
+#+begin_src sh
+git switch claude/C1100
+# Debug viewer with the compiler, then the plain and dense guests.
+scripts/guarded-cargo build --features ext-wasmtime-compile --bin pere
+PERE=target/debug/pere spike/build-annotate-guest.sh
+# Warm path and slow-source tests, guest included.
+scripts/guarded-cargo test --features ext-wasmtime-compile --bin pere annotation -- --include-ignored --skip annotation_margin_harness
+# Control (main) and candidate (the measurement commit) with test executables.
+scripts/retain-bin.sh 350b4c618 --tests
+scripts/retain-bin.sh 8a728251f --tests
+B=~/.cache/peregrine/bin
+PERE_EXT_ANNOTATE=$PWD/target/ext-guest/annotate/dense.cwasm choom -n 1000 -- \
+  scripts/bench_ab.py $B/peregrine-350b4c618f84-native $B/peregrine-8a728251f867-native \
+  --control-tests $B/peregrine-tests-350b4c618f84-native \
+  --candidate-tests $B/peregrine-tests-8a728251f867-native --cpu 5 --allow-diff
+# Margin against latency (about 80 s), at the code tip.
+scripts/guarded-cargo test --release --bin pere --no-run
+PERE_EXT_ANNOTATE=$PWD/target/ext-guest/annotate/plain.cwasm choom -n 1000 -- \
+  taskset -c 4,5 target/release/deps/pere-<hash> --ignored --exact \
+  tui::source_view::annotation_harness::annotation_margin_harness --nocapture
+# Mixed-frame check with a slow source (pyte through Nix).
+FRAME_CHECK_ANNOTATIONS=1 PERE_ANNOTATE_ALTERNATE=1 PERE_ANNOTATE_DELAY_MS=50 \
+  PERE_ANNOTATE_MARGIN=30 PERE_EXT_ANNOTATE=$PWD/target/ext-guest/annotate/plain.cwasm \
+  nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command python3 scripts/frame_check.py --only rust --runs scroll,jumps
+#+end_src
