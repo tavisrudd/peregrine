@@ -84,6 +84,12 @@ Target:
   for the crate and =src/ext*=, and rows in the routing tables of =AGENTS.md=
   and =performance.org=.
 
+The hot reload spike ([[file:../C1126/index.org][C1126]]) found that Wasmtime
+checks instance pool limits when it loads an artifact, and the spike cache
+treated that refusal as a corrupt file, deleting and recompiling it on every
+attempt. The cache needs a separate outcome, "incompatible with this engine's
+limits", that keeps the artifact and reports the extension as declined.
+
 Reuse, from branch =claude/C1107= (code tip =05ff1e2d9=):
 - [[file-rev:05ff1e2d9:src/ext_cache.rs][Compile, InProcess, ArtifactCache, write_atomic and content_hash]]:
   the compile interface and the cache to lift, with the changes above.
