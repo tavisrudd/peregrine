@@ -1711,6 +1711,13 @@ choom -n 1000 -- python3 scripts/directory_phase_profile.py CANDIDATE_TESTS \
 
 All rules of the measurement section of =performance.org=.
 
+This host has two core types: CPUs 0–3 and 12–15 are Zen 5 cores at up to
+5.2 GHz, the rest Zen 5c cores at up to 3.3 GHz. Unpinned runs land on either
+type, which can make one arm look about 30% faster by placement alone, so
+every timed comparison pins all arms to the same CPU (=taskset -c N=) and
+records which one. Instruction counts are unaffected; wall and cycle figures
+are not comparable across core types.
+
 * Standalone picker workloads
 =scripts/inline_pick_check.py= supplies cursor reports through the shared
 terminal-data observer hook and checks the inline terminal's physical geometry
