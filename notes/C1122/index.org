@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1122
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1104 measurement (2026-11-07): the deployed pere is a Bash wrapProgram script costing about 2.3 ms per launch
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1b8b7-b29c-76a6-a93a-fa1462b39880
+:ADDED: [2026-11-07 Sat 18:13]
+:END:
+#+title: C1122 — Binary wrapper instead of a Bash script for pere
+#+date: 2026-11-07
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1b8b7-b29c-76a6-a93a-fa131aef1d8e
+:ADDED: [2026-11-07 Sat 18:13]
+:END:
+
+Global: how the Nix package launches the viewer. In
+[[file-rev:3151aff17:flake.nix][flake.nix]], =wrapProgram= turns the installed =pere=
+into a Bash script that prefixes =PATH= with the runtime tools (git, rg and
+others) and then runs the real binary. The C1104 startup measurement
+([[file:../C1104/index.org][C1104]]) found the script adds about 12.4 million
+instructions and 2.3 ms to every launch: =--version= goes from 1.22 ms to
+3.52 ms. That is about seven times what the position-dependent link would
+save, with no security cost, and it lands on every shell invocation, picker
+helper and editor handoff that starts =pere=.
+
+Target: launch without a shell. Either Nix's =makeBinaryWrapper= (a tiny
+compiled wrapper that sets the environment and execs the binary) or setting
+the tool search path inside the process, so the installed =pere= starts the
+viewer directly. Check the =pere-tmux-pick= wrapper made with =makeWrapper= in
+the same file too.
+
+Reuse: the existing =runtimeTools= list in the flake; the retained startup
+comparison (=scripts/retain-bin.sh=, =scripts/bench_ab.py --startup-only=)
+and the C1104 method for timing the installed launcher.
+
+Origin: found by the C1104 measurement, 2026-11-07.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1b8b7-b29c-76a6-a93a-fa124a9a7eb9
+:ADDED: [2026-11-07 Sat 18:13]
+:END:
+
+Allowed paths: =flake.nix=, =scripts/deploy.sh= if needed, and the
+file-info and external tools context doc. Gate: the installed =pere= is not
+a shell script; runtime tools are still found (git resources, rg search,
+zoxide, editor handoff checked in a private tmux session); =--version= on the
+installed launcher is measured before and after with an A/A null; =make
+deploy= works.
+
+* TODO Shell-free launcher
+:PROPERTIES:
+:ID: org:01a1b8b7-b29c-76a6-a93a-fa11a92d71db
+:ADDED: [2026-11-07 Sat 18:13]
+:END:
+
+Switch the wrapper, verify tool lookup, measure, deploy.
