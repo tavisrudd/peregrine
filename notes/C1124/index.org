@@ -71,3 +71,240 @@ rules for the production slices (C1112, C1113 and a later annotation slice).
 :END:
 
 Build a harness per decoder, fuzz, fix findings, write the rules.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b981-ed37-7459-902e-be4716cea565
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+Spike code is on branch =claude/C1124=, which does not merge; code tip
+=e278374f1=. Every host decoder of guest output ran under cargo-fuzz (libFuzzer,
+AddressSanitizer, overflow checks on) for 15 minutes after the fixes,
+seeded with real guest answers. Nine findings: five fixed on the branch with
+regression inputs and unit tests, one fix demonstrated in the harness (the
+effect lift), and three recorded with their cause (two in tree-sitter's
+query parser, one a lifting rule for annotations). No decoder panicked or
+indexed out of range by itself; the damage is in what they accepted and in
+what accepting cost. The fuzzer found the structural acceptance and the
+tree-sitter abort and leak; the allocation findings came from reading the
+encodings, and the fuzzer did not reach them in its runs, so each has a
+constructed regression input.
+
+- The outline decoders (C1096 strings, C1106 ranges into =Vec<Symbol>= and
+  into the fact table, which every C1121 route answers in) accepted any line
+  numbers, extents and label spans. The fuzzer found that in its first
+  second on every outline target. Accepted entries feed code that slices by
+  them: the headless =--zoom= excerpt indexes =lines[symbol.line - 1..]=
+  ([[file-rev:e278374f:src/headless.rs][print_source_outline]]), which panics on
+  line 0 or a line past the end.
+- Names as byte ranges let a small answer name one long range many times:
+  4,000 entries over a 4 KB text, 116 KB of words, built 13 MB of strings.
+  The copying effect lift has the same shape: 2,000 messages aliasing one
+  30 KB string, 62 KB of guest memory, made the host allocate 60 MB. With a
+  1 GiB guest memory both are an out-of-memory kill of the viewer.
+- A guest-declared tree-sitter query, =key:(#c?)=, aborts the host process
+  inside tree-sitter 0.26.13's query parser (an assertion on an index past
+  its step array; 0.27.1 has the same code). Compiling a guest's query is
+  therefore not safe in the viewer's process today.
+- The C1121 conformance oracle held under fuzzing: for arbitrary text,
+  including broken JSON, the node stream and tree-handle routes reproduced
+  the built-in outline exactly in every one of about 250,000 executions.
+
+*** Findings
+:PROPERTIES:
+:ID: org:01a1b981-ed37-7459-902e-be4699d71359
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+| Decoder                               | Finding                                                                                     | Found by                         | Status                                                    |
+|---------------------------------------+---------------------------------------------------------------------------------------------+----------------------------------+-----------------------------------------------------------|
+| Outline, all encodings                | Lines 0 or past the text, end before start, extent outside the parent, starts going back    | Fuzzer, first second             | Fixed; regression inputs and unit tests                   |
+| Outline, C1096 strings                | Label spans outside their label or splitting a character; reserved flags not checked        | Code review                      | Fixed; unit tests                                         |
+| Outline, both =Vec<Symbol>= decoders  | Aliased long names and deep qualified names: allocation without bound (113 times the input) | Code review, regression input    | Fixed: names under 1 KiB, string budget, entry count      |
+| Route C tree handles                  | A new handle per =child-by-field= or unlisted =next-named-sibling= call: unbounded growth   | Code review, regression input    | Fixed: one handle per node; regression input, unit test   |
+| Guest grammar names                   | 0xFFFF kinds or 255 fields overflow the stream's packed first word                          | Code review                      | Fixed: refused; unit test                                 |
+| Guest query (route A and the grammar) | =key:(#c?)= aborts the process in tree-sitter's query parser                                | Fuzzer, 23 seconds               | Recorded (upstream); child-process test, regression input |
+| Guest query                           | A failing query leaks a few bytes in tree-sitter's parser (query.c line 853)                | AddressSanitizer leak check      | Recorded (upstream); regression input                     |
+| Effect list                           | Copying lift allocates count times string length for aliased strings (970 times the image)  | Code review, regression input    | Fix demonstrated in the harness (bounded view lift)       |
+| Annotation spans                      | Copying lift sizes the host copy by the guest's list before any check                       | Code review                      | Recorded as a rule; decoder itself clean under fuzzing    |
+
+*** Validation rules for the production decoders
+:PROPERTIES:
+:ID: org:01a1b981-ed37-7459-902e-be45b96cd506
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+For the outline slices ([[file:../C1112/index.org][C1112]],
+[[file:../C1113/index.org][C1113]]), a later annotation slice and the
+command effects. Every bound below is relative to the guest's memory, so
+the first rule is to cap that memory.
+
+Every answer:
+1. Cap each store's memory and tables (a store limiter); amplification
+   bounds are worthless if the guest can grow to the pool's limit.
+2. Read bulk answers in place as views (=WasmList=, =WasmStr=), with a
+   guest allocator that keeps handed-over buffers (C1106), and check list
+   lengths against the text sent before copying anything. Never let the
+   generated bindings copy a guest-sized list or a list of strings.
+3. Check every offset and length in =usize= with =checked_add=, inside the
+   buffer it names; validate UTF-8 on every string, character boundaries on
+   every span.
+4. Refuse the whole answer on the first malformed record; never repair.
+
+Outline answers (ranges encoding, and the strings encoding while it lives):
+5. Whole records only: the words are a multiple of seven (ranges), or parse
+   exactly to the end (strings). Unknown flag bits and reserved words are
+   errors; =NAMED= requires =ENTRY=.
+6. Lines: =1 <= line <= end_line <= lines in the text=; starts never go
+   back (preorder); an entry's end is inside its parent's extent.
+7. Depth: the first entry at 0, each at most one deeper than the one
+   before, checked against the parent stack.
+8. At most one entry per byte of text plus one.
+9. A name, label, alias or scope is at most 1 KiB.
+10. Decode into the range fact table: one plain record per entry and the
+    heap, no per-entry allocation, labels and qualified names derived on
+    demand. A decoder that builds =Vec<Symbol>= charges every byte it will
+    copy (qualified names repeat every ancestor's label) to a budget
+    proportional to the text and the answer, before allocating it.
+11. Preallocate only from =words.len()= divided by the record size, never
+    from a count the guest wrote.
+
+Shared-parse host side (C1105 and C1121 routes):
+12. Route C issues one handle per tree node (interned by node id); the
+    handle table never exceeds the tree's node count, and an unknown handle
+    answers "none".
+13. Guest name lists fit the stream's packing: fewer than 0xFFFF kinds and
+    0xFF fields; keep indices in range.
+14. A guest's tree-sitter query is not compiled in the viewer's process
+    until tree-sitter checks the index that =key:(#c?)= breaks: compile it
+    in the out-of-process compile helper (C1107's path) or against a patched
+    tree-sitter, once per install, and cache a failure so a broken query is
+    not parsed again (each failure leaks). Query matching needs tree-sitter's
+    match limit and a deadline; the fuzzer's 10-second timeout found no slow
+    query, which bounds nothing for adversarial ones.
+
+Annotation spans (C1100):
+15. Three words per span; the span count at most the text's byte count
+    (spans are non-empty and disjoint), checked on the list length before
+    lifting; faces resolved once at load and each index checked; increasing,
+    non-overlapping, inside the text, on character boundaries (the current
+    =validate=, which held for 56 million executions).
+
+Command effects (C1099):
+16. Lift the effect list as views; refuse more than a fixed count (256 in
+    the harness) and more than a fixed total of string bytes (64 KiB)
+    before copying any string; then copy. Sanitize message text before the
+    echo area and =*log*=, as labels are.
+
+*** Fuzz runs
+:PROPERTIES:
+:ID: org:01a1b981-ed37-7459-902e-be440bad967e
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+One core each (=taskset=), =choom -n 1000=, libFuzzer with
+AddressSanitizer and debug assertions (overflow checks), 10-second
+per-input timeout, 2 GiB RSS limit, inputs up to 64 KB. Coverage is
+libFuzzer's count of instrumented edges (=cov=) and features (=ft=) across
+the whole binary, dependencies included, at the end of the run.
+
+| Target             | Decoder under test                                      | Time              | Executions | Per second | Edges | Features | Outcome                                    |
+|--------------------+---------------------------------------------------------+-------------------+------------+------------+-------+----------+--------------------------------------------|
+| =outline_ranges=   | C1106 ranges into =Vec<Symbol>= and the fact table      | 15 min            | 17,063,736 |     18,938 |   344 |    1,407 | Clean                                      |
+| =outline_strings=  | C1096 strings                                           | 15 min            | 85,914,103 |     95,354 |   385 |    1,440 | Clean                                      |
+| =stream_reply=     | C1121 node stream, guest walks, decode, built-in oracle | 15 min            |    199,086 |        220 | 1,749 |    8,565 | Clean; every outline equal to the built-in |
+| =tree_host=        | Guest names, streams, route A matches, route C calls    | 16 min, fork mode |    245,443 |        262 | 6,485 |   16,197 | Query abort found again (one crash)        |
+| =annotation_spans= | C1100 word decode, =validate=, line split               | 15 min            | 40,768,902 |     45,248 |   303 |    1,039 | Clean                                      |
+| =effects=          | C1099 effect list, bounded view lift                    | 15 min            |  5,439,706 |      6,037 | 1,800 |    2,447 | Clean                                      |
+| =effects=          | C1099 effect list, copying and bounded lifts            | 5 min             |  1,217,869 |      4,046 | 1,995 |    2,870 | Clean; aliasing not reached                |
+|--------------------+---------------------------------------------------------+-------------------+------------+------------+-------+----------+--------------------------------------------|
+| =outline_ranges=   | Before the fixes                                        | under 1 s         |        110 |          — |   275 |    1,144 | Lines past the text accepted               |
+| =outline_strings=  | Before the fixes                                        | under 1 s         |        497 |          — |   248 |      856 | Lines past the text accepted               |
+| =stream_reply=     | Before the fixes                                        | under 1 s         |        318 |          — | 1,454 |    5,929 | Perturbed reply accepted                   |
+| =outline_ranges=   | Before the fixes, rules off                             | 3 min             |  6,411,049 |     35,420 |   267 |    1,211 | Clean                                      |
+| =outline_strings=  | Before the fixes, rules off                             | 3 min             |  7,531,537 |     41,610 |   264 |    1,094 | Clean                                      |
+| =stream_reply=     | Before the fixes, rules off                             | 3 min             |     52,866 |        292 | 1,646 |    7,720 | Clean                                      |
+| =tree_host=        | Before the fixes                                        | 23 s              |     47,179 |      2,051 | 5,328 |   10,580 | Query abort                                |
+| =annotation_spans= | First run                                               | 3 min             | 15,255,988 |     84,287 |   303 |    1,037 | Clean                                      |
+
+- Before the fixes, with the structural rules off so the runs looked past
+  them, three-minute runs of the outline targets found no panic or
+  allocation past the harness's allowance: random mutation did not build
+  the aliased-name answers, which come from reading the encoding (the
+  allowance has a 1 MiB floor for legitimate deep documents).
+- The route C target ran in fork mode to continue past tree-sitter aborts;
+  its executions are summed over the jobs. An earlier 15-minute fork run
+  with leak detection on lost most jobs to the query leak (21 reports,
+  357,934 executions) and is not counted above.
+- The rows below the second rule ran before the fixes; "rules off" runs
+  skipped the structural checks to look past them for panics and
+  allocation.
+
+*** Harness
+:PROPERTIES:
+:ID: org:01a1b981-ed37-7459-902e-be430fb5344c
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+- cargo-fuzz 0.13.1 on =nightly-2026-04-14= (cargo-fuzz needs nightly
+  sanitizer flags; the pinned 1.99.0 cannot build it). The harness is its
+  own crate, [[file-rev:e278374f:spike/fuzz/Cargo.toml][spike/fuzz]], outside the
+  root workspace, with the root =Cargo.lock= versions of tree-sitter,
+  tree-sitter-json and Wasmtime 50.0.1.
+- Outline decoders and the shared-parse host side are the branch's own
+  files, moved free of Wasmtime so the harness includes them as they are:
+  [[file-rev:e278374f:src/ext_outline/decode.rs][decode.rs]] and
+  [[file-rev:e278374f:src/ext_outline/grammar.rs][grammar.rs]]. The guest's walks
+  (=spike/outline-guest/src/ranges.rs= and =shared.rs=) and the built-in
+  =data.rs= are included too and run natively, so the seeds are real guest
+  answers and the stream target has an exact oracle; the guest's
+  =host_tree= imports call the real host =TreeHost=.
+- Annotation spans and effects are copies of the C1100 decoder
+  (=validate=, the line split of =AnnotationSet::build=, the word decode of
+  =GuestAnnotations::annotate=; code tip =867a6a0a2=) and of C1099's
+  generated lift plus =lift= (=de0fdf5f0=), in
+  [[file-rev:e278374f:spike/fuzz/src/annotation.rs][annotation.rs]] and
+  [[file-rev:e278374f:spike/fuzz/src/effects.rs][effects.rs]]: wiring those
+  branches in would have pulled in their viewer changes. The effects target
+  runs a hand-written probe component whose =run= returns the fuzz input as
+  its result's memory image, so the input exercises Wasmtime's real
+  canonical-ABI lift of =result<list<effect>, string>=.
+- Each target asserts, besides not panicking: decoders of one encoding
+  agree, accepted outlines meet rules 6 and 7, the stream keeps its
+  invariants, route C handles stay under the node count, annotation rows
+  stay inside their lines on character boundaries, and heap bytes requested
+  during a decode stay within an allowance proportional to the input
+  (counted by a global allocator).
+- Regression inputs, one file per finding, are under
+  [[file-rev:e278374f:spike/fuzz/regressions][spike/fuzz/regressions]]; the
+  tree-sitter ones still abort or leak by design.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b981-ed36-76ad-b030-4052c91b745e
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+- The built-in JSON outline has the same qualified-name amplification as
+  the decoders: =data.rs= builds every entry's qualified name from all its
+  ancestors' labels. A 44 KB file nesting 255 objects with 72-character keys
+  above 8,000 empty arrays made =pere --tree= peak at 180 MB; about 20 KB per
+  entry, so a crafted 1 MB file would need about 10 GB. Not fixed here; the
+  fact table (rule 10) removes it for built-ins too.
+- The node stream target is the slow one (about 220 executions a second):
+  each input parses, serializes three streams, runs two guest walks and
+  decodes five answers.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b981-ed36-76ad-b030-40510655255b
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+#+begin_src sh
+git switch claude/C1124
+CF=$(nix build --no-link --print-out-paths nixpkgs#cargo-fuzz)   # cargo-fuzz 0.13.1
+# Seeds from the guest walks over the tracked JSON files; runs every target once over them.
+scripts/guarded-cargo +nightly-2026-04-14 run --manifest-path spike/fuzz/Cargo.toml --bin seeds -- ~/.cache/peregrine/c1124/seeds $(git ls-files '*.json')
+PATH=$CF/bin:$PATH scripts/guarded-cargo +nightly-2026-04-14 fuzz build --fuzz-dir spike/fuzz -O -a
+B=spike/fuzz/target/x86_64-unknown-linux-gnu/release
+# One target, one core, fifteen minutes; C1124_SKIP_COPIED=1 for effects checks only the bounded lift.
+choom -n 1000 -- taskset -c 22 $B/outline_ranges ~/.cache/peregrine/c1124/corpus ~/.cache/peregrine/c1124/seeds/outline_ranges -max_total_time=900 -timeout=10 -rss_limit_mb=2048 -max_len=65536
+# Regression inputs replay with the target binary; the unit tests cover the fixes.
+$B/outline_ranges spike/fuzz/regressions/outline_ranges/*
+scripts/guarded-cargo test --features ext-wasmtime --bin pere ext_outline
+#+end_src
