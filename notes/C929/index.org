@@ -42,3 +42,15 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1b8a9-5954-75af-bcc6-ba8644f8665b
+:ADDED: [2026-11-07 Sat 17:57]
+:END:
+
+2026-11-07 (opus-5.5-medium): the C1100 spike saw this on the deployed main
+build with =scripts/frame_check.py --rust FILE --only rust --runs jumps
+--widths 100=, where FILE is a generated Rust file with a =fn= on its second
+line: row 1 is drawn with two colourings in the first frames, consistent with
+tree-sitter colours replacing the first syntect colours.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1100
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 16:21]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 17:57]
+  Note: d51588929; spike branch claude/C1100 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -61,10 +65,15 @@ regression in the draw path against a retained binary; scrolling inside the
 prefetch margin makes no guest call; a slow source leaves the previous spans
 visible and never paints a frame that mixes span generations.
 
-* TODO Viewport annotation spans
+* DONE Viewport annotation spans
 :PROPERTIES:
 :ID: org:01a1b1b9-1e79-7443-bef7-aa7ae325a26a
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 17:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measurable question: can range-scoped extension spans keep the warm
