@@ -71,3 +71,210 @@ production host keeps.
 :END:
 
 Build describe-extension and M-. for guest definitions, compare source-location routes.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-8627edfe40ee
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+Gate met on branch =claude/C1128= (does not merge), code tip =5790bb639=.
+=describe-command=, a new =describe-extension= and =describe-function=
+show their subject in =*help*= through the generator that lists the key
+bindings, and =M-.= on a registered name reaches its definition, for a Rust
+guest command and for a Steel definition, checked in a private tmux session
+at 100 and 54 columns with screenshots.
+
+Recommendation: extensions ship their introspection metadata in a custom
+section the guest build embeds (route a below), not DWARF. The section is
+851 bytes for six commands, exact to the line and column of each definition,
+readable without instantiating the guest, and survives a stripped release
+build and =wasm-tools component new=. DWARF adds 113 to 164 KB to a 25 KB
+component and points every macro-defined command at the macro, not the
+command; it cannot map a command name to a function at all without the same
+table the section already holds. Interpreter guests report their definitions
+as data from each evaluation instead, and the host keeps them.
+
+*** Metadata an extension must ship
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-8626d896ed13
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+One =pere:introspect= custom section (or a manifest the package carries
+beside the component with the same fields), written by the build, never by
+hand:
+
+| Record    | Fields                                                                | Used by                                               |
+|-----------+-----------------------------------------------------------------------+-------------------------------------------------------|
+| Extension | namespace, name, version, source root, requested capabilities         | =describe-extension=, grants, pinning by hash         |
+| Command   | qualified name, doc string, file, line, column, implementing function | =describe-command=, =M-x= notes, =M-.=                |
+| Mode      | qualified name, parent mode, doc string, file, line                   | =describe-mode= (not built: the spike world has none) |
+| Face      | qualified name, doc string, default attributes, file, line            | =describe-face= (not built: the spike world has none) |
+
+- The source position must come from the definition site at compile time
+  (the spike's =command!= macro records =file!()=, =line!()= and
+  =column!()= of its invocation); a separate hand-kept table would drift.
+- File paths are relative to a source root. The spike records the build
+  machine's absolute =CARGO_MANIFEST_DIR=, which is right for a developer's
+  own extension and wrong for an installed one: a shipped extension should
+  carry a source origin (repository and revision, or a source archive hash)
+  and the host resolves it against a checkout or an installed source copy.
+- The doc string in the section is the extension's own; the host's static
+  registration text on =claude/C1099= differed from it, and the page now
+  prefers the section's.
+
+*** Registry fields the production host keeps
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-86258729faad
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+Per extension: namespace, name, version, content hash (SHA-256 of the
+component), component path, source root or origin, capabilities requested
+and granted (with who granted them and when), the provided commands, modes
+and faces, and a bounded ring of recent traps (time, command, run time,
+deadline). Per command: qualified name, doc string, keys, linkage (guest or
+native), deadline class, source position, and a bounded accumulator of its
+use (invocations, adopted, dropped, stopped, failed, key-to-adoption
+histogram). Per interpreter definition: name, kind, arity, doc string,
+origin (=M-:= input number and text, or file) and line and column.
+
+All of these are read at installation or registration and belong in the
+registration part of the compiled startup image
+([[file-rev:197a687ae:docs/window-and-position-plan-2026-09-28.org::decision-startup][decision-startup]]);
+describe pages and =M-.= then never read the component.
+
+*** Source-location routes compared
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-86247b5caf4f
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+Measured with =pere __ext-spike introspect= on the same guest built three
+ways (debug viewer build; times are indicative, not release figures):
+
+| Route                        | Component size | Added bytes | Command to line                       | Host cost                             |
+|------------------------------+----------------+-------------+---------------------------------------+---------------------------------------|
+| a. =pere:introspect= section | 24,951 B       | 851 B       | exact, all six, line and column       | 0.2 to 0.9 ms read, hash and parse    |
+| b. DWARF, full (=debug = 2=) | 194,782 B      | 164,316 B   | wrong file for macro-defined commands | 0.07 ms load, 0.15 to 2.5 ms per name |
+| b. DWARF, line tables only   | 143,677 B      | 113,220 B   | none: no subprogram names             | same                                  |
+
+Accuracy of the DWARF route:
+
+- =DW_AT_decl_line= of a function a =macro_rules!= macro defines is the
+  line of the macro's definition (=introspect.rs:81=) for every command, not
+  the invocation the section records (=lib.rs:47= and so on).
+- DWARF has no command names. Mapping =demo/next-line= to =next_line= by a
+  naming convention failed for =demo/where= (function =where_=) and mapped
+  =demo/spin= to the helper =spin= (=lib.rs:38=), a different function.
+  With the section's recorded function name the lookup finds the right
+  function, but then the section already has the line.
+- Mapping the component export =run= to its first line-table row gives
+  =lib.rs:9=, the =wit_bindgen::generate!= line: an export is binding glue
+  that dispatches on the command name at run time, so no export maps to a
+  command's source.
+- A plain function's declaration line is right (=spin= at =lib.rs:38=), so
+  DWARF stays useful for traps: symbolizing a trap's backtrace to a line is
+  what it is for, and Wasmtime can do that when an extension is installed
+  with debug info. It is not a substitute for registration metadata.
+
+Build effort: the section needs a small macro module in the guest (constant
+byte arrays under =#[link_section]=, concatenated by the linker) and about
+200 lines in the host with =wasmparser=. DWARF needs only a build flag in the
+guest but =gimli= in the host, a release build carrying debug info, and the
+naming convention above.
+
+*** Interpreter case
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-86233de6f418
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+The Steel guest's =eval= now returns its top-level definitions with the
+printed value: name, kind (procedure or value), arity (from the formals, or
+=function-arity= for =(define name (lambda ...))=), the doc string (a string
+right after the formals with a body after it, as in Emacs Lisp) and the line
+and column in the evaluated text. A small reader in the guest finds them;
+Steel's compiler keeps spans but does not return them per definition. The
+host records each with its origin: the =M-:= input (number and text) or the
+file =core/eval-buffer= read. =describe-function= shows kind, arity, doc and
+origin; =M-.= on a file definition opens the file at its line, and on an
+=M-:= definition reopens the =M-:= prompt with that input, as its history
+entry. Journal replay after a trap reports the definitions again, so the
+table survives an interpreter restart.
+
+*** What was built
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-862204858975
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+- =spike/cmd/guest/src/introspect.rs=: the =command!= and =extension!=
+  macros and the record encoding; =spike/cmd/build.sh dwarf= builds the
+  DWARF variants.
+- =src/ext_introspect.rs=: section decoding, the DWARF reader and the
+  comparison command.
+- =src/tui/describe.rs=: the three describe commands, their choice-list
+  prompts (with the name at point preselected) and =M-.= on a registered
+  name. The page is Org made through =OrgNode=; =*help*= shows it in place of
+  the bindings until =?=. The facts come from the command list and keymap,
+  the extension runtime (=ExtRuntime::installed=, =usage=, =recent_traps=)
+  and the =M-:= controller's definition table.
+- =src/tui/eval_expression.rs=: the definition table, origins and
+  =core/eval-buffer=; =spike/lang/lisp/src/defs.rs=: the guest's reader.
+
+*** Findings and open questions
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-86217738a170
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+- =M-.= in document views does not reach the xref backends today ("Definition
+  search needs a source buffer"), and a generated buffer such as =*help*= has
+  no source origin for point, so =point_place= is =None= there. The spike adds
+  =StorePoint::point_text= (a generated buffer answers from its own text) and
+  a registry lookup before the xref search. The production form is an xref
+  backend over the registries (=core/xref-registry=) in every mode's list,
+  which needs xref to work in document views first.
+- In a document view point has no column on a table row, so =M-.= in a
+  generated buffer takes the first registered name on point's line; in a
+  source view only the name under point counts.
+- Built-in commands record no source position, so =M-.= on =core/next-line=
+  only says so. The same =file!()= and =line!()= registration would cover
+  them if the command table were built by a macro.
+- Key-to-frame time per command lives in the interaction statistics
+  collector on its own thread, with no per-command query. The pages show the
+  extension runtime's own key-to-adoption records instead; the registry
+  accumulator above would serve both.
+- The spike reads the component file on the UI thread the first time
+  introspection is asked (0.2 to 0.6 ms here); production reads it at
+  installation.
+- Clippy wanted the =DescribeCommand= keymap variant renamed (its name ends
+  with the enum's); it is =DescribeCommandInHelp= on the branch.
+- Workspace tests pass on the default build except six source-scan checks
+  that already fail on the spike bases (context routes, environment reads,
+  file-type names, colour literals, thread names in the earlier =ext_*=
+  spike files); this branch adds =src/ext_introspect.rs= to the unrouted list
+  and one environment read in =tui/ext_command.rs=.
+- The capabilities shown are the ones the component requests; the spike host
+  grants all without asking, so "granted" is not yet a decision anyone made.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b981-e9bf-736e-8f10-86208c84a812
+:ADDED: [2026-11-07 Sat 21:54]
+:END:
+
+#+begin_src sh
+git switch claude/C1128
+scripts/guarded-cargo build --features ext-wasmtime-compile   # debug viewer with the extension host
+PERE=target/debug/pere spike/cmd/build.sh dwarf               # guest, section and DWARF variants in target/cmd-guest/
+PERE=target/debug/pere spike/lang/build.sh repl               # Steel M-: guest in target/lang/
+# Route comparison, one JSON line per component
+for v in cmd cmd-lines cmd-dwarf; do target/debug/pere __ext-spike introspect target/cmd-guest/$v.component.wasm; done
+target/debug/pere __ext-spike repl-test target/lang/repl.cwasm  # includes the definition records
+# Viewer: run F5 and C-c e s, then M-x describe-extension, M-x describe-command,
+# M-: (define (sq x) "Square X." (* x x)), M-x describe-function, and M-. on the names
+PERE_SPIKE_GUEST=$PWD/target/cmd-guest/cmd.cwasm PERE_REPL_ARTIFACT=$PWD/target/lang/repl.cwasm target/debug/pere README.md
+#+end_src
