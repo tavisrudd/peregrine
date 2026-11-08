@@ -75,3 +75,263 @@ the contract shape for sharing the parse, including what C1105 must expose.
 :END:
 
 Build and measure each route; stop when the table is complete.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07ba6958382a
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+
+A guest outline built from the host's parse costs about what the built-in
+walk costs, once the host serializes its tree as a pruned node stream: 0.88
+to 0.97 times the built-in walk over the existing tree from 99 KB up (1.58
+times at 1.8 KB), and 0.13 to 0.17 times the tuned guest's own parse and
+walk (C1106). In the source view, where the colour parse is paid anyway, a
+guest outline's extra worker time at 4 MB falls from 912 ms to 156 ms. All
+three routes produce outlines identical to the built-in on the C1096
+conformance suite and on the corpus whole and cut (144 cases, 453,735
+symbols, every route, as host symbols and as the range fact table).
+
+- Recommended contract: the host serializes a preorder node stream pruned
+  to node kinds the guest declares by name, five words per node, and the
+  guest answers in the C1106 ranges encoding, read in place. Per-node host
+  calls cost 1.3 to 1.5 times the stream and stay a fallback. The query
+  route is the slowest, 4 to 6 times the built-in walk, because tree-sitter
+  query matching alone costs 3.7 times the walk; it is not a way to share
+  the parse at outline scale.
+- What [[file:../C1105/index.org][C1105]] must expose: listed under
+  "Contract for sharing the parse" below. In short, a grammar capability
+  that the colour parse and the outline both name, so the source view hands
+  its tree to an extension's outline, plus name-to-id lookup on it.
+
+*** Cost per route
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b908716e0c
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+Medians of one whole job (host preparation, fresh pooled instance, one call,
+in-place read, decode into the range fact table, drop), interleaved with the
+baselines in one process, 3 runs of the same matrix agreeing within 3 %. The
+built-in walk is =tree_symbols= over a tree parsed beforehand; the C1106
+tuned guest is the keep build with ranges, in-place view and fact table,
+parsing for itself.
+
+Over the built-in walk of an existing tree:
+
+| Arm                                        | 1.8 KB  | 99 KB   | 1 MB    | 4 MB   |
+|--------------------------------------------+---------+---------+---------+--------|
+| built-in walk (absolute)                   | 29.6 µs | 1.58 ms | 44.2 ms | 175 ms |
+| A. query matches, guest maps               | 6.18    | 5.01    | 4.06    | 4.33   |
+| B. node stream, all nodes                  | 2.10    | 1.39    | 1.23    | 1.28   |
+| B. node stream, named nodes                | 1.72    | 1.06    | 0.95    | 0.96   |
+| B. node stream, kept kinds                 | 1.58    | 0.97    | 0.88    | 0.89   |
+| B. kept kinds, decoded into =Vec<Symbol>=  | 1.68    | 1.07    | 1.03    | 1.05   |
+| C. per-node host calls                     | 2.11    | 1.47    | 1.27    | 1.28   |
+| C1106 tuned guest, own parse               | 10.83   | 7.32    | 5.22    | 5.22   |
+
+Including the parse, over the built-in parse and walk, and over the tuned
+guest:
+
+| Arm                         | 1.8 KB      | 99 KB       | 1 MB        | 4 MB        |
+|-----------------------------+-------------+-------------+-------------+-------------|
+| built-in parse and walk     | 157 µs      | 6.25 ms     | 145 ms      | 594 ms      |
+| tuned guest (absolute)      | 320 µs      | 11.6 ms     | 231 ms      | 912 ms      |
+| A. query matches            | 1.95 / 0.96 | 2.01 / 1.09 | 1.90 / 1.20 | 1.92 / 1.25 |
+| B. all nodes                | 1.18 / 0.58 | 1.10 / 0.59 | 1.04 / 0.65 | 1.02 / 0.67 |
+| B. named nodes              | 1.11 / 0.54 | 1.01 / 0.55 | 0.95 / 0.60 | 0.93 / 0.60 |
+| B. kept kinds               | 1.08 / 0.53 | 0.99 / 0.53 | 0.93 / 0.59 | 0.91 / 0.59 |
+| C. per-node host calls      | 1.18 / 0.58 | 1.12 / 0.60 | 1.05 / 0.66 | 1.02 / 0.67 |
+| tuned guest                 | 2.04 / 1    | 1.86 / 1    | 1.59 / 1    | 1.54 / 1    |
+
+- The A/A null (the walk run twice per round) was 1.01 at 1.8 KB, 1.00 at
+  1 MB, 1.03 to 1.10 at 4 MB and 0.86 to 0.91 at 99 KB, where the walk's
+  distribution is bimodal (p10 1.35 ms, p90 1.96 ms). Ratios within about
+  10 % of 1.0 are parity with the built-in, not a win.
+- The fact-table decode follows C1106. Decoding the same answer into today's
+  =Vec<Symbol>= adds about 27 ms at 4 MB for the kept stream (its
+  =Vec<Symbol>= row), so with the host's current type the stream is at
+  parity with the walk.
+
+*** Phases at 4 MB
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b8f7513fef
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+One job split into phases on its own instance. Host share is the host's
+preparation (query and packing, or serialization) over the phase sum;
+boundary share is everything except preparation and guest compute.
+
+| Route        | Prepare | Instantiate | Copy in | Compute | Pack    | Decode  | Drop    | Host | Boundary | Handed over     |
+|--------------+---------+-------------+---------+---------+---------+---------+---------+------+----------+-----------------|
+| A. query     | 642 ms  | 53 µs       | 4.6 ms  | 99.9 ms | 0.64 ms | 2.31 ms | 2.45 ms | 85 % | 1.3 %    | 4.0 M words     |
+| B. all       | 161 ms  | 43 µs       | 12.5 ms | 36.5 ms | 0.66 ms | 1.58 ms | 2.80 ms | 75 % | 8.2 %    | 11.9 M words    |
+| B. named     | 127 ms  | 39 µs       | 5.95 ms | 33.2 ms | 0.65 ms | 1.58 ms | 1.59 ms | 75 % | 5.8 %    | 5.4 M words     |
+| B. kept      | 115 ms  | 41 µs       | 4.03 ms | 33.2 ms | 0.65 ms | 1.64 ms | 1.24 ms | 74 % | 4.9 %    | 3.3 M words     |
+| C. calls     | —       | 48 µs       | 0.93 ms | 223 ms  | 0.65 ms | 1.86 ms | 0.75 ms | —    | 1.9 %    | 2.76 M calls    |
+
+Lift out is 5 to 6 µs on every route. At 99 KB the kept stream's boundary
+share is 6.2 %; at 1.8 KB it is 31 %, where instantiation, copying the text
+in and the drop (about 14 µs together) are fixed costs beside a 28 µs
+serialization.
+
+- Host preparation dominates routes A and B. The serializer is one
+  =TreeCursor= pass over every visible node; pruning to the kept kinds
+  skips the subtrees of scalars and string contents and saves 30 % against
+  all nodes.
+- The guest's walk over the stream (33 ms at 4 MB) is five times faster than
+  the built-in's walk over the tree in native code (175 ms). See
+  Observations.
+- Route C pays about 70 ns per host call, tree-sitter's own work included:
+  2.76 million calls (about 14 per entry) for 223 ms of guest time against
+  33 ms for the same walk over the stream.
+
+*** Conformance and the query route's error recovery
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b7c25b0761
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+Every route passes the C1096 conformance suite (escaped and long keys,
+named entries, the 256-level nesting limit at 4,000 levels, empty and
+scalar documents) and matches the built-in on every tracked JSON file and
+the synthetic documents of 3 KB, 300 KB and 4 MB, whole and cut at eight
+points: 144 cases, as host symbols and as the fact table. The B and C
+routes passed on the first build, since they run the walk of C1106's
+=ranges.rs= over a small tree trait.
+
+The query route over-matched on cut files as C1106 found, and the fix is in
+the query and the mapping, not in the host:
+
+- Each entry match also captures its parent container, and each listed
+  container records its own node. The guest lists an entry only when its
+  parent container is the document's top value or the value of an entry it
+  already listed, in document order. Entries inside error recovery have a
+  parent that was never listed and drop out. This reproduces the built-in's
+  rule (walk from the document's first value through objects and arrays
+  only) exactly.
+- Positions =[n]= count every named child of the array, so the query
+  captures every array element, not only containers, and the guest counts
+  them per container.
+- tree-sitter's wildcard =(_)= does not match ERROR nodes, which the
+  built-in counts as named children, so each wildcard is written
+  =[(_) (ERROR)]=. When the whole parse fails tree-sitter returns an ERROR
+  node as the root; a second top pattern matches its first child and the
+  guest keeps the widest root, a document before an ERROR of the same
+  extent.
+- The naming keys are filtered on the host by a =#match?= regular
+  expression that also passes any key with an escape; the guest decodes
+  those and checks them, which closes C1106's gap for escaped keys such as
+  ="name"=.
+
+The cost is captures: 4.0 million words at 4 MB, most of them array
+elements, and matching runs at 642 ms, more than C1106's three-pattern
+query.
+
+*** Contract for sharing the parse
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b6e31e3a2f
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+- Shape. At load the guest declares a vocabulary by name: node kinds, field
+  names, the kinds to keep. The host resolves it once per guest and grammar
+  to the grammar's ids and rejects names the grammar lacks, so the guest
+  never sees grammar ids and a grammar update that renames a kind fails at
+  load, not silently. Per job the host serializes the tree in preorder,
+  five words per node: guest kind, field and a named bit; the index one
+  past the node's subtree; its index among its parent's named children;
+  start and end byte. Nodes of other kinds are dropped with their subtree
+  but still counted in the named index, so positions survive pruning. The
+  guest derives lines from the text it is given. The answer stays the
+  C1106 ranges encoding, read in place; the WIT draft is =shared= in
+  [[file-rev:4f91be612:spike/wit/outline/outline.wit][outline.wit]].
+- Where it runs. The source view's worker computes the outline from the
+  colour tree inside the same job, before building the colour runs
+  ([[file-rev:3b9f769ec:src/tui/source_view/highlight.rs][highlight.rs]], the
+  =shared= check before =parse_tree=). The guest adapter would serialize
+  and call the guest there, polling the job's permit between nodes, so the
+  colour runs wait for it as they wait for the built-in walk today.
+- Per-node calls through handles are 1.3 to 1.5 times the stream and grow a
+  host handle table per visited node; keep them for sparse lookups, not
+  outlines. Query matches suit small declarative outlines run natively
+  (C1106), not a guest sharing the parse.
+- What C1105 must expose:
+  1. The grammar as a mode capability apart from =Symbols=, with the
+     tree-sitter =Language= and a stable identity (name and version), so an
+     extension mode can name a grammar the host bundles.
+  2. The colour parse's sharing check keyed on that capability. Today it
+     compares =Symbols::language()= with the colour grammar; an
+     extension's outline adapter has no =language()=, so it must instead
+     declare which grammar its =tree_symbols= accepts, and the source view
+     then calls =tree_symbols= with the colour tree's root for it.
+  3. Kind and field name lookup on the grammar (=node_kind_for_id=,
+     =node_kind_is_named=, =field_id_for_name=), which the adapter uses to
+     bind the guest's vocabulary once per grammar.
+  4. The existing rule that =tree_symbols= receives a parse of the whole
+     file: the stream is only correct over a whole-file tree.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b5a4f9f234
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+- The built-in walk is slower than the stream route's whole pipeline. Its
+  time is in tree-sitter's node API (=child_by_field_name= scans children,
+  each container's children go through a fresh cursor into a =Vec=) and in
+  per-entry strings, not in native code as such: the same walk as Wasm over
+  the flat stream takes 33 ms at 4 MB against 175 ms. A built-in walk on
+  one =TreeCursor= pass would likely be faster too.
+- The guest on routes A, B and C runs no tree-sitter, so the guest-side
+  tree-sitter 0.27 against host 0.26 mismatch C1106 recorded does not
+  arise, and the guest no longer holds a tree, the reason C1106 needed a
+  1 GiB memory limit. The guest still links tree-sitter here only because
+  the same component also serves the C1106 exports.
+- The node stream at 4 MB is 13 MB for the kept kinds and 48 MB for all
+  nodes; copying it in costs 4 ms and 12.5 ms.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b44e387128
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+- Toolchain as C1106: rustc 1.99.0 (b940084d7 2026-09-28), Wasmtime 50.0.1,
+  =wit-bindgen= 0.46.0, host tree-sitter 0.26.13, host release profile with
+  thin LTO; the route guest is the keep build with the =shared= feature.
+  CPU 21 (a Zen 5c core) under =taskset= and =choom -n 1000=, load average
+  1.6 to 2.7 with two other agents idle or building; no other benchmark ran.
+- Inputs as C1096: =docs/logo/hero_cw.json= (1.8 KB),
+  =vendor/tree-sitter-nu/src/node-types.json= (99 KB) and the synthetic
+  1 MB and 4 MB documents. Rounds 1,203, 183, 63 and 33, arm order reversed
+  every other round.
+- Timings are =Instant= around each step in one process; no instruction
+  counts. The routes differ from each other and from the baselines far
+  beyond the null except stream against built-in walk, which the table
+  calls parity.
+- JSON only. The kept-kinds saving depends on how much of a grammar's tree
+  an outline can skip; a source-code outline that needs identifiers inside
+  declarations keeps more.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b8d0-21b1-70fd-8754-07b327e5ce1f
+:ADDED: [2026-11-07 Sat 18:40]
+:END:
+Code is on branch =claude/C1121=, which does not merge; code tip
+=4f91be612=. It adds the guest routes in
+[[file-rev:4f91be612:spike/outline-guest/src/shared.rs][shared.rs (guest)]],
+the query [[file-rev:4f91be612:spike/queries/json-outline-shared.scm][json-outline-shared.scm]],
+the host side (serializer, query packing, host-tree handles, measurement and
+conformance) in [[file-rev:4f91be612:src/ext_outline/shared.rs][shared.rs (host)]],
+the tests in [[file-rev:4f91be612:src/ext_outline/tests.rs][tests.rs]] and
+[[file-rev:4f91be612:spike/measure-c1121.sh][measure-c1121.sh]].
+
+#+begin_src sh
+git switch claude/C1121
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+spike/build-outline-variant.sh keep keep            # the C1106 tuned guest
+spike/build-outline-variant.sh shared keep shared   # the route guest
+# Conformance: the suite and corpus for every route, and the stream layout.
+scripts/guarded-cargo test --release --features ext-wasmtime-compile --bin pere -- --include-ignored shared_parse pruned_stream
+# Conformance report over the corpus and the 4 MB document.
+target/release/pere __ext-spike outline-shared-conform target/ext-guest/shared/outline.cwasm -- $(git ls-files '*.json') synthetic:3000 synthetic:300000 synthetic:4000000
+# The measurement: one JSON file per input in the directory given.
+spike/measure-c1121.sh ~/.cache/peregrine/C1121
+#+end_src
