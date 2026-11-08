@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1128
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 2 (2026-11-07): decision-introspection must cover extensions
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 21:14]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 21:55]
+  Note: 16dc9957d; spike branch claude/C1128 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -64,10 +68,15 @@ in a private tmux session; the note compares the source-location routes and
 recommends the metadata an extension must ship and the registry fields the
 production host keeps.
 
-* TODO Introspection prototype
+* DONE Introspection prototype
 :PROPERTIES:
 :ID: org:01a1b95c-c446-7212-812c-92e633bfe529
 :ADDED: [2026-11-07 Sat 21:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 21:55] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build describe-extension and M-. for guest definitions, compare source-location routes.
