@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1116
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike queue (2026-11-07): user asked for continued spikes; follows the C1101 language comparison
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 16:33]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 17:47]
+  Note: 79ce216bd; spike branch claude/C1116 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -72,10 +76,15 @@ evaluations; a runaway expression is stopped without delaying input; the note
 records latency and memory and recommends the instance model (persistent per
 session versus fresh per evaluation) and what host API the REPL needs first.
 
-* TODO M-: prototype and measurements
+* DONE M-: prototype and measurements
 :PROPERTIES:
 :ID: org:01a1b85b-f57c-74d1-a464-923c9cd940e2
 :ADDED: [2026-11-07 Sat 16:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 17:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build the minibuffer command, the persistent interpreter instance and the
