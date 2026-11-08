@@ -70,3 +70,146 @@ records each route's cost and recommends one.
 :END:
 
 Try the routes in Context, measure, recommend.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b8b9-afe3-75cb-9127-31e21869d9bf
+:ADDED: [2026-11-07 Sat 18:15]
+:END:
+
+Recommendation: the polling patch (route b). The Steel guest stays a
+component; a patched Steel calls a new host import, =interrupted=, every 1024
+instructions at its existing per-instruction safepoint, and the deadline
+timer (or =C-g=) only sets a host flag. A runaway stops 26 µs after the soft
+stop with its environment intact, at a cost of 1.5 % more instructions on
+compute (within wall-clock noise). Keep the C1116 epoch trap and journal
+replay as a backstop: if the guest has not stopped 100 ms after the soft stop
+(native code that never reaches Steel's check), the epoch traps it and the
+replay restores the definitions.
+
+The core-module route (a) is as fast to stop and costs nothing on evaluation
+speed, but it gives up the component model for this guest (a hand-written ABI
+beside the WIT one) and reaches into Steel's private layout. The async route
+(c) does not keep the environment: a cancelled call leaves the component
+instance refusing every later call, exactly as a trap does.
+
+Gate: met. On the core-module and polling routes runaways stopped a median
+21 to 27 µs after the deadline (90th percentile under 50 µs), far inside one
+epoch tick, and the next
+evaluation saw the earlier definitions without replay (24 of 24 runaways per
+route, and 200 in a row on each with resident memory up by about 1 MB).
+
+*** Routes and results
+:PROPERTIES:
+:ID: org:01a1b8b9-afe3-75cb-9127-31e111b6309a
+:ADDED: [2026-11-07 Sat 18:15]
+:END:
+Harness =pere __ext-spike repl-int ROUTE= on the Wizer-snapshotted Steel
+guest, release build, pinned to CPU 17 (a Zen 5c core) under
+=choom -n 1000=, load average 3.3 to 4.3 from other agents. Each figure is
+the range of medians over three rounds in alternating route order. Stop
+latency runs from the timer's soft stop to the evaluation returning, so it
+includes Steel unwinding and the error crossing back to the host. The trap
+row's latency excludes the instance restart, listed under environment.
+
+| Route                      | Environment after a stop | Stop latency         | Warm =(+ 1 2)= | =(fib 25)=      | Loop of 10^6  |
+|----------------------------+--------------------------+----------------------+----------------+-----------------+---------------|
+| Trap and replay (C1116)    | replayed, 2.3 to 2.7 ms  | 27 to 36 µs          | 148 µs         | 28.4 to 31.0 ms | 231 to 272 ms |
+| Core module, flag write    | kept                     | 21 µs (one round 41) | 148 µs         | 28.3 to 33.2 ms | 226 to 295 ms |
+| Polling patch, every 1     | kept                     | 12 to 18 µs          | 150 to 154 µs  | 102 to 109 ms   | 578 to 625 ms |
+| Polling patch, every 1024  | kept                     | 26 to 27 µs          | 148 to 150 µs  | 29.2 to 30.2 ms | 235 to 243 ms |
+| Polling patch, every 65536 | kept                     | 450 to 780 µs        | 147 to 149 µs  | 28.4 to 28.9 ms | 228 to 229 ms |
+| Async yield and cancel     | lost: next call traps    | 34 to 41 µs          | 149 to 150 µs  | 29.2 to 31.0 ms | 230 to 242 ms |
+
+Wall-clock compute figures move by up to 30 % between rounds under this
+load, so the evaluation cost is decided by user-mode instruction counts of
+the benchmark section alone (no runaways), five runs per build, each spread
+under 0.001 %:
+
+| Build                             | Instructions | Against trap |
+|-----------------------------------+--------------+--------------|
+| Trap (unpatched Steel, component) | 83.317 G     | baseline     |
+| Core module (unpatched Steel)     | 83.512 G     | +0.23 %      |
+| Polling patch, hook never called  | 84.467 G     | +1.38 %      |
+| Polling patch, every 1024         | 84.579 G     | +1.52 %      |
+
+- Route (a), core module: the guest
+  ([[file-rev:93f7b3930:spike/lang/lisp/src/repl_core.rs][repl_core.rs]]) exports
+  the addresses of Steel's =paused= flag and thread-state cell; the epoch
+  deadline callback writes =Interrupted= and =paused= into guest memory and
+  returns =Continue(1)=, Steel unwinds to an error at its next instruction,
+  and a second deadline traps. No Steel change. Costs: the
+  =ThreadStateController= fields are private, so the guest finds them by
+  reading its two =Arc= pointers and telling them apart with =suspend()= (a
+  shipped version needs a one-line accessor upstream or a patch anyway); the
+  callback's =StoreHookState= gives no mutable context, so the write goes
+  through =Memory::data_ptr=; and every interpreter guest on this path needs
+  the hand-written ABI (input buffer, status code, output buffer, host
+  strings through caller buffers) instead of WIT.
+- Route (b), polling patch: three lines in Steel's
+  =safepoint_or_interrupt= and a small =poll= module
+  ([[file-rev:93f7b3930:spike/lang/lisp-poll/steel-poll.patch][steel-poll.patch]]):
+  a countdown per instruction and, when it reaches zero, a call to a hook
+  the guest installs with =set-poll-interval=. One poll (a component host
+  call) costs about 39 ns; Steel runs about 66 million instructions per
+  second here, so polling every 1024 adds 0.13 % and the countdown itself
+  1.4 %. The interval sets the stop latency: 1024 adds about 8 µs on
+  average, 65536 about 0.5 ms. The =interrupted= import is language-neutral:
+  any interpreter guest with an interrupt callback can poll it the same way.
+- Route (c), async: Wasmtime 50 has no
+  =epoch_deadline_async_yield_and_update=; the epoch callback returns
+  =UpdateDeadline::Yield=, the call's future returns pending, and the host
+  drops it. The stop is quick, but the next call fails with "cannot enter
+  component instance", so the replay is still needed and an executor is
+  added for nothing.
+- Other routes considered: Steel 0.8.3 has no fuel or step limit;
+  Wasmtime fuel traps or yields like the epoch, with the same loss.
+- Backstop: with polling off (interval 2^32 - 1) the soft stop never lands,
+  the epoch traps 103 ms after the deadline, and the replay restores the
+  definitions; the harness exercises this path.
+
+*** Findings
+:PROPERTIES:
+:ID: org:01a1b8b9-afe3-75cb-9127-31e0118fa254
+:ADDED: [2026-11-07 Sat 18:15]
+:END:
+- Steel's =Engine::with_interrupted= stores a flag the 0.8.3 virtual machine
+  never reads. The flag Steel checks before every instruction is the
+  =paused= boolean of its =ThreadStateController=, and only when it is set
+  does it read the thread state (=Interrupted= raises the error). An
+  upstream Steel change that calls an embedder hook from that check would
+  remove the patch.
+- An interrupt is an ordinary Steel error: the stack unwinds, globals and
+  definitions stay, and side effects made before the stop (a =set!=) stay,
+  as with Steel's own Ctrl-C. Inputs that were interrupted are not
+  journalled, which matters only to the backstop replay.
+- Native Steel code (primitives, the compiler on a huge expression) does
+  not reach the check; only the backstop stops it.
+- The host has two core types: CPUs 0 to 3 and 12 to 15 are Zen 5 at
+  5.2 GHz, the rest Zen 5c at 3.3 GHz. Unpinned, one route looked 30 %
+  faster than another only because of core placement; pin interpreter
+  comparisons.
+- Next for =M-:=: in =src/ext_repl.rs= install the poll interval after
+  instantiation, let the deadline thread and =C-g= set the host flag first
+  and bump the epoch only after the grace period, and report an interrupt
+  as a stop without replay. Not done here; the viewer still runs the C1116
+  trap-and-replay path.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b8b9-afe3-75cb-9127-31df74b71d34
+:ADDED: [2026-11-07 Sat 18:15]
+:END:
+Branch =claude/C1119=, code tip =93f7b3930=. The patched Steel is built from
+the registry copy of steel-core 0.8.3 with the committed patch; the build
+script prepares it under =target/=.
+
+#+begin_src sh
+scripts/guarded-cargo build --release --features ext-wasmtime-compile  # host with the repl-int harness
+spike/lang/build.sh repl        # component guest, unpatched Steel (trap and async routes)
+spike/lang/build.sh repl-core   # core-module guest (route a)
+spike/lang/build.sh repl-poll   # component guest, patched Steel (route b)
+CPU=17 ROUNDS=3 spike/lang/measure-interrupt.sh  # one JSON line per route and round
+# instruction counts of the benchmark section alone (last argument: no runaways)
+perf stat -e instructions:u target/release/pere __ext-spike repl-int poll target/lang/repl-poll.cwasm 1024 0
+#+end_src
