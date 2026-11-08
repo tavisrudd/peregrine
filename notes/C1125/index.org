@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1125
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 2 (2026-11-07): C1096 needed a 1 GiB guest limit for a 4 MB file
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-07 Sat 19:54]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-07 Sat 21:13]
+  Note: ce424ea98; spike branch claude/C1125 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -62,10 +66,15 @@ Gate: a memory-versus-input table per guest; limit-exceeded behaviour shown
 for each guest with the viewer staying responsive; a recommended policy with
 numbers for limits, input caps and pool sizing.
 
-* TODO Memory measurements and policy
+* DONE Memory measurements and policy
 :PROPERTIES:
 :ID: org:01a1b914-00b7-72da-a11c-87a8eb0b84ec
 :ADDED: [2026-11-07 Sat 19:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-07 Sat 21:13] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measure, force limit failures, recommend.

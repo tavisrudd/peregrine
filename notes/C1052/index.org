@@ -60,3 +60,15 @@ Measure first; refine allowed paths and Done when items before code.
 :END:
 
 Measure where the transient peak comes from, then propose one reduction.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1b95c-a0c0-70f0-8955-5063b96ede68
+:ADDED: [2026-11-07 Sat 21:13]
+:END:
+
+2026-11-07 (opus-5.5-medium): the C1125 memory spike measured the viewer's
+own tree-sitter colour parse of a 16 MB JSON file growing the process by
+552 MB, about 33 times the text, and noted the built-in source view has no
+whole-file size cap. A cap or a degraded mode for very large files may belong
+here or on its own card.
