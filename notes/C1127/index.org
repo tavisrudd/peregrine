@@ -71,3 +71,173 @@ and interactive-spec shapes for the production command slice.
 :END:
 
 Build the three prompt kinds with continuations, test cancel and staleness, measure.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1b97c-c8da-7338-b9fb-f1ed3a943f68
+:ADDED: [2026-11-07 Sat 21:48]
+:END:
+Go. Prompts work as effects with continuations, through the shared
+minibuffer read, choice list and confirmation window, with no per-extension
+prompt UI and no guest state held between calls. Spike code is on branch
+=claude/C1127= (=claude/C1099= merged with main; does not merge), code tip
+=40e455e39=. Every gate item holds:
+
+- =demo/greet= (=C-c e g= or =M-x demo/greet=) declares an interactive spec
+  =Name:=; the host reads the name in the shared minibuffer before any guest
+  code runs. The first guest call then answers a choice prompt built from
+  the snapshot (four greetings plus "Welcome to BUFFER"), filtered by the
+  shared Orderless completion; the next call answers a yes-or-no in the
+  confirmation window; the last moves point to the top and echoes the
+  greeting. =demo/ask= (=C-c e a=) has no spec and asks for the name with a
+  prompt effect of its own. Both ran at 100 and 54 columns, and the
+  confirmation at 30×10, in a private tmux session.
+- =C-g= at each of the three prompts ends the command with "Quit" and no
+  guest call. =n= at the confirmation is an answer (the guest echoes "NAME
+  was not greeted"), distinct from =C-g=.
+- A changed window, buffer path or buffer runtime between prompt and answer
+  abandons the command with a =*log*= warning and the echo "demo/greet
+  abandoned: the buffer changed while it asked". A unit test reloads the
+  file under an open prompt and checks that the reload makes a new buffer
+  runtime and the answer is refused.
+- Answer to adopted effect: 0.09 to 0.13 ms at the median and 0.15 to
+  0.27 ms at the 95th percentile, the same as the key-bound commands of
+  C1099. Keypress to completed frame for the accepting key (=RET= in the
+  choice list, =y= in the confirmation): 0.13 to 0.22 ms median, under
+  0.27 ms at the 95th percentile.
+
+*** Recommended shapes
+:PROPERTIES:
+:ID: org:01a1b97c-c8da-7338-b9fb-f1ec7f7a4834
+:ADDED: [2026-11-07 Sat 21:48]
+:END:
+- Prompt effect: =prompt { kind, label, token }= with =kind= one of
+  =text(initial)=, =choice(list<{label, note}>)= (the answer is the
+  entry's index) and =yes-or-no=. It must be the command's last effect;
+  earlier effects apply first, in the same turn. The host sanitizes every
+  guest string before it reaches a shared prompt, keeps one extension prompt
+  open per frame, and refuses a prompt over another open menu (logged).
+  Validation stays on the guest side of the next call, except that a choice
+  index past the entries is refused by the host.
+- Continuation: the same command, called again with
+  =input::resume(token, answer)= and a fresh snapshot. The first call gets
+  =input::start(answers)=, the interactive spec's answers in order. A
+  separate continuation command name (the =Prompt= row of the C1098 effect
+  table) is not needed and is worse: it would make guest-internal entry
+  points callable, while routing the token back only to the command that
+  issued it keeps every entry point a registered command. The token is
+  opaque bytes the host stores beside the prompt id and never inspects; the
+  production slice should cap its size (64 KiB would do) and drop it when
+  the prompt closes. Because the instance keeps nothing, =C-g= needs no
+  guest call and no cleanup hook.
+- Staleness: the host compares a prompt witness (selected window, buffer
+  path, buffer runtime id from the buffer store) at the answer, and abandons
+  on any difference rather than resuming with a stale token. Effects from the
+  continuation are computed against the fresh snapshot and still pass the
+  ordinary adoption witness, so a newer key supersedes a slow continuation as
+  it does any guest call.
+- Interactive spec: declared at registration (the manifest, in production;
+  static =SPECS= here) as a list of =(label, kind)= with the same three
+  kinds; the host reads it through the same prompt machinery before the
+  first call, so =M-x= prompts first. A =run-command= that supplies the
+  argument record skips it, as the C1098 report says.
+- Shared prompts: the spike marks each shared prompt with the extension
+  prompt id it answers (=Purpose::Extension= on the text prompt,
+  =ConfirmAction::Extension=, =ChoiceClient::extension_prompt=), and the
+  event loop routes the three closings to one function. The production slice
+  should give the shared prompts one answer-sink type instead, so built-in
+  continuations (fill column, survey answer, link opening) and extension
+  continuations close the same way.
+
+*** Measurements
+:PROPERTIES:
+:ID: org:01a1b97c-c8da-7338-b9fb-f1eb282fa86a
+:ADDED: [2026-11-07 Sat 21:48]
+:END:
+Release build, private tmux server, host load about 5 from parallel builds.
+=spike/cmd/prompts.py= ran 30 rounds per width (20 =demo/greet=, 10
+=demo/ask=), each answering name, choice and confirmation. "Resumed" is the
+answer (the accepting key reaching the host) to adoption of the next call's
+effects; for =demo/greet= this includes the first guest call after the
+interactive name. Samples come from =PERE_SPIKE_SAMPLES=:
+
+| Width | Command      | Call                  |  n | p50 to adopt | p95 to adopt | Guest call p50 |
+|-------+--------------+-----------------------+----+--------------+--------------+----------------|
+|   100 | =demo/greet= | resumed               | 60 | 0.13 ms      | 0.19 ms      | 0.08 ms        |
+|   100 | =demo/ask=   | resumed               | 30 | 0.12 ms      | 0.15 ms      | 0.07 ms        |
+|   100 | =demo/ask=   | first call (from key) | 10 | 0.14 ms      | 0.20 ms      | 0.08 ms        |
+|    54 | =demo/greet= | resumed               | 60 | 0.09 ms      | 0.27 ms      | 0.04 ms        |
+|    54 | =demo/ask=   | resumed               | 30 | 0.09 ms      | 0.17 ms      | 0.04 ms        |
+|    54 | =demo/ask=   | first call (from key) | 10 | 0.13 ms      | 0.75 ms      | 0.06 ms        |
+
+The 0.75 ms first-call tail at 54 columns includes the first guest load in
+the process. Keypress to completed frame from the interaction statistics:
+
+| Width | Accepting command                       | p50     | p95     |
+|-------+-----------------------------------------+---------+---------|
+|   100 | =core/menu-accept= (choice list)        | 0.22 ms | 0.27 ms |
+|   100 | =core/confirm-yes= (confirmation)       | 0.18 ms | 0.26 ms |
+|    54 | =core/menu-accept= (choice list)        | 0.15 ms | 0.20 ms |
+|    54 | =core/confirm-yes= (confirmation)       | 0.13 ms | 0.21 ms |
+
+The minibuffer =RET= is counted with typing under the legacy
+=text-prompt= handler (p95 0.21 to 0.24 ms over all its keys), since the
+text prompt reads raw keys.
+
+*** Findings
+:PROPERTIES:
+:ID: org:01a1b97c-c8da-7338-b9fb-f1eae6f6ed76
+:ADDED: [2026-11-07 Sat 21:48]
+:END:
+- =M-x= did not list extension commands: the palette lists only the =core=
+  namespace and major modes, so C1099's commands were reachable only by key.
+  The spike adds them; the production slice needs the same.
+- The confirmation window was built for one question, opening a web link:
+  a 5 s automatic No, a =[n] Cancel= button, =C-g= and =ESC= bound to No, and
+  the question as the top border's title, which a long guest question
+  overflows (cut off at 54 columns in the first run). The spike makes the
+  timeout per question (none for a command's question, as Emacs's
+  =y-or-n-p=), labels No as =[n] No=, adds =core/confirm-quit= for =C-g= and
+  =ESC= (a link question still settles it as No), and shows the asking
+  command as the title with the question wrapped in the body. The body wraps
+  by character, as it does for a URL, so prose breaks mid-word; prose
+  questions want word wrapping.
+- The choice list's prompt showed the opening command's name; the spike
+  adds an optional label on its client. The list keeps its twelve-row
+  candidate area for five entries, leaving blank rows (unchanged
+  behaviour).
+- The text prompt is the second copy of the minibuffer editing commands the
+  C1098 report records (raw keys through =edit_query=). The spike reuses it
+  as it is; it should move onto the minibuffer keymap before extension
+  prompts depend on it.
+- A buffer change under an open prompt cannot come from input in this host:
+  prompts are modal, and a left click on a link in a source view while the
+  text prompt is open does not visit (checked in tmux). It can come from a
+  reload, a controller push or an asynchronous visit finishing, so the check
+  stays; it is covered by unit tests rather than a tmux scenario.
+- The no-loading-state rule holds by construction: closing a prompt starts
+  the next call and requests a redraw that the C1099 frame hold delays until
+  the answer, which lands in about 0.1 ms. This was not run through
+  =scripts/frame_check.py=.
+- The workspace guard tests that cover all sources (context routes,
+  environment reads, file-type reads, colours, thread names) fail on this
+  branch because of the spike modules it inherits; every other test passes.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1b97c-c8da-7338-b9fb-f1e974421d7b
+:ADDED: [2026-11-07 Sat 21:48]
+:END:
+#+begin_src sh
+git switch claude/C1127
+scripts/guarded-cargo build --release --features ext-wasmtime-compile
+spike/cmd/build.sh                       # guest component and target/cmd-guest/cmd.cwasm
+# SPIKE_SCRATCH holds the viewer's xdg/config and xdg/state and a bin/
+# directory first on PATH; samples and statistics pages land there.
+export SPIKE_SCRATCH=$(mktemp -d)
+mkdir -p $SPIKE_SCRATCH/xdg/config $SPIKE_SCRATCH/xdg/state $SPIKE_SCRATCH/bin
+choom -n 1000 -- python3 spike/cmd/prompts.py w100 100 30
+choom -n 1000 -- python3 spike/cmd/prompts.py w54 54 30
+# Unit tests for spec, quit, staleness, reload, choice and confirmation:
+scripts/guarded-cargo test --bin pere -- ext_command confirm command_palette
+#+end_src
