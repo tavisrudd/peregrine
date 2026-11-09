@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1102
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,11 @@
 :ID: org:01a1b1b9-1f10-7643-93f2-169715b267b4
 :ADDED: [2026-11-06 Fri 09:37]
 :END:
-#+filetags: :parked:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 07:28]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
 #+title: C1102 — Extension execution in the browser demo
 #+date: 2026-11-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
