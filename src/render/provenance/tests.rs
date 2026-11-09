@@ -1798,7 +1798,9 @@ fn readable_glyph_window_rows(
         layout,
         literals: document.literals().view(0..source.len()),
         todo: Some(document.todo_keywords()),
-        card: None,
+        card: document
+            .card_metadata()
+            .and_then(|card| CardRows::of(&card, source.len())),
     };
     let mut production = RenderOutput::default();
     let mut renderer = PositionRenderer::default();
@@ -1832,7 +1834,7 @@ fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
         mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE},
         render::{GlyphAllowance, KeywordMarkers},
     };
-    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C7\n:TODO_STATE: STARTED\n:GROUPS:   C8, C9\n:DEPENDS_ON: C10\n:END:\n#+title: C7 — Card title\n#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED\n\n* Context\nProse with [[file:../C8/index.org][a link]], =code=, *bold*, \\alpha and a <<target>> anchor.\n* TODO Task heading\n** STARTED Nested heading :tag:\n- item one\n- [ ] checkbox item\n";
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C7\n:TODO_STATE: STARTED\n:GROUPS:   C8, C9\n:DEPENDS_ON: C10 C11\tlater C12\n:END:\n#+title: C7 — Card title\n#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED\n\n* Context\nProse with [[file:../C8/index.org][a link]], =code=, *bold*, \\alpha and a <<target>> anchor.\n* TODO Task heading\n** STARTED Nested heading :tag:\n- item one\n- [ ] checkbox item\n";
     let titled = "#+title: Distinct title\nPreamble paragraph long enough to wrap at phone width, with x_{sub}, a^{sup} and \\(x+y\\).\n* DONE Heading one\n** WAITING Heading two\n*** Third level\nBody words.\n";
     let table = "* Tables\n| Name | Value with a long cell that wraps at narrow widths | n |\n|------+----------------------------------------------------+---|\n| a\tb | [[file:x][label]] café 界 | 1 |\n";
     let block = "* Blocks\n#+begin_src rust\nfn main() { let text = \"café 界\"; println!(\"{text} and a long line that must wrap at phone width\"); }\n#+end_src\n#+begin_example\n,* quoted\n#+end_example\n#+begin_quote\nQuoted prose long enough to wrap at phone width with several words in it.\n#+end_quote\n:LOGBOOK:\n- note\n:END:\n\\begin{equation}\nx = y\n\\end{equation}\n";
@@ -1934,6 +1936,12 @@ fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
             GlyphAllowance::PendingIndicator,
             GlyphAllowance::UnprovenFrame
         ]
+    );
+    // The card rows were painted, from a value with a space-separated ID
+    // list, a tab and a word that is not a card ID.
+    assert!(
+        painted.contains("Depends on: C10, C11 later C12"),
+        "no Depends on: row painted"
     );
     // Every decoration class was painted, so the guard ran over each one.
     for glyph in ["│", "─", "↪", "⤷", "…", "↴", "🏳", "₂", "◧"] {
