@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1160
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1f8-d0d3-7616-be68-cefe81b529f8
+:ADDED: [2026-11-09 Mon 13:21]
+:DEPENDS_ON: C1154
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1154 [2026-11-09 Mon 13:21]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1160 — Indicator glyphs as readable text or decoration
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1f8-d0d3-7616-be68-cefd785b6f3c
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Global: document views (Org and Markdown) and plain output. Today the window
+cursor (point) is a source byte position, so rows a mode generates rather
+than reads from the file (a card's =Title:=, =Groups:= and =Depends on:= rows
+above the body) are second-class: motion skips them, isearch reaches them
+through a special landing path, and clicks do not move point. Each feature
+carries its own exception for them, the separate system the architecture
+rules forbid. The approved design in
+[[file:../C1077/report--uniform-rows.org][the C1077 uniform rows report]] makes
+every painted readable glyph prepared text with a recorded origin, so one
+position model serves motion, isearch, the mouse and link selection
+(window plan, =decision-uniform-buffer-rows=). This card is one slice of
+that design's migration; its allowed paths and Done-when items are in the
+report's [[id:org:01a1a7fa-29c7-77da-9300-4a23782e4808][Migration]] section,
+slice 7.
+
+Tavis decided on 2026-11-09 how indicator glyphs are treated: textual
+indicators a reader might search for (heading level numbers, TODO states)
+are readable text, each an anchored replacement over the syntax it describes
+(a level number over the heading's stars, a state over its keyword) that
+motion, search and clicks reach; sigils (table borders, fold marks, anchor
+flags) are pure decoration classes the guard accepts. This slice applies
+that split to every indicator in the report's inventory table.
+
+Origin: C1077 migration, design approved by Tavis on 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1f8-d0d3-7616-be68-cefcf3c4fc55
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Allowed paths and Done-when items: slice 7 of the report's
+[[id:org:01a1a7fa-29c7-77da-9300-4a23782e4808][Migration]] section, with the
+2026-11-09 decisions on [[file:../C1077/index.org][C1077]] applied. Each
+commit passes fmt, clippy and focused tests; the full workspace tests on the
+tip; terminal check at 100 and 54 columns for visible changes; the fast-build
+instruction guard for drawing or motion changes.
+Stop and report if: a needed change falls outside the slice's paths, or a
+case the decisions do not settle comes up (no content rows added after
+rendering without asking Tavis).
+
+* TODO Indicator glyphs as readable text or decoration
+:PROPERTIES:
+:ID: org:01a1c1f8-d0d2-74ed-813b-657c288639e8
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Classify each indicator per the decision and make the readable ones anchored replacements.

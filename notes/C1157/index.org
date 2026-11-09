@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1157
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1f8-cfc7-74c2-a9a5-2334aa2066f2
+:ADDED: [2026-11-09 Mon 13:21]
+:DEPENDS_ON: C1156
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1156 [2026-11-09 Mon 13:21]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1157 — Copy selector for the metadata toggle
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1f8-cfc7-74c2-a9a5-2333dd756663
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Global: document views (Org and Markdown) and plain output. Today the window
+cursor (point) is a source byte position, so rows a mode generates rather
+than reads from the file (a card's =Title:=, =Groups:= and =Depends on:= rows
+above the body) are second-class: motion skips them, isearch reaches them
+through a special landing path, and clicks do not move point. Each feature
+carries its own exception for them, the separate system the architecture
+rules forbid. The approved design in
+[[file:../C1077/report--uniform-rows.org][the C1077 uniform rows report]] makes
+every painted readable glyph prepared text with a recorded origin, so one
+position model serves motion, isearch, the mouse and link selection
+(window plan, =decision-uniform-buffer-rows=). This card is one slice of
+that design's migration; its allowed paths and Done-when items are in the
+report's [[id:org:01a1a7fa-29c7-77da-9300-4a23782e4808][Migration]] section,
+slice 4.
+
+With =d= on, the title line and meta drawer bytes are painted twice: the
+rendered rows and the raw drawer. This slice adds the copy selector so
+motion, clicks and search land on either copy and stay there across reflow;
+search counts and highlights both. The rendered copy is the canonical
+position whenever a byte is addressed without a copy (Tavis, 2026-11-09), so
+search endpoints, link landings and saved marks land in the same place
+whatever the toggle state; =d= off and on with no motion restores the
+point's copy, and marks and reload keep it.
+
+Origin: C1077 migration, design approved by Tavis on 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1f8-cfc7-74c2-a9a5-233230a10ede
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Allowed paths and Done-when items: slice 4 of the report's
+[[id:org:01a1a7fa-29c7-77da-9300-4a23782e4808][Migration]] section, with the
+2026-11-09 decisions on [[file:../C1077/index.org][C1077]] applied. Each
+commit passes fmt, clippy and focused tests; the full workspace tests on the
+tip; terminal check at 100 and 54 columns for visible changes; the fast-build
+instruction guard for drawing or motion changes.
+Stop and report if: a needed change falls outside the slice's paths, or a
+case the decisions do not settle comes up (no content rows added after
+rendering without asking Tavis).
+
+* TODO Copy selector for the metadata toggle
+:PROPERTIES:
+:ID: org:01a1c1f8-cfc7-74c2-a9a5-23315590370f
+:ADDED: [2026-11-09 Mon 13:21]
+:END:
+
+Add the copy selector to point, search transfer, marks and reload.

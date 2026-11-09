@@ -123,6 +123,16 @@ lowest risk to highest.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
+comes first in this group, in slice order.
+
+- [[file:../C1154/index.org][C1154]] — Readable-glyph invariant guard.
+- [[file:../C1155/index.org][C1155]] — Card rows rendered from the meta drawer.
+- [[file:../C1156/index.org][C1156]] — Title row rendered from the title line and card state.
+- [[file:../C1157/index.org][C1157]] — Copy selector for the metadata toggle.
+- [[file:../C1158/index.org][C1158]] — Leading-row special cases retire.
+- [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
+- [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
 - [[file:../C1103/index.org][C1103]] — Route keymap-bypassing input through named commands (after C1021 and C424).
 - [[file:../C1082/index.org][C1082]] — Viewport preview becomes a minor mode on the window stack (after C424).
