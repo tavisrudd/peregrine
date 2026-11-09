@@ -1,8 +1,8 @@
 //! Imenu-style symbol outlines for source files. The parser runs once at open;
 //! scrolling and highlighting never traverse a syntax tree.
 
-use crate::mode::{MajorMode, Symbols};
-use tree_sitter::{Language, Node, Parser};
+use crate::mode::{Grammar, MajorMode, Symbols};
+use tree_sitter::{Node, Parser};
 
 mod bounded;
 mod data;
@@ -155,8 +155,8 @@ fn bare_type(text: &str) -> String {
 /// A mode's symbol outline from a tree-sitter grammar: the grammar and the
 /// function that walks its syntax tree into symbols. Each language's
 /// descriptor in `crate::mode` carries one.
-pub(crate) struct Grammar {
-    pub(crate) language: fn() -> Language,
+pub(crate) struct TreeOutline {
+    pub(crate) grammar: &'static Grammar,
     pub(crate) outline: fn(Node<'_>, &[u8]) -> Vec<Symbol>,
     /// Whether `outline` of a run of whole top-level items is the same as
     /// its part of the outline of the whole file (a declaration outline:
@@ -202,10 +202,10 @@ pub(crate) fn item_around(source: &[u8], at: usize) -> std::ops::Range<usize> {
     start..end
 }
 
-impl Grammar {
+impl TreeOutline {
     fn parser(&self) -> Option<Parser> {
         let mut parser = Parser::new();
-        parser.set_language(&(self.language)()).ok()?;
+        parser.set_language(&self.grammar.language()).ok()?;
         Some(parser)
     }
 
@@ -258,9 +258,9 @@ impl Grammar {
     }
 }
 
-impl Symbols for Grammar {
-    fn language(&self) -> Option<Language> {
-        Some((self.language)())
+impl Symbols for TreeOutline {
+    fn tree_grammar(&self) -> Option<&'static Grammar> {
+        Some(self.grammar)
     }
 
     fn pieces(&self) -> bool {

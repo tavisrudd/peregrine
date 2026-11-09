@@ -2362,7 +2362,7 @@ fn assert_shared_tree_colours(
     assert!(rust.typed_rows());
     let colour = whole_parse(&setup)
         .unwrap_or_else(|| panic!("{} supplies the shared tree colour capability", mode.label));
-    assert_eq!((colour.language)(), language);
+    assert_eq!(colour.grammar.language(), language);
     let rows = far_rows(name, source, line);
     assert!(rows
         .iter()

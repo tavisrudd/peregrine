@@ -1,6 +1,8 @@
 use super::*;
 use crate::mode;
 
+static C: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into());
+static RUST: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
 static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../../xref/tags/c.scm"));
 static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
     include_str!("../../xref/tags/sql.scm"),
@@ -10,7 +12,7 @@ static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
 #[test]
 fn comma_declarators_with_equal_ranges_are_outline_siblings() {
     let source = b"int first, second;\n";
-    let outline = TagsOutline::new(|| tree_sitter_c::LANGUAGE.into(), &C_TAGS)
+    let outline = TagsOutline::new(&C, &C_TAGS)
         .try_symbols(source, &WorkerPermit::for_test())
         .expect("C tags query should produce a valid outline");
 
@@ -53,7 +55,7 @@ fn crossing_declaration_ranges_fail_instead_of_dropping_outline_entries() {
 fn nested_ranges_build_qualified_labels_and_line_extents() {
     static RUST_TAGS: TagsGrammar = TagsGrammar::new(include_str!("../../xref/tags/rust.scm"));
     let source = b"mod outer {\n    fn inner() {\n        work();\n    }\n}\n";
-    let outline = TagsOutline::new(|| tree_sitter_rust::LANGUAGE.into(), &RUST_TAGS)
+    let outline = TagsOutline::new(&RUST, &RUST_TAGS)
         .try_symbols(source, &WorkerPermit::for_test())
         .expect("Rust tags query should produce a valid outline");
 

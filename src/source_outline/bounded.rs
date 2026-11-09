@@ -119,7 +119,7 @@ fn included(source: &[u8], bytes: &[std::ops::Range<usize>]) -> Vec<Range> {
 /// [`super::Symbols::bounded_symbols`]); None when no parse of those parts is
 /// free of errors, or they are most of the source.
 pub(super) fn symbols(
-    grammar: &super::Grammar,
+    grammar: &super::TreeOutline,
     nesting: super::NestingScan,
     source: &[u8],
     words: &[&str],

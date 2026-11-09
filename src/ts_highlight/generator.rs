@@ -82,7 +82,7 @@ pub(crate) fn generated(module: &str) -> &'static Generated {
 
 impl Generated {
     pub(crate) fn language(&self) -> Language {
-        (self.colour.language)()
+        self.colour.grammar.language()
     }
 
     fn path(&self) -> PathBuf {

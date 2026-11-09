@@ -17,7 +17,7 @@ fn long_module(items: usize) -> (Vec<u8>, Vec<usize>) {
 fn rust_parser() -> Parser {
     let mut parser = Parser::new();
     parser
-        .set_language(&(crate::mode::RUST_COLOUR.language)())
+        .set_language(&crate::mode::RUST_COLOUR.grammar.language())
         .unwrap();
     parser
 }

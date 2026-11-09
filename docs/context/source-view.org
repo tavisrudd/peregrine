@@ -224,6 +224,14 @@ document facade. Resize continues to retain source caches and native owners.
   =src/source_outline/tags.rs= builds generic symbol hierarchy from the shared
   declarations produced by =src/xref/tags.rs=. C, Bash, SQL, Haskell, Lean,
   Nushell and LaTeX supply static grammar/query data through =TagsOutline=.
+  The tree-sitter grammar is its own mode capability (=mode::Grammar=, the
+  =grammar= slot, with a stable name an extension mode can name), apart from
+  the outline: the tags and locals definition lookups take their grammar
+  from it and =xref-ctags= applies only without it, so the way a mode's
+  outline is supplied never changes its =M-.= backends (a mode test pins
+  each built-in mode's selection). An outline that walks a tree it is given
+  declares the grammar it accepts (=Symbols::tree_grammar=); =TagsOutline=
+  declares none, because it runs its query on its own parse.
   Haskell uses bat/syntect colours and lexical project xref for =.hs= and
   =.hs-boot=; literate sources and operator resolution are outside that mode.
   Lean theorem
@@ -849,9 +857,10 @@ separate allocation cost. Source-worker lifecycle regressions live in
   retain their outline and companion state while the picker suppresses tree
   layout, row preparation and selection synchronization.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
-  (=Grammar::by_piece=), so no tree of the whole file lives at once, unless
+  (=TreeOutline::by_piece=), so no tree of the whole file lives at once, unless
   the view parses it whole for its colours (a tree-sitter source up to 4 MiB),
-  when the outline is walked from that tree (=Symbols::tree_symbols=,
+  when the outline is walked from that tree (=Symbols::tree_symbols=, only
+  when the outline's =tree_grammar= is the colour grammar,
   =source_outline::parse_tree=); the symbols themselves (owned strings per
   entry) remain the outline's memory. Headless =--tree=, line =--zoom=
   targets and unbounded name targets still parse with =source_outline::parse=,

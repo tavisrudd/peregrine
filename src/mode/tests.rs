@@ -770,3 +770,130 @@ fn file_type_icons_are_shared_by_listings_and_modes() {
     }
     assert_eq!(mode_for(Path::new("unknown.ext")), &FUNDAMENTAL_MODE);
 }
+
+/// Each mode's `M-.` backend selection, as `name: backend backend …`.
+fn xref_selection() -> String {
+    MODES
+        .iter()
+        .map(|mode| {
+            let backends: Vec<&str> = mode
+                .xref_backends()
+                .iter()
+                .filter(|backend| backend.applies(mode))
+                .map(|backend| backend.name().local)
+                .collect();
+            format!("{}: {}", mode.name.local, backends.join(" "))
+                .trim_end()
+                .to_owned()
+                + "\n"
+        })
+        .collect()
+}
+
+/// The `M-.` backends each built-in mode gets. Where an outline comes from
+/// must not change this: the tags, locals and ctags backends ask the mode's
+/// grammar, never its `Symbols`.
+#[test]
+fn xref_backend_selection_is_pinned_per_mode() {
+    let expected = concat!(
+        "fundamental-mode: xref-ctags\n",
+        "nix-mode: xref-ctags\n",
+        "makefile-mode: xref-ctags\n",
+        "lock-mode: xref-ctags\n",
+        "license-mode: xref-ctags\n",
+        "image-mode: xref-ctags\n",
+        "archive-mode: xref-ctags\n",
+        "pdf-mode: xref-ctags\n",
+        "dockerfile-mode: xref-ctags\n",
+        "css-mode: xref-ctags\n",
+        "html-mode: xref-ctags\n",
+        "cpp-mode: xref-ctags\n",
+        "go-module-mode: xref-ctags\n",
+        "text-mode: xref-ctags\n",
+        "outline-mode: xref-ctags\n",
+        "yaml-mode: xref-ctags\n",
+        "conf-mode: xref-ctags\n",
+        "org-mode:\n",
+        "markdown-mode:\n",
+        "prog-mode: xref-ctags\n",
+        "rust-mode: xref-locals xref-lsp xref-dumb-jump\n",
+        "python-mode: xref-locals xref-dumb-jump\n",
+        "js-mode: xref-locals xref-dumb-jump\n",
+        "js-module-mode: xref-locals xref-dumb-jump\n",
+        "typescript-mode: xref-locals xref-dumb-jump\n",
+        "tsx-mode: xref-locals xref-dumb-jump\n",
+        "go-mode: xref-locals xref-dumb-jump\n",
+        "c-mode: xref-locals xref-dumb-jump\n",
+        "bash-mode: xref-locals xref-dumb-jump\n",
+        "sql-mode: xref-dumb-jump\n",
+        "haskell-mode: xref-dumb-jump\n",
+        "lean-mode: xref-locals xref-dumb-jump\n",
+        "nushell-mode: xref-locals xref-dumb-jump\n",
+        "latex-mode: xref-dumb-jump\n",
+        "json-mode:\n",
+        "toml-mode:\n",
+        "emacs-lisp-mode: xref-locals xref-dumb-jump\n",
+        "special-mode: xref-ctags\n",
+        "log-mode:\n",
+        "help-mode:\n",
+        "interaction-stats-mode:\n",
+        "inspection-mode:\n",
+        "files-mode:\n",
+        "directory-mode:\n",
+        "git-show-mode: xref-ctags\n",
+        "tally-mode:\n",
+    );
+    assert_eq!(xref_selection(), expected);
+}
+
+/// The grammar capability alone enables the tree-sitter definition
+/// backends and suppresses ctags; a mode whose outline has no grammar
+/// handle keeps them.
+#[test]
+fn grammar_is_reachable_without_symbols() {
+    static GRAMMAR_ONLY: MajorMode = MajorMode {
+        name: Name::core("grammar-only-mode"),
+        grammar: Some(&RUST_GRAMMAR),
+        tags: Some(&RUST_TAGS),
+        locals: Some(&RUST_LOCALS),
+        parent: Some(&PROG_MODE),
+        ..MajorMode::BASE
+    };
+    static OUTLINE_WITHOUT_GRAMMAR: MajorMode = MajorMode {
+        name: Name::core("outline-without-grammar-mode"),
+        symbols: RUST_MODE.symbols,
+        tags: Some(&RUST_TAGS),
+        locals: Some(&RUST_LOCALS),
+        parent: Some(&PROG_MODE),
+        ..MajorMode::BASE
+    };
+    assert!(GRAMMAR_ONLY.symbols().is_none());
+    assert!(GRAMMAR_ONLY.tags().is_some() && GRAMMAR_ONLY.locals().is_some());
+    let applies = |mode: &'static MajorMode, name: &str| {
+        mode.xref_backends()
+            .iter()
+            .any(|backend| backend.name().local == name && backend.applies(mode))
+    };
+    assert!(!applies(&GRAMMAR_ONLY, "xref-ctags"));
+    assert!(applies(&GRAMMAR_ONLY, "xref-locals"));
+    assert!(OUTLINE_WITHOUT_GRAMMAR.grammar().is_none());
+    assert!(OUTLINE_WITHOUT_GRAMMAR.tags().is_none());
+    assert!(applies(&OUTLINE_WITHOUT_GRAMMAR, "xref-ctags"));
+}
+
+/// A built-in grammar's name is the one its generated parser records, when
+/// it records one, so an extension names it the way the grammar does.
+#[test]
+fn grammar_names_match_the_parsers_own() {
+    let mut seen = Vec::new();
+    for mode in MODES {
+        let Some(grammar) = mode.grammar() else {
+            continue;
+        };
+        if let Some(own) = grammar.language().name() {
+            assert_eq!(grammar.name, own, "{}", mode.name.local);
+        }
+        seen.push(grammar.name);
+    }
+    assert!(seen.contains(&"rust"));
+}

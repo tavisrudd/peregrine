@@ -786,7 +786,10 @@ impl TreeColourer {
             self.window = None;
             if self.parser.is_none() {
                 let mut parser = Parser::new();
-                if parser.set_language(&(self.colour.language)()).is_err() {
+                if parser
+                    .set_language(&self.colour.grammar.language())
+                    .is_err()
+                {
                     return false;
                 }
                 self.parser = Some(parser);

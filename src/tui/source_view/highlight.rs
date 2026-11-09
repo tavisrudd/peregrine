@@ -947,7 +947,7 @@ pub(super) fn parse_whole(
     permit: &crate::worker::WorkerPermit,
 ) -> Result<(), String> {
     permit.check()?;
-    let language = (colour.language)();
+    let language = colour.grammar.language();
     let mut parser = tree_sitter::Parser::new();
     let tree = if parser.set_language(&language).is_ok() {
         let mut progress = |_: &tree_sitter::ParseState| {
@@ -975,12 +975,12 @@ pub(super) fn parse_whole(
         return Ok(());
     };
     if let Some(outline) = outline {
-        // The outline's own grammar must be the one parsed; otherwise it
+        // The outline must walk trees of the grammar parsed; otherwise it
         // parses for itself.
         let shared = mode
             .symbols()
-            .and_then(|symbols| symbols.language())
-            .is_some_and(|outline| outline == language);
+            .and_then(|symbols| symbols.tree_grammar())
+            .is_some_and(|outline| outline == colour.grammar);
         let symbols = shared
             .then(|| crate::source_outline::parse_tree(mode, tree.root_node(), source))
             .flatten()

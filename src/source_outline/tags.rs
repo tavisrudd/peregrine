@@ -5,7 +5,7 @@
 
 use super::{LabelRole, LabelSpan, Symbol};
 use crate::{
-    mode::Symbols,
+    mode::{Grammar, Symbols},
     worker::WorkerPermit,
     xref::{
         dumb_jump::rules::DefinitionKind,
@@ -14,17 +14,16 @@ use crate::{
     },
 };
 use std::ops::Range;
-use tree_sitter::Language;
 
-/// A mode's tags query paired with its tree-sitter language.
+/// A mode's tags query paired with its tree-sitter grammar.
 pub(crate) struct TagsOutline {
-    language: fn() -> Language,
+    grammar: &'static Grammar,
     tags: &'static TagsGrammar,
 }
 
 impl TagsOutline {
-    pub(crate) const fn new(language: fn() -> Language, tags: &'static TagsGrammar) -> Self {
-        Self { language, tags }
+    pub(crate) const fn new(grammar: &'static Grammar, tags: &'static TagsGrammar) -> Self {
+        Self { grammar, tags }
     }
 
     /// Prepare tags facts while the caller holds the worker capability.
@@ -33,7 +32,8 @@ impl TagsOutline {
         source: &[u8],
         permit: &WorkerPermit,
     ) -> Result<Vec<Symbol>, String> {
-        let definitions = tags::all_definitions(self.tags, &(self.language)(), source, permit)?;
+        let definitions =
+            tags::all_definitions(self.tags, &self.grammar.language(), source, permit)?;
         build_symbols(source, definitions, permit)
     }
 }
@@ -41,9 +41,6 @@ impl TagsOutline {
 impl Symbols for TagsOutline {
     fn requires_worker(&self) -> bool {
         true
-    }
-    fn language(&self) -> Option<Language> {
-        Some((self.language)())
     }
 
     fn symbols(&self, source: &[u8]) -> Vec<Symbol> {

@@ -1551,7 +1551,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   applies to modes with a =LocalsGrammar= (static data in =src/mode.rs=: a
   locals query under =src/xref/locals/=, binding node kinds, the positions a
   pattern walk skips and the positions where a name is not resolved by scope);
-  the grammar is the mode's outline grammar (=Symbols::language=). It parses
+  the grammar is the mode's grammar capability (=MajorMode::grammar=). It parses
   the origin buffer on the worker (with permit cancellation during parsing and
   every few hundred query matches), runs the query, and resolves the name by
   walking point's scopes outward. The nearest ordered binding visible before
@@ -1624,7 +1624,7 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   This reader accepts the bounded address subset documented in the README;
   arbitrary Ex commands and regex execution are not part of the contract.
 - =core/xref-dumb-jump= (=src/xref/dumb_jump.rs=) owns project search.
-  Static mode data supplies a =TagsGrammar= and =Symbols::language=.
+  Static mode data supplies a =TagsGrammar= and the mode's grammar (=MajorMode::grammar=).
   Ripgrep streams NUL-delimited candidate paths from a literal name prefilter;
   each candidate is read as one coherent bounded snapshot and confirmed by
   =src/xref/tags.rs=. That shared query traversal also supplies declaration

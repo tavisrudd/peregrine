@@ -94,3 +94,17 @@ workspace gate and the instruction guard pass.
 
 Move the grammar handle to its own mode capability and point every reader at
 it.
+
+The grammar is a =grammar= slot on =MajorMode= holding a static
+=mode::Grammar= (stable name plus the tree-sitter =Language=, whose own
+methods answer kind and field lookups and the grammar's version where its
+parser records one). =MajorMode::tags= and =MajorMode::locals= take their
+=Language= from it, and =xref-ctags= applies only without it. =Symbols= lost
+=language()=; an outline that walks a given tree declares the grammar it
+accepts through =Symbols::tree_grammar=, and the colour parse
+(=TreeSitterColour= now names its =Grammar=) shares its tree only when that
+equals its own grammar. =TagsOutline= declares none, as it always reparsed.
+The outline struct =source_outline::Grammar= became =TreeOutline=. A mode
+test pins every built-in mode's =M-.= backend selection, recorded from main
+before the change; another shows a grammar-only mode gets the tree-sitter
+backends and an outline without a grammar keeps ctags.

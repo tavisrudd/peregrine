@@ -522,19 +522,26 @@ fn default_export_of_a_name_adds_no_entry() {
     assert_eq!(anonymous[0].label, "export default");
 }
 
-/// A declaration grammar over `language`, as a mode descriptor carries it.
-fn declaration_grammar(language: fn() -> Language) -> Grammar {
-    Grammar {
-        language,
+/// A declaration outline over `grammar`, as a mode descriptor carries it.
+fn declaration_grammar(grammar: &'static Grammar) -> TreeOutline {
+    TreeOutline {
+        grammar,
         outline: declarations,
         by_piece: true,
         nesting: None,
     }
 }
 
+static RUST: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
+static PYTHON: Grammar = Grammar::new("python", || tree_sitter_python::LANGUAGE.into());
+static TYPESCRIPT: Grammar = Grammar::new("typescript", || {
+    tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
+});
+static GO: Grammar = Grammar::new("go", || tree_sitter_go::LANGUAGE.into());
+
 /// The outline of `source` parsed whole and `piece` bytes at a time.
 fn whole_and_by_piece(
-    grammar: &Grammar,
+    grammar: &TreeOutline,
     source: &[u8],
     piece: usize,
 ) -> (Vec<Symbol>, Vec<Symbol>) {
@@ -546,7 +553,7 @@ fn whole_and_by_piece(
 
 #[test]
 fn a_source_parsed_in_pieces_has_the_same_outline_as_parsed_whole() {
-    let rust = declaration_grammar(|| tree_sitter_rust::LANGUAGE.into());
+    let rust = declaration_grammar(&RUST);
     let mut checked = 0;
     for (path, text) in crate::test_fixtures::SOURCES {
         if !path.ends_with(".rs") {
@@ -563,10 +570,10 @@ fn a_source_parsed_in_pieces_has_the_same_outline_as_parsed_whole() {
 
 #[test]
 fn pieces_keep_python_typescript_and_go_outlines() {
-    let python = declaration_grammar(|| tree_sitter_python::LANGUAGE.into());
-    let typescript = declaration_grammar(|| tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into());
-    let go = declaration_grammar(|| tree_sitter_go::LANGUAGE.into());
-    let cases: [(&Grammar, String); 3] = [
+    let python = declaration_grammar(&PYTHON);
+    let typescript = declaration_grammar(&TYPESCRIPT);
+    let go = declaration_grammar(&GO);
+    let cases: [(&TreeOutline, String); 3] = [
         (
             &python,
             "class A:\n    def f(self):\n        return 1\n\n\ndef g():\n    x = 1; y = 2\n    return x\n".repeat(40),

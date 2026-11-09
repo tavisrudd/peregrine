@@ -22,11 +22,7 @@ impl XrefBackend for Ctags {
     }
 
     fn applies(&self, mode: &'static MajorMode) -> bool {
-        mode.document().is_none()
-            && mode
-                .symbols()
-                .and_then(|symbols| symbols.language())
-                .is_none()
+        mode.document().is_none() && mode.grammar().is_none()
     }
 
     fn supports(&self, search: Search) -> bool {

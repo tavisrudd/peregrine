@@ -23,7 +23,7 @@ pub(crate) const ORG_FILE_GLOB: &str = "*.org";
 use crate::command_name::{Name, NameDisplay};
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
-use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
+use crate::source_outline::{self, Symbol, TagsOutline, TreeOutline};
 use crate::ts_highlight::TreeSitterColour;
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
@@ -69,6 +69,10 @@ pub(crate) struct MajorMode {
     document: Option<&'static dyn Document>,
     actions: Option<&'static dyn PreparedActionFacts>,
     elements: Option<&'static dyn Elements>,
+    /// The tree-sitter grammar the mode's text parses with, apart from
+    /// how its outline is made: the tags and locals definition lookups use
+    /// it, and `xref-ctags` applies only without it.
+    grammar: Option<&'static Grammar>,
     symbols: Option<&'static dyn Symbols>,
     outline_presentation: Option<&'static dyn OutlinePresentation>,
     row_projection: Option<&'static dyn RowProjection>,
@@ -126,6 +130,7 @@ impl MajorMode {
         definition_rules: None,
         xref_backends: None,
         locals: None,
+        grammar: None,
         tags: None,
         xref_family: None,
         language_server: None,
@@ -275,6 +280,12 @@ impl MajorMode {
         self.lineage().find_map(|mode| mode.survey)
     }
 
+    /// The tree-sitter grammar of the buffer's text, for modes that have
+    /// one (see [`Grammar`]).
+    pub(crate) fn grammar(&'static self) -> Option<&'static Grammar> {
+        self.lineage().find_map(|mode| mode.grammar)
+    }
+
     /// The symbol outline of the buffer's text, for modes that have one.
     pub(crate) fn symbols(&'static self) -> Option<&'static dyn Symbols> {
         self.lineage().find_map(|mode| mode.symbols)
@@ -323,7 +334,7 @@ impl MajorMode {
 
     pub(crate) fn tags(&'static self) -> Option<(&'static TagsGrammar, tree_sitter::Language)> {
         let tags = self.lineage().find_map(|mode| mode.tags)?;
-        Some((tags, self.symbols()?.language()?))
+        Some((tags, self.grammar()?.language()))
     }
 
     fn xref_family(&'static self) -> &'static MajorMode {
@@ -341,10 +352,10 @@ impl MajorMode {
     }
 
     /// What the `xref-locals` backend needs to resolve names by scope in
-    /// this mode's text: the mode's locals query and its outline grammar.
+    /// this mode's text: the mode's locals query and its grammar.
     pub(crate) fn locals(&'static self) -> Option<(&'static LocalsGrammar, tree_sitter::Language)> {
         let grammar = self.lineage().find_map(|mode| mode.locals)?;
-        Some((grammar, self.symbols()?.language()?))
+        Some((grammar, self.grammar()?.language()))
     }
 
     /// Whether this mode's text parses a run of top-level items at a time.
@@ -705,6 +716,37 @@ pub(crate) trait OutlinePresentation: Sync {
 struct DefaultOutlinePresentation;
 impl OutlinePresentation for DefaultOutlinePresentation {}
 
+/// A tree-sitter grammar the host bundles, as a mode capability apart from
+/// the mode's outline. Its name is its stable identity: an extension mode
+/// names a bundled grammar by it, and two grammars with one name are the
+/// same grammar. The `Language` answers the grammar's own questions: node
+/// kind and field names by id and back (`node_kind_for_id`,
+/// `node_kind_is_named`, `field_id_for_name`), and the grammar's version
+/// (`metadata`) when its generated parser records one.
+pub(crate) struct Grammar {
+    /// The grammar's name, as its generated parser records it when it does.
+    pub(crate) name: &'static str,
+    language: fn() -> tree_sitter::Language,
+}
+
+impl Grammar {
+    pub(crate) const fn new(name: &'static str, language: fn() -> tree_sitter::Language) -> Self {
+        Self { name, language }
+    }
+
+    pub(crate) fn language(&self) -> tree_sitter::Language {
+        (self.language)()
+    }
+}
+
+impl PartialEq for Grammar {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Grammar {}
+
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
     /// The symbols of `source`, in order, with their nesting depth.
@@ -715,19 +757,23 @@ pub(crate) trait Symbols: Sync {
         false
     }
 
-    /// The tree-sitter grammar the symbols come from, if any.
-    fn language(&self) -> Option<tree_sitter::Language> {
+    /// The grammar whose whole-file parse [`Self::tree_symbols`] walks;
+    /// None when the outline does not walk a tree it is given. The source
+    /// view hands its colour parse to the outline only when the two
+    /// grammars are the same. This says what the outline accepts, not
+    /// what the mode parses with ([`MajorMode::grammar`]).
+    fn tree_grammar(&self) -> Option<&'static Grammar> {
         None
     }
 
     /// Whether a run of whole top-level items parses the same alone as in
-    /// its file (see `Grammar::by_piece`).
+    /// its file (see `TreeOutline::by_piece`).
     fn pieces(&self) -> bool {
         false
     }
 
     /// The symbols of `source` walked from `root`, a parse of all of it with
-    /// [`Self::language`]'s grammar that its owner made anyway (the source
+    /// [`Self::tree_grammar`]'s grammar that its owner made anyway (the source
     /// view parses once for outline and colours); None when the outline
     /// does not come from such a tree.
     fn tree_symbols(&self, _root: tree_sitter::Node<'_>, _source: &[u8]) -> Option<Vec<Symbol>> {
@@ -886,21 +932,21 @@ impl Highlight for TreeHighlight {
 /// tree-sitter-rust with the matcher generated from its highlight query and
 /// the refinements in `src/ts_highlight/rust.scm`.
 pub(crate) static RUST_COLOUR: TreeSitterColour = TreeSitterColour {
-    language: || tree_sitter_rust::LANGUAGE.into(),
+    grammar: &RUST_GRAMMAR,
     visit: crate::ts_highlight::rust::visit,
     capture_names: crate::ts_highlight::rust::CAPTURE_NAMES,
 };
 
 /// tree-sitter-python with the generated shipped highlight query.
 pub(crate) static PYTHON_COLOUR: TreeSitterColour = TreeSitterColour {
-    language: || tree_sitter_python::LANGUAGE.into(),
+    grammar: &PYTHON_GRAMMAR,
     visit: crate::ts_highlight::python::visit,
     capture_names: crate::ts_highlight::python::CAPTURE_NAMES,
 };
 
 /// tree-sitter-go with the generated shipped highlight query.
 pub(crate) static GO_COLOUR: TreeSitterColour = TreeSitterColour {
-    language: || tree_sitter_go::LANGUAGE.into(),
+    grammar: &GO_GRAMMAR,
     visit: crate::ts_highlight::go::visit,
     capture_names: crate::ts_highlight::go::CAPTURE_NAMES,
 };
@@ -1502,6 +1548,7 @@ static TSX_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/typescri
 static GO_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/go.scm"));
 static ELISP_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/elisp.scm"));
 
+static RUST_GRAMMAR: Grammar = Grammar::new("rust", || tree_sitter_rust::LANGUAGE.into());
 pub(crate) static RUST_MODE: MajorMode = MajorMode {
     name: Name::core("rust-mode"),
     label: "Rust",
@@ -1513,8 +1560,9 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
         typed_rows: true,
         colour: &RUST_COLOUR,
     }),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_rust::LANGUAGE.into(),
+    grammar: Some(&RUST_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &RUST_GRAMMAR,
         outline: source_outline::rust_declarations,
         by_piece: true,
         nesting: Some(source_outline::rust_nesting),
@@ -1532,6 +1580,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static PYTHON_GRAMMAR: Grammar = Grammar::new("python", || tree_sitter_python::LANGUAGE.into());
 pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     name: Name::core("python-mode"),
     label: "Python",
@@ -1543,8 +1592,9 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     }),
     doc: Some("Python source with its symbol outline"),
     definition_rules: Some(&definition_rules::PYTHON),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_python::LANGUAGE.into(),
+    grammar: Some(&PYTHON_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &PYTHON_GRAMMAR,
         outline: source_outline::declarations,
         by_piece: true,
         nesting: None,
@@ -1561,14 +1611,16 @@ pub(crate) static PYTHON_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static JS_GRAMMAR: Grammar = Grammar::new("javascript", || tree_sitter_javascript::LANGUAGE.into());
 pub(crate) static JS_MODE: MajorMode = MajorMode {
     name: Name::core("js-mode"),
     label: "JavaScript",
     highlight: Some(&SyntaxHighlight("js")),
     doc: Some("JavaScript source with its symbol outline"),
     definition_rules: Some(&definition_rules::SCRIPT),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_javascript::LANGUAGE.into(),
+    grammar: Some(&JS_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &JS_GRAMMAR,
         outline: source_outline::declarations,
         by_piece: true,
         nesting: None,
@@ -1597,14 +1649,18 @@ pub(crate) static JS_MODULE_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static TYPESCRIPT_GRAMMAR: Grammar = Grammar::new("typescript", || {
+    tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()
+});
 pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     name: Name::core("typescript-mode"),
     label: "TypeScript",
     highlight: Some(&SyntaxHighlight("TypeScript")),
     doc: Some("TypeScript source with its symbol outline"),
     definition_rules: Some(&definition_rules::SCRIPT),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+    grammar: Some(&TYPESCRIPT_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &TYPESCRIPT_GRAMMAR,
         outline: source_outline::declarations,
         by_piece: true,
         nesting: None,
@@ -1623,13 +1679,15 @@ pub(crate) static TYPESCRIPT_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static TSX_GRAMMAR: Grammar = Grammar::new("tsx", || tree_sitter_typescript::LANGUAGE_TSX.into());
 pub(crate) static TSX_MODE: MajorMode = MajorMode {
     name: Name::core("tsx-mode"),
     label: "TSX",
     highlight: Some(&SyntaxHighlight("tsx")),
     doc: Some("TypeScript JSX source with its symbol outline"),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_typescript::LANGUAGE_TSX.into(),
+    grammar: Some(&TSX_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &TSX_GRAMMAR,
         outline: source_outline::declarations,
         by_piece: true,
         nesting: None,
@@ -1640,6 +1698,7 @@ pub(crate) static TSX_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static GO_GRAMMAR: Grammar = Grammar::new("go", || tree_sitter_go::LANGUAGE.into());
 pub(crate) static GO_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
@@ -1656,8 +1715,9 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
     }),
     doc: Some("Go source with its symbol outline"),
     definition_rules: Some(&definition_rules::GO),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_go::LANGUAGE.into(),
+    grammar: Some(&GO_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &GO_GRAMMAR,
         outline: source_outline::declarations,
         by_piece: true,
         nesting: None,
@@ -1669,6 +1729,7 @@ pub(crate) static GO_MODE: MajorMode = MajorMode {
 };
 
 static C_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/c.scm"));
+static C_GRAMMAR: Grammar = Grammar::new("c", || tree_sitter_c::LANGUAGE.into());
 pub(crate) static C_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
@@ -1679,10 +1740,8 @@ pub(crate) static C_MODE: MajorMode = MajorMode {
     label: "C",
     highlight: Some(&SyntaxHighlight("C")),
     doc: Some("C source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_c::LANGUAGE.into(),
-        &C_TAGS,
-    )),
+    grammar: Some(&C_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&C_GRAMMAR, &C_TAGS)),
     tags: Some(&C_TAGS),
     definition_rules: Some(&definition_rules::C),
     locals: Some(&C_LOCALS),
@@ -1691,6 +1750,7 @@ pub(crate) static C_MODE: MajorMode = MajorMode {
 };
 
 static BASH_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/bash.scm"));
+static BASH_GRAMMAR: Grammar = Grammar::new("bash", || tree_sitter_bash::LANGUAGE.into());
 pub(crate) static BASH_MODE: MajorMode = MajorMode {
     icon: Some(Icon {
         glyph: "",
@@ -1701,10 +1761,8 @@ pub(crate) static BASH_MODE: MajorMode = MajorMode {
     label: "Bash",
     highlight: Some(&SyntaxHighlight("bash")),
     doc: Some("Bash source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_bash::LANGUAGE.into(),
-        &BASH_TAGS,
-    )),
+    grammar: Some(&BASH_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&BASH_GRAMMAR, &BASH_TAGS)),
     tags: Some(&BASH_TAGS),
     definition_rules: Some(&definition_rules::BASH),
     locals: Some(&BASH_LOCALS),
@@ -1716,15 +1774,14 @@ static SQL_TAGS: TagsGrammar = TagsGrammar::with_name_delimiters(
     include_str!("xref/tags/sql.scm"),
     &[("\"", "\""), ("`", "`"), ("[", "]")],
 );
+static SQL_GRAMMAR: Grammar = Grammar::new("sql", || tree_sitter_sequel::LANGUAGE.into());
 pub(crate) static SQL_MODE: MajorMode = MajorMode {
     name: Name::core("sql-mode"),
     label: "SQL",
     highlight: Some(&SyntaxHighlight("SQL")),
     doc: Some("SQL source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_sequel::LANGUAGE.into(),
-        &SQL_TAGS,
-    )),
+    grammar: Some(&SQL_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&SQL_GRAMMAR, &SQL_TAGS)),
     tags: Some(&SQL_TAGS),
     definition_rules: Some(&definition_rules::SQL),
     parent: Some(&PROG_MODE),
@@ -1732,15 +1789,14 @@ pub(crate) static SQL_MODE: MajorMode = MajorMode {
 };
 
 static HASKELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/haskell.scm"));
+static HASKELL_GRAMMAR: Grammar = Grammar::new("haskell", || tree_sitter_haskell::LANGUAGE.into());
 pub(crate) static HASKELL_MODE: MajorMode = MajorMode {
     name: Name::core("haskell-mode"),
     label: "Haskell",
     highlight: Some(&SyntaxHighlight("Haskell")),
     doc: Some("Haskell source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_haskell::LANGUAGE.into(),
-        &HASKELL_TAGS,
-    )),
+    grammar: Some(&HASKELL_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&HASKELL_GRAMMAR, &HASKELL_TAGS)),
     tags: Some(&HASKELL_TAGS),
     definition_rules: Some(&definition_rules::HASKELL),
     symbol_chars: Some("'"),
@@ -1750,15 +1806,14 @@ pub(crate) static HASKELL_MODE: MajorMode = MajorMode {
 
 static LEAN_TAGS: TagsGrammar =
     TagsGrammar::with_name_delimiters(include_str!("xref/tags/lean.scm"), &[("«", "»")]);
+static LEAN_GRAMMAR: Grammar = Grammar::new("lean", || tree_sitter_lean4::LANGUAGE.into());
 pub(crate) static LEAN_MODE: MajorMode = MajorMode {
     name: Name::core("lean-mode"),
     label: "Lean",
     highlight: Some(&SyntaxHighlight("Lean")),
     doc: Some("Lean source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_lean4::LANGUAGE.into(),
-        &LEAN_TAGS,
-    )),
+    grammar: Some(&LEAN_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&LEAN_GRAMMAR, &LEAN_TAGS)),
     tags: Some(&LEAN_TAGS),
     definition_rules: Some(&definition_rules::LEAN),
     locals: Some(&LEAN_LOCALS),
@@ -1768,6 +1823,7 @@ pub(crate) static LEAN_MODE: MajorMode = MajorMode {
 };
 
 static NUSHELL_TAGS: TagsGrammar = TagsGrammar::new(include_str!("xref/tags/nushell.scm"));
+static NUSHELL_GRAMMAR: Grammar = Grammar::new("nu", || tree_sitter_nu::LANGUAGE.into());
 pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
     name: Name::core("nushell-mode"),
     label: "Nushell",
@@ -1775,10 +1831,8 @@ pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
     // so both the viewer and Bat's CLI adapter ignore misleading filenames.
     highlight: Some(&SyntaxHighlight("Plain Text")),
     doc: Some("Nushell source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_nu::LANGUAGE.into(),
-        &NUSHELL_TAGS,
-    )),
+    grammar: Some(&NUSHELL_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&NUSHELL_GRAMMAR, &NUSHELL_TAGS)),
     tags: Some(&NUSHELL_TAGS),
     definition_rules: Some(&definition_rules::NUSHELL),
     locals: Some(&NUSHELL_LOCALS),
@@ -1789,15 +1843,14 @@ pub(crate) static NUSHELL_MODE: MajorMode = MajorMode {
 
 static LATEX_TAGS: TagsGrammar =
     TagsGrammar::with_name_delimiters(include_str!("xref/tags/latex.scm"), &[("{", "}")]);
+static LATEX_GRAMMAR: Grammar = Grammar::new("latex", || tree_sitter_latex::LANGUAGE.into());
 pub(crate) static LATEX_MODE: MajorMode = MajorMode {
     name: Name::core("latex-mode"),
     label: "LaTeX",
     highlight: Some(&SyntaxHighlight("LaTeX")),
     doc: Some("LaTeX source with its symbol outline"),
-    symbols: Some(&TagsOutline::new(
-        || tree_sitter_latex::LANGUAGE.into(),
-        &LATEX_TAGS,
-    )),
+    grammar: Some(&LATEX_GRAMMAR),
+    symbols: Some(&TagsOutline::new(&LATEX_GRAMMAR, &LATEX_TAGS)),
     tags: Some(&LATEX_TAGS),
     definition_rules: Some(&definition_rules::LATEX),
     symbol_chars: Some("\\:-"),
@@ -1805,13 +1858,15 @@ pub(crate) static LATEX_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static JSON_GRAMMAR: Grammar = Grammar::new("json", || tree_sitter_json::LANGUAGE.into());
 pub(crate) static JSON_MODE: MajorMode = MajorMode {
     name: Name::core("json-mode"),
     label: "JSON",
     highlight: Some(&SyntaxHighlight("JSON")),
     doc: Some("JSON data with its key outline"),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_json::LANGUAGE.into(),
+    grammar: Some(&JSON_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &JSON_GRAMMAR,
         outline: source_outline::json_outline,
         by_piece: false,
         nesting: None,
@@ -1826,13 +1881,15 @@ pub(crate) static JSON_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static TOML_GRAMMAR: Grammar = Grammar::new("toml", || tree_sitter_toml_ng::LANGUAGE.into());
 pub(crate) static TOML_MODE: MajorMode = MajorMode {
     name: Name::core("toml-mode"),
     label: "TOML",
     highlight: Some(&SyntaxHighlight("TOML")),
     doc: Some("TOML data with its table outline"),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_toml_ng::LANGUAGE.into(),
+    grammar: Some(&TOML_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &TOML_GRAMMAR,
         outline: source_outline::toml_outline,
         by_piece: false,
         nesting: None,
@@ -1847,14 +1904,16 @@ pub(crate) static TOML_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+static EMACS_LISP_GRAMMAR: Grammar = Grammar::new("elisp", || tree_sitter_elisp::LANGUAGE.into());
 pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
     name: Name::core("emacs-lisp-mode"),
     label: "ELisp",
     doc: Some("Emacs Lisp source with its definition outline"),
     definition_rules: Some(&definition_rules::EMACS_LISP),
     highlight: Some(&ElispHighlight),
-    symbols: Some(&Grammar {
-        language: || tree_sitter_elisp::LANGUAGE.into(),
+    grammar: Some(&EMACS_LISP_GRAMMAR),
+    symbols: Some(&TreeOutline {
+        grammar: &EMACS_LISP_GRAMMAR,
         outline: source_outline::elisp_outline,
         by_piece: false,
         nesting: None,

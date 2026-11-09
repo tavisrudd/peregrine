@@ -4,7 +4,7 @@ fn parsed(source: &str) -> Vec<Symbol> {
     let mode = crate::mode::mode_for(std::path::Path::new("grouped.el"));
     let mut parser = tree_sitter::Parser::new();
     parser
-        .set_language(&mode.symbols().unwrap().language().unwrap())
+        .set_language(&mode.grammar().unwrap().language())
         .unwrap();
     let tree = parser.parse(source, None).unwrap();
     assert!(!tree.root_node().has_error());
@@ -96,7 +96,7 @@ fn deeply_grouped_elisp_survives_a_two_mib_worker_stack() {
             let mode = crate::mode::mode_for(std::path::Path::new("deep.el"));
             let mut parser = tree_sitter::Parser::new();
             parser
-                .set_language(&mode.symbols().unwrap().language().unwrap())
+                .set_language(&mode.grammar().unwrap().language())
                 .unwrap();
             let tree = parser.parse(source.as_bytes(), None).unwrap();
             Ok(outline(tree.root_node(), source.as_bytes()))
