@@ -96,3 +96,18 @@ fast-build instruction guard shows no regression.
 
 Capture both facts at startup, thread them to the listed callers, extend the
 guard, test, and update the context docs.
+
+Result: the working directory now lives in the shared startup path capture
+([[file-rev:a437b0d11:src/paths.rs][StartupPaths.working_directory]]), filled by
+[[file-rev:a437b0d11:src/tui/bootstrap.rs][Environment::capture]] alongside the
+README target that =*help*= links. Display labels, the picker's related-root
+sidecar, link resolution, the directory scan's global excludes, zoxide and the
+session navigation defaults read the capture through =working_directory= or
+=absolute_from_working_directory=; none asks the kernel after startup. The
+source-scan guard rejects =env::current_dir=, =env::current_exe=,
+=env::home_dir= and =env::temp_dir= outside named startup functions, with a
+self-test. Unit tests that run before any capture fall back to the live
+working directory, which no test changes; production always captures first in
+=cli::run=. The fast-build instruction guard passed with no regression.
+Accepted limit: a working directory renamed during a session leaves relative
+paths resolving against the captured spelling.
