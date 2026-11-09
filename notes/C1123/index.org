@@ -64,3 +64,83 @@ null; no new allocation on the warm tree redraw.
 :END:
 
 Rewrite the walk, prove parity, measure.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c157-3f00-77bb-bb6e-6237d98ac80d
+:ADDED: [2026-11-09 Mon 10:24]
+:END:
+
+The built-in JSON outline ([[file-rev:413c46aa1:src/source_outline/data.rs][data.rs]],
+=json=) now walks the tree in one pass of one =TreeCursor= and takes 0.63 of
+the time of the node-API walk it replaced, at every size measured, with
+identical outlines. Names still go through the shared =source_outline::qualify=.
+
+| Input                        | Node walk | Cursor walk | Cursor / node | A/A null |
+|------------------------------+-----------+-------------+---------------+----------|
+| Nu grammar node types, 99 KB | 0.88 ms   | 0.55 ms     | 0.63          | 1.00     |
+| Synthetic, 1 MB              | 33.8 ms   | 21.3 ms     | 0.63          | 1.00     |
+| Synthetic, 4 MB              | 131 ms    | 83 ms       | 0.63          | 1.00     |
+
+- What changed: kind and field ids are resolved once per outline into a
+  table, so the walk compares no kind names; a pair's key and value and an
+  object's naming member are found by stepping the one cursor instead of
+  =child_by_field_name=; there is no item list or cursor per container; a
+  key without a backslash is borrowed from the text instead of decoded
+  through serde; position labels are built in one exact allocation. In a
+  tree without errors a member whose last byte is not =}= or =]= holds a
+  scalar, so the walk does not step into it (tree-sitter leaves a trailing
+  comment outside the member, which a test document covers); this alone
+  took the ratio from 0.72 to 0.65.
+- Why not several times faster, as the card hoped: the remaining time is
+  tree-sitter's own cursor steps (=goto_first_child= and =goto_sibling=
+  through the hidden repeat nodes of each container), which any full
+  cursor pass pays. The C1121 serializer, a cursor pass of the same shape,
+  cost about two thirds of the node walk too; the 33 ms Wasm walk in
+  [[file:../C1121/index.org][C1121]] ran over a stream already serialized,
+  so it excluded this cost. Going further needs fewer cursor steps, not a
+  different walk: skipping containers' punctuation is not possible through
+  the cursor API.
+- Parity: a test runs the replaced walk, kept verbatim as a test oracle
+  ([[file-rev:413c46aa1:src/source_outline/data/tests/json_reference.rs][json_reference.rs]]),
+  against the new one over every JSON file in the repository (the C1131
+  deep-keys fixture among them), a 100 KB synthetic document, nesting past
+  the 256-level limit, a document of escaped, invalid UTF-8, long and
+  number keys, and a clean document with comments after values, each whole
+  and cut at about 64 points, comparing every field of every symbol. The
+  cut documents cover tree-sitter's error recovery. =pere --tree= on the
+  fixture, the Nu node types and the logo JSON is byte-identical to the
+  deployed build.
+- Allocation: a new test bounds the walk to the entries' own strings (three
+  per entry, three more per named array entry) plus a few growing lists; the
+  replaced walk made more than half again as many. The C1131 memory bound
+  per input byte still passes, and the warm source tree redraw test (Rust
+  and the deep-keys fixture at 100 and 54 columns) still allocates nothing;
+  the change touches only outline construction on the worker.
+- Fast-build instruction guard (=bench_fast.py= against 81e5f06df, CPU 3):
+  pass, instructions per key ratio 0.9991, equivalence p below 1e-7. Its
+  verdict reads "improved", but a 0.1 % shift on motion workloads that
+  redraw already-built outlines is not this change's doing; outline
+  construction runs once on the worker.
+- Measurement: =json_walk_timing= in the data outline tests, release build,
+  CPU 3 (a Zen 5 core) under =taskset= and =choom -n 1000=, load 1.8 to
+  4.7 with other agents building; 41 rounds per input, arm order turned
+  every round, three runs agreeing within 1 %. The figures are the medians
+  of one run and the per-round ratio medians.
+
+*** Other outlines the pattern fits
+:PROPERTIES:
+:ID: org:01a1c157-3f00-77bb-bb6e-62366b8d0d47
+:ADDED: [2026-11-09 Mon 10:24]
+:END:
+
+- Declaration outlines ([[file-rev:413c46aa1:src/source_outline.rs][source_outline.rs]],
+  =declaration_labels=) already walk with one cursor, but test every
+  visited node's kind name against about thirty strings (=declaration=) and
+  find names through =child_by_field_name=; a kind-id table resolved once
+  per grammar would remove the string compares on every node of the tree.
+- The Elisp outline ([[file-rev:413c46aa1:src/source_outline/elisp.rs][elisp.rs]])
+  opens a new cursor per grouping form and compares kind names.
+- The TOML outline opens a cursor per table and compares kind names; TOML
+  files are usually small, so it would gain least.
+- Tags-query outlines run tree-sitter queries and do not walk nodes.
