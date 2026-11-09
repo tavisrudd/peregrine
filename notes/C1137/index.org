@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1137
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1134 (2026-11-09): src/test_fixtures.rs keeps an inline mod tests, against the tests-outside-module rule
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c120-1f46-7712-86be-fce77ed8ba0d
+:ADDED: [2026-11-09 Mon 09:24]
+:END:
+#+title: C1137 — Move test_fixtures inline tests to their own file
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c120-1f46-7712-86be-fce60763d6b5
+:ADDED: [2026-11-09 Mon 09:24]
+:END:
+
+Global test code. AGENTS.md requires tests to live outside their module
+(Tavis, 2026-10-28): =foo.rs= declares =#[cfg(test)] mod tests;= and the tests
+go in =foo/tests.rs=, never an inline =mod tests { ... }=. The shared fixture
+module =src/test_fixtures.rs= still holds an inline test module, found while
+landing [[file:../C1134/index.org][C1134]]. =scripts/loc_split.py --audit=
+lists inline test code like this, and leaving it skews the production versus
+test line split and invites more inline tests by example.
+
+Target: move the inline tests to =src/test_fixtures/tests.rs= with a
+=#[cfg(test)] mod tests;= declaration, unchanged in behaviour, and confirm
+=scripts/loc_split.py --audit= no longer lists the file.
+
+Origin: found while landing C1134, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c120-1f46-7712-86be-fce56dce8139
+:ADDED: [2026-11-09 Mon 09:24]
+:END:
+
+Allowed paths: =src/test_fixtures.rs= and the new
+=src/test_fixtures/tests.rs=. Gate: the moved tests pass; the audit no longer
+lists the file; clippy clean.
+
+* TODO Move the inline tests
+:PROPERTIES:
+:ID: org:01a1c120-1f46-7712-86be-fce451029f7e
+:ADDED: [2026-11-09 Mon 09:24]
+:END:
+
+Move, run the tests and the audit.

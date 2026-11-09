@@ -160,6 +160,7 @@ lowest risk to highest.
 - [[file:../C1123/index.org][C1123]] — JSON outline walks with one tree-sitter cursor.
 - [[file:../C1117/index.org][C1117]] — frame_check flags the README logo row.
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
+- [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
 - [[file:../C1093/index.org][C1093]] — Major dependency bumps held back by the lockfile refresh.
