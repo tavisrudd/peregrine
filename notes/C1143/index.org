@@ -96,3 +96,10 @@ reports the unavailable kernel path. C1140's kind-by-kind end-to-end test
 now expects arming only when the host has the hardware; this host has
 =MWAITX=, so both paths run here. The WASIX browser build stays free of new
 warnings.
+
+Performance: the fast-build instruction guard (=scripts/bench_fast.py=,
+control 6c0686ea9, candidate ccb0a4482, pinned to one Zen 5c core) passes
+with every motion workload a wash: geometric instruction ratios between
+0.9995 and 1.0002 against an A/A null of the same spread. The saving is a
+thread-local borrow per decoded event, below the gate's resolution, so this
+is a structural change, not a measured speedup.
