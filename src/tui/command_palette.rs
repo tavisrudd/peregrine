@@ -17,6 +17,7 @@ use crate::command_name::{NameDisplay, Namespace};
 use crate::mode::MajorMode;
 use crossterm::event::{Event, KeyEventKind};
 use std::io;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// One `M-x` line: everything is read from [`ViewCommand`], its name, its
 /// doc and, from the keymap, the first key bound to it in the buffer `M-x`
@@ -153,12 +154,12 @@ impl CommandPalette {
         self.filter_history.clear();
         self.key_width = entries
             .iter()
-            .map(|entry| entry.binding.len())
+            .map(|entry| entry.binding.width())
             .max()
             .unwrap_or(0);
         self.name_width = entries
             .iter()
-            .map(|entry| entry.name.len())
+            .map(|entry| entry.name.width())
             .max()
             .unwrap_or(0);
         self.matches.clear();
@@ -336,28 +337,37 @@ impl CommandPalette {
         let canvas = &mut candidates;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = Orderless::new(&self.query);
-        let (keys, names) = (self.key_width, self.name_width);
-        let show_detail = ResponsivePolicy::annotation_detail(screen.width);
+        let row_cells = width
+            .saturating_sub(1)
+            .saturating_sub(search_ui::RESULT_INDENT);
+        let columns = ResponsivePolicy::key_name_columns(
+            screen.width,
+            row_cells,
+            self.key_width,
+            self.name_width,
+        );
+        let names = self.name_width;
         let label = &mut self.label;
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             use std::fmt::Write;
             let entry = &self.entries[index];
             label.clear();
-            let _ = if !show_detail {
+            let mut name_at = 0;
+            if columns.key > 0 {
+                let _ = write!(label, "{SEARCH_PROMPT_STYLE}");
+                name_at = push_cell(label, &entry.binding, columns.key) + 2;
+                label.push_str("\x1b[0m  ");
+            }
+            let _ = if columns.detail {
                 write!(
                     label,
-                    "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
-                    entry.binding, entry.name
-                )
-            } else {
-                write!(
-                    label,
-                    "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<names$}  {}{}\x1b[0m",
-                    entry.binding,
+                    "{:<names$}  {}{}\x1b[0m",
                     entry.name,
                     super::faces::COMPLETIONS_ANNOTATIONS,
                     entry.detail
                 )
+            } else {
+                label.write_str(&entry.name)
             };
             draw_result(
                 canvas,
@@ -365,7 +375,7 @@ impl CommandPalette {
                 label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
-                &matcher.ranges_from(&entry.name, keys + 2),
+                &matcher.ranges_from(&entry.name, name_at),
             );
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
@@ -373,6 +383,37 @@ impl CommandPalette {
         }
         Ok(())
     }
+}
+
+/// Write `text` into `label` as a cell exactly `cells` wide: padded with
+/// spaces, or cut with `…` when wider. Returns the characters written.
+fn push_cell(label: &mut String, text: &str, cells: usize) -> usize {
+    let (mut used, mut chars) = (0, 0);
+    if text.width() <= cells {
+        label.push_str(text);
+        used = text.width();
+        chars = text.chars().count();
+    } else {
+        for ch in text.chars() {
+            let wide = ch.width().unwrap_or(0);
+            if used + wide + 1 > cells {
+                break;
+            }
+            label.push(ch);
+            used += wide;
+            chars += 1;
+        }
+        if cells > used {
+            label.push('…');
+            used += 1;
+            chars += 1;
+        }
+    }
+    for _ in used..cells {
+        label.push(' ');
+        chars += 1;
+    }
+    chars
 }
 
 #[cfg(test)]

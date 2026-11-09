@@ -3,6 +3,14 @@
 
 use super::ResponsivePolicy;
 
+/// [`ResponsivePolicy::key_name_columns`]: the key column's cells (zero
+/// drops it with its separator) and whether the detail column shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::tui) struct KeyNameColumns {
+    pub key: usize,
+    pub detail: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::tui) struct DisplayRequirement {
     pub minimum_frame_rows: usize,
@@ -108,8 +116,34 @@ impl ResponsivePolicy {
             && allocated_body_cells >= requirement.minimum_body_cells
     }
 
-    pub(in crate::tui) fn annotation_detail(frame_columns: usize) -> bool {
-        frame_columns >= 56
+    /// Columns of a `key  name  detail` completion row `row_cells` wide in a
+    /// frame `frame_columns` wide, given the widest key and name. The name
+    /// keeps priority: the detail shows only on frames at least 56 columns
+    /// wide and keeps a minimum of its own there, the key column shrinks to
+    /// the space left (its long keys then elide), and it disappears when
+    /// even a short key no longer fits beside the widest name.
+    pub(in crate::tui) fn key_name_columns(
+        frame_columns: usize,
+        row_cells: usize,
+        key_cells: usize,
+        name_cells: usize,
+    ) -> KeyNameColumns {
+        /// Cells a detail keeps beside the names before the key column shrinks.
+        const DETAIL_CELLS: usize = 16;
+        /// The narrowest key column worth showing: `x b`, `M-r`.
+        const KEY_CELLS: usize = 3;
+        let detail = frame_columns >= 56;
+        let reserved = name_cells + 2 + if detail { 2 + DETAIL_CELLS } else { 0 };
+        let budget = row_cells.saturating_sub(reserved);
+        let key = key_cells.min(budget);
+        KeyNameColumns {
+            key: if key < key_cells.min(KEY_CELLS) {
+                0
+            } else {
+                key
+            },
+            detail,
+        }
     }
 
     pub(in crate::tui) fn location_scope(frame_columns: usize) -> LocationScope {

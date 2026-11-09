@@ -60,3 +60,31 @@ check at 100 and 54 columns with screenshots opened.
 :END:
 
 Change the column allocation at narrow widths, test, check in tmux.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c12a-a09d-7665-a088-ce2d39dca081
+:ADDED: [2026-11-09 Mon 09:35]
+:END:
+Delivered: the =M-x= palette takes its column split from
+=ResponsivePolicy::key_name_columns= in
+[[file-rev:3cbee8596:src/tui/window/responsive/presentation.rs][the responsive presentation policy]], one rule for every
+width. Descriptions show on frames at least 56 columns wide (the old
+=annotation_detail= threshold, which this replaces) and keep sixteen cells
+there; the key column takes only the cells left beside the widest name, so
+long pointer bindings such as =<modeline-filename> <down-mouse-1>= elide with
+=…=; when not even a three-cell key fits, the key column and its separator
+disappear. Key and name widths are now measured with =unicode-width=.
+
+- 100 columns: unchanged; the full key column, names and clipped descriptions.
+- 54 columns: a ten-cell key column (=x b=, =M-r=, =<modeline…=) and every
+  name in full, including the longest,
+  =interaction-stats-memory-sampling-start=.
+- 30 columns: names alone, starting the row.
+
+Checked in tmux at 100, 54 and 30 columns: filtering, selection movement,
+match highlights on the shifted name column, and running a command by name.
+
+Open: the key column still reserves its width on rows whose command has no
+binding, and pointer bindings take the column on desktop; listing only
+keyboard bindings in =M-x= would be a separate decision.

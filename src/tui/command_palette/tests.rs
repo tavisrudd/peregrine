@@ -919,3 +919,91 @@ fn shared_history_preserves_palette_annotations_and_widening() {
         assert_eq!(palette.matches, expected, "{query}");
     }
 }
+
+/// The candidate rows of `palette` drawn on a frame `width` columns wide.
+fn drawn_rows(palette: &mut CommandPalette, width: usize) -> Vec<String> {
+    use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
+    let screen = crate::tui::ScreenSize { width, height: 30 };
+    let mut canvas = crate::tui::Canvas::new(width, 30);
+    let layout = FrameLayout::single(
+        screen,
+        PanelRequest {
+            active: true,
+            rows: ResponsivePolicy::candidate_rows(30, CandidateCapacity::Maximum(12)),
+        },
+        1,
+    );
+    palette.draw(&mut canvas, screen, layout).unwrap();
+    let candidates = layout.panel.candidates;
+    (candidates.y..candidates.y + candidates.height)
+        .map(|y| canvas.row_text(y).trim_end().to_owned())
+        .filter(|row| !row.is_empty())
+        .collect()
+}
+
+#[test]
+fn narrow_frames_give_names_priority_over_the_key_column() {
+    let mut palette = palette_for(&ORG_MODE);
+    let pointer = "<modeline-filename> <down-mouse-1>";
+    assert!(
+        palette.entries.iter().any(|entry| entry.binding == pointer),
+        "the fixture needs a long pointer binding"
+    );
+    let long_names = [
+        "interaction-stats-memory-sampling-start",
+        "outline-narrow-to-subtree-toggle",
+        "toggle-fundamental-mode",
+        "modeline-open-path",
+    ];
+
+    // Desktop: the full key column, names and descriptions.
+    let rows = drawn_rows(&mut palette, 100);
+    assert!(rows.iter().any(|row| row.contains(pointer)), "{rows:#?}");
+    assert!(rows.iter().any(|row| row.contains("Kill the")));
+
+    // Phone: every name shows in full; long keys elide in a narrow column.
+    let rows = drawn_rows(&mut palette, 54);
+    assert!(rows.iter().all(|row| !row.contains(pointer)), "{rows:#?}");
+    assert!(
+        rows.iter().any(|row| row.contains("<modeline…")),
+        "{rows:#?}"
+    );
+    assert!(rows.iter().any(|row| row.starts_with("» q ")), "{rows:#?}");
+    for name in long_names {
+        palette.query = name.to_owned();
+        palette.refresh();
+        let rows = drawn_rows(&mut palette, 54);
+        assert!(
+            rows.first().is_some_and(|row| row.ends_with(name)),
+            "{name} at 54: {rows:#?}"
+        );
+        // Descriptions come back as soon as the frame has room.
+        let rows = drawn_rows(&mut palette, 56);
+        assert!(
+            rows.first()
+                .is_some_and(|row| row.contains(&format!("{name}  "))),
+            "{name} at 56: {rows:#?}"
+        );
+    }
+
+    // Tiny: no key column at all; the name starts the row.
+    palette.query.clear();
+    palette.refresh();
+    let rows = drawn_rows(&mut palette, 30);
+    assert_eq!(rows.first().map(String::as_str), Some("» kill-buffer"));
+    assert!(rows.iter().all(|row| !row.contains('<')), "{rows:#?}");
+}
+
+#[test]
+fn key_cells_pad_or_elide_to_their_width() {
+    let mut label = String::new();
+    assert_eq!(super::push_cell(&mut label, "x b", 5), 5);
+    assert_eq!(label, "x b  ");
+    label.clear();
+    assert_eq!(super::push_cell(&mut label, "<mouse-1>", 5), 5);
+    assert_eq!(label, "<mou…");
+    label.clear();
+    // A wide character that would straddle the edge is left out.
+    assert_eq!(super::push_cell(&mut label, "C-界x", 4), 4);
+    assert_eq!(label, "C-… ");
+}
