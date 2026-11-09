@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1143
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-11-09): only do the host check once at startup, not in arms_monitored_wait; paste counts as keyboard input
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 10:40]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 10:56]
+  Note: 09a19170d
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -66,10 +70,15 @@ arming path (a test shows a host without =MWAITX= never touches the activity
 window); C1140's tests still pass; ADR 0002 records the paste decision; the
 fast-build instruction guard shows no input-path regression.
 
-* TODO Startup-only availability decision
+* DONE Startup-only availability decision
 :PROPERTIES:
 :ID: org:01a1c165-203e-751e-aee9-9e608f0eab89
 :ADDED: [2026-11-09 Mon 10:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 10:56] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Hoist the availability decision to listener installation, make the classifier pure, record paste, test.
