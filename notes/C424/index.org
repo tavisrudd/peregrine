@@ -225,16 +225,15 @@ names.
 Growth: =EXECUTABLE=, =MODAL=, the two name filters, five or six executor rows
 and help's =EXECUTABLE= loops are deleted; the rows, the route lookup and the
 stack enumeration are added. Expected net production growth is under about
-60 lines, mostly row tables that replace list entries one for one. Payback:
-C1021 moves the statistics, log, help and store-link bodies onto routed rows
-and deletes their executor arms and the collector reply block in
-=run_core_loop=. Exact per-commit deltas go in the commit messages.
+60 lines, mostly row tables that replace list entries one for one. The
+delivered growth is under "Migration" below.
 
-C1021 then gives =INTERACTION_STATS_MODE= rows for its refresh command, and
-the statistics commands that stay global get routed =GLOBAL= rows. It routes
-=messages=, =describe-bindings=, =interaction-stats= and =store-link= to
-bodies in their own modules and deletes the arms. The executor exhaustiveness
-test from C1015 then iterates the registry's rows instead of =Command::all=.
+Payback (corrected after review, 2026-11-04): moving C1021's statistics,
+log, help and store-link bodies onto routed rows is net zero at best, since
+each arm becomes a row and a function of the same size. C1021's real
+deletion, the collector reply block in the event loop, does not need routes.
+Registration pays back through ownership: =M-x= and =*help*= list a window's
+own commands, and a mode's commands are found and documented together.
 
 *** Alternatives considered
 :PROPERTIES:
@@ -305,4 +304,213 @@ Answers (Tavis, 2026-11-04):
    the rest alphabetically; the order does not group by owner. Registration
    only filters the list, as Emacs's =read-extended-command-predicate= does.
    While typing, the existing matcher's ranking decides as it does today.
+   History (Tavis, 2026-11-04): persisted across sessions in the state
+   directory, written asynchronously; the UI thread never blocks on it.
 6. =*help*= drops foreign major-mode rows: ok.
+
+** Case analysis of toggles and mode commands
+:PROPERTIES:
+:ID: org:01a1a80e-150e-716c-bf2d-c9a026f6ccc9
+:ADDED: [2026-11-04 Wed 12:34]
+:END:
+Every buffer-local toggle and every command that some major or minor mode
+owns, against the major modes, checked against =main= at =b919b3ea0=. "Today"
+is where =Command::available= lets =M-x= list the command; "Home" is the
+registrar whose rows hold it after migration. A command stays listed in a
+window when its home is in that window's registration stack: the active minor
+modes, the major mode's lineage and =GLOBAL=. Org-derived buffers are =*log*=,
+=*help*=, =*files*=, statistics and inspection, which inherit =org-mode=.
+
+| Command                                                                                                           | M-x lists it today in                     | Home after migration                      |
+|-------------------------------------------------------------------------------------------------------------------+-------------------------------------------+-------------------------------------------|
+| =survey-mode= (toggle)                                                                                            | Org files with a survey slot              | =org-mode=                                |
+| =org-link-preview-mode= (toggle)                                                                                  | Org, Markdown, Org-derived buffers        | =outline-mode= (new base)                 |
+| =picker-mode= (toggle)                                                                                            | directory windows                         | =directory-mode=                          |
+| =toggle-drawers=                                                                                                  | Org, Org-derived buffers                  | =org-mode=                                |
+| =org-cycle-keyword-markers=                                                                                       | Org, Org-derived buffers                  | =org-mode=                                |
+| =outline-toggle-ids=                                                                                              | Org, Org-derived buffers                  | =org-mode=                                |
+| =org-toggle-level-numbers=                                                                                        | Org, Markdown, Org-derived buffers        | =outline-mode=                            |
+| =org-cycle=, =org-shifttab=                                                                                       | Org, Markdown, Org-derived buffers        | =outline-mode=                            |
+| =set-fill-column=, =fill-column-reset=                                                                            | Org, Markdown, Org-derived buffers        | =outline-mode=                            |
+| =org-anchor-backlinks=                                                                                            | document windows with an anchor at point  | GLOBAL (global map binds it)              |
+| =close-preview=                                                                                                   | document windows with an explicit preview | GLOBAL (global map binds it)              |
+| =inspect-action=                                                                                                  | statistics and inspection buffers         | GLOBAL (global map binds it)              |
+| =interaction-stats-refresh-or-recenter=                                                                           | statistics buffer                         | =interaction-stats-mode=                  |
+| memory sampling start and stop, =interaction-stats-dump=                                                          | every buffer                              | GLOBAL (answer 2)                         |
+| =toggle-line-wrap=, =line-wrap-reset=                                                                             | non-document modes with wrapped rows      | GLOBAL                                    |
+| =toggle-fundamental-mode=, =toggle-tree=, =toggle-fold=                                                           | every file buffer; outline buffers        | GLOBAL                                    |
+| =toggle-damage-overlay=                                                                                           | every buffer                              | GLOBAL                                    |
+| =directory-search=, =directory-next-match=, =directory-previous-match=                                            | directory windows; zoxide menu            | =directory-mode= and =zoxide-mode=        |
+| =directory-parent=, =directory-refresh=, =directory-toggle-hidden=, =directory-toggle-ignore=                     | directory windows; zoxide menu            | =directory-mode= and =zoxide-mode=        |
+| =directory-search-content-scope=, =directory-search-content-view=                                                 | directory windows; zoxide menu            | =directory-search-mode= and =zoxide-mode= |
+| other =directory-search-*= (rows, root, preview, toggle-root)                                                     | directory windows                         | =directory-search-mode=                   |
+| =picker-accept=, =picker-cancel=                                                                                  | a =pere pick= directory window            | =directory-mode=                          |
+| =picker-toggle-selection=, =picker-collect-file=, =picker-clear-selection=, =picker-review-selection=             | directory windows with a selection        | =picker-mode=                             |
+| =zoxide-toggle-projects=                                                                                          | zoxide menu                               | =zoxide-mode=                             |
+| =zoxide-select-row=                                                                                               | never                                     | =zoxide-mode=                             |
+| =survey-yes=, =survey-no=, =survey-other=, =survey-clear=, =survey-next-unanswered=, =survey-previous-unanswered= | Org with survey on                        | =survey-mode=                             |
+| =tree-leave=, =tree-accept=                                                                                       | tree focused                              | =tree-mode=                               |
+| =tree-hide=, =tree-select-and-hide=                                                                               | tree shown                                | GLOBAL (=fundamental-mode= binds them)    |
+| =isearch-complete-word=                                                                                           | isearch                                   | =isearch-mode=                            |
+| =minibuffer-*= editing commands                                                                                   | isearch, heading and tree search          | =minibuffer-mode=                         |
+| =minibuffer-select-first-result=, =minibuffer-select-last-result=                                                 | searches; directory windows               | =minibuffer-mode=                         |
+| =minibuffer-preview-*=, =which-key-*=, =find-file-*=, =confirm-*=                                                 | never                                     | their own minor mode                      |
+| =next-item-or-heading=, =outline-show-levels=, =menu-*=, =quit=                                                   | never (key-only)                          | KEYED, as today                           |
+| mode entries (=org-mode= and the others with a doc)                                                               | every buffer                              | loader, as today                          |
+
+Findings:
+- Org and Markdown share a family (outline toggles and commands) whose only
+  common parent today is =text-mode=, which also covers raw text buffers.
+  Following answer 3, a new base =core/outline-mode= sits between =text-mode=
+  and both, as Emacs's =org-mode= derives from =outline-mode=. It has no doc
+  string, so =M-x= offers no entry for it, and no keys of its own (the outline
+  keys stay in the Org and Markdown maps), so =*help*= shows no new section
+  and no mode name changes on screen. =prog-mode=, =text-mode=,
+  =special-mode= and =fundamental-mode= already are real lineage parents
+  (=MajorMode::parent=); no other family lacks a parent.
+- Registration follows the maps that bind a command: =org-anchor-backlinks=
+  (anchor click), =close-preview= (preview host click) and =inspect-action=
+  (prepared action click) are bound in the global map, so they register in
+  =GLOBAL= and their routes sit on =GLOBAL= rows. Availability still limits
+  them to the buffers above (supervisor's call).
+- =pere pick --single= opens no selection session, so the picker minor mode is
+  not active there; =picker-accept= and =picker-cancel= register with
+  =directory-mode=, where every pick invocation runs.
+- Buffer-local minor modes (tree focus, survey, selection, companion preview)
+  are part of the registration stack whenever their state is on, not only when
+  their keymap wins: the key stack drops survey under a focused tree, but
+  =M-x= lists the survey answers there today.
+- The zoxide menu hosts directory entries over any buffer, and =M-x= from it
+  lists the directory commands the host supports; =zoxide-mode= registers
+  those beside =directory-mode= and =directory-search-mode=.
+
+Regression test: for every major mode, a window context per realistic state
+(plain, directory with and without a selection or a pick, tree focused,
+survey on, each native search, the zoxide host) lists exactly the commands it
+listed before migration.
+
+** Plan changes since the design
+:PROPERTIES:
+:ID: org:01a1a80e-150e-716c-bf2d-c99f85e9640a
+:ADDED: [2026-11-04 Wed 12:34]
+:END:
+- The scripting =Control::Execute= lookup moved to =poll_frontend_requests= in
+  [[file-rev:b919b3ea0:src/tui.rs][src/tui.rs]] with the C1009 loop refactor;
+  the executor is in [[file-rev:b919b3ea0:src/tui/commands.rs][commands.rs]].
+  The plan for both is unchanged.
+- No =OUTLINE_COMMANDS= slice on two modes: the rows go on =outline-mode=.
+- No prepared-action rows on statistics and inspection: =inspect-action= is
+  =GLOBAL= (finding above).
+- =M-x= order follows =decision-mx-order= (answer 5) rather than the design's
+  grouped order.
+
+** M-x history
+:PROPERTIES:
+:ID: org:01a1a80e-150e-716c-bf2d-c99e4dfd717b
+:ADDED: [2026-11-04 Wed 12:34]
+:END:
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1a80e-150e-716c-bf2d-c99d9ce99cd5
+:ADDED: [2026-11-04 Wed 12:34]
+:END:
+=M-x= has no history today. The palette's =filter_history= is a per-query
+cache of filtered rows, and no other minibuffer keeps a command history, so
+=vertico-sort-history-alpha= needs a new store. Options:
+1. Session-only history (recommended): the frame input state keeps the
+   commands accepted from =M-x=, most recent first, bounded (100 distinct
+   commands) and lost on quit, as Emacs's =extended-command-history= without
+   =savehist=. About 30 production lines: record on accept, sort on open.
+2. Persisted history: the same list saved in the state directory and read at
+   startup, as =savehist= does. Adds a state file, its load and save, and
+   error handling.
+3. Alphabetical order only in this card; history in a follow-up card.
+Only commands accepted from =M-x= enter the history, not commands run by
+keys. "Alphabetical" sorts by the name =M-x= shows (=core/= dropped), so mode
+entries such as =org-mode= sort among the other commands.
+
+** Migration
+:PROPERTIES:
+:ID: org:01a1a835-bb37-74c7-bf7c-646e11ad604a
+:ADDED: [2026-11-04 Wed 13:17]
+:END:
+Delivered on branch =claude/C424= (opus-5.5-medium):
+- =be8dde6cf= moves registration to per-owner rows in
+  [[file-rev:be8dde6cf:src/tui/keymap/registry.rs][registry.rs]]: =GLOBAL=, a
+  =commands= field on each major-mode descriptor and =Mode::rows= for minor
+  modes. =EXECUTABLE=, =MODAL=, both name filters, =is_survey= and the
+  executor's survey, link-preview, anchor, inspect and close-preview arms are
+  gone; those bodies are routes on their rows. M-x enumerates the window's
+  =CommandStack= and keeps the availability filter, =*help*= lists the
+  lineage's and global commands plus every minor mode's, and the "works only
+  in" message names the registering owner. =core/outline-mode= is the
+  doc-less base of Org and Markdown.
+- =cb3a2a212= gates the executor's stack build behind a short list of
+  routed commands, so motion never builds one.
+- =4602ca5e0= searches only major maps that bind keys, so keyless
+  parents (=outline-mode=, =text-mode=, =prog-mode=, =special-mode=) cost no
+  map lookup per key.
+
+Tests in the registry module pin the gate: every binding names a command its
+map's owner, lineage or =GLOBAL= registers; in every major mode and window
+state, each command =M-x= may run is registered; a Rust buffer registers no
+Org, survey, directory or statistics command; the route lookup allocates
+nothing. A =*help*= test checks foreign major-mode rows are gone.
+
+The M-x ordering slice is not started.
+
+Fast instruction guard against =b919b3ea0= on core 23, after the two
+follow-up commits: every motion case improved, by 0.4 to 0.7% of
+instructions per key (Org, Rust and statistics buffers at 170x48 and
+54x30). Before them, the first migration commit regressed motion by 0.5 to
+1.6%: the per-command stack build and the keyless =outline-mode= map
+lookup, which the follow-ups remove.
+
+** Review round 1
+:PROPERTIES:
+:ID: org:01a1a84f-9aa6-7497-ac33-32e8ac26d41c
+:ADDED: [2026-11-04 Wed 13:45]
+:END:
+Supervisor's calls from a fresh review of =be8dde6cf=, delivered in
+=ed3fd7157=, =1cb3e72a0= and =ba09afd0a= (opus-5.5-medium):
+- Routes are looked up without a stack (supervisor's call): one list of
+  routed commands and their bodies, built on first use. Each routed command
+  has one body, which runs as the executor's arm did, wherever the command is
+  admitted, independent of registration. This drops the design's promise
+  that a derived mode's route shadows an inherited one; nothing used it.
+- A route is =fn(&mut SessionRuntime, Command)=, the bodies' own shape. The
+  inspect-action and anchor-backlinks rows point at their existing functions
+  (which gained an unused command parameter); the survey, close-preview and
+  link-preview bodies are the routes.
+- =CommandStack::new= takes the =CommandContext=; the field-copying
+  =StackFacts= is gone. =*help*= uses the stack of its own context.
+- One macro generates the list of minor modes and the exhaustive
+  =Mode::rows= match.
+- "works only in" searches major modes first, the directory search before
+  the zoxide menu, and names a doc-less base by its documented children
+  ("core/org-mode or core/markdown-mode"). The commit message of
+  =1cb3e72a0= understates its production delta: it is +27 -15.
+- A help text test pins the M-x-only rows of Org, Rust and directory help.
+
+Two copies of the active minor-mode rule remain, for a merge card: the
+registration stack in =CommandStack::new=
+([[file-rev:ba09afd0a:src/tui/keymap/registry.rs][registry.rs]]) derives the
+minor modes from =CommandContext= flags, and =with_buffer_minor_modes= with
+=active_minor_modes=
+([[file-rev:ba09afd0a:src/tui/input_orchestration.rs][input_orchestration.rs]])
+derives the keymap's from runtime state. They differ on purpose (registration
+counts every buffer-local mode that is on, the keymap only those whose map
+wins), but both read the same facts.
+
+Growth against =b919b3ea0=, all six commits: production +145 raw lines
+(+407 -262) and +43 code lines by =scripts/loc_split.py=; tests +359 raw and
++331 code; docs +25.
+
+Pre-existing, unchanged here: =*help*= lists a command bound in the buffer's
+own major map (=org-cycle= in Org) both with its key in the mode section and
+as an =M-x= row in its area.
+
+Fast instruction guard against =b919b3ea0= on core 23 at =ba09afd0a=: no
+regression detected. Candidate-to-control instruction ratios per motion key
+were 0.993 to 0.996 in Org, Rust and statistics buffers at 170x48 and 54x30,
+with A/A nulls within 0.0003 of 1.
