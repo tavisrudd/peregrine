@@ -68,3 +68,212 @@ production host.
 :END:
 
 Build the registry, fan out staging, commit across windows, test splits during staging.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d662d9b901d
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+
+Spike code is on branch =claude/C1133= (does not merge), code tip
+=acf09e1a8=, built on the C1126 reload host. Every gate question has an
+answer. Several source views per frame already exist on main: =C-x 2= and
+=C-x 3= give each window its own source view over the shared buffer. A
+frame-owned registry now stages a reload in every window that shows the
+extension's outputs and commits all of them in one pass. =frame_check.py
+--reload-split= found no frame painting two versions at 100 and 54 columns,
+with two and three windows on one buffer and on two buffers, a split during
+staging and a close during staging. The C1126 single-window check is still
+clean on the same binary.
+
+*** Recommended registry for the production host
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d65af0d69c0
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+- Owner: the frame. Each frame owns one registry, keyed by =WindowRef=, so
+  its =FrameId= is explicit. The session-level extension host keeps the
+  versions and the candidate. Windows belong to a frame, and a frame decides
+  when its windows paint, so the frame is the only owner that can make all
+  of its windows adopt before one composition. With several frames, the
+  host commits when every frame's registry reports staged. Each frame then
+  adopts at its own next pass. Frames present independently, so they need
+  no shared instant.
+- Membership comes from window lifecycle events, not from a scan each pass.
+  The events are attach, split, delete, a buffer switch in a window, and a
+  window suspended or restored. The spike reconciles against the window
+  tree on every pass while an extension is loaded. That costs two small
+  vectors per pass, which is acceptable for a spike but not for the frame
+  loop.
+- Members: =WindowRef= → (buffer identity, the output kinds the window
+  shows). Suspended windows (hidden at narrow widths) are members and stage
+  too, so a window restored after a reload never paints the old version.
+- Output kinds: per-window outputs (annotation spans for the rows a window
+  shows) are staged by each window. Per-buffer outputs (the outline; folds
+  and outline belong to the buffer) are staged once, by the first member on
+  the buffer, and stored on the buffer. The spike hands the staged outline
+  to each peer window, because each source view keeps its own copy of the
+  outline. In production the outline lives on the shared buffer and is
+  installed once.
+- Interface: a small generic capability, =ExtConsumer=, that each buffer
+  kind implements (window plan's traits over the object model). It answers
+  the generation shown, the buffer identity, start or continue staging,
+  drop staging, the staged per-buffer outputs, and adopt. The registry's
+  vote is written once against it; Org and Markdown windows can join later
+  without registry changes.
+- Vote rules:
+  - A window that joins during staging (a split) starts with its origin's
+    outputs and joins the vote.
+  - A window that leaves (a close) leaves the vote, and its staging is
+    dropped with its view. When it was staging its buffer's outline, the
+    next window on that buffer restages with the outline.
+  - Any member's failure rejects the candidate for all members.
+  - The staging deadline runs from the start of the vote and joins do not
+    extend it, so repeated splits cannot hold a vote open.
+  - Without members, the candidate commits on its preparation checks.
+- Catch-up: a window that shows no version or an old one (a newly opened
+  buffer, a view brought back from history) stages the committed version
+  outside the vote. Production should make that staging part of the view's
+  readiness, so the window first appears with the committed outputs.
+
+*** Frame consistency across windows
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d64abe548fb
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+=frame_check.py --reload-guests DIR --reload-split= runs the viewer on a
+real file, so =C-x C-f= can open a second file. It sets
+=PERE_EXT_STAGE_DELAY_MS=150= so that a split or close given 30 ms after a
+reload lands while every window stages. The run:
+
+1. starts with v1 and splits once (=C-x 3= at 100 columns, =C-x 2= at 54);
+2. reloads v2 in both windows;
+3. opens =b.json= in the other window;
+4. reloads v1 and splits during staging (three windows, two of them on
+   =b.json=);
+5. reloads v2 and closes the selected window during staging;
+6. reloads v1 while scrolling;
+7. reloads v2 and switches windows during staging.
+
+A frame mixes versions when any of its rows shows both versions' span
+backgrounds, or v1 spans appear with a v2 (capitals) breadcrumb in any
+window.
+
+| Width | Frames | Findings | Frames with one version's spans | With none | With two window headers |
+|-------+--------+----------+---------------------------------+-----------+-------------------------|
+|   100 |    190 |        0 |                             189 |         1 |                      26 |
+|    54 |    190 |        0 |                             189 |         1 |                      65 |
+
+- Versions appeared in the order v1, v2, v1, v2, v1, v2 at both widths.
+- No frame showed v2 spans together with a lower-case breadcrumb, which
+  would mean a window still showing v1's outline or the built-in one.
+- A run at 54 columns under heavy host load (other agents' builds)
+  compiled the startup version after the v2 reload was asked for. v1 was
+  superseded and never shown, so 44 frames had no spans. That run also
+  had no findings.
+- The native protocol test
+  =reload_commits_in_every_window_together_through_splits_and_closes=
+  drives three source views, two on one buffer and one on another, through
+  the registry. It splits a window and then closes the window that stages
+  the outline, both during staging, and checks after every pass that no
+  two windows show different versions. The registry's own tests use stand-in
+  consumers to cover the slowest window deciding, joins, closes, one
+  window's failure, the deadline and catch-up.
+
+*** Checked in tmux
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d633e0c0010
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+In a private tmux session at 100x30 and 54x30, with a 400 or 600 ms
+staging delay:
+- the split copy showed its origin's spans from its first frame;
+- the windows kept v1 while v2 staged, then all three changed together,
+  breadcrumbs included;
+- =b.json= opened in a split window caught up with the committed version.
+=*log*= gives one line per commit with the vote. At 54 columns these were
+"staged in 1 windows (0 joined, 0 left while staging)" at startup, "3
+windows (1 joined, 0 left)" for the split during staging and "2 windows (0
+joined, 1 left)" for the close.
+
+*** Design as built
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d62c2332b3a
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+#+begin_example
+ event loop, source results pass
+   └─ SessionRuntime::extension_reload_pass
+        source views of every live window, in frame tree order
+        └─ ExtRegistry::pass (frame-owned, FrameId explicit)
+             host.poll ─ reconcile members (joined / left)
+             fan out: ExtConsumer::ext_stage per window
+               (first window on a buffer stages the outline)
+             any failed ─> host.reject, drop all staging
+             all staged ─> host.commit, ext_adopt in every window
+             deadline past ─> host.reject
+#+end_example
+
+- [[file-rev:acf09e1a8:src/tui/ext_registry.rs][src/tui/ext_registry.rs]]:
+  the =ExtConsumer= capability, the members and the vote.
+- [[file-rev:acf09e1a8:src/tui/source_view.rs][src/tui/source_view.rs]]:
+  the source view implements =ExtConsumer=. It holds its staged outputs
+  until the registry adopts them, and a split copies its origin's
+  annotations, generation and extension outline.
+- [[file-rev:acf09e1a8:src/tui/frame_state.rs][src/tui/frame_state.rs]]
+  and [[file-rev:acf09e1a8:src/tui/navigation/windows.rs][windows.rs]]:
+  the frame collects every live window's source view, selected or not, and
+  runs the pass. A source view's own poll no longer commits.
+
+*** Multiple source views on main
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d61817ae8a6
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+- C1126 recorded one source view per frame. On main, split windows were
+  already separate source views. Selected and parked views were each
+  polled, and each ran its own C1126 staging and commit. Reading that code,
+  the first window to stage committed, and its peers adopted in later
+  passes. That means a torn frame across split windows. The spike did not
+  measure this on the C1126 binary.
+- Nothing blocked the spike. The one missing piece was copying the
+  extension outputs into a split's new view. Without it, the new window
+  restarted the built-in outline and showed no spans until it caught up.
+
+*** Limits and observations
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d609cb954f1
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+- Views held outside live windows are not members: a window's buffer
+  history and buried providers. Such a view shows its old outputs when
+  brought back, until it catches up, which is the catch-up gap above.
+- The first frame drawn from a new version reports the latency, from
+  whichever window draws first.
+- The staging-delay environment variable is a spike test hook, read once
+  at startup.
+- The branch inherits C1126's guard-test failures (context routes, TUI
+  imports from outside the TUI, mode names outside the loader, environment
+  reads after startup, unnamed threads). The workspace tests showed one
+  more failure, a zoxide fallback test failing with "Text file busy". It
+  is unrelated to this change and looks like a race on an executable
+  written under concurrent builds.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1c0e2-94bb-7576-b24d-5d5fe571a575
+:ADDED: [2026-11-09 Mon 08:17]
+:END:
+#+begin_src sh
+git switch claude/C1133
+# Versioned and broken guest components (target/ext-guest/reload).
+spike/build-reload-guests.sh
+# Registry and reload protocol tests, single and multi-window.
+scripts/guarded-cargo test --features ext-wasmtime-compile --bin pere ext_re -- --include-ignored --skip harness
+# Frame consistency across split windows, then the single-window check.
+scripts/guarded-cargo build --features ext-wasmtime-compile --bin pere
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte p.wcwidth ])' \
+  --command python3 scripts/frame_check.py --binary target/debug/pere --reload-guests target/ext-guest/reload --reload-split
+nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte p.wcwidth ])' \
+  --command python3 scripts/frame_check.py --binary target/debug/pere --reload-guests target/ext-guest/reload
+#+end_src
