@@ -68,3 +68,50 @@ allocation on the warm tree redraw.
 :END:
 
 Reproduce with the crafted file, switch names to ranges or budget them, prove parity, measure.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c123-6f17-75c7-84c5-3847ae807565
+:ADDED: [2026-11-09 Mon 09:28]
+:END:
+
+Every nesting outline (Rust and the other declaration outlines, tags-query
+outlines, JSON and TOML) now builds an entry's qualified name through one
+shared function, [[file-rev:e7a96ce80:src/source_outline.rs][source_outline::qualify]],
+from its parent's name and its own label. A name longer than =QUALIFIED_MAX=
+(256 bytes) keeps the nearest ancestors that fit after =… /=, or only the
+label when none fits. The rule depends only on the entry's ancestry, so whole,
+piece-wise and bounded outlines name an entry alike; a per-outline budget was
+rejected because it would make the same entry's name depend on which outline
+produced it (zoom matching compares bounded and whole outlines by name). The
+outline is never truncated, so no =*log*= notice is needed: the =…= in a
+shortened name is the visible marker.
+
+| Measure                                        | Before   | After       |
+|------------------------------------------------+----------+-------------|
+| =pere --tree= peak RSS, crafted 44 KB file     | 185 MB   | 22 MB       |
+| Same, empty JSON document (process baseline)   | 13 MB    | 11 MB       |
+| Outline heap per byte of the crafted file      | ~3,500   | 122         |
+| Growth with nesting depth                      | linear   | none        |
+
+Peak figures are debug builds, three runs each, all within 0.5 MB. The
+remaining 122 bytes a byte are the cost of one ~200-byte entry for every
+three-byte =[],= plus the shortened names (at most the limit each). A crafted
+1 MB file is therefore bounded at about 125 MB instead of about 10 GB.
+
+- Fixture: =tests/fixtures/outline/json-deep-keys.json=
+  (the C1124 shape: 255 nested objects with 72-character keys above 8,000
+  empty arrays). =--tree= output on it is byte-identical before and after.
+- Parity: every JSON file in the repository and a 100 KB synthetic document
+  keep each qualified name equal to its ancestors' labels joined by =/=;
+  only the fixture's names are shortened, to the full name's tail. Over every
+  outlined file in the repository (Rust, TOML, JSON and the other modes)
+  no name other than the fixture's reaches the limit; at 128 bytes, 36 real
+  names (mostly test impls nested in functions) would have been shortened.
+- Allocation: the warm source tree redraw test now also covers the fixture at
+  100 and 54 columns and still allocates nothing; the change touches only
+  outline construction on the worker.
+- Open: names are still owned strings per entry. Byte ranges with qualified
+  names derived from parent links on display would remove the copy, but every
+  consumer of =Symbol::qualified= (the =M-t= picker, tree search, reload
+  position keys, zoom matching) borrows it as a string today.

@@ -62,6 +62,78 @@ impl Symbol {
     }
 }
 
+/// The longest qualified name an outline entry keeps, in bytes. A qualified
+/// name repeats every ancestor's label, so without a limit a deep entry's
+/// name grows with its depth and an outline's memory with depth times
+/// entries: a crafted 44 KB JSON file needed 180 MB. With it, an entry's
+/// qualified name costs at most this much beyond its own label, whatever
+/// its depth.
+pub(crate) const QUALIFIED_MAX: usize = 256;
+
+/// What replaces the ancestors a shortened qualified name leaves out.
+const ELIDED: &str = "… / ";
+
+/// The qualified name of an entry labelled `label` under `parent` (that
+/// entry's own qualified name and spans), with `label_spans` shifted to
+/// their place after the parent's. A name longer than [`QUALIFIED_MAX`]
+/// keeps the nearest ancestors that fit, after [`ELIDED`]; when none fits
+/// it is the elision and the label alone. The name depends only on the
+/// entry's ancestry, so every outline of the same entry (whole, by piece or
+/// bounded) names it alike. One function for every mode that nests.
+pub(crate) fn qualify(
+    parent: Option<(&str, &[LabelSpan])>,
+    label: &str,
+    label_spans: &[LabelSpan],
+) -> (String, Vec<LabelSpan>) {
+    const SEPARATOR: &str = " / ";
+    // Spans start at or after `from` in their text, which begins at `to` in
+    // the qualified name.
+    let moved = |from: usize, to: usize| {
+        move |span: &LabelSpan| LabelSpan {
+            bytes: span.bytes.start - from + to..span.bytes.end - from + to,
+            role: span.role,
+        }
+    };
+    let Some((parent, parent_spans)) = parent else {
+        return (label.to_owned(), label_spans.to_vec());
+    };
+    let tail = SEPARATOR.len() + label.len();
+    // The start of the parent's part that is kept, and what goes before it.
+    let (keep, prefix) = if parent.len() + tail <= QUALIFIED_MAX {
+        (0, "")
+    } else {
+        let room = QUALIFIED_MAX.saturating_sub(ELIDED.len() + tail);
+        let fits = parent
+            .match_indices(SEPARATOR)
+            .map(|(at, _)| at + SEPARATOR.len())
+            .find(|start| parent.len() - start <= room);
+        match fits {
+            Some(start) => (start, ELIDED),
+            None => {
+                let mut qualified = String::with_capacity(ELIDED.len() + label.len());
+                qualified.push_str(ELIDED);
+                qualified.push_str(label);
+                let spans = label_spans.iter().map(moved(0, ELIDED.len())).collect();
+                return (qualified, spans);
+            }
+        }
+    };
+    let kept = &parent[keep..];
+    let mut qualified = String::with_capacity(prefix.len() + kept.len() + tail);
+    qualified.push_str(prefix);
+    qualified.push_str(kept);
+    qualified.push_str(SEPARATOR);
+    let label_at = qualified.len();
+    qualified.push_str(label);
+    let spans = parent_spans
+        .iter()
+        .filter(|span| span.bytes.start >= keep)
+        .map(moved(keep, prefix.len()))
+        .chain(label_spans.iter().map(moved(0, label_at)))
+        .collect();
+    (qualified, spans)
+}
+
 /// The names one outline entry is addressed by.
 #[derive(Default)]
 struct Names {
@@ -531,8 +603,8 @@ fn declaration_labels(
 ) -> Vec<Symbol> {
     let mut cursor = root.walk();
     let mut result = Vec::new();
-    let mut ancestors = Vec::<String>::new();
-    let mut ancestor_spans = Vec::<Vec<LabelSpan>>::new();
+    // The outline index of each enclosing declaration.
+    let mut ancestors = Vec::<usize>::new();
     let mut parent_depths = Vec::new();
     let mut depth = 0usize;
     loop {
@@ -549,41 +621,26 @@ fn declaration_labels(
         }) = label
         {
             ancestors.truncate(depth);
-            ancestor_spans.truncate(depth);
             let label_spans = spans(node, &label);
-            let mut qualified_spans = Vec::new();
-            let mut shift = 0;
-            for (parent, roles) in ancestors.iter().zip(&ancestor_spans) {
-                qualified_spans.extend(roles.iter().map(|span| LabelSpan {
-                    bytes: span.bytes.start + shift..span.bytes.end + shift,
-                    role: span.role,
-                }));
-                shift += parent.len() + " / ".len();
-            }
-            qualified_spans.extend(label_spans.iter().map(|span| LabelSpan {
-                bytes: span.bytes.start + shift..span.bytes.end + shift,
-                role: span.role,
-            }));
-            let qualified = if ancestors.is_empty() {
-                label.clone()
-            } else {
-                format!("{} / {label}", ancestors.join(" / "))
-            };
+            let parent = ancestors.last().map(|index| {
+                let parent: &Symbol = &result[*index];
+                (parent.qualified.as_str(), parent.qualified_spans.as_slice())
+            });
+            let (qualified, qualified_spans) = qualify(parent, &label, &label_spans);
+            ancestors.push(result.len());
             result.push(Symbol {
                 preamble: false,
                 line: node.start_position().row + 1,
                 end_line: node.end_position().row + usize::from(node.end_position().column > 0),
                 depth,
-                label: label.clone(),
-                label_spans: label_spans.clone(),
+                label,
+                label_spans,
                 qualified_spans,
                 qualified,
                 name,
                 aliases,
                 scope,
             });
-            ancestors.push(label);
-            ancestor_spans.push(label_spans);
         }
         if cursor.goto_first_child() {
             parent_depths.push(depth);

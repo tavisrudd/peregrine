@@ -150,25 +150,14 @@ fn build_symbols(
                 role: LabelRole::Name,
             },
         ];
-        let (qualified, qualified_spans) = if let Some(parent) = parent {
+        let parent = parent.map(|parent| {
             let ancestor = &symbols[parent];
-            let shift = ancestor.qualified.len() + 3;
-            let mut spans = ancestor
-                .qualified_spans
-                .iter()
-                .map(|span| LabelSpan {
-                    bytes: span.bytes.start..span.bytes.end,
-                    role: span.role,
-                })
-                .collect::<Vec<_>>();
-            spans.extend(label_spans.iter().map(|span| LabelSpan {
-                bytes: span.bytes.start + shift..span.bytes.end + shift,
-                role: span.role,
-            }));
-            (format!("{} / {label}", ancestor.qualified), spans)
-        } else {
-            (label.clone(), label_spans.clone())
-        };
+            (
+                ancestor.qualified.as_str(),
+                ancestor.qualified_spans.as_slice(),
+            )
+        });
+        let (qualified, qualified_spans) = super::qualify(parent, &label, &label_spans);
         symbols.push(Symbol {
             preamble: false,
             line: source_index.line(definition.bytes.start),

@@ -726,3 +726,207 @@ fn tree_sitter_allocates_from_the_process_heap() {
         [("tree", true), ("root subtree", true), ("parser", true)]
     );
 }
+
+fn span(bytes: std::ops::Range<usize>, role: LabelRole) -> LabelSpan {
+    LabelSpan { bytes, role }
+}
+
+#[test]
+fn qualify_joins_short_names_and_moves_label_spans_after_the_parent() {
+    let (root, root_spans) = qualify(None, "mod a", &[span(0..3, LabelRole::Keyword)]);
+    assert_eq!(root, "mod a");
+    assert_eq!(root_spans, [span(0..3, LabelRole::Keyword)]);
+    let (child, child_spans) = qualify(
+        Some((&root, &root_spans)),
+        "fn b",
+        &[span(0..2, LabelRole::Keyword), span(3..4, LabelRole::Name)],
+    );
+    assert_eq!(child, "mod a / fn b");
+    assert_eq!(
+        child_spans,
+        [
+            span(0..3, LabelRole::Keyword),
+            span(8..10, LabelRole::Keyword),
+            span(11..12, LabelRole::Name),
+        ]
+    );
+}
+
+#[test]
+fn qualify_keeps_the_nearest_ancestors_that_fit() {
+    let key = |n: usize| format!("{n:02}{}", "k".repeat(28));
+    let mut parent: Option<(String, Vec<LabelSpan>)> = None;
+    let mut full = String::new();
+    for n in 0..12 {
+        let label = key(n);
+        let spans = [span(0..2, LabelRole::Name)];
+        let (qualified, qualified_spans) = qualify(
+            parent
+                .as_ref()
+                .map(|(name, spans)| (name.as_str(), spans.as_slice())),
+            &label,
+            &spans,
+        );
+        full = if full.is_empty() {
+            label.clone()
+        } else {
+            format!("{full} / {label}")
+        };
+        assert!(qualified.len() <= QUALIFIED_MAX, "{qualified}");
+        if full.len() <= QUALIFIED_MAX {
+            assert_eq!(qualified, full);
+        } else {
+            // The nearest ancestors after the elision: the full name's tail,
+            // cut at a separator, as long as it fits.
+            let tail = qualified.strip_prefix(ELIDED).expect("elided");
+            assert!(full.ends_with(&format!(" / {tail}")), "{qualified}");
+            assert!(ELIDED.len() + tail.len() + " / ".len() + key(0).len() > QUALIFIED_MAX);
+        }
+        // Every span still covers a two-digit number, its own label's included.
+        assert!(qualified_spans
+            .iter()
+            .all(|span| qualified[span.bytes.clone()].parse::<usize>().is_ok()));
+        assert_eq!(
+            &qualified[qualified_spans.last().unwrap().bytes.clone()],
+            &label[..2]
+        );
+        parent = Some((qualified, qualified_spans));
+    }
+    // A label too long for any ancestor keeps only the elision.
+    let long = "x".repeat(QUALIFIED_MAX);
+    let (qualified, spans) = qualify(
+        parent
+            .as_ref()
+            .map(|(name, spans)| (name.as_str(), spans.as_slice())),
+        &long,
+        &[span(0..1, LabelRole::Name)],
+    );
+    assert_eq!(qualified, format!("{ELIDED}{long}"));
+    assert_eq!(
+        spans,
+        [span(ELIDED.len()..ELIDED.len() + 1, LabelRole::Name)]
+    );
+}
+
+/// The heap an outline holds: its entries and every string and list they own.
+fn outline_bytes(symbols: &Vec<Symbol>) -> usize {
+    let spans = |spans: &Vec<LabelSpan>| spans.capacity() * std::mem::size_of::<LabelSpan>();
+    symbols.capacity() * std::mem::size_of::<Symbol>()
+        + symbols
+            .iter()
+            .map(|symbol| {
+                symbol.label.capacity()
+                    + symbol.qualified.capacity()
+                    + symbol.name.capacity()
+                    + spans(&symbol.label_spans)
+                    + spans(&symbol.qualified_spans)
+                    + symbol.aliases.capacity() * std::mem::size_of::<String>()
+                    + symbol.aliases.iter().map(String::capacity).sum::<usize>()
+                    + symbol.scope.as_ref().map_or(0, String::capacity)
+            })
+            .sum::<usize>()
+}
+
+/// The decoder fuzzing spike's input: 255 nested objects with 72-character
+/// keys above 8,000 empty arrays. Every array's qualified name used to repeat
+/// all 255 keys, about 20 KB an entry, so the outline of this 44 KB file
+/// took 180 MB.
+const DEEP_KEYS_JSON: &str = include_str!("../../tests/fixtures/outline/json-deep-keys.json");
+
+#[test]
+fn deep_json_keys_cost_a_bounded_multiple_of_the_text() {
+    let symbols = parse(Path::new("deep-keys.json"), DEEP_KEYS_JSON.as_bytes());
+    assert_eq!(symbols.len(), 255 + 8000);
+    assert!(symbols
+        .iter()
+        .all(|symbol| symbol.qualified.len() <= QUALIFIED_MAX));
+    let leaf = symbols.last().unwrap();
+    assert_eq!(leaf.depth, 255);
+    assert!(leaf.qualified.starts_with(ELIDED), "{}", leaf.qualified);
+    assert!(leaf.qualified.ends_with(" / [7999]"), "{}", leaf.qualified);
+    // Each three-byte `[],` is one entry, so the entries alone (with the
+    // list's spare capacity) cost about seventy-five bytes a byte of text,
+    // and each qualified name adds at most QUALIFIED_MAX, about eighty more:
+    // 122 a byte here, where the whole ancestry in every name was about
+    // 3,500 and grew with the nesting.
+    let bytes = outline_bytes(&symbols);
+    let per_byte = bytes / DEEP_KEYS_JSON.len();
+    assert!(
+        per_byte <= 160,
+        "{bytes} outline bytes for {} bytes of JSON ({per_byte} a byte)",
+        DEEP_KEYS_JSON.len()
+    );
+}
+
+/// A JSON document like the guest-boundary measurements' corpus: modules
+/// with nested objects, named array entries, escapes and non-ASCII keys.
+fn synthetic_json(bytes: usize) -> String {
+    let mut out = String::from("{\n  \"modules\": [\n");
+    let mut item = 0usize;
+    while out.len() < bytes {
+        if item > 0 {
+            out.push_str(",\n");
+        }
+        let n = item;
+        out.push_str(&format!(
+            "    {{\"name\": \"module_{n}\", \"id\": {n}, \"note\": \"tab\\tquote\\\" é {n}\",\n     \
+             \"fixtures\": {{\"main\": {{\"hex\": \"{n:x}\", \"list\": [1, 2, {{\"k\": [ ]}}]}}, \"ключ_{n}\": {{}}}},\n     \
+             \"calls\": [{{\"label\": \"prepare_{n}\", \"input\": \"long scalar {n}\"}}, [[{{\"title\": \"deep\\u0041\"}}]], {{}}]}}"
+        ));
+        item += 1;
+    }
+    out.push_str("\n  ],\n  \"trailer\": {\"done\": true}\n}\n");
+    out
+}
+
+/// Whole-file parity on the JSON corpus (every JSON file in the repository
+/// and a synthetic document): each qualified name is still its ancestors'
+/// labels and its own joined by ` / `, as it was before names were bounded,
+/// and only a name longer than QUALIFIED_MAX is shortened, to that full
+/// name's tail.
+#[test]
+fn json_corpus_qualified_names_join_their_ancestry() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut documents: Vec<(String, Vec<u8>)> = ignore::Walk::new(root)
+        .map(|entry| entry.unwrap().into_path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .map(|path| (path.display().to_string(), std::fs::read(&path).unwrap()))
+        .collect();
+    assert!(documents
+        .iter()
+        .any(|(path, _)| path.ends_with("node-types.json")));
+    documents.push((
+        "synthetic.json".to_owned(),
+        synthetic_json(100_000).into_bytes(),
+    ));
+    let mut shortened = 0;
+    for (path, source) in &documents {
+        let symbols = parse(Path::new("corpus.json"), source);
+        let mut ancestry: Vec<&str> = Vec::new();
+        for symbol in &symbols {
+            ancestry.truncate(symbol.depth);
+            assert_eq!(ancestry.len(), symbol.depth, "{path}: {}", symbol.label);
+            ancestry.push(&symbol.label);
+            let full = ancestry.join(" / ");
+            if full.len() <= QUALIFIED_MAX {
+                assert_eq!(symbol.qualified, full, "{path}");
+            } else {
+                shortened += 1;
+                let tail = symbol.qualified.strip_prefix(ELIDED).expect("elided");
+                assert!(full.ends_with(tail), "{path}: {}", symbol.qualified);
+            }
+        }
+    }
+    // Only the crafted fixture nests deep enough to shorten a name.
+    assert_eq!(shortened, symbols_shortened_in_fixture());
+}
+
+fn symbols_shortened_in_fixture() -> usize {
+    parse(Path::new("deep-keys.json"), DEEP_KEYS_JSON.as_bytes())
+        .iter()
+        .filter(|symbol| symbol.qualified.starts_with(ELIDED))
+        .count()
+}

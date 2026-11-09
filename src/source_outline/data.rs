@@ -48,22 +48,22 @@ fn push(
     node: Node<'_>,
     depth: usize,
     entry: Entry,
-    parent: &str,
+    parent: Option<usize>,
 ) -> usize {
     let Entry {
         label,
         name,
         aliases,
     } = entry;
-    let qualified = if parent.is_empty() {
-        label.clone()
-    } else {
-        format!("{parent} / {label}")
-    };
+    let parent = parent.map(|index| {
+        let parent = &result[index];
+        (parent.qualified.as_str(), parent.qualified_spans.as_slice())
+    });
+    let (qualified, qualified_spans) = super::qualify(parent, &label, &[]);
     result.push(Symbol {
         preamble: false,
         label_spans: Vec::new(),
-        qualified_spans: Vec::new(),
+        qualified_spans,
         line: node.start_position().row + 1,
         end_line: end_line(node),
         depth,
@@ -185,18 +185,17 @@ fn json_outline(root: Node<'_>, source: &[u8], result: &mut Vec<Symbol>) {
             stack.pop();
             continue;
         };
-        let parent_name = parent.map_or(String::new(), |index| result[index].qualified.clone());
         if depth >= JSON_MAX_DEPTH {
             // One marker for the whole file, in place of everything deeper.
             if !truncated {
                 truncated = true;
                 let entry =
                     Entry::named(format!("… nesting beyond {JSON_MAX_DEPTH} levels omitted"));
-                push(result, item.span, depth, entry, &parent_name);
+                push(result, item.span, depth, entry, parent);
             }
             continue;
         }
-        let index = push(result, item.span, depth, item.entry, &parent_name);
+        let index = push(result, item.span, depth, item.entry, parent);
         stack.push(JsonFrame {
             items: json_items(item.value, source).into_iter(),
             depth: depth + 1,
@@ -213,7 +212,13 @@ pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     result
 }
 
-fn toml_pair(node: Node<'_>, source: &[u8], depth: usize, parent: &str, result: &mut Vec<Symbol>) {
+fn toml_pair(
+    node: Node<'_>,
+    source: &[u8],
+    depth: usize,
+    parent: Option<usize>,
+    result: &mut Vec<Symbol>,
+) {
     let Some(key) = node.named_child(0) else {
         return;
     };
@@ -282,7 +287,7 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
         if node.kind() == "pair" {
-            toml_pair(node, source, 0, "", &mut result);
+            toml_pair(node, source, 0, None, &mut result);
             continue;
         }
         if !matches!(node.kind(), "table" | "table_array_element") {
@@ -300,15 +305,15 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
                 latest.get(&path[..length]).copied()
             })
             .max();
-        let (depth, parent_name, own_name) =
+        let (depth, parent_index, own_name) =
             if let Some((prefix_length, index, _)) = parent.map(|position| &tables[position]) {
                 (
                     result[*index].depth + 1,
-                    result[*index].qualified.clone(),
+                    Some(*index),
                     path[*prefix_length..].join("."),
                 )
             } else {
-                (0, String::new(), path.join("."))
+                (0, None, path.join("."))
             };
         let kind = if node.kind() == "table_array_element" {
             "array"
@@ -326,7 +331,7 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
                 entry.aliases.push(name);
             }
         }
-        let index = push(&mut result, node, depth, entry, &parent_name);
+        let index = push(&mut result, node, depth, entry, parent_index);
         // Only the enclosing chain grows: an earlier sibling element of the
         // same array table shares the key prefix but does not contain this one.
         let mut ancestor = parent;
@@ -335,13 +340,12 @@ fn toml_scanning(root: Node<'_>, source: &[u8], mut parent_step: impl FnMut()) -
             result[*parent_index].end_line = result[*parent_index].end_line.max(end_line(node));
             ancestor = *next;
         }
-        let qualified = result[index].qualified.clone();
         let mut child_cursor = node.walk();
         for pair in node
             .named_children(&mut child_cursor)
             .filter(|child| child.kind() == "pair")
         {
-            toml_pair(pair, source, depth + 1, &qualified, &mut result);
+            toml_pair(pair, source, depth + 1, Some(index), &mut result);
         }
         parent_step();
         let length = path.len();

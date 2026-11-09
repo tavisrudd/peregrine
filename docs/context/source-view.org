@@ -850,6 +850,21 @@ separate allocation cost. Source-worker lifecycle regressions live in
   entry) remain the outline's memory. Headless =--tree=, line =--zoom=
   targets and unbounded name targets still parse with =source_outline::parse=,
   as does reload's fallback for an old outline that was not ready.
+- Every nesting outline (declarations, tags queries, JSON and TOML) builds
+  an entry's qualified name and its spans through one function,
+  =source_outline::qualify=, from its parent's name and its own label. A name
+  longer than =QUALIFIED_MAX= keeps the nearest ancestors that
+  fit after =… /=, or only the label when none fits; ancestor spans before
+  the cut are dropped. The name depends only on the entry's ancestry, so
+  whole, piece and bounded outlines agree. Without the limit a deep entry's
+  name repeated every ancestor's label: a crafted 44 KB JSON file
+  (=tests/fixtures/outline/json-deep-keys.json=) took 180 MB. With it, an
+  entry's name costs at most the limit beyond its label, so the outline stays
+  linear in the text. Debt: names are still owned strings per entry; storing
+  them as byte ranges and deriving qualified names from parent links on
+  display (the C1106 range fact table) would remove the per-entry copy, but
+  every consumer of =Symbol::qualified= (the =M-.= picker, tree search,
+  reload's position keys, zoom matching) borrows it as a string today.
 - The JSON outline walks containers with an explicit heap stack, so nesting costs
   no worker thread stack (a stack overflow aborts the process). It lists at most 256
   levels and ends the listing with one marker entry. The Elisp outline likewise

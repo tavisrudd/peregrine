@@ -1958,9 +1958,16 @@ fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
 #[test]
 fn warm_source_tree_redraw_does_not_allocate() {
     use super::super::ScreenPresenter;
-    let source: String = (0..60).map(|i| format!("fn case_{i}() {{}}\n")).collect();
-    for width in [100, 54] {
-        let (mut view, path) = open_ready("tree-alloc", "rs", &source, None);
+    let rust: String = (0..60).map(|i| format!("fn case_{i}() {{}}\n")).collect();
+    // Deep JSON keys whose qualified names the outline shortens.
+    let json = include_str!("../../../tests/fixtures/outline/json-deep-keys.json");
+    for (width, extension, source) in [
+        (100, "rs", rust.as_str()),
+        (54, "rs", rust.as_str()),
+        (100, "json", json),
+        (54, "json", json),
+    ] {
+        let (mut view, path) = open_ready("tree-alloc", extension, source, None);
         view.resize(width, 30);
         view.set_tree_only(true);
         let mut frame = Canvas::default();
@@ -1978,7 +1985,10 @@ fn warm_source_tree_redraw_does_not_allocate() {
         };
         sweep(&mut view);
         let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
-        assert_eq!(count, 0, "warm source tree redraw allocated at {width}");
+        assert_eq!(
+            count, 0,
+            "warm {extension} tree redraw allocated at {width}"
+        );
         fs::remove_file(path).unwrap();
     }
 }
