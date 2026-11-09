@@ -107,21 +107,9 @@ fn multiplex_stdout_overflow_reaches_probe_error() {
     ) {
         return;
     }
-    use std::os::unix::fs::PermissionsExt;
-    let fixture = crate::test_fixtures::FixtureDir::new(&[(
-        "ra-multiplex",
-        b"#!/bin/sh\nhead -c 1048577 /dev/zero\n",
-    )]);
-    std::fs::set_permissions(
-        fixture.path().join("ra-multiplex"),
-        std::fs::Permissions::from_mode(0o755),
-    )
-    .unwrap();
-    let mut paths = vec![fixture.path().to_owned()];
-    paths.extend(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
-    ));
-    std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
+    let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+    fixture.executable("ra-multiplex", b"#!/bin/sh\nhead -c 1048577 /dev/zero\n");
+    fixture.prepend_to_path();
     let error = RaMultiplex
         .serving(fixture.path(), &WorkerPermit::for_test())
         .unwrap_err();

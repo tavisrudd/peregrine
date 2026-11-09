@@ -9,6 +9,11 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Executable fixtures published without an inheritable writer.
+#[cfg(unix)]
+#[path = "../../src/test_executable.rs"]
+pub mod test_executable;
+
 /// Private config, state and cache directories for the viewer runs of one test.
 ///
 /// The directories are removed when the sandbox is dropped. Keep the sandbox

@@ -181,13 +181,21 @@ test executable as the long-lived client; the production five-second child
 limit, five-second cancellation completion check and reaping assertions
 remain unchanged.
 
-Link-handoff executable fixtures write their staging scripts in a short-lived
-shell child, wait for its exit, then rename the closed file into place. The test
-process never opens that inode for writing: a parallel fork therefore cannot
-inherit its writer and cause ETXTBSY after the parent closes its own handle.
-The Linux regression retains a writer in a sibling process, verifies the old
-inode cannot execute after the parent closes it, and executes the replacement
-while that inherited writer remains alive.
+Every test that writes an executable and then runs it publishes the file
+through =publish_executable= or =copy_executable= in =src/test_executable.rs=:
+=FixtureDir::executable= for unit tests, the link-handoff and zoxide database
+fixtures directly, and the integration tests through =tests/common=. The helper
+writes a uniquely named staging file in a short-lived shell child, waits for its
+exit, then renames the closed file into place. The test process never opens that
+inode for writing: a child that a sibling test thread forks cannot inherit its
+writer and cause ETXTBSY after the parent closes its own handle. The rename
+replaces a previous publication instead of rewriting it, so a writer inherited
+from that one never reaches the new file. A test that writes a stub with
+=fs::write=, =fs::copy= or an in-process temporary file and then executes it
+reintroduces the race. The Linux regressions hold a writer in a sibling process
+(=InheritedWriter=), check that the old inode cannot execute after the parent
+closes its handle, and execute the republished file, including the zoxide
+fallback stub, while that inherited writer remains alive.
 
 * Org link maintenance
 :PROPERTIES:

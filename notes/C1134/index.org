@@ -68,3 +68,32 @@ followed by execution.
 :END:
 
 Move the C934 publication into a shared helper, use it in the zoxide tests, prove it under load.
+
+Result: every test that writes an executable and then runs it now publishes it
+through one helper, =publish_executable= or =copy_executable= in
+=src/test_executable.rs=. The helper writes a uniquely named staging file in a
+short-lived shell child, waits for its exit, then renames it into place, so no
+thread of the test process holds a writer that a sibling test's child could
+inherit. The link-handoff fixture, which held the original C934 copy, now
+delegates to it, and =FixtureDir::executable= (previously an in-process
+temporary file, the same race) is a thin wrapper over it.
+
+Converted: the zoxide database stub (=fixture_settings=) and the zoxide deadline
+stub, the link-handoff =Fixture::script=, =FixtureDir::executable= and so every
+caller of it (directory content, path lookup, worker pool, mark picker,
+presenter, file picker and file information fetch tests), the rust-analyzer
+multiplex stub in the LSP tests, and the renamed copy of the =pere= binary in
+the =output_style= integration test, which reaches the helper through
+=tests/common=. =rg= finds no other test that writes a stub and executes it.
+
+Regression: =fallback_stub_survives_a_writer_inherited_by_a_sibling_child=
+holds a writer to the published zoxide stub in a sibling child, republishes
+the stub and loads a database that falls back to it. With the former
+=fs::write= fixture it fails with "Zoxide fallback (UnsupportedFormat) failed:
+Text file busy (os error 26)"; with the helper it passes. The C934 regression
+moved beside the helper as =republication_replaces_an_inode_with_an_inherited_writer=.
+
+Under load: the zoxide, link-handoff, helper, file information fetch, path
+lookup and LSP tests ran 500 times in a row with sixteen test threads while a
+workspace clippy build and other agents' builds ran (load average up to 11),
+with no failures.

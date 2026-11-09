@@ -32,9 +32,6 @@ use std::{
     time::Duration,
 };
 
-#[cfg(test)]
-use std::process::Stdio;
-
 const LINK_HANDOFF_LIMIT: Duration = Duration::from_secs(5);
 const LINK_HANDOFF_STDOUT_LIMIT: usize = 64 * 1024;
 const LINK_HANDOFF_STDERR_LIMIT: usize = 16 * 1024;

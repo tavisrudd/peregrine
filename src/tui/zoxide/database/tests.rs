@@ -233,12 +233,10 @@ fn symlink_policy_matches_upstream_and_dangling_links_are_absent() {
 
 #[cfg(unix)]
 fn fixture_settings(dir: &Path) -> (Settings, PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
     let executable = dir.join("zoxide-stub");
     let calls = dir.join("calls");
     // All controlled shell arguments are quoted; this fixture never uses env mutation.
-    fs::write(&executable, "#!/bin/sh\nprintf 'call\\n' >> \"$_ZO_DATA_DIR/calls\"\nprintf '/from-process\\n/from-process\\n/from-process/./raw\\n'\n").unwrap();
-    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    crate::test_fixtures::publish_executable(&executable, b"#!/bin/sh\nprintf 'call\\n' >> \"$_ZO_DATA_DIR/calls\"\nprintf '/from-process\\n/from-process\\n/from-process/./raw\\n'\n");
     let mut settings = Settings::empty();
     settings.policy_mut().data_dir = Some(dir.to_owned());
     settings.startup_root = Some(dir.to_owned());
@@ -271,6 +269,28 @@ fn native_supported_files_never_spawn_and_temp_files_are_ignored() {
     .unwrap();
     assert_eq!(settings.load(&permit).unwrap(), [fixture.path()]);
     assert!(!calls.exists());
+}
+
+/// The stub stays executable while a sibling test's child holds a writer
+/// inherited from an earlier publication: an in-place rewrite of the stub
+/// (the former `fs::write` fixture) fails here with ETXTBSY.
+#[cfg(target_os = "linux")]
+#[test]
+fn fallback_stub_survives_a_writer_inherited_by_a_sibling_child() {
+    let fixture = tempfile::tempdir().unwrap();
+    let (settings, _) = fixture_settings(fixture.path());
+    let holder = crate::test_fixtures::InheritedWriter::hold(Path::new(&settings.executable));
+    let (settings, calls) = fixture_settings(fixture.path());
+    fs::write(fixture.path().join("db.zo"), 4u32.to_le_bytes()).unwrap();
+    assert_eq!(
+        settings.load(&WorkerPermit::for_test()).unwrap(),
+        [
+            PathBuf::from("/from-process"),
+            PathBuf::from("/from-process/./raw")
+        ]
+    );
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "call\n");
+    holder.release();
 }
 
 #[cfg(unix)]
@@ -820,7 +840,10 @@ fn fallback_obeys_the_initiating_request_deadline() {
     let fixture = tempfile::tempdir().unwrap();
     let (settings, _) = fixture_settings(fixture.path());
     fs::write(fixture.path().join("db.zo"), 4u32.to_le_bytes()).unwrap();
-    fs::write(&settings.executable, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
+    crate::test_fixtures::publish_executable(
+        Path::new(&settings.executable),
+        b"#!/bin/sh\nwhile :; do :; done\n",
+    );
     let job = crate::worker::WorkerJob::spawn_with_deadline(
         "Zoxide deadline fixture",
         Duration::from_millis(100),

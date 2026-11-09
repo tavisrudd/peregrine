@@ -179,14 +179,9 @@ fn open_terminal_pair() -> (std::fs::File, std::fs::File) {
 
 #[cfg(target_os = "linux")]
 fn renamed_executable() -> (tempfile::TempDir, std::path::PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("renamed-preview");
-    std::fs::copy(env!("CARGO_BIN_EXE_pere"), &path).unwrap();
-    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(&path, permissions).unwrap();
+    common::test_executable::copy_executable(&path, env!("CARGO_BIN_EXE_pere").as_ref());
     (directory, path)
 }
 

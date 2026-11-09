@@ -84,6 +84,8 @@ pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/import_guard.rs",
     "src/org_corpus.rs",
     "src/test_fixtures.rs",
+    "src/test_executable.rs",
+    "src/test_executable/tests.rs",
     "src/query/provider/tests.rs",
     "src/directory/tests.rs",
     "src/tui/alloc_regression.rs",
@@ -384,6 +386,15 @@ pub(crate) fn socket_fixture() -> tempfile::TempDir {
 mod test_root;
 pub(crate) use test_root::fixture_temp_root;
 
+#[cfg(unix)]
+#[path = "test_executable.rs"]
+mod test_executable;
+#[cfg(unix)]
+pub(crate) use test_executable::{publish_executable, InheritedWriter};
+#[cfg(unix)]
+#[path = "test_executable/tests.rs"]
+mod test_executable_tests;
+
 pub(crate) struct FixtureDir {
     root: PathBuf,
 }
@@ -409,19 +420,13 @@ impl FixtureDir {
         &self.root
     }
 
-    /// Publish only after the executable writer is closed.
+    /// Publish an executable through [`publish_executable`], which never
+    /// holds a writer a sibling test's child could inherit.
     #[cfg(unix)]
     pub(crate) fn executable(&self, name: &str, bytes: &[u8]) {
-        use std::io::Write;
-        use std::os::unix::fs::PermissionsExt;
         let path = self.root.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap()).unwrap();
-        file.write_all(bytes).unwrap();
-        file.as_file()
-            .set_permissions(std::fs::Permissions::from_mode(0o755))
-            .unwrap();
-        file.into_temp_path().persist(path).unwrap();
+        publish_executable(&path, bytes);
     }
 
     /// Process-wide mutation: call only inside a run_isolated child.
