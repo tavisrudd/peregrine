@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1168
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1154 guard found them unreachable, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c248-d841-7096-968f-dc60e0127a3f
+:ADDED: [2026-11-09 Mon 14:48]
+:DEPENDS_ON: C1154
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1154 [2026-11-09 Mon 14:48]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1168 — LaTeX environments carry source runs
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c248-d841-7096-968f-dc5fd38f1bbb
+:ADDED: [2026-11-09 Mon 14:48]
+:END:
+
+Org documents with a LaTeX environment such as =\\begin{equation}= ... =\\end{equation}=. The renderer draws it as a framed block, but neither the frame label nor the body rows carry a copied or replacement run back to the source: =block_label_mapped= in =src/render/code.rs= only parses =#+begin_= openers and the environment content is not mapped. So point, isearch landings, clicks and editor handoff cannot reach that text, which breaks the uniform rows invariant (window plan, =decision-uniform-buffer-rows=). The readable-glyph guard from C1154 allows it only through its =UnprovenFrame= allowlist entry. Target: the environment name and body rows carry copied runs like any other block, and the =UnprovenFrame= allowance is removed. Reuse the block label mapping and body copy runs that =#+begin_= blocks already use.
+
+Origin: found by the C1154 guard, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c248-d841-7096-968f-dc5eace8e7a7
+:ADDED: [2026-11-09 Mon 14:48]
+:END:
+
+Allowed paths: =src/render/code.rs=, =src/render.rs=, =src/render/fused.rs=, their tests, =docs/context/render.org=. Gate: the guard passes on the LaTeX fixture with the =UnprovenFrame= entry deleted; motion and search reach the environment text in a terminal check.
+
+* TODO LaTeX environments carry source runs
+:PROPERTIES:
+:ID: org:01a1c248-d841-7096-968f-dc5d99deeb56
+:ADDED: [2026-11-09 Mon 14:48]
+:END:
+
+Map the LaTeX environment label and body through the block run paths and delete the allowance.

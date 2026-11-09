@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1150
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-09 survey: drop mouse bindings from M-x, keep them in *help*
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c1ef-7952-733e-a83e-1bcc9f9fb207
 :ADDED: [2026-11-09 Mon 13:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 14:49]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1150 — M-x key column omits mouse bindings
 #+date: 2026-11-09

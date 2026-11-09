@@ -106,7 +106,6 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
-- [[file:../C1150/index.org][C1150]] — M-x key column omits mouse bindings (Tavis, 2026-11-09).
 - [[file:../C1151/index.org][C1151]] — Tree rows elide with an ellipsis by default (Tavis, 2026-11-09).
 - [[file:../C1145/index.org][C1145]] — Capture the local time zone once at startup (UI-thread log path).
 - [[file:../C1146/index.org][C1146]] — Capture the working directory and install paths at startup.
@@ -135,6 +134,7 @@ comes first in this group, in slice order.
 - [[file:../C1158/index.org][C1158]] — Leading-row special cases retire.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
+- [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
 - [[file:../C1103/index.org][C1103]] — Route keymap-bypassing input through named commands (after C1021 and C424).
 - [[file:../C1082/index.org][C1082]] — Viewport preview becomes a minor mode on the window stack (after C424).
