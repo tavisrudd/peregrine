@@ -126,3 +126,12 @@ against =31027b06b=) passed: motion instructions per key stayed within 0.03%
 of control at 170x48 and 54x30 on all three workloads, inside the A/A null.
 The writer costs nothing for a document without card rows and runs once per
 relayout otherwise.
+
+Left as they are after review:
+- A viewport preview slice that ends inside the meta drawer gets no card
+  rows (=CardRows::of= drops a field whose value passes the slice end), so the
+  preview can briefly lack rows the full render has; the slice covers several
+  screens, so a card's drawer is inside it in practice.
+- A separator of two spaces between card IDs shown as =, = keeps one
+  replacement run over the whole space, but a break that drops its trailing
+  space adds a second, hidden run over the same bytes.
