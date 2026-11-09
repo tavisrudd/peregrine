@@ -22,8 +22,8 @@ fn under_minibuffer(mode: Mode) -> bool {
     )
 }
 
-fn owns(rows: &[Registered], command: Command) -> bool {
-    rows.iter().any(|row| row.command.is_same_command(command))
+fn owns(rows: &[Command], command: Command) -> bool {
+    rows.iter().any(|owned| owned.is_same_command(command))
 }
 
 /// A key-only command or a mode entry needs no registrar.
@@ -62,7 +62,7 @@ fn every_binding_is_registered_by_its_map_owner_lineage_or_global() {
         for (keys, command) in keymap.bindings(Scope::Minor(mode)) {
             let registered = owns(mode.rows(), command)
                 || under_minibuffer(mode) && owns(Mode::Minibuffer.rows(), command)
-                || mode == Mode::EntrySearch && owns(DIRECTORY_COMMANDS, command)
+                || mode == Mode::EntrySearch && owns(DIRECTORY_MODE.commands, command)
                 || owns(GLOBAL, command);
             if !registered && !unregistered_by_design(command) {
                 missing.push(format!("{} {keys} {command:?}", mode.name().local));
@@ -188,8 +188,6 @@ fn foreign_major_mode_commands_are_not_registered() {
 
 #[test]
 fn route_lookup_finds_each_body_without_allocating() {
-    // The list is built once, on first use.
-    assert!(route(Command::SurveyYes).is_some());
     let (found, allocations) = count_allocations(|| {
         [
             route(Command::SurveyMode).is_some(),

@@ -25,7 +25,6 @@ use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol, TagsOutline};
 use crate::ts_highlight::TreeSitterColour;
-use crate::tui::keymap::registry::{self, Registered};
 use crate::tui::{faces, faces::FaceId, keymap::Command};
 use crate::xref::{
     ctags::Ctags,
@@ -63,7 +62,7 @@ pub(crate) struct MajorMode {
     pub(crate) keys: &'static [KeyBinding],
     /// The commands this mode registers besides the ones it inherits, as
     /// `keys` adds keys (see [`crate::tui::keymap::registry`]).
-    pub(crate) commands: &'static [Registered],
+    pub(crate) commands: &'static [Command],
     icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
     weak_content_detection: bool,
@@ -187,7 +186,7 @@ impl MajorMode {
     }
 
     /// The command rows of this mode, then of each mode it derives from.
-    pub(crate) fn registered(&'static self) -> impl Iterator<Item = &'static [Registered]> {
+    pub(crate) fn registered(&'static self) -> impl Iterator<Item = &'static [Command]> {
         self.lineage().map(|mode| mode.commands)
     }
 
@@ -1416,6 +1415,24 @@ pub(crate) static CONF_MODE: MajorMode = MajorMode {
     ..MajorMode::BASE
 };
 
+/// The outline and document commands of Org and Markdown.
+static OUTLINE_COMMANDS: &[Command] = &[
+    Command::OrgCycle,
+    Command::OrgShifttab,
+    Command::OrgLinkPreviewMode,
+    Command::OrgToggleLevelNumbers,
+    Command::SetFillColumn,
+    Command::FillColumnReset,
+];
+
+/// Org's own commands, inherited by the generated Org buffers.
+static ORG_COMMANDS: &[Command] = &[
+    Command::ToggleDrawers,
+    Command::OrgCycleKeywordMarkers,
+    Command::OutlineToggleIds,
+    Command::SurveyMode,
+];
+
 /// The base of the outline document modes, Org and Markdown, as Emacs's
 /// `org-mode` derives from `outline-mode`. It owns their shared commands;
 /// with no doc it is not a command, and its keys stay with Org and Markdown.
@@ -1423,7 +1440,7 @@ pub(crate) static OUTLINE_MODE: MajorMode = MajorMode {
     name: Name::core("outline-mode"),
     label: "Outline",
     parent: Some(&TEXT_MODE),
-    commands: registry::OUTLINE_COMMANDS,
+    commands: OUTLINE_COMMANDS,
     ..MajorMode::BASE
 };
 
@@ -1439,7 +1456,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     }),
     parent: Some(&OUTLINE_MODE),
     keys: &ORG_KEYS,
-    commands: registry::ORG_COMMANDS,
+    commands: ORG_COMMANDS,
     document: Some(&crate::document::OrgDocument),
     elements: Some(&OrgElements),
     preparation: Some(&crate::query::Preparation),
@@ -1903,7 +1920,7 @@ pub(crate) static INTERACTION_STATS_MODE: MajorMode = MajorMode {
     name: Name::core("interaction-stats-mode"),
     label: "Interaction statistics",
     parent: Some(&ORG_MODE),
-    commands: registry::INTERACTION_STATS_COMMANDS,
+    commands: &[Command::RefreshInteractionStats],
     keys: &[
         ("m", Command::StartMemorySampling),
         ("M", Command::StopMemorySampling),
@@ -1969,7 +1986,21 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     // entries own the visible rows without inheriting Org commands or queries.
     document: Some(&crate::document::OrgDocument),
     entries: Some(&crate::directory::DirectorySource),
-    commands: registry::DIRECTORY_COMMANDS,
+    // The listing's commands, selection mode, and a `pere pick`
+    // invocation's acceptance (a single pick has no selection).
+    commands: &[
+        Command::EntrySearch,
+        Command::EntryNextMatch,
+        Command::EntryPreviousMatch,
+        Command::EntryParent,
+        Command::EntryRefresh,
+        Command::EntryHidden,
+        Command::EntryIgnore,
+        Command::EntrySelectOrAcceptRow,
+        Command::PickerMode,
+        Command::PickerAccept,
+        Command::PickerCancel,
+    ],
     keys: &[
         (
             "<directory-row> <down-mouse-1>",

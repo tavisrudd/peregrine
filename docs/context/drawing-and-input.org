@@ -1049,20 +1049,20 @@ Tree-only views and viewport previews answer with their selected position.
   =search_ui::insert_query= consumes typed or pasted insertion input once;
   adapters retain refresh and acceptance effects. Missing input inserts nothing.
 - =src/tui/keymap/registry.rs=: who registers each named command. The
-  global registry, each major mode (its descriptor's =commands=, beside
-  =keys=) and each minor mode (=Mode::rows=) own a static slice of rows; a
-  row may carry the body that runs the command (a route) in place of the
-  executor's shared match. A window's registrars (=CommandStack=) are its
+  global registry, each major mode (its descriptor's =commands= in
+  =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a
+  static slice of commands. A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then
-  the global rows; buffer-local minor modes (tree focus, survey, selection,
+  the global commands; buffer-local minor modes (tree focus, survey, selection,
   companion preview) count whenever their state is on, independent of which
   keymap wins. M-x lists the stack's commands filtered by
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
-  rows. A routed command has one body, found in a list built on first use
-  without a stack: =commands::execute= runs it in place of its match, and
-  its "works only in" message names the enterable owner (the documented
-  children of a doc-less base).
+  commands. A few commands have a body of their own (a route) in the static
+  =ROUTES= table, independent of registration and of the window:
+  =commands::execute= runs it in place of its match. The executor's "works
+  only in" message names the registering owner, a doc-less base by its
+  documented children.
   =core/outline-mode=, the doc-less base of Org and Markdown under
   =text-mode=, owns their shared outline commands. Key-only commands
   (=KEYED=) and mode entries need no registrar; a test checks that every

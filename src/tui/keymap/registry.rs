@@ -1,10 +1,13 @@
 //! Who registers each named command: the global registry, a major mode or
-//! a minor mode. Each registrar owns one static slice of rows. A window's
-//! registered commands are its active minor modes' rows, then its major
-//! mode's lineage innermost first, then [`GLOBAL`]; `M-x` and `*help*` read
-//! them through [`CommandStack`]. Registration only says whether a command
+//! a minor mode. Each registrar owns one static slice of commands; a major
+//! mode's is its descriptor's `commands`, beside its `keys`. A window's
+//! registered commands are its active minor modes', then its major mode's
+//! lineage innermost first, then [`GLOBAL`]; `M-x` and `*help*` read them
+//! through [`CommandStack`]. Registration only says whether a command
 //! belongs to the window's modes; whether it can run now is
-//! [`Command::available`]'s question, asked separately.
+//! [`Command::available`]'s question, asked separately. The bodies some
+//! commands run in place of the executor's shared match are [`ROUTES`],
+//! independent of registration.
 
 use super::super::commands::{self as routes, Executed};
 use super::super::frame_state::SessionRuntime;
@@ -12,47 +15,45 @@ use super::{Command, CommandContext, Mode};
 use crate::command_name::NameDisplay;
 use crate::mode::MajorMode;
 
-/// A body a registrar supplies for one of its commands, which the executor
-/// runs in place of its shared match.
+/// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
 
-/// A command a registrar owns, and the body that runs it when the owner
-/// supplies one; `None` runs the shared executor body.
-pub(crate) struct Registered {
-    command: Command,
-    run: Option<Route>,
-}
+/// The routed commands and their bodies. Each routed command has one body,
+/// which runs wherever the executor admits the command, whichever
+/// registrar owns it.
+static ROUTES: &[(Command, Route)] = &[
+    (Command::OrgAnchorBacklinks, routes::anchor_backlinks),
+    (Command::InspectAction, routes::inspect_action),
+    (Command::ClosePreview, routes::close_preview),
+    (Command::OrgLinkPreviewMode, routes::link_preview_mode),
+    (Command::SurveyMode, routes::survey),
+    (Command::SurveyYes, routes::survey),
+    (Command::SurveyNo, routes::survey),
+    (Command::SurveyOther, routes::survey),
+    (Command::SurveyClear, routes::survey),
+    (Command::SurveyNextUnanswered, routes::survey),
+    (Command::SurveyPreviousUnanswered, routes::survey),
+];
 
-impl Registered {
-    pub(in crate::tui) fn command(&self) -> Command {
-        self.command
-    }
-}
-
-/// A static slice of rows from `Command` variants, each optionally
-/// `=> route`. Its brace body keeps the variants packed on few lines.
-macro_rules! rows {
-    ($($command:ident $(($arg:expr))? $(=> $route:ident)?),* $(,)?) => {{
-        static ROWS: &[Registered] = &[$(Registered {
-            command: Command::$command $(($arg))?,
-            run: rows!(@route $($route)?),
-        }),*];
-        ROWS
+/// A static slice of `Command` variants. Its brace body keeps the variants
+/// packed on few lines.
+macro_rules! commands {
+    ($($command:ident $(($arg:expr))?),* $(,)?) => {{
+        static COMMANDS: &[Command] = &[$(Command::$command $(($arg))?),*];
+        COMMANDS
     }};
-    (@route) => { None };
-    (@route $route:ident) => { Some(routes::$route) };
 }
 
 /// The commands every buffer has: session, buffers, windows and the shared
 /// capabilities (movement, search, outline, links, marks).
-pub(in crate::tui) static GLOBAL: &[Registered] = rows! {
+pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     KillBuffer, BuryBuffer, ToggleFundamentalMode, FindDefinition,
-    OrgAnchorBacklinks => anchor_backlinks, FindReferences, ZoxideJump, OpenProjectFile,
+    OrgAnchorBacklinks, FindReferences, ZoxideJump, OpenProjectFile,
     OpenMarkedBuffer, SplitWindowBelow, SplitWindowRight, OtherWindow, DeleteWindow,
     DeleteOtherWindows, BalanceWindows, EnlargeWindow, ShrinkWindow,
     ShrinkWindowHorizontally, EnlargeWindowHorizontally, ShrinkWindowIfLargerThanBuffer,
     MouseDragModeLine, ModelineOpenPath, ModelineHoverPath, MouseDragVerticalLine, ShowLog,
-    InteractionStats, InspectAction => inspect_action, ClosePreview => close_preview,
+    InteractionStats, InspectAction, ClosePreview,
     DumpInteractionStats, StartMemorySampling, StopMemorySampling, ToggleDamageOverlay,
     Help, PreviousBuffer, NextBuffer, Suspend, FileInfo, StoreLink, EditInEditor,
     SearchHeadings, IsearchForward, ToggleTree, SelectAndHideTree, HideTree, ShowMarks,
@@ -65,31 +66,7 @@ pub(in crate::tui) static GLOBAL: &[Registered] = rows! {
     NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark,
 };
 
-/// `core/outline-mode`, the base of Org and Markdown: their outline and
-/// document commands.
-pub(crate) static OUTLINE_COMMANDS: &[Registered] = rows! {
-    OrgCycle, OrgShifttab, OrgLinkPreviewMode => link_preview_mode, OrgToggleLevelNumbers,
-    SetFillColumn, FillColumnReset,
-};
-
-/// `core/org-mode`, inherited by the generated Org buffers.
-pub(crate) static ORG_COMMANDS: &[Registered] = rows! {
-    ToggleDrawers, OrgCycleKeywordMarkers, OutlineToggleIds, SurveyMode => survey,
-};
-
-/// `core/interaction-stats-mode`.
-pub(crate) static INTERACTION_STATS_COMMANDS: &[Registered] = rows! {
-    RefreshInteractionStats,
-};
-
-/// `core/directory-mode`: its listing's commands, selection mode, and a
-/// `pere pick` invocation's acceptance (a single pick has no selection).
-pub(crate) static DIRECTORY_COMMANDS: &[Registered] = rows! {
-    EntrySearch, EntryNextMatch, EntryPreviousMatch, EntryParent, EntryRefresh, EntryHidden,
-    EntryIgnore, EntrySelectOrAcceptRow, PickerMode, PickerAccept, PickerCancel,
-};
-
-/// Each built-in minor mode's rows and the list of them, from one table:
+/// Each built-in minor mode's commands and the list of them, from one table:
 /// the generated match is exhaustive, so a new minor mode must be listed.
 macro_rules! minor_modes {
     ($($mode:ident => { $($rows:tt)* })*) => {
@@ -97,9 +74,9 @@ macro_rules! minor_modes {
         pub(in crate::tui) const MINOR_MODES: &[Mode] = &[$(Mode::$mode),*];
 
         impl Mode {
-            pub(in crate::tui) fn rows(self) -> &'static [Registered] {
+            pub(in crate::tui) fn rows(self) -> &'static [Command] {
                 match self {
-                    $(Self::$mode => rows! { $($rows)* },)*
+                    $(Self::$mode => commands! { $($rows)* },)*
                     Self::Custom(_) => &[],
                 }
             }
@@ -143,8 +120,8 @@ minor_modes! {
     }
     Confirm => { ConfirmYes, ConfirmNo }
     Survey => {
-        SurveyYes => survey, SurveyNo => survey, SurveyOther => survey, SurveyClear => survey,
-        SurveyNextUnanswered => survey, SurveyPreviousUnanswered => survey,
+        SurveyYes, SurveyNo, SurveyOther, SurveyClear, SurveyNextUnanswered,
+        SurveyPreviousUnanswered,
     }
     Card => {}
     CompanionPreview => {}
@@ -154,36 +131,25 @@ impl Mode {
     /// The commands this minor mode registers, for `*help*` and for
     /// customizing a mode's commands together.
     pub(in crate::tui) fn commands(self) -> impl Iterator<Item = Command> {
-        self.rows().iter().map(Registered::command)
+        self.rows().iter().copied()
     }
 }
 
-/// Every registrar's rows: [`GLOBAL`], each major mode's own (not
-/// inherited) rows, then each minor mode's.
-fn every_row() -> impl Iterator<Item = &'static Registered> {
+/// Every registered command, for lookup by name (scripting and prepared
+/// buttons): [`GLOBAL`], each major mode's own (not inherited) commands,
+/// then each minor mode's; a command several registrars own repeats.
+pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
     GLOBAL
         .iter()
         .chain(crate::mode::MODES.iter().flat_map(|mode| mode.commands))
         .chain(MINOR_MODES.iter().flat_map(|mode| mode.rows()))
+        .copied()
 }
 
-/// Every registered command, for lookup by name (scripting and prepared
-/// buttons); a command several registrars own repeats.
-pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
-    every_row().map(Registered::command)
-}
-
-/// The body a registrar supplies for `command`, from a short list built on
-/// first use. It does not depend on the window: each routed command has one
-/// body, which runs wherever the executor admits the command.
+/// The body that runs `command` in place of the executor's shared match.
+/// It does not depend on the window.
 pub(in crate::tui) fn route(command: Command) -> Option<Route> {
-    static ROUTES: std::sync::OnceLock<Vec<(Command, Route)>> = std::sync::OnceLock::new();
-    let routes = ROUTES.get_or_init(|| {
-        every_row()
-            .filter_map(|row| Some((row.command, row.run?)))
-            .collect()
-    });
-    routes
+    ROUTES
         .iter()
         .find(|(routed, _)| *routed == command)
         .map(|(_, run)| *run)
@@ -193,7 +159,7 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
 /// it: the major mode that owns it, else the minor mode. A base mode that is
 /// no command (`outline-mode`) is named by the modes derived from it.
 pub(in crate::tui) fn owner(command: Command) -> Option<String> {
-    let owns = |rows: &[Registered]| rows.iter().any(|row| row.command.is_same_command(command));
+    let owns = |rows: &[Command]| rows.iter().any(|owned| owned.is_same_command(command));
     if owns(GLOBAL) {
         return None;
     }
@@ -250,7 +216,7 @@ impl CommandStack {
             .map(|mode| mode.rows())
             .chain(self.major.registered())
             .chain(std::iter::once(GLOBAL))
-            .flat_map(|rows| rows.iter().map(Registered::command))
+            .flat_map(|rows| rows.iter().copied())
     }
 
     /// Whether a registrar of this window owns `command`.
