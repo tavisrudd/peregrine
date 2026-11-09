@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1169
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1149 re-review findings 1, 4 and 5, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c24d-6363-73ef-84ed-a6a0f08d31a2
+:ADDED: [2026-11-09 Mon 14:53]
+:DEPENDS_ON: C1149
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1149 [2026-11-09 Mon 14:53]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1169 — Minibuffer growth takes rows from the window above it only
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c24d-6363-73ef-84ed-a69f7c8c4ce1
+:ADDED: [2026-11-09 Mon 14:53]
+:END:
+
+Global, the minibuffer while its wrapped input grows it (C1149). Today the extra rows shorten the whole window tree: in a =C-x 2= stack every window shrinks in proportion to its split ratio, the cap (=ResponsivePolicy::minibuffer_extra_fit= in =src/tui/window/responsive.rs=) keeps room for only one three-row window, so a tall stack of small windows can fall below its minimum heights and all but the selected window vanish until the prompt shrinks, and an =M-x= that runs =C-x 2= or =C-x 3= while the prompt was grown can be refused a split on the shortened leaf. Emacs takes the rows only from the window just above the minibuffer and never hides windows. Target: the extra rows come from the bottom window of the frame (the one above the minibuffer), capped so it keeps its minimum height and no other window resizes; split commands run against the unshrunk layout. Two small drawing gaps from the same review go with it: the notice-on-its-own-row branch in =draw_minibuffer_prompt= (=src/tui/frame_echo.rs=) has no test, and =query_prompt_rows= reserves a cursor cell that drawing does not when the cursor is mid-query, leaving one spare row. Reuse the frame-owned =FrameDisplay::minibuffer_extra=, the window tree minima and =lay_out_windows=.
+
+Origin: C1149 re-review, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c24d-6363-73ef-84ed-a69e9b9e2a3a
+:ADDED: [2026-11-09 Mon 14:53]
+:END:
+
+Allowed paths: =src/tui/window/responsive.rs=, the window tree layout, =src/tui/frame_state.rs= minibuffer refit, =src/tui/frame_echo.rs=, =src/tui/search_ui.rs=, their tests, =docs/context/drawing-and-input.org=. Gate: tests that only the bottom window shrinks, that a stack at its minimum heights keeps every window, the notice branch and the mid-cursor row count; terminal check in a three-window stack at 54 columns.
+
+* TODO Minibuffer growth takes rows from the window above it only
+:PROPERTIES:
+:ID: org:01a1c24d-6363-73ef-84ed-a69d8b4dd9c2
+:ADDED: [2026-11-09 Mon 14:53]
+:END:
+
+Take the rows from the bottom window only, cap by its minimum, and close the two drawing gaps.
