@@ -93,6 +93,7 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
+- [[file:../C1141/index.org][C1141]] — Project file picker checks recent files on the UI thread.
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
 - [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
