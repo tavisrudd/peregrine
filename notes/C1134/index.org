@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1134
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1133 spike (2026-11-09): ambiguity_unknown_version_and_incompatible_text_each_fallback_once failed with ETXTBSY under concurrent builds
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:03]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 09:24]
+  Note: 53cf4925a
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -61,10 +65,15 @@ executes a written stub uses the shared helper; the zoxide test passes in a
 loop under concurrent load; =rg= finds no other direct stub-script writes
 followed by execution.
 
-* TODO Shared executable fixture for zoxide tests
+* DONE Shared executable fixture for zoxide tests
 :PROPERTIES:
 :ID: org:01a1c0e3-6275-7183-ad49-5952ef952ddf
 :ADDED: [2026-11-09 Mon 08:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 09:24] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Move the C934 publication into a shared helper, use it in the zoxide tests, prove it under load.
