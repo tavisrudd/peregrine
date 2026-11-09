@@ -3116,9 +3116,9 @@ In document contents, `RET` (`core/org-enter`) follows the link under the
 cursor, or the first link on the current displayed line when point is outside a
 link. A point just after a link's last character counts as on that link, so
 after a forward search, or `C-e` at the end of a row that ends in a link, `RET`
-opens the link just before point.
-A line without links leaves the buffer unchanged. Source contents use the
-same command and precedence when their major mode supports comment links;
+opens the link just before point. Between two links that touch, it opens the
+one holding that character. A line without links leaves the buffer unchanged.
+Source contents use the same command and precedence when their major mode supports comment links;
 Fundamental mode keeps those links literal. Enter in source contents does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
 the same history and landing behavior as a click.

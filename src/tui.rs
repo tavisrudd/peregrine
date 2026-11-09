@@ -2439,8 +2439,11 @@ impl App {
     }
 
     /// The same proved displayed-link fact serves Enter and passive preview.
-    /// A point that follows a link's last glyph (after affinity, where a
-    /// forward search leaves it) is on that link, as the glyph before it is.
+    /// Point stands on one glyph: the one at it, or with after affinity
+    /// (where a forward search or `C-e` leaves it) the one before it, so a
+    /// point just after a link's last glyph is on that link. The link holding
+    /// that glyph wins over any other the boundary touches, so two touching
+    /// links never depend on the order they were drawn in.
     fn point_link_span(&self) -> Option<&crate::render::RowLink> {
         let position = self.source_point()?;
         let boundary = self.view.plain_boundary_on_row_for_position(
@@ -2451,14 +2454,24 @@ impl App {
         );
         let after = position.affinity() == crate::document::Affinity::After;
         let local = position.byte().checked_sub(self.source_byte_base)?;
-        self.view.links_on(self.cursor).iter().find(|hit| {
-            boundary.is_some_and(|(row, byte)| {
-                row == self.cursor
-                    && (hit.plain.0 <= byte && byte < hit.plain.1
-                        || after && hit.plain.0 < byte && byte == hit.plain.1)
-            }) || position.affinity() == crate::document::Affinity::Before
-                && hit.drawn.target.0 <= local
-                && local < hit.drawn.target.1
+        let links = self.view.links_on(self.cursor);
+        let byte = boundary
+            .filter(|(row, _)| *row == self.cursor)
+            .map(|(_, byte)| byte);
+        let on_glyph = |hit: &&crate::render::RowLink| {
+            byte.is_some_and(|byte| {
+                if after {
+                    hit.plain.0 < byte && byte <= hit.plain.1
+                } else {
+                    hit.plain.0 <= byte && byte < hit.plain.1
+                }
+            })
+        };
+        links.iter().find(on_glyph).or_else(|| {
+            links.iter().find(|hit| {
+                byte.is_some_and(|byte| hit.plain.0 <= byte && byte < hit.plain.1)
+                    || !after && hit.drawn.target.0 <= local && local < hit.drawn.target.1
+            })
         })
     }
 

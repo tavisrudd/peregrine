@@ -2144,3 +2144,26 @@ fn search_to_the_second_link_on_a_source_row_enters_it() {
     search_and_accept(&mut app, "alpha");
     assert_eq!(enter_target(&app), "file:a.org");
 }
+
+/// Two links that touch share a display boundary: point after `x` stands on
+/// `x`'s last glyph, so Enter takes `x` whatever order the links are drawn
+/// in, and point on `y`'s first glyph takes `y`.
+#[test]
+fn touching_links_resolve_by_the_glyph_point_stands_on() {
+    let source = "* Links\n[[file:a.org][x]][[file:b.org][y]]\n";
+    let path = std::path::Path::new("links.org");
+    let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+    let mut app = App::from_document(&document, path, 100, 30);
+    search_and_accept(&mut app, "x");
+    assert_eq!(
+        app.source_point().unwrap().affinity(),
+        crate::document::Affinity::After
+    );
+    assert_eq!(enter_target(&app), "file:a.org");
+    // The glyph at the shared boundary, with before affinity, is `y`'s.
+    let y = document.find("y]]").unwrap();
+    app.point = document.position(y, crate::document::Affinity::Before);
+    assert_eq!(enter_target(&app), "file:b.org");
+    search_and_accept(&mut app, "y");
+    assert_eq!(enter_target(&app), "file:b.org");
+}
