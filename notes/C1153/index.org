@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1153
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-09: builds are painfully slow, especially with LTO; organise by sub-crates so features gate heavy dependencies
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 13:20]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → WAITING [2026-11-09 Mon 14:19]
+  Note: Report done; six questions for Tavis
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:

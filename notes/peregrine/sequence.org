@@ -130,7 +130,6 @@ lowest risk to highest.
 The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
-- [[file:../C1154/index.org][C1154]] — Readable-glyph invariant guard.
 - [[file:../C1155/index.org][C1155]] — Card rows rendered from the meta drawer.
 - [[file:../C1156/index.org][C1156]] — Title row rendered from the title line and card state.
 - [[file:../C1157/index.org][C1157]] — Copy selector for the metadata toggle.
@@ -196,6 +195,7 @@ comes first in this group, in slice order.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
 - [[file:../C1147/index.org][C1147]] — Reuse the global excludes path across directory scans.
 - [[file:../C1165/index.org][C1165]] — Minibuffer row scrolling keeps its window start (after C1149).
+- [[file:../C1166/index.org][C1166]] — Zoxide host registers the directory mode's commands instead of a copied list (after C424).
 - [[file:../C1093/index.org][C1093]] — Major dependency bumps held back by the lockfile refresh.
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).

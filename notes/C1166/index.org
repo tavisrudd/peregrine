@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1166
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C424 review finding 8, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c22e-1caa-774b-a7a0-d9a5b043dd10
+:ADDED: [2026-11-09 Mon 14:19]
+:DEPENDS_ON: C424
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C424 [2026-11-09 Mon 14:19]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1166 — Zoxide host registers the directory mode's commands instead of a copied list
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c22e-1caa-774b-a7a0-d9a46a6a2068
+:ADDED: [2026-11-09 Mon 14:19]
+:END:
+
+Directory picker (=x d=) and the zoxide directory menu. The zoxide menu hosts directory entries and registers, in the =core/zoxide= minor mode's command list in =src/tui/keymap/registry.rs=, nine of the directory mode's commands and two of the directory search's, copied by hand. A command added to the directory mode is then missing from the zoxide menu's =M-x= and =*help*= until someone updates the copy. Target: the zoxide host registers the directory mode's own commands, filtered by what its entries support, with no copied list. Reuse the mode descriptors' command lists (=src/mode.rs=, C424) and the entry capabilities the zoxide menu already exposes.
+
+Origin: C424 review finding 8, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c22e-1caa-774b-a7a0-d9a38e2e234e
+:ADDED: [2026-11-09 Mon 14:19]
+:END:
+
+Allowed paths: =src/tui/keymap/registry.rs=, the zoxide menu, their tests. Gate: the zoxide menu's =M-x= rows equal today's set; a test that a directory command it supports appears without a second list. After C424.
+
+* TODO Zoxide host registers the directory mode's commands instead of a copied list
+:PROPERTIES:
+:ID: org:01a1c22e-1caa-774b-a7a0-d9a24be638df
+:ADDED: [2026-11-09 Mon 14:19]
+:END:
+
+Derive the zoxide menu's commands from the directory mode's list and delete the copy.
