@@ -279,12 +279,12 @@ pub(crate) fn display_path(path: &Path) -> String {
         return name;
     }
     display_path_filesystem_probe();
-    let absolute = path.canonicalize().unwrap_or_else(|_| {
+    // Join before canonicalizing: realpath would otherwise ask the kernel
+    // for the working directory again.
+    let joined = absolute_from_working_directory(path);
+    let absolute = joined.canonicalize().unwrap_or_else(|_| {
         display_path_filesystem_probe();
-        working_directory()
-            .as_deref()
-            .unwrap_or(Path::new("."))
-            .join(path)
+        joined
     });
     if let Some(root) = absolute.ancestors().find(|candidate| {
         let exists = |name| {

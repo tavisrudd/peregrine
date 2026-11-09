@@ -30,6 +30,12 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
                 super::display_path(relative),
                 "/captured-cwd/missing/file.org"
             );
+            // A file present in the live working directory is still labelled
+            // against the captured one: realpath never consults getcwd.
+            assert_eq!(
+                super::display_path(Path::new("Cargo.toml")),
+                "/captured-cwd/Cargo.toml"
+            );
         }
         let expected = match case.as_str() {
             "captured" => Some(Path::new("/captured-home")),
