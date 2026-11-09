@@ -27,13 +27,11 @@ static ROUTES: &[(Command, Route)] = &[
     (Command::ClosePreview, routes::close_preview),
     (Command::OrgLinkPreviewMode, routes::link_preview_mode),
     (Command::SurveyMode, routes::survey),
-    (Command::SurveyYes, routes::survey),
-    (Command::SurveyNo, routes::survey),
-    (Command::SurveyOther, routes::survey),
-    (Command::SurveyClear, routes::survey),
-    (Command::SurveyNextUnanswered, routes::survey),
-    (Command::SurveyPreviousUnanswered, routes::survey),
 ];
+
+/// Minor modes whose every command runs one body: a command in the mode's
+/// rows is routed there, so the list of its commands is not repeated.
+static MODE_ROUTES: &[(Mode, Route)] = &[(Mode::Survey, routes::survey)];
 
 /// A static slice of `Command` variants. Its brace body keeps the variants
 /// packed on few lines.
@@ -149,10 +147,13 @@ pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
 /// The body that runs `command` in place of the executor's shared match.
 /// It does not depend on the window.
 pub(in crate::tui) fn route(command: Command) -> Option<Route> {
-    ROUTES
-        .iter()
-        .find(|(routed, _)| *routed == command)
-        .map(|(_, run)| *run)
+    let routed = |(owned, run): &(Command, Route)| (*owned == command).then_some(*run);
+    ROUTES.iter().find_map(routed).or_else(|| {
+        MODE_ROUTES
+            .iter()
+            .find(|(mode, _)| mode.rows().contains(&command))
+            .map(|(_, run)| *run)
+    })
 }
 
 /// Where `command` works when it is not global, for a message that names

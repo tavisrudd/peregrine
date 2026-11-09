@@ -228,3 +228,25 @@ fn owner_names_where_a_mode_command_works() {
     );
     assert_eq!(name(Command::ForwardChar), None);
 }
+
+/// A minor mode with one routed command routes them all: its commands run
+/// one body, so none falls through to the executor's shared match.
+#[test]
+fn every_row_of_a_routed_minor_mode_has_a_route() {
+    let mut routed_modes = 0;
+    for &mode in MINOR_MODES {
+        let rows = mode.rows();
+        if rows.iter().any(|&command| route(command).is_some()) {
+            routed_modes += 1;
+            let missing: Vec<_> = rows
+                .iter()
+                .filter(|&&command| route(command).is_none())
+                .collect();
+            assert!(missing.is_empty(), "{mode:?}: {missing:?}");
+        }
+    }
+    assert!(routed_modes > 0);
+    for command in [Command::SurveyYes, Command::SurveyPreviousUnanswered] {
+        assert!(route(command).is_some(), "{command:?}");
+    }
+}
