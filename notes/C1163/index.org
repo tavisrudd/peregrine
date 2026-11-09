@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1163
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1088 sub via link_preview_check.py --click, 2026-11-09; fails on main
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c22b-bd29-751a-9511-8fb45076ec95
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+#+title: C1163 — Scrolled click into an Org or Markdown link preview misses its row
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c22b-bd29-751a-9511-8fb3dacb785d
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Org and Markdown documents with link preview on. After scrolling the
+preview, a click into it should land point on the source row under the
+pointer; for Org and Markdown targets it misses the row
+(=scripts/link_preview_check.py --click=, case "scrolled click missed source
+row", both widths), while source-file targets pass. It fails on main too.
+Clicking in a scrolled preview takes the reader to the wrong place. Target:
+the scrolled click resolves through the preview's painted rows to the right
+source row for every mode, as source views already do. Reuse the shared
+pointer targets from painted cells (=src/tui/segment_targets.rs=) and the
+document view's prepared-row to source mapping.
+
+Origin: found by the C1088 sub, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c22b-bd29-751a-9511-8fb220207a44
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Allowed paths: the link preview's click handling and the document view's
+row mapping it uses, their tests. Gate: =link_preview_check.py --click=
+passes at both widths for Org, Markdown and source; a unit test for the
+scrolled Org case.
+
+* TODO Scrolled click into an Org or Markdown link preview misses its row
+:PROPERTIES:
+:ID: org:01a1c22b-bd29-751a-9511-8fb1e4b9ce8e
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Reproduce with the checker, find where the scroll offset is lost for document previews, fix it in the shared path, and add the test.

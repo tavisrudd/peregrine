@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1165
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1149 recorded debt, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c22b-bda9-72f3-ac57-bcbd905e32b8
+:ADDED: [2026-11-09 Mon 14:16]
+:DEPENDS_ON: C1149
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1149 [2026-11-09 Mon 14:17]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1165 — Minibuffer row scrolling keeps its window start
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c22b-bda9-72f3-ac57-bcbcea2200bd
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Global, the minibuffer once its wrapped input passes the height cap (a
+quarter of the frame, C1149). Its rows scroll statelessly: the shown rows
+always end at the cursor's row, so moving the cursor up from the last shown
+row scrolls the text instead of moving within the shown rows, unlike Emacs,
+which keeps the window start until point leaves the window. It makes editing
+a long answer jumpy. Target: the minibuffer keeps its first shown row until
+the cursor leaves the shown rows, then scrolls just enough. Reuse the shared
+minibuffer drawing (=draw_minibuffer_query= in =src/tui/search_ui.rs=) and its
+frame-owned row state from C1149.
+
+Origin: recorded as debt by C1149, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c22b-bda9-72f3-ac57-bcbb00421f12
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Allowed paths: the minibuffer drawing and its frame-owned state, their
+tests, the drawing-and-input context doc. Gate: tests for moving up and down
+across the shown rows past the cap; terminal check at 54 columns. After C1149.
+
+* TODO Minibuffer row scrolling keeps its window start
+:PROPERTIES:
+:ID: org:01a1c22b-bda9-72f3-ac57-bcba08032876
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Keep a window start for the minibuffer rows and scroll only when the cursor leaves them.

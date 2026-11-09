@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1162
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found by the C1088 sub, 2026-11-09; reproduces on deployed main
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c22b-bce2-7516-a180-ec2025d60c0f
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+#+title: C1162 — M-x reload-buffer fails in a split frame
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c22b-bce2-7516-a180-ec1fa9f09a0a
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Global, a split frame (=C-x 3= or =C-x 2=) showing an Org document. When the
+file changes on disk, =M-x reload-buffer= always fails with "Explicit reload
+failed … Buffer or window state changed; press C-l again to reload", with or
+without link preview; =C-l= then reloads normally. It happens on the deployed
+main build. The explicit reload command is useless in any split, and the
+message blames a state change the user did not make. Target: =M-x
+reload-buffer= reloads in a split as =C-l= does, through the same reload
+path. The check that rejects it is near the message in
+=src/tui/navigation/reload.rs=; the C1088 work on reload hand-over in split
+windows is the nearest recent change.
+
+Origin: found by the C1088 sub, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c22b-bce2-7516-a180-ec1e7ec8958e
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Allowed paths: =src/tui/navigation/reload.rs= and the reload command's
+dispatch, their tests. Gate: a loop test that runs =reload-buffer= by name in a
+split after an on-disk change and sees the new text; terminal check at 100
+and 54 columns.
+
+* TODO M-x reload-buffer fails in a split frame
+:PROPERTIES:
+:ID: org:01a1c22b-bce2-7516-a180-ec1d2a66fd23
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Find why the explicit command fails the state check in a split, make it share =C-l='s path, and add the regression test.

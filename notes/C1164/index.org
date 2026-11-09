@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1164
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C424 rebase report, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c22b-bd6b-7403-a049-2bab55f9e733
+:ADDED: [2026-11-09 Mon 14:16]
+:DEPENDS_ON: C424
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C424 [2026-11-09 Mon 14:17]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1164 — M-x history write can be lost on quit
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c22b-bd6b-7403-a049-2baa7729fba2
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Global, =M-x=. The command history persists in =command-history= in the
+state directory (window plan, =decision-mx-order=, C424): a worker writes it
+after each accepted command. A write still running when the viewer exits
+right after an =M-x= command can be lost, so the last command is missing from
+the next session's history. Target: quitting waits briefly for a pending
+history write, as quitting already waits about two seconds for pending survey
+saves, without delaying quit when nothing is pending. Reuse the quit path's
+survey-save wait and the shared =paths::replace_file= writer.
+
+Origin: C424 rebase report, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c22b-bd6b-7403-a049-2ba96ea6fafe
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Allowed paths: the history writer, the quit path, their tests. Gate: a test
+that quits right after an accepted command and finds it in the file; quit
+with nothing pending is not slower.
+
+* TODO M-x history write can be lost on quit
+:PROPERTIES:
+:ID: org:01a1c22b-bd6b-7403-a049-2ba8730b3b42
+:ADDED: [2026-11-09 Mon 14:16]
+:END:
+
+Make quit wait for a pending history write through the existing pending-save wait.
