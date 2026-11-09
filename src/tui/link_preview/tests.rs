@@ -274,6 +274,7 @@ fn base_directory_preview_cache_separates_inherited_targets() {
             Some(PreviewLink {
                 target: "file:item.org",
                 anchor: false,
+                card: false,
                 owned: false,
                 minimum_columns: 0,
                 prepared_offset: offset,
@@ -1712,17 +1713,22 @@ fn no_target_retains_preview_until_mode_is_disabled() {
 }
 
 fn card_with_groups() -> App {
-    let source = "#+TITLE: Card\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:END:\n* Body\nbody [[file:x.org][x]]\n";
-    let path = std::path::Path::new("notes/C1/index.org");
-    let resource = crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+    card_view(std::path::Path::new("notes/C1/index.org"), "C2, C3", 100).1
+}
+/// Card C1 at `path` whose `Groups:` row lists `groups`, with its document.
+fn card_view(path: &std::path::Path, groups: &str, width: usize) -> (OutlineDocument, App) {
+    let source = format!("#+TITLE: Card\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: {groups}\n:END:\n* Body\nbody [[file:x.org][x]]\n");
+    let resource = crate::resource::ResourceData::from_file(source.into_bytes(), None, path);
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
-    App::from_document(&document, path, 100, 30)
+    let app = App::from_document(&document, path, width, 30);
+    (document, app)
 }
 fn owned_fact(target: &str) -> PreviewLink<'_> {
     PreviewLink {
         target,
         anchor: false,
+        card: false,
         prepared_offset: 0,
         owned: true,
         minimum_columns: 0,
@@ -1783,13 +1789,9 @@ fn owned_links_at_one_offset_select_separately() {
     assert!(companion.offset.as_ref().unwrap().owned.is_some());
 }
 #[test]
-fn hovered_owned_links_replace_each_other_and_survive_reflow() {
+fn hovered_card_ids_replace_each_other_and_survive_reflow() {
     let mut app = card_with_groups();
-    let row = app
-        .view
-        .plain_rows()
-        .position(|row| row.starts_with("Groups:"))
-        .unwrap();
+    let row = groups_row(&app);
     app.set_point_row(app.link_hits().last().unwrap().row);
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
@@ -1802,36 +1804,34 @@ fn hovered_owned_links_replace_each_other_and_survive_reflow() {
     };
     hover(&mut app, 0);
     let second = key(&app);
-    assert_eq!(
-        app.preview_link(true).unwrap().target,
-        "file:../C2/index.org"
-    );
+    let fact = app.preview_link(true).unwrap();
+    assert_eq!((fact.target, fact.card, fact.owned), ("C2", true, false));
     hover(&mut app, 1);
     let third = key(&app);
     assert_ne!(second, third);
-    assert_eq!(
-        app.preview_link(true).unwrap().target,
-        "file:../C3/index.org"
-    );
-    // Leaving the link keeps the retained owned target through a reflow.
+    assert_eq!(app.preview_link(true).unwrap().target, "C3");
+    // Leaving the link keeps the retained card ID, by its bytes, through a
+    // reflow.
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
     app.reflow(100, 30);
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(key(&app), third);
-    let retained = RetainedLink::from_fact(owned_fact("file:../C3/index.org"));
-    assert_eq!(retained.fact(&app).unwrap().target, "file:../C3/index.org");
-    assert!(retained.fact(&app).unwrap().owned);
+    let retained = app
+        .link_preview
+        .as_ref()
+        .unwrap()
+        .retained_hover
+        .clone()
+        .unwrap();
+    let fact = retained.fact(&app).unwrap();
+    assert_eq!((fact.target, fact.card, fact.owned), ("C3", true, false));
 }
 
 #[test]
-fn armed_owned_hover_retention_polls_without_allocating() {
+fn armed_card_id_hover_retention_polls_without_allocating() {
     let mut app = card_with_groups();
-    let row = app
-        .view
-        .plain_rows()
-        .position(|row| row.starts_with("Groups:"))
-        .unwrap();
+    let row = groups_row(&app);
     app.set_point_row(app.link_hits().last().unwrap().row);
     app.toggle_link_preview();
     let load_gate = app
@@ -1850,15 +1850,7 @@ fn armed_owned_hover_retention_polls_without_allocating() {
     app.hovered_link = None;
     app.poll_link_preview(false, Duration::ZERO);
     let companion = app.link_preview.as_ref().unwrap();
-    assert!(companion.retained_hover.as_ref().unwrap().owned.is_some());
-    let before = companion
-        .retained_hover
-        .as_ref()
-        .unwrap()
-        .owned
-        .clone()
-        .unwrap();
-    // A hover that returns to the retained link reuses its allocation too.
+    assert!(companion.retained_hover.as_ref().unwrap().card);
     let hit = app.view.links_on(row)[1];
     app.hovered_link = Some((hit.row, hit.start, hit.end));
     app.poll_link_preview(false, Duration::ZERO);
@@ -1873,10 +1865,6 @@ fn armed_owned_hover_retention_polls_without_allocating() {
     companion.preview.settle_for_test();
     let selected = companion.selected.as_ref().unwrap();
     assert!(companion.preview.ready_for(selected));
-    let snapshot = companion.preview.work_snapshot_for_test();
-    assert!(snapshot.contains(&("load_pending", false)));
-    assert!(snapshot.contains(&("load_result_ready", false)));
-    assert!(snapshot.contains(&("candidate_pending", false)));
     for stationary_hover in [false, true] {
         app.hovered_link = stationary_hover.then_some((hit.row, hit.start, hit.end));
         app.poll_link_preview(false, Duration::ZERO);
@@ -1887,17 +1875,6 @@ fn armed_owned_hover_retention_polls_without_allocating() {
         });
         assert_eq!(allocations, 0, "hover held: {stationary_hover}");
     }
-    let after = app
-        .link_preview
-        .as_ref()
-        .unwrap()
-        .retained_hover
-        .as_ref()
-        .unwrap()
-        .owned
-        .clone()
-        .unwrap();
-    assert!(std::sync::Arc::ptr_eq(&before, &after));
 }
 
 /// A preview request resolves from the window's spelling, so the same link
@@ -1937,4 +1914,11 @@ fn a_new_visit_spelling_requests_the_preview_again() {
     app.visit_as(path);
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(requested(&app).as_deref(), Some(path));
+}
+
+fn groups_row(app: &App) -> usize {
+    app.view
+        .plain_rows()
+        .position(|row| row.starts_with("Groups:"))
+        .unwrap()
 }

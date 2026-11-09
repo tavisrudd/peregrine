@@ -11,8 +11,6 @@ const PREVIEW_BLOCK_CAP: usize = 256 * 1024;
 pub(super) struct HoverWitness {
     revision: crate::document::PreparedRevision,
     target: (usize, usize),
-    /// The text of a link that owns its target, which no range identifies.
-    owned: Option<String>,
     anchor: bool,
     pointer: MouseEvent,
 }
@@ -55,10 +53,6 @@ impl App {
                 self.source_byte_base.checked_add(hit.drawn.target.0)?,
                 self.source_byte_base.checked_add(hit.drawn.target.1)?,
             ),
-            owned: hit
-                .drawn
-                .owned
-                .map(|_| self.view.drawn_target(hit.drawn, &self.source)),
             anchor: hit.drawn.anchor,
             pointer: self.hover_pointer?,
         })
@@ -79,13 +73,7 @@ impl App {
                 self.source_byte_base.checked_add(hit.drawn.target.0)?,
                 self.source_byte_base.checked_add(hit.drawn.target.1)?,
             );
-            let owned = hit
-                .drawn
-                .owned
-                .map(|_| self.view.drawn_target(hit.drawn, &self.source));
-            (target == witness.target
-                && owned == witness.owned
-                && hit.drawn.anchor == witness.anchor)
+            (target == witness.target && hit.drawn.anchor == witness.anchor)
                 .then_some((hit.row, hit.start, hit.end))
         });
         if hovered.is_none()
@@ -234,24 +222,29 @@ impl App {
             return None;
         }
         let local_folds = folded.window(first_byte..last_byte);
-        let mut rendered = crate::render::render_view_with_source_highlighting_in(
-            &self.source[first_byte..last_byte],
-            window::render_width(self.rendered_width),
-            true,
-            &local_folds,
-            show_drawers,
-            false,
-            self.paragraph_layout,
-            self.literals.view(first_byte..last_byte),
-            Some(self.buffer.prepared_document().todo_keywords()),
-            theme,
-        );
         let starts = self.source_byte_base == 0 && first_byte == 0;
         let width = window::render_width(self.rendered_width);
+        let source = &self.source[first_byte..last_byte];
+        let mut rendered = RenderOutput::default();
+        crate::render::Renderer::default().render(
+            &crate::render::RenderInput {
+                theme,
+                source,
+                width,
+                color: true,
+                folded: &local_folds,
+                show_drawers,
+                highlight_source_blocks: false,
+                layout: self.paragraph_layout,
+                literals: self.literals.view(first_byte..last_byte),
+                todo: Some(self.buffer.prepared_document().todo_keywords()),
+                card: self.card_rows(starts, source.len()),
+            },
+            &mut rendered,
+        );
         prepend_org_leading_rows(
             &mut rendered,
             org_title_row_in(self, starts, width, theme).as_deref(),
-            org_card_link_rows(self, starts, width, theme).as_ref(),
         );
         let local_line = anchor_line - first_line + 1;
         let selected = cursor_leading_row
@@ -1004,6 +997,16 @@ impl App {
         }
     }
 
+    /// The card rows of a render of `len` bytes from this buffer's first
+    /// byte, when `starts` says it begins there and the buffer is a card.
+    fn card_rows(&self, starts: bool, len: usize) -> Option<crate::render::CardRows> {
+        if !starts {
+            return None;
+        }
+        let card = self.buffer.prepared_document().card_metadata()?;
+        crate::render::CardRows::of(&card, len)
+    }
+
     /// Render this window's source at `render_width`, in place: into the
     /// window's own rows and arenas when it alone holds them, otherwise into
     /// fresh rows, leaving the shared render untouched.
@@ -1019,15 +1022,12 @@ impl App {
         }
         let starts = self.source_byte_base == 0;
         let title = org_title_row_in(self, starts, render_width, theme);
-        let cards = org_card_link_rows(self, starts, render_width, theme);
-        let row_limit = row_limit.map(|limit| {
-            let mut leading = RenderOutput::default();
-            prepend_org_leading_rows(&mut leading, title.as_deref(), cards.as_ref());
-            limit.saturating_sub(leading.source_lines.len()).max(1)
-        });
+        let row_limit =
+            row_limit.map(|limit| limit.saturating_sub(usize::from(title.is_some())).max(1));
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
+        let card = self.card_rows(starts, self.source.len());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.set_conversion_facts(
             self.buffer.prepared_document().conversion_facts(),
@@ -1045,6 +1045,7 @@ impl App {
                 layout: self.paragraph_layout,
                 literals: self.literals.view(0..self.source.len()),
                 todo: Some(self.buffer.prepared_document().todo_keywords()),
+                card,
             },
             view,
             row_limit,
@@ -1059,7 +1060,7 @@ impl App {
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-        prepend_org_leading_rows(view, title.as_deref(), cards.as_ref());
+        prepend_org_leading_rows(view, title.as_deref());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         view.index_rows_in(theme);
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);

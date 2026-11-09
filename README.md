@@ -1021,12 +1021,13 @@ card mode, and ordinary Org titles remain unchanged.
 
 When that drawer also sets `GROUPS` or `DEPENDS_ON` (card IDs separated by
 commas or spaces), `Groups:` and `Depends on:` rows follow the `Title:` row.
-Each ID is a link to the sibling card file `../C<ID>/index.org`, followed with
-Enter or a click like any other link, and shows no title. The rows have no
-source text, never appear in the window header, and end with `…` in place of
-trailing IDs that do not fit the width.
-Clicking an ID follows that ID. Enter on a row with several IDs always follows
-the first one, because the cursor cannot rest on an ID in these rows.
+They show the drawer's own text: the key relabelled, and the value as typed,
+except that spaces between two card IDs read as `, `. Each card ID is a link
+to the sibling card file `../C<ID>/index.org`, followed with Enter or a click
+like any other link; other words show without a link. The cursor, search and
+clicks reach every letter and ID on these rows, so Enter follows the ID at
+point, and a row too wide for the window wraps. The rows also lead plain and
+`--pretty` output, `--plain` included.
 
 ### Help
 

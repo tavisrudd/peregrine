@@ -300,6 +300,35 @@ fn plain_and_pretty_conflict() {
     }
 }
 
+/// A card's `Groups:` and `Depends on:` rows lead the body in every output
+/// style, relabelled under `--plain` too, with only card IDs coloured as
+/// links under `--pretty`.
+#[test]
+fn card_rows_lead_plain_and_pretty_output() {
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2 C3\n:DEPENDS_ON: C4, other\n:END:\n* Body\ntext\n";
+    for args in [&["-"][..], &["-", "--plain"], &["-", "--pretty"]] {
+        let out = run(Some(card), args, &[]);
+        assert_eq!(out.status, Some(0), "{}", out.stderr);
+        let text = pere_text::strip_ansi(&out.stdout);
+        let rows: Vec<_> = text.lines().collect();
+        let groups = rows
+            .iter()
+            .position(|row| *row == "Groups: C2, C3")
+            .unwrap_or_else(|| panic!("{args:?}: {text}"));
+        assert_eq!(rows[groups + 1], "Depends on: C4, other", "{args:?}");
+        assert!(!text.contains(":GROUPS:"), "{args:?}: {text}");
+    }
+    let pretty = run(Some(card), &["-", "--pretty"], &[]).stdout;
+    let link = |id: &str| {
+        pretty
+            .split(id)
+            .next()
+            .is_some_and(|before| before.ends_with('m'))
+    };
+    assert!(link("C2") && link("C4"), "{pretty:?}");
+    assert!(!link("other"), "{pretty:?}");
+}
+
 #[test]
 fn standard_input_follows_the_same_rules() {
     let plain = run(Some(DOC), &["-"], &[]);

@@ -1735,6 +1735,7 @@ fn multiline_org_links_keep_labels_targets_and_source_rows() {
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: LiteralView::NONE,
                 todo: None,
+                card: None,
             };
             let mut view = super::RenderOutput::default();
             super::Renderer::default().render(&input, &mut view);
@@ -1788,6 +1789,7 @@ fn paragraph_edges_keep_hidden_source_whitespace() {
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: LiteralView::NONE,
                 todo: None,
+                card: None,
             };
             let facts = std::sync::Arc::new(super::conversion::Facts::default());
             let mut renderer = super::PositionRenderer::default();
@@ -1858,6 +1860,7 @@ fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: LiteralView::NONE,
                 todo: None,
+                card: None,
             };
             let mut renderer = super::PositionRenderer::default();
             renderer.set_conversion_facts(facts.clone(), 20);
@@ -1975,6 +1978,7 @@ fn reference_all_blank_separator_and_math_rows_have_recipes() {
                             layout,
                             literals: LiteralView::NONE,
                             todo: None,
+                            card: None,
                         };
                         let actual = super::render_reference_with_policy::<true, true>(
                             &input,
@@ -2042,6 +2046,7 @@ fn reference_recipes_keep_block_table_and_following_paragraph_authority() {
                         layout,
                         literals: LiteralView::NONE,
                         todo: None,
+                        card: None,
                     };
                     let actual = super::render_reference_with_policy::<true, true>(
                         &input,
@@ -2440,6 +2445,7 @@ fn contents_hides_whitespace_only_heading_bodies() {
                     layout: ParagraphLayout::for_mode(mode),
                     literals: document.literals().view(0..document.len()),
                     todo: None,
+                    card: None,
                 };
                 let mut renderer = super::PositionRenderer::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -2979,6 +2985,7 @@ fn timestamp_wraps_keep_source_lines_and_link_ownership() {
                     layout: ParagraphLayout::for_mode(&ORG_MODE).with_fill_column(width),
                     literals: LiteralView::NONE,
                     todo: None,
+                    card: None,
                 };
                 let mut view = super::RenderOutput::default();
                 super::Renderer::default().render(&input, &mut view);
@@ -3634,6 +3641,7 @@ fn clipped_table_keeps_only_visible_source_authority() {
         layout: ParagraphLayout::for_tree(Decorations::Terminal),
         literals: LiteralView::NONE,
         todo: None,
+        card: None,
     };
     let mut output = RenderOutput::default();
     PositionRenderer::default().render(&request, &mut output);
@@ -3753,6 +3761,7 @@ fn visible_heading_keywords_have_exact_copied_source_bytes() {
                 layout,
                 literals: document.literals().view(0..source.len()),
                 todo: None,
+                card: None,
             };
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -3847,6 +3856,7 @@ fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
                 layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
                 literals: document.literals().view(0..source.len()),
                 todo: None,
+                card: None,
             },
             &mut output,
         );
@@ -3906,6 +3916,7 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
             layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
             literals: document.literals().view(0..source.len()),
             todo: None,
+            card: None,
         },
         &mut output,
     );
@@ -4427,6 +4438,7 @@ fn reference_text(source: &str, width: usize) -> String {
         },
         literals: LiteralView::NONE,
         todo: None,
+        card: None,
     })
     .text
 }

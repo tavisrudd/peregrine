@@ -175,18 +175,25 @@ fn card_metadata_reads_groups_and_dependencies() {
     let facts = SourceFacts::build(text, None).unwrap();
     let card = facts.card_metadata().unwrap();
     assert_eq!(card.state, None);
+    assert_eq!(card.groups, Some("C779, C780 C781"));
+    assert_eq!(card.depends_on, Some("C778"));
+    // The spans name the key without its colons and the trimmed value.
+    let slice = |range: (usize, usize)| &text[range.0..range.1];
+    let groups = card.groups_span.unwrap();
     assert_eq!(
-        card_ids(card.groups.unwrap()).collect::<Vec<_>>(),
-        ["C779", "C780", "C781"]
+        (slice(groups.key), slice(groups.value)),
+        ("GROUPS", "C779, C780 C781")
     );
+    let depends = card.depends_on_span.unwrap();
     assert_eq!(
-        card_ids(card.depends_on.unwrap()).collect::<Vec<_>>(),
-        ["C778"]
+        (slice(depends.key), slice(depends.value)),
+        ("DEPENDS_ON", "C778")
     );
-    assert_eq!(
-        card_ids("C1,,C2 ../x C C3x c4").collect::<Vec<_>>(),
-        ["C1", "C2"]
-    );
+    let words = "C1,,C2 ../x C C3x c4 C1/../x"
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|word| is_card_id(word))
+        .collect::<Vec<_>>();
+    assert_eq!(words, ["C1", "C2"]);
     let plain = "* meta\n:PROPERTIES:\n:CARD_ID: C1\n:END:\n";
     let facts = SourceFacts::build(plain, None).unwrap();
     let card = facts.card_metadata().unwrap();
@@ -205,6 +212,8 @@ fn card_metadata_requires_its_own_proven_meta_drawer() {
                 state: Some("WAITING"),
                 groups: None,
                 depends_on: None,
+                groups_span: None,
+                depends_on_span: None,
             })
         );
         let state = text.find(":TODO_STATE:").unwrap();

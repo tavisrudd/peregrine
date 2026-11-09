@@ -616,7 +616,7 @@ fn card_source(properties: &str) -> String {
 }
 
 #[test]
-fn card_group_and_dependency_rows_hold_links_that_own_their_targets() {
+fn card_group_and_dependency_rows_link_each_card_id() {
     let source = card_source(":GROUPS: C779, C780\n:DEPENDS_ON: C778\n");
     for width in [100, 54] {
         let app = App::new(&source, Path::new("notes/C776/index.org"), width, 24);
@@ -661,33 +661,50 @@ fn card_group_and_dependency_rows_hold_links_that_own_their_targets() {
 }
 
 #[test]
-fn card_link_rows_cover_missing_cards_odd_values_and_narrow_widths() {
-    // No card is read: an ID with no card file still shows and links.
+fn card_rows_show_odd_values_as_typed_and_wrap_at_narrow_widths() {
+    // No card is read: an ID with no card file still shows and links, and
+    // words that are not card IDs show as typed without links.
     let source = card_source(":GROUPS:  C999,,not-an-id C1/../x\n");
     let app = App::new(&source, Path::new("notes/C776/index.org"), 100, 24);
-    assert_eq!(app.plain_rows()[1], "Groups: C999");
-    assert_eq!(app.link_hits()[0].target, "file:../C999/index.org");
+    assert_eq!(app.plain_rows()[1], "Groups: C999,,not-an-id C1/../x");
+    let hits = app.link_hits();
+    assert_eq!(hits[0].target, "file:../C999/index.org");
+    assert_eq!(hits.iter().filter(|hit| hit.row == 1).count(), 1);
     let source = card_source(":GROUPS: C779 C780 C781\n:DEPENDS_ON: C778\n");
     for width in 8..30 {
         let app = App::new(&source, Path::new("notes/C776/index.org"), width, 24);
-        for row in app.plain_rows().iter().skip(1).take(2) {
+        let rows = app.plain_rows();
+        let card_rows: Vec<_> = rows[1..]
+            .iter()
+            .take_while(|row| !row.contains("Body"))
+            .collect();
+        for row in &card_rows {
             assert!(crate::tui::label_width(row) <= width, "{width}: {row}");
         }
+        // Every ID shows whole on some row, and each is a link.
+        let text = card_rows
+            .iter()
+            .map(|row| row.trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for id in ["C779", "C780", "C781", "C778"] {
+            assert!(text.contains(id), "{width}: {text}");
+        }
+        let targets: Vec<_> = app
+            .link_hits()
+            .into_iter()
+            .filter(|hit| hit.row <= card_rows.len())
+            .map(|hit| hit.target)
+            .collect();
+        assert_eq!(targets.len(), 4, "{width}: {targets:?}");
         for hit in app.link_hits() {
             assert!(hit.end <= width, "{width}");
         }
     }
-    // An ID that does not fit is never dropped without a mark: the row keeps
-    // room for `…`, even at the cost of an ID that would have fit alone.
-    let narrow = App::new(&source, Path::new("notes/C776/index.org"), 14, 24);
-    assert_eq!(narrow.plain_rows()[1], "Groups: …");
-    assert_eq!(narrow.plain_rows()[2], "Depends on: …");
-    let narrow = App::new(&source, Path::new("notes/C776/index.org"), 12, 24);
-    assert_eq!(narrow.plain_rows()[2], "Depends on:");
 }
 
 #[test]
-fn card_dependency_row_ends_with_an_ellipsis_at_phone_width() {
+fn card_dependency_row_wraps_at_phone_width() {
     let source = card_source(":DEPENDS_ON: C890 C1010 C1012 C1013 C1014 C1018 C1019\n");
     let wide = App::new(&source, Path::new("notes/C1022/index.org"), 100, 24);
     assert_eq!(
@@ -695,18 +712,21 @@ fn card_dependency_row_ends_with_an_ellipsis_at_phone_width() {
         "Depends on: C890, C1010, C1012, C1013, C1014, C1018, C1019"
     );
     let app = App::new(&source, Path::new("notes/C1022/index.org"), 54, 24);
-    let row = &app.plain_rows()[1];
-    assert_eq!(row, "Depends on: C890, C1010, C1012, C1013, C1014, …");
-    assert!(crate::tui::label_width(row) <= 54, "{row}");
-    // Only the shown IDs are links; the marker owns no target.
+    let rows = app.plain_rows();
+    assert_eq!(
+        rows[1],
+        "Depends on: C890, C1010, C1012, C1013, C1014, C1018,"
+    );
+    assert_eq!(rows[2], "            C1019");
+    // Every ID is a link, the wrapped one included.
     let targets: Vec<_> = app
         .link_hits()
         .into_iter()
-        .filter(|hit| hit.row == 1)
+        .filter(|hit| hit.row == 1 || hit.row == 2)
         .map(|hit| hit.target)
         .collect();
-    assert_eq!(targets.len(), 5, "{targets:?}");
-    assert_eq!(targets[4], "file:../C1014/index.org");
+    assert_eq!(targets.len(), 7, "{targets:?}");
+    assert_eq!(targets[6], "file:../C1019/index.org");
 }
 
 #[test]

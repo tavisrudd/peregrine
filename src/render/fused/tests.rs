@@ -26,6 +26,7 @@ fn input<'a>(source: &'a str, width: usize, color: bool, folded: &'a Folds) -> R
         layout: layout(),
         literals: LiteralView::NONE,
         todo: None,
+        card: None,
     }
 }
 
@@ -2869,6 +2870,7 @@ fn bounded_prepared_renderer_keeps_visible_styles_links_and_positions() {
                 layout: ParagraphLayout::for_mode(mode),
                 literals: document.literals().view(0..document.len()),
                 todo: Some(document.todo_keywords()),
+                card: None,
             };
             for limit in [1, 2, 3, 8] {
                 let refusal = path

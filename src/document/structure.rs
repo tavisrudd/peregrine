@@ -77,6 +77,15 @@ struct Property {
     kind: PropertyKind,
     drawer: usize,
     value: String,
+    span: PropertySpan,
+}
+
+/// Where a property line's key (without its colons) and value sit in the
+/// source, as byte ranges.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PropertySpan {
+    pub(crate) key: (usize, usize),
+    pub(crate) value: (usize, usize),
 }
 
 /// Immutable effective directory or authored error; cloning only retains its owner.
@@ -139,23 +148,22 @@ struct CardProperties {
 pub(crate) struct CardMetadata<'a> {
     pub(crate) id: &'a str,
     pub(crate) state: Option<&'a str>,
-    /// Raw `:GROUPS:` value; see [`card_ids`].
+    /// Raw `:GROUPS:` value; see [`is_card_id`].
     pub(crate) groups: Option<&'a str>,
-    /// Raw `:DEPENDS_ON:` value; see [`card_ids`].
+    /// Raw `:DEPENDS_ON:` value; see [`is_card_id`].
     pub(crate) depends_on: Option<&'a str>,
+    /// Where the `:GROUPS:` and `:DEPENDS_ON:` keys and values are, for the
+    /// card rows the renderer presents from those bytes.
+    pub(crate) groups_span: Option<PropertySpan>,
+    pub(crate) depends_on_span: Option<PropertySpan>,
 }
 
-/// The card IDs in a `:GROUPS:` or `:DEPENDS_ON:` value: whitespace or comma
-/// separated, in order. A word that is not a card ID (`C` and digits, which
-/// also keeps path separators out of the link target) is skipped.
-pub(crate) fn card_ids(value: &str) -> impl Iterator<Item = &str> {
-    value
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|word| {
-            word.strip_prefix('C').is_some_and(|digits| {
-                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
-            })
-        })
+/// Whether `word` of a `:GROUPS:` or `:DEPENDS_ON:` value is a card ID: `C`
+/// and one or more digits, which also keeps path separators out of the
+/// link target.
+pub(crate) fn is_card_id(word: &str) -> bool {
+    word.strip_prefix('C')
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Worker copies poll between bounded UTF-8 chunks, including long labels.
@@ -514,6 +522,11 @@ impl SourceFacts {
                         if literals.overlaps(key_start - 1, key_start + key.len() + 1) {
                             continue;
                         }
+                        let value_start = value.as_ptr() as usize - source.as_ptr() as usize;
+                        let span = PropertySpan {
+                            key: (key_start, key_start + key.len()),
+                            value: (value_start, value_start + value.len()),
+                        };
                         drawer_properties.push(Property {
                             offset: line.offset,
                             owner: headings.len().checked_sub(1),
@@ -524,6 +537,7 @@ impl SourceFacts {
                             } else {
                                 copy_text(value, &mut check)?
                             },
+                            span,
                         });
                     }
                 }
@@ -753,11 +767,14 @@ impl SourceFacts {
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
         let card = self.card?;
         let value = |index: Option<usize>| index.map(|index| self.properties[index].value.as_str());
+        let span = |index: Option<usize>| index.map(|index| self.properties[index].span);
         Some(CardMetadata {
             id: &self.properties[card.id].value,
             state: value(card.state),
             groups: value(card.groups),
             depends_on: value(card.depends_on),
+            groups_span: span(card.groups),
+            depends_on_span: span(card.depends_on),
         })
     }
 

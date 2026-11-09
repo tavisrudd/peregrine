@@ -4,6 +4,7 @@
 //! about terminals, input or the event loop.
 
 mod backlinks;
+mod card_rows;
 mod code;
 pub(crate) mod conversion;
 mod fused;
@@ -13,6 +14,7 @@ mod recipe_queries;
 mod table;
 
 pub(crate) use backlinks::backlinks;
+pub(crate) use card_rows::CardRows;
 use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 pub(crate) use fused::Unsupported;
@@ -701,10 +703,14 @@ pub(crate) struct HeadingRow {
 pub(crate) struct Drawn {
     pub(crate) target: (usize, usize),
     pub(crate) anchor: bool,
-    /// A link that owns its target text instead of naming a source range:
-    /// an index into [`RenderOutput::owned_targets`], with an empty `target`
-    /// range. Use [`RenderOutput::drawn_target`] to read either kind.
-    pub(crate) owned: Option<u32>,
+    /// A card ID on a card row ([`CardRows`]): `target` is the ID's own
+    /// bytes, and it links to that card's file ([`card_link_target`]).
+    pub(crate) card: bool,
+}
+
+/// The link a card ID names: the sibling card's `index.org`.
+pub(crate) fn card_link_target(id: &str) -> String {
+    format!("file:../{id}/index.org")
 }
 
 impl Drawn {
@@ -712,16 +718,16 @@ impl Drawn {
         Self {
             target: (start, end),
             anchor: false,
-            owned: None,
+            card: false,
         }
     }
 
-    /// A link whose target is `RenderOutput::owned_targets[index]`.
-    pub(crate) fn owned(index: u32) -> Self {
+    /// A card ID at `start..end` on a card row.
+    pub(crate) fn card(start: usize, end: usize) -> Self {
         Self {
-            target: (0, 0),
+            target: (start, end),
             anchor: false,
-            owned: Some(index),
+            card: true,
         }
     }
 
@@ -729,16 +735,18 @@ impl Drawn {
         Self {
             target: (start, end),
             anchor: true,
-            owned: None,
+            card: false,
         }
     }
 
-    /// The target as link following names it: a link's text, or `#name`
-    /// for an anchor.
+    /// The target as link following names it: a link's text, `#name` for
+    /// an anchor, or the card file of a card ID.
     pub(crate) fn target_text(self, source: &str) -> String {
         let text = source.get(self.target.0..self.target.1).unwrap_or("");
         if self.anchor {
             format!("#{text}")
+        } else if self.card {
+            card_link_target(text)
         } else {
             text.to_owned()
         }
@@ -840,9 +848,6 @@ pub(crate) struct RenderOutput {
     /// The links and anchors drawn, in drawing order; written only by a
     /// coloured render.
     pub(crate) drawn: Vec<Drawn>,
-    /// Target texts of the [`Drawn::owned`] links, such as the card links
-    /// the title rows add above the rendered source.
-    pub(crate) owned_targets: Vec<String>,
     /// Filled by [`RenderOutput::index_rows_in`].
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
@@ -859,9 +864,6 @@ pub(crate) enum GlyphAllowance {
     /// The `Title:` row the TUI splices above a titled Org file's rows
     /// (`prepend_org_leading_rows`); C1156 renders it from the file.
     SplicedTitleRow,
-    /// A card's spliced `Groups:` or `Depends on:` row; C1155 renders them
-    /// from the meta drawer.
-    SplicedCardRow,
     /// A heading level number or a TODO marker beside its keyword, painted
     /// as decoration; C1160 makes them readable text.
     PendingIndicator,
@@ -874,22 +876,9 @@ pub(crate) enum GlyphAllowance {
 
 #[cfg(test)]
 impl GlyphAllowance {
-    /// The allowance of a leading row without a source line, by its label;
-    /// a narrow card row shows its label cut and ended by `…`.
+    /// The allowance of a leading row without a source line, by its label.
     fn spliced_row(text: &str) -> Option<Self> {
-        let card = |label: &str| {
-            text.starts_with(label)
-                || text
-                    .strip_suffix('…')
-                    .is_some_and(|cut| label.starts_with(cut))
-        };
-        if text.starts_with("Title:") {
-            Some(Self::SplicedTitleRow)
-        } else if card("Groups:") || card("Depends on:") {
-            Some(Self::SplicedCardRow)
-        } else {
-            None
-        }
+        text.starts_with("Title:").then_some(Self::SplicedTitleRow)
     }
 }
 
@@ -908,24 +897,15 @@ enum RecipeQuery<T> {
 }
 
 impl RenderOutput {
-    /// The borrowed text of a drawn link's target, without an anchor's `#`.
-    pub(crate) fn drawn_target_str<'a>(&'a self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
-        match drawn.owned {
-            Some(index) => self.owned_targets.get(index as usize).map(String::as_str),
-            None => source.get(drawn.target.0..drawn.target.1),
-        }
+    /// The borrowed text of a drawn link's target range: the target without
+    /// an anchor's `#`, or a card ID itself.
+    pub(crate) fn drawn_target_str<'a>(&self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
+        source.get(drawn.target.0..drawn.target.1)
     }
-    /// A drawn link's target as link following names it, whether it owns its
-    /// text or names a range of `source`; an anchor gets its `#`.
+    /// A drawn link's target as link following names it
+    /// ([`Drawn::target_text`]).
     pub(crate) fn drawn_target(&self, drawn: Drawn, source: &str) -> String {
-        match drawn.owned {
-            Some(index) => self
-                .owned_targets
-                .get(index as usize)
-                .cloned()
-                .unwrap_or_default(),
-            None => drawn.target_text(source),
-        }
+        drawn.target_text(source)
     }
     pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
         self.conversion_layout.shift(bytes);
@@ -2020,7 +2000,7 @@ impl RenderOutput {
                             }
                         }
                     } else if sequence == link {
-                        active = take(false).filter(|entry| entry.owned.is_some() || mapped(row));
+                        active = take(false).filter(|entry| entry.card || mapped(row));
                         if borders > 0 {
                             let cell = borders - 1;
                             if cell_links.len() <= cell {
@@ -7718,6 +7698,9 @@ pub(crate) struct RenderInput<'a> {
     /// declare them outside it; `None` reads the declarations of `source`
     /// itself.
     pub(crate) todo: Option<&'a TodoKeywords>,
+    /// The card rows written above the rows of `source`, for a render that
+    /// starts at a card document's first byte.
+    pub(crate) card: Option<CardRows>,
 }
 
 /// The renderer: the fused single pass ([`fused`]) with its arenas, kept
@@ -7763,7 +7746,6 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         item_facts: Option<(&crate::org_scan::FoldFacts, usize)>,
     ) {
         out.map_revision = None;
-        out.owned_targets.clear();
         #[cfg(test)]
         {
             out.recipe_index_layout = None;
@@ -7911,6 +7893,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
             layout,
             literals,
             todo,
+            card: None,
         },
         &mut out,
     );
@@ -7963,6 +7946,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         layout,
         literals,
         todo,
+        card,
     } = *input;
     let rules = layout.markup_rules();
     let structure = visible_source_with_headings(
@@ -8085,6 +8069,20 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
         };
     }
+    let card_rows = card_rows::write::<MAPPED>(
+        card,
+        source,
+        theme,
+        color,
+        width,
+        row_limit,
+        &mut out,
+        &mut provenance,
+        &mut drawn,
+    );
+    source_first_lines.resize(card_rows, None);
+    source_lines.resize(card_rows, None);
+    row += card_rows;
     let mut list_walk = ListWalk::new(source, item_facts);
     'source: for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         stop_at_row_limit!('source);
@@ -9545,7 +9543,6 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         code_blocks,
         fallback: None,
         drawn,
-        owned_targets: Vec::new(),
         index: RowIndex::default(),
         row_face_spans: Vec::new(),
         row_face_rows: Vec::new(),
@@ -9732,11 +9729,30 @@ pub(crate) fn render_document(
     width: usize,
     color: bool,
 ) -> String {
-    render_document_named(source, literals, path, None, layout, width, color)
+    render_document_with_card(source, None, literals, path, None, layout, width, color)
 }
 
+/// The plain or `--pretty` output of a whole document: its title and path
+/// header, then its rows, starting with a card's rows ([`CardRows`]).
 pub(crate) fn render_document_named(
+    document: &crate::document::OutlineDocument,
+    literals: LiteralView<'_>,
+    path: &Path,
+    name: Option<&str>,
+    layout: ParagraphLayout,
+    width: usize,
+    color: bool,
+) -> String {
+    let card = document
+        .card_metadata()
+        .and_then(|card| CardRows::of(&card, document.len()));
+    render_document_with_card(document, card, literals, path, name, layout, width, color)
+}
+
+#[allow(clippy::too_many_arguments)] // The document, its card rows and the output's inputs.
+fn render_document_with_card(
     source: &str,
+    card: Option<CardRows>,
     literals: LiteralView<'_>,
     path: &Path,
     name: Option<&str>,
@@ -9748,8 +9764,24 @@ pub(crate) fn render_document_named(
     let filename = name
         .map(str::to_owned)
         .unwrap_or_else(|| display_path(path));
-    let body =
-        render_view_with_layout(source, width, color, &Folds::new(), false, layout, literals).text;
+    let mut rendered = RenderOutput::default();
+    Renderer::default().render(
+        &RenderInput {
+            theme: faces::current(),
+            source,
+            width,
+            color,
+            folded: &Folds::new(),
+            show_drawers: false,
+            highlight_source_blocks: true,
+            layout,
+            literals,
+            todo: None,
+            card,
+        },
+        &mut rendered,
+    );
+    let body = rendered.text;
     // Plain text of standard input has no file to name: no `*stdin*` line.
     if layout.decorations.is_plain() && crate::paths::is_stdin_buffer(path) {
         return match title {

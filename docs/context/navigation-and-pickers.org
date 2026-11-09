@@ -2774,6 +2774,13 @@ resolution as following links, including generated buffers without a physical
 source. Browser/editor, unregistered controller URI and historical directory
 targets without a working copy report a bounded explanation; relative targets without source correspondence are refused.
 Previewing performs no browser/editor handoff or web fetch.
+A card ID on a card's =Groups:= or =Depends on:= row is ordinary text with
+its own drawer bytes: its preview fact (=PreviewLink=) carries the ID as its
+target with =card= set, is identified by its prepared offset like any source
+link, and asks for the sibling card's =file:../C<ID>/index.org=
+(=render::card_link_target=). Its hover echo shows the ID itself. Enter and
+clicks take the link at point or under the pointer through
+=Drawn::target_text=, with no card-row branch.
 
 A companion load is submitted while the frame loop polls, after the moving
 key's dispatch has ended, so it carries its owner explicitly. Deliberate point

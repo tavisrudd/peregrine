@@ -51,12 +51,15 @@ pub(super) struct Companion {
     owner: Option<crate::event_trace::DeferredOwner>,
 }
 /// What identifies the displayed link a selection came from: its prepared
-/// offset and kind, plus the target text when the link owns it (many owned
-/// links share one offset). Comparing a key with a fact allocates nothing.
+/// offset and kind, plus the target text when the link owns it (a tree or
+/// header link, whose text no range names). A card ID is identified by its
+/// own bytes like any source link. Comparing a key with a fact allocates
+/// nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct LinkKey {
     offset: usize,
     anchor: bool,
+    card: bool,
     owned: Option<std::sync::Arc<str>>,
 }
 impl LinkKey {
@@ -64,12 +67,14 @@ impl LinkKey {
         Self {
             offset: fact.prepared_offset,
             anchor: fact.anchor,
+            card: fact.card,
             owned: fact.owned.then(|| fact.target.into()),
         }
     }
     fn matches(&self, fact: &PreviewLink<'_>) -> bool {
         self.offset == fact.prepared_offset
             && self.anchor == fact.anchor
+            && self.card == fact.card
             && match &self.owned {
                 Some(target) => fact.owned && **target == *fact.target,
                 None => !fact.owned,
@@ -84,6 +89,7 @@ struct RetainedLink {
     offset: usize,
     len: usize,
     anchor: bool,
+    card: bool,
     owned: Option<std::sync::Arc<str>>,
     minimum_columns: usize,
 }
@@ -93,6 +99,7 @@ impl RetainedLink {
             offset: fact.prepared_offset,
             len: fact.target.len(),
             anchor: fact.anchor,
+            card: fact.card,
             owned: fact.owned.then(|| fact.target.into()),
             minimum_columns: fact.minimum_columns,
         }
@@ -101,6 +108,7 @@ impl RetainedLink {
     fn is(&self, fact: &PreviewLink<'_>) -> bool {
         self.offset == fact.prepared_offset
             && self.anchor == fact.anchor
+            && self.card == fact.card
             && match &self.owned {
                 Some(target) => fact.owned && **target == *fact.target,
                 None => !fact.owned && self.len == fact.target.len(),
@@ -121,6 +129,7 @@ impl RetainedLink {
         Some(PreviewLink {
             target,
             anchor: self.anchor,
+            card: self.card,
             owned: self.owned.is_some(),
             minimum_columns: self.minimum_columns,
             prepared_offset: self.offset,
@@ -133,20 +142,28 @@ impl RetainedLink {
 #[derive(Clone)]
 struct SelectedLabel {
     anchor: bool,
-    owned: bool,
+    card: bool,
+    /// The target text the link is followed by: `#name` for an anchor, the
+    /// card file for a card ID ([`crate::render::card_link_target`]).
     label: String,
+    /// The drawn target text: the label without an anchor's `#`, or the
+    /// card ID itself.
+    drawn: String,
     offset: usize,
 }
 impl SelectedLabel {
     fn of(fact: &PreviewLink<'_>) -> Self {
         Self {
             anchor: fact.anchor,
-            owned: fact.owned,
+            card: fact.card,
             label: if fact.anchor {
                 format!("#{}", fact.target)
+            } else if fact.card {
+                crate::render::card_link_target(fact.target)
             } else {
                 fact.target.to_owned()
             },
+            drawn: fact.target.to_owned(),
             offset: fact.prepared_offset,
         }
     }
@@ -154,19 +171,13 @@ impl SelectedLabel {
     /// and whole target text, the occurrence nearest its old offset. None
     /// when the new revision no longer draws it.
     fn locate(&self, app: &App) -> Option<usize> {
-        // The drawn target is the label, without the anchor's `#`.
-        let text = if self.anchor {
-            self.label.get(1..)?
-        } else {
-            &self.label
-        };
         app.view
             .links()
             .iter()
             .filter(|hit| {
                 hit.drawn.anchor == self.anchor
-                    && hit.drawn.owned.is_some() == self.owned
-                    && app.view.drawn_target_str(hit.drawn, &app.source) == Some(text)
+                    && hit.drawn.card == self.card
+                    && app.view.drawn_target_str(hit.drawn, &app.source) == Some(&self.drawn)
             })
             .filter_map(|hit| app.source_byte_base.checked_add(hit.drawn.target.0))
             .min_by_key(|offset| offset.abs_diff(self.offset))

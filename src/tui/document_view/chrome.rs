@@ -354,6 +354,7 @@ impl App {
                 layout,
                 literals: document.literals().view(start..end),
                 todo: Some(document.todo_keywords()),
+                card: None,
             },
             &mut rows,
         );
@@ -610,129 +611,17 @@ pub(in crate::tui) fn org_title_row_in(
     }
 }
 
-/// The "Groups:" and "Depends on:" rows of a card view, each card ID a link
-/// that owns its target `file:../C<ID>/index.org` (a sibling card file).
-pub(in crate::tui) struct CardLinkRows {
-    /// The finished rows, each ended by a newline.
-    text: String,
-    rows: usize,
-    /// One owned link target per ID drawn, in drawing order.
-    targets: Vec<String>,
-}
-
-/// The card link rows for a view that starts at the top of the whole
-/// document, or `None` when it has none. The IDs are only links: no other
-/// card is read, so the rows never change after the first render.
-pub(in crate::tui) fn org_card_link_rows(
-    app: &App,
-    starts_document: bool,
-    max_width: usize,
-    theme: &'static faces::ResolvedTheme,
-) -> Option<CardLinkRows> {
-    if !starts_document || !app.buffer.major_mode().org_source() {
-        return None;
-    }
-    let card = app.buffer.prepared_document().card_metadata()?;
-    let label_face = theme.face(faces::ORG_DOCUMENT_INFO_KEYWORD).ansi;
-    let link_face = theme.face(faces::LINK).ansi;
-    let mut rows = CardLinkRows {
-        text: String::new(),
-        rows: 0,
-        targets: Vec::new(),
-    };
-    for (label, value) in [("Groups:", card.groups), ("Depends on:", card.depends_on)] {
-        let ids: Vec<&str> = value
-            .into_iter()
-            .flat_map(crate::document::structure::card_ids)
-            .collect();
-        if ids.is_empty() {
-            continue;
-        }
-        let shown = card_ids_shown(label_width(label), &ids, max_width);
-        let mut row = format!("{label_face}{}\x1b[0m", shorten_label(label, max_width));
-        for (index, id) in ids[..shown].iter().enumerate() {
-            row.push_str(if index == 0 { " " } else { ", " });
-            row.push_str(&format!("{link_face}{id}\x1b[0m"));
-            rows.targets.push(format!("file:../{id}/index.org"));
-        }
-        if shown < ids.len() {
-            let marker = cut_list_marker(shown);
-            if label_width(label) + ids_width(&ids[..shown]) + label_width(marker) <= max_width {
-                row.push_str(marker);
-            }
-        }
-        rows.text.push_str(&row);
-        rows.text.push('\n');
-        rows.rows += 1;
-    }
-    (rows.rows > 0).then_some(rows)
-}
-
-/// Columns the first IDs of a card link row take after its label: " C1",
-/// then ", C2" for each further ID.
-fn ids_width(ids: &[&str]) -> usize {
-    ids.iter()
-        .enumerate()
-        .map(|(index, id)| if index == 0 { 1 } else { 2 } + label_width(id))
-        .sum()
-}
-
-/// The marker that ends a card link row whose IDs do not all fit, after
-/// `shown` IDs: ", …" after an ID, " …" straight after the label.
-fn cut_list_marker(shown: usize) -> &'static str {
-    if shown == 0 {
-        " …"
-    } else {
-        ", …"
-    }
-}
-
-/// How many of `ids` a card link row shows in `max_width` columns after a
-/// label `label` columns wide. Every ID is shown whole or not at all, and a
-/// row that cannot show them all keeps room for its `…` marker, so no ID is
-/// dropped without a mark.
-fn card_ids_shown(label: usize, ids: &[&str], max_width: usize) -> usize {
-    if label + ids_width(ids) <= max_width {
-        return ids.len();
-    }
-    let mut shown = ids.len();
-    while shown > 0
-        && label + ids_width(&ids[..shown]) + label_width(cut_list_marker(shown)) > max_width
-    {
-        shown -= 1;
-    }
-    shown
-}
-
-/// Inserts the title row and the card link rows above the rendered
-/// document, in that order. None of them maps to a source line, so "first
-/// row at or after line N" lookups skip them and `source_lines` stays
-/// monotonic wherever `#+TITLE` sits in the file. The card
-/// links own their targets and come first in the drawing order, ahead of
-/// every link the document draws.
-pub(in crate::tui) fn prepend_org_leading_rows(
-    rendered: &mut RenderOutput,
-    title: Option<&str>,
-    cards: Option<&CardLinkRows>,
-) {
-    let mut leading = String::new();
-    let mut count = 0;
-    if let Some(title) = title {
-        leading.push_str(title);
-        leading.push('\n');
-        count += 1;
-    }
-    if let Some(cards) = cards {
-        leading.push_str(&cards.text);
-        count += cards.rows;
-        let first = rendered.owned_targets.len() as u32;
-        rendered.owned_targets.extend(cards.targets.iter().cloned());
-        let drawn = (0..cards.targets.len() as u32).map(|n| crate::render::Drawn::owned(first + n));
-        rendered.drawn.splice(0..0, drawn);
-    }
-    if count == 0 {
+/// Inserts the title row above the rendered document. It maps to no source
+/// line, so "first row at or after line N" lookups skip it and
+/// `source_lines` stays monotonic wherever `#+TITLE` sits in the file. A
+/// card's rows are the renderer's own ([`crate::render::CardRows`]).
+pub(in crate::tui) fn prepend_org_leading_rows(rendered: &mut RenderOutput, title: Option<&str>) {
+    let Some(title) = title else {
         return;
-    }
+    };
+    let mut leading = String::with_capacity(title.len() + 1);
+    leading.push_str(title);
+    leading.push('\n');
     let shift = leading.len();
     for run in &mut rendered.provenance {
         run.rendered.start += shift;
@@ -740,18 +629,14 @@ pub(in crate::tui) fn prepend_org_leading_rows(
     }
     rendered.shift_position_layout(shift);
     rendered.text.insert_str(0, &leading);
-    rendered
-        .source_first_lines
-        .splice(0..0, std::iter::repeat_n(None, count));
-    rendered
-        .source_lines
-        .splice(0..0, std::iter::repeat_n(None, count));
+    rendered.source_first_lines.insert(0, None);
+    rendered.source_lines.insert(0, None);
     for heading in &mut rendered.headings {
-        heading.row += count;
+        heading.row += 1;
     }
     for block in &mut rendered.code_blocks {
-        block.start_row += count;
-        block.end_row += count;
+        block.start_row += 1;
+        block.end_row += 1;
     }
 }
 

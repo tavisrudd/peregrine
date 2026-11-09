@@ -32,6 +32,7 @@ fn render(document: &OutlineDocument, base: usize, width: usize, folds: &Folds) 
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..document.len()),
             todo: Some(document.todo_keywords()),
+            card: None,
         },
         &mut output,
     );

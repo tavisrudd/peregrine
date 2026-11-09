@@ -119,17 +119,26 @@ drawer qualifies; =TODO_STATE= comes from that same drawer. Producer-marked
 literal metadata keys cannot supply these facts. Sections retain the canonical fact, while replacing
 prepared content replaces its metadata. State display sanitation happens during
 cold fact preparation. The same drawer's raw =GROUPS= and =DEPENDS_ON= values
-are lent too; =card_ids= splits them on commas and whitespace and keeps only
-=C<digits>= words. =org_card_link_rows= (=chrome.rs=) builds a =Groups:= and a
-=Depends on:= row from them, showing each ID whole or not at all and ending a
-row that cannot show them all with =…= (=card_ids_shown= keeps room for the
-marker), and =prepend_org_leading_rows= inserts them with
-the title row, all mapped to no source line. Each ID is a link that owns its
-target: a =Drawn= with =owned= set indexes =RenderOutput::owned_targets= (text
-=file:../C<ID>/index.org=) and has an empty source range, and =index_rows_in=
-accepts it on an unmapped row. Readers go through =RenderOutput::drawn_target=
-so hover, preview, Enter and mouse hits share one path with source-range
-links. No other card file is read, so the rows hold IDs only. Other document
+are lent too, with the byte ranges of their keys and values
+(=PropertySpan=). The renderer presents them as the card rows: a render that
+starts at a card document's first byte gets =RenderInput::card=
+(=CardRows=, in =src/render/card_rows.rs=), and both renderers write the rows
+first through =card_rows::write=, so the viewer, plain and =--pretty= output
+and the reference renderer share one writer and nothing is spliced after
+rendering. The label is the key relabelled (=:GROUPS:= shows as =Groups:=):
+the leading colon is hidden syntax, a letter shown as typed is copied and a
+changed letter or =_= is a one-byte replacement. The value is copied as typed,
+except that spaces between two card IDs (=is_card_id=: =C= and digits) show
+as a =, = replacement. Every glyph therefore has an exact drawer byte, so
+point, search and clicks reach it like any other text. Each card ID is a
+=Drawn::card= link over its own bytes, whose target text
+(=Drawn::target_text=) is the sibling card's =file:../C<ID>/index.org=;
+=index_rows_in= accepts it on rows with no source line. Rows wrap between
+words at the window width, continuation rows hanging under the value when the
+label takes at most half the row; plain rows never wrap. The rows map to no
+source line, so =source_lines= stays monotone and line lookups skip them;
+byte lookups find them through the provenance runs and the source-order index,
+which sorts a byte shown twice under =d= with the card row first. Other document
 capabilities default to no card metadata.
 
 Canonical fold planning uses =SourceFacts::folds=, populated in the existing
@@ -408,6 +417,9 @@ inputs count toward the query byte budget.
   first replaces the temporary legacy-dependent audit
   ([[file:../../notes/C359/index.org][single bounded position maps]]).
 
+- =src/render/card_rows.rs=: a card document's =Groups:= and =Depends on:=
+  rows, written by both renderers from the meta drawer's bytes (see the card
+  metadata note above).
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.
   Document windows use the mapped renderer policy; ordinary headless rendering
@@ -448,8 +460,7 @@ inputs count toward the query byte budget.
   borders, frames and gutter, the wrap mark, fold marks, the anchor flag,
   Markdown quote markers leading a wrapped row) or it is on the
   =GlyphAllowance= allowlist. The allowlist holds today's exceptions, each
-  named by the card that removes it: the spliced =Title:= row (C1156), the
-  spliced =Groups:= and =Depends on:= rows (C1155), heading level numbers
+  named by the card that removes it: the spliced =Title:= row (C1156), heading level numbers
   and the TODO marker beside a keyword, which the 2026-11-09 decision makes
   readable (C1160), and a block frame whose label has no run, down to its
   bottom border. That last entry is recorded debt with no card yet: a LaTeX

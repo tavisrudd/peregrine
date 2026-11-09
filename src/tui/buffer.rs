@@ -185,6 +185,9 @@ pub(super) fn check_clear_link_hover(view: &mut dyn LinkHover) {
 pub(super) struct PreviewLink<'a> {
     pub target: &'a str,
     pub anchor: bool,
+    /// A card ID on a card row: `target` is the ID, and the link goes to
+    /// that card's file ([`crate::render::card_link_target`]).
+    pub card: bool,
     pub prepared_offset: usize,
     /// The target text belongs to the rendered link, not to a source range
     /// at `prepared_offset`, so that offset alone cannot identify the link.

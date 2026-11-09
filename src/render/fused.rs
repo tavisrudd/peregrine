@@ -1436,6 +1436,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             layout,
             literals,
             todo,
+            card,
         } = *input;
         // A document supplies its keywords; other text reads its own.
         let own_todo;
@@ -1522,6 +1523,19 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.first_lines.reserve(rows);
             self.last_lines.reserve(rows);
         }
+        let card_rows = super::card_rows::write::<MAPPED>(
+            card,
+            source,
+            theme,
+            color,
+            ctx.width,
+            row_limit,
+            &mut self.text,
+            &mut self.provenance,
+            &mut self.drawn,
+        );
+        self.first_lines.resize(card_rows, None);
+        self.last_lines.resize(card_rows, None);
         let mut list_walk = super::ListWalk::new(source, item_facts);
         let mut offset = 0;
         let mut line_no = 0;

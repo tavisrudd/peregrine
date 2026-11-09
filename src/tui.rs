@@ -79,7 +79,7 @@ mod visit_ring;
 use document_view::chrome::distinct_org_title;
 #[cfg(test)]
 use document_view::chrome::org_title_row;
-use document_view::chrome::{org_card_link_rows, org_title_row_in, prepend_org_leading_rows};
+use document_view::chrome::{org_title_row_in, prepend_org_leading_rows};
 use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
@@ -433,7 +433,8 @@ impl App {
         Some(buffer::PreviewLink {
             target: self.view.drawn_target_str(hit.drawn, &self.source)?,
             anchor: hit.drawn.anchor,
-            owned: hit.drawn.owned.is_some(),
+            card: hit.drawn.card,
+            owned: false,
             minimum_columns: hit.end.saturating_add(1),
             prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
         })
@@ -469,6 +470,7 @@ impl buffer::LineLinks for App {
                     return Some(buffer::PreviewLink {
                         target: &link.target,
                         anchor: link.anchor,
+                        card: false,
                         owned: true,
                         minimum_columns: 0,
                         prepared_offset: self.source_byte_base.checked_add(link.offset)?,
@@ -483,6 +485,7 @@ impl buffer::LineLinks for App {
             return Some(buffer::PreviewLink {
                 target: &link.target,
                 anchor: false,
+                card: false,
                 owned: true,
                 minimum_columns: 0,
                 prepared_offset: link.offset,
