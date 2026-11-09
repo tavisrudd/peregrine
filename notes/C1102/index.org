@@ -76,3 +76,238 @@ path or confirms the unavailable error, with the reason.
 Measurable question: what latency and build-size cost does each browser
 path impose on the outline capability, and is any of them worth carrying
 before the native extension host exists?
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-5634f15bfb85
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+Recommendation: keep reporting extensions as unavailable in the browser
+demo now, and make the page bridge the browser path when extensions come to
+the demo. Do not carry an interpreter in the viewer.
+
+- Bridge. The page runs the extension's core module on the browser's own
+  engine and the viewer exchanges one request and one answer with it per
+  job. The outline costs 0.89 to 1.24 times the built-in outline running in
+  the same browser, and the bridge itself adds 0.5 to 4 ms per job. The
+  viewer gains only a small request client; the extension ships as its own
+  module (265 KB, 94 KB brotli) beside a small page module.
+- Interpreter. wasmi compiled into the viewer adds 1.1 MB to the browser
+  module (+4 % brotli). Inside the browser it runs a guest that parses for
+  itself 80 to 90 times slower than the built-in (11.1 s for the 1 MB
+  file), and even the shared-parse route, where the guest only walks the
+  host's node stream, costs 3.2 to 3.5 times the built-in.
+- Unavailable. No extension engine is linked, so it costs no bytes and no
+  time. The browser build already reports unsupported host integrations
+  through one error constructor; an extension host for the browser would
+  answer every load with the same error and the mode loader would keep the
+  built-in mode.
+
+Every arm produced outlines identical to the built-in on both inputs.
+
+*** Outline latency
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-5633fa83d3fc
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+Medians of one whole outline job from the viewer's side, including the
+parse, on the C1096 inputs: =node-types.json= of the vendored Nu grammar
+(99 KB, 1,475 entries) and the synthetic 1 MB document (48,492 entries).
+The ratio is over the built-in parse and walk in the same environment.
+
+| Arm                              |   99 KB | ratio |   1 MB | ratio |
+|----------------------------------+---------+-------+--------+-------|
+| Native: built-in                 | 6.15 ms |     1 | 147 ms |     1 |
+| Native: Wasmtime, guest parses   | 11.4 ms |  1.85 | 232 ms |  1.58 |
+| Native: Wasmtime, node stream    | 6.19 ms |  1.01 | 135 ms |  0.93 |
+| Native: wasmi, guest parses      |  209 ms |    34 | 4.15 s |    28 |
+| Native: wasmi, node stream       | 8.54 ms |  1.39 | 205 ms |  1.39 |
+| Browser: built-in                | 6.37 ms |     1 | 138 ms |     1 |
+| Browser: bridge, guest parses    | 7.85 ms |  1.23 | 123 ms |  0.89 |
+| Browser: bridge, node stream     | 7.87 ms |  1.24 | 138 ms |  1.00 |
+| Browser: wasmi in viewer, parses |  575 ms |    90 | 11.1 s |    80 |
+| Browser: wasmi in viewer, stream | 20.4 ms |  3.20 | 480 ms |  3.48 |
+
+- Native Wasmtime rows come from the C1121 harness in the same run; their
+  ratio is over that harness's built-in parse and walk (6.16 ms, 145 ms).
+  The node stream row is the parse plus the C1121 kept-kinds stream job.
+- In the browser the built-in runs at native speed: tree-sitter and the
+  walk compiled into the WASIX viewer take 6.37 ms and 138 ms under
+  Chromium against 6.15 ms and 147 ms natively.
+- Spread was small: browser p10 to p90 within 3 % of the median for every
+  arm except the two bridge arms at 99 KB (7.3 to 8.3 ms and 7.5 to
+  8.0 ms).
+
+*** Where the time goes
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-563252721177
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+Guest work alone, without the host's parse and serialization (the native
+Wasmtime figures for a parsing guest are whole jobs, which C1121 did not
+split):
+
+| Guest call                   | 99 KB stream | 1 MB stream | 99 KB parses | 1 MB parses |
+|------------------------------+--------------+-------------+--------------+-------------|
+| Native Wasmtime              |      0.32 ms |      7.8 ms |      11.4 ms |      232 ms |
+| Native wasmi                 |      2.70 ms |     76.8 ms |       209 ms |      4.15 s |
+| Browser engine (bridge page) |      0.60 ms |      4.8 ms |       7.0 ms |      120 ms |
+| wasmi inside the browser     |      14.0 ms |      351 ms |       574 ms |      11.1 s |
+
+- wasmi interprets 8 to 10 times slower than Wasmtime compiles on the
+  stream walk and 18 times slower on the guest's own parse; compiled into
+  the viewer and run by the browser it loses another 2.7 to 5.2 times, 23
+  to 93 times the browser's own engine on the same module.
+- The bridge's cost beyond the guest call is the request write, the page
+  reading it from the sandbox filesystem, instantiating, writing the answer
+  and the =ok= reply on stdin, then the viewer reading the answer: 0.63 ms
+  and 1.8 ms for the guest-parses route at 99 KB and 1 MB, 0.54 ms and
+  3.9 ms for the stream route, whose node stream is 3.3 times the source.
+  Decoding into the fact table (0.02 to 0.9 ms) is the same on every host.
+- One-time costs: the page compiles the 265 KB guest in 26 ms,
+  asynchronously, while the viewer starts; the first bridge job after that
+  takes 17.8 ms at 99 KB against 7.8 ms warm, the engine's tier-up. wasmi
+  validates and binds the guest in 30 ms in the browser (2.7 ms natively).
+
+*** Build size
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-56311820b423
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+The browser module after the build's =wasm-opt -Oz=:
+
+| Module                               | Raw        | gzip -9   | brotli -9 |
+|--------------------------------------+------------+-----------+-----------|
+| Viewer, no extension engine          | 38,735,027 | 7,481,709 | 6,046,630 |
+| Viewer with wasmi and the spike host | 39,853,437 | 7,780,466 | 6,300,933 |
+| Difference                           | +1,118,410 |  +298,757 |  +254,303 |
+| Guest core module (either path)      |    265,218 |   102,355 |    93,696 |
+| Page bridge module                   |      3,905 |           |           |
+
+The difference includes the spike's wasmi host, bridge client and decoder;
+wasmi is most of it. The bridge path adds only its client to the viewer.
+
+*** Complexity
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-56306365c8f0
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+- Bridge: a page module of about a hundred lines
+  ([[file-rev:10c076905:browser-demo/ext-bridge.js][ext-bridge.js]]) and a viewer
+  client that writes the request into the sandbox filesystem, signals it
+  with an OSC sequence and waits for the in-band reply
+  ([[file-rev:10c076905:src/ext_browser.rs][ext_browser.rs]]). A production host
+  would decode the reply in the shared terminal decoder, as it decodes
+  resize reports, and wake the waiting worker, and would run the guest in a
+  dedicated Web Worker: the spike calls it on the page's main thread, which
+  blocks the terminal for the call (120 ms at 1 MB). The browser has no
+  component model, so the page calls the core module with the canonical
+  ABI by hand, which the flat packed interfaces of C1106 and C1121 make a
+  few lines; =jco= would generate it for richer interfaces. The guest
+  cannot call the host during the job: the C1121 per-node host calls are
+  impossible there, and the node stream, which serializes the tree first,
+  works unchanged.
+- Interpreter: wasmi has no component model either (third-party layers
+  exist), so the spike host also speaks the canonical ABI by hand. It
+  needs nothing from the page, runs synchronously on a viewer worker and
+  offers fuel metering for deadlines, but its cost rules it out for any
+  guest that does real work.
+- Unavailable: nothing to build. The browser build's
+  [[file-rev:10c076905:src/worker/wasix_command.rs][unsupported error]] already
+  covers editor handoff, detached programs and services.
+
+*** What the production host must keep abstract
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-562f26b4bba6
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+For the bridge to be added later without changing extensions or callers:
+
+1. A job, not a call: the host submits whole inputs (source bytes, a node
+   stream) and receives one packed answer, asynchronously, on a worker.
+   No guest-to-host calls during a job, no borrowed views across the
+   boundary in the interface. Reading the answer in place from guest
+   memory stays a Wasmtime backend optimization behind a byte-slice
+   decoder.
+2. Flat packed interfaces (=list<u32>=, =list<u8>=, short string lists at
+   load), so a host without the component model can lower them by hand.
+3. Grammar vocabulary bound once per guest by name (the C1121 =kinds=,
+   =fields=, =keep= exports), which costs one round trip on the bridge.
+4. Cancellation as "drop the job": Wasmtime by epoch, wasmi by fuel, the
+   bridge by terminating its Web Worker.
+5. Engine choice behind the platform module: the native build links
+   Wasmtime, the browser build links a bridge client or nothing, and an
+   unavailable host returns the ordinary unsupported error so the built-in
+   mode stays in place.
+6. Extensions shipped as a core module the browser can instantiate, beside
+   any precompiled native form.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-562e2d59928c
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+- The main WASIX build no longer compiles: since C369 the barrier progress
+  type in =src/tui/key_input.rs= names the input ingress module, which the
+  browser build leaves out. The spike adds a stand-in type for that build
+  only (1aadc9e85); main needs the real fix.
+- The WASIX registry cannot resolve Wasmtime's dependencies, so the
+  browser manifest generator drops the spike's Wasmtime dependency;
+  =browser-demo/viewer.lock= is refreshed for the spike's dependencies.
+- wit-bindgen returns every list through one static return area per
+  export, so a host lowering by hand must read each answer before its next
+  call.
+- The browser's monotonic clock reads in 5 µs steps under cross-origin
+  isolation; every browser figure above is far coarser than that.
+
+*** Method and limits
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-562de4f5a251
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+- Native: rustc 1.99.0, wasmi 2.0.0, Wasmtime 50.0.1, release profile with
+  thin LTO; CPU 21 under =taskset= and =choom -n 1000=, load average 1.4
+  to 1.8 with other agents idle or building. 9 rounds for the wasmi
+  harness, 21 for the C1121 harness, each after a warm-up round.
+- Browser: the WASIX viewer built with =--features ext-wasmi= by
+  =browser-demo/build.py=, Wasmer SDK 0.19.1, headless Chromium 156 driven
+  by Playwright; 7 interleaved rounds after a warm-up, arm order reversed
+  every other round. All arms ran in one viewer process, so they share the
+  same runtime threads and memory.
+- The guest is the C1121 route build (=keep-views= and =shared=), whose
+  =symbols-ranges= export is the C1106 tuned guest; every engine ran the
+  same core module before componentization. Each job used a fresh instance.
+- A mechanical rewrite for clippy (=as_chunks=) landed in the code commit
+  after the measured build; it does not change behaviour.
+- JSON only, as in C1096 to C1121. One browser, one host; a phone browser
+  would scale every browser row, not the ratios' conclusion.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1c103-2ab5-710b-bd7e-562c435f5e4c
+:ADDED: [2026-11-09 Mon 08:52]
+:END:
+Code is on branch =claude/C1102=, which does not merge; code tip =10c076905=. It
+adds the wasmi and bridge host in
+[[file-rev:10c076905:src/ext_browser.rs][ext_browser.rs]], moves the
+engine-independent outline helpers into
+[[file-rev:10c076905:src/ext_facts.rs][ext_facts.rs]], adds the page module
+[[file-rev:10c076905:browser-demo/ext-bridge.js][ext-bridge.js]], an =ext= mode
+in [[file-rev:10c076905:browser-demo/main.js][main.js]] and
+[[file-rev:10c076905:browser-demo/prepare.py][prepare.py]], the observer
+[[file-rev:10c076905:browser-demo/ext-check.cjs][ext-check.cjs]] and
+[[file-rev:10c076905:spike/measure-c1102.sh][measure-c1102.sh]].
+
+#+begin_src sh
+git switch claude/C1102
+out=~/.cache/peregrine/C1102/run                      # any directory outside the checkout
+mkdir -p "$out"
+scripts/guarded-cargo build --release --features ext-wasmtime-compile,ext-wasmi
+spike/build-outline-variant.sh keep keep              # the C1106 tuned guest
+spike/build-outline-variant.sh shared keep shared     # the route guest
+python3 browser-demo/build.py --unlocked              # viewer without an engine
+cp ~/.cache/peregrine/browser-demo/dist/peregrine.wasm "$out/peregrine.base.wasm"
+python3 browser-demo/build.py --features ext-wasmi    # viewer with wasmi
+cp ~/.cache/peregrine/browser-demo/dist/peregrine.wasm "$out/peregrine.wasmi.wasm"
+spike/measure-c1102.sh "$out"                         # sizes, native and browser JSON
+#+end_src
