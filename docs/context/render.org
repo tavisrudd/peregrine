@@ -441,6 +441,25 @@ inputs count toward the query byte budget.
   Rendered row links retain plain UTF-8 byte intervals alongside cell geometry.
   Enter compares the mapped point with those intervals before choosing a fallback
   link, without reparsing source or rescanning Unicode widths.
+  The readable-glyph guard checks the invariant of the
+  [[file:../../notes/C1077/report--uniform-rows.org][uniform rows design]]:
+  every glyph a window paints has a copied or replacement run, unless
+  =provenance::sourceless_class= puts it in the decoration class (box-drawing
+  borders, frames and gutter, the wrap mark, fold marks, the anchor flag,
+  Markdown quote markers leading a wrapped row) or it is on the
+  =GlyphAllowance= allowlist. The allowlist holds today's exceptions, each
+  named by the card that removes it: the spliced =Title:= row (C1156), the
+  spliced =Groups:= and =Depends on:= rows (C1155), heading level numbers
+  and the TODO marker beside a keyword, which the 2026-11-09 decision makes
+  readable (C1160), and a block frame whose label has no run, down to its
+  bottom border. That last entry is recorded debt with no card yet: a LaTeX
+  environment (=\begin{equation}=) renders its name and body rows with no
+  runs at all, because =block_label_mapped= parses only =#+begin_= openers
+  and the environment's content is not mapped, so point cannot reach that
+  text. =RenderOutput::readable_glyph_audit= reads only the row
+  index; under =cfg(test)=, =index_rows_in= runs it on every bound window
+  output and panics on a violation, so every test that lays out window rows
+  checks it. Release builds compile none of it.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.

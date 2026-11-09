@@ -73,3 +73,33 @@ rendering without asking Tavis).
 :END:
 
 Write the guard and its allowlist; stop when the guard passes on main with only the known rows allowed.
+
+The guard is =RenderOutput::readable_glyph_audit= in
+[[file-rev:040154b44:src/render.rs][src/render.rs]], with the glyph classes in
+=provenance::sourceless_class= in
+[[file-rev:040154b44:src/render/provenance.rs][src/render/provenance.rs]]. It is
+test-only code: under =cfg(test)=, =index_rows_in= runs it on every window
+output bound to its document's positions and panics on a violation, so every
+test that lays out window rows, including the TUI's title and card tests,
+checks the invariant. Release builds compile none of it, so no guard
+measurement applies. A fixture test renders card, titled, table, block,
+Markdown and generated =*log*= documents through the production, classified
+and reference renderers at three widths, unfolded and folded.
+
+The allowlist (=GlyphAllowance=) holds:
+
+| Entry               | What it allows                                  | Removed by |
+|---------------------+-------------------------------------------------+------------|
+| =SplicedTitleRow=   | The spliced =Title:= row                        | C1156      |
+| =SplicedCardRow=    | The spliced =Groups:= and =Depends on:= rows,   | C1155      |
+|                     | including a label cut to =Depend…=              |            |
+| =PendingIndicator=  | Heading level numbers and the TODO marker       | C1160      |
+|                     | beside its keyword                              |            |
+| =UnprovenFrame=     | A block frame whose label has no run, down to   | no card    |
+|                     | its bottom border                               |            |
+
+The last entry was not anticipated by the design: a LaTeX environment
+(=\begin{equation}=) paints its name and body rows with no copied runs at
+all, so point, search landing and clicks cannot reach that text. The fix
+belongs in the block label and content mapping (=src/render/code.rs=,
+=src/render.rs=, =src/render/fused.rs=), outside this slice.

@@ -483,6 +483,35 @@ fn compose_one<const CLASSIFIED: bool>(output: &mut Vec<Run>, copy: &Run, source
     }
 }
 
+/// The readable-glyph invariant's classes for a painted glyph that no copied
+/// or replacement run backs. Every other painted glyph is readable text and
+/// must have such a run; whitespace is not a painted glyph.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sourceless {
+    /// Pure decoration, never a stop: table borders and rule rows, block
+    /// frames and the source gutter (box drawing), the wrap mark, fold marks,
+    /// the anchor flag, and Markdown quote markers repeated on a wrapped row.
+    Decoration,
+    /// Allowlisted until C1160 makes them readable text with stops: heading
+    /// level numbers and the TODO marker shown beside its keyword.
+    PendingIndicator,
+}
+
+/// Classifies a painted glyph without a source-bearing run. `lead` says that
+/// only quote markers and spaces precede it on its row.
+#[cfg(test)]
+pub(crate) fn sourceless_class(glyph: char, lead: bool) -> Option<Sourceless> {
+    match glyph {
+        '\u{2500}'..='\u{257f}' | '↪' | '⤷' | '…' | '↴' | '🏳' => {
+            Some(Sourceless::Decoration)
+        }
+        '>' if lead => Some(Sourceless::Decoration),
+        '₀'..='₉' | '☐' | '◧' | '⧗' | '☑' | '☒' => Some(Sourceless::PendingIndicator),
+        _ => None,
+    }
+}
+
 pub(super) fn copy_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,

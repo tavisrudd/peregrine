@@ -35,7 +35,8 @@ mod tests {
             .position(source.find("Body").unwrap(), Affinity::Before)
             .unwrap();
         let original = output.recipe_source_boundary(&document, 0, &point).unwrap();
-        let title = "Title\n";
+        // Reads as the spliced title row the readable-glyph guard allows.
+        let title = "Title:\n";
         output.text.insert_str(0, title);
         output.shift_position_layout(title.len());
         for run in &mut output.provenance {
@@ -451,7 +452,10 @@ mod tests {
             );
         }
         // Remove the unsupported occurrence. Disjoint admitted rows now prove the full map.
+        // Its row deliberately keeps no proof, so it is indexed unbound, outside
+        // the readable-glyph guard that bound window rows must pass.
         output.provenance.remove(1);
+        output.map_revision = None;
         output.index_rows();
         output.bind_positions(&document, 0);
         assert!(output.recipe_source_complete);

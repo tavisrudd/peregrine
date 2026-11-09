@@ -821,10 +821,12 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
         let row = output.row_for_position(&document, 0, &position).unwrap();
         // Title insertion rebuilds row/source indices, rather than reusing
         // indices that describe the previous emitted image.
-        output.text.insert_str(0, "Title\n");
+        // The row reads as the TUI's spliced title row, which the
+        // readable-glyph guard allows until C1156.
+        output.text.insert_str(0, "Title:\n");
         for run in &mut output.provenance {
-            run.rendered.start += 6;
-            run.rendered.end += 6;
+            run.rendered.start += 7;
+            run.rendered.end += 7;
         }
         output.source_first_lines.insert(0, None);
         output.source_lines.insert(0, None);
@@ -1749,4 +1751,322 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         output.row_for_position(&document, 0, &point).is_none(),
         "reused output needs a new binding"
     );
+}
+
+/// Window rows of `document` as a document view lays them out: mapped,
+/// bound to the document's positions, then indexed (which runs the
+/// readable-glyph guard). Each renderer form the window can reach.
+fn readable_glyph_window_rows(
+    document: &crate::document::OutlineDocument,
+    mode: &'static crate::mode::MajorMode,
+    width: usize,
+    folds: &crate::folds::Folds,
+    show_drawers: bool,
+    markers: crate::render::KeywordMarkers,
+) -> Vec<(&'static str, crate::render::RenderOutput)> {
+    use crate::render::*;
+    let source: &str = document;
+    let mut layout = ParagraphLayout::for_mode(mode);
+    layout.decorations = Decorations::Terminal;
+    layout.headings.level_numbers = true;
+    layout.headings.keyword_markers = markers;
+    let input = RenderInput {
+        theme: crate::tui::faces::current(),
+        source,
+        width,
+        color: true,
+        folded: folds,
+        show_drawers,
+        highlight_source_blocks: false,
+        layout,
+        literals: document.literals().view(0..source.len()),
+        todo: Some(document.todo_keywords()),
+    };
+    let mut production = RenderOutput::default();
+    let mut renderer = PositionRenderer::default();
+    renderer.set_conversion_facts(document.conversion_facts(), 0);
+    renderer.render(&input, &mut production);
+    let mut classified = RenderOutput::default();
+    let mut renderer = RendererImpl::<true, true>::default();
+    renderer.set_conversion_facts(document.conversion_facts(), 0);
+    renderer.render(&input, &mut classified);
+    let reference = super::super::render_reference_with_policy::<true, true>(
+        &input,
+        Some((document.conversion_facts(), 0)),
+    );
+    let mut outputs = vec![
+        ("production", production),
+        ("classified", classified),
+        ("reference", reference),
+    ];
+    for (_, output) in &mut outputs {
+        output.bind_positions(document, 0);
+        output.index_rows();
+    }
+    outputs
+}
+
+#[test]
+fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
+    use crate::{
+        document::OutlineDocument,
+        folds::{Fold, Folds},
+        mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE},
+        render::{GlyphAllowance, KeywordMarkers},
+    };
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C7\n:TODO_STATE: STARTED\n:GROUPS:   C8, C9\n:DEPENDS_ON: C10\n:END:\n#+title: C7 — Card title\n#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED\n\n* Context\nProse with [[file:../C8/index.org][a link]], =code=, *bold*, \\alpha and a <<target>> anchor.\n* TODO Task heading\n** STARTED Nested heading :tag:\n- item one\n- [ ] checkbox item\n";
+    let titled = "#+title: Distinct title\nPreamble paragraph long enough to wrap at phone width, with x_{sub}, a^{sup} and \\(x+y\\).\n* DONE Heading one\n** WAITING Heading two\n*** Third level\nBody words.\n";
+    let table = "* Tables\n| Name | Value with a long cell that wraps at narrow widths | n |\n|------+----------------------------------------------------+---|\n| a\tb | [[file:x][label]] café 界 | 1 |\n";
+    let block = "* Blocks\n#+begin_src rust\nfn main() { let text = \"café 界\"; println!(\"{text} and a long line that must wrap at phone width\"); }\n#+end_src\n#+begin_example\n,* quoted\n#+end_example\n#+begin_quote\nQuoted prose long enough to wrap at phone width with several words in it.\n#+end_quote\n:LOGBOOK:\n- note\n:END:\n\\begin{equation}\nx = y\n\\end{equation}\n";
+    let markdown = "# Markdown title\n\n> quoted text long enough to wrap at phone width with many more words here and more\n\n- item\n\n```rust\nfn x() {}\n```\n\n| a | b |\n|---|---|\n| c | d |\n";
+    let log = "* INFO started\nmessage body long enough to wrap at phone width, with more words\n* WARN slow frame\n| field | value |\n|-------+-------|\n| ms    | 40    |\n";
+    let path = std::path::Path::new("fixture.org");
+    let generated = |text: &'static str| {
+        OutlineDocument::from_generated(
+            &LOG_MODE,
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed(text)).into(),
+        )
+        .unwrap()
+    };
+    let fixtures = [
+        (
+            "card",
+            &ORG_MODE,
+            OutlineDocument::from_source(&ORG_MODE, card, path),
+        ),
+        (
+            "titled",
+            &ORG_MODE,
+            OutlineDocument::from_source(&ORG_MODE, titled, path),
+        ),
+        (
+            "table",
+            &ORG_MODE,
+            OutlineDocument::from_source(&ORG_MODE, table, path),
+        ),
+        (
+            "block",
+            &ORG_MODE,
+            OutlineDocument::from_source(&ORG_MODE, block, path),
+        ),
+        (
+            "markdown",
+            &MARKDOWN_MODE,
+            OutlineDocument::from_source(
+                &MARKDOWN_MODE,
+                markdown,
+                std::path::Path::new("fixture.md"),
+            ),
+        ),
+        ("generated", &LOG_MODE, generated(log)),
+    ];
+    let mut allowances = std::collections::BTreeSet::new();
+    let mut painted = String::new();
+    for (name, mode, document) in &fixtures {
+        let source: &str = document;
+        // Unfolded, then every heading folded one way with every block folded.
+        let headings: Vec<usize> = std::iter::once(0)
+            .chain(source.match_indices('\n').map(|(at, _)| at + 1))
+            .filter(|at| source[*at..].starts_with('*'))
+            .collect();
+        let mut variants = vec![Folds::new()];
+        for fold in [Fold::Body, Fold::Children, Fold::Subtree] {
+            let mut folded = Folds::new();
+            for at in &headings {
+                folded.set(*at, Some(fold));
+            }
+            for (at, _) in source.match_indices("#+begin_") {
+                folded.set(at, Some(Fold::Block));
+            }
+            variants.push(folded);
+        }
+        for folds in variants {
+            for width in [100, 54, 24] {
+                for show_drawers in [false, true] {
+                    for markers in [KeywordMarkers::Complement, KeywordMarkers::Replace] {
+                        for (renderer, output) in readable_glyph_window_rows(
+                            document,
+                            mode,
+                            width,
+                            &folds,
+                            show_drawers,
+                            markers,
+                        ) {
+                            let violation = output.readable_glyph_audit(|_, allowance| {
+                                allowances.insert(allowance);
+                            });
+                            assert_eq!(
+                                violation,
+                                None,
+                                "{name}, {renderer}, width {width}, drawers {show_drawers}: {:?}",
+                                violation.map(|glyph| output.plain_row(glyph.row))
+                            );
+                            painted.extend(output.plain_rows().flat_map(|row| [row, "\n"]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // The renderer splices no rows; only the pending indicators and the
+    // LaTeX environment's frame are allowed.
+    assert_eq!(
+        allowances.into_iter().collect::<Vec<_>>(),
+        [
+            GlyphAllowance::PendingIndicator,
+            GlyphAllowance::UnprovenFrame
+        ]
+    );
+    // Every decoration class was painted, so the guard ran over each one.
+    for glyph in ["│", "─", "↪", "⤷", "…", "↴", "🏳", "₂", "◧"] {
+        assert!(painted.contains(glyph), "no {glyph} painted");
+    }
+}
+
+/// `output` with `rows` spliced above it as the TUI splices leading rows:
+/// no source line, no provenance, every run shifted below them.
+fn readable_glyph_splice(output: &mut crate::render::RenderOutput, rows: &str) {
+    let count = rows.matches('\n').count();
+    for run in &mut output.provenance {
+        run.rendered.start += rows.len();
+        run.rendered.end += rows.len();
+    }
+    output.text.insert_str(0, rows);
+    output
+        .source_lines
+        .splice(0..0, std::iter::repeat_n(None, count));
+    output
+        .source_first_lines
+        .splice(0..0, std::iter::repeat_n(None, count));
+}
+
+#[test]
+fn readable_glyph_guard_reports_unbacked_text_and_allows_only_spliced_rows() {
+    use crate::{
+        document::OutlineDocument,
+        folds::Folds,
+        mode::ORG_MODE,
+        render::{GlyphAllowance, KeywordMarkers, RenderOutput, UnbackedGlyph},
+    };
+    let source = "* Heading\nbody words\n";
+    let document =
+        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("guard.org"));
+    let fresh = || -> RenderOutput {
+        let (_, mut output) = readable_glyph_window_rows(
+            &document,
+            &ORG_MODE,
+            54,
+            &Folds::new(),
+            false,
+            KeywordMarkers::Complement,
+        )
+        .swap_remove(0);
+        // Unbound rows skip the panicking check, so each case can be audited.
+        output.map_revision = None;
+        output
+    };
+    let audit = |output: &RenderOutput| {
+        let mut allowed = Vec::new();
+        let violation =
+            output.readable_glyph_audit(|row, allowance| allowed.push((row, allowance)));
+        (violation, allowed)
+    };
+    let mut output = fresh();
+    assert_eq!(
+        audit(&output),
+        (None, vec![(0, GlyphAllowance::PendingIndicator)])
+    );
+
+    // Readable body text that loses its copied run breaks the invariant.
+    let body = source.find("body").unwrap();
+    output.provenance.retain(|run| !run.source.contains(&body));
+    output.index_rows();
+    assert_eq!(audit(&output).0, Some(UnbackedGlyph { row: 1, glyph: 'b' }));
+
+    // Today's spliced title and card rows are allowed, by name.
+    let mut output = fresh();
+    readable_glyph_splice(
+        &mut output,
+        "Title: STARTED Card\nGroups: C8, C9\nDepends on: …\nDepend…\n",
+    );
+    output.index_rows();
+    assert_eq!(
+        audit(&output),
+        (
+            None,
+            vec![
+                (0, GlyphAllowance::SplicedTitleRow),
+                (1, GlyphAllowance::SplicedCardRow),
+                (2, GlyphAllowance::SplicedCardRow),
+                (3, GlyphAllowance::SplicedCardRow),
+                (4, GlyphAllowance::PendingIndicator),
+            ]
+        )
+    );
+
+    // Any other leading row without a source is new sourceless text.
+    let mut output = fresh();
+    readable_glyph_splice(&mut output, "Summary: words\n");
+    output.index_rows();
+    assert_eq!(audit(&output).0, Some(UnbackedGlyph { row: 0, glyph: 'S' }));
+
+    // A label row is allowed only above the first source row.
+    let mut output = fresh();
+    output.text.push_str("Title: late\n");
+    output.source_lines.push(None);
+    output.source_first_lines.push(None);
+    output.index_rows();
+    let late = output.row_count() - 1;
+    assert_eq!(
+        audit(&output).0,
+        Some(UnbackedGlyph {
+            row: late,
+            glyph: 'T'
+        })
+    );
+
+    // The unproven-frame allowance never reaches a block whose label is proven.
+    let source = "#+begin_src sh\necho words\n#+end_src\n";
+    let document =
+        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("frame.org"));
+    let (_, mut output) = readable_glyph_window_rows(
+        &document,
+        &ORG_MODE,
+        54,
+        &Folds::new(),
+        false,
+        KeywordMarkers::Complement,
+    )
+    .swap_remove(0);
+    output.map_revision = None;
+    let echo = source.find("echo").unwrap();
+    output.provenance.retain(|run| !run.source.contains(&echo));
+    output.index_rows();
+    assert_eq!(
+        audit(&output).0.map(|glyph| glyph.glyph),
+        Some('e'),
+        "{:?}",
+        output.plain_rows().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+#[should_panic(expected = "has no copied or replacement run")]
+fn bound_window_rows_check_the_readable_glyph_invariant_when_indexed() {
+    use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::KeywordMarkers};
+    let source = "* Heading\nbody words\n";
+    let document =
+        OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("guard.org"));
+    let (_, mut output) = readable_glyph_window_rows(
+        &document,
+        &ORG_MODE,
+        54,
+        &Folds::new(),
+        false,
+        KeywordMarkers::Off,
+    )
+    .swap_remove(0);
+    let body = source.find("body").unwrap();
+    output.provenance.retain(|run| !run.source.contains(&body));
+    output.index_rows();
 }

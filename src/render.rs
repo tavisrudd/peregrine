@@ -851,6 +851,56 @@ pub(crate) struct RenderOutput {
     row_action_rows: Vec<std::ops::Range<usize>>,
 }
 
+/// The readable-glyph guard's allowlist: today's exceptions to the uniform
+/// rows invariant, each removed by the card named on its variant.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum GlyphAllowance {
+    /// The `Title:` row the TUI splices above a titled Org file's rows
+    /// (`prepend_org_leading_rows`); C1156 renders it from the file.
+    SplicedTitleRow,
+    /// A card's spliced `Groups:` or `Depends on:` row; C1155 renders them
+    /// from the meta drawer.
+    SplicedCardRow,
+    /// A heading level number or a TODO marker beside its keyword, painted
+    /// as decoration; C1160 makes them readable text.
+    PendingIndicator,
+    /// A block frame whose label has no copied run, and every row of it down
+    /// to its bottom border. Today only a LaTeX environment
+    /// (`\begin{equation}`): its name and body rows carry no runs at all, so
+    /// point cannot reach them. No card removes it yet.
+    UnprovenFrame,
+}
+
+#[cfg(test)]
+impl GlyphAllowance {
+    /// The allowance of a leading row without a source line, by its label;
+    /// a narrow card row shows its label cut and ended by `…`.
+    fn spliced_row(text: &str) -> Option<Self> {
+        let card = |label: &str| {
+            text.starts_with(label)
+                || text
+                    .strip_suffix('…')
+                    .is_some_and(|cut| label.starts_with(cut))
+        };
+        if text.starts_with("Title:") {
+            Some(Self::SplicedTitleRow)
+        } else if card("Groups:") || card("Depends on:") {
+            Some(Self::SplicedCardRow)
+        } else {
+            None
+        }
+    }
+}
+
+/// A painted glyph that breaks the readable-glyph invariant.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct UnbackedGlyph {
+    pub(crate) row: usize,
+    pub(crate) glyph: char,
+}
+
 #[cfg(test)]
 enum RecipeQuery<T> {
     Unsupported,
@@ -2161,7 +2211,88 @@ impl RenderOutput {
                     .covers_source_rows(&self.provenance, *base)
             });
             self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
+            // Window rows, bound to their document's positions, hold the
+            // readable-glyph invariant in every test that lays them out.
+            if self.map_revision.is_some() {
+                if let Some(glyph) = self.readable_glyph_audit(|_, _| {}) {
+                    panic!(
+                        "readable glyph {:?} on row {} has no copied or replacement run: {:?}",
+                        glyph.glyph,
+                        glyph.row,
+                        self.plain_row(glyph.row)
+                    );
+                }
+            }
         }
+    }
+
+    /// The readable-glyph invariant of the uniform rows design: every glyph
+    /// these rows paint has a copied or replacement run, unless it belongs to
+    /// a [`provenance::Sourceless`] class or a [`GlyphAllowance`]. Reports
+    /// each allowance it uses to `allowed` and returns the first glyph that
+    /// breaks the invariant. Reads only the row index; allocates nothing.
+    #[cfg(test)]
+    pub(crate) fn readable_glyph_audit(
+        &self,
+        mut allowed: impl FnMut(usize, GlyphAllowance),
+    ) -> Option<UnbackedGlyph> {
+        let runs = &self.index.position_runs;
+        let mut next = 0;
+        let mut leading = true;
+        let mut unproven_frame = false;
+        for (row, &(start, end)) in self.index.plain_rows.iter().enumerate() {
+            let text = &self.index.plain[start..end];
+            leading &= self.source_lines.get(row).copied().flatten().is_none();
+            if let Some(allowance) = leading.then(|| GlyphAllowance::spliced_row(text)).flatten() {
+                allowed(row, allowance);
+                continue;
+            }
+            // The label of a block frame's top row, `╭─ label ─…╮`.
+            let frame_label = text.trim_start().strip_prefix("╭─").map(|rest| {
+                let label = text.len() - rest.len();
+                label..label + rest.find(['─', '╮']).unwrap_or(rest.len())
+            });
+            unproven_frame &= frame_label.is_none();
+            let mut lead = true;
+            for (offset, glyph) in text.char_indices() {
+                if glyph.is_whitespace() {
+                    continue;
+                }
+                let at = start + offset;
+                while runs.get(next).is_some_and(|run| run.rendered.end <= at) {
+                    next += 1;
+                }
+                let backed = runs[next..]
+                    .iter()
+                    .take_while(|run| run.rendered.start <= at)
+                    .any(|run| {
+                        matches!(
+                            run.kind,
+                            provenance::Kind::Copied | provenance::Kind::Replacement
+                        ) && run.rendered.contains(&at)
+                    });
+                if !backed {
+                    match provenance::sourceless_class(glyph, lead) {
+                        Some(provenance::Sourceless::Decoration) => {}
+                        Some(provenance::Sourceless::PendingIndicator) => {
+                            allowed(row, GlyphAllowance::PendingIndicator);
+                        }
+                        None if unproven_frame
+                            || frame_label
+                                .as_ref()
+                                .is_some_and(|label| label.contains(&offset)) =>
+                        {
+                            unproven_frame = true;
+                            allowed(row, GlyphAllowance::UnprovenFrame);
+                        }
+                        None => return Some(UnbackedGlyph { row, glyph }),
+                    }
+                }
+                lead &= glyph == '>';
+            }
+            unproven_frame &= !text.trim_start().starts_with('╰');
+        }
+        None
     }
 
     /// Map immutable prepared-text appearance through existing copied output
