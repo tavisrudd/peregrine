@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1146
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a056144c1b4a44612
 :ID: org:01a1c170-8ad9-70dd-8d23-99157a0558ce
 :ADDED: [2026-11-09 Mon 10:52]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 16:15]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1146 — Capture the working directory and install paths at startup
 #+date: 2026-11-09

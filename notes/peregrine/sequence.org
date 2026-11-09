@@ -107,7 +107,6 @@ lowest risk to highest.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1170/index.org][C1170]] — *help* key column at phone width.
 - [[file:../C1151/index.org][C1151]] — Tree rows elide with an ellipsis by default (Tavis, 2026-11-09).
-- [[file:../C1146/index.org][C1146]] — Capture the working directory and install paths at startup.
 - [[file:../C1141/index.org][C1141]] — Project file picker checks recent files on the UI thread.
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
