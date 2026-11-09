@@ -1,0 +1,521 @@
+#+title: Crate split and build profile research
+#+date: 2026-11-09
+
+* Summary and recommendation
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25ea89b5e081
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+Measured on =bc9d24715= with Rust 1.99.0 (details and conditions below).
+The main crate dominates every build: it holds nearly all of the
+application code, compiles as one unit, and is rebuilt in full on every
+edit and every commit.
+
+| Build                                      | Today | Main crate share                               |
+|--------------------------------------------+-------+------------------------------------------------|
+| Dev build after a one-file =src/tui/= edit | 15 s  | all of it                                      |
+| Test build after the same edit             | 42 s  | unit-test target 41 s, binary 20 s in parallel |
+| Clippy after the same edit                 | 22 s  | check-test target 22 s                         |
+| Release (as deployed) after the same edit  | 136 s | all; 121 s of it is single-threaded LLVM work  |
+| Release, cold                              | 165 s | main crate 142 s, starting 23 s in             |
+
+Three findings change the order of work the card assumed:
+
+1. The release time is the =codegen-units = 1= setting, not LTO and not
+   dependencies. With thin LTO kept and the main crate at 16 codegen units,
+   the same release rebuild takes 41 s instead of 136 s (3.3 times
+   faster); the binary then runs 0.5 to 1.1% more instructions on
+   =--print= workloads. Dropping thin LTO as well saves only another 4 s
+   and costs 2 to 5% instructions.
+2. Development and test builds are non-incremental (=.cargo/config.toml=
+   sets =incremental = false=). Turning incremental compilation back on
+   makes the same one-literal edit build in 6.3 s instead of 15 s and the
+   test build in 16 s instead of 42 s, at about 1.4 GB of incremental
+   cache per worktree target.
+3. The build script embeds the Git revision through =rustc-env= and
+   reruns on every change to Git's =HEAD= log, so every commit recompiles
+   the whole main crate even when no source changed.
+
+Splitting the crates below the viewer helps, but less than these:
+=src/tui/= is about two thirds of the code and is touched by about 85%
+of the commits that change code, so lower crates remove about 30% of the
+code compiled on a typical viewer edit (dev 15 s to about 10.5 s, test 42 s to about 29 s
+non-incrementally). The split's larger value is structural: it makes the
+object-model interfaces explicit crates, lets the extension host
+([[file:../C1109/index.org][C1109]]) and similar heavy optional parts sit
+behind features, and is the prerequisite for splitting the viewer itself
+later, which is where the large per-edit gains are.
+
+Recommendation, in order:
+
+1. Two profile changes, each a small card: incremental dev and test builds
+   (if the reason they were turned off no longer holds, see the questions),
+   and =codegen-units = 16= for the release profile with thin LTO kept,
+   subject to a full-tier =bench_ab.py= check of the draw path.
+2. Make the build identity a run-time input supplied by a thin binary
+   crate, so a commit relinks a small crate instead of recompiling the
+   application.
+3. Then the crate split, slices in the order of the slice table below,
+   starting with the runtime services and the core interfaces.
+
+* Where build time goes
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e97a491350
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+** Conditions
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e8ffd105aa
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+All builds ran through =scripts/guarded-cargo= (host build lock, eight
+Cargo jobs, =choom -n 1000=) in a private target directory, with the
+tracked toolchain, the repository's =.cargo/config.toml= and the host's
+=mold= linker for development builds. Release builds used
+=RUSTFLAGS="-C target-cpu=native"= as =flake.nix= and
+=scripts/retain-bin.sh= do, which replaces the host's =mold= flag. A
+=RUSTC_WORKSPACE_WRAPPER= added =-Ztime-passes= to the main crate only, to
+split its time into compiler phases.
+
+The host was shared: other agents' test suites ran between my builds and
+some of their viewer processes used one or two cores during my builds; the
+build lock kept other compilations from overlapping. Load averages ranged
+from 2.3 to 9.6. Repeated measurements agree within about one second
+(dev rebuilds 15.9 and 15.1 s; test rebuilds 41.1 and 42.3 s), so the
+figures below use Cargo's own unit timings rather than wall time, which
+included waits for the lock.
+
+The edit probe is =touch src/tui/file_info.rs= for non-incremental builds
+(any edit recompiles the whole crate) and a one-literal change in that
+file, then its byte-for-byte restoration, for incremental builds.
+
+** Development, test and clippy builds
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e799576b67
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+| Build (dev/test profile)           | Cold total | Main crate, cold  | After one-file edit | Incremental edit |
+|------------------------------------+------------+-------------------+---------------------+------------------|
+| =build= (binary)                   | 70 s       | 16 s              | 15 s                | 6.3 s, 4.4 s     |
+| =test --workspace --no-run=        | 44 s       | 41 s (unit test)  | 42 s                | 16 s, 15 s       |
+| =clippy --workspace --all-targets= | 34 s       | 22 s (check-test) | 22 s                | not measured     |
+
+- The cold dev build spends 54 s on dependencies before the main crate
+  starts. That prefix is throughput-bound, not one chain: dependencies
+  take 420 CPU-seconds at optimization level 2 across eight jobs. The
+  largest are proc macros that =bat= pulls in through =serde_with=
+  (=darling_core= 23 s, =serde_with_macros= 9 s) plus =syn=, =serde_derive=
+  and =clap=. Each new worktree pays this once.
+- In the binary's 15 s, the front end (macro expansion, type checking,
+  borrow checking) takes about 6.6 s, code generation 6 s with LLVM
+  overlapping, and linking 0.7 s.
+- The unit-test target compiles the application a second time under
+  =cfg(test)= together with the tests, which are about as large as the
+  production code: front end 20.5 s, code generation 14.6 s, link 0.9 s.
+- The test build also rebuilds the non-test binary (20 s, in parallel),
+  because the test graph turns on =tempfile='s =getrandom= feature through
+  =proptest=, so the normal and test graphs build different =tempfile=
+  artifacts. This is the same feature-unification split that
+  [[file-rev:bc9d24715:notes/C910/report--dev-loop.org][the development loop report]]
+  fixed for =num-traits=; it costs a separate binary compile whenever an
+  agent alternates =cargo build= and =cargo test=.
+- Incremental builds keep 1.4 GB of query cache per target. Most of the
+  remaining 15 s incremental test build is loading and saving that cache
+  for the large crate; the changed code itself costs about 2 s.
+
+** Release builds
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e67a0597af
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+| Release variant (main crate settings) | After one-file edit | LLVM optimization | Thin LTO | Cold total |
+|---------------------------------------+---------------------+-------------------+----------+------------|
+| Thin LTO, one codegen unit (deployed) | 136 s               | 62 s              | 59 s     | 165 s      |
+| Thin LTO, 16 codegen units            | 41 s                | 9 s (parallel)    | 18 s     | not built  |
+| No LTO, 16 codegen units              | 37 s                | 9 s (parallel)    | 13 s     | 65 s       |
+| No LTO, one codegen unit              | 112 s               | 96 s              | none     | not built  |
+
+- "No LTO" is Cargo's =lto = false=, which still runs thin LTO inside
+  the crate across its codegen units; that is the 13 s column.
+- The cold release builds compile dependencies with the same profile; the
+  deployed profile's single codegen unit applies to every dependency too,
+  which is why the cold "no LTO, 16 units" build also finishes its
+  dependencies faster.
+- In the deployed profile the main crate's front end and IR generation
+  take about 19 s; the remaining 121 s run on one thread. Cross-crate thin
+  LTO itself is cheap: at 16 codegen units it adds about 4 s.
+- Only one release build runs per deploy, but retained performance controls
+  (=retain-bin.sh= full tier) pay the same cost, and the Nix deploy also
+  recompiles every dependency in its sandbox at six cores. The
+  [[file-rev:bc9d24715:notes/C910/report--dev-loop.org][development loop report]]
+  measured that Nix build at 327 s on an older revision and compiler.
+
+** Runtime cost of faster release settings
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e5d6e96806
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+Pinned to one core, address randomization off, seven interleaved rounds,
+user-mode instructions of =pere --print --width 100=; output was identical
+for every arm. The deployed binary was copied twice as an A/A null, which
+matched to within 0.01%.
+
+| Workload (=--print=)             | Thin LTO, 16 units | No LTO, 16 units | No LTO, 1 unit |
+|----------------------------------+--------------------+------------------+----------------|
+| README.md (76 M instructions)    | +1.12%             | +4.79%           | +4.08%         |
+| Render ADR (5.3 M instructions)  | +0.94%             | +3.60%           | +2.83%         |
+| =src/tui/source_view.rs= (6.1 M) | +0.47%             | +1.99%           | +1.57%         |
+
+These are start-up and render workloads, not the interactive draw path; the
+=source_scroll_harness= and motion workloads were not run for this report.
+The figures are consistent with the record in
+[[file-rev:bc9d24715:docs/context/measurement.org][the measurement context doc]]
+(2026-09-28, Rust 1.93.1), where thin LTO with one codegen unit cut
+instructions by 3.0 to 13.2% against the default release profile: most of
+that gain is LTO, and only about one percentage point is the single
+codegen unit.
+
+* Module structure today
+:PROPERTIES:
+:ID: org:01a1c22d-4a17-74cb-81bc-25e4f9b7a23a
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+** Layers and cycles
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5f9b98e665
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+The main crate is one module graph with cycles through three hubs.
+Production line counts are approximate and exclude test files.
+
+#+begin_example
+                 cli ──────────────────────────────┐
+                  │                                 │
+   tui (127k: views, windows, keymap, faces, pickers, diagnostics)
+     │  ▲ faces, entry_view, keymap::Command, message_log
+     ▼  │
+   mode (4k: capability traits, MajorMode descriptor, the static mode
+     │  ▲      table and mode_for, the loader)
+     │  │ mode_for, MajorMode, Element, runtime::Preparation
+     ▼  │
+   render (21k)  document (4k)  directory (6k)  query (2k)
+   ts_highlight, source_outline, xref (10k)  org_scan, latex, ...
+     │
+     ▼
+   worker, wake, event_trace, platform, paths, resource, ...
+     │  ▲ worker and wake call cli::startup_audit::check
+     ▼  │
+   crates/pere-text, pere-render, pere-input (existing leaves)
+#+end_example
+
+The edges that point upward, and so block a crate boundary:
+
+| From                     | To                 | What it uses                                                  |
+|--------------------------+--------------------+---------------------------------------------------------------|
+| =worker=, =wake=         | =cli=              | =startup_audit::check=                                        |
+| =worker=                 | =panic_report=     | =take_thread_notice=                                          |
+| =render=, =document=     | =tui::faces=       | =FaceId=, =current=, =SyntaxTheme=                            |
+| =render=, =xref=, others | =mode=             | =mode_for= (the loader) and the =MajorMode= type              |
+| =mode=                   | =tui=              | =Command=, =Keymap=, =MessageLog=, =LogBuffer=, =EntrySource= |
+| =mode=                   | most layers        | the static mode table names every capability implementation   |
+| =document=               | =mode=, =render=   | =mode::runtime= types, =TodoKeywords=, conversion facts       |
+| =org_scan=               | =render=, =mode=   | ASCII helpers, =TodoKeywords=, =Element=                      |
+| =directory=              | =tui::entry_view=  | =EntryPolicy=, =EntryLoad=, =EntrySnapshot=, faces            |
+| =paths=                  | =frontend=, =mode= | =label=, =stdin_path=, =org_source_globs=                     |
+
+=mode= is two things in one file: the capability interfaces (the traits
+and the =MajorMode= descriptor type), which every layer needs, and the mode
+table with the loader, which needs every implementation. The split puts
+the first low and the second at the top, as Emacs keeps =auto-mode-alist=
+separate from the modes it names.
+
+** Heavy dependencies
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5e625c5388
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+- =tree-sitter= and the grammars: the grammar crates are referenced only by
+  [[file-rev:bc9d24715:src/mode.rs][the mode table]],
+  [[file-rev:bc9d24715:src/ts_highlight/generator.rs][the highlight query generator]]
+  and a spike file; the =tree_sitter= API by =ts_highlight=,
+  =source_outline=, =xref= and the source view's highlighter. Their C code
+  compiles once per target (3 to 10 s each in build scripts); grammar
+  crates do not recompile on an application edit.
+- =syntect= and =bat=: the renderer's code-block highlighting
+  ([[file-rev:bc9d24715:src/render/code.rs][render/code.rs]]), the source
+  view's typed syntax and highlighter, the face table's theme loading and
+  =headless= printing. =bat= is used for its bundled syntax assets and its
+  printer, and pulls =serde_with= and =darling=, the largest cold-build
+  proc macros.
+- =orgize=, =pulldown-cmark=, =pulldown-latex= and =roxmltree=: the Org and
+  Markdown renderer and LaTeX conversion only.
+- =crossterm=: the viewer, =wake= and =event_trace=.
+
+** Where edits land
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5d0f15eedd
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+Commits since 2026-10-10 that touched each area, out of 863 that touched
+code: =src/tui/= in 733 of them (its tests in 242, the source view in
+187, frame state in 115, entry and document views in 107 each); the other
+130 touched only code outside it. Outside the viewer:
+=worker= 60, =mode= 56, =render= 55, =directory= 55, =document= 33,
+=xref= 25. A crate boundary saves time only for edits above it, so the
+viewer's dominance sets the ceiling for a split below the viewer.
+
+* Proposed crate graph
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5c13dadcb9
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+#+begin_example
+ pere-text   pere-render   pere-input          existing leaves
+      └──────────┬─────────────┘
+           pere-runtime      worker, wake, platform, event_trace,
+                 │           command_name, panic report channel,
+                 │           startup audit
+           pere-core         object-model interfaces: mode capability
+                 │           traits, MajorMode type, Element, faces,
+                 │           document, projection, position, folds,
+                 │           resource, paths, file links, search patterns
+   ┌─────────────┼─────────────────┬──────────────────┐
+ pere-org      pere-syntax       pere-directory     pere-ext (C1109,
+ render,       ts_highlight,     directory scan,    optional feature
+ org_scan,     source_outline,   summaries,         =ext=, outside
+ latex,        xref, source      entry sources      default members)
+ query,        highlighting
+ Markdown      (tree-sitter,
+ (orgize,      grammars,
+ pulldown)     syntect, bat)
+   └─────────────┴─────────────────┴──────────────────┘
+           peregrine (lib)   tui, cli, frontend, headless, pickers,
+                 │           the mode table and mode_for
+           pere (bin)        main.rs and the build identity only
+#+end_example
+
+The middle row are siblings: an edit in one rebuilds it and the
+application, not the others. Each follows the leaf crates' pattern (a
+workspace member in =default-members=, a path dependency of the main
+crate); only optional parts follow the approved =ext= pattern of
+[[file:../C1108/index.org][C1108]] (outside =default-members=, reached
+through an optional feature that is off by default).
+
+** Boundaries that need changes
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5b67b86458
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+- Startup audit and panic notices: move =cli::startup_audit= and the
+  panic-report thread channel into =pere-runtime=, or have =cli= register
+  the audit hook at startup; either removes the =worker= to =cli= cycle.
+- Faces: =tui::faces= depends only on =paths::display_home_path= and on
+  =syntect=/=bat= for themes; it moves to =pere-core= with those
+  dependencies.
+- Mode keys: =MajorMode.keys= holds =tui::keymap::Command=, the enum of
+  every command, which changes with nearly every new command. Moving the
+  enum low would rebuild every crate per new command; instead the
+  descriptor should hold qualified command names (=command_name::Name=,
+  already data, per the mode-names decision) that the viewer's keymap
+  resolves. This is the one boundary with a design choice in it.
+- Capability traits that live with their implementations today
+  (=query::QueryBlocks=, =query::QueryEntries=, =xref::XrefBackend=,
+  =tui::entry_view::EntrySource=, =mode::runtime::Preparation=, and the
+  grammar descriptor structs =LocalsGrammar=, =TagsGrammar=,
+  =DefinitionRules=, =LanguageServer=) move to =pere-core= beside
+  =MajorMode=, so the descriptor type does not depend on any
+  implementation crate. =pere-core= then depends on the =tree-sitter=
+  runtime but on no grammar.
+- The loader: callers below the application that use =mode_for=
+  (=render= nine times, =xref=, the source highlighter) receive the
+  =&MajorMode= from their caller, or call a loader function that
+  =pere-core= declares and the application installs once at startup.
+  The first keeps "only the loader names file types" literally true.
+- Visibility: =pub(crate)= items used across a new boundary become =pub=;
+  the import guard and the mode-loader source guard, which scan embedded
+  sources, must also cover the new crates' sources (=build.rs= already
+  lists =crates/*/src=).
+- Test support: =test_fixtures= and =alloc_count= are =cfg(test)= modules
+  used by tests in several future crates. They become a =pere-test-support=
+  crate used as a development dependency, since a =cfg(test)= item is not
+  visible to another crate's tests.
+- Build identity: =tui::disk_log= reads =PERE_BUILD_REV= through =env!=.
+  It should take a =BuildIdentity= value from =main=, so that only the
+  thin binary crate carries the build script's =rustc-env= values.
+
+** Features for heavy optional dependencies
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a5ac1dafa72
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+- =ext= (Wasmtime, as decided on C1108 and C1109): unchanged; the host
+  crate stays out of =default-members= and the main crate reaches it
+  through the optional feature.
+- Grammars: every grammar is part of the product, and they compile once per
+  target, not per edit, so gating them saves only cold-build time and
+  binary size. Not recommended now; a later =lang-*= feature per rarely
+  used grammar (Lean 4, Nushell, LaTeX, SQL, Haskell) is possible if the
+  cold build matters.
+- =bat=: only its assets and printer are used, and it brings the largest
+  cold-build proc macros. Replacing it with =syntect= plus the assets bat
+  ships is a product question (the typed syntax path must match bat's
+  colours exactly), not a feature gate.
+
+* Slices in order
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a591f67c87c
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+Estimated savings are per typical viewer edit (a file under =src/tui/=),
+in proportion to the code removed from the crate compiled on that edit.
+Today's non-incremental figures are 15 s dev, 42 s test and 22 s clippy;
+with incremental builds, scale 6.3 s and 16 s by the same share. Line
+counts are production plus test lines moved. Edits inside a moved crate
+rebuild it and the application, about what they cost today.
+
+| Change                          | Dev rebuild | Test rebuild | Release rebuild | Commit with no source change |
+|---------------------------------+-------------+--------------+-----------------+------------------------------|
+| Today                           | 15 s        | 42 s         | 136 s           | full rebuild of the crate    |
+| Incremental dev and test        | 6.3 s       | 16 s         | unchanged       | incremental rebuild          |
+| Release with 16 codegen units   | unchanged   | unchanged    | 41 s            | unchanged                    |
+| Thin binary, identity passed in | unchanged   | unchanged    | unchanged       | relink of the thin binary    |
+
+| Crate slice                     | Lines moved | Share | Dev saving | Test saving | Clippy saving |
+|---------------------------------+-------------+-------+------------+-------------+---------------|
+| =pere-runtime=                  | 11.6k       | 3%    | 0.5 s      | 1.3 s       | 0.7 s         |
+| =pere-core= (interfaces, faces) | 24k         | 6%    | 1.0 s      | 2.7 s       | 1.4 s         |
+| =pere-org= (renderer)           | 42k         | 11%   | 1.7 s      | 4.8 s       | 2.5 s         |
+| =pere-syntax= (tree-sitter)     | 22k         | 6%    | 0.9 s      | 2.5 s       | 1.3 s         |
+| =pere-directory=                | 11k         | 3%    | 0.5 s      | 1.3 s       | 0.7 s         |
+| All crate slices together       | 111k        | 30%   | 4.6 s      | 12.6 s      | 6.6 s         |
+
+1. Incremental dev and test builds: =.cargo/config.toml= only. Gate: the
+   measured edit and test-build times, and the disk use per worktree.
+2. Release with 16 codegen units and thin LTO: =Cargo.toml= only. Gate: a
+   full-tier =bench_ab.py= comparison including =source_scroll_harness=
+   and the motion workloads, against a loss bound Tavis sets. Retained
+   controls built before the change are not comparable with candidates
+   after it; rebuild both arms.
+3. Thin binary: the application becomes a library target, =src/main.rs=
+   a small binary that passes the build identity in; the build script's
+   =rustc-env= values move to the binary. Gate: a commit with no source
+   change rebuilds only the binary; =pere --version= and the disk log
+   still report the revision.
+4. =pere-runtime=: move =worker=, =wake=, =platform=, =event_trace=,
+   =command_name= and the panic-report channel; break the =cli= and
+   =panic_report= edges; add =pere-test-support=. Gate: workspace tests,
+   the browser check (=make browser-check=, which builds the WASIX
+   adapters in =worker=) and the fast benchmark guard.
+5. =pere-core=: the capability traits and =MajorMode= type, =Element=,
+   faces, document and projection, position, folds, resource, paths, file
+   links and search patterns; mode keys become command names. This is the
+   largest slice and may need two cards: interfaces and keys first, then
+   the document and position types.
+6. =pere-org=: the renderer, =org_scan=, LaTeX, query and target
+   selection, with =orgize=, =pulldown-cmark=, =pulldown-latex= and
+   =roxmltree= moving out of the main crate's dependency list.
+7. =pere-syntax=: =ts_highlight=, =source_outline=, =xref=,
+   =commit_outline= and the source view's highlighter and typed syntax
+   (about 4k lines under =src/tui/source_view/highlight=).
+8. =pere-directory=: the directory scan and summaries, after the entry
+   source types have moved to =pere-core= in slice five.
+
+After these, the remaining lever is the viewer itself (about 127k
+production lines). Its views (source view, entry view, document view,
+pickers, the interaction diagnostics) depend on a smaller core of windows,
+buffers, keymap, canvas and frame state; with that core as its own crate,
+an edit to one view would rebuild that view and a thin application crate.
+That needs the window and buffer traits the architecture rules already ask
+for, and is a separate plan once the slices above have landed.
+
+In release builds each crate keeps the profile's codegen-unit count, so
+with one unit per crate the split also lets crates optimize in parallel:
+a viewer edit would rebuild about two thirds of today's single LLVM module,
+roughly 136 s to 90 s. With 16 units the split adds little to release
+times.
+
+* Release profile and a faster check profile
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a580b1fcc82
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+- Cost of each setting, from the release table: one codegen unit costs
+  about 95 s per release rebuild of the main crate; cross-crate thin LTO
+  about 4 s at 16 units.
+- Gain of each setting on =--print=: one codegen unit 0.5 to 1.1% of
+  instructions; thin LTO 1.5 to 3.6% on top of that.
+- Recommendation: keep thin LTO, use 16 codegen units in the release
+  profile, after the full-tier draw-path check. A cheaper alternative
+  keeps one unit only for deploys (a =deploy= profile used by =flake.nix=)
+  and 16 for retained controls; that breaks the rule that retained
+  controls match deploys, so it is a question below rather than a
+  recommendation.
+- Agent checks do not use the release profile: they run dev, test and
+  clippy, and the benchmark guard already has its own fast profile
+  (=.cargo/bench-fast.toml=: optimization level 2, 256 units, no LTO,
+  incremental). A further profile is not needed; the lever for agent
+  checks is incremental compilation.
+
+* Other findings
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a57be85f619
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+- Each worktree has its own target, so each card starts with a cold
+  build of about 70 s dev, 44 s test and 34 s clippy, mostly dependencies.
+  A shared dependency cache (for example a common target for registry
+  crates only) would remove most of that; the development loop report
+  recorded the same bound for the Nix build.
+- The normal and test graphs build different =tempfile= artifacts (the
+  =getrandom= feature, through =proptest=). Enabling that feature in the
+  normal dependency, as was done for =num-traits=, would let =cargo test=
+  reuse a binary built by =cargo build=.
+- =src/tui/source_view/highlight/ts_colour_spike.rs= is a spike that links
+  =bat= and every grammar; check whether it still belongs in the
+  production binary.
+
+* Questions for Tavis
+:PROPERTIES:
+:ID: org:01a1c22d-4a16-75ae-8376-4a562d41caa9
+:ADDED: [2026-11-09 Mon 14:18]
+:END:
+
+1. Why were incremental dev and test builds turned off on 2026-10-29
+   (commit =14636851e= gives no reason)? If it was disk space or the
+   tmpfs scratch, recommendation: turn incremental back on for dev and
+   test (6.3 s and 16 s instead of 15 s and 42 s per edit) and clean
+   finished worktrees' targets instead.
+2. What runtime loss will you accept for faster release builds?
+   Recommendation: 16 codegen units with thin LTO (release rebuild 136 s
+   to 41 s, cold deploy roughly halved) if the full-tier draw-path
+   comparison shows a loss of about 1% or less, as =--print= does.
+3. Should deploys and retained controls stay on one profile?
+   Recommendation: yes; change both together rather than keeping a slower
+   deploy-only profile, so comparisons keep measuring what ships.
+4. Is a lib target plus a thin =pere= binary acceptable, with the build
+   identity passed in at startup? Recommendation: yes; it stops every
+   commit from recompiling the application and is the base the crate
+   slices need anyway.
+5. Mode keys as command names: should =MajorMode.keys= bind qualified
+   command names that the viewer's keymap resolves, instead of the
+   =Command= enum? Recommendation: yes; it keeps the command enum in the
+   viewer so adding a command does not rebuild the lower crates, and
+   matches the decision that names are data.
+6. Which slices become cards now? Recommendation: the three profile and
+   binary cards first, then =pere-runtime= and =pere-core=; decide on the
+   renderer, syntax and directory crates after measuring those two, since
+   each saves only a few seconds per viewer edit.
