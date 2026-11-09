@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1144
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-11-09): find env/host checks done at runtime that belong once at startup or at compile time
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c169-8166-724a-8678-d4621b96d3a0
+:ADDED: [2026-11-09 Mon 10:44]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 10:44]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1144 — Audit runtime host and environment checks
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c169-8166-724a-8678-d4616d0ae95d
+:ADDED: [2026-11-09 Mon 10:44]
+:END:
+
+Global: checks of the host and environment that run repeatedly while the
+viewer is running. Some facts never change during a session: environment
+variables, the platform and target, CPU features (=MONITORX=, core types),
+the terminal's capabilities once probed, the user's home and config
+directories, the presence of external tools on =PATH= (git, rg, zoxide,
+editors, =xdg-open=), the tmux environment. Checking them per event, per frame,
+per job or per file costs work on hot paths and, for filesystem or process
+probes, can stall the UI thread. The user's rule (2026-11-09): such checks
+happen once at startup or at compile time, never on the hot path.
+[[file:../C1143/index.org][C1143]] is fixing one instance (the monitored-wait
+arming path); [[file:../C1140/index.org][C1140]] audited that area.
+
+Existing pieces: the startup environment capture
+(=capture_startup_environment=, =startup_paths= in =src/paths.rs=); the
+startup audit (=crate::cli::startup_audit::check=) that marks one-time
+startup work; the source-scan guard test that forbids environment reads after
+startup; the platform module that gates OS differences; =cfg= for target
+facts.
+
+Target: an audit of every runtime host or environment check in production
+code (environment reads, =cfg!= or =cfg= used at runtime where a
+compile-time gate would do, CPUID or feature detection, =is_file= /
+=exists= / =which=-style tool lookups, terminal or tmux queries, locale,
+=uname=, core topology, clock source), classified as: already once at
+startup; should move to startup; should be compile time; legitimately
+runtime (the fact can change during a session, such as file existence or
+window size), with the reason. Each "should move" item becomes a card or is
+grouped into one, ranked by how hot its path is.
+
+Origin: user request, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c169-8166-724a-8678-d4609a5a2f09
+:ADDED: [2026-11-09 Mon 10:44]
+:END:
+
+Audit only: no production code changes. Deliverable:
+=notes/C1144/report--runtime-host-checks.org= (table with file:line, path
+heat: per event / per frame / per job / once, classification, reason) and a
+summary under the task; follow-up cards drafted with =c new= for the items
+to move (grouped sensibly). Exclude the monitored-wait arming path, which
+C1143 owns. Gate: every production reader of the environment and every host
+probe is listed with a classification; the guard test's coverage gaps are
+named.
+
+* TODO Runtime check audit
+:PROPERTIES:
+:ID: org:01a1c169-8166-724a-8678-d45f9c1078b9
+:ADDED: [2026-11-09 Mon 10:44]
+:END:
+
+Find every runtime host and environment check, classify it, and draft cards for the ones to move.
