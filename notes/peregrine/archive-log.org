@@ -957,6 +957,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 09:21] [[file:../C1135/index.org][C1135]] — 332d127da
 - [2026-11-09 Mon 09:24] [[file:../C1134/index.org][C1134]] — 53cf4925a
 - [2026-11-09 Mon 09:38] [[file:../C1131/index.org][C1131]] — b1953f105
+- [2026-11-09 Mon 09:40] [[file:../C1129/index.org][C1129]] — 8ee14d842
 * meta
 :PROPERTIES:
 :LANE:     peregrine

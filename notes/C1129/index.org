@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1129
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1127 spike (2026-11-07): at 54 columns the M-x key column truncates command names and drops descriptions, on main too
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:22]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 09:40]
+  Note: 8ee14d842
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -53,10 +57,15 @@ navigation context doc. Gate: names are not truncated at 54 columns for the
 common commands; a test asserts the narrow layout on ANSI-stripped text; tmux
 check at 100 and 54 columns with screenshots opened.
 
-* TODO Narrow palette layout
+* DONE Narrow palette layout
 :PROPERTIES:
 :ID: org:01a1b97d-d11f-76f4-9e3a-199b5ea7ac92
 :ADDED: [2026-11-07 Sat 21:49]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 09:40] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Change the column allocation at narrow widths, test, check in tmux.
