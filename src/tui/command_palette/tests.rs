@@ -1105,6 +1105,15 @@ fn an_exact_name_moves_to_the_front() {
         assert_eq!(rest, sorted);
     }
 
+    // Narrowing from an exact match while several entries still match
+    // restores the filter's order before it narrows.
+    palette.query = "other-window".to_owned();
+    palette.refresh();
+    assert_eq!(names(&palette)[0], "other-window");
+    palette.query = "other-window w".to_owned();
+    palette.refresh();
+    assert_eq!(names(&palette), partial);
+
     // Narrowing past the exact name, then widening back, keeps the order.
     palette.query = "other-window x".to_owned();
     palette.refresh();
