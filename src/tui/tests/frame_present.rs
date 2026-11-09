@@ -3477,7 +3477,8 @@ fn settle_shown_link_preview(session: &mut SessionRuntime) {
 /// link for a plain row, reloaded after `a.org` is rewritten to `reloaded`.
 /// Returns the session after the first frame of the new revision, with the
 /// request generation from before the reload. That frame still shows the old
-/// preview, and point is on no link.
+/// preview, and point is on no link; replacement loads are held until it has
+/// been checked, then released.
 fn reload_retained_preview(name: &str, reloaded: &str) -> (Fixture, SessionRuntime, u64) {
     let fixture = Fixture::new(name);
     fs::write(
@@ -3508,6 +3509,18 @@ fn reload_retained_preview(name: &str, reloaded: &str) -> (Fixture, SessionRunti
         preview_shows(&session, "Old beta body"),
         "the selection is retained"
     );
+    // Hold every replacement load at the preview worker until the first
+    // frame of the new revision is checked, so a fast worker cannot deliver
+    // the replacement before that frame. The companion, and its preview
+    // with this gate, carries over through the reload.
+    let (release, _) = session
+        .navigation
+        .app
+        .link_preview
+        .as_mut()
+        .unwrap()
+        .preview_for_test()
+        .gate_requests_for_test();
     fs::write(fixture.path("a.org"), reloaded).unwrap();
     let screen = session.frame.display.requested;
     let visit = session.navigation.reload(screen.width, screen.height).unwrap();
@@ -3523,6 +3536,7 @@ fn reload_retained_preview(name: &str, reloaded: &str) -> (Fixture, SessionRunti
     let app = &session.navigation.app;
     assert!(app.source.contains(reloaded.lines().last().unwrap()));
     assert!(!app.link_hits().iter().any(|hit| hit.row == app.cursor));
+    release.store(true, std::sync::atomic::Ordering::Release);
     (fixture, session, generation)
 }
 
