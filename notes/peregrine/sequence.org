@@ -160,6 +160,7 @@ lowest risk to highest.
 - [[file:../C59/index.org][C59]] — Typed style runs for document code blocks.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file:../C1130/index.org][C1130]] — M-. in document and generated views.
+- [[file:../C1148/index.org][C1148]] — status.sh never reports a vanished worker pane.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
 - [[file:../C1117/index.org][C1117]] — frame_check flags the README logo row.
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
