@@ -4,7 +4,7 @@
 
 BUILD_LOCK ?= $(or $(PERE_BUILD_LOCK),$(HOME)/.cache/peregrine/build.lock)
 
-.PHONY: build release test check fmt unit focused clippy deploy
+.PHONY: build release test check fmt unit focused clippy deploy browser-check
 
 build:
 	scripts/guarded-cargo build
@@ -30,6 +30,12 @@ focused:
 
 clippy:
 	scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
+
+# Type-checks the WASIX browser build against browser-demo/viewer.lock. Code
+# behind the browser cfg and lockfile drift break it without failing the
+# native gate. Downloads the pinned cross toolchain on first use.
+browser-check:
+	python3 browser-demo/build.py --mode check
 
 # Upgrades the installed profile entry, which the flake builds from the
 # committed main branch (git+file://<this repository>?ref=main). Uncommitted

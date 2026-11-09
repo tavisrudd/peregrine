@@ -87,9 +87,21 @@ def viewer_manifest(cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("probe", "viewer", "check-terminal", "memory-probe"), default="viewer")
+    parser.add_argument(
+        "--mode",
+        choices=("probe", "viewer", "check", "check-terminal", "memory-probe"),
+        default="viewer",
+        help="check type-checks the viewer against the committed lockfile without linking",
+    )
+    parser.add_argument(
+        "--refresh-lock",
+        action="store_true",
+        help="resolve the viewer without --locked and write the result back to viewer.lock",
+    )
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/peregrine/browser-demo")
     args = parser.parse_args()
+    if args.refresh_lock and args.mode not in ("viewer", "check"):
+        parser.error("--refresh-lock applies to the viewer and check modes")
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         parser.error("the pinned cross compiler is for x86_64 Linux")
     cache = args.cache.expanduser().resolve()
@@ -100,10 +112,10 @@ def main():
     # A shared cache may be reused from another worktree on the next run.
     with (cache / ".build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        build(cache, args.mode)
+        build(cache, args.mode, args.refresh_lock)
 
 
-def build(cache, mode):
+def build(cache, mode, refresh_lock=False):
     tools = cache / "wasix"
     tools.mkdir(parents=True, exist_ok=True)
     tool(tools, "rust", tools / "toolchain")
@@ -116,7 +128,8 @@ def build(cache, mode):
     })
     manifest = HERE / ("memory-probe/Cargo.toml" if mode == "memory-probe" else "probe/Cargo.toml")
     overrides = []
-    if mode in ("viewer", "memory-probe"):
+    viewer = mode in ("viewer", "check")
+    if viewer or mode == "memory-probe":
         tool(tools, "wasixcc", tools / "cc")
         tool(tools, "llvm", tools / "llvm")
         tool(tools, "libc", tools / "sysroot")
@@ -133,13 +146,11 @@ def build(cache, mode):
         overrides = dependencies.cargo_config(dependencies.prepare(cache))
         if mode == "memory-probe":
             overrides = [item for item in overrides if item.startswith("patch.crates-io.cc.path=")]
-        if mode == "viewer":
+        if viewer:
             manifest = viewer_manifest(cache)
-            viewer_lock = HERE / "viewer.lock"
-            if viewer_lock.exists():
-                shutil.copyfile(viewer_lock, manifest.parent / "Cargo.lock")
+            shutil.copyfile(HERE / "viewer.lock", manifest.parent / "Cargo.lock")
     command = [str(REPO / "scripts/guarded-cargo")]
-    command += ["check" if mode == "check-terminal" else "build"]
+    command += ["check" if mode in ("check", "check-terminal") else "build"]
     command += ["--manifest-path", str(manifest), "--target", TARGET]
     command += ["--config", 'source.crates-io.replace-with="wasix"']
     command += ["--config", 'source.wasix.registry="sparse+https://cargo-registry.wasix.org/"']
@@ -150,10 +161,14 @@ def build(cache, mode):
         command += ["--features", "terminal-backend"]
     else:
         command += ["--release"]
-    if mode != "viewer" or (HERE / "viewer.lock").exists():
+    # A refresh keeps existing pins and adds only what the manifest now needs.
+    if not refresh_lock:
         command += ["--locked"]
     subprocess.run(command, cwd=REPO, env=environment, check=True)
-    if mode == "check-terminal":
+    if refresh_lock:
+        shutil.copyfile(manifest.parent / "Cargo.lock", HERE / "viewer.lock")
+        print(f"Refreshed {HERE / 'viewer.lock'}")
+    if mode in ("check", "check-terminal"):
         return
     modules = {
         "viewer": ("pere", "peregrine.wasm"),

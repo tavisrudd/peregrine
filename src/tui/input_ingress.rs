@@ -7,25 +7,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::ReaderProgress;
 pub(super) use crossterm::event::ingress::{SourceGuard, Stamped};
 pub(super) type Parser = pere_input::Parser<InternalEvent>;
 const RETAINED: usize = 128;
 
-#[derive(Clone, Copy, Default)]
-pub(in crate::tui) struct Progress {
-    pub consumed: u64,
-    pub boundary: bool,
-    pub retained: bool,
-}
 pub(super) fn install(
     source: Box<dyn RawSource>,
     escape_window: Duration,
     track: bool,
-) -> (SourceGuard, Option<Rc<Cell<Progress>>>) {
+) -> (SourceGuard, Option<Rc<Cell<ReaderProgress>>>) {
     let progress = track.then(|| {
-        Rc::new(Cell::new(Progress {
+        Rc::new(Cell::new(ReaderProgress {
             boundary: true,
-            ..Progress::default()
+            ..ReaderProgress::default()
         }))
     });
     let mut reader = Reader::new(source, escape_window);
@@ -73,7 +68,7 @@ struct Reader {
     count: usize,
     consumed: u64,
     overflowed: bool,
-    progress: Option<Rc<Cell<Progress>>>,
+    progress: Option<Rc<Cell<ReaderProgress>>>,
 }
 impl Reader {
     fn new(source: Box<dyn RawSource>, escape_window: Duration) -> Self {
@@ -94,7 +89,7 @@ impl Reader {
     }
     fn update_progress(&self) {
         if let Some(progress) = &self.progress {
-            progress.set(Progress {
+            progress.set(ReaderProgress {
                 consumed: self.consumed,
                 boundary: !self.overflowed && self.parser.at_boundary(),
                 retained: self.count != 0,

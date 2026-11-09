@@ -450,8 +450,8 @@ dependencies = [
  "filedescriptor",
  "libc",
  "mio",
- "pere-input",
  "parking_lot",
+ "pere-input",
  "rustix",
  "signal-hook",
  "signal-hook-mio",
@@ -1097,6 +1097,70 @@ dependencies = [
 ]
 
 [[package]]
+name = "orgize"
+version = "0.10.0-alpha.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b747231437c1d8e68355427250c167d3e4d94874727923511e4572b7f5fecd51"
+dependencies = [
+ "bytecount",
+ "cfg-if",
+ "jetscii",
+ "memchr",
+ "nom",
+ "rowan",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.12.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+dependencies = [
+ "lock_api",
+ "parking_lot_core",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "redox_syscall",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
+name = "path_abs"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05ef02f6342ac01d8a93b65f96db53fe68a92a15f41144f97fb00a9e669633c3"
+dependencies = [
+ "std_prelude",
+]
+
+[[package]]
+name = "percent-encoding"
+version = "2.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "pere-input"
+version = "0.1.0"
+
+[[package]]
+name = "pere-render"
+version = "0.1.0"
+
+[[package]]
+name = "pere-text"
+version = "0.1.0"
+
+[[package]]
 name = "peregrine"
 version = "0.1.0"
 dependencies = [
@@ -1148,70 +1212,6 @@ dependencies = [
  "unicode-width",
  "url",
 ]
-
-[[package]]
-name = "orgize"
-version = "0.10.0-alpha.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b747231437c1d8e68355427250c167d3e4d94874727923511e4572b7f5fecd51"
-dependencies = [
- "bytecount",
- "cfg-if",
- "jetscii",
- "memchr",
- "nom",
- "rowan",
-]
-
-[[package]]
-name = "pere-input"
-version = "0.1.0"
-
-[[package]]
-name = "pere-render"
-version = "0.1.0"
-
-[[package]]
-name = "pere-text"
-version = "0.1.0"
-
-[[package]]
-name = "parking_lot"
-version = "0.12.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
-dependencies = [
- "lock_api",
- "parking_lot_core",
-]
-
-[[package]]
-name = "parking_lot_core"
-version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
-dependencies = [
- "cfg-if",
- "libc",
- "redox_syscall",
- "smallvec",
- "windows-link",
-]
-
-[[package]]
-name = "path_abs"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05ef02f6342ac01d8a93b65f96db53fe68a92a15f41144f97fb00a9e669633c3"
-dependencies = [
- "std_prelude",
-]
-
-[[package]]
-name = "percent-encoding"
-version = "2.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"

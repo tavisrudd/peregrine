@@ -583,10 +583,20 @@ pub(super) fn barrier_fence(through: u64) -> Option<u64> {
     })
 }
 
+/// How far the ingress reader has consumed published input bytes. Plain
+/// data, so every platform names it; only native builds have a reader that
+/// fills it, and the browser's `barrier_progress` answers `None`.
+#[derive(Clone, Copy, Default)]
+pub(in crate::tui) struct ReaderProgress {
+    pub consumed: u64,
+    pub boundary: bool,
+    pub retained: bool,
+}
+
 pub(super) struct BarrierProgress {
     pub receipt: Option<u64>,
     pub published: u64,
-    pub reader: ingress::Progress,
+    pub reader: ReaderProgress,
     pub decoder_empty: bool,
 }
 

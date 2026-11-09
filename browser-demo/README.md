@@ -67,6 +67,17 @@ than recovering inside a worker. Reset reloads the tab, terminates its runtime
 workers, and starts fresh.
 The build targets WASIX extensions, not portable WASI preview 1 alone.
 
+To type-check the browser build against the committed lockfile without linking:
+
+```sh
+make browser-check   # python3 browser-demo/build.py --mode check
+```
+
+The native gate does not compile the WASIX build, so run this after changing
+code behind the browser `cfg` or the dependencies. When main adds a dependency,
+`--refresh-lock` (with the check or viewer mode) resolves without `--locked`,
+keeps existing pins, and writes `browser-demo/viewer.lock`.
+
 To exercise the terminal and process primitives before the viewer:
 
 ```sh

@@ -72,3 +72,29 @@ behaviour is unchanged; the new check fails on the old code.
 :END:
 
 Fix the ingress dependency through the platform module, regenerate the lock, add the check.
+
+Result: the browser build of main compiles again. The reader progress record
+that the frame barrier names (=ReaderProgress=) is plain data, so it moved
+from the native-only ingress reader module into the input facade
+[[file-rev:e7a96ce80:src/tui/key_input.rs][key_input.rs]]; every platform now
+compiles the same type and no browser stand-in or new =cfg= is needed. The
+browser's =barrier_progress= still answers =None=.
+
+=make browser-check= runs =browser-demo/build.py --mode check=, a =cargo check=
+of the viewer for the WASIX target with =--locked= against
+=browser-demo/viewer.lock=. It fails on the previous main with the unresolved
+=ingress= module and passes after the fix. =--refresh-lock= resolves without
+=--locked= and writes the lock back. Regenerating the lock changed only its
+package order (the old file was hand-sorted after the =pere= rename); the
+resolved set already matched main's manifest. The check is not part of
+=make test=: it downloads the pinned cross toolchain on first use.
+
+The WASIX build still emits dead-code warnings for native-only input wait
+variants in =src/event_trace.rs=, so the check does not deny warnings.
+
+In the headless browser check the rebuilt viewer starts and passes the
+appearance, terminal theme, link and interaction statistics stages. The full
+check then stops at the =Alt-z= zoxide menu, which reports "Zoxide data
+directory unavailable; set _ZO_DATA_DIR" in the guest, and the welcome page
+shows a startup message that the demo's =faces.toml= names an unknown face
+=wrap-sigil=. Neither involves this change; both are left for their own cards.

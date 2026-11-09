@@ -136,7 +136,7 @@ pub(super) struct Listener {
     collected_generation: Cell<u64>,
     publication_generation: Cell<u64>,
     failure: RefCell<Option<io::Error>>,
-    pub(super) ingress_progress: RefCell<Option<Rc<Cell<super::ingress::Progress>>>>,
+    pub(super) ingress_progress: RefCell<Option<Rc<Cell<super::ReaderProgress>>>>,
     pub(super) epoch: RefCell<Rc<str>>,
 }
 impl Listener {

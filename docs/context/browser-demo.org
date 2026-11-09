@@ -18,6 +18,10 @@ Unix and WASIX. WASIX polls stdin and an event descriptor; worker completion wri
 the descriptor directly. A signal alone does not interrupt WASIX polling. The
 browser sends resize reports in-band; the guest adopts the dimensions into its TTY state.
 The presenter obtains WASIX dimensions from that terminal API.
+The browser build has no input listener or ingress reader. Types the shared
+frame barrier names, such as the reader progress record, live in the input
+facade rather than the native reader module, so the browser compiles them and
+its barrier queries answer =None=.
 
 Worker scheduling, pipes, deadlines and cancellation remain shared. Browser child
 admission allows ripgrep without helper execution and adapts =zoxide query --list=
@@ -33,8 +37,13 @@ WASIX uses aborting panics, so worker panic recovery is unavailable in this buil
 The browser build generates an isolated manifest from the main manifest and
 reuses the original source paths. Its lockfile and checksum-verified WASIX
 dependency overrides are separate from native resolution. Builds require the
-committed browser lockfile to match the generated manifest; refresh it when
-main adds a dependency, while preserving existing pins. Toolchain archives and
+committed browser lockfile to match the generated manifest. =make browser-check=
+(=build.py --mode check=) type-checks the viewer for the WASIX target against
+that lockfile without linking or optimizing; it catches both code behind the
+browser =cfg= that no longer compiles and lockfile drift, neither of which the
+native gate sees. When main adds a dependency, =--refresh-lock= with the check
+or viewer mode resolves without =--locked=, keeps existing pins, and writes the
+result back to =browser-demo/viewer.lock=. Toolchain archives and
 npm dependencies are pinned; generated files remain outside the repository.
 The dependency preparation helper applies explicit browser-only patches to
 clircle, same-file and walkdir, and retains upstream cc for C grammar compilation.
