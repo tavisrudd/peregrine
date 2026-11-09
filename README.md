@@ -1467,7 +1467,7 @@ same search window; accepting its first file establishes the viewer's root.
 | `w`             | `widen`: show the whole buffer                                                                   |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                             |
-| `RET`           | `org-enter`: follow the link at point, otherwise the first link on the displayed line            |
+| `RET`           | `org-enter`: follow the link at or just before point, otherwise the first on the displayed line  |
 | `M-x outline-hide-entry`, `M-x outline-show-entry` | Fold and unfold the heading at point                                      |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                         |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                                              |
@@ -3114,7 +3114,10 @@ and the header use it as they do a source file's symbols.
 
 In document contents, `RET` (`core/org-enter`) follows the link under the
 cursor, or the first link on the current displayed line when point is outside a
-link. A line without links leaves the buffer unchanged. Source contents use the
+link. A point just after a link's last character counts as on that link, so
+after a forward search, or `C-e` at the end of a row that ends in a link, `RET`
+opens the link just before point.
+A line without links leaves the buffer unchanged. Source contents use the
 same command and precedence when their major mode supports comment links;
 Fundamental mode keeps those links literal. Enter in source contents does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
