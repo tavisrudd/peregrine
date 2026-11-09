@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1139
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (2026-11-09): research how to do something similar to MWAITX on macOS
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c130-4ee2-733d-863a-efd1a60f71fd
+:ADDED: [2026-11-09 Mon 09:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 09:42]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1139 — Monitored-wait equivalent on Darwin
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c130-4ee2-733d-863a-efd07866f339
+:ADDED: [2026-11-09 Mon 09:42]
+:END:
+
+Global: how the UI thread waits for input and worker results on macOS. On
+Linux on AMD, ADR 0002
+([[file-rev:81e5f06df:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]])
+has a listener thread copy terminal bytes into a ring and store to one memory
+word, the doorbell; workers ring the same doorbell; and the UI thread waits
+on it in user mode with the AMD =MONITORX=/=MWAITX= instructions, in slices of
+at most 250 microseconds within a three-second activity window, falling back
+to a kernel wait on a socket. That gives the lowest wake latency for
+keystrokes and worker results (measured on C914 and C909). macOS has no
+user-mode =MWAITX=: Apple Silicon is ARM64, and Intel Macs lack =UMWAIT= in
+most models. Without an equivalent, macOS sessions (the user works over SSH
+from a phone and on desktops, and C733 investigated macOS resize and focus
+latency) take the kernel path for every wake.
+
+Target: research what Darwin offers that comes closest, with costs and wake
+latency, and recommend a design that fits the ADR's doorbell model. Candidates
+to weigh: ARM64 =WFE= with the event monitor (=LDXR= exclusive monitor plus
+=SEV= or the global monitor clearing on a store) usable from user mode; the
+M-series =WFET= (wait with timeout) if available and exposed; Darwin's
+=os_sync_wait_on_address= / =__ulock_wait= (futex-like, kernel) and
+=os_unfair_lock=; =kqueue= with =EVFILT_USER= or the terminal descriptor;
+Mach semaphores and ports; =dispatch= sources; and plain bounded spinning with
+=yield= hints. For each: user-mode or kernel, wake latency, power and
+scheduler behaviour (P versus E cores, QoS classes), safety and portability
+(Rosetta, Intel Macs), and whether it can watch the doorbell word written by
+another thread.
+
+Reuse: ADR 0002 and its implementation (=src/wake.rs=, the doorbell, the
+fallback socket); the C914 and C909 measurement method; the platform module
+that already gates OS differences; C733's macOS findings.
+
+Origin: user request, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c130-4ee2-733d-863a-efcf1ac69ca0
+:ADDED: [2026-11-09 Mon 09:42]
+:END:
+
+Research only: no production code; small experiment programs are fine (this
+host is Linux x86-64, so macOS measurements need a Mac or must be cited from
+primary sources; say which). Deliverable:
+=notes/C1139/report--darwin-monitored-wait.org= and a summary under the task.
+Gate: each candidate assessed on the axes in Context with cited sources; a
+recommended design for the Darwin doorbell wait; the experiments or
+measurements a Mac run would need, written as a ready-to-run plan.
+
+* TODO Darwin wait options and recommendation
+:PROPERTIES:
+:ID: org:01a1c130-4ee2-733d-863a-efcebe7f1b72
+:ADDED: [2026-11-09 Mon 09:42]
+:END:
+
+Survey the candidates, cite primary sources, recommend, and write the Mac measurement plan.
