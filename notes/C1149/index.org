@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1149
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-09: answering a survey with o, long text scrolls off the minibuffer edge
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1ed-fe3d-75a4-9756-5b275385d85b
+:ADDED: [2026-11-09 Mon 13:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 13:09]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1149 — Minibuffer wraps long input and grows
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1ed-fe3d-75a4-9756-5b267f155e95
+:ADDED: [2026-11-09 Mon 13:09]
+:END:
+
+Global: the minibuffer, the one-line text prompt at the bottom of the frame
+used by =M-x=, isearch, =o= in survey mode (=core/survey-other=), file
+prompts and every other prompt that reads text. Today it holds one screen
+row: when the typed text passes the right edge, the row scrolls
+horizontally and the start of the text goes out of view.
+
+Why it matters: answering a survey question with =o= often takes a sentence
+or two, and Tavis cannot see the whole answer while writing or checking it,
+least of all at phone width.
+
+Target: as in Emacs with =resize-mini-windows=, the minibuffer wraps long
+input onto further rows and grows upward to show all of it, up to a bounded
+share of the frame height (Emacs's =max-mini-window-height=, a quarter of the
+frame by default), after which it scrolls by rows to keep point visible. It
+shrinks back as text is deleted and returns to one row when the prompt ends.
+The cursor and the minibuffer editing keys (=C-a=, =C-e=, =C-f=, =C-b=, word
+motion, kill and yank) keep working across the wrapped rows. The windows
+above give up the rows while the minibuffer is taller, and get them back
+afterwards without a blank flash (the no-loading-states rule).
+
+Pieces to reuse: the shared prompt and echo-area drawing in
+=src/tui/frame_echo.rs= and the minibuffer prompt model in
+=src/tui/entry_view.rs= and =src/tui/window.rs=; the frame layout that
+reserves the echo row in =src/tui/window/responsive/presentation.rs=; the
+shared line wrapping in =src/tui/line_wrap.rs= and =src/tui/line_layout.rs=.
+One implementation serves every prompt; no survey-only code.
+
+Origin: Tavis, 2026-11-09, answering the decision survey with =o=.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1ed-fe3d-75a4-9756-5b2529189db6
+:ADDED: [2026-11-09 Mon 13:09]
+:END:
+
+Allowed paths: the minibuffer prompt model, its drawing and the frame layout
+that sizes the echo area (the files named in Context and their tests), the
+input code that maps editing keys to the prompt's cursor, =README.md= (the
+minibuffer paragraph) and =docs/context/drawing-and-input.org=.
+
+Gate: unit tests for wrapping, growth, the height cap, point kept visible and
+shrinking back; a terminal check at 100 and 54 columns of =o= in a survey
+file, =M-x= and isearch with long input; fmt, clippy and the tests covering
+the change on each commit, the full workspace tests on the tip; the
+fast-build instruction guard (=scripts/bench_fast.py=) because it touches
+drawing.
+
+Stop and report if: growing the minibuffer needs per-prompt code, or the
+windows above cannot give up rows without re-rendering their documents.
+
+* TODO Minibuffer wraps long input and grows
+:PROPERTIES:
+:ID: org:01a1c1ed-fe3d-75a4-9756-5b2418f5c51b
+:ADDED: [2026-11-09 Mon 13:09]
+:END:
+
+Find where the prompt row is laid out and drawn, make the prompt text wrap
+through the shared line wrapping, let the frame give the minibuffer as many
+rows as its wrapped text needs up to the cap, and keep point visible by rows.
+Cover the cases in the gate with tests, then check in a terminal.
