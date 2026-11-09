@@ -106,6 +106,19 @@ fn uncaptured_working_directory() -> Option<std::borrow::Cow<'static, Path>> {
     None
 }
 
+/// The startup working directory, or an error naming its absence for
+/// callers that cannot proceed without it.
+pub(crate) fn require_working_directory() -> io::Result<PathBuf> {
+    working_directory()
+        .map(std::borrow::Cow::into_owned)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "the working directory was unreadable at startup",
+            )
+        })
+}
+
 /// `path` made absolute against the startup working directory; a relative
 /// path stays relative when that directory is unknown.
 pub(crate) fn absolute_from_working_directory(path: &Path) -> PathBuf {

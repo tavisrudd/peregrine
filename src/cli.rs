@@ -364,7 +364,7 @@ impl PickCli {
     }
 
     fn run(self) -> io::Result<i32> {
-        match self.choose(env::current_dir()?)? {
+        match self.choose(crate::paths::require_working_directory()?)? {
             crate::pick::Outcome::Accepted(accepted) => {
                 // run_pick has completed terminal cleanup and encoding preflight.
                 let mut stdout = io::stdout().lock();
@@ -625,7 +625,7 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
         (Some(directory), _) => std::path::absolute(directory)
             .map_err(|error| format!("{}: {error}", display_home_path(directory)))?,
         (None, Some(directory)) => directory,
-        (None, None) => env::current_dir()
+        (None, None) => crate::paths::require_working_directory()
             .map_err(|error| format!("could not read current directory: {error}"))?,
     };
     if !directory.is_dir() {
@@ -769,7 +769,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     }
     if peek {
         let directory = if args.files.is_empty() {
-            env::current_dir().unwrap_or_else(|error| {
+            crate::paths::require_working_directory().unwrap_or_else(|error| {
                 diagnostic!("pere: could not read current directory: {error}");
                 process::exit(2);
             })
@@ -809,7 +809,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             diagnostic!("pere: this option needs a FILE");
             process::exit(2);
         }
-        let directory = env::current_dir().unwrap_or_else(|error| {
+        let directory = crate::paths::require_working_directory().unwrap_or_else(|error| {
             diagnostic!("pere: could not read current directory: {error}");
             process::exit(1);
         });
@@ -849,10 +849,11 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
                 diagnostic!("pere: {message}");
                 process::exit(2);
             }
-            let invocation_directory = env::current_dir().unwrap_or_else(|error| {
-                diagnostic!("pere: could not read current directory: {error}");
-                process::exit(1);
-            });
+            let invocation_directory =
+                crate::paths::require_working_directory().unwrap_or_else(|error| {
+                    diagnostic!("pere: could not read current directory: {error}");
+                    process::exit(1);
+                });
             if let Err(error) = tui::run_directory_launcher(
                 tui::entry_view::EntryLaunch {
                     mode: crate::mode::launcher_mode(),

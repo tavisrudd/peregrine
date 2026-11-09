@@ -610,15 +610,10 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                 .unwrap();
             // Existing startup-only entry points, plus the explicitly approved
             // HOME fallback for CLI startup and isolated test executables.
-            // The CLI's picker, standard-input and Org-link-repair commands
-            // read the working directory once before any viewer starts.
             if matches!(
                 (path, name),
                 ("src/tui/bootstrap.rs", "capture")
                     | ("src/cli.rs", "run_arguments")
-                    | ("src/cli.rs", "run")
-                    | ("src/cli.rs", "read_stdin_buffer")
-                    | ("src/fix_org_links.rs", "run")
                     | ("src/cli.rs", "color_forced")
                     | ("src/tui/interaction_timing.rs", "full_usage_requested")
                     | ("src/worker/affinity.rs", "capture")

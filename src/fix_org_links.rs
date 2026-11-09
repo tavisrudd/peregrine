@@ -768,7 +768,7 @@ pub(crate) fn run(
     dry_run: bool,
     validate: SearchValidator,
 ) -> Result<i32, String> {
-    let cwd = std::env::current_dir().map_err(|error| error.to_string())?;
+    let cwd = crate::paths::require_working_directory().map_err(|error| error.to_string())?;
     let plan = WorkerJob::spawn_with_deadline(
         "Org link repair",
         Duration::from_secs(300),
