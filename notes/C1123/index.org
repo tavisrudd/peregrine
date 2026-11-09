@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1123
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1121 spike (2026-11-07): the native JSON outline walk is slower than a Wasm walk over a flat node stream
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:38]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 10:33]
+  Note: a8ad1b0ed
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -57,10 +61,15 @@ doc. Gate: identical outlines on the JSON corpus whole and cut (a parity test
 lands with the change); the 4 MB outline time drops measurably with an A/A
 null; no new allocation on the warm tree redraw.
 
-* TODO Cursor-based JSON walk
+* DONE Cursor-based JSON walk
 :PROPERTIES:
 :ID: org:01a1b8d0-ebf0-720c-b510-025bd46dde60
 :ADDED: [2026-11-07 Sat 18:41]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 10:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Rewrite the walk, prove parity, measure.
