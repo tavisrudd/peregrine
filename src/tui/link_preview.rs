@@ -543,16 +543,16 @@ impl App {
             self.link_preview = Some(Box::new(companion));
         }
     }
-    /// A content reload hands the window's passive link preview to the
-    /// replacement view, which keeps the mode. On its next poll the companion
-    /// sees the new revision, keeps its shown preview and requests the
-    /// replacement (`decision-no-loading-states`). Inspection companions
-    /// describe one prepared document and stay with it.
-    pub(super) fn take_reload_link_preview(&mut self) -> Option<Box<Companion>> {
-        self.link_preview.take_if(|companion| !companion.explicit)
-    }
-    pub(super) fn keep_reload_link_preview(&mut self, kept: Option<Box<Companion>>) {
-        let Some(mut companion) = kept else {
+    /// A content reload hands the window's passive link preview from the
+    /// view it replaces, when this replacement keeps the mode. On its next
+    /// poll the companion sees the new revision, keeps its shown preview and
+    /// requests the replacement (`decision-no-loading-states`). Inspection
+    /// companions describe one prepared document and stay with it.
+    pub(super) fn adopt_link_preview_from(&mut self, previous: &mut App) {
+        let Some(mut companion) = previous
+            .link_preview
+            .take_if(|companion| !companion.explicit)
+        else {
             return;
         };
         if self
@@ -879,11 +879,10 @@ impl App {
 
 impl super::navigation::Buffer {
     /// Hand a reloaded window's link preview to its replacement view; see
-    /// [`App::take_reload_link_preview`].
+    /// [`App::adopt_link_preview_from`].
     pub(super) fn keep_link_preview_from(&mut self, previous: &mut Self) {
         if let (Self::Document(next), Self::Document(previous)) = (self, previous) {
-            let kept = previous.app.take_reload_link_preview();
-            next.app.keep_reload_link_preview(kept);
+            next.app.adopt_link_preview_from(&mut previous.app);
         }
     }
 }

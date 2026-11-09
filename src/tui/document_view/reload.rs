@@ -305,7 +305,7 @@ impl State {
             app.buffer.install_fresh_marks(marks);
         }
         // Retain the minor-mode intent here; installation hands the live
-        // passive companion over (App::take_reload_link_preview), and its next
+        // passive companion over (App::adopt_link_preview_from), and its next
         // poll derives fresh facts from this replacement document. Geometry
         // adoption moves the live companion separately.
         if self.link_preview_enabled != app.link_preview.is_some() {

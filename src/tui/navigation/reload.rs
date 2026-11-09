@@ -537,12 +537,16 @@ impl Navigation {
         {
             self.mode_runtime_owner().retire_runtime();
         }
-        let link_preview = self.app.take_reload_link_preview();
-        drop(self.take_shown_with_runtime(true));
+        let mut previous = self.take_shown_with_runtime(true);
         self.show(key, next);
-        if self.source_view.is_none() {
-            self.app.keep_reload_link_preview(link_preview);
+        if let Some((_, previous)) = previous.as_mut() {
+            if let Buffer::Document(previous) = previous.payload_mut() {
+                if self.source_view.is_none() {
+                    self.app.adopt_link_preview_from(&mut previous.app);
+                }
+            }
         }
+        drop(previous);
         self.install_reload_windows(old, peers);
         if let Some(update) = &guard.update {
             update.acknowledge();

@@ -2729,8 +2729,8 @@ provisional provider, cancellation, readiness and publication. Geometry stages
 carry scalar space intent and retain the live companion on adoption. Content
 replacement, including subscribed controller refresh, captures each window's
 mode-enabled intent; installation hands every window's live passive companion,
-selected and parked, to its replacement view
-(=App::take_reload_link_preview=). Its cached requests and origin proofs belong
+selected and parked, to its replacement view through one entry point
+(=App::adopt_link_preview_from=). Its cached requests and origin proofs belong
 to the old snapshot and are dropped when its next poll sees the new revision,
 while the shown provider stays until the replacement target is ready, without a
 point move; with no link at point it stays shown, as on an unlinked row. An
