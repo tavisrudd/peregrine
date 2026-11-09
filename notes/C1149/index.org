@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1149
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-09: answering a survey with o, long text scrolls off the minibuffer edge
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 13:09]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 14:58]
+  Note: Landed 14b7bc324..bc55466db; +0.29% guard accepted by Tavis; follow-ups C1165, C1169
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -75,10 +79,15 @@ drawing.
 Stop and report if: growing the minibuffer needs per-prompt code, or the
 windows above cannot give up rows without re-rendering their documents.
 
-* TODO Minibuffer wraps long input and grows
+* DONE Minibuffer wraps long input and grows
 :PROPERTIES:
 :ID: org:01a1c1ed-fe3d-75a4-9756-5b2418f5c51b
 :ADDED: [2026-11-09 Mon 13:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 14:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Find where the prompt row is laid out and drawn, make the prompt text wrap
