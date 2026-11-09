@@ -168,3 +168,11 @@ Review round 1 (tip 132f9fb80):
   disappears nor splits at a row edge.
 - The directory window's match count is counted after the input and moves to
   its own row when the last row is full.
+- Fast-build guard after the round (=scripts/bench_fast.py= 276c8f67 against
+  4d04dcca, quick gate): verdict regress on three cases, each smaller than
+  the 0.29 per cent accepted above. Source-view left-right motion at 170 by
+  48 costs 0.14 per cent more instructions per key (null 0.02), Org
+  left-right at 170 by 48 0.07 per cent (null 0.01), and source-view up-down
+  at 54 by 30 0.06 per cent (null 0.01); the other three cases pass. With
+  the =PanelSpace= field gone, layout records are back to their size before
+  the card.

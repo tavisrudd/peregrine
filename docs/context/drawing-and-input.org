@@ -2822,7 +2822,7 @@ the painter must not allocate.
 
 Debt: the row-scrolling window is stateless, so moving the cursor up from the
 last shown row of a capped minibuffer scrolls rather than keeping the window
-start as Emacs does.
+start as Emacs does; [[file:../../notes/C1165/index.org][the minibuffer window-start card]] tracks it.
 
 * Line wrapping and horizontal continuation
 :PROPERTIES:
