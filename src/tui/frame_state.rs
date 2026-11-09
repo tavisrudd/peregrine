@@ -2466,6 +2466,18 @@ impl SessionRuntime {
         self.frame.display.requested
     }
 
+    /// Bring the selected document's link preview up to date, including
+    /// whether an overlay covers it; requests a redraw when it changed.
+    pub(super) fn poll_selected_link_preview(&mut self) {
+        if self.navigation.source_view.is_some() || self.navigation.app.link_preview.is_none() {
+            return;
+        }
+        self.frame.display.redraw |= self.navigation.app.poll_link_preview(
+            !self.frame.input.overlay.is_none(),
+            self.frame.display.frame_rate.interval(),
+        );
+    }
+
     /// Panel changes refit the same frame tree before drawing or readiness
     /// admission, so every painted body remains covered by its producer fit.
     pub(super) fn reconcile_window_panels(&mut self) {

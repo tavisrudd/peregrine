@@ -5963,14 +5963,7 @@ fn run_core_loop(
                     break 'turn Err(io::Error::other(error));
                 }
             }
-            if runtime.navigation.source_view.is_none()
-                && runtime.navigation.app.link_preview.is_some()
-            {
-                runtime.frame.display.redraw |= runtime.navigation.app.poll_link_preview(
-                    !runtime.frame.input.overlay.is_none(),
-                    runtime.frame.display.frame_rate.interval(),
-                );
-            }
+            runtime.poll_selected_link_preview();
             if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
                 preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
             }
@@ -7985,10 +7978,11 @@ fn run_core_loop(
                                     .frame
                                     .command_history
                                     .record(command.identity().render(NameDisplay::Qualified));
-                                // The palette's panel rows are gone: run the
-                                // command at the layout its key would see, not
-                                // the one the palette shrank (C1162).
+                                // The palette is gone: run the command with the
+                                // window layout and link preview cover its key
+                                // would see, not the ones the palette set (C1162).
                                 runtime.reconcile_window_panels();
+                                runtime.poll_selected_link_preview();
                                 Some(command)
                             }
                         }

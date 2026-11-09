@@ -63,19 +63,25 @@ Find why the explicit command fails the state check in a split, make it share =C
 :ADDED: [2026-11-09 Mon 16:21]
 :END:
 - Cause :: =M-x= takes the palette off the overlay and dispatches its
-  command in the same turn, while the frame's leaves still have the heights
-  laid out with the palette's panel rows reserved. The reload captured each
-  peer window at that shorter height; the next frame laid the leaves out
-  without the panel, the peer grew, and the install check, which compares a
-  peer's geometry exactly, rejected the reload as a state change. =C-l= runs
-  at the settled layout, so it passed. A single window passed too, because the
-  selected window's check ignores geometry.
+  command in the same turn, before the frame settles two pieces of window
+  state the palette set. The frame's leaves still have the heights laid out
+  with the palette's panel rows reserved, and the selected document still
+  marks its link preview as covered by an overlay. The reload captured both;
+  the next frame laid the leaves out without the panel and cleared the cover,
+  and the install check rejected the reload as a state change: a split peer
+  because its height grew (peers compare geometry exactly), the selected
+  window because its link preview cover changed. =C-l= runs at the settled
+  state, so it passed.
 - Fix :: when the palette runs a command it first calls the existing panel
-  reconciliation, =SessionRuntime::reconcile_window_panels= in
-  [[file-rev:5b82f91a6:src/tui/frame_state.rs][frame_state.rs]], which the
-  loop otherwise runs before the next frame. Every command run by name now
-  sees the layout its key would, so =reload-buffer= goes through the same
-  capture and install as =C-l=; the reload code is unchanged.
-- Regression :: the loop test =split_reload_buffer_by_name_shows_the_new_text=
-  splits the frame, rewrites the file, runs =reload-buffer= through =M-x= and
-  sees the new heading in both windows; it times out on the old code.
+  reconciliation, =SessionRuntime::reconcile_window_panels=, and the loop's
+  per-turn link preview poll, now one method,
+  =SessionRuntime::poll_selected_link_preview=, both in
+  [[file-rev:5b82f91a6:src/tui/frame_state.rs][frame_state.rs]]. Every command
+  run by name now sees the window state its key would, so =reload-buffer=
+  goes through the same capture and install as =C-l=; the reload code is
+  unchanged.
+- Regression :: two loop tests in
+  [[file-rev:5b82f91a6:src/tui/tests/loop_harness.rs][loop_harness.rs]] split
+  the frame, rewrite the file, run =reload-buffer= through =M-x= and see the
+  new heading in both windows, one with link preview on. Each timed out on the
+  code it fixes.
