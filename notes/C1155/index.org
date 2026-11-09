@@ -79,3 +79,51 @@ rendering without asking Tavis).
 :END:
 
 Render the card rows from the drawer bytes, port the C901 tests, and remove the owned-target path.
+
+Delivered: the =Groups:= and =Depends on:= rows are the renderer's own first
+rows, written by one shared writer,
+[[file-rev:7d97397b3:src/render/card_rows.rs][src/render/card_rows.rs]], that
+the fused renderer, the reference renderer and plain output all call. The
+label is the property key relabelled with one replacement run per changed
+letter; the value is copied as typed, so words that are not card IDs and
+doubled commas show as the file has them, and only real card IDs are
+=Drawn::card= links over their own bytes. Spaces between two IDs read as
+=, =. Rows wrap at the window width; =--plain= rows never wrap. =Drawn::owned=,
+=owned_targets=, =org_card_link_rows= and the guard's =SplicedCardRow= entry
+are gone. Point, search and clicks reach every label letter and ID through
+ordinary stops, so no change to the leading-row code in =position.rs= or
+=cursor_dispatch.rs= was needed.
+
+Enter after a search needed one generic rule outside the card rows: a forward
+search leaves point after its match, so =App::point_link_span= in =src/tui.rs=
+now counts an after-affinity point at a link's end as on that link. Without
+it, Enter after a search for the second link on any row opened the first one.
+It is its own commit, =31027b06b=, with the ported C901 tests.
+
+Paths beyond the slice, as widened by the coordinator: =src/tui.rs=,
+=src/tui/buffer.rs=, =src/tui/link_preview.rs= and its tests,
+=src/tui/tests/title.rs= and =src/tui/tests/support.rs=, for the readers of
+=Drawn::owned= (now a =card= flag on the preview fact, identified by its
+offset), the moved tests, and the =point_link_span= rule above. The retained
+link lookup C1088 added (=SelectedLabel::locate=) matches card IDs by kind and
+drawn text instead of the owned flag.
+
+Open, left to later slices:
+- A replacing stage or reload still restores a point on the leading rows by
+  row (=Point::Leading=), so point on a card ID returns to the row's start
+  after stage adoption; [[file:../C1158/index.org][C1158]] replaces that with
+  the position.
+- Under =d=, the card rows' bytes sit inside the shown =COMMENT meta= heading,
+  so outline questions (header, =TAB=) answer for that heading rather than the
+  preamble; without =d= they are front matter (=TAB= says "Before first
+  heading"). The copy selector card, [[file:../C1157/index.org][C1157]], is
+  the natural owner.
+- Line jumps still skip the card rows (they have no =source_lines= entry), so
+  a jump to a drawer line lands on the first body row.
+- A card ID's hover echo now shows the ID itself rather than its file target.
+
+The fast-build instruction guard (=scripts/bench_fast.py=, main =b9ec2e68c=
+against =31027b06b=) passed: motion instructions per key stayed within 0.03%
+of control at 170x48 and 54x30 on all three workloads, inside the A/A null.
+The writer costs nothing for a document without card rows and runs once per
+relayout otherwise.
