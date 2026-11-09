@@ -21,8 +21,8 @@ use std::collections::VecDeque;
 use std::{
     fmt, io,
     sync::{
-        atomic::{AtomicBool, Ordering},
-        Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex, PoisonError,
     },
     time::{Duration, Instant},
 };
@@ -40,6 +40,30 @@ mod ingress;
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 thread_local! {
     static LISTENER: std::cell::RefCell<Option<std::rc::Rc<listener::Listener>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Install the UI thread's listener, or none. The monitored wait's
+/// availability (platform, MONITORX hardware, the `PERE_UI_ACTIVE_WAIT`
+/// hint, a listener present) is decided here, once: only then does the
+/// decoder get the listener's activity window to extend.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn install_listener(listener: Option<std::rc::Rc<listener::Listener>>) {
+    let activity = listener
+        .as_ref()
+        .and_then(|listener| listener.activity_sink());
+    LISTENER.with(|slot| {
+        assert!(slot.borrow().is_none(), "one input owner per UI thread");
+        *slot.borrow_mut() = listener;
+    });
+    STREAM_DECODER.with(|decoder| decoder.borrow_mut().activity = activity);
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn remove_listener() {
+    STREAM_DECODER.with(|decoder| decoder.borrow_mut().activity = None);
+    LISTENER.with(|slot| {
+        slot.borrow_mut().take();
+    });
 }
 
 #[cfg(test)]
@@ -79,15 +103,12 @@ impl ScriptSession {
     pub(super) fn start(source: impl Source + 'static) -> io::Result<Self> {
         let (listener, writer) = listener::Listener::headless()?;
         let listener = std::rc::Rc::new(listener);
-        LISTENER.with(|slot| {
-            assert!(slot.borrow().is_none(), "one input owner per UI thread");
-            *slot.borrow_mut() = Some(std::rc::Rc::clone(&listener));
-        });
         SCRIPT_SOURCE.with(|slot| {
             assert!(slot.borrow().is_none(), "one scripted source per UI thread");
             *slot.borrow_mut() = Some(ScriptSource(Box::new(source)));
         });
         let decoder = STREAM_DECODER.with(|slot| std::mem::take(&mut *slot.borrow_mut()));
+        install_listener(Some(std::rc::Rc::clone(&listener)));
         Ok(Self {
             _listener: listener,
             _writer: writer,
@@ -102,10 +123,8 @@ impl Drop for ScriptSession {
         SCRIPT_SOURCE.with(|slot| {
             slot.borrow_mut().take();
         });
+        remove_listener();
         STREAM_DECODER.with(|slot| *slot.borrow_mut() = self.decoder.take().unwrap());
-        LISTENER.with(|slot| {
-            slot.borrow_mut().take();
-        });
     }
 }
 
@@ -138,10 +157,7 @@ impl Session {
                 .then(|| listener::Listener::start(hint))
                 .transpose()?
                 .map(std::rc::Rc::new);
-            LISTENER.with(|slot| {
-                assert!(slot.borrow().is_none(), "one input owner per UI thread");
-                *slot.borrow_mut() = listener.clone();
-            });
+            install_listener(listener.clone());
             let source = listener.as_ref().map(|listener| {
                 let (source, progress) = ingress::install(
                     Box::new(listener::Input(std::rc::Rc::clone(listener))),
@@ -166,9 +182,7 @@ impl Drop for Session {
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
         if self.listener.is_some() {
             self.source.take();
-            LISTENER.with(|slot| {
-                slot.borrow_mut().take();
-            });
+            remove_listener();
         }
     }
 }
@@ -489,6 +503,10 @@ pub(super) struct Decoder {
     terminal_region: Option<(usize, usize)>,
     escape_window: Duration,
     deferred_escape_until: Option<Instant>,
+    /// Where keyboard and mouse input extends the activity window. Present
+    /// only when the monitored wait was found available at listener
+    /// installation; without it the decoder does no arming work.
+    activity: Option<Arc<ActivityWindow>>,
 }
 
 impl Default for Decoder {
@@ -498,6 +516,7 @@ impl Default for Decoder {
             terminal_region: None,
             escape_window: ESC_WINDOW,
             deferred_escape_until: None,
+            activity: None,
         }
     }
 }
@@ -509,9 +528,10 @@ static DIRECT_DECODER: Mutex<Decoder> = Mutex::new(Decoder {
     terminal_region: None,
     escape_window: ESC_WINDOW,
     deferred_escape_until: None,
+    activity: None,
 });
 thread_local! {
-    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None, escape_window: ESC_WINDOW, deferred_escape_until: None }) };
+    static STREAM_DECODER: std::cell::RefCell<Decoder> = const { std::cell::RefCell::new(Decoder { pending: Pending::new(), terminal_region: None, escape_window: ESC_WINDOW, deferred_escape_until: None, activity: None }) };
 }
 fn with_decoder<T>(work: impl FnOnce(&mut Decoder) -> T) -> T {
     if listener_enabled() {
@@ -823,14 +843,70 @@ fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
     ))
 }
 
+/// Until when the UI thread may enter the monitored wait (ADR 0002): the
+/// listener's activity window, which keyboard and mouse input extends. The
+/// listener owns it and hands the decoder a handle only when the monitored
+/// wait is available, a decision made once at installation. Plain data, so it
+/// names no platform; an atomic only because the direct decoder is a static.
+pub(super) struct ActivityWindow {
+    base: Instant,
+    length: Duration,
+    /// Nanoseconds after `base` plus one; zero means never armed.
+    until: AtomicU64,
+}
+
+impl ActivityWindow {
+    /// Only the native listener creates and reads a window; the browser build
+    /// has none, so its decoder's `activity` stays empty.
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    pub(super) fn new(base: Instant, length: Duration) -> Self {
+        Self {
+            base,
+            length,
+            until: AtomicU64::new(0),
+        }
+    }
+
+    /// Extend the window to `length` after input that was ready at `ready_at`.
+    /// Only the UI thread writes, so a relaxed load and store suffice.
+    pub(super) fn extend(&self, ready_at: Instant) {
+        let until = self.encode(ready_at + self.length);
+        if until > self.until.load(Ordering::Relaxed) {
+            self.until.store(until, Ordering::Relaxed);
+        }
+    }
+
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    pub(super) fn until(&self) -> Option<Instant> {
+        match self.until.load(Ordering::Relaxed) {
+            0 => None,
+            until => Some(self.base + Duration::from_nanos(until - 1)),
+        }
+    }
+
+    /// Set the window's end directly, for tests that need it expired.
+    #[cfg(test)]
+    pub(super) fn set_until(&self, until: Instant) {
+        self.until.store(self.encode(until), Ordering::Relaxed);
+    }
+
+    fn encode(&self, at: Instant) -> u64 {
+        (at.saturating_duration_since(self.base)
+            .as_nanos()
+            .min(u128::from(u64::MAX - 1)) as u64)
+            + 1
+    }
+}
+
 /// Whether a decoded event of this kind arms or extends the listener's
 /// activity window, the only way the UI thread enters the monitored wait
 /// (ADR 0002). Only keyboard and mouse input does: key presses and repeats,
 /// clicks, motion, drags and the wheel, plus bracketed paste, which a key
 /// chord sends. Focus and resize reports, worker and controller socket wakes
 /// and every other cause are served by the kernel wait. The match is
-/// exhaustive so a new kind must choose.
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+/// exhaustive so a new kind must choose. A pure classification: whether the
+/// host has the monitored wait at all is decided once, when the listener is
+/// installed, by whether the decoder holds an [`ActivityWindow`].
 fn arms_monitored_wait(kind: Kind) -> bool {
     match kind {
         Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => true,
@@ -983,13 +1059,10 @@ impl Decoder {
             Event::Resize(..) => Some(Kind::Resize),
             Event::Paste(_) => Some(Kind::Paste),
         };
-        #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-        if kind.is_some_and(arms_monitored_wait) {
-            LISTENER.with(|slot| {
-                if let Some(listener) = slot.borrow().as_ref() {
-                    listener.activity(decoded.ready_at);
-                }
-            });
+        if let Some(window) = &self.activity {
+            if kind.is_some_and(arms_monitored_wait) {
+                window.extend(decoded.ready_at);
+            }
         }
         let mut input = match (kind, escape_wait) {
             (Some(kind), Some(until)) => {

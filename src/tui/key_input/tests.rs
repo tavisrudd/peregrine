@@ -1025,7 +1025,19 @@ fn scripted_source_uses_the_decoder_and_real_worker_collection() {
     SCRIPT_SOURCE.with(|slot| assert!(slot.borrow().is_none()));
 }
 
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn the_activity_window_starts_unarmed_and_only_grows() {
+    let base = Instant::now();
+    let window = ActivityWindow::new(base, Duration::from_secs(3));
+    assert_eq!(window.until(), None);
+    let later = base + Duration::from_millis(10);
+    window.extend(later);
+    assert_eq!(window.until(), Some(later + Duration::from_secs(3)));
+    // Input read out of order never shortens the window.
+    window.extend(base);
+    assert_eq!(window.until(), Some(later + Duration::from_secs(3)));
+}
+
 #[test]
 fn only_keyboard_and_mouse_kinds_arm_the_monitored_wait() {
     use super::super::interaction_statistics::Kind;

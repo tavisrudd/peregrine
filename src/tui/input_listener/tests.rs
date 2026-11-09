@@ -1035,9 +1035,14 @@ struct Owner {
 }
 impl Owner {
     fn start(size: fn() -> io::Result<(u16, u16)>) -> Self {
+        Self::start_with_hint(size, Some(0))
+    }
+    /// `hint: None` is a host without the monitored wait, as an invalid
+    /// `PERE_UI_ACTIVE_WAIT` or a CPU without MONITORX leaves it.
+    fn start_with_hint(size: fn() -> io::Result<(u16, u16)>, hint: Option<u32>) -> Self {
         let (reader, writer) = socket_pair().unwrap();
         let file = File::from(std::os::fd::OwnedFd::from(reader));
-        let listener = Rc::new(Listener::start_file(file, Some(0), size).unwrap());
+        let listener = Rc::new(Listener::start_file(file, hint, size).unwrap());
         listener.begin_collection();
         listener.collection_complete();
         let (source, _) = super::super::ingress::install(
@@ -1045,10 +1050,7 @@ impl Owner {
             super::super::ESC_WINDOW,
             false,
         );
-        super::super::LISTENER.with(|slot| {
-            assert!(slot.borrow().is_none(), "one input owner per UI thread");
-            *slot.borrow_mut() = Some(Rc::clone(&listener));
-        });
+        super::super::install_listener(Some(Rc::clone(&listener)));
         super::super::prepare(super::super::ESC_WINDOW);
         super::super::accept_terminal_region(0, 30);
         Self {
@@ -1059,8 +1061,8 @@ impl Owner {
     }
     fn armed(&self) -> bool {
         self.listener
-            .active_until
-            .get()
+            .activity
+            .until()
             .is_some_and(|until| until > Instant::now())
     }
     /// The next decoded input, read as the event loop does: wait for
@@ -1121,9 +1123,7 @@ impl Owner {
 }
 impl Drop for Owner {
     fn drop(&mut self) {
-        super::super::LISTENER.with(|slot| {
-            slot.borrow_mut().take();
-        });
+        super::super::remove_listener();
     }
 }
 
@@ -1148,7 +1148,7 @@ fn only_keyboard_and_mouse_input_enters_the_monitored_wait() {
         ("mouse motion", b"\x1b[<35;6;5M", Some(Kind::Mouse), true),
         ("wheel up", b"\x1b[<64;5;5M", Some(Kind::Wheel), true),
         ("wheel down", b"\x1b[<65;5;5M", Some(Kind::Wheel), true),
-        // A key chord sends it (ADR 0002 keeps it pending a user decision).
+        // Human keyboard input (ADR 0002 decision point 5).
         (
             "bracketed paste",
             b"\x1b[200~pasted\x1b[201~",
@@ -1183,8 +1183,38 @@ fn only_keyboard_and_mouse_input_enters_the_monitored_wait() {
         if let Some(wait) = input.wait {
             assert_eq!(wait.monitored, 0, "{case}: {wait:?}");
         }
+        // Only a host with the monitored wait gets an activity window.
+        let arms = arms && owner.listener.hardware_wait_available();
         assert_eq!(owner.armed(), arms, "{case}");
         owner.assert_idle_wait(arms, case);
+    }
+}
+
+#[test]
+fn a_host_without_the_monitored_wait_never_touches_the_activity_window() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::a_host_without_the_monitored_wait_never_touches_the_activity_window",
+        |_| {},
+    ) {
+        return;
+    }
+    let mut owner = Owner::start_with_hint(|| Ok((100, 30)), None);
+    assert!(!owner.listener.hardware_wait_available());
+    // Decided once at installation: the decoder holds no window to extend.
+    assert!(owner.listener.activity_sink().is_none());
+    assert!(super::super::STREAM_DECODER.with(|decoder| decoder.borrow().activity.is_none()));
+    for (case, bytes) in [
+        ("key press", &b"a"[..]),
+        ("mouse press", b"\x1b[<0;5;5M"),
+        ("wheel up", b"\x1b[<64;5;5M"),
+        ("bracketed paste", b"\x1b[200~pasted\x1b[201~"),
+    ] {
+        owner.writer.write_all(bytes).unwrap();
+        let input = owner.next_input();
+        assert!(input.stamp.is_some(), "{case}: {input:?}");
+        assert_eq!(owner.listener.activity.until(), None, "{case}");
+        owner.assert_idle_wait(false, case);
     }
 }
 

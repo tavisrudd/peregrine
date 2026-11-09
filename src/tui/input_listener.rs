@@ -126,7 +126,7 @@ pub(super) struct Listener {
     physical: Cell<Option<(u16, u16)>>,
     delivery: Cell<Option<(u64, u64)>>,
     size: fn() -> io::Result<(u16, u16)>,
-    active_until: Cell<Option<Instant>>,
+    activity: Arc<super::ActivityWindow>,
     waits: Cell<crate::event_trace::InputWait>,
     hardware: Option<MonitoredWait>,
     notification_generation: Cell<u64>,
@@ -223,7 +223,7 @@ impl Listener {
             physical: Cell::new(size().ok()),
             delivery: Cell::new(None),
             size,
-            active_until: Cell::new(None),
+            activity: Arc::new(super::ActivityWindow::new(clock, ACTIVE_WINDOW)),
             waits: Cell::new(crate::event_trace::InputWait::default()),
             hardware,
             notification_generation: Cell::new(0),
@@ -255,6 +255,12 @@ impl Listener {
 
     pub(super) fn hardware_wait_available(&self) -> bool {
         self.hardware.is_some()
+    }
+    /// The decoder's handle to the activity window, decided once at
+    /// installation: only a host whose monitored wait was detected at startup
+    /// gets one, so input on any other host does no arming work.
+    pub(super) fn activity_sink(&self) -> Option<Arc<super::ActivityWindow>> {
+        self.hardware.map(|_| Arc::clone(&self.activity))
     }
     fn consume(&self) -> io::Result<()> {
         if self.wake.consume()? {
@@ -376,11 +382,10 @@ impl Listener {
     pub(super) fn pending_bits(&self) -> u64 {
         self.wake.notifier.worker_bits()
     }
+    /// Arm the window directly, as decoded keyboard input would.
+    #[cfg(test)]
     pub(super) fn activity(&self, ready_at: Instant) {
-        let until = ready_at + ACTIVE_WINDOW;
-        self.active_until.set(Some(
-            self.active_until.get().map_or(until, |old| old.max(until)),
-        ));
+        self.activity.extend(ready_at);
     }
     pub(super) fn begin_collection(&self) -> u64 {
         if let Err(error) = self.consume() {
@@ -483,7 +488,7 @@ impl Listener {
                 if let Some((hardware, slice)) = self.hardware.and_then(|hardware| {
                     Self::active_slice(
                         Instant::now(),
-                        self.active_until.get(),
+                        self.activity.until(),
                         left.unwrap_or(Duration::MAX),
                     )
                     .map(|slice| (hardware, slice))
@@ -753,8 +758,8 @@ pub(super) fn assert_rearmed_wait_for_test() {
             listener.collection_complete();
             if expired {
                 listener
-                    .active_until
-                    .set(Some(Instant::now() - Duration::from_millis(1)));
+                    .activity
+                    .set_until(Instant::now() - Duration::from_millis(1));
             } else {
                 listener.activity(Instant::now());
             }

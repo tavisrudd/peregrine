@@ -33,15 +33,21 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
    thread. The listener only moves bytes; it never interprets them.
 5. Only keyboard and mouse input arms or extends the activity window (Tavis,
    2026-11-09, [[file:../notes/C1140/index.org][C1140]]): key presses and
-   repeats, clicks, motion, drags and the wheel. Bracketed paste also arms
-   it, because a key chord sends it. Focus reports, resize reports
+   repeats, clicks, motion, drags and the wheel. Bracketed paste counts as
+   human keyboard input and arms it too (Tavis, 2026-11-09,
+   [[file:../notes/C1143/index.org][C1143]]). Focus reports, resize reports
    (=SIGWINCH= or a terminal report), unsolicited terminal replies, worker
    results, signal wakes and the controller frontend socket never arm it;
    they wake the UI through the kernel wait unless keyboard or mouse input
    already opened the window. The decoder's =arms_monitored_wait= in
-   [[file-rev:6b0425045:src/tui/key_input.rs][key_input]] is the one place
-   that decides, and the window it arms is the only way into the monitored
-   wait.
+   [[file-rev:6c0686ea9:src/tui/key_input.rs][key_input]] is the one place
+   that decides which input kinds arm, as a pure classification of the
+   kind, and the window it arms is the only way into the monitored wait.
+   Whether the host has the monitored wait at all (platform, =MONITORX=,
+   the =PERE_UI_ACTIVE_WAIT= hint, a listener present) is decided once, when
+   the listener is installed (Tavis, 2026-11-09, C1143): only then does the
+   decoder receive the activity window, so on any other host input does no
+   arming work.
 
 =PERE_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI
 thread reads the terminal directly after a kernel =poll=.

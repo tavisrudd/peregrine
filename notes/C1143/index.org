@@ -73,3 +73,26 @@ fast-build instruction guard shows no input-path regression.
 :END:
 
 Hoist the availability decision to listener installation, make the classifier pure, record paste, test.
+
+Result: the monitored wait's availability is decided once, when the
+listener is installed (=install_listener= in
+[[file-rev:6c0686ea9:src/tui/key_input.rs][key_input.rs]]). The listener
+owns an =ActivityWindow= (the activity window's end, a single relaxed
+atomic so the static direct decoder can carry the type) and hands it out
+through =Listener::activity_sink= only when =MonitoredWait::detect= found
+the hardware at construction, which already folds in the platform,
+=MONITORX= and the =PERE_UI_ACTIVE_WAIT= hint. The decoder keeps that handle
+as an =Option= field, so a decoded event on any other host costs one
+=None= test: no thread-local lookup, no borrow and no hardware or platform
+check. =arms_monitored_wait= is now a pure, platform-free classification of
+the input kind; bracketed paste still arms, recorded as the user's decision
+in ADR 0002 decision point 5. The listener's own =activity= method is now
+test-only.
+
+Coverage: a listener started without the hint (a host without the
+monitored wait) hands out no window, its decoder holds none, and key,
+mouse, wheel and paste input leave the window unarmed while the idle wait
+reports the unavailable kernel path. C1140's kind-by-kind end-to-end test
+now expects arming only when the host has the hardware; this host has
+=MWAITX=, so both paths run here. The WASIX browser build stays free of new
+warnings.
