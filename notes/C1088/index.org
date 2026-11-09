@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1088
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent, 2026-11-04 (pre-existing on main)
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-11-04 Wed 14:27]
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state STARTED → DONE [2026-11-09 Mon 15:58]
+  Note: Landed on main through cb393142e
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1088 — Other windows' link preview blank after a reload
 #+date: 2026-11-04
@@ -53,10 +57,54 @@ reload path that clears it, with their tests. Done when: a two-window test
 shows the other window's preview unchanged after a reload and refreshed
 without a point move, and a tmux check at 100 and 54 columns.
 
-* TODO Preview kept through reload
+* DONE Preview kept through reload
 :PROPERTIES:
 :ID: org:01a1a858-ae83-72b0-a495-4fdceb5bc0b3
 :ADDED: [2026-11-04 Wed 13:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 15:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
 
 Keep other windows' previews through a reload and refresh them.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c288-f072-70d5-aa02-917b5e38533d
+:ADDED: [2026-11-09 Mon 15:58]
+:END:
+A reload builds a fresh view for every window showing the file. Previously
+each new view started a new link-preview companion, so every previewing
+window went blank until its point moved. Now one entry point,
+=App::adopt_link_preview_from=, hands each window's live passive companion
+(selected and parked alike) to its replacement view; the parked path reaches
+it through =Buffer::keep_link_preview_from=. On its next poll the companion
+sees the new revision, drops its cached requests, keeps the shown preview, and
+requests the replacement without a point move. With no link at point it finds
+the retained link again among the links the new revision draws, by kind and
+whole target text, nearest its old offset, and requests it there in its own
+context; when the new revision no longer draws that link (deleted, or folded
+or narrowed away), the old preview stays and nothing is requested, so no error
+pane appears.
+
+A second bug lay in the canvas, outside the card's listed paths: a parked
+window's preview went blank on any =C-x o=. The preview's provider records
+name their host window under the preview's own layout, so a layout change left
+them unprotected and cleared as gaps, while a matching accepted record still
+let the body and modeline skip painting. Body and chrome retention now also
+require the retained frame to have protected that exact rectangle
+(=src/tui/canvas.rs=), scanned only in frames where a layout change dropped a
+region. The fast instruction guard passes in all six cases within about
+±0.03% of main.
+
+The reload tests gate the replacement preview with the preview's request gate
+until the first frame after the reload is checked; without the gate the test
+raced the worker under full parallel load.
+
+Landed =24d5e5ccc= through =15a459d53= (as cherry-picks on main). Follow-ups:
+[[file:../C1162/index.org][C1162]] (=M-x reload-buffer= fails in a split),
+[[file:../C1163/index.org][C1163]] (scrolled click in an Org or Markdown
+preview), [[file:../C1167/index.org][C1167]] (preview cells repainted after
+every host layout change).

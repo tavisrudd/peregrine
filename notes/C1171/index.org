@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1171
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run on main, 2026-11-09 15:45; passed 5 of 5 alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c27d-fd02-7458-9203-1084afd659e5
+:ADDED: [2026-11-09 Mon 15:46]
+:END:
+#+title: C1171 — Flaky monitored-wait listener test: controller socket wake queued instead of expired
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c27d-fd02-7458-9203-108382baaa97
+:ADDED: [2026-11-09 Mon 15:46]
+:END:
+
+Global, the input listener test suite. =tui::key_input::listener::tests::worker_and_controller_socket_wakes_never_enter_the_monitored_wait= (assertion at =src/tui/input_listener/tests.rs:1114=, run isolated through =src/test_fixtures.rs=) failed once in a full workspace run on main on 2026-11-09 under heavy host load: the controller socket wake recorded =path: Queued= where the test expected =Expired= (=InputWait { path: Queued, ended: None, worker_bits: 4, notification_generation: 5, monitored: 0, ... }=). It passed five of five runs alone. The test checks that worker and controller-socket wakes never enter the monitored wait (MWAITX armed only by keyboard and mouse, C1140, C1143); a timing assumption about when the wait expires versus when the wake is queued is the likely cause. A flaky test costs every agent a full rerun behind the build lock. Target: the test asserts the property (no monitored wait) without depending on whether the wake lands before or after expiry, or gates the timing explicitly.
+
+Origin: full workspace run on main, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c27d-fd02-7458-9203-10824fc66815
+:ADDED: [2026-11-09 Mon 15:46]
+:END:
+
+Allowed paths: =src/tui/input_listener/tests.rs= and the listener test hooks. Gate: about 30 full parallel runs of the listener tests without a failure, or the cause named and fixed; otherwise park with what to record next time.
+
+* TODO Flaky monitored-wait listener test: controller socket wake queued instead of expired
+:PROPERTIES:
+:ID: org:01a1c27d-fd01-74f7-b655-6e895ef9975e
+:ADDED: [2026-11-09 Mon 15:46]
+:END:
+
+Make the assertion independent of the wake-versus-expiry order, or gate the order.
