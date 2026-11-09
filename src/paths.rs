@@ -119,16 +119,41 @@ pub(crate) fn require_working_directory() -> io::Result<PathBuf> {
         })
 }
 
-/// `path` made absolute against the startup working directory; a relative
-/// path stays relative when that directory is unknown.
+/// `path` made absolute as `std::path::absolute` makes it on Unix (`.`
+/// components and repeated separators dropped, `..` and a trailing slash
+/// kept), but against the startup working directory rather than a fresh
+/// `getcwd`. Errors for an empty path, or a relative one when the working
+/// directory was unreadable at startup.
+pub(crate) fn absolute_path(path: &Path) -> io::Result<PathBuf> {
+    if path.as_os_str().is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "cannot make an empty path absolute",
+        ));
+    }
+    let mut components = path.strip_prefix(".").unwrap_or(path).components();
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let mut absolute = if path.is_absolute() {
+        // POSIX leaves exactly two leading slashes implementation-defined.
+        if bytes.starts_with(b"//") && !bytes.starts_with(b"///") {
+            components.next();
+            PathBuf::from("//")
+        } else {
+            PathBuf::new()
+        }
+    } else {
+        require_working_directory()?
+    };
+    absolute.extend(components);
+    if bytes.ends_with(b"/") {
+        absolute.push("");
+    }
+    Ok(absolute)
+}
+
+/// [`absolute_path`], or `path` unchanged when it cannot be made absolute.
 pub(crate) fn absolute_from_working_directory(path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        return path.to_owned();
-    }
-    match working_directory() {
-        Some(directory) => directory.join(path),
-        None => path.to_owned(),
-    }
+    absolute_path(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// Look up a named account without consulting the process environment.
@@ -460,7 +485,7 @@ pub(crate) fn resolve_input_path(
     path: &Path,
     target: Option<&crate::navigation_target::InitialTarget>,
 ) -> io::Result<Resolved> {
-    let path = &std::path::absolute(path)?;
+    let path = &absolute_path(path)?;
     if !path.is_dir() {
         return Ok(Resolved {
             path: path.to_owned(),

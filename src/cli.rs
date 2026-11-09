@@ -610,7 +610,7 @@ struct StdinOptions<'a> {
 fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
     let (as_directory, as_name, as_mode) = match options.as_path {
         Some(as_path) => {
-            let absolute = std::path::absolute(as_path)
+            let absolute = crate::paths::absolute_path(as_path)
                 .map_err(|error| format!("--as {}: {error}", display_home_path(as_path)))?;
             let name = absolute
                 .file_name()
@@ -622,7 +622,7 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
         None => (None, None, None),
     };
     let directory = match (options.cwd, as_directory) {
-        (Some(directory), _) => std::path::absolute(directory)
+        (Some(directory), _) => crate::paths::absolute_path(directory)
             .map_err(|error| format!("{}: {error}", display_home_path(directory)))?,
         (None, Some(directory)) => directory,
         (None, None) => crate::paths::require_working_directory()
@@ -833,7 +833,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
     let first_location = normalize_file_locations(&mut args.files);
     let input_file = &args.files[0];
     if input_file != Path::new("-") && args.stdin_only_option().is_none() {
-        let directory = std::path::absolute(input_file).unwrap_or_else(|_| input_file.clone());
+        let directory = crate::paths::absolute_from_working_directory(input_file);
         let id_lookup = matches!(
             args.jump
                 .as_deref()

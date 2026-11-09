@@ -467,18 +467,15 @@ pub(crate) fn detached_opener_fixture(command: Command) -> Result<(), String> {
     owner.collect().pop().unwrap().result
 }
 
-/// The directory external link handlers resolve `path`'s links against. A
-/// bare relative name such as `x.org` has an empty parent: use `.`.
+/// The directory external link handlers resolve `path`'s links against: the
+/// parent of `path` made absolute against the startup working directory.
 pub(super) fn link_directory(
     permit: &crate::worker::WorkerPermit,
     path: &Path,
 ) -> io::Result<PathBuf> {
     check_link_permit(permit)?;
-    let directory = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-        .canonicalize()?;
+    let absolute = crate::paths::absolute_path(path)?;
+    let directory = absolute.parent().unwrap_or(&absolute).canonicalize()?;
     check_link_permit(permit)?;
     Ok(directory)
 }

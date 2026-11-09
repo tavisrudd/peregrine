@@ -26,6 +26,16 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
             expected_absolute
         );
         if case == "captured" {
+            // The same normalization as std::path::absolute, against the capture.
+            assert_eq!(
+                super::absolute_path(Path::new("./a//./b/")).unwrap(),
+                Path::new("/captured-cwd/a/b/")
+            );
+        }
+        if case == "absent" {
+            assert!(super::absolute_path(relative).is_err());
+        }
+        if case == "captured" {
             assert_eq!(
                 super::display_path(relative),
                 "/captured-cwd/missing/file.org"
@@ -475,4 +485,18 @@ fn passwd_lookup_grows_and_rejects_null_results_and_directories() {
         }),
         None
     );
+}
+
+#[test]
+fn absolute_path_matches_the_standard_library_for_absolute_inputs() {
+    for path in ["/", "/a/./b", "/a//b/", "//net/x", "///x/../y", "/a/b/."] {
+        let path = Path::new(path);
+        assert_eq!(
+            super::absolute_path(path).unwrap(),
+            std::path::absolute(path).unwrap(),
+            "{}",
+            path.display()
+        );
+    }
+    assert!(super::absolute_path(Path::new("")).is_err());
 }

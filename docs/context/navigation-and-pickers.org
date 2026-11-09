@@ -804,17 +804,19 @@ retain kernel waiting; this fact does not change polling or adoption.
   directory rules consume it without importing the TUI. Before startup capture,
   callers have no admitted global rules. The home-display helper retains its
   existing pre-startup HOME fallback, including captured absence afterward.
-  =working_directory= and =absolute_from_working_directory= serve every
-  relative-path resolution after startup: display labels, the file picker's
-  related-root sidecar, link resolution and the directory scan's global
-  excludes. The viewer has no =cd=, so the capture holds for the session;
+  =working_directory=, =absolute_path= (=std::path::absolute= against the
+  capture) and =absolute_from_working_directory= serve every relative-path
+  resolution after startup: input files and the CLI's =--as= and =--cwd=,
+  display labels, the file picker's related-root sidecar, link resolution,
+  stored links, external link directories, syntax detection and the
+  directory scan's global excludes. The viewer has no =cd=, so the capture holds for the session;
   if the directory is renamed meanwhile, relative paths resolve against the
   captured spelling (accepted limit). A source-scan guard
   (=runtime_environment_calls= in the bootstrap tests) rejects
-  =env::current_dir=, =env::current_exe=, =env::home_dir=, =env::temp_dir=
-  and environment-variable reads outside named startup functions; the CLI's
-  picker, standard-input and =fix-org-links= commands keep their one
-  pre-viewer working-directory read.
+  =env::current_dir=, =env::current_exe=, =env::home_dir=, =env::temp_dir=,
+  =path::absolute=, =canonicalize= on =Path::new(".")= or =PathBuf::from(".")=
+  and environment-variable reads outside named startup functions. A
+  =canonicalize= of some other relative path is invisible to the scan.
   =DirectoryPathLabel= prepares home-relative directory text with a proved project
   component span and basename correspondence; it performs no project discovery.
   =file_listing_command= supplies the shared file-picker/query discovery policy:

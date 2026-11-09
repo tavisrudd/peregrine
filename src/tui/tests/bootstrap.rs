@@ -576,7 +576,9 @@ fn startup_capture_keeps_working_directory_and_installed_readme() {
 /// count, and cfg(test) items remain excluded even in mixed production files.
 /// Process facts fixed for the session: environment variables, the working
 /// directory, the executable's path and the home and temporary directories.
-const RUNTIME_ENVIRONMENT_CALLS: [&str; 8] = [
+/// `path::absolute` reads the working directory for a relative path; use
+/// `crate::paths::absolute_path` instead.
+const RUNTIME_ENVIRONMENT_CALLS: [&str; 9] = [
     "env::var",
     "env::var_os",
     "env::vars",
@@ -585,7 +587,13 @@ const RUNTIME_ENVIRONMENT_CALLS: [&str; 8] = [
     "env::current_exe",
     "env::home_dir",
     "env::temp_dir",
+    "path::absolute",
 ];
+
+/// Receivers that make `canonicalize` resolve the current directory, which
+/// realpath does with `getcwd`. Other relative receivers are not visible to
+/// a syntax scan; they go through `crate::paths::absolute_path` by review.
+const RELATIVE_CANONICALIZE_RECEIVERS: [&str; 2] = ["Path::new(\".\")", "PathBuf::from(\".\")"];
 
 fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
     fn visit(node: tree_sitter::Node<'_>, path: &str, source: &str, calls: &mut Vec<String>) {
@@ -620,6 +628,30 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                     | ("src/paths.rs", "home_dir")
             ) {
                 return;
+            }
+        }
+        if node.kind() == "call_expression" {
+            let callee = node.child_by_field_name("function").unwrap();
+            if callee.kind() == "field_expression" {
+                let field = callee.child_by_field_name("field").unwrap();
+                let receiver: String = callee
+                    .child_by_field_name("value")
+                    .unwrap()
+                    .utf8_text(source.as_bytes())
+                    .unwrap()
+                    .chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .collect();
+                if field.utf8_text(source.as_bytes()).unwrap() == "canonicalize"
+                    && RELATIVE_CANONICALIZE_RECEIVERS
+                        .iter()
+                        .any(|relative| receiver.contains(relative))
+                {
+                    calls.push(format!(
+                        "{path}:{}: relative canonicalize",
+                        node.start_position().row + 1
+                    ));
+                }
             }
         }
         if node.kind() == "scoped_identifier" {
@@ -742,15 +774,29 @@ fn environment_guard_finds_process_path_queries() {
         fn home() { std::env::home_dir(); }
         fn temporary() { std::env::temp_dir(); }
         fn spawn(command: &mut Command) { command.current_dir("/"); }
+        fn store(path: &Path) { std::path::absolute(path); }
+        fn here() { Path::new(".").canonicalize(); }
+        fn parent(path: &Path) { path.parent().unwrap_or(Path::new(".")).canonicalize(); }
+        fn owned() { PathBuf::from(".").canonicalize(); }
+        fn plain(path: &Path) { path.canonicalize(); Path::new(".").join("x"); }
+        fn captured(path: &Path) { crate::paths::absolute_path(path); }
     "#;
     let calls = runtime_environment_calls("src/shared.rs", code);
-    assert_eq!(calls.len(), 6, "{calls:#?}");
+    assert_eq!(calls.len(), 10, "{calls:#?}");
+    assert!(calls[6].ends_with("std::path::absolute"), "{calls:#?}");
+    assert!(calls[7..]
+        .iter()
+        .all(|call| call.ends_with("relative canonicalize")));
     let calls = runtime_environment_calls("src/tui/bootstrap.rs", code);
     let lines: Vec<_> = calls
         .iter()
         .map(|call| call.split(':').nth(1).unwrap())
         .collect();
-    assert_eq!(lines, ["3", "4", "5", "6"], "{calls:#?}");
+    assert_eq!(
+        lines,
+        ["3", "4", "5", "6", "8", "9", "10", "11"],
+        "{calls:#?}"
+    );
     assert!(calls[1].ends_with("env::current_exe"));
 }
 

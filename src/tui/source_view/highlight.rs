@@ -331,7 +331,7 @@ impl Assets {
         let found = if let Some(language) = language {
             syntax_set.find_syntax_by_token(language)
         } else {
-            let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+            let absolute = crate::paths::absolute_from_working_directory(path);
             let detected = self
                 .shared
                 .mappings

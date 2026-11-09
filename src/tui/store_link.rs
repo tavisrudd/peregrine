@@ -114,7 +114,7 @@ pub(super) fn store_link(
     }
     let place = place.ok_or("Point has no file position yet")?;
     source_supported(mode, &place.path, &place.resource)?;
-    let path = std::path::absolute(&place.path).unwrap_or_else(|_| place.path.clone());
+    let path = crate::paths::absolute_from_working_directory(&place.path);
     let path = super::normalize_path(&path);
     if path.to_string_lossy().chars().any(char::is_control) {
         return Err("The file name has control characters: no link stored");
