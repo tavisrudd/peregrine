@@ -100,3 +100,35 @@ fast-build instruction guard shows no regression on the message-log push.
 Resolve the zone in the startup capture, route every local-time conversion
 through it, extend the guard to =chrono::Local=, test, and record the accepted
 limit (no live time-zone change) in the drawing-and-input context doc.
+
+** Time-zone options
+:PROPERTIES:
+:ID: org:01a1c295-676d-728b-9bfe-4f488b69ca49
+:ADDED: [2026-11-09 Mon 16:12]
+:END:
+
+Waiting on a dependency decision. chrono 0.4.45 cannot hold a captured zone
+with its rules: the parsed zone (=offset::local::tz_info::TimeZone=) is
+private to chrono and reachable only through =Local=, whose thread-local cache
+rereads =TZ= and =lstat=s =/etc/localtime= whenever a second has passed since
+its last check. Each worker thread also parses the zone again on its first use.
+The public chrono types that can be captured are =FixedOffset= values, which
+lose daylight-saving rules. The lock file has no crate that parses system
+zone files with their rules; =time= 0.3 is present only transitively and
+offers a fixed current offset.
+
+| Option                          | What it captures                                                          | Cost and risk                                                                                                             |
+|---------------------------------+---------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------------|
+| =jiff= (=tz-system=, no bundle) | =TimeZone::system()= once: TZif rules and POSIX footer                    | New dependency (=jiff-core= with it); =TimeZone= is a cheap shareable handle; converts to a chrono =FixedOffset= per call |
+| =tz-rs=                         | =TimeZone::local()= once: the parser chrono's private module derives from | Small, no further dependencies; less used than =jiff=                                                                     |
+| =chrono-tz= + =iana-time-zone=  | Zone name at startup, rules from a compiled-in database                   | Large compiled database; rules can disagree with the system's zone files                                                  |
+| Own TZif parser                 | Rules read from =/etc/localtime= at startup                               | Custom parsing of TZif versions and the POSIX TZ rule string: new bug surface                                             |
+| Fixed offset at startup         | The offset in force at startup                                            | Wrong across a daylight-saving change; fails the gate                                                                     |
+
+Recommendation: =jiff= with default features off and =std= plus =tz-system=.
+The startup capture in [[file-rev:5b82f91a6:src/tui/bootstrap.rs][Environment::capture]]
+would resolve =TimeZone::system()= once (honouring the captured =TZ=), and a
+small local-time owner would map a UTC instant to a chrono =DateTime<FixedOffset>=
+through that zone, so the existing formatting in =format_modified_label=, the
+message log, the disk log and file information keeps chrono's formatting. The
+source scan guard would then reject =chrono::Local= outside that owner.
