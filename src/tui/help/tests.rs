@@ -442,6 +442,8 @@ fn unbound_rows_of_org_rust_and_directory_help() {
         "reload-buffer",
         "set-frame-rate",
         "shrink-window",
+        // Unbound so that C-z stays free (C1152).
+        "suspend-frame",
         "toggle-damage-overlay",
         "toggle-line-wrap",
         "update-mode-content",
