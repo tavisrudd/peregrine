@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1081
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent finding, 2026-11-04
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:30]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 09:51]
+  Note: 512c30161
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -56,10 +60,15 @@ worker owner it reuses. Done when: a test shows the list builds without a
 filesystem call for unloaded entries and a deleted file drops after the
 worker result.
 
-* TODO Existence check off the UI thread
+* DONE Existence check off the UI thread
 :PROPERTIES:
 :ID: org:01a1a81a-94d9-7761-a3fd-0d080892d05b
 :ADDED: [2026-11-04 Wed 12:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 09:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Move the unloaded-file existence check off the UI thread.
