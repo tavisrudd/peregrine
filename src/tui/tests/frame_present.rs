@@ -3451,3 +3451,51 @@ fn reload_keeps_the_parked_link_preview_and_refreshes_it() {
         before
     );
 }
+
+/// The window that runs the reload hands its own preview to the replacement
+/// view too: its rows stay through the reload and it requests the
+/// replacement without a point move.
+#[test]
+fn reload_keeps_the_selected_link_preview_and_refreshes_it() {
+    let fixture = Fixture::new("reload-selected-preview");
+    let (mut session, other) = parked_link_preview_split(&fixture, 210);
+    session.run_window_command(ViewCommand::OtherWindow);
+    assert_eq!(session.frame.selection.selected(), other);
+    settle_highlighting(&mut session);
+    land_other_window(&mut session);
+    for _ in 0..2 {
+        publish_checked(&mut session, "warm split with a selected preview");
+    }
+    let pane = |session: &SessionRuntime| session.frame.display.presented.link_preview.unwrap();
+    let before = preview_pane_text(&session, pane(&session));
+    assert!(before.iter().any(|row| row.contains("Beta")), "{before:?}");
+    let line = session.navigation.app.current_mark().unwrap().source_line;
+    let generation = session.navigation.app.link_preview_generation().unwrap();
+    fs::write(
+        fixture.path("a.org"),
+        "#+STARTUP: showall\n* Origin\n[[file:b.org][target]]\nReloaded line.\n",
+    )
+    .unwrap();
+    let screen = session.frame.display.requested;
+    let visit = session.navigation.reload(screen.width, screen.height).unwrap();
+    session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
+    super::super::fit_shown_document(&mut session.navigation, screen);
+    land_other_window(&mut session);
+    session.navigation.app.poll_link_preview(false, Duration::ZERO);
+    publish_checked(&mut session, "the frame right after the reload");
+    assert_eq!(
+        preview_pane_text(&session, pane(&session)),
+        before,
+        "the selected preview keeps its rows through the reload"
+    );
+    let app = &mut session.navigation.app;
+    assert!(app.source.contains("Reloaded line."));
+    assert_eq!(app.current_mark().unwrap().source_line, line);
+    assert!(
+        app.link_preview_generation().unwrap() > generation,
+        "the new revision requests its preview without a point move"
+    );
+    settle_link_preview(app);
+    publish_checked(&mut session, "the refreshed preview");
+    assert_eq!(preview_pane_text(&session, pane(&session)), before);
+}
