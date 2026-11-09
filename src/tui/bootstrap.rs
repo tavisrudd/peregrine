@@ -1075,6 +1075,8 @@ pub(super) fn initialize<'a>(
                 initial_resource,
                 surface: screen,
                 requested: screen,
+                minibuffer_extra: 0,
+                minibuffer_applied: 0,
                 leaves: Vec::with_capacity(4),
                 dividers: Vec::with_capacity(2),
                 layout_stack: Vec::with_capacity(8),

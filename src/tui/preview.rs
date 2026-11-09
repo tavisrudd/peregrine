@@ -736,7 +736,7 @@ pub(super) fn poll_frame_boundary(runtime: &mut super::frame_state::SessionRunti
         changed |= entries.poll_fitted(layout, interval);
     }
     if let Some(work) = runtime.frame.input.overlay.background_work_mut() {
-        work.fit(runtime.frame.display.surface, interval);
+        work.fit(runtime.frame.display.minibuffer_surface(), interval);
     }
     if let Some(host) = runtime.frame.input.overlay.entry_host_mut() {
         let entries = host.entries_mut();

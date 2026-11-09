@@ -149,3 +149,22 @@ is now a =u16= in the padding after =active=, so those records keep their
 previous size; a test pins the size. The guard was not rerun (its quick gate
 runs all cases); the expected effect is a few instructions per layout copy,
 not the whole 0.29 per cent.
+
+The remaining 0.29 per cent in source-view left-right motion was accepted by
+Tavis 2026-11-09 as code-layout noise.
+
+Review round 1 (tip 132f9fb80):
+
+- The minibuffer's extra rows are owned by the frame, not by views:
+  =FrameDisplay::minibuffer_extra= beside the canvas. The frame tree reserves
+  them above the echo row, the selected view is fitted to the shorter
+  allocation through its ordinary fit (which keeps point visible, so the
+  survey question or isearch match stays on screen), and the placed prompt or
+  echo area grows into the freed rows. The per-view fields, the
+  =PanelSpace= field and the zoxide branch are gone, so a view that stops
+  being selected cannot keep a stale height.
+- Wrapping steps and measures whole glyphs through the canvas's own model,
+  so an emoji with a presentation selector or a skin-tone modifier neither
+  disappears nor splits at a row edge.
+- The directory window's match count is counted after the input and moves to
+  its own row when the last row is full.

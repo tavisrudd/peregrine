@@ -667,6 +667,8 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             styling_hold_since: None,
             surface: screen,
             requested: screen,
+            minibuffer_extra: 0,
+            minibuffer_applied: 0,
             leaves: Vec::new(),
             dividers: Vec::new(),
             layout_stack: Vec::new(),
@@ -8624,4 +8626,51 @@ fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     runtime.frontend = Some(service);
     assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
     release.send(()).unwrap();
+}
+
+/// The frame's wrapped minibuffer takes rows from the selected window, which
+/// keeps point visible through its ordinary fit, as Emacs scrolls a window
+/// when the minibuffer grows; the rows come back when it shrinks (C1149).
+#[test]
+fn growing_minibuffer_keeps_point_in_the_shorter_window() {
+    let fixture = Fixture::new("minibuffer-point");
+    let source = (1..=200)
+        .map(|line| format!("fn f{line}() {{}}\n"))
+        .collect::<String>();
+    fs::write(fixture.path("long.rs"), source).unwrap();
+    for rust in [false, true] {
+        let mut session = if rust {
+            rust_session_from_path(&fixture, 100, fixture.path("long.rs"))
+        } else {
+            session(&fixture, 100)
+        };
+        set_cursor_to_edge(&mut session, true);
+        let before = cursor_rows(&session);
+        assert_eq!(before.point, before.top as usize + before.height - 1);
+        session.frame.display.minibuffer_extra = 3;
+        session.refit_for_minibuffer();
+        let due = Instant::now() + Duration::from_secs(10);
+        while session.navigation.stage_rx.is_some() {
+            preparation::advance_stage(
+                &mut session.navigation.stage_rx,
+                &mut session.navigation.app,
+            );
+            assert!(Instant::now() < due);
+        }
+        assert_eq!(session.frame.display.minibuffer_applied, 3);
+        let after = cursor_rows(&session);
+        assert_eq!(after.point, before.point, "rust={rust}");
+        assert_eq!(after.height + 3, before.height, "rust={rust}");
+        assert!(
+            after.point < after.top as usize + after.height,
+            "rust={rust}: point {} below rows {}..{}",
+            after.point,
+            after.top,
+            after.top as usize + after.height
+        );
+        session.frame.display.minibuffer_extra = 0;
+        session.refit_for_minibuffer();
+        assert_eq!(session.frame.display.minibuffer_applied, 0);
+        assert_eq!(cursor_rows(&session).height, before.height, "rust={rust}");
+    }
 }

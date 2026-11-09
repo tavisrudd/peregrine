@@ -829,6 +829,12 @@ pub(super) struct FrameDisplay {
     pub surface: ScreenSize,
     /// The selected window's allocation, which every view sizing reads.
     pub requested: ScreenSize,
+    /// Rows the frame's minibuffer wants beyond its first while its input
+    /// wraps, capped at a quarter of the frame, and how many of them the
+    /// windows above could give up (C1149). The frame owns them; views see
+    /// only the shorter allocation they are fitted to.
+    pub minibuffer_extra: usize,
+    pub minibuffer_applied: usize,
     /// The visible windows' columns and the dividers between them, reused.
     pub leaves: Vec<(window::WindowId, canvas::Rect)>,
     pub dividers: Vec<canvas::Rect>,
@@ -936,6 +942,14 @@ impl ScreenChange {
 }
 
 impl FrameDisplay {
+    /// The frame surface less the rows the wrapped minibuffer took, for an
+    /// overlay that lays itself out on the whole frame.
+    pub(super) fn minibuffer_surface(&self) -> ScreenSize {
+        ScreenSize {
+            width: self.surface.width,
+            height: self.surface.height.saturating_sub(self.minibuffer_applied),
+        }
+    }
     pub(super) fn screen_changed(&mut self, change: ScreenChange) {
         match change {
             ScreenChange::Resize | ScreenChange::Refresh => self.presenter.invalidate(),
@@ -2422,9 +2436,10 @@ impl SessionRuntime {
         display.surface = surface;
         display.frame_rate = display.frame_rate.resized(surface.width);
         let selected = self.frame.selection.selected();
-        let requested = self.frame.selection.layout_with_panel(
+        let (requested, applied) = self.frame.selection.layout_with_panel(
             surface,
             panel,
+            display.minibuffer_extra,
             &mut display.leaves,
             &mut display.dividers,
             &mut display.layout_stack,
@@ -2446,6 +2461,7 @@ impl SessionRuntime {
             }
         }
         self.frame.display.requested = requested;
+        self.frame.display.minibuffer_applied = applied;
         self.apply_tree_share();
         self.frame.display.requested
     }
@@ -2463,10 +2479,15 @@ impl SessionRuntime {
             .iter()
             .map(|(_, rect)| rect.y + rect.height)
             .max();
+        let extra = window::ResponsivePolicy::minibuffer_extra_fit(
+            display.surface.height,
+            panel_rows,
+            display.minibuffer_extra,
+        );
         let expected = display
             .surface
             .height
-            .saturating_sub(1 + panel_rows)
+            .saturating_sub(1 + panel_rows + extra)
             .max(usize::from(display.surface.height > 1));
         if bottom != Some(expected) {
             self.lay_out_windows(display.surface);
@@ -2478,10 +2499,10 @@ impl SessionRuntime {
     /// Size the frame's minibuffer to the rows its input wrapped to in the
     /// frame just composed, at most a quarter of the frame's height as with
     /// Emacs's default `max-mini-window-height`; one row when no prompt was
-    /// drawn. The selected window (or the directory menu covering it) gives
-    /// up or takes back the rows through the one panel reservation. True
-    /// when the windows were laid out again, so the frame must be composed
-    /// again before it is shown (C1149).
+    /// drawn. The frame owns the rows; `refit_for_minibuffer` gives them to
+    /// or takes them back from the windows above. True when the windows were
+    /// laid out again, so the frame must be composed again before it is
+    /// shown (C1149).
     pub(super) fn reconcile_minibuffer_rows(&mut self) -> bool {
         let surface = self.frame.display.surface;
         let extra = self
@@ -2493,28 +2514,34 @@ impl SessionRuntime {
                 surface.height,
             ))
             .saturating_sub(1);
-        let extra = u16::try_from(extra).unwrap_or(u16::MAX);
-        if let Overlay::Zoxide(menu) = &mut self.frame.input.overlay {
-            if menu.minibuffer_extra() == extra {
-                return false;
-            }
-            menu.set_minibuffer_extra(extra, surface);
-            return true;
-        }
-        let view = self.navigation.selected_view_mut();
-        if buffer::PickerPanel::minibuffer_extra(view) == extra {
+        if self.frame.display.minibuffer_extra == extra {
             return false;
         }
-        buffer::PickerPanel::set_minibuffer_extra(view, extra);
-        self.reconcile_window_panels();
+        self.frame.display.minibuffer_extra = extra;
+        self.refit_for_minibuffer();
+        self.frame.display.redraw.request();
+        true
+    }
+
+    /// The one refit after the minibuffer's rows change: the frame tree lays
+    /// its windows out again with the rows above the echo row reserved, the
+    /// selected view is fitted to its shorter allocation (which keeps point
+    /// visible, as every fit does), and an overlay laid out on the frame
+    /// surface is fitted to the rows left above the minibuffer.
+    fn refit_for_minibuffer(&mut self) {
+        self.lay_out_windows(self.frame.display.surface);
+        self.frame.display.canvas.positions.failed();
         preparation::fit_active_view(
             self.frame.display.requested,
             &mut self.navigation.app,
             self.navigation.source_view.as_mut(),
             &mut self.navigation.stage_rx,
         );
-        self.frame.display.redraw.request();
-        true
+        let interval = self.frame.display.frame_rate.interval();
+        let surface = self.frame.display.minibuffer_surface();
+        if let Some(work) = self.frame.input.overlay.background_work_mut() {
+            work.fit(surface, interval);
+        }
     }
 
     /// Give the selected window's view the tree width its window keeps, as
@@ -2883,10 +2910,13 @@ impl FrameRuntime {
         // The selected window's view names that window; a view that names
         // another would route this window's input there (C675).
         debug_assert_eq!(local.window, selected, "the selected view names its window");
+        let frame = local
+            .with_frame_surface(self.display.surface)
+            .grow_minibuffer(self.display.minibuffer_applied);
         let Some((_, rect)) = self.display.leaves.iter().find(|(id, _)| *id == selected) else {
-            return local.with_frame_surface(self.display.surface);
+            return frame;
         };
-        local.placed_window(*rect, local.with_frame_surface(self.display.surface))
+        local.placed_window(*rect, frame)
     }
 
     pub(super) fn stage_other_entry_rows(&mut self, navigation: &mut Navigation) {

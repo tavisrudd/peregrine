@@ -402,59 +402,46 @@ fn warm_resolution_preserves_zero_body_and_allocates_nothing() {
     assert_eq!(allocations, 0);
 }
 
-fn minibuffer_layout(height: usize, active: bool, candidates: usize, extra: u16) -> FrameLayout {
-    let mut space = PanelSpace::exact(active, candidates);
-    space.minibuffer_extra = extra;
-    ResponsivePolicy::resolve(LayoutRequest::for_screen(
-        ScreenSize { width: 54, height },
-        space,
-        BodyMinimum(1),
-        false,
-    ))
-}
-
 #[test]
-fn wrapped_minibuffer_grows_the_prompt_or_echo_and_shortens_the_body() {
-    // An active panel's prompt grows; its candidates move down with it.
-    let one = minibuffer_layout(30, true, 5, 0);
-    let three = minibuffer_layout(30, true, 5, 2);
-    assert_eq!(three.panel.prompt.height, 3);
-    assert_eq!(three.panel.prompt.y + 2, one.panel.prompt.y);
-    assert_eq!(three.panel.candidates.y, three.panel.prompt.y + 3);
-    assert_eq!(three.panel.candidates.height, one.panel.candidates.height);
-    assert_eq!(three.rects.body.height + 2, one.rects.body.height);
-    assert_eq!(three.rects.modeline.y + 2, one.rects.modeline.y);
-    assert_eq!(three.echo, one.echo);
-    assert_eq!(
-        three.panel_rows_for_height(30),
-        one.panel_rows_for_height(30) + 2
-    );
-    // Without a panel the echo row grows upward, ending on the last row.
-    let one = minibuffer_layout(30, false, 0, 0);
-    let two = minibuffer_layout(30, false, 0, 1);
-    assert_eq!(two.echo.height, 2);
-    assert_eq!(two.echo.y + 2, 30);
-    assert_eq!(two.rects.modeline.y + 1, two.echo.y);
-    assert_eq!(two.rects.body.height + 1, one.rects.body.height);
-    // A short window keeps one body row; the minibuffer gets what is left.
-    let short = minibuffer_layout(8, true, 2, 6);
-    assert_eq!(short.rects.body.height, 1);
-    assert_eq!(short.panel.prompt.height, 2);
-    assert_eq!(short.echo.y, 7);
-    assert_eq!(short.panel.candidates.y + 2, short.echo.y);
-}
-
-#[test]
-fn minibuffer_growth_stops_at_a_quarter_of_the_frame() {
+fn minibuffer_growth_stops_at_a_quarter_of_the_frame_and_a_three_row_leaf() {
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(30), 7);
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(12), 3);
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(3), 1);
+    assert_eq!(ResponsivePolicy::minibuffer_extra_fit(30, 6, 6), 6);
+    assert_eq!(ResponsivePolicy::minibuffer_extra_fit(12, 6, 6), 2);
+    assert_eq!(ResponsivePolicy::minibuffer_extra_fit(6, 2, 3), 0);
 }
 
 #[test]
-fn minibuffer_growth_keeps_the_panel_space_size() {
-    // Layout requests, their cache keys and frame layouts carry PanelSpace
-    // and are copied and compared on every frame; the minibuffer's extra
-    // rows ride in its padding rather than growing them (C1149).
-    assert_eq!(std::mem::size_of::<PanelSpace>(), 24);
+fn a_grown_minibuffer_takes_the_rows_above_its_prompt_or_echo() {
+    let size = |height| ScreenSize { width: 54, height };
+    // Fitted three rows shorter and promoted to the frame, the prompt then
+    // grows upward into the rows the window gave up.
+    for active in [true, false] {
+        let short = ResponsivePolicy::resolve(LayoutRequest::for_screen(
+            size(27),
+            PanelSpace::exact(active, if active { 4 } else { 0 }),
+            BodyMinimum(1),
+            false,
+        ));
+        let grown = short.with_frame_surface(size(30)).grow_minibuffer(3);
+        let full = ResponsivePolicy::resolve(LayoutRequest::for_screen(
+            size(30),
+            PanelSpace::exact(active, if active { 4 } else { 0 }),
+            BodyMinimum(1),
+            false,
+        ));
+        assert_eq!(grown.rects.modeline, short.rects.modeline);
+        if active {
+            assert_eq!(grown.panel.prompt.y, short.rects.modeline.y + 1);
+            assert_eq!(grown.panel.prompt.height, 4);
+            assert_eq!(grown.panel.candidates.y, grown.panel.prompt.y + 4);
+            assert_eq!(grown.panel.candidates, full.panel.candidates);
+            assert_eq!(grown.echo, full.echo);
+        } else {
+            assert_eq!(grown.echo.y, short.rects.modeline.y + 1);
+            assert_eq!(grown.echo.height, 4);
+            assert_eq!(grown.echo.y + grown.echo.height, 30);
+        }
+    }
 }

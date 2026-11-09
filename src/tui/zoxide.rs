@@ -223,8 +223,6 @@ pub(super) struct Menu {
     validation: Option<WorkerJob<Destination>>,
     ready: Option<Action>,
     validation_error: Option<String>,
-    /// Rows its minibuffer takes beyond the echo row while the query wraps.
-    minibuffer_extra: u16,
 }
 impl Menu {
     pub(super) fn new(
@@ -261,7 +259,6 @@ impl Menu {
             validation: None,
             ready: None,
             validation_error: None,
-            minibuffer_extra: 0,
         };
         menu.entries.fit(menu.layout(screen));
         menu.entries.command(Command::EntryRefresh, null_key());
@@ -279,7 +276,6 @@ impl Menu {
             PanelSpace {
                 active: false,
                 capacity: CandidateCapacity::Exact(0),
-                minibuffer_extra: self.minibuffer_extra,
             },
             BodyMinimum(1),
             false,
@@ -287,17 +283,6 @@ impl Menu {
         request.frame = self.owner.frame;
         request.window = self.owner.window;
         ResponsivePolicy::resolve(request)
-    }
-    pub(super) fn minibuffer_extra(&self) -> u16 {
-        self.minibuffer_extra
-    }
-    /// Give the wrapped query `extra` rows above the echo row and refit the
-    /// entries to the rows left.
-    pub(super) fn set_minibuffer_extra(&mut self, extra: u16, screen: ScreenSize) {
-        if self.minibuffer_extra != extra {
-            self.minibuffer_extra = extra;
-            self.entries.fit(self.layout(screen));
-        }
     }
     pub(super) fn entries_mut(&mut self) -> &mut EntryWindow {
         &mut self.entries

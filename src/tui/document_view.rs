@@ -232,8 +232,6 @@ pub(super) struct App {
     pub(super) tree_share: Option<window::TreeShare>,
     pub(super) picker_rows: Option<usize>,
     pub(super) picker_contents_only: bool,
-    /// Rows the frame's wrapped minibuffer takes from the window (C1149).
-    pub(super) minibuffer_extra: u16,
     pub(super) narrowed_to: Option<usize>,
     pub(super) narrow_range: Option<(usize, usize)>,
     pub(super) prefetch_top: usize,
@@ -646,7 +644,6 @@ impl App {
             tree_share: None,
             picker_rows: None,
             picker_contents_only: true,
-            minibuffer_extra: 0,
             narrowed_to: None,
             narrow_range: None,
             prefetch_top: usize::MAX,

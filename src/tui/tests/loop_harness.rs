@@ -3581,11 +3581,11 @@ fn assert_admissions(
     }
 }
 
-fn press(code: KeyCode, modifiers: KeyModifiers) -> Step {
+pub(super) fn press(code: KeyCode, modifiers: KeyModifiers) -> Step {
     Step::Input(Duration::ZERO, key(code, modifiers))
 }
 
-fn typed(text: &str) -> Vec<Step> {
+pub(super) fn typed(text: &str) -> Vec<Step> {
     text.chars()
         .map(|ch| press(KeyCode::Char(ch), KeyModifiers::NONE))
         .collect()

@@ -836,7 +836,7 @@ fn nested_split_admission_uses_the_selected_leaf_allocation() {
     };
     let panel = FrameLayout::single(size, PanelRequest::default(), 1);
     let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
-    frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+    frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
     let rect = leaves[0].1;
     assert!(frame.can_split(Axis::Columns, size));
     assert!(!frame.can_split_rect(Axis::Columns, rect));
@@ -866,7 +866,7 @@ fn nested_boundaries_route_to_the_visible_leaf_on_each_segment() {
     };
     let panel = FrameLayout::single(size, PanelRequest::default(), 1);
     let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
-    frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+    frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
     assert_eq!(dividers.len(), 2);
     assert_eq!(dividers[0].x, dividers[1].x);
     assert_eq!(
@@ -911,14 +911,13 @@ fn panel_rows_reduce_nested_split_admission_and_resize_space() {
         PanelSpace {
             active: true,
             capacity: CandidateCapacity::Exact(3),
-            minibuffer_extra: 0,
         },
         BodyMinimum(1),
         false,
     );
     let panel = ResponsivePolicy::resolve(request);
     let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
-    let fit = frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+    let (fit, _) = frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
     request.surface.height = fit.height;
     let reserved = ResponsivePolicy::resolve(request).panel_rows_for_height(fit.height);
     assert!(reserved > 0);
@@ -930,7 +929,7 @@ fn panel_rows_reduce_nested_split_admission_and_resize_space() {
         height: size.height - 1 - reserved,
     };
     assert!(frame.resize_selected(root, Axis::Rows, isize::MAX));
-    frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+    frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
     assert_eq!(leaves[1].1.height, MIN_WINDOW_ROWS);
     assert_eq!(leaves[1].1.y + leaves[1].1.height, root.height);
     assert!(!frame.resize_selected(root, Axis::Rows, 1));
@@ -949,7 +948,7 @@ fn horizontal_boundary_spans_a_lower_subtree_divider() {
     };
     let panel = FrameLayout::single(size, PanelRequest::default(), 1);
     let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
-    frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+    frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
     assert_eq!(
         horizontal_line_at(&leaves, 50, 11),
         Some(MouseTarget::HorizontalLine(upper))
@@ -1012,14 +1011,14 @@ fn frame_panel_budget_keeps_prepared_bodies_and_adjacent_window_chrome() {
                 PanelSpace {
                     active: true,
                     capacity,
-                    minibuffer_extra: 0,
                 },
                 BodyMinimum(1),
                 false,
             );
             let panel = ResponsivePolicy::resolve(request);
             let (mut leaves, mut dividers, mut stack) = (Vec::new(), Vec::new(), Vec::new());
-            let fit = frame.layout_with_panel(size, panel, &mut leaves, &mut dividers, &mut stack);
+            let (fit, _) =
+                frame.layout_with_panel(size, panel, 0, &mut leaves, &mut dividers, &mut stack);
             request.surface.height = fit.height;
             let local = ResponsivePolicy::resolve(request);
             let owner = local.with_frame_surface(size);
@@ -1042,6 +1041,7 @@ fn frame_panel_budget_keeps_prepared_bodies_and_adjacent_window_chrome() {
                     std::hint::black_box(frame.layout_with_panel(
                         size,
                         panel,
+                        0,
                         &mut leaves,
                         &mut dividers,
                         &mut stack,

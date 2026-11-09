@@ -1944,9 +1944,8 @@ placement, rather than reconstructing the responsive default. Very short bodies
 omit the auxiliary display so entries retain usable rows. This
 policy is exercised at both placements, nonzero origins and tiny dimensions.
 =FrameLayout::in_rect= supplies the preview's ordinary header, body and modeline
-geometry inside the auxiliary rectangle. The shared query prompt accepts a
-focus option so a retained inactive window keeps its query viewport without an
-input cursor. Deferred command dispatch consumes the command only with its
+geometry inside the auxiliary rectangle. The query prompt is the shared
+=search_ui::draw_minibuffer_query= (see Minibuffer growth). Deferred command dispatch consumes the command only with its
 paired event; early terminal input is resolved through the live keymap. Cancelling
 directory acceptance removes its queued event as well as its pending flag.
 
@@ -2526,8 +2525,9 @@ FrameLayout separates selected-window styling (=active=) from keyboard input
 ownership (=input_active=). A frame overlay replaces the selected window's
 borrowed minibuffer prompt
 without dimming its window; cancellation restores the query and cursor. The
-entry body reserves no query row. =draw_minibuffer_prompt= uses the existing
-query viewport renderer, whose occupied-column result includes the cursor.
+entry body reserves no query row. =draw_minibuffer_prompt= uses the shared
+=search_ui::draw_minibuffer_query= (see Minibuffer growth), whose end position
+includes the cursor.
 =ResponsivePolicy::minibuffer_echo= assigns only remaining columns to ordinary
 echo, with a two-cell gap and no reduction of the query viewport. Notice options
 can increase that gap and select a different face.
@@ -2787,36 +2787,42 @@ composition allocate nothing in regression coverage.
 The frame's minibuffer grows while its input wraps, as Emacs's
 =resize-mini-windows= grows the minibuffer window. Every prompt paints its
 label and query through =search_ui::draw_minibuffer_query=, which wraps them
-by character with =search_ui::wrap_query_rows= (one extra cell for the cursor
-at the end, zero-width and joined characters kept with the character before
-them) and records on the canvas how many rows the input wants. A one-row
-rectangle keeps the older horizontal query viewport. A rectangle shorter than
-the input shows the rows ending at the cursor's row. The directory window's
-echo-row prompt reaches the same painter through =draw_minibuffer_prompt=;
-=FrameEcho::paint= records the wanted rows itself because a kept echo row is
-not painted again.
+with =search_ui::wrap_query_rows= and records on the canvas how many rows the
+input wants. Rows break between whole glyphs, stepped and measured as the
+canvas draws them (=render::glyph_len= and =visible_width=), so a joined
+emoji, a variation selector or a skin-tone modifier never splits from its base
+or changes width; one extra cell holds the cursor at the end. A one-row
+rectangle keeps the horizontal query viewport that follows the cursor. A
+rectangle shorter than the input shows the rows ending at the cursor's row.
+The directory window's echo-row prompt reaches the same painter through
+=draw_minibuffer_prompt=; =FrameEcho::paint= records the wanted rows itself,
+because a kept echo row is not painted again, and counts the window's notice
+(the match count) after the input, which moves to the next row when the last
+row is full.
 
-After each private composition, =frame_present::prepare= calls
-=SessionRuntime::reconcile_minibuffer_rows=. It caps the recorded rows at
-=ResponsivePolicy::max_minibuffer_rows= (a quarter of the frame, Emacs's
-default =max-mini-window-height=) and, when the extra rows differ from the
-selected view's =PickerPanel::minibuffer_extra=, stores them on that view (or
-on the zoxide menu, which lays itself out), refits the frame tree through
-=reconcile_window_panels= and composes again; the frame with the wrong height
-is never published. The view carries the extra rows in its
-=PanelSpace::minibuffer_extra=, so its own layout, page size and cache key see
-them. =ResponsivePolicy::resolve= grows the panel prompt when the panel is
-active, else the echo rectangle upward, and shortens the body by the same
-rows, keeping at least one body row. Body rows are not rendered again: in a
-single window the view's allocation is unchanged and only its body rectangle
-shortens. The minibuffer wraps by character without the projector's word
-wrapper, since its rows carry no source correspondence and the painter must
-not allocate.
+The frame owns the minibuffer's extra rows, in =FrameDisplay::minibuffer_extra=
+beside the canvas. After each private composition, =frame_present::prepare=
+calls =SessionRuntime::reconcile_minibuffer_rows=, which caps the recorded
+rows at =ResponsivePolicy::max_minibuffer_rows= (a quarter of the frame,
+Emacs's default =max-mini-window-height=) and, when they change, runs the one
+refit, =refit_for_minibuffer=, then composes again; the frame with the wrong
+height is never published. The refit lays the frame tree out with those rows
+reserved above the echo row (=Frame::layout_with_panel=, clamped by
+=ResponsivePolicy::minibuffer_extra_fit= to keep a three-row leaf), fits the
+selected view to its shorter allocation, which keeps point visible as every
+fit does, and fits an overlay laid out on the whole frame (the zoxide menu)
+to =FrameDisplay::minibuffer_surface=. Views know nothing of the minibuffer:
+their own layout ends at the shorter height, and
+=FrameLayout::grow_minibuffer= then grows the placed prompt, or the echo area
+when no panel is open, upward into the rows they gave up
+(=place_selected_layout=). A document refits from its retained render at the
+same width; nothing is rendered again. The minibuffer wraps without the
+projector's word wrapper, since its rows carry no source correspondence and
+the painter must not allocate.
 
 Debt: the row-scrolling window is stateless, so moving the cursor up from the
 last shown row of a capped minibuffer scrolls rather than keeping the window
-start as Emacs does. A body that shrinks under a growing minibuffer does not
-scroll to keep point visible, as with a picker panel that opens.
+start as Emacs does.
 
 * Line wrapping and horizontal continuation
 :PROPERTIES:

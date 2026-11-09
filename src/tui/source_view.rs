@@ -2008,8 +2008,6 @@ pub(super) struct SourceView {
     jump_awaiting_outline: Option<(usize, usize)>,
     external_picker_rows: Option<usize>,
     picker_contents_only: bool,
-    /// Rows the frame's wrapped minibuffer takes from the window (C1149).
-    minibuffer_extra: u16,
     /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
     tree_visible: bool,
@@ -3042,7 +3040,6 @@ impl SourceView {
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
             picker_contents_only: picker.is_none_or(|picker| picker.contents_only),
-            minibuffer_extra: 0,
             mode: SourceMode::Source,
             tree_visible: false,
             pointer_tree: None,
@@ -3247,7 +3244,6 @@ impl SourceView {
                     },
                     super::window::CandidateCapacity::Exact,
                 ),
-                minibuffer_extra: self.minibuffer_extra,
             },
             super::window::BodyMinimum(usize::from(tree)),
             !(external_menu && self.picker_contents_only) && self.tree.shown,
@@ -8797,15 +8793,6 @@ impl buffer::StyledRows for SourceView {
 }
 
 impl buffer::PickerPanel for SourceView {
-    fn set_minibuffer_extra(&mut self, extra: u16) {
-        if self.minibuffer_extra != extra {
-            self.minibuffer_extra = extra;
-            self.top = self.top.min(self.max_top());
-        }
-    }
-    fn minibuffer_extra(&self) -> u16 {
-        self.minibuffer_extra
-    }
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_previewing = self.previewing();
         self.current_line_highlight.set_picker(picker);

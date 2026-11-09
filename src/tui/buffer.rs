@@ -346,11 +346,6 @@ pub(super) struct PickerRows {
 pub(super) trait PickerPanel {
     /// Shows the window above a picker panel, or with `None` alone again.
     fn set_picker(&mut self, picker: Option<PickerRows>);
-    /// Give the frame's minibuffer `extra` rows beyond its first while its
-    /// input wraps, as Emacs's `resize-mini-windows` does; the window's
-    /// body gives them up and gets them back at zero (C1149).
-    fn set_minibuffer_extra(&mut self, extra: u16);
-    fn minibuffer_extra(&self) -> u16;
 }
 
 /// The screen size a view is laid out for.

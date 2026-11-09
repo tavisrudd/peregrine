@@ -414,19 +414,25 @@ impl Frame {
 
     /// Resolve frame panel reservation and leaf fitting together, without
     /// fitting producers during the bounded geometry calculation.
+    /// `minibuffer_extra` rows above the echo row go to the frame's wrapped
+    /// minibuffer; the second result is how many of them fit.
     pub(super) fn layout_with_panel(
         &self,
         surface: ScreenSize,
         panel: FrameLayout,
+        minibuffer_extra: usize,
         leaves: &mut Vec<(WindowId, Rect)>,
         dividers: &mut Vec<Rect>,
         stack: &mut Vec<(usize, Rect)>,
-    ) -> ScreenSize {
+    ) -> (ScreenSize, usize) {
         let mut reserved = 0;
         let mut fitted = surface;
+        let mut applied = 0;
         // Capacities are monotone and bounded by the fit height or an exact
         // count. Starting at zero reaches the least stable reservation.
         for _ in 0..=usize::BITS {
+            applied =
+                ResponsivePolicy::minibuffer_extra_fit(surface.height, reserved, minibuffer_extra);
             self.windows.layout_into(
                 Rect {
                     x: 0,
@@ -434,7 +440,7 @@ impl Frame {
                     width: surface.width,
                     height: surface
                         .height
-                        .saturating_sub(1 + reserved)
+                        .saturating_sub(1 + reserved + applied)
                         .max(usize::from(surface.height > 1)),
                 },
                 self.selected,
@@ -456,7 +462,7 @@ impl Frame {
             }
             reserved = next;
         }
-        fitted
+        (fitted, applied)
     }
 
     /// The tree width a divider drag gave `window`, if any.
@@ -760,10 +766,8 @@ impl FrameLayout {
     }
 
     pub(super) fn panel_rows_for_height(&self, height: usize) -> usize {
-        let candidates = ResponsivePolicy::candidate_rows(height, self.panel_space.capacity);
-        candidates
+        ResponsivePolicy::candidate_rows(height, self.panel_space.capacity)
             .saturating_add(usize::from(self.panel_space.active))
-            .saturating_add(self.panel_space.minibuffer_extra_for(height, candidates))
     }
 
     /// A viewport whose top is above `end`, the row just past the opening
@@ -1066,6 +1070,23 @@ impl FrameLayout {
         self
     }
 
+    /// Grow the frame's minibuffer by `extra` rows into the rows its windows
+    /// gave up above it: the prompt when a panel is open, else the echo
+    /// area. The layout was fitted `extra` rows shorter and promoted to the
+    /// frame surface, which left those rows free (C1149).
+    pub(super) fn grow_minibuffer(mut self, extra: usize) -> Self {
+        let area = if self.panel.prompt.height != 0 {
+            &mut self.panel.prompt
+        } else {
+            &mut self.echo
+        };
+        if area.height != 0 {
+            area.y = area.y.saturating_sub(extra);
+            area.height += extra;
+        }
+        self
+    }
+
     /// Promote locally fitted minibuffer rows to the full frame surface.
     pub(super) fn with_frame_surface(mut self, surface: ScreenSize) -> Self {
         let delta = surface.height.saturating_sub(self.surface.height);
@@ -1296,7 +1317,6 @@ impl FrameLayout {
             panel: PanelSpace {
                 active: panel.active,
                 capacity: CandidateCapacity::Exact(panel.rows),
-                minibuffer_extra: 0,
             },
             minimum_body: BodyMinimum(minimum_body),
             companion: false,

@@ -819,12 +819,6 @@ impl window::WindowPaint for App {
 }
 
 impl buffer::PickerPanel for App {
-    fn set_minibuffer_extra(&mut self, extra: u16) {
-        self.minibuffer_extra = extra;
-    }
-    fn minibuffer_extra(&self) -> u16 {
-        self.minibuffer_extra
-    }
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_preview = self.picker_rows.is_some() && self.picker_contents_only;
         self.picker_rows = picker.map(|picker| picker.rows);

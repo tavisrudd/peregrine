@@ -111,3 +111,77 @@ fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
     // Closed: the frame is laid out as before the prompt opened.
     assert_eq!(modeline(&closed), modeline(&initial), "{closed:#?}");
 }
+
+/// The directory window's `Search:` field is the echo-row minibuffer: a long
+/// query grows the echo rows upward, its match count keeps a place after the
+/// input, and clearing the query gives the rows back.
+#[test]
+fn directory_search_grows_the_echo_rows_and_shrinks_back() {
+    use super::loop_harness::{press, typed};
+    use crate::tui::frame_state::{session, Fixture};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::minibuffer_growth::directory_search_grows_the_echo_rows_and_shrinks_back",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("minibuffer-directory");
+    let width = 54;
+    let runtime = session(&fixture, width);
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    output.borrow_mut().size = (width as u16, 30);
+    let query = format!("{}END", "z".repeat(57));
+    let mut steps = vec![
+        Step::Frame("Alpha"),
+        press(KeyCode::Char('x'), KeyModifiers::NONE),
+        press(KeyCode::Char('d'), KeyModifiers::NONE),
+        Step::Frame("b.org"),
+    ];
+    steps.extend(typed(&query));
+    // Checkpoint 2: the whole query on two echo rows.
+    steps.push(Step::Frame("END"));
+    steps.push(press(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    // Checkpoint 3: one echo row again.
+    steps.push(Step::FrameWithout("zzz"));
+    steps.push(press(KeyCode::Char('g'), KeyModifiers::CONTROL));
+    steps.push(Step::FrameWithout("Search:"));
+    steps.push(press(KeyCode::Char('-'), KeyModifiers::ALT));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.clone(),
+        recent_files: vec![path],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    let outcome = tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    assert!(matches!(outcome, crate::pick::Outcome::Cancelled));
+    let frames = output.borrow();
+    let checkpoints = checkpoints.borrow();
+    let rows = |index: usize| plain_rows(&frames.frames[checkpoints[index]]);
+
+    let grown = rows(2);
+    let prompt = row_of(&grown, "Search:");
+    assert_eq!(prompt, 28, "the echo rows grow upward: {grown:#?}");
+    let shown: String = grown[prompt]
+        .split_once("Search: ")
+        .map(|(_, query)| query.to_owned())
+        .unwrap()
+        + grown[29].split_whitespace().next().unwrap();
+    assert_eq!(shown, query, "{grown:#?}");
+    assert!(grown[29].contains("0 matches"), "{grown:#?}");
+
+    let shrunk = rows(3);
+    assert_eq!(row_of(&shrunk, "Search:"), 29, "{shrunk:#?}");
+}

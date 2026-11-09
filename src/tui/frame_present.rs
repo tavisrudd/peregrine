@@ -387,7 +387,10 @@ fn compose_once(
     } = frame.display.surface;
     let mut layout = frame.place_selected_layout(navigation.window().frame_layout());
     if let Overlay::Zoxide(menu) = &frame.input.overlay {
-        layout = menu.layout(frame.display.surface);
+        layout = menu
+            .layout(frame.display.minibuffer_surface())
+            .with_frame_surface(frame.display.surface)
+            .grow_minibuffer(frame.display.minibuffer_applied);
     }
     layout.prefix_menu = frame.display.prefix_menu.refresh(
         &frame.input.keymap,

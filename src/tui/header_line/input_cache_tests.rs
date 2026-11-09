@@ -26,7 +26,6 @@ fn request(width: usize) -> LayoutRequest {
         PanelSpace {
             active: false,
             capacity: CandidateCapacity::Exact(0),
-            minibuffer_extra: 0,
         },
         BodyMinimum(1),
         false,
