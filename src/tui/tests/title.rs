@@ -786,3 +786,30 @@ fn markdown_literal_titles_reach_tree_picker_header_and_reload_identity() {
         assert_eq!(items[0].title(), expected);
     }
 }
+
+/// Hovering a card ID echoes the card file it opens, as clicking it does,
+/// and pointer motion over the same ID keeps that echo.
+#[test]
+fn hovering_a_card_id_echoes_its_card_file() {
+    let source = card_source(":GROUPS: C779, C780\n");
+    let mut app = App::new(&source, Path::new("notes/C776/index.org"), 100, 24);
+    let layout = app.frame_layout();
+    let body = layout.body_input(crate::tui::window::MouseTarget::Window(layout.window));
+    let mouse = |column: u16, row: u16| crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Moved,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    };
+    let row = (0..30u16)
+        .find(|row| app.link_at_in(mouse(15, *row), body).is_some())
+        .expect("the second Groups ID is under the pointer");
+    assert!(app.update_hover_in(mouse(15, row), body));
+    assert_eq!(app.echo_message.as_deref(), Some("file:../C780/index.org"));
+    assert!(
+        !app.update_hover_in(mouse(16, row), body),
+        "same link, same echo"
+    );
+    assert!(app.update_hover_in(mouse(9, row), body));
+    assert_eq!(app.echo_message.as_deref(), Some("file:../C779/index.org"));
+}

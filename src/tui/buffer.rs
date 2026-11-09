@@ -29,18 +29,25 @@ pub(super) struct HoverState<'a> {
     pub(super) echo: &'a mut Option<super::message_log::Echo>,
 }
 
-/// A painted link without an owned target. Anchors prepend `#` only when a
-/// changed hover needs an echo, so unchanged pointer motion stays allocation-free.
+/// A painted link without an owned target. Anchors prepend `#`, and a card
+/// ID becomes its card file ([`crate::render::card_link_target`]), only when
+/// a changed hover needs an echo, so unchanged pointer motion stays
+/// allocation-free.
 pub(super) struct HoverFact<'a> {
     pub(super) span: (usize, usize, usize),
     pub(super) target: &'a str,
     pub(super) anchor: bool,
+    /// A card ID on a card row: `target` is the ID.
+    pub(super) card: bool,
 }
 
 impl HoverFact<'_> {
     fn matches_echo(&self, echo: &str) -> bool {
         let echo = if self.anchor {
             echo.strip_prefix('#')
+        } else if self.card {
+            echo.strip_prefix(crate::render::CARD_LINK_PREFIX)
+                .and_then(|id| id.strip_suffix(crate::render::CARD_LINK_SUFFIX))
         } else {
             Some(echo)
         };
@@ -48,6 +55,9 @@ impl HoverFact<'_> {
     }
 
     pub(super) fn target_text(&self) -> String {
+        if self.card {
+            return crate::render::card_link_target(self.target);
+        }
         let mut target = String::with_capacity(self.target.len() + usize::from(self.anchor));
         if self.anchor {
             target.push('#');

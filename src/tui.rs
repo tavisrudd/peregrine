@@ -548,6 +548,7 @@ impl buffer::PresentedLinks for App {
                     span: (row, link.start, link.end),
                     target: &link.target,
                     anchor: link.anchor,
+                    card: false,
                 }
                 .target_text(),
                 prepared_offset: self.source_byte_base.checked_add(link.offset),
@@ -2495,6 +2496,7 @@ impl App {
                     .drawn_target_str(hit.drawn, &self.source)
                     .unwrap_or(""),
                 anchor: hit.drawn.anchor,
+                card: hit.drawn.card,
             })
             .or_else(|| {
                 self.buffer.prepared_document().mode().actions()?;
@@ -2506,6 +2508,7 @@ impl App {
                     span: (row, start, end),
                     target: "Inspect details",
                     anchor: false,
+                    card: false,
                 })
             });
         let changed = buffer::HoverState {

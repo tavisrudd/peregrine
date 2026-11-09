@@ -4680,6 +4680,7 @@ impl SourceView {
             span: (hit.row, hit.start, hit.end),
             target: &hit.target,
             anchor: false,
+            card: false,
         });
         buffer::HoverState {
             link: &mut self.hovered_link,

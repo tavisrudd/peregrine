@@ -747,6 +747,7 @@ impl buffer::LinkHover for App {
                     span: (row, link.start, link.end),
                     target: &link.target,
                     anchor: link.anchor,
+                    card: false,
                 }
             });
             let before = tree.hovered;

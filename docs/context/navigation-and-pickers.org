@@ -2778,7 +2778,7 @@ A card ID on a card's =Groups:= or =Depends on:= row is ordinary text with
 its own drawer bytes: its preview fact (=PreviewLink=) carries the ID as its
 target with =card= set, is identified by its prepared offset like any source
 link, and asks for the sibling card's =file:../C<ID>/index.org=
-(=render::card_link_target=). Its hover echo shows the ID itself. Enter and
+(=render::card_link_target=), which its hover echo shows too. Enter and
 clicks take the link at point or under the pointer through
 =Drawn::target_text=, with no card-row branch.
 

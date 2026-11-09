@@ -708,10 +708,13 @@ pub(crate) struct Drawn {
     pub(crate) card: bool,
 }
 
-/// The link a card ID names: the sibling card's `index.org`.
+/// The link a card ID names: the sibling card's `index.org`, the ID between
+/// [`CARD_LINK_PREFIX`] and [`CARD_LINK_SUFFIX`].
 pub(crate) fn card_link_target(id: &str) -> String {
-    format!("file:../{id}/index.org")
+    format!("{CARD_LINK_PREFIX}{id}{CARD_LINK_SUFFIX}")
 }
+pub(crate) const CARD_LINK_PREFIX: &str = "file:../";
+pub(crate) const CARD_LINK_SUFFIX: &str = "/index.org";
 
 impl Drawn {
     pub(crate) fn link(start: usize, end: usize) -> Self {

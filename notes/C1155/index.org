@@ -120,7 +120,6 @@ Open, left to later slices:
   the natural owner.
 - Line jumps still skip the card rows (they have no =source_lines= entry), so
   a jump to a drawer line lands on the first body row.
-- A card ID's hover echo now shows the ID itself rather than its file target.
 
 The fast-build instruction guard (=scripts/bench_fast.py=, main =b9ec2e68c=
 against =31027b06b=) passed: motion instructions per key stayed within 0.03%
