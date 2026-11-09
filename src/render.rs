@@ -7866,10 +7866,13 @@ pub(crate) fn render_view_with_source_highlighting(
         layout,
         literals,
         todo,
+        None,
         faces::current(),
     )
 }
 
+/// Renders once, through a fresh [`Renderer`], with the card rows `card`
+/// ([`RenderInput::card`]) and `theme`.
 #[allow(clippy::too_many_arguments)] // The render inputs and their captured theme.
 pub(crate) fn render_view_with_source_highlighting_in(
     source: &str,
@@ -7881,6 +7884,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
+    card: Option<CardRows>,
     theme: &'static faces::ResolvedTheme,
 ) -> RenderOutput {
     let mut out = RenderOutput::default();
@@ -7896,7 +7900,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
             layout,
             literals,
             todo,
-            card: None,
+            card,
         },
         &mut out,
     );
@@ -9675,6 +9679,7 @@ fn title_label_with_links<'a>(
         },
         mapped_literals.view(0..input.len()),
         None,
+        None,
         theme,
     );
     check()?;
@@ -9767,24 +9772,20 @@ fn render_document_with_card(
     let filename = name
         .map(str::to_owned)
         .unwrap_or_else(|| display_path(path));
-    let mut rendered = RenderOutput::default();
-    Renderer::default().render(
-        &RenderInput {
-            theme: faces::current(),
-            source,
-            width,
-            color,
-            folded: &Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: true,
-            layout,
-            literals,
-            todo: None,
-            card,
-        },
-        &mut rendered,
-    );
-    let body = rendered.text;
+    let body = render_view_with_source_highlighting_in(
+        source,
+        width,
+        color,
+        &Folds::new(),
+        false,
+        true,
+        layout,
+        literals,
+        None,
+        card,
+        faces::current(),
+    )
+    .text;
     // Plain text of standard input has no file to name: no `*stdin*` line.
     if layout.decorations.is_plain() && crate::paths::is_stdin_buffer(path) {
         return match title {

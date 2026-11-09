@@ -225,22 +225,18 @@ impl App {
         let starts = self.source_byte_base == 0 && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         let source = &self.source[first_byte..last_byte];
-        let mut rendered = RenderOutput::default();
-        crate::render::Renderer::default().render(
-            &crate::render::RenderInput {
-                theme,
-                source,
-                width,
-                color: true,
-                folded: &local_folds,
-                show_drawers,
-                highlight_source_blocks: false,
-                layout: self.paragraph_layout,
-                literals: self.literals.view(first_byte..last_byte),
-                todo: Some(self.buffer.prepared_document().todo_keywords()),
-                card: self.card_rows(starts, source.len()),
-            },
-            &mut rendered,
+        let mut rendered = crate::render::render_view_with_source_highlighting_in(
+            source,
+            width,
+            true,
+            &local_folds,
+            show_drawers,
+            false,
+            self.paragraph_layout,
+            self.literals.view(first_byte..last_byte),
+            Some(self.buffer.prepared_document().todo_keywords()),
+            self.card_rows(starts, source.len()),
+            theme,
         );
         prepend_org_leading_rows(
             &mut rendered,

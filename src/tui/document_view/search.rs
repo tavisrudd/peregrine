@@ -109,6 +109,7 @@ impl App {
                 self.paragraph_layout,
                 self.literals.view(0..self.source.len()),
                 Some(self.buffer.prepared_document().todo_keywords()),
+                None,
                 theme,
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
