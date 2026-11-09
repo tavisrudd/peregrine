@@ -141,6 +141,9 @@ pub(super) struct CommandPalette {
     pub(super) input_cursor: usize,
     matches: Vec<usize>,
     filter_history: super::entry_view::FilterHistory,
+    /// Where in `matches` the filter put the entry that `refresh` moved to
+    /// the front, so the next refresh restores the filter's order first.
+    moved_to_front: Option<usize>,
     pub(super) selected: usize,
 }
 
@@ -174,6 +177,7 @@ impl CommandPalette {
         let mut palette = Self {
             matches: Vec::new(),
             filter_history: Default::default(),
+            moved_to_front: None,
             entries: Vec::new(),
             key_width: 0,
             name_width: 0,
@@ -203,6 +207,7 @@ impl CommandPalette {
             .unwrap_or(0);
         self.matches.clear();
         self.matches.extend(0..entries.len());
+        self.moved_to_front = None;
         self.entries = entries;
     }
 
@@ -225,6 +230,9 @@ impl CommandPalette {
     }
 
     pub(super) fn refresh(&mut self) {
+        if let Some(position) = self.moved_to_front.take() {
+            self.matches[..=position].rotate_left(1);
+        }
         self.filter_history.filter(
             &self.query,
             crate::search_pattern::QueryOptions::default(),
@@ -240,6 +248,17 @@ impl CommandPalette {
                 })
             },
         );
+        // A query that is a command's whole name selects that command, as
+        // Vertico moves an exact match to the front.
+        let query = self.query.as_str();
+        let exact = self.matches.iter().position(|&index| {
+            let entry = &self.entries[index];
+            [entry.name.as_str(), entry.qualified()].contains(&query)
+        });
+        if let Some(position) = exact.filter(|&position| position > 0) {
+            self.matches[..=position].rotate_right(1);
+            self.moved_to_front = Some(position);
+        }
         self.selected = 0;
     }
 

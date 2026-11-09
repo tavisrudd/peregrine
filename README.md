@@ -2625,7 +2625,9 @@ from `outline-mode`) or a minor mode's. `M-x` lists the commands of the
 buffer's major mode, its active minor modes and the global ones, and `*help*`
 leaves out the commands of other major modes.
 With an empty query, `M-x` lists the commands you ran from it before, most
-recent first, then the others alphabetically; typing filters that order.
+recent first, then the others alphabetically; typing filters that order, and
+a query that is a command's whole name puts that command first, as Vertico
+does.
 It keeps the last 100 such commands across sessions in `command-history` in
 `$XDG_STATE_HOME/peregrine` or `~/.local/state/peregrine`, read and written
 in the background; a failure to read or write it is noted once in `*log*`.

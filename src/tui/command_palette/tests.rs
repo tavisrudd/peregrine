@@ -1063,3 +1063,52 @@ fn empty_query_orders_history_first_then_alphabetically() {
     assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(typed[0], "org-cycle");
 }
+
+/// A query that is a command's whole name selects it, though a longer name
+/// that contains it sorts first; editing the query away restores the order.
+#[test]
+fn an_exact_name_moves_to_the_front() {
+    let names = |palette: &CommandPalette| -> Vec<String> {
+        palette
+            .matches
+            .iter()
+            .map(|&index| palette.entries[index].name.clone())
+            .collect()
+    };
+    let mut context = super::CommandContext::for_mode(&ORG_MODE);
+    context.multiple_windows = true;
+    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &[]);
+    palette.query = "other-windo".to_owned();
+    palette.refresh();
+    let partial = names(&palette);
+    // Longer names that contain the query sort before it.
+    assert_eq!(
+        partial,
+        [
+            "delete-other-windows",
+            "open-link-other-window",
+            "other-window"
+        ]
+    );
+
+    for query in ["other-window", "core/other-window"] {
+        palette.query = query.to_owned();
+        palette.refresh();
+        assert_eq!(
+            palette.selected_command(),
+            Some(ViewCommand::OtherWindow),
+            "{query}"
+        );
+        let rest = names(&palette)[1..].to_vec();
+        let mut sorted = rest.clone();
+        sorted.sort();
+        assert_eq!(rest, sorted);
+    }
+
+    // Narrowing past the exact name, then widening back, keeps the order.
+    palette.query = "other-window x".to_owned();
+    palette.refresh();
+    palette.query = "other-windo".to_owned();
+    palette.refresh();
+    assert_eq!(names(&palette), partial);
+}

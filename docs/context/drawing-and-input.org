@@ -1075,7 +1075,9 @@ Tree-only views and viewport previews answer with their selected position.
   a write waits for a running one and then writes the newest list. Until
   the read lands, M-x orders by the session's list. With an empty query
   the palette lists history entries first, then the rest by shown name
-  (=sort_history_alpha=); typing filters that order.
+  (=sort_history_alpha=); typing filters that order, and =refresh= moves
+  an entry whose whole name is the query to the front, as Vertico moves an
+  exact match, restoring the filter's order before the next filter.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
