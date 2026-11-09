@@ -620,18 +620,72 @@ fn a_killed_buffer_leaves_every_window_list_and_its_id_is_not_reused() {
         .all(|entry| entry.id != Some(killed)));
 }
 
+/// Wait for the unloaded-file check, returning whether it changed the list.
+fn finish_unloaded_check(nav: &mut Navigation) -> bool {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while nav.unloaded_files.check.is_some() {
+        if nav.poll_unloaded_files() {
+            return true;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "unloaded check timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    false
+}
+
 #[test]
-fn an_unloaded_buffer_is_listed_while_its_file_exists() {
+fn building_the_list_lists_unloaded_files_as_last_known_without_a_disk_check() {
     let files = Files::new("unloaded");
     let mut nav = files.navigation("a.org");
     let (a, b) = (files.path("a.org"), files.path("b.org"));
     let missing = files.path("missing.org");
     nav.reserve_background(&b);
     nav.reserve_background(&missing);
+    // No check has run, so nothing is known gone: building the list does
+    // not stat `missing.org`, and lists it as last known.
     let list = nav.buffer_list([LEFT]);
-    assert_eq!(list.paths(), [a, b]);
+    assert_eq!(list.paths(), [a.clone(), b.clone(), missing.clone()]);
     assert_eq!(list.entries[1].id, None);
     assert_eq!(list.entries[1].origin, BufferOrigin::File);
+    assert_eq!(list.entries[2].id, None);
+    // The worker's answer drops it.
+    nav.check_unloaded_files(&list);
+    assert!(finish_unloaded_check(&mut nav));
+    assert_eq!(nav.buffer_list([LEFT]).paths(), [a, b]);
+}
+
+#[test]
+fn a_deleted_unloaded_file_drops_after_the_check_and_returns_when_recreated() {
+    let files = Files::new("deleted");
+    let mut nav = files.navigation("a.org");
+    let (a, b, c) = (
+        files.path("a.org"),
+        files.path("b.org"),
+        files.path("c.org"),
+    );
+    nav.reserve_background(&b);
+    nav.reserve_background(&c);
+    let list = nav.buffer_list([LEFT]);
+    nav.check_unloaded_files(&list);
+    assert!(!finish_unloaded_check(&mut nav), "every file is there");
+    let text = fs::read(&b).unwrap();
+    fs::remove_file(&b).unwrap();
+    // Until the check answers, the list keeps its last known rows.
+    let list = nav.buffer_list([LEFT]);
+    assert_eq!(list.paths(), [a.clone(), b.clone(), c.clone()]);
+    nav.check_unloaded_files(&list);
+    assert!(finish_unloaded_check(&mut nav));
+    let list = nav.buffer_list([LEFT]);
+    assert_eq!(list.paths(), [a.clone(), c.clone()]);
+    // A check also covers files found gone before, so a recreated file
+    // comes back.
+    fs::write(&b, text).unwrap();
+    nav.check_unloaded_files(&list);
+    assert!(finish_unloaded_check(&mut nav));
+    assert_eq!(nav.buffer_list([LEFT]).paths(), [a, b, c]);
 }
 
 #[test]

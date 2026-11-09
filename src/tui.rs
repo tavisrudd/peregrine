@@ -6150,11 +6150,12 @@ fn run_core_loop(
                 }
                 break 'turn Ok(Continue);
             }
+            let mut list_changed = runtime.navigation.poll_unloaded_files();
             if let Some(update) = runtime
                 .navigation
                 .poll_startup_buffers(runtime.frame.display.requested)
             {
-                let list_changed = matches!(
+                list_changed |= matches!(
                     &update,
                     navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
                 );
@@ -6180,17 +6181,17 @@ fn run_core_loop(
                         }
                     }
                 }
-                if list_changed && matches!(runtime.frame.input.overlay, Overlay::FilePicker(_)) {
-                    let buffers = runtime
-                        .navigation
-                        .buffer_list(runtime.frame.window_order())
-                        .paths();
-                    let (session, navigation, overlay, display) = runtime.session_data();
-                    if let Overlay::FilePicker(picker) = overlay {
-                        if picker.refresh_buffers(&buffers) {
-                            picker.show_selection(navigation, &session, display.requested.height);
-                            display.redraw.request();
-                        }
+            }
+            if list_changed && matches!(runtime.frame.input.overlay, Overlay::FilePicker(_)) {
+                let buffers = runtime
+                    .navigation
+                    .buffer_list(runtime.frame.window_order())
+                    .paths();
+                let (session, navigation, overlay, display) = runtime.session_data();
+                if let Overlay::FilePicker(picker) = overlay {
+                    if picker.refresh_buffers(&buffers) {
+                        picker.show_selection(navigation, &session, display.requested.height);
+                        display.redraw.request();
                     }
                 }
             }

@@ -987,6 +987,9 @@ pub(super) struct Navigation {
     pub(super) pending_initial_source: Option<WorkerJob<SourceView>>,
     /// Extra CLI buffers admitted after the first successful presentation.
     pub(super) startup_buffers: Option<StartupBuffers>,
+    /// The worker's last word on which unloaded files the buffer list
+    /// names are gone.
+    unloaded_files: buffer_list::UnloadedFiles,
     /// One opt-in provisional entry preparation; no live window is cached.
     pub(super) entry_prefetch: super::entry_view::speculative::SpeculativeOpen,
     #[cfg(test)]
@@ -1470,6 +1473,7 @@ impl Navigation {
             source_layout: super::line_wrap::Defaults::default(),
             pending_initial_source: None,
             startup_buffers: None,
+            unloaded_files: Default::default(),
             entry_prefetch: super::entry_view::speculative::SpeculativeOpen::new(false),
             #[cfg(test)]
             entry_origin_checks: std::cell::Cell::new(0),

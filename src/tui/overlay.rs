@@ -351,7 +351,11 @@ fn marked_buffer_picker(
     window_order: &[WindowRef],
     height: usize,
 ) -> FilePicker {
-    let paths = nav.buffer_list(window_order.iter().copied()).paths();
+    let list = nav.buffer_list(window_order.iter().copied());
+    // The list shows the last known state now; a deleted unloaded file
+    // drops out when the check's answer arrives.
+    nav.check_unloaded_files(&list);
+    let paths = list.paths();
     let context = nav.filesystem_navigation_context();
     let mut picker = FilePicker::marked_buffers_with_navigation(
         &nav.current_path,

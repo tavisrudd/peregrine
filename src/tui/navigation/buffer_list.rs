@@ -3,7 +3,9 @@
 //! Buffers belong to the session, not to a window: every live window's
 //! buffers are listed, whichever window asks. Windows keep only their own
 //! recency order and point. The list is a read-only snapshot over the buffer
-//! registry's identities; nothing here reconstructs a buffer.
+//! registry's identities; nothing here reconstructs a buffer, and nothing
+//! here touches the filesystem on the UI thread: an unloaded file that is
+//! gone drops out when a worker check says so.
 use super::*;
 use crate::tui::buffer_store::LiveBuffer;
 use crate::tui::window::WindowRef;
@@ -77,6 +79,16 @@ pub(in crate::tui) struct BufferEntry {
     pub(in crate::tui) origin: BufferOrigin,
     /// The first window in frame tree order that shows it.
     pub(in crate::tui) shown_in: Option<WindowRef>,
+}
+
+/// The unloaded files the buffer list leaves out because the last check
+/// found them gone, and the check under way. The list is built from this
+/// last known state, so building it never touches the filesystem; the
+/// check runs on a worker with the file monitor's disk probe.
+#[derive(Default)]
+pub(in crate::tui) struct UnloadedFiles {
+    absent: HashSet<PathBuf>,
+    check: Option<WorkerJob<HashSet<PathBuf>>>,
 }
 
 /// The buffers `x b` lists, in [`buffer_list_order`].
@@ -190,11 +202,14 @@ impl Navigation {
                 }
                 let origin = origin_of(mode, key.0);
                 // An unloaded buffer is listed only when switching to it can
-                // make it again: its file is still there, or the session
-                // generates its text.
+                // make it again: its file is not known to be gone, or the
+                // session generates its text. Whether the file is gone is the
+                // last worker check's answer; building never stats it.
                 if loaded.is_none()
                     && match origin {
-                        BufferOrigin::File => key.1.is_none() && !key.0.is_file(),
+                        BufferOrigin::File => {
+                            key.1.is_none() && self.unloaded_files.absent.contains(key.0)
+                        }
                         BufferOrigin::Special => true,
                         _ => false,
                     }
@@ -220,6 +235,54 @@ impl Navigation {
             })
             .collect();
         SessionBuffers { entries }
+    }
+
+    /// Check on a worker whether the unloaded files `list` names, and those
+    /// an earlier check found gone, are on disk. The list shows them as last
+    /// known meanwhile; [`Self::poll_unloaded_files`] takes the answer. A new
+    /// check replaces (and cancels) one still running.
+    pub(in crate::tui) fn check_unloaded_files(&mut self, list: &SessionBuffers) {
+        let unloaded = list.entries.iter().filter(|entry| {
+            entry.id.is_none() && entry.origin == BufferOrigin::File && entry.key.1.is_none()
+        });
+        let paths: Vec<PathBuf> = unloaded
+            .map(|entry| entry.key.0.clone())
+            .chain(self.unloaded_files.absent.iter().cloned())
+            .collect();
+        self.unloaded_files.check = (!paths.is_empty()).then(|| {
+            WorkerJob::spawn_waking("Buffer list check", move |permit| {
+                let mut absent = HashSet::new();
+                for path in paths {
+                    permit.check()?;
+                    if !matches!(
+                        crate::tui::file_monitor::disk_state(&path),
+                        crate::resource::DiskState::Present(_)
+                    ) {
+                        absent.insert(path);
+                    }
+                }
+                Ok(absent)
+            })
+        });
+        if self.unloaded_files.check.is_none() {
+            self.unloaded_files.absent.clear();
+        }
+    }
+
+    /// Take a finished [`Self::check_unloaded_files`] answer. True when it
+    /// changed which files are known gone, so an open buffer list rebuilds.
+    pub(in crate::tui) fn poll_unloaded_files(&mut self) -> bool {
+        let Some(result) = self.unloaded_files.check.as_ref().and_then(WorkerJob::poll) else {
+            return false;
+        };
+        self.unloaded_files.check = None;
+        // A failed check leaves the last known state.
+        let Ok(absent) = result else {
+            return false;
+        };
+        let changed = absent != self.unloaded_files.absent;
+        self.unloaded_files.absent = absent;
+        changed
     }
 
     /// Forget a killed buffer from every window's buffer order, so no

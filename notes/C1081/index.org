@@ -63,3 +63,24 @@ worker result.
 :END:
 
 Move the unloaded-file existence check off the UI thread.
+
+Result: =Navigation::buffer_list= no longer stats anything. It drops an
+unloaded file only when the last check found it gone, a set kept in
+=UnloadedFiles= on Navigation. Opening =x b= lists that last known state and
+starts =check_unloaded_files=, one =WorkerJob= that probes each unloaded file
+the list names, plus the files found gone before (so a recreated file comes
+back), with the file monitor's existing =disk_state= probe; anything but a
+present regular file counts as gone, as =is_file= did. The event loop takes
+the answer with =poll_unloaded_files= and refreshes an open buffer picker
+through the existing =FilePicker::refresh_buffers= path that startup
+reservations already used, keeping its query and selection. A new check
+cancels one still running; a failed check keeps the last known state.
+
+In a real terminal with twenty files, three evicted and deleted from outside,
+the worker answered before the picker's first frame, so the deleted rows never
+drew. A recreated file appeared one synchronized diff frame later, with no
+clear or blank frame, at 100 and 54 columns.
+
+Open edge: a path found gone stays hidden while it is unloaded until the next
+=x b= check answers, so a file recreated in between appears a frame late, as
+above.

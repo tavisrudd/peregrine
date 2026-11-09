@@ -566,8 +566,16 @@ window owners.
   order reaches. Temporary
   interpretations (transient or closing on departure) are excluded, and a
   provisional preview registration is never canonical, so it is not listed.
-  An unloaded file is listed only while it exists; an unloaded special
-  buffer that is not generated is not. =buffer_list_order= alone decides the
+  An unloaded file is listed unless the last existence check found it gone;
+  an unloaded special buffer that is not generated is not. Building the list
+  never touches the filesystem: opening =x b= lists the last known state and
+  starts =Navigation::check_unloaded_files=, a worker that probes each
+  unloaded file the list names, plus those found gone before, with the file
+  monitor's =disk_state=. The event loop takes the answer
+  (=poll_unloaded_files=) and refreshes an open buffer picker through
+  =FilePicker::refresh_buffers=, keeping its query and selection, so a
+  deleted file's row drops and a recreated one returns without a loading
+  state. =buffer_list_order= alone decides the
   order: the invoking window's recency, then each peer's shown buffer and
   recency in tree order, then the registry remainder in slot order. The
   coordinator chose it on the user's go; Emacs's =buffer-list= /

@@ -319,7 +319,9 @@ fn loaded_baselines(resources: &[Arc<ResourceData>]) -> HashMap<PathBuf, DiskSta
     }
     observed
 }
-fn disk_state(path: &std::path::Path) -> DiskState {
+/// What disk holds at `path` now. Blocking: call only on a worker. The file
+/// monitor and the buffer list's unloaded-file check share it.
+pub(super) fn disk_state(path: &std::path::Path) -> DiskState {
     match std::fs::metadata(path) {
         Ok(metadata) if metadata.is_file() => {
             DiskState::Present(FileStamp::from_metadata(&metadata))
