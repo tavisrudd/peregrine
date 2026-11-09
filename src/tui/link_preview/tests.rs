@@ -278,8 +278,8 @@ fn base_directory_preview_cache_separates_inherited_targets() {
                 minimum_columns: 0,
                 prepared_offset: offset,
             }),
-            path,
-            &None,
+            |_| None,
+            (path, &None),
             None,
             Duration::ZERO,
         );
@@ -1074,9 +1074,9 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
     }
 }
 
-/// A replacement origin without a link at point keeps the last complete
-/// preview shown (`decision-no-loading-states`) and asks for the retained
-/// selection again against the new document.
+/// A replacement origin that no longer draws the selected link keeps the
+/// last complete preview shown (`decision-no-loading-states`) and sends no
+/// request that could only fail.
 #[test]
 fn replacing_origin_without_links_keeps_retained_provider() {
     let mut app = linked();
@@ -1102,10 +1102,17 @@ fn replacing_origin_without_links_keeps_retained_provider() {
     let path = app.buffer.path().to_path_buf();
     let companion = app.link_preview.as_mut().unwrap();
     let generation = companion.generation;
-    companion.update(&replacement, None, &path, &None, rect, Duration::ZERO);
-    assert!(
-        companion.generation > generation,
-        "the new revision requests the retained selection again"
+    companion.update(
+        &replacement,
+        None,
+        |_| None,
+        (&path, &None),
+        rect,
+        Duration::ZERO,
+    );
+    assert_eq!(
+        companion.generation, generation,
+        "a link the new revision does not draw is not requested"
     );
     assert!(companion.selected.is_some());
     assert!(companion.preview.displayed_target().is_some());
@@ -1727,7 +1734,14 @@ fn owned_links_at_one_offset_select_separately() {
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), "* A\n", path);
     let mut companion = Companion::new();
     let update = |companion: &mut Companion, fact: PreviewLink<'_>| {
-        companion.update(&document, Some(fact), path, &None, None, Duration::ZERO);
+        companion.update(
+            &document,
+            Some(fact),
+            |_| None,
+            (path, &None),
+            None,
+            Duration::ZERO,
+        );
     };
     update(&mut companion, owned_fact("file:../C2/index.org"));
     let second = companion.generation;

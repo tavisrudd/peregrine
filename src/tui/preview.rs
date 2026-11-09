@@ -967,6 +967,23 @@ impl AuxiliaryPreview {
             .started = Instant::now() - super::pulse::LINK_PULSE_DURATION;
     }
 
+    /// Ends the shown document's landing pulse, if one is running, so a
+    /// frame and its verifying repaint sample the same faces.
+    #[cfg(test)]
+    pub(super) fn expire_any_document_pulse_for_test(&mut self) {
+        let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+        else {
+            return;
+        };
+        if let super::navigation::Buffer::Document(document) = shown.buffer.payload_mut() {
+            if let Some(flash) = document.app.link_flash.as_mut() {
+                flash.started = Instant::now() - super::pulse::LINK_PULSE_DURATION;
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn settle_styling_for_test(&mut self) {
         self.settle_for_test();

@@ -2478,7 +2478,6 @@ impl RenderOutput {
     }
 
     /// The link hits, in row order.
-    #[cfg(test)]
     pub(crate) fn links(&self) -> &[RowLink] {
         &self.index.links
     }

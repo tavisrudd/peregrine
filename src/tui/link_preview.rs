@@ -127,41 +127,49 @@ impl RetainedLink {
         })
     }
 }
-/// A selected link by its label. A source link also keeps where its text
-/// was, so a new revision that still has the same text there resolves it in
-/// the same context (base directory, included member).
+/// A selected link by its label, with where it was drawn. A new revision
+/// finds the same link again by its full target text among the drawn links,
+/// so it resolves in its own context (base directory, included member).
 #[derive(Clone)]
 struct SelectedLabel {
     anchor: bool,
+    owned: bool,
     label: String,
-    /// Prepared offset of the link's source text; owned links have none.
-    source: Option<usize>,
+    offset: usize,
 }
 impl SelectedLabel {
     fn of(fact: &PreviewLink<'_>) -> Self {
         Self {
             anchor: fact.anchor,
+            owned: fact.owned,
             label: if fact.anchor {
                 format!("#{}", fact.target)
             } else {
                 fact.target.to_owned()
             },
-            source: (!fact.owned).then_some(fact.prepared_offset),
+            offset: fact.prepared_offset,
         }
     }
-    /// The prepared offset of this link in `document`, when its text is
-    /// still at the same place.
-    fn offset_in(&self, document: &OutlineDocument) -> Option<usize> {
-        let offset = self.source?;
-        // The source text is the label, without the anchor's `#`.
+    /// The prepared offset of the drawn link in `app` with this link's kind
+    /// and whole target text, the occurrence nearest its old offset. None
+    /// when the new revision no longer draws it.
+    fn locate(&self, app: &App) -> Option<usize> {
+        // The drawn target is the label, without the anchor's `#`.
         let text = if self.anchor {
             self.label.get(1..)?
         } else {
             &self.label
         };
-        let start = offset.checked_sub(document.canonical_range().start)?;
-        let end = start.checked_add(text.len())?;
-        (document.text_view().get(start..end) == Some(text)).then_some(offset)
+        app.view
+            .links()
+            .iter()
+            .filter(|hit| {
+                hit.drawn.anchor == self.anchor
+                    && hit.drawn.owned.is_some() == self.owned
+                    && app.view.drawn_target_str(hit.drawn, &app.source) == Some(text)
+            })
+            .filter_map(|hit| app.source_byte_base.checked_add(hit.drawn.target.0))
+            .min_by_key(|offset| offset.abs_diff(self.offset))
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -252,8 +260,8 @@ impl Companion {
         &mut self,
         document: &OutlineDocument,
         fact: Option<PreviewLink<'_>>,
-        path: &std::path::Path,
-        resource_revision: &Option<String>,
+        locate: impl FnOnce(&SelectedLabel) -> Option<usize>,
+        (path, resource_revision): (&std::path::Path, &Option<String>),
         rect: Option<Rect>,
         interval: Duration,
     ) -> bool {
@@ -282,12 +290,13 @@ impl Companion {
                 Some(fact) => Some((SelectedLabel::of(&fact), Some(fact.prepared_offset))),
                 // Without a link at point the last selection stays shown, as
                 // on an unlinked row. A new revision or visit asks for it
-                // again by label; the shown preview stays until the
-                // replacement is ready (no loading state).
+                // again where the new revision draws it; the shown preview
+                // stays until the replacement is ready (no loading state),
+                // and stays as it is when the link is no longer drawn.
                 None if revision_changed || visit_changed => {
-                    self.selected_link.clone().map(|selected| {
-                        let offset = selected.offset_in(document);
-                        (selected, offset)
+                    self.selected_link.clone().and_then(|selected| {
+                        let offset = locate(&selected)?;
+                        Some((selected, Some(offset)))
                     })
                 }
                 None => None,
@@ -902,8 +911,8 @@ impl App {
         let changed = companion.update(
             self.buffer.prepared_document(),
             fact,
-            self.buffer.path(),
-            &self.buffer.resource().revision,
+            |selected| selected.locate(self),
+            (self.buffer.path(), &self.buffer.resource().revision),
             layout.link_preview,
             interval,
         );
