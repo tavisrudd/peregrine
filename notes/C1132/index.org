@@ -70,3 +70,272 @@ and eviction policy for C1109.
 :END:
 
 Measure parallel compile, build eviction, test concurrent processes.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda597f9d4db
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+Spike code is on branch =claude/C1132= (does not merge), code tip
+=9b70136b5=. Both halves of the gate are answered. Wasmtime's own
+parallel compilation inside one component carries nearly all of the gain;
+compiling several components side by side adds little, because one
+component dominates every set measured. Run on one bounded pool, two
+threads cut a cache miss for the hot reload pair (outline and annotation
+guests) from 163 ms to 88 ms and a Steel interpreter miss from 2.6 s to
+1.4 s, for 4 MiB (the pair) and 43 MiB (Steel) more compiler peak
+memory. Eviction removes
+stale-engine, unused and over-budget entries while two other processes
+load the same files in a loop: no loader crashed or ran a wrong artifact,
+a process with an evicted artifact mapped kept running it, and truncating
+a mapped artifact in place killed that process with SIGBUS, which is why
+removal must only ever rename and unlink.
+
+*** Recommendations for C1109
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda4ef7b1353
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+- Compile on one private rayon pool per viewer, two threads at nice 10,
+  with =parallel_compilation= on and every compile run inside that pool
+  (=ThreadPool::install=). One number then bounds both kinds of
+  parallelism. Four threads buys another 1.7x on a Steel-sized component
+  for another 45 MiB; keep it a setting, capped at four, not the default.
+- Never enable Wasmtime's =parallel-compilation= feature without the
+  private pool: the feature turns =parallel_compilation= on by default,
+  and outside a pool's =install= Wasmtime's =par_iter= runs on rayon's
+  global pool, one normal-priority thread per CPU (24 on this host). This
+  is from Wasmtime's and rayon's source, not measured.
+- Compile all misses of one preparation in one low-priority job
+  (=ensure_all=). The job checks cancellation before each component;
+  Wasmtime cannot stop a compile already running, so a superseded reload
+  still runs its in-flight components to their end (1.4 s for Steel at two
+  threads). That is acceptable for a background job whose result is
+  dropped; if it is not, the compile helper process is the cancellable
+  route (=WorkerPermit::run= kills it).
+- The thread count needs no place in the cache key: artifacts were byte
+  for byte identical at every thread count and spread.
+- Eviction policy (=Policy::default= in the spike):
+
+  | Rule                     | Value                                     |
+  |--------------------------+-------------------------------------------|
+  | Last-use stamp           | artifact mtime, bumped on a hit if > 1 h  |
+  | Pass frequency           | at most once a day, after the first frame |
+  | Pass concurrency         | non-blocking =flock= on a lock file       |
+  | Other engines' entries   | removed after 7 days unused               |
+  | Any entry                | removed after 30 days unused              |
+  | Size budget              | 256 MiB, least recently used first        |
+  | Budget never removes     | an entry used within the last hour        |
+  | Temporary and half files | removed after 1 hour                      |
+
+  Other engines' entries get a grace period instead of going at once,
+  because another installed viewer (=peregrine-preview=, an older
+  profile) may still be using that directory. 256 MiB holds about twenty
+  Steel-sized artifacts (11.6 MB each) or several hundred guest-sized
+  ones (0.6 MB for the outline guest).
+- Removal: rename the artifact to a tombstone, re-read the tombstone's
+  stamp and put it back if a hit landed after the scan, unlink it, then
+  unlink its =.sum= unless a fresh artifact took the name meanwhile.
+  Never truncate, rewrite or =set_len= a cache file in place.
+- Run the pass as =WorkerJob::spawn_low_priority= after the first frame;
+  the calling thread pays 6 µs (naming its engine directories and the
+  spawn).
+- Make the lookup and store race-tolerant, which the C1107 =ensure= is
+  not: after a compile, load the artifact from the bytes just compiled
+  rather than looking the file up again, and treat a failed store as "not
+  cached" (=fresh_from_memory= in the spike); and treat a file that
+  vanishes mid-lookup as absent, not corrupt, so the lookup does not
+  delete what another process has just stored. With the first change the
+  stress race below had no errors; the second would remove most of its
+  rejections.
+
+*** Parallel compile
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda362d3bd57
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+=cache-par= compiles a set in a fresh child process per configuration and
+round (seven rounds, order rotated each round), with engines built before
+the clock starts, pinned to CPUs 0–3 (four distinct Zen 5 cores). Wall
+and CPU time are for the first compile in the process, as at a viewer's
+first miss. Peak is the growth of the resident set's high-water mark
+over the size just before the compile (=VmHWM=, reset through
+=/proc/self/clear_refs=). Spreads: =intra= splits each component's
+functions over the pool (Wasmtime's =parallel_compilation=); =inter=
+compiles components side by side, each on one thread; =both= does both.
+Medians:
+
+| Set                    | Threads | Spread     | Wall ms | CPU ms | Peak MiB |
+|------------------------+---------+------------+---------+--------+----------|
+| Outline and annotation |       1 | one by one |   162.8 |  162.4 |     34.3 |
+|                        |       2 | intra      |    85.6 |  166.3 |     37.9 |
+|                        |       2 | inter      |   148.2 |  162.8 |     35.2 |
+|                        |       2 | both       |    88.5 |  166.1 |     38.2 |
+|                        |       4 | intra      |    80.1 |  179.1 |     43.7 |
+|                        |       4 | both       |    68.7 |  181.2 |     46.4 |
+| Steel interpreter      |       1 | one by one |  2592.1 | 2583.4 |    127.4 |
+|                        |       2 | both       |  1439.2 | 2601.7 |    169.9 |
+|                        |       4 | both       |   840.3 | 3015.0 |    212.9 |
+| All three              |       1 | one by one |  2753.7 | 2745.0 |    139.4 |
+|                        |       2 | inter      |  2701.0 | 2850.4 |    147.3 |
+|                        |       2 | both       |  1550.2 | 2972.6 |    173.6 |
+|                        |       4 | inter      |  2637.0 | 2807.3 |    148.2 |
+|                        |       4 | both       |   933.1 | 3290.4 |    209.6 |
+
+- The outline guest is about 148 of the pair's 163 ms, and Steel is nearly all
+  of the three-component set, so =inter= saves only the small
+  components' time. =intra= and =both= are within noise of each other.
+- Extra threads cost little CPU (1 to 8 percent more at two threads, 10
+  to 26 at four). Steel's compiler peak grows by 43 MiB at two threads
+  and 86 MiB at four; the pair's by 4 and 12 MiB. Even four
+  threads stay far below a cargo build, but the viewer is not meant to be
+  a second heavy job beside one, which is why two is the default.
+- The pinned single-thread pair compile (163 ms) is faster than C1126's
+  reload miss (222 ms for the outline alone): that run was unpinned with
+  a load average of 3 to 4. The ratios here are what carries over.
+- =both= at one thread equals the sequential path, so the pool adds no
+  overhead of its own.
+
+The whole miss through the cache, with checksums on (lookups, one compile
+job, store, verify, map), =cache-par-ensure=, medians over seven rounds:
+
+| Set                    | One by one, 1 thread | =ensure_all=, 2 threads | =ensure_all=, 4 threads |
+|------------------------+----------------------+-------------------------+-------------------------|
+| Outline and annotation | 163.2 ms             | 87.7 ms                 | 60.9 ms                 |
+| All three              | 2763.2 ms            | 1477.4 ms               | 834.0 ms                |
+| Hit, all three         | 8.3 ms               | 6.1 ms                  | 5.9 ms                  |
+
+A hit on the three-component set is mostly the SHA-256 of the 11.6 MB
+Steel artifact; see the observations below.
+
+Cancellation (=cache-cancel=): a batch of Steel, outline and annotation at
+two threads, cancelled 20 ms after it started, ran on for 1.37 s in every
+round: the two components already compiling finished, and the third
+answered "cancelled" without starting. The ignored test
+=cancelling_the_job_skips_components_not_started= shows the same through
+a real =WorkerJob=, with the job's cancellation reaching the pool through
+a new =WorkerPermit::cancellation= view (the permit itself is thread-local
+by design).
+
+*** Eviction
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda285c4b3ad
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+Pass cost over synthetic caches of sparse 2 MiB artifacts on the host's
+ZFS pool (warm directory cache), =cache-evict-scan=:
+
+| Entries | Directories | Pass that keeps all | Pass that removes all but 64 MiB |
+|---------+-------------+---------------------+----------------------------------|
+|      10 |           1 | 0.04 ms             | -                                |
+|     100 |           2 | 0.24 ms             | 2.6 ms (69 removed)              |
+|    1000 |           5 | 2.4 ms              | 39 ms (969 removed)              |
+|   10000 |          10 | 54 ms               | 437 ms (9969 removed)            |
+
+- A real cache holds tens of entries, so a pass is well under a
+  millisecond; once a day after the first frame on a low-priority worker
+  it is invisible. Removal costs about 40 µs an entry (rename, stat,
+  unlink, unlink).
+- The hit stamp costs 1.0 µs when the stamp is fresh (open and stat) and
+  1.9 µs when it writes (one =futimens=).
+
+Two processes, =cache-evict-mapped= with the outline guest:
+
+| Action on the mapped artifact | Other process afterwards                                   |
+|-------------------------------+------------------------------------------------------------|
+| Eviction (rename, unlink)     | ran 20 outlines, all equal to the built-in outline; exit 0 |
+| Truncation in place (control) | killed by SIGBUS (signal 7) on its first guest call        |
+
+Wasmtime's =deserialize_file= maps the artifact privately and faults code
+pages in from the file as they run, so an unlinked file keeps serving the
+mapping while a truncated one does not.
+
+Race, =cache-evict-race=: two loader processes call =ensure= on a core
+module and the annotation component in a loop for 20 s, instantiating and
+calling each loaded artifact, while a third process runs eviction passes
+that remove every entry it sees, about 700 passes a second:
+
+| Mode   | Passes | Entries removed | Restored | Loads that ran | Ran wrong | Errors | Loader exits |
+|--------+--------+-----------------+----------+----------------+-----------+--------+--------------|
+| zero   |  14231 |            5331 |       48 |          19178 |         0 |    980 | 0, 0         |
+| graced |  14297 |            5558 |       58 |          22202 |         0 |      0 | 0, 0         |
+
+- =zero= sets every grace to zero against the C1107 =ensure=: the pass
+  also deletes temporary files mid-write and half-written entries, so
+  stores fail and the reload of a fresh artifact finds it gone. Those
+  surface as errors, never as a crash or a wrong load.
+- =graced= keeps the one-hour grace on temporary and half files and loads
+  a fresh compile from memory; it had no errors. Its 670 "compiled after
+  rejected" outcomes are files that vanished between the checksum read
+  and the map, which the lookup treats as corruption (see the
+  recommendation on vanished files).
+- "Restored" counts entries a loader used between the pass's scan and its
+  rename, put back by the tombstone check.
+
+*** Observations
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda1099fec5c
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+- Verifying the SHA-256 of a large artifact is a visible part of a hit:
+  about 6 ms for the 11.6 MB Steel artifact. A non-cryptographic checksum
+  (such as xxh3 or BLAKE3) would serve corruption detection for less;
+  worth measuring in C1109.
+- C1109's "read once, verify, deserialize from those bytes" design copies
+  the code into anonymous memory, which makes a running viewer immune to
+  anything done to the file afterwards, at the price of a private copy per
+  process instead of shared page cache. The rename-and-unlink rule is
+  still what keeps a concurrent loader from reading a half-removed entry.
+- The C1107 cache's tmp names are =<hash>.tmp.<pid>= for both the =.sum=
+  and the artifact; that is safe only because one process writes the two
+  one after the other. A production store should add a per-call counter.
+- Measurements ran beside other agents' builds (load average 2.5 to 6.6,
+  6 to 13 GiB available); the pinned cores kept the
+  spread of compile times within about 10 percent.
+
+*** What was built
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-eda0aac885fa
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+- [[file-rev:9b70136b5:src/ext_cache/parallel.rs][src/ext_cache/parallel.rs]]:
+  =Parallel=, the bounded low-priority pool and its four spreads, and
+  =ArtifactCache::ensure_all=, which compiles all misses in one job.
+- [[file-rev:9b70136b5:src/ext_cache/evict.rs][src/ext_cache/evict.rs]]:
+  the stamp, the policy and the pass, with unit tests in
+  [[file-rev:9b70136b5:src/ext_cache/evict/tests.rs][evict/tests.rs]]
+  (classification, budget guard, leftovers, tombstone restore, lock,
+  daily throttle, stamp interval).
+- [[file-rev:9b70136b5:src/ext_cache.rs][src/ext_cache.rs]]: the stamp on
+  a hit, =evict= and =evict_job=, and =fresh_from_memory= on =ensure=.
+- [[file-rev:9b70136b5:src/ext_cache/c1132.rs][src/ext_cache/c1132.rs]]:
+  the measurement commands and the two-process tests.
+- [[file-rev:9b70136b5:src/worker.rs][src/worker.rs]]:
+  =WorkerPermit::cancellation=, a =Send + Sync= view of a job's cancel
+  flag for the pool.
+- [[file-rev:9b70136b5:spike/build-c1132-inputs.sh][spike/build-c1132-inputs.sh]]
+  builds the guests, taking the annotation guest from =claude/C1126= and
+  the Steel guest from =claude/C1116=.
+
+*** Reproduce
+:PROPERTIES:
+:ID: org:01a1c0f0-710b-701f-a216-ed9feb997a3a
+:ADDED: [2026-11-09 Mon 08:32]
+:END:
+
+#+begin_src sh
+git switch claude/C1132
+scripts/guarded-cargo build --release --features ext-cache --bin pere
+spike/build-c1132-inputs.sh          # target/ext-guest/c1132/*.wasm
+# Every measurement above; caches go under OUTDIR, never the user's own.
+spike/measure-c1132.sh OUTDIR
+# Unit tests and the guest-dependent tests (the C1107 ones need its own guests).
+scripts/guarded-cargo test --release --features ext-cache --bin pere ext_cache -- \
+  --include-ignored --skip helper --skip corrupt --skip cache_survives
+#+end_src
