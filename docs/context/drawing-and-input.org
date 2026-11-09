@@ -1489,7 +1489,11 @@ Tree-only views and viewport previews answer with their selected position.
   separate. No owner predicate, coverage scan or Uncovered state remains.
   Buried documents, mode views, statistics buffers and attached/split windows
   do not alter wait eligibility. Monitored waits use at most 250-microsecond
-  slices within the three-second activity window. Expiry and unavailable
+  slices within the three-second activity window, which only keyboard and
+  mouse input (and bracketed paste) arms, through the decoder's
+  =arms_monitored_wait= in =key_input.rs= (ADR 0002). Focus and resize
+  reports, signal wakes, worker results and the controller frontend socket
+  never arm it. Expiry and unavailable
   hardware use the kernel socket; cursor queries retain their bounded kernel
   wait and preserve outer collection readiness.
   Hardware waiting is unpinned and adds no affinity operation, core lease or

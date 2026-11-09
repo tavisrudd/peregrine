@@ -81,3 +81,44 @@ events do; ADR 0002 states the rule; the fast-build instruction guard
 :END:
 
 Audit every arming path, restrict to keyboard and mouse, add tests per event kind, update ADR 0002.
+
+Result (opus-5.5-medium, 2026-11-09): production code already armed the
+activity window only from keyboard, mouse, wheel and paste events, so no
+non-input path had to be closed. The change makes the rule a single
+exhaustive decision, =arms_monitored_wait= in
+[[file-rev:6b0425045:src/tui/key_input.rs][key_input.rs]], so a new
+interaction kind must choose explicitly, and adds end-to-end tests that drive
+each event kind through the real listener ring, ingress decoder and UI
+decoder and check the next idle wait with the =InputWaitPath= and
+=WaitEnd= telemetry. A mutation that let focus and resize arm the window
+failed both terminal-event tests.
+
+The monitored wait is selected in one place: the listener's raw read
+(=Listener::chunk=, non-query branch) calls =active_slice= on
+=active_until=, a private field written only by =Listener::activity=
+(and a test-only helper). Every path that could reach it:
+
+| Path                                                       | Where                                                      | Verdict                                                                      |
+|------------------------------------------------------------+------------------------------------------------------------+------------------------------------------------------------------------------|
+| Key press and repeat, arrows, Alt folds                    | =key_input.rs= decoder kind match, =arms_monitored_wait=   | Arms (keyboard)                                                              |
+| Click, release, motion, drag                               | same                                                       | Arms (mouse)                                                                 |
+| Wheel                                                      | same                                                       | Arms (mouse)                                                                 |
+| Bracketed paste                                            | same                                                       | Arms; kept pending the user's decision below                                 |
+| Key release, synthetic Null release                        | decoder kind =None=                                        | Never arms; a release follows a press that already armed                     |
+| Focus gained and lost                                      | decoder =Kind::Focus=                                      | Never arms (tested)                                                          |
+| Resize: SIGWINCH and listener resize record                | listener =ring::RESIZE= → =Chunk::Resize= → =Kind::Resize= | Never arms (tested with a real SIGWINCH and new size)                        |
+| Same-size SIGWINCH envelope, =signal_only=                 | =wake.rs= =signal_only=; listener drops same-size records  | Collection only, never arms (tested)                                         |
+| Unsolicited cursor, DA1, keyboard-flag replies             | crossterm public-event filter before the decoder           | Never reach the decoder, never arm (tested)                                  |
+| Cursor queries                                             | =chunk= with =query=; always the kernel =Query= path       | Never monitored                                                              |
+| Worker results (=ui_channel=, doorbell)                    | =worker/ui_channel.rs= → =NotificationContext::publish=    | Worker readiness only, never arms (tested)                                   |
+| Controller frontend socket (=--frontend-fd=)               | =frontend/transport.rs= =socket_event=, controls channel   | Same channel bit =CONTROLLER_RESULTS=; never arms (tested with =fs.changed=) |
+| Startup                                                    | =Listener::start_file=: =active_until= starts =None=       | Kernel wait until the first keyboard or mouse event (tested)                 |
+| =PERE_UI_ACTIVE_WAIT=off=, browser build                   | no listener                                                | No monitored wait at all                                                     |
+| Test helpers (=assert_rearmed_wait_for_test=, hop harness) | =#[cfg(test)]= only                                        | Cannot reach production                                                      |
+
+A focus, resize or socket event that arrives inside a window an earlier key
+or mouse event opened is still served by that window's monitored slices; it
+neither opens nor extends it.
+
+Open question for Tavis: bracketed paste still arms the window, since a key
+chord or a mouse middle click sends it. Say if it should not.

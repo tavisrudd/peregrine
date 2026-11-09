@@ -823,6 +823,28 @@ fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
     ))
 }
 
+/// Whether a decoded event of this kind arms or extends the listener's
+/// activity window, the only way the UI thread enters the monitored wait
+/// (ADR 0002). Only keyboard and mouse input does: key presses and repeats,
+/// clicks, motion, drags and the wheel, plus bracketed paste, which a key
+/// chord sends. Focus and resize reports, worker and controller socket wakes
+/// and every other cause are served by the kernel wait. The match is
+/// exhaustive so a new kind must choose.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+fn arms_monitored_wait(kind: Kind) -> bool {
+    match kind {
+        Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste => true,
+        Kind::Focus
+        | Kind::Resize
+        | Kind::Socket
+        | Kind::Worker
+        | Kind::File
+        | Kind::Timer
+        | Kind::Startup
+        | Kind::AsyncPreview => false,
+    }
+}
+
 fn press(event: &Event) -> Option<KeyEvent> {
     match event {
         Event::Key(key) if key.kind != KeyEventKind::Release => Some(*key),
@@ -962,10 +984,7 @@ impl Decoder {
             Event::Paste(_) => Some(Kind::Paste),
         };
         #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-        if matches!(
-            kind,
-            Some(Kind::Key | Kind::Mouse | Kind::Wheel | Kind::Paste)
-        ) {
+        if kind.is_some_and(arms_monitored_wait) {
             LISTENER.with(|slot| {
                 if let Some(listener) = slot.borrow().as_ref() {
                     listener.activity(decoded.ready_at);

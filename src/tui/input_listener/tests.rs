@@ -1024,3 +1024,276 @@ fn real_terminal_contracts_hold_with_listener_on_and_off() {
         );
     }
 }
+
+/// A listener installed as this UI thread's input owner, so terminal bytes
+/// take the production path: listener ring, ingress decoding and the UI
+/// decoder, whose classification is the only caller of `activity`.
+struct Owner {
+    listener: Rc<Listener>,
+    writer: UnixStream,
+    _source: super::super::ingress::SourceGuard,
+}
+impl Owner {
+    fn start(size: fn() -> io::Result<(u16, u16)>) -> Self {
+        let (reader, writer) = socket_pair().unwrap();
+        let file = File::from(std::os::fd::OwnedFd::from(reader));
+        let listener = Rc::new(Listener::start_file(file, Some(0), size).unwrap());
+        listener.begin_collection();
+        listener.collection_complete();
+        let (source, _) = super::super::ingress::install(
+            Box::new(Input(Rc::clone(&listener))),
+            super::super::ESC_WINDOW,
+            false,
+        );
+        super::super::LISTENER.with(|slot| {
+            assert!(slot.borrow().is_none(), "one input owner per UI thread");
+            *slot.borrow_mut() = Some(Rc::clone(&listener));
+        });
+        super::super::prepare(super::super::ESC_WINDOW);
+        super::super::accept_terminal_region(0, 30);
+        Self {
+            listener,
+            writer,
+            _source: source,
+        }
+    }
+    fn armed(&self) -> bool {
+        self.listener
+            .active_until
+            .get()
+            .is_some_and(|until| until > Instant::now())
+    }
+    /// The next decoded input, read as the event loop does: wait for
+    /// readiness, collect on worker wakes, read only when input is ready.
+    fn next_input(&self) -> super::super::InputEvent {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            assert!(Instant::now() < until, "no input arrived");
+            match super::super::readiness(Duration::from_millis(100)).unwrap() {
+                super::super::Readiness::Terminal => {
+                    return super::super::read_observed().unwrap();
+                }
+                super::super::Readiness::Worker => {
+                    self.listener.begin_collection();
+                    self.listener.collection_complete();
+                }
+                super::super::Readiness::Timeout => {}
+            }
+        }
+    }
+    /// The next idle wait after a collection pass with nothing pending:
+    /// monitored only inside an activity window that keyboard or mouse
+    /// input armed.
+    fn assert_idle_wait(&self, armed: bool, case: &str) {
+        let listener = &self.listener;
+        listener.begin_collection();
+        listener.collection_complete();
+        listener.take_waits(None);
+        let mut bytes = [0; 1024];
+        assert!(
+            listener
+                .chunk(&mut bytes, Some(Duration::from_millis(2)), false)
+                .unwrap()
+                .is_none(),
+            "{case}: nothing else was pending"
+        );
+        let wait = listener.take_waits(None);
+        assert_eq!(wait.kernel_query, 0, "{case}: {wait:?}");
+        if listener.hardware.is_none() {
+            assert_eq!(
+                wait.path,
+                crate::event_trace::InputWaitPath::Unavailable,
+                "{case}: {wait:?}"
+            );
+        } else if armed {
+            assert!(wait.monitored > 0, "{case}: {wait:?}");
+            assert_eq!(wait.kernel_expired, 0, "{case}: {wait:?}");
+        } else {
+            assert_eq!(
+                wait.path,
+                crate::event_trace::InputWaitPath::Expired,
+                "{case}: {wait:?}"
+            );
+            assert_eq!(wait.monitored + wait.recheck, 0, "{case}: {wait:?}");
+            assert!(wait.kernel_expired > 0, "{case}: {wait:?}");
+        }
+    }
+}
+impl Drop for Owner {
+    fn drop(&mut self) {
+        super::super::LISTENER.with(|slot| {
+            slot.borrow_mut().take();
+        });
+    }
+}
+
+#[test]
+fn only_keyboard_and_mouse_input_enters_the_monitored_wait() {
+    use crate::tui::interaction_statistics::Kind;
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::only_keyboard_and_mouse_input_enters_the_monitored_wait",
+        |_| {},
+    ) {
+        return;
+    }
+    // (case, terminal bytes, decoded kind, arms the monitored wait)
+    let cases: &[(&str, &[u8], Option<Kind>, bool)] = &[
+        ("key press", b"a", Some(Kind::Key), true),
+        ("key repeat", b"\x1b[97;1:2u", Some(Kind::Key), true),
+        ("arrow key", b"\x1b[A", Some(Kind::Key), true),
+        ("mouse press", b"\x1b[<0;5;5M", Some(Kind::Mouse), true),
+        ("mouse release", b"\x1b[<0;5;5m", Some(Kind::Mouse), true),
+        ("mouse drag", b"\x1b[<32;6;5M", Some(Kind::Mouse), true),
+        ("mouse motion", b"\x1b[<35;6;5M", Some(Kind::Mouse), true),
+        ("wheel up", b"\x1b[<64;5;5M", Some(Kind::Wheel), true),
+        ("wheel down", b"\x1b[<65;5;5M", Some(Kind::Wheel), true),
+        // A key chord sends it (ADR 0002 keeps it pending a user decision).
+        (
+            "bracketed paste",
+            b"\x1b[200~pasted\x1b[201~",
+            Some(Kind::Paste),
+            true,
+        ),
+        ("focus gained", b"\x1b[I", Some(Kind::Focus), false),
+        ("focus lost", b"\x1b[O", Some(Kind::Focus), false),
+        // Unsolicited cursor, device-attribute and keyboard-flag reports are
+        // filtered before the decoder; only the focus report surfaces.
+        (
+            "terminal reports",
+            b"\x1b[5;5R\x1b[?62c\x1b[?1u\x1b[I",
+            Some(Kind::Focus),
+            false,
+        ),
+        // Releases are inert, and the press before one already armed.
+        ("key release", b"\x1b[97;1:3u", None, false),
+    ];
+    for &(case, bytes, kind, arms) in cases {
+        let mut owner = Owner::start(|| Ok((100, 30)));
+        assert!(!owner.armed(), "{case}: startup armed the window");
+        owner.writer.write_all(bytes).unwrap();
+        let input = owner.next_input();
+        assert_eq!(
+            input.stamp.as_ref().map(|stamp| stamp.kind),
+            kind,
+            "{case}: {input:?}"
+        );
+        // Nothing armed the window before this event, so it arrived
+        // without a monitored slice whatever its kind.
+        if let Some(wait) = input.wait {
+            assert_eq!(wait.monitored, 0, "{case}: {wait:?}");
+        }
+        assert_eq!(owner.armed(), arms, "{case}");
+        owner.assert_idle_wait(arms, case);
+    }
+}
+
+static TEST_SIZE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100 << 16 | 30);
+fn test_size() -> io::Result<(u16, u16)> {
+    let size = TEST_SIZE.load(Ordering::Relaxed);
+    Ok(((size >> 16) as u16, size as u16))
+}
+
+#[test]
+fn resize_and_signal_wakes_never_enter_the_monitored_wait() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::resize_and_signal_wakes_never_enter_the_monitored_wait",
+        |_| {},
+    ) {
+        return;
+    }
+    let owner = Owner::start(test_size);
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut bytes = [0; 1024];
+    // A signal-only wake (fatal-signal and hangup callbacks, the resize
+    // envelope of a same-size transport) is collection, not input.
+    crate::wake::signal_only();
+    while !owner.listener.worker_ready() {
+        assert!(Instant::now() < until, "signal wake never arrived");
+        assert!(owner
+            .listener
+            .chunk(&mut bytes, Some(Duration::from_millis(10)), false)
+            .unwrap()
+            .is_none());
+    }
+    owner.listener.begin_collection();
+    owner.listener.collection_complete();
+    assert!(!owner.armed());
+    owner.assert_idle_wait(false, "signal wake");
+    // A real terminal resize: SIGWINCH with a new size reaches the decoder
+    // as a resize event, through the listener's resize record.
+    TEST_SIZE.store(54 << 16 | 30, Ordering::Relaxed);
+    rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::WINCH)
+        .unwrap();
+    let input = owner.next_input();
+    assert_eq!(input.event, Event::Resize(54, 30));
+    assert_eq!(
+        input.stamp.as_ref().map(|stamp| stamp.kind),
+        Some(crate::tui::interaction_statistics::Kind::Resize)
+    );
+    assert!(!owner.armed(), "a resize armed the window");
+    owner.assert_idle_wait(false, "resize");
+}
+
+#[test]
+fn worker_and_controller_socket_wakes_never_enter_the_monitored_wait() {
+    use std::io::Write;
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::listener::tests::worker_and_controller_socket_wakes_never_enter_the_monitored_wait",
+        |_| {},
+    ) {
+        return;
+    }
+    // The controller connects before the UI starts, as `--frontend-fd` does.
+    let (connection, mut controller) = crate::frontend::test_connection(None);
+    let owner = Owner::start(|| Ok((100, 30)));
+    let (sender, receiver) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
+    let publish_worker = move || sender.publish(42).map_err(|_| "receiver gone".to_owned());
+    let publish_controller = move || {
+        writeln!(
+            controller,
+            r#"{{"jsonrpc":"2.0","method":"fs.changed","params":{{"uri":"vfs://cards/a.org"}}}}"#
+        )
+        .map_err(|error| error.to_string())
+    };
+    type Publish = Box<dyn FnOnce() -> Result<(), String> + Send>;
+    let cases: [(&str, u64, Publish); 2] = [
+        (
+            "worker result",
+            crate::wake::WORKER_RESULTS,
+            Box::new(publish_worker),
+        ),
+        (
+            "controller socket",
+            crate::wake::CONTROLLER_RESULTS,
+            Box::new(publish_controller),
+        ),
+    ];
+    for (case, bit, publish) in cases {
+        // Publish while the UI waits, so the wake ends a real wait.
+        let publisher = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            publish()
+        });
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut bytes = [0; 1024];
+        owner.listener.take_waits(None);
+        while !owner.listener.worker_ready() {
+            assert!(Instant::now() < until, "{case}: wake never arrived");
+            assert!(owner
+                .listener
+                .chunk(&mut bytes, Some(Duration::from_millis(50)), false)
+                .unwrap()
+                .is_none());
+        }
+        publisher.join().unwrap().unwrap();
+        let wait = owner.listener.take_waits(None);
+        assert_eq!(wait.monitored + wait.recheck, 0, "{case}: {wait:?}");
+        assert_ne!(owner.listener.begin_collection() & bit, 0, "{case}");
+        owner.listener.collection_complete();
+        assert!(!owner.armed(), "{case} armed the window");
+        owner.assert_idle_wait(false, case);
+    }
+    assert_eq!(receiver.try_recv().unwrap(), 42);
+    drop(connection);
+}

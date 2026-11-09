@@ -1024,3 +1024,24 @@ fn scripted_source_uses_the_decoder_and_real_worker_collection() {
     LISTENER.with(|slot| assert!(slot.borrow().is_none()));
     SCRIPT_SOURCE.with(|slot| assert!(slot.borrow().is_none()));
 }
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn only_keyboard_and_mouse_kinds_arm_the_monitored_wait() {
+    use super::super::interaction_statistics::Kind;
+    for kind in [Kind::Key, Kind::Mouse, Kind::Wheel, Kind::Paste] {
+        assert!(arms_monitored_wait(kind), "{kind:?}");
+    }
+    for kind in [
+        Kind::Focus,
+        Kind::Resize,
+        Kind::Socket,
+        Kind::Worker,
+        Kind::File,
+        Kind::Timer,
+        Kind::Startup,
+        Kind::AsyncPreview,
+    ] {
+        assert!(!arms_monitored_wait(kind), "{kind:?}");
+    }
+}

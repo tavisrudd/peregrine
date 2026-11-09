@@ -31,6 +31,17 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
    ([[file-rev:a5e87bf4:src/wake.rs][wake]]).
 4. All decoding, including cursor replies, and every command run on the UI
    thread. The listener only moves bytes; it never interprets them.
+5. Only keyboard and mouse input arms or extends the activity window (Tavis,
+   2026-11-09, [[file:../notes/C1140/index.org][C1140]]): key presses and
+   repeats, clicks, motion, drags and the wheel. Bracketed paste also arms
+   it, because a key chord sends it. Focus reports, resize reports
+   (=SIGWINCH= or a terminal report), unsolicited terminal replies, worker
+   results, signal wakes and the controller frontend socket never arm it;
+   they wake the UI through the kernel wait unless keyboard or mouse input
+   already opened the window. The decoder's =arms_monitored_wait= in
+   [[file-rev:6b0425045:src/tui/key_input.rs][key_input]] is the one place
+   that decides, and the window it arms is the only way into the monitored
+   wait.
 
 =PERE_UI_ACTIVE_WAIT=off= keeps the earlier design: no listener, and the UI
 thread reads the terminal directly after a kernel =poll=.

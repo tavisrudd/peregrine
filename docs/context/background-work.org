@@ -273,7 +273,10 @@ either, then executes at most a 250-microsecond slice within the three-second
 activity window. Cursor queries use their bounded kernel wait while retaining
 worker notifications for ordinary collection. Expired activity, unsupported
 processors, unknown monitor granules and invalid =PERE_UI_WAIT_HINT= values use
-the kernel socket. New input re-arms the window independently of buffer state.
+the kernel socket. New keyboard or mouse input re-arms the window
+independently of buffer state; worker results, signal wakes and controller
+socket messages never arm it, so a result arriving outside the window is
+served by the kernel wait (ADR 0002).
 Persistent source producers retain their requesting session scope through
 terminal publication, including when started before terminal ownership.
 
