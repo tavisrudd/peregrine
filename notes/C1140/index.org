@@ -120,5 +120,11 @@ A focus, resize or socket event that arrives inside a window an earlier key
 or mouse event opened is still served by that window's monitored slices; it
 neither opens nor extends it.
 
+The fast-build instruction guard (=scripts/bench_fast.py=, base
+=6b0425045= against =065bab7e1=, core 17, kernel wait mode) passed all six
+quick cases; candidate/control instruction ratios stayed within 0.04% of 1.0,
+inside the A/A null. The change adds no work to the per-event path beyond
+replacing one =matches!= with an equivalent exhaustive match.
+
 Open question for Tavis: bracketed paste still arms the window, since a key
 chord or a mouse middle click sends it. Say if it should not.
