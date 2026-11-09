@@ -1,0 +1,390 @@
+#+title: Darwin monitored wait — 2026-11-09
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1de3bd1941f
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+On Apple Silicon Macs, give the UI thread a user-mode doorbell wait built from
+the ARM64 exclusive monitor and =WFE= (wait for event), and keep everything
+else in [[file-rev:db56c269e:docs/adr-0002-input-listener-and-monitored-wait.org][ADR 0002]]
+unchanged: the listener thread, the byte ring, the two-word doorbell, the
+250-microsecond slices, the three-second activity window and the nonblocking
+socket as the kernel fallback.
+
+The mechanism is the one Apple's own code uses. XNU's spin waits load the lock
+word exclusively and then execute =WFE=, and Apple's user-space libplatform does
+the same at EL0 in its spin-lock slow path. A load-exclusive (=LDAXP= on the
+doorbell's two words) arms the core's exclusive monitor on the doorbell's
+reservation granule; when another core stores to that granule, the monitor is
+cleared and the hardware sends the waiting core an event, which ends =WFE=.
+This is the ARM equivalent of =MONITORX=/=MWAITX= with one difference that
+shapes the design: XNU runs the generic-timer event stream at about one event
+per 1.3 microseconds on every core, so each =WFE= lasts at most about
+1.3 microseconds. The wait is therefore a loop of very short, clock-gated
+pauses, not one long sleep. That makes it safe (a missed event costs at most
+one stream period) but means its power cost sits between a spin loop and
+AMD's =MWAITX= C1, and must be measured.
+
+No kernel primitive on Darwin is a better fallback than the existing socket.
+=os_sync_wait_on_address=, the private =__ulock_wait=, =kqueue= with
+=EVFILT_USER=, Mach semaphores and dispatch sources all wake through the same
+scheduler path and inter-processor interrupt as =poll= on the socket; none
+watches a word without a matching wake call, and the socket alone is safe to
+ring from the =SIGWINCH= handler. Intel Macs and x86-64 builds under Rosetta 2
+keep the kernel path: no Mac has AMD's =MWAITX=, no Intel Mac processor has
+=UMWAIT=, and Rosetta reports an Intel vendor, so the existing detection already
+returns no hardware wait there.
+
+Adopt it only after the Mac measurement below. The expected gain is smaller
+than on the AMD host: Apple cores declare idle exit latencies of 1 to
+5 microseconds, against tens to hundreds on the AMD desktop, and the one
+published M1 measurement of a kernel wake is about 20 microseconds. The gain
+must clear the pass criteria in [[id:org:01a1c139-04a1-73e1-ab76-b1d54aee8f02][the measurement plan]], and
+the activity window's power cost on a laptop must be acceptable to Tavis.
+
+* Comparison
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1dde8bff082
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+Latency figures are cited from the sources at the end; none were measured on a
+Mac for this card, because this host is Linux x86-64. "Watches the word" means
+the waiter wakes on a plain store to the doorbell without the publisher making
+a call.
+
+| Option                                 | Mode   | Wake latency (source)                     | Power while waiting          | Watches the word     | Availability and safety                              |
+|----------------------------------------+--------+-------------------------------------------+------------------------------+----------------------+------------------------------------------------------|
+| =LDAXP= + =WFE= loop on the doorbell   | user   | one cache-line transfer, 40-145 ns        | clock-gated pauses, woken    | yes, both words      | all Apple Silicon; WFE untrapped at EL0; event       |
+|                                        |        | core to core on M1 Pro, plus WFE exit     | every ~1.3 us by the stream  |                      | stream bounds every wait; public instructions        |
+| =LDAXP= + =WFET= (wait with timeout)   | user   | same as =WFE=                             | same: the stream still wakes | yes                  | M4 and later only (=FEAT_WFxT=); no gain over WFE    |
+|                                        |        |                                           | it every ~1.3 us             |                      | while the event stream runs                          |
+| Spin with =isb= or =yield= hints       | user   | lowest, ~0.1 us measured on M1            | full core power              | yes, by polling      | portable; Apple advises against busy waits           |
+| =sched_yield= / =swtch_pri= in a loop  | kernel | unbounded: Apple documents yields of up   | low                          | yes, by polling      | unsuitable                                           |
+|                                        |        | to 10 ms                                  |                              |                      |                                                      |
+| =poll= on the UNIX socket (today)      | kernel | ~20 us informal M1 semaphore wake; not    | core may enter deep WFI      | no, publisher writes | works today; signal-safe from the SIGWINCH handler   |
+|                                        |        | measured for the socket                   |                              | a byte               |                                                      |
+| =os_sync_wait_on_address= (14.4+)      | kernel | same scheduler path; ~23 us for =ulock=   | deep WFI                     | no, needs a wake     | public API, macOS 14.4+; 4 or 8 byte word; lost-wake |
+|                                        |        | on M1 (informal)                          |                              | call                 | race with two doorbell words                         |
+| =__ulock_wait= / =__ulock_wake=        | kernel | as above                                  | deep WFI                     | no                   | private syscall; App Store rejects it                |
+| =kqueue= with =EVFILT_USER= and the    | kernel | same path as =poll= (XNU builds =poll= on | deep WFI                     | no, =kevent= trigger | public; trigger not documented signal-safe           |
+| terminal descriptor                    |        | kqueue)                                   |                              |                      |                                                      |
+| Mach semaphore or port                 | kernel | same path; ~20 us dispatch semaphore      | deep WFI                     | no                   | public; no gain over the socket                      |
+| Dispatch source or semaphore           | kernel | adds a dispatch thread hop                | deep WFI                     | no                   | public; worse than the socket                        |
+| =MONITORX=/=MWAITX= or =UMWAIT=        | user   | n/a                                       | n/a                          | n/a                  | absent on every Mac; Rosetta reports an Intel or     |
+|                                        |        |                                           |                              |                      | VirtualApple vendor, so detection already declines   |
+
+* Evidence for the WFE doorbell wait
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1dc1c17f32a
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+** WFE is permitted at EL0 and bounded by the event stream
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1dbef5c6db8
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- XNU sets =SCTLR_EL1.nTWE= in its required system-control bits, so =WFE= at
+  EL0 executes instead of trapping (=SCTLR_nTWE_WFE_ENABLED= in
+  =osfmk/arm64/proc_reg.h=, XNU 12377.1.9).
+- =wfe_timeout_configure= and =_enable_timebase_event_stream= in
+  =osfmk/arm64/machine_routines.c= enable =CNTKCTL_EL1.EVNTEN= on every core at
+  boot and on wake, with a period of one microsecond unless the
+  =wfe_events_sec= boot argument says otherwise. The period is rounded up to a
+  power of two of counter ticks: with the 24 MHz timebase, 24 ticks round up to
+  32, an event every 1.33 microseconds. The same function enables EL0 reads of
+  =CNTVCT_EL0=, so the wait can read its deadline clock without a system call.
+- Linux arm64 uses the same mechanism at a 100-microsecond period
+  (=ARCH_TIMER_EVT_STREAM_PERIOD_US=), which shows the event stream is the
+  intended timeout for =WFE= waits, not a macOS accident.
+
+** The exclusive monitor wakes WFE on a store from another core
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1da556cabff
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- The Arm Architecture Reference Manual (DDI 0487) lists clearing of the PE's
+  global exclusive monitor among the events that end =WFE=, and the event stream
+  among the others. This is the documented basis of the idiom.
+- XNU's kernel spin waits use it: =__hw_spin_wait_load= in =osfmk/arm/locks.h=
+  does =os_atomic_load_exclusive= and then =wait_for_event()= (=WFE=), clearing
+  the monitor if the condition already holds.
+- libplatform's user-space =_OSSpinLockLockSlow= (libplatform 375.100.10,
+  =src/os/lock.c=) loops on =os_atomic_load_exclusive= followed by
+  =os_hardware_wfe()=, with the comment "Exclusive monitor must be held during
+  WFE". This is Apple's own EL0 use of the idiom on Apple cores.
+- Linux's =__cmpwait= (=arch/arm64/include/asm/cmpxchg.h=), behind
+  =smp_cond_load_relaxed=, is =sevl; wfe; ldxr; eor; cbnz; wfe=, the same
+  pattern. Rust's =core::hint::spin_loop= emits =isb sy= on aarch64 and
+  crossbeam's backoff calls it; neither uses =WFE=, so neither sleeps until a
+  store.
+- The reservation granule on M1 is 64 bytes (=CTR_EL0.ERG= = 4, from a NetBSD
+  dump of an M1 efficiency core). The doorbell is 128-byte aligned with the
+  tail at offset 0 and the worker word at offset 8 (compile-time assertions in
+  [[file-rev:db56c269e:src/wake.rs][UiLines]]), so one exclusive pair load arms
+  the monitor on both words and nothing else shares the granule. Apple's cache
+  line is 128 bytes, matching the existing padding.
+
+** Idle cost of the kernel path on Apple cores
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d9e53c22ea
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- An RFC device tree for M1 under Linux (Sven Peter, July 2026) declares a
+  retention WFI state with 1-microsecond exit latency and a deep WFI state with
+  5 microseconds. Apple cores leave idle far faster than the AMD C6 state that
+  motivated ADR 0002, so the kernel path's cost on a Mac is mostly the
+  inter-processor interrupt, the scheduler and any cluster frequency ramp.
+- XNU's idle loop already spins in =WFE= before =WFI= when the performance
+  controller recommends it or when a reply interrupt is expected within
+  60 microseconds (=cpu_idle= and =wfe_to_deadline_or_interrupt= in
+  =osfmk/arm64/cpu.c=). Short gaps may therefore wake faster than a cold
+  measurement suggests; the 50-microsecond and 30-millisecond gaps in the
+  plan cover both cases.
+- The one published Mac wake measurement found (computerBear, M1 MacBook)
+  reports average signal-to-resume latencies of 0.10 us for a spin, 20.4 us
+  for a dispatch semaphore and 22.7 us for =ulock_wait=. It is informal and
+  reports means, not tails.
+
+** Scheduler and power behaviour
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d864fec26a
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- A thread in a =WFE= loop is running as far as XNU is concerned: it uses its
+  quantum and accrues CPU usage, and timeshare priority decays with usage.
+  After seconds of waiting, the UI thread may lose priority to other threads
+  exactly when a key arrives. MWAITX on Linux has the same accounting.
+- Apple's guidance (Tech Talk 110147) says busy waits can hold a P core, keep
+  the scheduler from promoting a thread from an E core to a P core, and cost
+  energy and thermal headroom. It also says a =yield= on Apple platforms can
+  give up the core for up to 10 milliseconds, which rules out yield loops.
+- macOS has no unprivileged core pinning on Apple Silicon. Placement follows
+  QoS class: =QOS_CLASS_USER_INTERACTIVE= favours P cores and
+  =QOS_CLASS_BACKGROUND= confines a thread to E cores. A command-line
+  program's threads start without an explicit QoS. QoS is the Mac analogue of
+  C909's scheduling settings and belongs in the measurement as an arm, not in
+  the default.
+
+* Design for the Darwin doorbell wait
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d7d3659673
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+The design keeps ADR 0002's model and changes only the hardware backend in
+[[file-rev:db56c269e:src/wake.rs][wake]] behind its =WaitBackend= trait, gated on
+=all(target_arch = "aarch64", target_vendor = "apple")=.
+
+1. Detection. =MonitoredWait::detect= returns a backend on Apple aarch64
+   unconditionally when the startup hint is valid; the hint value has no
+   hardware meaning on ARM and only enables or disables the wait. Read
+   =CNTFRQ_EL0= once as the tick rate in place of the TSC calibration.
+2. Snapshot. The UI takes the tail and the whole worker word before running the
+   readiness predicate. =monitored_wait= already reads both; it would pass the
+   worker word to the backend as well as the tail.
+3. Arm and wait together. On AMD, =arm= runs =MONITORX= before the predicate.
+   On ARM the predicate may store (for example a =RefCell= borrow flag), and a
+   local store may clear the monitor without sending an event, so the monitor
+   is armed after the predicate, in the same assembly block as the wait:
+   =ldaxp= of both words, compare with the snapshot, =wfe= only if both match,
+   =clrex= otherwise. A publication before the =ldaxp= changes a word and skips
+   the wait; a publication after it clears the monitor and ends the =WFE=.
+   =arm= becomes a no-op on this backend; the predicate-then-recheck order in
+   =monitored_step= still closes the race, because the compare runs after the
+   predicate. The sketch compiled for =aarch64-apple-darwin= with Rust 1.99.0.
+4. Slice loop. One =WFE= lasts at most one event-stream period, so the backend's
+   =sleep= repeats the step until a word changes or the slice deadline (read
+   from =CNTVCT_EL0=) passes, then returns. The outer classification stays
+   Store, Timeout or Recheck; event-stream wakes inside the slice are not
+   reported as Spurious, though the loop count is worth keeping as a
+   diagnostic beside the existing monitored counts.
+5. Window and fallback. The three-second activity window, the 250-microsecond
+   slice, the socket fallback, =SIGWINCH= delivery and =PERE_UI_ACTIVE_WAIT=off=
+   are unchanged. On M4 and later, =WFET= with the slice deadline could replace
+   the =CNTVCT_EL0= check, but the event stream still wakes it every
+   1.3 microseconds, so it saves nothing worth a second code path.
+
+#+begin_example
+UI thread (activity window open)             listener / workers
+---------------------------------            --------------------------
+t, w := tail, worker word                    copy bytes into ring
+ready()?  -> yes: handle                     tail.store(new, Release)
+loop until slice deadline:                     -> clears UI's monitor
+  ldaxp (t', w') <- doorbell                   -> event ends WFE
+  (t', w') != (t, w)? clrex; return Store
+  wfe        (ends on store, stream tick
+              ~1.3 us, or interrupt)
+return Timeout -> next slice, or kernel
+                 poll after the window
+#+end_example
+
+The same backend would work on aarch64 Linux, where the event stream runs at
+100 microseconds, but that host family is out of this card's scope.
+
+* Open risks
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d60715f6d7
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- Power. Each =WFE= is short because of the event stream, so the core wakes
+  about 750,000 times a second during the window. Whether the clock-gated
+  pauses keep power near idle, and whether the performance controller raises
+  cluster frequency because the thread looks busy, is unknown without
+  =powermetrics= on a Mac.
+- Priority decay under load. Three seconds of waiting counts as CPU use; under
+  contention the UI thread may be scheduled later than a thread that slept in
+  the kernel. C909's contention arms must be repeated on the Mac.
+- E-core placement. A default-QoS UI thread may wait on an E core, where the
+  cache-line transfer and the post-wake work are slower. The QoS arms measure
+  the size of this effect.
+- Smaller headroom than on AMD. If the Mac kernel path is already a few
+  microseconds at p99, the user-mode wait is not worth its power and code; the
+  pass criteria make that a measured decision.
+- Timer resolution. =CNTVCT_EL0= and =mach_absolute_time= tick at 24 MHz on
+  M-series (41.7 ns). The monitored hop is a few ticks; its percentiles are
+  quantised, which the plan accepts and records.
+- Undocumented details. Apple publishes no statement that a store from another
+  cluster always clears the monitor promptly on every M generation; Apple's own
+  code depends on it, and the event stream bounds any miss to 1.3 microseconds,
+  which the lost-wake check in the plan detects.
+
+* Mac measurement plan
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d54aee8f02
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+The plan mirrors C914's hop timing
+([[file:../C914/index.org][C914]],
+[[file-rev:db56c269e:docs/context/measurement.org][measurement recipe]]):
+one harness drives the production publication and wait code, timestamps just
+before publication and just after the wait returns, and reports medians of
+per-round nearest-rank p50 and p99 with an unpinned A/A null.
+
+** What to build first, on Linux, before borrowing a Mac
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d4e3ee139d
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+1. The WFE backend from the design above, behind the existing hint, as a
+   reviewed branch; on this host it only needs to compile for
+   =aarch64-apple-darwin= (=cargo check --target aarch64-apple-darwin= through
+   =scripts/guarded-cargo=).
+2. A macOS port of
+   [[file-rev:db56c269e:src/tui/input_hop_harness.rs][the hop harness]]:
+   - ticks from =CNTVCT_EL0= (a single system counter, synchronised across
+     cores by the architecture), converted with =CNTFRQ_EL0=; this replaces
+     =RDTSC= and the TSC and clocksource checks;
+   - parked-state checks from Mach =thread_info= (=TH_STATE_WAITING=) in place
+     of =/proc/self/task/*/wchan=;
+   - the CPU of each endpoint from =pthread_cpu_number_np= (macOS 11+), recorded
+     per sample, so P versus E placement is visible;
+   - placement arms by QoS class instead of CPU masks, since macOS offers no
+     pinning: default (control), default again (A/A null),
+     =USER_INTERACTIVE= on both threads, =BACKGROUND= on both threads
+     (E cores only);
+   - paths: monitored (WFE), socket =poll=, and an =os_sync_wait_on_address=
+     kernel wait on a separate word as a reference, plus the resident and
+     new-thread pool hops already in the harness.
+3. =scripts/hop_profile.py= gains a =--platform darwin= mode that skips the
+   Linux topology and TSC checks and accepts QoS arms.
+
+** How to run on the Mac
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d316ac9599
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+Needs: an Apple Silicon Mac (M1 and M4 if both are available; record the
+model, =sysctl hw.optional.arm.FEAT_WFxT= and the macOS version), mains power,
+Low Power Mode off, no other heavy work, and the Rust 1.99.0 toolchain.
+
+#+begin_src sh
+# Build the retained release test executable at the reviewed revision.
+scripts/retain-bin.sh REV --tests
+# The --platform and --qos flags are proposed by this plan; see above.
+# Warm gap: 2,000 samples per path, six rotating arm orders.
+python3 scripts/hop_profile.py RETAINED_TESTS --platform darwin \
+  --qos default interactive background --output ~/hop-darwin-warm.json
+# 30 ms gap: 500 samples, control and A/A only, as on C914.
+python3 scripts/hop_profile.py RETAINED_TESTS --platform darwin \
+  --unpinned-only --gap-us 30000 --samples 500 --rounds 2 \
+  --output ~/hop-darwin-30ms.json
+# Power: in a second terminal, sample per-cluster power and frequency while
+# the viewer sits idle for 3 s after a key, then for 30 s with no key.
+sudo powermetrics --samplers cpu_power -i 250 -n 200 > ~/power-window.txt
+#+end_src
+
+Then repeat the 30 ms run under C909-style contention (CPU-bound load at default
+QoS on every core, plus a second viewer) to observe priority decay, and run the viewer itself over
+SSH from the phone with =PERE_UI_ACTIVE_WAIT= on and off, comparing the
+interaction statistics' Queue time per key as C894 did.
+
+** Pass and fail criteria
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d23ac6140a
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+| Check                 | Pass                                                    | Fail action                               |
+|-----------------------+---------------------------------------------------------+-------------------------------------------|
+| Correctness           | no sample exceeds the slice; every publication returns  | stop; fix the backend before any timing   |
+|                       | Store or Recheck; =os_sync= reference agrees            |                                           |
+| Monitored hop, 30 ms  | median per-round p99 at most 2 us at default QoS        | record; investigate E-core placement      |
+| Gain over the socket  | socket p99 at least 5 times the monitored p99, and at   | keep the kernel path on macOS; close as   |
+|                       | least 10 us larger, at the 30 ms gap                    | not worth the power                       |
+| Null floor            | control versus A/A difference smaller than the gain     | rerun once; otherwise report inconclusive |
+| Power in the window   | added CPU power within Tavis's budget (propose 100 mW   | shorten the window, or disable on battery |
+|                       | on a laptop) and no cluster frequency rise              | after his decision                        |
+| Power after window    | indistinguishable from the =off= arm                    | stop: the window is not closing           |
+| Contention            | monitored p99 no worse than the socket p99 under load   | default the Mac to the kernel path        |
+
+Record results under the card's task and, if adopted, in ADR 0002's
+Consequences beside the AMD figures.
+
+* Sources
+:PROPERTIES:
+:ID: org:01a1c139-04a1-73e1-ab76-b1d14f83cc1b
+:ADDED: [2026-11-09 Mon 09:51]
+:END:
+
+- Apple XNU source, release xnu-12377.1.9 (github.com/apple-oss-distributions/xnu):
+  =osfmk/arm64/machine_routines.c= (=wfe_timeout_configure=,
+  =_enable_timebase_event_stream=), =osfmk/arm64/proc_reg.h= (=SCTLR_EL1=
+  defaults, =CNTKCTL_EL1= fields), =osfmk/arm/locks.h= (=__hw_spin_wait_load=),
+  =osfmk/arm64/cpu.c= (=cpu_idle=, 60-microsecond expected-reply WFE),
+  =osfmk/arm/commpage/commpage.c= (=FEAT_WFxT= export), =bsd/sys/ulock.h= and
+  =bsd/kern/sys_ulock.c=.
+- Apple libplatform 375.100.10 (github.com/apple-oss-distributions/libplatform):
+  =src/os/lock.c= (=_OSSpinLockLockSlow=), =include/os/os_sync_wait_on_address.h=
+  (macOS 14.4 availability, 4- and 8-byte words, timeout variants).
+- Arm Architecture Reference Manual for A-profile, DDI 0487: the Wait For Event
+  mechanism, its event sources (global monitor clear, event stream), the
+  exclusive monitors and =CTR_EL0.ERG=, and =WFET= under =FEAT_WFxT=.
+- Linux: =arch/arm64/include/asm/cmpxchg.h= (=__cmpwait=) and
+  =include/clocksource/arm_arch_timer.h= (100-microsecond event stream).
+- Rust: =library/core/src/hint.rs= (=spin_loop= emits =isb sy= on aarch64).
+- Apple Tech Talk 110147, "Tune CPU job scheduling for Apple silicon games":
+  busy-wait, yield and QoS guidance; 128-byte cache line.
+- nviennot/core-to-core-latency README: M1 Pro 40 ns within a P cluster,
+  53 ns between E cores, about 145 ns across clusters (half the CAS round trip).
+- computerBear, "Implementing atomic wait and notify" (blog.bearcats.nl/atomic-wait):
+  M1 wake latencies for spin, =ulock_wait=, dispatch semaphore and sleep.
+- Sven Peter, "arm64: dts: apple: t8103: Add PSCI and CPU idle states", LKML,
+  2026-07-08: declared M1 idle exit latencies.
+- zacky1972, Qiita, =sysctl hw= on M3 and M4: =hw.optional.arm.FEAT_WFxT= is 0
+  on M3 and 1 on M4 and M4 Pro.
+- NetBSD M1 =CTR_EL0= dump (gist ryo/f533af313ac9dfd971f682b7ae951d63): ERG 64 bytes.
+- CPUID vendor strings under Rosetta 2 (=GenuineIntel=, later =VirtualApple=):
+  Wikipedia "CPUID" and a Geekbench Rosetta record; Linux kernel
+  =X86_FEATURE_WAITPKG= enumeration (CPUID leaf 7, ECX bit 5) for =UMWAIT=.
