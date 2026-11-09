@@ -3452,6 +3452,71 @@ fn reload_keeps_the_parked_link_preview_and_refreshes_it() {
     );
 }
 
+/// Point left the link for a plain row, so the preview shows the retained
+/// selection. A reload that changes the target's text asks for that
+/// selection again: the old text stays until the replacement is ready, then
+/// the new text replaces it without point returning to the link.
+#[test]
+fn reload_refreshes_the_retained_preview_with_point_off_the_link() {
+    let fixture = Fixture::new("reload-retained-preview");
+    let source = |body: &str| {
+        format!(
+            "#+STARTUP: showall\n* Origin\n[[*Beta][internal beta]]\n\nplain row\n\n* Beta\n{body}\n"
+        )
+    };
+    fs::write(fixture.path("a.org"), source("Old beta body")).unwrap();
+    let width = 210;
+    let mut session = session(&fixture, width);
+    let app = &mut session.navigation.app;
+    app.set_point_row(app.link_hits()[0].row);
+    app.toggle_link_preview();
+    settle_link_preview(app);
+    settle_highlighting(&mut session);
+    for _ in 0..2 {
+        publish_checked(&mut session, "settled internal preview");
+    }
+    let pane = |session: &SessionRuntime| session.frame.display.presented.link_preview.unwrap();
+    let shows = |session: &SessionRuntime, text: &str| {
+        preview_pane_text(session, pane(session))
+            .iter()
+            .any(|row| row.contains(text))
+    };
+    assert!(shows(&session, "Old beta body"));
+    let app = &mut session.navigation.app;
+    let plain = app
+        .view
+        .plain_rows()
+        .position(|row| row.contains("plain row"))
+        .unwrap();
+    app.set_point_row(plain);
+    settle_link_preview(app);
+    publish_checked(&mut session, "point on the plain row");
+    assert!(shows(&session, "Old beta body"), "the selection is retained");
+    fs::write(fixture.path("a.org"), source("New beta body")).unwrap();
+    let screen = session.frame.display.requested;
+    let visit = session.navigation.reload(screen.width, screen.height).unwrap();
+    session.navigation.finish_visit_for_test(visit, screen.width, screen.height);
+    super::super::fit_shown_document(&mut session.navigation, screen);
+    let generation = session.navigation.app.link_preview_generation().unwrap();
+    session.navigation.app.poll_link_preview(false, Duration::ZERO);
+    publish_checked(&mut session, "the frame right after the reload");
+    assert!(
+        shows(&session, "Old beta body"),
+        "the old preview stays until its replacement is ready"
+    );
+    let app = &mut session.navigation.app;
+    assert!(app.source.contains("New beta body"));
+    assert!(!app.link_hits().iter().any(|hit| hit.row == plain));
+    assert!(
+        app.link_preview_generation().unwrap() > generation,
+        "the new revision requests the retained selection again"
+    );
+    settle_link_preview(app);
+    publish_checked(&mut session, "the refreshed preview");
+    assert!(shows(&session, "New beta body"));
+    assert!(!shows(&session, "Old beta body"));
+}
+
 /// The window that runs the reload hands its own preview to the replacement
 /// view too: its rows stay through the reload and it requests the
 /// replacement without a point move.

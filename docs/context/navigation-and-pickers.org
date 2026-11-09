@@ -2733,8 +2733,12 @@ selected and parked, to its replacement view through one entry point
 (=App::adopt_link_preview_from=). Its cached requests and origin proofs belong
 to the old snapshot and are dropped when its next poll sees the new revision,
 while the shown provider stays until the replacement target is ready, without a
-point move; with no link at point it stays shown, as on an unlinked row. An
-inspection companion stays with its old document. A mode toggle invalidates a
+point move. With no link at point, the new revision requests the retained
+selection again by its label against the new document, in the link's old
+context (base directory, included member) when the same link text is still at
+its old prepared offset and relative to the visited file otherwise; the old
+preview stays shown until that replacement is ready. An inspection companion stays with its old
+document. A mode toggle invalidates a
 pending replacement before its first poll changes placement. Hover is
 revalidated against the same source link under the retained pointer after
 projection changes; moving the label away from that pointer clears hover. Shared

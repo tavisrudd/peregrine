@@ -23,6 +23,9 @@ pub(super) struct Companion {
     revision: Option<PreparedRevision>,
     offset: Option<LinkKey>,
     selected: Option<Target>,
+    /// The selected passive link, for asking again by label when a new
+    /// revision arrives while point is on no link.
+    selected_link: Option<SelectedLabel>,
     generation: u64,
     visible: bool,
     above: bool,
@@ -124,6 +127,43 @@ impl RetainedLink {
         })
     }
 }
+/// A selected link by its label. A source link also keeps where its text
+/// was, so a new revision that still has the same text there resolves it in
+/// the same context (base directory, included member).
+#[derive(Clone)]
+struct SelectedLabel {
+    anchor: bool,
+    label: String,
+    /// Prepared offset of the link's source text; owned links have none.
+    source: Option<usize>,
+}
+impl SelectedLabel {
+    fn of(fact: &PreviewLink<'_>) -> Self {
+        Self {
+            anchor: fact.anchor,
+            label: if fact.anchor {
+                format!("#{}", fact.target)
+            } else {
+                fact.target.to_owned()
+            },
+            source: (!fact.owned).then_some(fact.prepared_offset),
+        }
+    }
+    /// The prepared offset of this link in `document`, when its text is
+    /// still at the same place.
+    fn offset_in(&self, document: &OutlineDocument) -> Option<usize> {
+        let offset = self.source?;
+        // The source text is the label, without the anchor's `#`.
+        let text = if self.anchor {
+            self.label.get(1..)?
+        } else {
+            &self.label
+        };
+        let start = offset.checked_sub(document.canonical_range().start)?;
+        let end = start.checked_add(text.len())?;
+        (document.text_view().get(start..end) == Some(text)).then_some(offset)
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct LayoutEpoch {
     folds: u64,
@@ -189,6 +229,7 @@ impl Companion {
             revision: None,
             offset: None,
             selected: None,
+            selected_link: None,
             generation: 0,
             visible: false,
             above: false,
@@ -228,76 +269,97 @@ impl Companion {
             .selected
             .as_ref()
             .is_some_and(|target| target.key.0.as_os_str() != path.as_os_str());
-        let changed = !same_link || visit_changed || self.revision.as_ref() != Some(&revision);
+        let revision_changed = self.revision.as_ref() != Some(&revision);
+        let changed = !same_link || visit_changed || revision_changed;
         if changed {
             self.offset = fact.as_ref().map(LinkKey::of);
-            // Cached requests resolve against the old preparation. The shown
-            // preview stays until its replacement is ready (no loading
-            // state), and without a link at point it remains selected.
-            if self.revision.as_ref() != Some(&revision) {
+            // Cached requests resolve against the old preparation.
+            if revision_changed {
                 self.requests.clear();
             }
             self.revision = Some(revision);
-            self.selected = fact
-                .map(|fact| {
-                    let label = if fact.anchor {
-                        format!("#{}", fact.target)
-                    } else {
-                        fact.target.to_owned()
-                    };
-                    let origin = document
-                        .origins()
-                        .resolve(fact.prepared_offset)
-                        .map(|origin| origin.source);
-                    let resolved_target = document.link_target(Some(fact.prepared_offset), &label);
-                    let cached = self
-                        .requests
-                        .iter()
-                        .find(|cached| {
-                            cached.resolved_target == resolved_target
-                                && cached.target_text == label
-                                && cached.target.key.0.as_os_str() == path.as_os_str()
-                                && match (&cached.origin, &origin) {
-                                    (Some(a), Some(b)) => {
-                                        a.path == b.path
-                                            && std::sync::Arc::ptr_eq(&a.resource, &b.resource)
-                                    }
-                                    (None, None) => true,
-                                    _ => false,
-                                }
-                        })
-                        .map(|cached| cached.target.clone());
-                    match cached {
-                        Some(target) => target,
-                        None => {
-                            self.generation = self.generation.wrapping_add(1);
-                            let target = target::request_resolved(
-                                document.clone(),
-                                SelectedLink {
-                                    anchor: fact.anchor,
-                                    target: label.clone(),
-                                    prepared_offset: Some(fact.prepared_offset),
-                                },
-                                (path.to_owned(), resource_revision.clone()),
-                                self.generation,
-                                resolved_target.clone(),
-                            );
-                            if self.requests.len() == 4 {
-                                self.requests.pop_front();
-                            }
-                            self.requests.push_back(CachedTarget {
-                                resolved_target,
-                                origin,
-                                target_text: label.clone(),
-                                target: target.clone(),
-                            });
-                            target
-                        }
-                    }
-                })
-                .or_else(|| self.selected.take());
+            let link = match fact {
+                Some(fact) => Some((SelectedLabel::of(&fact), Some(fact.prepared_offset))),
+                // Without a link at point the last selection stays shown, as
+                // on an unlinked row. A new revision or visit asks for it
+                // again by label; the shown preview stays until the
+                // replacement is ready (no loading state).
+                None if revision_changed || visit_changed => {
+                    self.selected_link.clone().map(|selected| {
+                        let offset = selected.offset_in(document);
+                        (selected, offset)
+                    })
+                }
+                None => None,
+            };
+            if let Some((selected, prepared_offset)) = link {
+                let target =
+                    self.request_link(document, selected, prepared_offset, path, resource_revision);
+                self.selected = Some(target);
+            }
         }
         self.update_placement(rect, interval, changed)
+    }
+    /// The target for `label`, from the cached requests of this revision or
+    /// a new request; it becomes the selected link.
+    fn request_link(
+        &mut self,
+        document: &OutlineDocument,
+        selected: SelectedLabel,
+        prepared_offset: Option<usize>,
+        path: &std::path::Path,
+        resource_revision: &Option<String>,
+    ) -> Target {
+        let label = &selected.label;
+        let origin = prepared_offset
+            .and_then(|offset| document.origins().resolve(offset))
+            .map(|origin| origin.source);
+        let resolved_target = document.link_target(prepared_offset, label);
+        let cached = self
+            .requests
+            .iter()
+            .find(|cached| {
+                cached.resolved_target == resolved_target
+                    && cached.target_text == *label
+                    && cached.target.key.0.as_os_str() == path.as_os_str()
+                    && match (&cached.origin, &origin) {
+                        (Some(a), Some(b)) => {
+                            a.path == b.path && std::sync::Arc::ptr_eq(&a.resource, &b.resource)
+                        }
+                        (None, None) => true,
+                        _ => false,
+                    }
+            })
+            .map(|cached| cached.target.clone());
+        let target = match cached {
+            Some(target) => target,
+            None => {
+                self.generation = self.generation.wrapping_add(1);
+                let target = target::request_resolved(
+                    document.clone(),
+                    SelectedLink {
+                        anchor: selected.anchor,
+                        target: label.clone(),
+                        prepared_offset,
+                    },
+                    (path.to_owned(), resource_revision.clone()),
+                    self.generation,
+                    resolved_target.clone(),
+                );
+                if self.requests.len() == 4 {
+                    self.requests.pop_front();
+                }
+                self.requests.push_back(CachedTarget {
+                    resolved_target,
+                    origin,
+                    target_text: label.clone(),
+                    target: target.clone(),
+                });
+                target
+            }
+        };
+        self.selected_link = Some(selected);
+        target
     }
     fn allocation(rect: Rect, above: bool, below: bool) -> super::window::AuxiliaryAllocation {
         if below {
@@ -606,6 +668,7 @@ impl App {
         companion.explicit = true;
         companion.revision = Some(self.buffer.prepared_document().revision());
         companion.selected = Some(action.target());
+        companion.selected_link = None;
         companion.visible = false;
         companion.owner = Some(crate::event_trace::DeferredOwner::current());
         self.link_preview_space = LinkPreviewSpace::Below;

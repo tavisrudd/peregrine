@@ -1075,7 +1075,8 @@ fn replaced_origin_cancels_prepared_target_while_host_projection_is_pending() {
 }
 
 /// A replacement origin without a link at point keeps the last complete
-/// preview, as a move to an unlinked row does (`decision-no-loading-states`).
+/// preview shown (`decision-no-loading-states`) and asks for the retained
+/// selection again against the new document.
 #[test]
 fn replacing_origin_without_links_keeps_retained_provider() {
     let mut app = linked();
@@ -1100,7 +1101,12 @@ fn replacing_origin_without_links_keeps_retained_provider() {
     let rect = app.frame_layout().link_preview;
     let path = app.buffer.path().to_path_buf();
     let companion = app.link_preview.as_mut().unwrap();
+    let generation = companion.generation;
     companion.update(&replacement, None, &path, &None, rect, Duration::ZERO);
+    assert!(
+        companion.generation > generation,
+        "the new revision requests the retained selection again"
+    );
     assert!(companion.selected.is_some());
     assert!(companion.preview.displayed_target().is_some());
     assert!(app.frame_layout().link_preview.is_some());
