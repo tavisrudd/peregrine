@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1170
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1150 sub, 2026-11-09: long mouse binding names widen *help*'s key column at 54 columns
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c267-555c-7474-99b8-fda827bb0143
+:ADDED: [2026-11-09 Mon 15:21]
+:END:
+#+title: C1170 — *help* key column at phone width
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c267-555c-7474-99b8-fda7775fb03a
+:ADDED: [2026-11-09 Mon 15:21]
+:END:
+
+The =*help*= buffer at phone width (54 columns). Its binding tables share one key column per section, and long mouse binding names such as =<modeline-filename> <down-mouse-1>= make that column wide, so the descriptions wrap into a narrow strip and each binding takes several rows. =M-x= no longer shows mouse bindings (C1150), but =*help*= must keep them. Target: at narrow widths the key column is capped, as =M-x= already caps its key column on narrow frames with an ellipsis or by moving long keys onto their own row above the description, so descriptions keep a readable width. Reuse the narrow-frame key column rule in the =M-x= picker (=src/tui/command_palette.rs=) and the help table drawing in =src/tui/help.rs=.
+
+Origin: noticed by the C1150 sub, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c267-555c-7474-99b8-fda6d5523517
+:ADDED: [2026-11-09 Mon 15:21]
+:END:
+
+Allowed paths: =src/tui/help.rs=, the shared key-column rule, their tests, =README.md= if it describes =*help*= layout. Gate: a test at 54 columns that descriptions keep a minimum width; terminal check of =*help*= at 100 and 54 columns.
+
+* TODO *help* key column at phone width
+:PROPERTIES:
+:ID: org:01a1c267-555c-7474-99b8-fda55998797a
+:ADDED: [2026-11-09 Mon 15:21]
+:END:
+
+Cap or wrap the help key column at narrow widths through the rule M-x already uses.
