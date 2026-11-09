@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1135
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1102 spike (2026-11-09): since C369 BarrierProgress names the ingress module, which the WASIX build leaves out
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:03]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 09:21]
+  Note: 332d127da
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -65,10 +69,15 @@ doc, and the Makefile or check scripts. Gate: the browser build of main
 compiles and the demo starts in its documented headless check; native
 behaviour is unchanged; the new check fails on the old code.
 
-* TODO Restore the browser build
+* DONE Restore the browser build
 :PROPERTIES:
 :ID: org:01a1c103-fa84-748f-a893-ed5e2108c126
 :ADDED: [2026-11-09 Mon 08:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 09:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Fix the ingress dependency through the platform module, regenerate the lock, add the check.
