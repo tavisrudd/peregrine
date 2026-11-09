@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C424
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: mode-specific commands should not be globally registered; keep registration ownership separate from C423 availability filtering.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -18,6 +18,10 @@
 - Card state TODO → STARTED [2026-11-02 Mon 17:23]
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state STARTED → DONE [2026-11-09 Mon 14:42]
+  Note: Landed b2a55dec2..9fcbb9b18
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C424 — Register mode-specific commands with their modes
 #+date: 2026-10-07
@@ -51,10 +55,15 @@ that foreign mode commands are not globally registered, current-mode commands
 remain discoverable and unbound commands remain callable where supported.
 Keep state-dependent availability independent of registration ownership.
 
-* TODO Register mode-specific commands with their modes
+* DONE Register mode-specific commands with their modes
 :PROPERTIES:
 :ID: org:01a11951-2036-7108-95e0-6b5537c1528d
 :ADDED: [2026-10-07 Wed 19:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 14:42] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Audit global command ownership, define one mode-owned registration contract,
@@ -457,7 +466,7 @@ state, each command =M-x= may run is registered; a Rust buffer registers no
 Org, survey, directory or statistics command; the route lookup allocates
 nothing. A =*help*= test checks foreign major-mode rows are gone.
 
-The M-x ordering slice is not started.
+The M-x ordering slice landed with the rest; see the landing note below.
 
 Fast instruction guard against =b919b3ea0= on core 23, after the two
 follow-up commits: every motion case improved, by 0.4 to 0.7% of
@@ -514,3 +523,32 @@ Fast instruction guard against =b919b3ea0= on core 23 at =ba09afd0a=: no
 regression detected. Candidate-to-control instruction ratios per motion key
 were 0.993 to 0.996 in Org, Rust and statistics buffers at 170x48 and 54x30,
 with A/A nulls within 0.0003 of 1.
+
+** Landing 2026-11-09
+:PROPERTIES:
+:ID: org:01a1c243-2b58-7658-83a5-ca61c0f4d435
+:ADDED: [2026-11-09 Mon 14:42]
+:END:
+Delivered on main from =b2a55dec2= to =9fcbb9b18=, rebased onto current main by
+a new session after the original one went idle (opus-5.5-medium).
+- Mode command lists live on each major mode's descriptor in =src/mode.rs=,
+  beside its keys; routed command bodies sit in one fixed table in the
+  registry, and the survey minor mode's commands route to its one body from
+  the mode's own list. This replaces the =Registered= rows of the design
+  above, because main's import guard forbids viewer types in =src/mode.rs=
+  (supervisor's call; routes stay independent of registration, as review
+  round 1 decided).
+- =M-x= orders by history, then alphabetically. A query equal to a command's
+  whole name (short or =core/=-qualified) puts that command first, as Vertico
+  does; without it, typing =other-window= and RET ran
+  =open-link-other-window=. Supervisor's call under the Emacs-style UX rule,
+  pending Tavis's confirmation.
+- The history persists in =command-history= in the state directory (Tavis,
+  2026-11-04 and 2026-11-09): read and written on workers, at most 100
+  names; each write re-reads and merges the file, so several viewers keep
+  each other's commands and an unreadable file is never replaced.
+- Fast guard on the tip: instructions per key 0.5 to 0.9% lower than main
+  in every case.
+- Follow-ups: [[file:../C1164/index.org][C1164]] (a write running at quit can
+  be lost), [[file:../C1166/index.org][C1166]] (the zoxide menu's copied
+  directory command list).
