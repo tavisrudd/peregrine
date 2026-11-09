@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1135
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1102 spike (2026-11-09): since C369 BarrierProgress names the ingress module, which the WASIX build leaves out
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c103-fa84-748f-a893-ed6182181b50
+:ADDED: [2026-11-09 Mon 08:53]
+:END:
+#+title: C1135 — Browser build of main no longer compiles
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c103-fa84-748f-a893-ed6021fc8230
+:ADDED: [2026-11-09 Mon 08:53]
+:END:
+
+Browser demo: peregrine compiled to WebAssembly for the WASIX target
+([[file-rev:adfc0efcc:docs/context/browser-demo.org][browser platform doc]]).
+The browser build of main fails to compile. Since the C369 frame observer
+work, =BarrierProgress= in
+[[file-rev:adfc0efcc:src/tui/key_input.rs][key_input.rs]] names the =ingress=
+module (=input_ingress.rs=), which the WASIX build leaves out. The C1102
+spike found it while building the demo and added a stand-in type on its own
+branch only (commit =1aadc9e85= on =claude/C1102=). The demo is the public
+browser showcase (window plan, =decision-browser-wasm=); a broken build means
+any demo deploy or browser test silently stops working, and nothing in the
+native gate catches it.
+
+The spike also found that =browser-demo/viewer.lock= drifts behind main's
+optional dependencies, so the locked browser build fails when the manifest
+gains an optional dependency the WASIX registry cannot resolve.
+
+Target: the browser build of main compiles again with the browser's own
+form of the barrier progress type (behind the platform module, not a
+=cfg= sprinkled through the input code), the lock file is regenerated, and a
+cheap check (a =cargo check= for the WASIX target, or the demo's build script
+in check mode) runs as part of the workflow so the next break is caught when
+it lands.
+
+Reuse: the stand-in on =claude/C1102=; the platform module that already
+gates browser differences; =browser-demo/build.py=.
+
+Origin: found by the C1102 spike, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c103-fa84-748f-a893-ed5f392fa686
+:ADDED: [2026-11-09 Mon 08:53]
+:END:
+
+Allowed paths: =src/tui/key_input.rs= and the input modules it uses, the
+platform module, =browser-demo/= build files and lock, the browser context
+doc, and the Makefile or check scripts. Gate: the browser build of main
+compiles and the demo starts in its documented headless check; native
+behaviour is unchanged; the new check fails on the old code.
+
+* TODO Restore the browser build
+:PROPERTIES:
+:ID: org:01a1c103-fa84-748f-a893-ed5e2108c126
+:ADDED: [2026-11-09 Mon 08:53]
+:END:
+
+Fix the ingress dependency through the platform module, regenerate the lock, add the check.
