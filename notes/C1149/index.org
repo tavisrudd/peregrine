@@ -107,3 +107,16 @@ Checked in a private tmux server at 100 and 54 columns: =o= in a survey file
 the cap and row scrolling at 54 by 12, shrinking on =C-w=, cancel and accept),
 =M-x= and isearch in Org and Rust with long queries, and the directory window's
 echo-row prompt with its match count after the wrapped text.
+
+Fast-build instruction guard (=scripts/bench_fast.py= 4d04dcca against
+3705a3ee, quick gate): verdict regress, from one case. Source-view
+left-right motion in =src/tui.rs= at 170 by 48 costs about 0.29 per cent more
+instructions per key (about 280 of about 102,000), against an A/A null of
+0.02 per cent; the same motion at 54 by 30 is 0.13 per cent and passes the
+gate. Org motion and the =*interaction-stats*= buffer show no change. No
+prompt is open in these cases, so the wrapping painter does not run; the
+added per-frame work is one canvas field read and comparison in
+=reconcile_minibuffer_rows= and the extra =PanelSpace= field in layout
+requests. That work is far smaller than the measured delta, so the cause is
+not yet identified (code layout is a candidate); it needs a profile of the
+two retained fast arms before landing or an explicit acceptance.
