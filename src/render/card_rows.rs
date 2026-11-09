@@ -6,10 +6,10 @@
 //! write the rows first, through [`write`], so plain output, the viewer and
 //! the reference renderer share them.
 
+use super::faces;
 use super::provenance::{self, Kind, Run};
 use super::Drawn;
 use crate::document::structure::{is_card_id, CardMetadata, PropertySpan};
-use crate::tui::faces;
 use unicode_width::UnicodeWidthChar;
 
 /// The meta drawer properties a render presents as card rows, in row order
