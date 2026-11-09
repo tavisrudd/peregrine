@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1142
+:LANE:     peregrine
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c144-3fef-7483-8fad-629ea087090e
+:ADDED: [2026-11-09 Mon 10:03]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-11-09 Mon 10:04]
+  Note: needs an Apple Silicon Mac to run the C1139 plan
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:END:
+#+title: C1142 — Measure the WFE doorbell wait on a Mac
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c144-3fef-7483-8fad-629d4b4bd047
+:ADDED: [2026-11-09 Mon 10:03]
+:END:
+
+macOS sessions: the UI thread's wait for keystrokes and worker results. On
+Linux on AMD the UI thread waits on the doorbell word in user mode with
+=MWAITX= during the activity window (ADR 0002). The Darwin research on
+[[file:../C1139/index.org][C1139]] recommends the closest Apple Silicon
+equivalent: an exclusive pair load (=LDAXP=) of both doorbell words plus
+=WFE=, looped to the 250-microsecond slice deadline read from =CNTVCT_EL0=,
+with the socket wait kept as the fallback. It rests on cited sources only:
+nothing was measured, because this host is Linux x86-64. Apple cores wake
+from idle quickly and an informal M1 figure puts a kernel wake near 20
+microseconds, so the gain may be small, and the power cost of a
+~750,000-wakes-a-second wait loop is unknown.
+
+Target: run the measurement plan in the C1139 report
+(=report--darwin-monitored-wait.org=, section on the Mac plan) on an Apple
+Silicon Mac: port the C914 hop harness, compare the =WFE= wait against the
+socket and =os_sync_wait_on_address= paths at 50-microsecond and
+30-millisecond gaps with an A/A null, under contention and over SSH, and
+measure power with =powermetrics=; then adopt or reject the design against
+the plan's pass and fail criteria (power budget to be set by the user).
+
+Reuse: the sketch in the C1139 report, which compiles for
+=aarch64-apple-darwin=; =src/wake.rs= and its platform detection; the C914
+method.
+
+Origin: follow-up to the C1139 research, 2026-11-09. Needs access to an
+Apple Silicon Mac.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c144-3fef-7483-8fad-629ca6220b94
+:ADDED: [2026-11-09 Mon 10:03]
+:END:
+
+Experiment on a branch first; production code only if the plan's criteria
+pass. Gate: the plan's measurements recorded with spreads on at least one
+M-series Mac; a go or no-go against the criteria; if go, ADR 0002 gains the
+Darwin wait and the platform module selects it.
+
+* TODO Mac run of the wait plan
+:PROPERTIES:
+:ID: org:01a1c144-3fef-7483-8fad-629b37b13709
+:ADDED: [2026-11-09 Mon 10:03]
+:END:
+
+Run the C1139 plan on a Mac, decide, and land only on a pass.
