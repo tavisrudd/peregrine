@@ -349,24 +349,6 @@ pub(crate) fn unique_matches_checked(
     }
     Ok(matches)
 }
-/// Append a potentially long immutable label without losing worker cancellation.
-pub(crate) fn append_label(
-    target: &mut String,
-    text: &str,
-    permit: &WorkerPermit,
-) -> Result<(), String> {
-    let mut start = 0;
-    while start < text.len() {
-        permit.check()?;
-        let mut end = (start + 65536).min(text.len());
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        target.push_str(&text[start..end]);
-        start = end;
-    }
-    Ok(())
-}
 
 /// A unique node correspondence; only restoring a scope may use an ancestor.
 pub(crate) struct NodeMap {

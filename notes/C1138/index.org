@@ -65,3 +65,22 @@ on the fixture; a memory regression bounds key bytes per input byte.
 :END:
 
 Reproduce, rebuild keys from parent indices, prove reload matching unchanged, bound memory.
+
+Result: reload's position keys are interned. =PositionKeys= in
+[[file-rev:../../src/tui/source_view/reload.rs][reload.rs]] gives each distinct
+(parent key, qualified name) pair one number, borrowing the name from its
+outline, and a key is that number in fixed-width hex; =unique_matches= and
+=NodeMap= are unchanged. Two entries share a key exactly when the spelled-out
+keys were equal (bar a unit separator inside a name, which could alias
+before), and a test compares both forms on a Rust outline with duplicate names.
+
+| Deep JSON fixture (44 KB)             | Key bytes            |
+|---------------------------------------+----------------------|
+| Spelled-out keys, one outline         | 474.5 MB (10,800/B)  |
+| Interned keys, both outlines          | 0.85 MB (19/B)       |
+
+The spelled-out figure is worked out from the outline's key-length
+recurrence, not allocated. A reload of the fixture in a terminal peaked at
+55 MB RSS for the whole viewer. =append_label= in =src/position.rs= lost its
+only caller and is removed. Regressions: the fixture's key memory stays at
+most 32 bytes a byte of text; a reload with a zoom on an entry 255 levels deep keeps it.

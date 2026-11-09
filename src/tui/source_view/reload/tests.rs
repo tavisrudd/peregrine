@@ -606,3 +606,141 @@ fn reload_with_duplicate_symbol_names_maps_as_the_parse_path() {
     });
     job.wait_result().unwrap();
 }
+
+/// The source outline fuzzing input: 255 nested objects with 72-character
+/// keys above 8,000 empty arrays.
+const DEEP_KEYS_JSON: &str = include_str!("../../../../tests/fixtures/outline/json-deep-keys.json");
+
+fn json_view(text: &str) -> SourceView {
+    let link = FileLink {
+        path: PathBuf::from("deep-keys.json"),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    SourceView::from_resource(
+        &link,
+        &crate::mode::JSON_MODE,
+        100,
+        30,
+        None,
+        crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
+    )
+    .unwrap()
+}
+
+/// The spelled-out keys reload used to build: the parent's key, a unit
+/// separator and the entry's qualified name.
+fn as_nodes(keys: &[String]) -> Vec<crate::position::NodeKey<'_>> {
+    keys.iter().map(|key| (None, key.as_str(), false)).collect()
+}
+
+fn spelled_out_keys(symbols: &[Symbol], parents: &[usize]) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::with_capacity(symbols.len());
+    for (index, entry) in symbols.iter().enumerate() {
+        let parent = keys.get(parents[index]).map_or("", String::as_str);
+        keys.push(format!("{parent}\x1f{}", entry.qualified));
+    }
+    keys
+}
+
+#[test]
+fn interned_reload_keys_match_as_spelled_out_keys() {
+    let job = WorkerJob::spawn("Reload key equivalence regression", |permit| {
+        // Equal names under equal and different parents, roots and a
+        // reordered, renamed and duplicated new outline.
+        let original = "mod a {\n    fn twin() {}\n    mod inner { fn twin() {} }\n}\nmod b {\n    fn twin() {}\n}\nfn single() {}\nfn twin() {}\nfn twin() {}\nmod a {}\n";
+        let changed = "fn single() {}\nmod b {\n    fn twin() {}\n    fn other() {}\n}\nmod a {\n    mod inner { fn twin() {} }\n    fn twin() {}\n}\nfn twin() {}\n";
+        let mut old = rust_view("key-equivalence.rs", original);
+        let mut new = rust_view("key-equivalence.rs", changed);
+        ready_outline(&mut old, permit)?;
+        ready_outline(&mut new, permit)?;
+        let spelled = |view: &SourceView| spelled_out_keys(&view.outline, &view.outline_parents);
+        let (old_keys, new_keys) = (spelled(&old), spelled(&new));
+        let expected = unique_matches(&as_nodes(&old_keys), &as_nodes(&new_keys), permit)?;
+        let keys = PositionKeys::new(
+            [
+                (&old.outline[..], &old.outline_parents[..]),
+                (&new.outline[..], &new.outline_parents[..]),
+            ],
+            permit,
+        )?;
+        let interned = unique_matches(&keys.node_keys(0), &keys.node_keys(1), permit)?;
+        assert_eq!(interned, expected);
+        // Not vacuous: some entries match and some are ambiguous.
+        assert!(interned.iter().any(Option::is_some));
+        assert!(interned.iter().any(Option::is_none));
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
+
+#[test]
+fn deep_json_reload_keys_cost_a_bounded_multiple_of_the_text() {
+    let job = WorkerJob::spawn("Reload key memory regression", |permit| {
+        let mut old = json_view(DEEP_KEYS_JSON);
+        ready_outline(&mut old, permit)?;
+        let (symbols, parents) = (&old.outline[..], &old.outline_parents[..]);
+        assert_eq!(symbols.len(), 255 + 8000);
+        // What the spelled-out keys would have held, worked out without
+        // building them: each key was its parent's key, a separator and its
+        // own qualified name, so a leaf repeated every ancestor's name.
+        let mut lengths: Vec<usize> = Vec::with_capacity(symbols.len());
+        for (index, entry) in symbols.iter().enumerate() {
+            let parent = lengths.get(parents[index]).copied().unwrap_or(0);
+            lengths.push(parent + 1 + entry.qualified.len());
+        }
+        let spelled_out: usize = lengths.iter().sum();
+        assert!(
+            spelled_out / DEEP_KEYS_JSON.len() > 5_000,
+            "{spelled_out} spelled-out key bytes"
+        );
+        // Both outlines of a reload: the old one and an unchanged copy.
+        let keys = PositionKeys::new([(symbols, parents), (symbols, parents)], permit)?;
+        let bytes = keys.heap_bytes();
+        let per_byte = bytes / DEEP_KEYS_JSON.len();
+        eprintln!(
+            "TEMPMEASURE spelled={spelled_out} interned={bytes} text={}",
+            DEEP_KEYS_JSON.len()
+        );
+        // Each three-byte `[],` is one entry: one interning slot of about
+        // forty bytes (with the table's spare capacity) and a sixteen-digit
+        // key in each outline, about twenty a byte, where the spelled-out
+        // keys of one outline took about 10,800 a byte and grew with the
+        // nesting.
+        assert!(
+            per_byte <= 32,
+            "{bytes} reload key bytes for {} bytes of JSON ({per_byte} a byte)",
+            DEEP_KEYS_JSON.len()
+        );
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
+
+#[test]
+fn deep_json_reload_keeps_the_zoomed_entry() {
+    let job = WorkerJob::spawn("Deep JSON reload position regression", |permit| {
+        let mut old = json_view(DEEP_KEYS_JSON);
+        ready_outline(&mut old, permit)?;
+        let deep = old
+            .outline
+            .iter()
+            .position(|symbol| symbol.qualified.ends_with(" / [4000]"))
+            .unwrap();
+        assert_eq!(old.outline[deep].depth, 255);
+        old.zoom = Some(deep);
+        old.point = old.outline[deep].line;
+        old.rebuild_visibility(0);
+        let state = State::capture(&mut old);
+        let mut new = json_view(&format!("\n\n{DEEP_KEYS_JSON}"));
+        reload_into(&state, &mut new, permit)?;
+        let scope = new.zoom.expect("the deep entry keeps its scope");
+        assert_eq!(new.outline[scope].qualified, old.outline[deep].qualified);
+        assert_eq!(new.outline[scope].line, old.outline[deep].line + 2);
+        assert_eq!(new.point, new.outline[scope].line);
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}

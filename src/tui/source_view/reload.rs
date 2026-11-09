@@ -451,6 +451,71 @@ pub(in crate::tui) fn ready_outline(
         None => Ok(()),
     }
 }
+/// Reload position keys for an old and a new outline. Two entries share a
+/// key when their qualified names and every ancestor's are equal, as when the
+/// key spelled out the parent's key and the entry's qualified name, but each
+/// distinct (parent key, qualified name) pair is interned once, borrowing the
+/// name from its outline, and a key is that pair's number. A spelled-out key
+/// copied every ancestor's key, so key memory grew with depth times entries:
+/// about 475 MB an outline for the crafted deep JSON fixture. Interned keys
+/// cost a table entry and a fixed-width number per outline entry.
+pub(super) struct PositionKeys {
+    /// Each outline's keys, [`KEY_WIDTH`] hex digits per entry.
+    keys: [String; 2],
+    /// The interning table's peak heap bytes, freed before matching.
+    #[cfg(test)]
+    table_bytes: usize,
+}
+const KEY_WIDTH: usize = 2 * std::mem::size_of::<usize>();
+impl PositionKeys {
+    pub(super) fn new<'a>(
+        outlines: [(&'a [Symbol], &'a [usize]); 2],
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        let mut classes: HashMap<(Option<usize>, &'a str), usize> = HashMap::new();
+        let mut keys = [String::new(), String::new()];
+        let mut own = Vec::new();
+        for ((symbols, parents), keys) in outlines.into_iter().zip(&mut keys) {
+            own.clear();
+            own.reserve(symbols.len());
+            keys.reserve_exact(symbols.len() * KEY_WIDTH);
+            for (index, entry) in symbols.iter().enumerate() {
+                permit.check()?;
+                // A parent at or after its child marks a root, as in NodeMap.
+                let parent = own.get(parents[index]).copied();
+                let next = classes.len();
+                let class = *classes
+                    .entry((parent, entry.qualified.as_str()))
+                    .or_insert(next);
+                own.push(class);
+                for shift in (0..KEY_WIDTH).rev() {
+                    keys.push(char::from(
+                        b"0123456789abcdef"[(class >> (4 * shift)) & 0xf],
+                    ));
+                }
+            }
+        }
+        Ok(Self {
+            #[cfg(test)]
+            table_bytes: classes.capacity()
+                * (std::mem::size_of::<((Option<usize>, &str), usize)>() + 1),
+            keys,
+        })
+    }
+    fn node_keys(&self, side: usize) -> Vec<crate::position::NodeKey<'_>> {
+        (0..self.keys[side].len() / KEY_WIDTH)
+            .map(|index| {
+                let start = index * KEY_WIDTH;
+                (None, &self.keys[side][start..start + KEY_WIDTH], false)
+            })
+            .collect()
+    }
+    /// Heap bytes the keys hold: the interning table's slots and the keys.
+    #[cfg(test)]
+    pub(super) fn heap_bytes(&self) -> usize {
+        self.table_bytes + self.keys.iter().map(String::capacity).sum::<usize>()
+    }
+}
 pub(in crate::tui) struct Map<'a> {
     source: Arc<crate::resource::ResourceData>,
     target: Arc<crate::resource::ResourceData>,
@@ -478,36 +543,15 @@ impl<'a> Map<'a> {
             }
         };
         permit.check()?;
-        fn keys(
-            symbols: &[Symbol],
-            parents: &[usize],
-            permit: &WorkerPermit,
-        ) -> Result<Vec<String>, String> {
-            let mut keys: Vec<String> = Vec::with_capacity(symbols.len());
-            for (index, entry) in symbols.iter().enumerate() {
-                permit.check()?;
-                let parent = keys.get(parents[index]).map_or("", String::as_str);
-                let mut key = String::with_capacity(parent.len() + 1 + entry.qualified.len());
-                crate::position::append_label(&mut key, parent, permit)?;
-                key.push('\x1f');
-                crate::position::append_label(&mut key, &entry.qualified, permit)?;
-                keys.push(key);
-            }
-            Ok(keys)
-        }
-        let old_keys = keys(&old_outline.symbols, &old_outline.parents, permit)?;
-        let new_keys = keys(&view.outline, &view.outline_parents, permit)?;
-        let matches = unique_matches(
-            &old_keys
-                .iter()
-                .map(|key| (None, key.as_str(), false))
-                .collect::<Vec<_>>(),
-            &new_keys
-                .iter()
-                .map(|key| (None, key.as_str(), false))
-                .collect::<Vec<_>>(),
+        let keys = PositionKeys::new(
+            [
+                (&old_outline.symbols[..], &old_outline.parents[..]),
+                (&view.outline[..], &view.outline_parents[..]),
+            ],
             permit,
         )?;
+        let matches = unique_matches(&keys.node_keys(0), &keys.node_keys(1), permit)?;
+        drop(keys);
         let nodes = crate::position::NodeMap::new(
             (0..old_outline.symbols.len()).collect(),
             old_outline

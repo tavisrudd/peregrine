@@ -196,10 +196,16 @@ document facade. Resize continues to retain source caches and native owners.
   Capture keeps the old view's installed outline arrays (=PreparedOutline=
   Arcs, no copy) when that outline was ready without failure; =Map::new= maps
   from them and parses the old bytes only when the capture holds none, so a
-  reload parses only the new snapshot. The arrays belong to the captured
-  resource because a view never changes its resource, mode or outline after
-  construction: a reload adopts a new view, which starts with its outline not
-  ready. The compiler limits writes of the resource and mode to the
+  reload parses only the new snapshot. =PositionKeys= gives each outline
+  entry a reload key: entries share one when their qualified names and every
+  ancestor's are equal. Each distinct (parent key, qualified name) pair is
+  interned once, borrowing the name, so key memory is a table slot and a
+  fixed-width number per entry, about twenty bytes a byte of the deep JSON
+  fixture; keys that spelled out every ancestor grew with depth times
+  entries (about 475 MB an outline for that 44 KB file). The arrays belong
+  to the captured resource because a view never changes its resource, mode
+  or outline after construction: a reload adopts a new view, which starts
+  with its outline not ready. The compiler limits writes of the resource and mode to the
   =source_view= module: =SourceInterpretation= keeps both fields =pub(super)=,
   set once by the struct literal in =SourceView::open_in_mode=, and every reader
   elsewhere under =tui= goes through the read accessors =resource()= and
