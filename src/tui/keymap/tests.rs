@@ -1041,19 +1041,6 @@ fn direct_and_prefixed_file_commands_match() {
 }
 
 #[test]
-fn control_z_suspends_the_session() {
-    let mut map = Keymap::document_defaults();
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL)),
-        Resolution::Command(Command::Suspend)
-    );
-    assert_eq!(
-        map.feed(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE)),
-        Resolution::Unbound
-    );
-}
-
-#[test]
 fn undefined_sequence_does_not_fire_its_second_key() {
     let mut map = Keymap::document_defaults();
     assert_eq!(

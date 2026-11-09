@@ -694,7 +694,6 @@ impl Keymap {
             .unwrap();
         map.bind_kbd("M-RET", Command::EditInEditor).unwrap();
         map.bind_kbd("C-RET", Command::OpenLinkOtherWindow).unwrap();
-        map.bind_kbd("C-z", Command::Suspend).unwrap();
         for &(keys, command) in crate::mode::COMMAND_BINDINGS {
             map.bind_kbd(keys, command).unwrap();
         }

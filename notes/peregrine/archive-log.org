@@ -969,6 +969,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 13:10] [[file:../C999/index.org][C999]] — Cause was tmux escape-time 0; Tavis set it to 10 ms
 - [2026-11-09 Mon 13:10] [[file:../C901/index.org][C901]] — CANCELLED: Superseded by C1077 uniform rows (Tavis, 2026-11-09); branch kept as archive/C901-rendered-link-selection
 - [2026-11-09 Mon 13:10] [[file:../C1108/index.org][C1108]] — Tavis answered the four questions 2026-11-09; slices promoted
+- [2026-11-09 Mon 13:19] [[file:../C1152/index.org][C1152]] — C-z unbound; suspend-frame stays in M-x
 * meta
 :PROPERTIES:
 :LANE:     peregrine

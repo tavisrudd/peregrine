@@ -1675,7 +1675,7 @@ has no such keywords.
 | `]` (`next-buffer`)                            | Step forward through them                                     |
 | `M-r` (`toggle-fundamental-mode`)              | Toggle raw source and the buffer’s standard major mode        |
 | `M-RET`                                        | Open the current location in an editor                        |
-| `C-z`                                          | In the document and source views, suspend `pere` to the shell   |
+| `M-x suspend-frame` (unbound)                  | Suspend `pere` to the shell                                   |
 
 `q` (`M-x kill-buffer`) switches to the same buffer as `previous-buffer`,
 then releases the killed buffer's retained state in the background after the
@@ -1700,7 +1700,8 @@ retained across the round trip. Fundamental mode shows markup literally, includi
 Org headline markers and the complete `[[target][label]]` link syntax; those
 literal links are not clickable. The modeline identifies the active mode.
 
-`C-z` restores the terminal first; `fg` resumes a suspended `pere` with a full
+`suspend-frame` has no key, so `C-z` stays free for a tmux prefix. It
+restores the terminal first; `fg` resumes a suspended `pere` with a full
 redraw.
 
 #### Reloading files

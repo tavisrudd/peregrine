@@ -125,7 +125,7 @@ calling the existing Org-link editor adapter. A base path containing =::= fails
 explicitly at that text-only boundary rather than changing filename/selector
 meaning. Local viewer navigation retains those filename bytes as a path.
 
-- =src/tui/external.rs=: terminal enter/leave, =C-z= suspend, editor command
+- =src/tui/external.rs=: terminal enter/leave, suspend (=M-x suspend-frame=, unbound), editor command
   parsing and the URL opener.
   Session-owned =OpenerRequests= retains finite normal-pool handoffs with exact
   target, monotonic request ID and the job's initiating trace context. Admission

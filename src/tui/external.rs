@@ -4,7 +4,7 @@
 //! The interactive session owns raw input and either the alternate screen or
 //! an inline region. [`enter_terminal`] and [`leave_terminal`] are the only
 //! places that switch those modes, so startup, exit, a terminal editor and
-//! `C-z` share one path. [`with_terminal_released`] restores the shell's
+//! suspend share one path. [`with_terminal_released`] restores the shell's
 //! terminal while another program runs; the caller then repaints the UI.
 
 pub(super) mod editor;
@@ -198,7 +198,7 @@ mod terminal_modes {
                     Print("\x1b[?7h")
                 );
                 // With REPORT_EVENT_TYPES pushed, the terminal reports the
-                // release of the key that got us here (z of C-z, Enter of M-RET)
+                // release of the key that got us here (Enter of M-x or M-RET)
                 // as an escape sequence. Over a slow link that release can
                 // arrive after the pop, and the shell or editor that takes the
                 // terminal next would read it as typed text. Discard whatever

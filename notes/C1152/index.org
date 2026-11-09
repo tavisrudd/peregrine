@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1152
+:LANE:     peregrine
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-09: C-z is his tmux prefix; remove the binding, keep the command
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1f3-b413-75d9-a322-975be984f880
+:ADDED: [2026-11-09 Mon 13:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 13:19]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 13:19]
+  Note: C-z unbound; suspend-frame stays in M-x
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1152 — Leave suspend unbound
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1f3-b412-7499-87f9-c24154635373
+:ADDED: [2026-11-09 Mon 13:15]
+:END:
+
+Global keymap, document and source views. Today =C-z= runs
+=core/suspend-frame=, which stops =pere= and returns to the shell. Tavis uses
+=C-z= as his tmux prefix and disables suspend in his other tools, so the
+binding only gets in the way. Target: =C-z= is unbound; the command stays,
+reachable through =M-x suspend-frame=. The binding is one line in
+=Keymap::document_defaults= in =src/tui/keymap.rs=.
+
+Origin: Tavis, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1f3-b412-7499-87f9-c24010dc21bf
+:ADDED: [2026-11-09 Mon 13:15]
+:END:
+
+Allowed paths: =src/tui/keymap.rs=, its tests, =src/tui/external.rs=
+comments, =README.md=. Gate: fmt, clippy and the keymap and help
+tests (no test for the unbound key, per Tavis).
+
+* DONE Leave suspend unbound
+:PROPERTIES:
+:ID: org:01a1c1f3-b412-7499-87f9-c23f2fbdcd48
+:ADDED: [2026-11-09 Mon 13:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 13:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+
+Remove the =C-z= binding and its keymap test, and update the README key
+table and suspend paragraph.
