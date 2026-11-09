@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1138
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1131 (2026-11-09): reload keys copy every ancestor's qualified name; ~400 MB for the crafted JSON file
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :ID: org:01a1c12c-d0b1-7775-900f-afaa348a0ef8
 :ADDED: [2026-11-09 Mon 09:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 13:20]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1138 — Reload position keys grow with depth times entries
 #+date: 2026-11-09

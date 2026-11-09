@@ -86,7 +86,6 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
-- [[file:../C1138/index.org][C1138]] — Reload position keys grow with depth times entries (memory on reload of untrusted files).
 
 
 

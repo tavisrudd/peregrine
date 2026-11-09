@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1153
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-09: builds are painfully slow, especially with LTO; organise by sub-crates so features gate heavy dependencies
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1f7-e8a1-7264-a8c6-eae128c741ee
+:ADDED: [2026-11-09 Mon 13:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 13:20]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1153 — Split the main crate along the dependency graph to cut build times
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1f7-e8a1-7264-a8c6-eae0a3afbedb
+:ADDED: [2026-11-09 Mon 13:20]
+:END:
+
+Global: the build. Almost all code lives in the one main crate (=src/=); the
+workspace has only small leaf crates (=crates/pere-render=, =pere-text=,
+=pere-input=). Any edit recompiles the whole main crate, and release builds
+(thin LTO, one codegen unit, =target-cpu=native=) take long, so every
+agent's checks, the benchmark tiers and =make deploy= are slow, and they
+queue on the host-wide build lock.
+
+Target: a crate graph in which heavy, rarely changed parts (tree-sitter
+grammars and highlighting, the renderer, query and resource providers, the
+future Wasmtime extension host of C1109) are their own crates behind
+features where optional, so an edit to the viewer rebuilds only what depends
+on it, and features keep heavy optional dependencies out of ordinary builds.
+The release profile's LTO and codegen-unit settings are part of the
+question: what each costs in build time against its measured runtime gain.
+
+This card is research and a plan first: measure where build time goes today
+(=cargo build --timings=, per-crate and per-dependency times for dev, test
+and release builds, and the incremental rebuild after a typical one-file
+edit), propose the split as ordered slices with the expected saving of each,
+and name the module boundaries that would need trait or visibility changes.
+Reuse the leaf crates' pattern and C1109's =ext= feature decision (the
+extension crate stays out of default members; the main crate depends on it
+through an optional feature).
+
+Origin: Tavis, 2026-11-09, after the C1108 crate-graph answer.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1f7-e8a1-7264-a8c6-eadfccc41ca9
+:ADDED: [2026-11-09 Mon 13:20]
+:END:
+
+Research only: no source edits, no commits outside the card's report.
+Builds for timing go through =scripts/guarded-cargo= in a private target
+directory under =~/.cache/peregrine/=, and the supervisor schedules them
+around other agents' builds. Output: =report--crate-split.org= under this
+card with the measured breakdown, the proposed crate graph, slices in order
+with expected savings, the LTO/codegen trade-off with numbers, and the
+questions for Tavis. Gate: Tavis approves the plan; slices become cards.
+
+* TODO Split the main crate along the dependency graph to cut build times
+:PROPERTIES:
+:ID: org:01a1c1f7-e8a1-7264-a8c6-eadefa18276b
+:ADDED: [2026-11-09 Mon 13:20]
+:END:
+
+Measure, propose and write the report; stop at the report.

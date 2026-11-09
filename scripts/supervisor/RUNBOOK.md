@@ -596,6 +596,8 @@ commit card notes only when no worker's fast-forward is pending.
   it.
 - Claude sub-agents instead of Codex (Tavis, 2026-11-09): on days Tavis says
   so, Opus sub-agents work cards in `~/.cache/peregrine/worktrees/claude-C<ID>`
-  with the card brief, at most three at once; review and land as for a worker.
+  with the card brief, at most five at once (Tavis, 2026-11-09); the
+  supervisor schedules their builds and benchmarks as for Codex workers,
+  without the mailbox; review and land as for a worker.
 - A field-list copy struct (a "Facts" or "Params" struct mirroring another
   struct's fields) is duplication; prefer narrower visibility (C1072 fix round).
