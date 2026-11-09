@@ -75,6 +75,8 @@ These reproduction additions prioritize resource validation and wrong window
 or point state, then rejected content updates and lost narrow table cells.
 Cross-checkout fixture contamination follows the viewer-facing defects.
 
+- [[file:../C1138/index.org][C1138]] — Reload position keys grow with depth times entries (memory on reload of untrusted files).
+
 
 
 ** 2. Small fixes
@@ -156,7 +158,6 @@ lowest risk to highest.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 - [[file:../C1130/index.org][C1130]] — M-. in document and generated views.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
-- [[file:../C1123/index.org][C1123]] — JSON outline walks with one tree-sitter cursor.
 - [[file:../C1117/index.org][C1117]] — frame_check flags the README logo row.
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
 - [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
