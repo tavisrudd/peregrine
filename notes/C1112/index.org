@@ -10,7 +10,6 @@
 :ID: org:01a1b855-dd5f-7593-8c58-ffebdd64372d
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1112 — Guest outline through the host adapter
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

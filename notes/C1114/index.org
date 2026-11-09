@@ -10,7 +10,6 @@
 :ID: org:01a1b855-ddef-7432-9396-14e34a939529
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1114 — Extension startup guard and default-on decision
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

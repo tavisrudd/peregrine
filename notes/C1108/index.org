@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1108
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-11-07): turn the extension spikes into the first production slice of the host
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: plan done; user to answer four questions and promote slices
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state WAITING → DONE [2026-11-09 Mon 13:10]
+  Note: Tavis answered the four questions 2026-11-09; slices promoted
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1108 — Extension host first production slice plan
 #+date: 2026-11-07
@@ -292,3 +296,18 @@ New questions this plan raises, each recorded on its card:
   until C1115. It blocks only the user-visible part of C1112; without it the
   adapter lands reachable from tests only.
 - C1114: whether the deployed build carries the =ext= feature.
+
+Tavis's answers, 2026-11-09:
+- C1109: Wasmtime stays out of the default workspace gate. Tavis asked that
+  the split follow the crate graph: the extension leaf crate is left out of
+  the workspace's default members and the main crate depends on it only
+  through the optional =ext= feature, so ordinary builds never reach
+  Wasmtime and =make test-ext= turns the feature on.
+- C1110: commit the built guest fixtures with recorded hashes.
+- C1112: a manifest's outline may override a built-in mode's outline until
+  C1115 brings named derived modes.
+- C1114: whether deployed builds carry =ext= is decided after C1114 measures
+  its startup cost.
+- The command effect questions were answered the same day (window plan,
+  =decision-extension-contract=). C1109 to C1115 are promoted out of parked,
+  after C1105.

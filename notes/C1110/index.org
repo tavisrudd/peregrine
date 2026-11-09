@@ -10,7 +10,6 @@
 :ID: org:01a1b855-dccf-717f-b6ea-5a67350be261
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1110 — Extension engine, pooled instances and deadlines on workers
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

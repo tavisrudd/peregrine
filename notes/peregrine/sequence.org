@@ -54,6 +54,17 @@ C424, which reshapes mode command registration.
 - [[file:../C1105/index.org][C1105]] — Grammar handle leaves the Symbols trait.
 - [[file:../C1097/index.org][C1097]] — Runtime-registered names, commands and modes (after C424 and C1105).
 
+The user promoted the extension host slices (2026-11-09), in this order after
+C1105.
+
+- [[file:../C1109/index.org][C1109]] — Extension host crate, compile interface and artifact cache.
+- [[file:../C1110/index.org][C1110]] — Extension engine, pooled instances and deadlines on workers.
+- [[file:../C1111/index.org][C1111]] — Extension manifest, namespace and grants.
+- [[file:../C1112/index.org][C1112]] — Guest outline through the host adapter.
+- [[file:../C1113/index.org][C1113]] — Guest command effects through the dispatcher.
+- [[file:../C1114/index.org][C1114]] — Extension startup guard and default-on decision.
+- [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry.
+
 
 
 
@@ -93,6 +104,8 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
+- [[file:../C1150/index.org][C1150]] — M-x key column omits mouse bindings (Tavis, 2026-11-09).
+- [[file:../C1151/index.org][C1151]] — Tree rows elide with an ellipsis by default (Tavis, 2026-11-09).
 - [[file:../C1145/index.org][C1145]] — Capture the local time zone once at startup (UI-thread log path).
 - [[file:../C1146/index.org][C1146]] — Capture the working directory and install paths at startup.
 - [[file:../C1141/index.org][C1141]] — Project file picker checks recent files on the UI thread.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C901
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   Follow-up from the C897 review 2026-10-23; Tavis accepted first-link Enter for now
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,10 @@
   Note: Branch claude/C901 (2114d77b1) passes gates; search now moves the window cursor onto the generated row. Tavis: accept under decision-rendered-link-selection, or keep cursor in place?
   Agent: opus-5.5-medium
   Session-ID: 59828db6-5852-4483-9239-6ca1a554d1b7
+- Card state WAITING → CANCELLED [2026-11-09 Mon 13:10]
+  Note: Superseded by C1077 uniform rows (Tavis, 2026-11-09); branch kept as archive/C901-rendered-link-selection
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 13:37]--[2026-11-01 Sun 13:38] => 0:01
@@ -152,20 +156,30 @@ mouse should reach them like any buffer text, as in Emacs
 [[file:../C1077/index.org][C1077]]; this card resumes, is folded into its
 slices, or is cancelled once that design is approved.
 
-* TODO Destination regression
+* CANCELLED Destination regression
 :PROPERTIES:
 :ID: org:01a16a91-d990-75bb-9178-e7989f9dc62b
 :ADDED: [2026-10-23 Fri 14:01]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Add a failing test next to =card_with_groups=: search for the second ID on a
 =Groups:= row, accept, press Enter, and assert the opened destination is the
 second target. It fails on main because the first-link fallback wins.
 
-* TODO Rendered-selection fact
+* CANCELLED Rendered-selection fact
 :PROPERTIES:
 :ID: org:01a19fd5-c952-7270-932e-a1e1570a332b
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Expose the search's selected occurrence as a rendered-selection fact (row and
@@ -173,10 +187,15 @@ plain range) that survives acceptance, dies with the search session and is
 keyed to the projection generation. The fact lives on the search owner and is
 read through =LineLinks=; it holds no source bytes.
 
-* TODO Point link span consults the fact
+* CANCELLED Point link span consults the fact
 :PROPERTIES:
 :ID: org:01a19fd5-c952-7270-932e-a1e0f708acf6
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 =point_link_span= (or the adapter beside it) consults the fact when
@@ -184,10 +203,15 @@ read through =LineLinks=; it holds no source bytes.
 =links_on(row)= by plain range. A source-backed row keeps the source-point
 path; the destination regression passes.
 
-* TODO Invalidation and duplicate labels
+* CANCELLED Invalidation and duplicate labels
 :PROPERTIES:
 :ID: org:01a19fd5-c951-7153-bca2-3c0fd29dce06
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Tests cover query edit, cancellation, row movement, reflow and buffer
@@ -196,10 +220,15 @@ identical labels on one row selected by occurrence, unchanged =source_point()=
 before and after, and passive preview showing the second target through the
 shared fact.
 
-* TODO Guard, allocation test, screenshots and docs
+* CANCELLED Guard, allocation test, screenshots and docs
 :PROPERTIES:
 :ID: org:01a19fd5-c951-7153-bca2-3c0edaf0d53c
 :ADDED: [2026-11-02 Mon 22:15]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Run the fast instruction guard with its A/A null on the search-accept-Enter

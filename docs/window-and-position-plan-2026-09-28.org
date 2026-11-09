@@ -1292,6 +1292,15 @@ and colour follow the source-view wrap sigil under card C895).
   =Depends on:= rows too. Standing rule: no content rows are added after
   rendering, to avoid flicker and shifting rows; when a need for one arises,
   it is discussed with Tavis rather than refused by rote. Tavis, 2026-11-04.
+  Further answers, Tavis, 2026-11-09: textual indicators a reader might
+  search for (heading levels, TODO states) are readable text with stops;
+  sigils such as table borders, fold marks and anchor flags are pure
+  decoration. In plain output the body's =Title:= row replaces the plain
+  header's title line. Under =d= the raw drawer shows card IDs as typed, and
+  the rendered copy of a byte shown twice is always the canonical position.
+  =--plain= relabels card rows as default plain output does. Link selection
+  on generated rows needs no special code once those rows are ordinary
+  text, so C901 is cancelled.
   Design: [[file:../notes/C1077/index.org][C1077]].
 
 - <<decision-resource-alias-identity>> User direction, 2026-11-01: one
@@ -1356,6 +1365,15 @@ and colour follow the source-view wrap sigil under card C895).
     returns a serialized compiled artifact, and the runtime only ever loads
     such artifacts, so a separate compile-helper process can later replace
     the linked compiler without touching the runtime or its callers.
+  - Answers to the command effects audit on
+    [[file:../notes/C1098/index.org][C1098]] (Tavis, 2026-11-09): pointer hit
+    resolution and hovers stay in the core for now, but extensions will later
+    define their own pointer and hover handlers. Extensions may be granted
+    file writes; survey write-back need not stay core-only, and survey mode
+    would make a good example extension. External tools are limited to typed
+    host operations for now, without ruling out raw execution later.
+    Extensions may invoke every built-in command by name through the
+    dispatcher, quit and suspend included, with no extra grant.
 
 
 ** Compiled startup image

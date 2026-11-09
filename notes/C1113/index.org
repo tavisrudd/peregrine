@@ -10,7 +10,6 @@
 :ID: org:01a1b855-dda9-77a1-affb-ed0d9150258a
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1113 — Guest command effects through the dispatcher
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

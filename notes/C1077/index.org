@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1077
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-04, revisiting C901's generated-row handling
 :CREATED_BY: opus-5.5-medium
@@ -28,6 +28,10 @@
   Note: Revised design: five new decisions for Tavis
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state WAITING → DONE [2026-11-09 Mon 13:10]
+  Note: Design approved; answers 2026-11-09 in the window plan; slices to be filed
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1077 — Uniform access to generated and file-backed buffer rows
 #+date: 2026-11-04
@@ -79,10 +83,15 @@ a report under this card proposing the position model, the owners it changes,
 a migration order as card-sized slices, and the questions Tavis must decide.
 Gate: Tavis approves the design; implementation goes on follow-up cards.
 
-* TODO Uniform row model design
+* DONE Uniform row model design
 :PROPERTIES:
 :ID: org:01a1a7ee-1b11-73ac-aea2-fc5ca45ec94e
 :ADDED: [2026-11-04 Wed 11:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Survey how each subsystem treats generated rows today, compare with Emacs's
@@ -123,3 +132,23 @@ Tavis's answers to the report's eight decisions:
    flicker and shifting rows; when a need arises, it is discussed with Tavis
    rather than refused by rote.
 Recorded in the window plan's =decision-uniform-buffer-rows=.
+
+** Decisions 2026-11-09
+:PROPERTIES:
+:ID: org:01a1c1ee-4dff-7171-991d-64ab83c90368
+:ADDED: [2026-11-09 Mon 13:09]
+:END:
+Tavis's answers to the report's five open decisions:
+1. Indicators: textual indicators a reader might search for (heading levels,
+   TODO states) are readable text with stops; sigils (table borders, fold
+   marks, anchor flags) are pure decoration. This departs from the report's
+   recommendation, which made all indicator glyphs decoration.
+2. Plain output: the body's =Title:= row replaces the plain header's title
+   line.
+3. Under =d=, card IDs in the raw drawer show as typed.
+4. The rendered copy of a byte shown twice under =d= is always canonical.
+5. =--plain= relabels card rows as default plain output does.
+C901 is cancelled: once generated rows are ordinary text, link selection on
+them needs no special code. Recorded in the window plan's
+=decision-uniform-buffer-rows=. The design is approved; the report's
+migration slices become implementation cards.

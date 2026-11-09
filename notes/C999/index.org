@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C999
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis report 2026-10-31: yazi in the top tmux pane, pere below; pere's wheel events sometimes scroll yazi, never the reverse
 :CREATED_BY: opus-5.5-medium
@@ -27,6 +27,10 @@ CLOCK: [2026-10-31 Sat 12:04]--[2026-10-31 Sat 12:11] => 0:07
   Note: Cause found in tmux: wheel report split past escape-time (10 ms) goes to the active pane as keys; awaiting Tavis's escape-time change and a real Blink capture if it recurs
   Agent: opus-5.5-medium
   Session-ID: 3558ffb1-b20d-40c5-b107-a5a5d1a91856
+- Card state WAITING → DONE [2026-11-09 Mon 13:10]
+  Note: Cause was tmux escape-time 0; Tavis set it to 10 ms
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C999 — Wheel scrolls over pere sometimes reach the tmux pane above
 #+date: 2026-10-31
@@ -109,10 +113,15 @@ after the listed states and about two hours, with what to capture next time
 (Tavis can run a logging script when it recurs); or the cause is in tmux or
 yazi rather than pere.
 
-* TODO Wheel scrolls over pere sometimes reach the tmux pane above
+* DONE Wheel scrolls over pere sometimes reach the tmux pane above
 :PROPERTIES:
 :ID: org:01a19329-c39f-7089-9054-7d9001a97b85
 :ADDED: [2026-10-31 Sat 11:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Investigation recorded below; the cause found is tmux delivering a split

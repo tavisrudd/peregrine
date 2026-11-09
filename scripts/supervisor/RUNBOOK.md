@@ -591,5 +591,11 @@ commit card notes only when no worker's fast-forward is pending.
   stop, the QUESTION: protocol and cores per agent. A branch whose behaviour
   goes past a recorded user decision (C901 moved the window cursor onto a
   generated row) waits for Tavis, gate-clean, rather than landing.
+- `make browser-check` stays outside `make test` (Tavis, 2026-11-09): it
+  downloads a toolchain on first use; cards that touch the browser build run
+  it.
+- Claude sub-agents instead of Codex (Tavis, 2026-11-09): on days Tavis says
+  so, Opus sub-agents work cards in `~/.cache/peregrine/worktrees/claude-C<ID>`
+  with the card brief, at most three at once; review and land as for a worker.
 - A field-list copy struct (a "Facts" or "Params" struct mirroring another
   struct's fields) is duplication; prefer narrower visibility (C1072 fix round).

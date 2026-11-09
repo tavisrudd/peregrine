@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1104
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C1095 Wasmtime baseline (2026-11-06): a non-PIE link cut small-file --print startup by about 0.25 ms
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,10 @@
   Note: measured; user to decide the ASLR tradeoff
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state WAITING → CANCELLED [2026-11-09 Mon 13:10]
+  Note: Tavis declined non-PIE (ASLR loss); C1122 instead
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1104 — Position-dependent executable for faster startup
 #+date: 2026-11-06
@@ -61,10 +65,15 @@ Allowed paths: =.cargo/config.toml= or the Makefile build flags, =flake.nix=,
 ASLR tradeoff; a retained A/B comparison with an A/A null confirms the
 startup gain; the Nix build and =make deploy= still work.
 
-* TODO Non-PIE release build decision
+* CANCELLED Non-PIE release build decision
 :PROPERTIES:
 :ID: org:01a1b307-8cef-7494-a99a-194b4476ab49
 :ADDED: [2026-11-06 Fri 15:42]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-09 Mon 13:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Measure on a branch first (allowed before the user's decision); land only if the user accepts the ASLR tradeoff.

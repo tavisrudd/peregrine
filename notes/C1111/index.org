@@ -10,7 +10,6 @@
 :ID: org:01a1b855-dd15-7630-8315-6678085925c3
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1111 — Extension manifest, namespace and grants
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

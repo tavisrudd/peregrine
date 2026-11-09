@@ -10,7 +10,6 @@
 :ID: org:01a1b855-de35-737b-98b1-7ee33fcdb274
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
-#+filetags: :parked:
 #+title: C1115 — Extension commands and derived modes in the registry
 #+date: 2026-11-07
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED

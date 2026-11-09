@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1151
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-09 survey: make C1063's opt-in ellipsis the default at narrow widths
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1ef-7988-77f6-9bbc-2c64fd199475
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+#+title: C1151 — Tree rows elide with an ellipsis by default
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1ef-7988-77f6-9bbc-2c63065d6531
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Where: the outline tree (summoned beside or in place of the contents), most
+visibly at phone width. Today a tree row wider than the tree pane is hard-cut
+at the edge, so nothing shows that the row continues. C1063 added an opt-in
+ellipsis for rows that elide (the canvas's =text_mapped_elided=, used in
+=src/tui/outline_tree.rs=, with the =TreeDrawing= elided-row option), but the
+default is still the hard cut.
+
+Target: tree rows that do not fit end with an ellipsis by default, at every
+width, with pointer targets limited to the painted text (the shared painted
+extent), as C1063 already does for the opt-in case.
+
+Origin: Tavis, 2026-11-09, decision survey (carried from C1063).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1ef-7988-77f6-9bbc-2c62a2162eef
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Allowed paths: =src/tui/outline_tree.rs=, the tree drawing options and their
+callers, their tests, =README.md= and =docs/context/navigation-and-pickers.org=
+where they describe tree rows.
+Gate: tests that a long tree row ends in an ellipsis and its click target
+stops before it; a terminal check at 100 and 54 columns.
+
+* TODO Tree rows elide with an ellipsis by default
+:PROPERTIES:
+:ID: org:01a1c1ef-7988-77f6-9bbc-2c61b27a58cb
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Make the elided drawing the tree's default and remove the hard-cut path if
+nothing else needs it; keep one drawing path.

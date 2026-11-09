@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1150
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-09 survey: drop mouse bindings from M-x, keep them in *help*
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c1ef-7952-733e-a83e-1bcc9f9fb207
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+#+title: C1150 — M-x key column omits mouse bindings
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c1ef-7952-733e-a83e-1bcb7df33529
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Where: the =M-x= command picker, on desktop and phone widths. Today each
+command row's key column lists every binding of the command, mouse bindings
+included, so the modeline file name's mouse keys make the column wide on
+desktop and push command names and doc strings right. Mouse bindings are
+rarely what someone looking up a command wants to type.
+
+Target: the =M-x= key column lists keyboard bindings only; =*help*= keeps
+listing mouse bindings. Reuse the keymap's key labels
+(=key_label= in =src/tui/keymap.rs=) and the one function that renders
+binding lists for the picker; filter there with an explicit option rather
+than a second copy of the list.
+
+Origin: Tavis, 2026-11-09, decision survey (asked after C1129).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c1ef-7952-733e-a83e-1bca8f01daff
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Allowed paths: the =M-x= picker and the binding-label code it uses, their
+tests, =README.md= if it describes the key column.
+Gate: a test that a command bound to both a key and a mouse event shows only
+the key in =M-x= and both in =*help*=; a terminal check at 100 and 54 columns.
+
+* TODO M-x key column omits mouse bindings
+:PROPERTIES:
+:ID: org:01a1c1ef-7952-733e-a83e-1bc9dce028ff
+:ADDED: [2026-11-09 Mon 13:10]
+:END:
+
+Find where =M-x= builds a command's key column, leave out mouse, wheel and
+hover bindings there through an option on the shared binding list, and
+cover it with the gate's test.
