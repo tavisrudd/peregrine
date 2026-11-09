@@ -118,11 +118,7 @@ pub(super) fn search_root(permit: &WorkerPermit, path: &Path) -> io::Result<Path
 
 fn repo_roots(permit: &WorkerPermit, current: &Path) -> io::Result<Vec<PathBuf>> {
     checked(permit)?;
-    let absolute = if current.is_absolute() {
-        current.to_owned()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(current)
-    };
+    let absolute = crate::paths::absolute_from_working_directory(current);
     let mut roots = vec![search_root(permit, &absolute)?];
     for ancestor in absolute.parent().into_iter().flat_map(Path::ancestors) {
         checked(permit)?;
@@ -136,11 +132,7 @@ fn repo_roots(permit: &WorkerPermit, current: &Path) -> io::Result<Vec<PathBuf>>
 fn related_map(permit: &WorkerPermit, current: &Path, roots: &[PathBuf]) -> io::Result<RelatedMap> {
     checked(permit)?;
     let mut map = RelatedMap::default();
-    let absolute = if current.is_absolute() {
-        current.to_owned()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(current)
-    };
+    let absolute = crate::paths::absolute_from_working_directory(current);
     let outermost = roots.last().map(PathBuf::as_path);
     for directory in absolute.parent().into_iter().flat_map(Path::ancestors) {
         checked(permit)?;
@@ -217,11 +209,13 @@ pub(super) fn resolve_path(
         }
     } else {
         checked(permit)?;
-        let absolute = if current.is_absolute() {
-            current.to_owned()
-        } else {
-            std::env::current_dir()?.join(current)
-        };
+        if current.is_relative() && crate::paths::working_directory().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the startup working directory is unknown",
+            ));
+        }
+        let absolute = crate::paths::absolute_from_working_directory(current);
         let parent = absolute.parent().unwrap_or(Path::new("."));
         candidates.push(normalize_path(&parent.join(filename)));
         for root in roots.iter().chain(&related.repos) {

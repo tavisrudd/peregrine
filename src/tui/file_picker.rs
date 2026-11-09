@@ -160,11 +160,7 @@ pub(super) enum Action {
 /// query until its root and provisional candidates can be prepared together
 /// by a worker. Link activation uses the permit-required resolver instead.
 fn picker_related_alt_root(current: &Path) -> Option<PathBuf> {
-    let absolute = if current.is_absolute() {
-        current.to_owned()
-    } else {
-        std::env::current_dir().unwrap_or_default().join(current)
-    };
+    let absolute = crate::paths::absolute_from_working_directory(current);
     let nearest = absolute
         .ancestors()
         .find(|candidate| {

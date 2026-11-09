@@ -761,16 +761,18 @@ fn find_readme(exe_dir: Option<&Path>, checkout: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// A link to the README's usage section, when the package installed it or
-/// the checkout the viewer was built from still has it.
-fn readme_link() -> Option<OrgInline> {
-    let exe = std::env::current_exe().ok();
-    let readme = find_readme(
-        exe.as_deref().and_then(Path::parent),
-        Path::new(env!("CARGO_MANIFEST_DIR")),
-    )?;
+/// The README path to link, resolved once at startup from the directory of
+/// the running executable: the installed copy, else the build checkout's.
+pub(super) fn readme_target(exe_dir: Option<&Path>) -> Option<PathBuf> {
+    let readme = find_readme(exe_dir, Path::new(env!("CARGO_MANIFEST_DIR")))?;
     // Resolve `..` so the link shows and opens a plain path.
-    let readme = readme.canonicalize().unwrap_or(readme);
+    Some(readme.canonicalize().unwrap_or(readme))
+}
+
+/// A link to the README's usage section, when the package installed it or
+/// the checkout the viewer was built from had it at startup.
+fn readme_link() -> Option<OrgInline> {
+    let readme = super::bootstrap::startup_paths().readme.as_deref()?;
     Some(OrgInline::Link {
         target: format!("file:{}::#use", readme.to_str()?),
         label: "README, Use".to_owned(),

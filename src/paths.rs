@@ -26,12 +26,17 @@ pub(crate) fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
 pub(crate) struct StartupPaths {
     pub(crate) home: Option<PathBuf>,
     pub(crate) git_config: [Option<PathBuf>; 4],
+    /// The process working directory at startup. The viewer never changes
+    /// it, so relative paths resolve against this spelling for the whole
+    /// session, even if the directory is renamed meanwhile.
+    pub(crate) working_directory: Option<PathBuf>,
 }
 
 impl StartupPaths {
     pub(crate) fn new(
         home: Option<PathBuf>,
         git_home: Option<&Path>,
+        working_directory: Option<PathBuf>,
         mut var: impl FnMut(&str) -> Option<OsString>,
     ) -> Self {
         // Potential inputs in ignore's lookup order, including its fallbacks.
@@ -51,6 +56,7 @@ impl StartupPaths {
                 xdg.map(|xdg| xdg.join("git/config")),
                 Some(system),
             ],
+            working_directory,
         }
     }
 }
@@ -73,6 +79,42 @@ pub(crate) fn home_dir() -> Option<std::borrow::Cow<'static, Path>> {
         None => env::var_os("HOME")
             .map(PathBuf::from)
             .map(std::borrow::Cow::Owned),
+    }
+}
+
+/// The working directory captured at startup; `None` when it could not be
+/// read then. Unit tests that run before any capture read the live value,
+/// which no test changes.
+pub(crate) fn working_directory() -> Option<std::borrow::Cow<'static, Path>> {
+    match startup_paths() {
+        Some(paths) => paths
+            .working_directory
+            .as_deref()
+            .map(std::borrow::Cow::Borrowed),
+        None => uncaptured_working_directory(),
+    }
+}
+
+#[cfg(test)]
+fn uncaptured_working_directory() -> Option<std::borrow::Cow<'static, Path>> {
+    env::current_dir().ok().map(std::borrow::Cow::Owned)
+}
+
+// `cli::run` captures before dispatch, so production never reaches this.
+#[cfg(not(test))]
+fn uncaptured_working_directory() -> Option<std::borrow::Cow<'static, Path>> {
+    None
+}
+
+/// `path` made absolute against the startup working directory; a relative
+/// path stays relative when that directory is unknown.
+pub(crate) fn absolute_from_working_directory(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_owned();
+    }
+    match working_directory() {
+        Some(directory) => directory.join(path),
+        None => path.to_owned(),
     }
 }
 
@@ -226,8 +268,9 @@ pub(crate) fn display_path(path: &Path) -> String {
     display_path_filesystem_probe();
     let absolute = path.canonicalize().unwrap_or_else(|_| {
         display_path_filesystem_probe();
-        env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
+        working_directory()
+            .as_deref()
+            .unwrap_or(Path::new("."))
             .join(path)
     });
     if let Some(root) = absolute.ancestors().find(|candidate| {

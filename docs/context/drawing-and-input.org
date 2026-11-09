@@ -1099,6 +1099,8 @@ Tree-only views and viewport previews answer with their selected position.
   from or the global registry own appear with their M-x invocation,
   including core/bury-buffer; every minor mode's commands are listed too,
   but a foreign major mode's are not.
+  Its README link target (the copy installed beside the executable, else the
+  build checkout's) is resolved once by the startup environment capture.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
   controls dropped), using the neutral =text::escape_end= sequence grammar. Row effects (current line, matches, hover, pulse) are

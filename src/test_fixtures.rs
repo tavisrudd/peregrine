@@ -86,6 +86,7 @@ pub(crate) const TEST_ONLY_SOURCES: &[&str] = &[
     "src/test_fixtures.rs",
     "src/test_executable.rs",
     "src/test_executable/tests.rs",
+    "src/test_root.rs",
     "src/query/provider/tests.rs",
     "src/directory/tests.rs",
     "src/tui/alloc_regression.rs",

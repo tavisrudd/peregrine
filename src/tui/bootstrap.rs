@@ -36,10 +36,19 @@ pub(super) struct StartupPaths {
     pub(super) config_dir: Option<PathBuf>,
     pub(super) state_dir: Option<PathBuf>,
     pub(super) faces_file: Option<(PathBuf, bool)>,
+    /// The README that `*help*` links, resolved from the executable's
+    /// location; installs do not move during a session.
+    pub(super) readme: Option<PathBuf>,
 }
 
 impl StartupPaths {
-    fn capture(mut var: impl FnMut(&str) -> Option<std::ffi::OsString>) -> Self {
+    /// `working_directory` and `executable` are the process's own at startup;
+    /// the viewer has no `cd` and its executable does not move.
+    fn capture(
+        mut var: impl FnMut(&str) -> Option<std::ffi::OsString>,
+        working_directory: Option<PathBuf>,
+        executable: Option<&Path>,
+    ) -> Self {
         let home = var("HOME").map(PathBuf::from);
         // Match ignore's home resolution, including the account fallback.
         #[allow(deprecated)]
@@ -47,6 +56,7 @@ impl StartupPaths {
         let shared = std::sync::Arc::new(crate::paths::StartupPaths::new(
             home,
             git_home.as_deref(),
+            working_directory,
             &mut var,
         ));
         let config_dir = var("XDG_CONFIG_HOME")
@@ -67,11 +77,13 @@ impl StartupPaths {
                     .as_ref()
                     .map(|dir| (dir.join("faces.toml"), false))
             });
+        let readme = super::help::readme_target(executable.and_then(Path::parent));
         Self {
             shared,
             config_dir,
             state_dir,
             faces_file,
+            readme,
         }
     }
 }
@@ -126,7 +138,11 @@ impl Environment {
     fn capture() -> &'static Self {
         static ENVIRONMENT: std::sync::OnceLock<Environment> = std::sync::OnceLock::new();
         ENVIRONMENT.get_or_init(|| {
-            let paths = StartupPaths::capture(|name| std::env::var_os(name));
+            let paths = StartupPaths::capture(
+                |name| std::env::var_os(name),
+                std::env::current_dir().ok(),
+                std::env::current_exe().ok().as_deref(),
+            );
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
             environment.pool_affinity_error =
@@ -176,7 +192,7 @@ impl Environment {
                     var(name)
                 }
             },
-            std::env::current_dir().ok(),
+            paths.shared.working_directory.clone(),
         ));
         let ui_active_wait =
             var("PERE_UI_ACTIVE_WAIT").as_deref() != Some(std::ffi::OsStr::new("off"));
@@ -1016,11 +1032,17 @@ pub(super) fn initialize<'a>(
         frame_state::InitialResource::default()
     };
     let navigation_defaults = std::sync::Arc::new(crate::resource::NavigationContext {
-        directory: entry_launch
-            .as_ref()
-            .map_or_else(std::env::current_dir, |launch| {
-                Ok(launch.invocation_directory.clone())
-            })?,
+        directory: match entry_launch.as_ref() {
+            Some(launch) => launch.invocation_directory.clone(),
+            None => crate::paths::working_directory()
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::NotFound,
+                        "could not read the current directory at startup",
+                    )
+                })?
+                .into_owned(),
+        },
         project_root: None,
     });
     let mut runtime = frame_state::SessionRuntime {

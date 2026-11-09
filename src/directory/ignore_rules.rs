@@ -147,8 +147,8 @@ impl Rules {
             return rules;
         }
         // The walker matched the global file relative to the process working
-        // directory and ignored it when that is unknown.
-        if let Ok(cwd) = std::env::current_dir() {
+        // directory (captured at startup) and ignored it when that is unknown.
+        if let Some(cwd) = crate::paths::working_directory() {
             match global_excludes_path(permit) {
                 Ok(Some(path)) => rules.global = load_file(&path, &cwd, &mut false, permit),
                 Ok(None) => {}

@@ -9,8 +9,27 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
             capture_startup_paths(std::sync::Arc::new(super::StartupPaths::new(
                 (case == "captured").then(|| PathBuf::from("/captured-home")),
                 None,
+                (case == "captured").then(|| PathBuf::from("/captured-cwd")),
                 |_| None,
             )));
+        }
+        // Relative paths resolve against the captured working directory; a
+        // captured absence leaves them relative rather than asking again.
+        let relative = Path::new("missing/file.org");
+        let expected_absolute = match case.as_str() {
+            "captured" => PathBuf::from("/captured-cwd/missing/file.org"),
+            "absent" => relative.to_owned(),
+            _ => std::env::current_dir().unwrap().join(relative),
+        };
+        assert_eq!(
+            super::absolute_from_working_directory(relative),
+            expected_absolute
+        );
+        if case == "captured" {
+            assert_eq!(
+                super::display_path(relative),
+                "/captured-cwd/missing/file.org"
+            );
         }
         let expected = match case.as_str() {
             "captured" => Some(Path::new("/captured-home")),
@@ -408,7 +427,7 @@ fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
     let home = std::path::Path::new("/account");
     for value in [None, Some(std::ffi::OsString::new())] {
         assert_eq!(
-            StartupPaths::new(None, Some(home), |_| value.clone()).git_config,
+            StartupPaths::new(None, Some(home), None, |_| value.clone()).git_config,
             [
                 None,
                 Some(home.join(".gitconfig")),
@@ -417,7 +436,7 @@ fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
             ]
         );
         assert_eq!(
-            StartupPaths::new(None, None, |_| value.clone()).git_config,
+            StartupPaths::new(None, None, None, |_| value.clone()).git_config,
             [None, None, None, Some("/etc/gitconfig".into())]
         );
     }

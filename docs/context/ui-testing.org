@@ -266,8 +266,8 @@ choom -n 1000 -- python3 scripts/picker_memory_check.py --binary CANDIDATE --out
 
 - A retained binary (=~/.cache/peregrine/bin/peregrine-<rev>=) opens the viewer
   on a terminal regardless of its name. Piped output prints; pass =--print=
-  to print on a terminal. Its =*help*= links the README only while the build
-  checkout still exists; the Nix package installs the README beside the binary.
+  to print on a terminal. Its =*help*= links the README only when the build
+  checkout existed at launch; the Nix package installs the README beside the binary.
 - Find UI bugs before the user does. Beyond the fixed case, exercise the
   features around the change (Org, Markdown and source files; scrolling,
   resizing down to tiny sizes, folds, search, links, narrowing, pickers) and

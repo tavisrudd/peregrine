@@ -506,13 +506,17 @@ fn spent_admission_checks_allocate_nothing() {
 #[test]
 fn captured_settings_preserve_empty_absent_and_explicit_values() {
     use super::{Environment, StartupPaths};
-    let paths = StartupPaths::capture(|name| match name {
-        "HOME" => Some("/captured".into()),
-        "XDG_CONFIG_HOME" => Some("".into()),
-        "XDG_STATE_HOME" => Some("/state".into()),
-        "PERE_FACES" => Some("/faces/custom.toml".into()),
-        _ => None,
-    });
+    let paths = StartupPaths::capture(
+        |name| match name {
+            "HOME" => Some("/captured".into()),
+            "XDG_CONFIG_HOME" => Some("".into()),
+            "XDG_STATE_HOME" => Some("/state".into()),
+            "PERE_FACES" => Some("/faces/custom.toml".into()),
+            _ => None,
+        },
+        None,
+        None,
+    );
     assert_eq!(
         paths.config_dir.as_deref(),
         Some(std::path::Path::new("/captured/.config/peregrine"))
@@ -537,7 +541,7 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
     );
     assert_eq!(settings.editor[0].as_deref(), Some("my-editor --wait"));
     assert!(settings.editor_provider(Default::default()).is_ok());
-    let absent = StartupPaths::capture(|_| None);
+    let absent = StartupPaths::capture(|_| None, None, None);
     assert!(
         absent.config_dir.is_none() && absent.state_dir.is_none() && absent.faces_file.is_none()
     );
@@ -547,18 +551,52 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
     assert!(settings.tmux_pane.is_none());
 }
 
+#[test]
+fn startup_capture_keeps_working_directory_and_installed_readme() {
+    use super::StartupPaths;
+    let root = crate::test_fixtures::fixture_temp_root()
+        .join(format!("pere-startup-install-{}", std::process::id()));
+    let bin = root.join("bin");
+    let doc = root.join("share/doc/peregrine");
+    for directory in [&bin, &doc] {
+        std::fs::create_dir_all(directory).unwrap();
+    }
+    std::fs::write(doc.join("README.md"), "installed").unwrap();
+    let launch = std::path::PathBuf::from("/launch/directory");
+    let paths = StartupPaths::capture(|_| None, Some(launch.clone()), Some(&bin.join("pere")));
+    assert_eq!(paths.shared.working_directory.as_ref(), Some(&launch));
+    // `..` is resolved, so the link names the installed file plainly.
+    assert_eq!(paths.readme, Some(doc.join("README.md")));
+    std::fs::remove_dir_all(&root).unwrap();
+    let unknown = StartupPaths::capture(|_| None, None, None);
+    assert!(unknown.shared.working_directory.is_none());
+}
+
 /// Search syntax rather than strings: comments and fixture strings do not
 /// count, and cfg(test) items remain excluded even in mixed production files.
+/// Process facts fixed for the session: environment variables, the working
+/// directory, the executable's path and the home and temporary directories.
+const RUNTIME_ENVIRONMENT_CALLS: [&str; 8] = [
+    "env::var",
+    "env::var_os",
+    "env::vars",
+    "env::vars_os",
+    "env::current_dir",
+    "env::current_exe",
+    "env::home_dir",
+    "env::temp_dir",
+];
+
 fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
     fn visit(node: tree_sitter::Node<'_>, path: &str, source: &str, calls: &mut Vec<String>) {
         // The grammar can reject newer Rust syntax. Unknown syntax containing
         // an environment lookup fails closed rather than escaping the scan.
-        if node.is_error()
-            && node
-                .utf8_text(source.as_bytes())
-                .unwrap()
-                .contains("env::var")
-        {
+        if node.is_error() && {
+            let text = node.utf8_text(source.as_bytes()).unwrap();
+            RUNTIME_ENVIRONMENT_CALLS
+                .iter()
+                .any(|call| text.contains(call))
+        } {
             calls.push(format!(
                 "{path}:{}: unparsed environment lookup",
                 node.start_position().row + 1
@@ -572,10 +610,15 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                 .unwrap();
             // Existing startup-only entry points, plus the explicitly approved
             // HOME fallback for CLI startup and isolated test executables.
+            // The CLI's picker, standard-input and Org-link-repair commands
+            // read the working directory once before any viewer starts.
             if matches!(
                 (path, name),
                 ("src/tui/bootstrap.rs", "capture")
                     | ("src/cli.rs", "run_arguments")
+                    | ("src/cli.rs", "run")
+                    | ("src/cli.rs", "read_stdin_buffer")
+                    | ("src/fix_org_links.rs", "run")
                     | ("src/cli.rs", "color_forced")
                     | ("src/tui/interaction_timing.rs", "full_usage_requested")
                     | ("src/worker/affinity.rs", "capture")
@@ -591,7 +634,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                 .chars()
                 .filter(|ch| !ch.is_whitespace())
                 .collect();
-            if ["env::var", "env::var_os", "env::vars", "env::vars_os"]
+            if RUNTIME_ENVIRONMENT_CALLS
                 .iter()
                 .any(|suffix| text.ends_with(suffix))
             {
@@ -696,6 +739,27 @@ fn environment_guard_finds_transitive_and_post_test_module_reads() {
 }
 
 #[test]
+fn environment_guard_finds_process_path_queries() {
+    let code = r#"
+        fn capture() { std::env::current_dir(); std::env::current_exe(); }
+        fn labels() { std::env::current_dir(); }
+        fn help() { let exe = env::current_exe(); }
+        fn home() { std::env::home_dir(); }
+        fn temporary() { std::env::temp_dir(); }
+        fn spawn(command: &mut Command) { command.current_dir("/"); }
+    "#;
+    let calls = runtime_environment_calls("src/shared.rs", code);
+    assert_eq!(calls.len(), 6, "{calls:#?}");
+    let calls = runtime_environment_calls("src/tui/bootstrap.rs", code);
+    let lines: Vec<_> = calls
+        .iter()
+        .map(|call| call.split(':').nth(1).unwrap())
+        .collect();
+    assert_eq!(lines, ["3", "4", "5", "6"], "{calls:#?}");
+    assert!(calls[1].ends_with("env::current_exe"));
+}
+
+#[test]
 fn startup_exemptions_leave_other_functions_guarded() {
     for (path, startup) in [
         ("src/tui/bootstrap.rs", "capture"),
@@ -716,13 +780,14 @@ fn startup_exemptions_leave_other_functions_guarded() {
 fn active_wait_switch_is_captured_once_and_off_disables_the_whole_path() {
     use super::{Environment, StartupPaths};
     for (value, enabled) in [(None, true), (Some("on"), true), (Some("off"), false)] {
-        let environment = Environment::from_environment(StartupPaths::capture(|_| None), |name| {
-            if name == "PERE_UI_ACTIVE_WAIT" {
-                value.map(Into::into)
-            } else {
-                None
-            }
-        });
+        let environment =
+            Environment::from_environment(StartupPaths::capture(|_| None, None, None), |name| {
+                if name == "PERE_UI_ACTIVE_WAIT" {
+                    value.map(Into::into)
+                } else {
+                    None
+                }
+            });
         assert_eq!(environment.ui_active_wait, enabled);
     }
 }
@@ -736,10 +801,12 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
         (Some("bad"), None),
     ] {
         let environment =
-            Environment::from_environment(StartupPaths::capture(|_| None), |name| match name {
-                "PERE_UI_ACTIVE_WAIT" => Some("off".into()),
-                "PERE_UI_WAIT_HINT" => value.map(Into::into),
-                _ => None,
+            Environment::from_environment(StartupPaths::capture(|_| None, None, None), |name| {
+                match name {
+                    "PERE_UI_ACTIVE_WAIT" => Some("off".into()),
+                    "PERE_UI_WAIT_HINT" => value.map(Into::into),
+                    _ => None,
+                }
             });
         assert!(!environment.ui_active_wait);
         assert_eq!(environment.ui_wait_hint, expected);
@@ -749,12 +816,14 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
 #[test]
 fn scroll_capability_rejects_unknown_transports_and_browser() {
     use super::{Environment, StartupPaths};
-    let captured =
-        Environment::from_environment(StartupPaths::capture(|_| None), |name| match name {
+    let captured = Environment::from_environment(
+        StartupPaths::capture(|_| None, None, None),
+        |name| match name {
             "TERM" => Some("xterm-kitty".into()),
             "KITTY_WINDOW_ID" => Some("1".into()),
             _ => None,
-        });
+        },
+    );
     assert_eq!(
         captured.terminal.focus_preservation,
         crate::platform::FocusPreservation::Unknown
