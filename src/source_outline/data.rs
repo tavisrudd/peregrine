@@ -2,10 +2,13 @@
 //! TOML tables and keys are useful anchors even when their values are scalars.
 
 use super::Symbol;
-use tree_sitter::Node;
+use std::borrow::Cow;
+use std::num::NonZeroU16;
+use tree_sitter::{Node, TreeCursor};
 
 fn end_line(node: Node<'_>) -> usize {
-    node.end_position().row + usize::from(node.end_position().column > 0)
+    let end = node.end_position();
+    end.row + usize::from(end.column > 0)
 }
 
 fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
@@ -13,6 +16,10 @@ fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
 }
 
 fn compact(value: &str) -> String {
+    // At most 72 bytes is at most 72 characters: kept whole, uncounted.
+    if value.len() <= 72 {
+        return value.to_owned();
+    }
     let mut label: String = value.chars().take(72).collect();
     if value.chars().count() > 72 {
         label.push('…');
@@ -20,9 +27,16 @@ fn compact(value: &str) -> String {
     label
 }
 
-fn json_string(node: Node<'_>, source: &[u8]) -> String {
-    serde_json::from_slice::<String>(&source[node.byte_range()])
-        .unwrap_or_else(|_| text(node, source).trim_matches('"').to_owned())
+/// A JSON string's value, or its text without quotes when it does not
+/// decode. Text without a backslash is its own value (decoding would only
+/// strip the quotes or fail), so only escaped strings are decoded.
+fn json_string<'a>(node: Node<'_>, source: &'a [u8]) -> Cow<'a, str> {
+    let text = text(node, source);
+    let unquoted = || Cow::Borrowed(text.trim_matches('"'));
+    if !text.contains('\\') {
+        return unquoted();
+    }
+    serde_json::from_str::<String>(text).map_or_else(|_| unquoted(), Cow::Owned)
 }
 
 /// The label shown for an entry and the names a `symbol:` path segment
@@ -76,139 +90,322 @@ fn push(
     result.len() - 1
 }
 
-fn object_name(node: Node<'_>, source: &[u8]) -> Option<String> {
-    let mut cursor = node.walk();
-    for pair in node
-        .named_children(&mut cursor)
-        .filter(|child| child.kind() == "pair")
-    {
-        let (Some(key), Some(value)) = (
-            pair.child_by_field_name("key"),
-            pair.child_by_field_name("value"),
-        ) else {
-            continue;
-        };
-        let key = json_string(key, source);
-        if matches!(key.as_str(), "name" | "label" | "id" | "title" | "key")
-            && value.kind() == "string"
-        {
-            return Some(compact(&json_string(value, source)));
-        }
-    }
-    None
-}
-
 /// Deepest listed JSON nesting. Containers below it are summarised by one
 /// marker entry so neither the walk nor the qualified names grow with the
 /// input.
 const JSON_MAX_DEPTH: usize = 256;
 
-/// One listed container child: the node the entry spans, its entry, and the
-/// container whose children come next.
-struct JsonItem<'t> {
-    span: Node<'t>,
-    entry: Entry,
-    value: Node<'t>,
+/// What the JSON walk needs to know about a node's kind.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsonKind {
+    Other,
+    Object,
+    Array,
+    Pair,
+    String,
 }
 
-/// The container children of an object or array that the outline lists.
-fn json_items<'t>(node: Node<'t>, source: &[u8]) -> Vec<JsonItem<'t>> {
-    let mut items = Vec::new();
-    let mut cursor = node.walk();
-    match node.kind() {
-        "object" => {
-            for pair in node
-                .named_children(&mut cursor)
-                .filter(|child| child.kind() == "pair")
-            {
-                let (Some(key), Some(value)) = (
-                    pair.child_by_field_name("key"),
-                    pair.child_by_field_name("value"),
-                ) else {
-                    continue;
-                };
-                if matches!(value.kind(), "object" | "array") {
-                    let label = compact(&json_string(key, source));
-                    items.push(JsonItem {
-                        span: pair,
-                        entry: Entry::named(label),
-                        value,
-                    });
+/// The grammar's kind ids and field ids the walk compares, resolved once
+/// per outline so the walk never compares kind names.
+struct JsonGrammar {
+    kinds: Vec<JsonKind>,
+    /// The tree has no ERROR or MISSING node, so a pair ends where its
+    /// value ends: tree-sitter leaves a trailing comment outside the node.
+    clean: bool,
+    key: Option<NonZeroU16>,
+    value: Option<NonZeroU16>,
+}
+
+impl JsonGrammar {
+    fn new(root: Node<'_>) -> Self {
+        let language = root.language();
+        // By name, as `Node::kind` compares: every id with the name counts.
+        let kinds = (0..language.node_kind_count())
+            .map(|id| {
+                let name = u16::try_from(id)
+                    .ok()
+                    .and_then(|id| language.node_kind_for_id(id));
+                match name {
+                    Some("object") => JsonKind::Object,
+                    Some("array") => JsonKind::Array,
+                    Some("pair") => JsonKind::Pair,
+                    Some("string") => JsonKind::String,
+                    _ => JsonKind::Other,
                 }
-            }
+            })
+            .collect();
+        Self {
+            kinds,
+            clean: !root.has_error(),
+            key: language.field_id_for_name("key"),
+            value: language.field_id_for_name("value"),
         }
-        "array" => {
-            for (number, value) in node.named_children(&mut cursor).enumerate() {
-                if !matches!(value.kind(), "object" | "array") {
-                    continue;
-                }
-                let position = format!("[{number}]");
-                let entry = match object_name(value, source) {
-                    Some(name) => Entry {
-                        label: format!("{position} {name}"),
-                        name,
-                        aliases: vec![position],
-                    },
-                    None => Entry::named(position),
-                };
-                items.push(JsonItem {
-                    span: value,
-                    entry,
-                    value,
-                });
-            }
-        }
-        _ => {}
     }
-    items
+
+    fn kind(&self, node: Node<'_>) -> JsonKind {
+        self.kinds
+            .get(usize::from(node.kind_id()))
+            .copied()
+            .unwrap_or(JsonKind::Other)
+    }
+
+    /// Whether the pair `pair` may hold a value whose last byte is one of
+    /// `ends`: an object or array value ends with its bracket and a string
+    /// with its quote. In a clean tree the pair's last byte answers this
+    /// without stepping into the pair; otherwise every pair may.
+    fn may_end_with(&self, pair: Node<'_>, source: &[u8], ends: &[u8]) -> bool {
+        !self.clean
+            || pair
+                .end_byte()
+                .checked_sub(1)
+                .and_then(|last| source.get(last))
+                .is_some_and(|byte| ends.contains(byte))
+    }
+
+    fn container(&self, node: Node<'_>) -> bool {
+        matches!(self.kind(node), JsonKind::Object | JsonKind::Array)
+    }
+
+    /// The first key and first value child of the pair under `cursor`, as
+    /// `child_by_field_name` finds them; the cursor ends where it started.
+    fn pair_fields<'t>(&self, cursor: &mut TreeCursor<'t>) -> (Option<Node<'t>>, Option<Node<'t>>) {
+        let (mut key, mut value) = (None, None);
+        if !cursor.goto_first_child() {
+            return (key, value);
+        }
+        loop {
+            if let Some(field) = cursor.field_id() {
+                if key.is_none() && Some(field) == self.key {
+                    key = Some(cursor.node());
+                } else if value.is_none() && Some(field) == self.value {
+                    value = Some(cursor.node());
+                }
+            }
+            if (key.is_some() && value.is_some()) || !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+        cursor.goto_parent();
+        (key, value)
+    }
+
+    /// The display name of the object under `cursor`: the string value of
+    /// its first `name`, `label`, `id`, `title` or `key` member. The cursor
+    /// ends where it started.
+    fn object_name(&self, cursor: &mut TreeCursor<'_>, source: &[u8]) -> Option<String> {
+        if !cursor.goto_first_child() {
+            return None;
+        }
+        let mut name = None;
+        loop {
+            let node = cursor.node();
+            if node.is_named()
+                && self.kind(node) == JsonKind::Pair
+                && self.may_end_with(node, source, b"\"")
+            {
+                if let (Some(key), Some(value)) = self.pair_fields(cursor) {
+                    if self.kind(value) == JsonKind::String
+                        && matches!(
+                            &*json_string(key, source),
+                            "name" | "label" | "id" | "title" | "key"
+                        )
+                    {
+                        name = Some(compact(&json_string(value, source)));
+                        break;
+                    }
+                }
+            }
+            if !cursor.goto_next_sibling() {
+                break;
+            }
+        }
+        cursor.goto_parent();
+        name
+    }
 }
 
-/// A container being listed: its remaining items, their depth and the symbol
-/// they nest under. Frames live on the heap, so nesting depth costs no thread
-/// stack, and each holds only its parent's index, not its ancestry.
-struct JsonFrame<'t> {
-    items: std::vec::IntoIter<JsonItem<'t>>,
+/// A container being listed: its listed depth, the symbol its entries nest
+/// under, how many named children of an array came before the cursor, and
+/// how many steps up lead from its children back to the node the outer
+/// container lists (one from an array element, two from a pair's value).
+/// Frames live on the heap and hold no ancestry, so nesting depth costs no
+/// thread stack.
+struct JsonFrame {
+    array: bool,
     depth: usize,
     parent: Option<usize>,
+    position: usize,
+    climb: u8,
 }
 
-fn json_outline(root: Node<'_>, source: &[u8], result: &mut Vec<Symbol>) {
+/// An array element's position label, `[n]`, in one exact allocation.
+fn array_position(number: usize) -> String {
+    use std::fmt::Write;
+    let digits = number.checked_ilog10().map_or(1, |log| log as usize + 1);
+    let mut position = String::with_capacity(digits + 2);
+    let _ = write!(position, "[{number}]");
+    position
+}
+
+/// The entry for the child of `frame`'s container under `cursor`, when it
+/// is listed, and the pair's value when the child is a member (an array
+/// element is its own value). The cursor ends where it started.
+fn json_item<'t>(
+    grammar: &JsonGrammar,
+    cursor: &mut TreeCursor<'t>,
+    frame: &mut JsonFrame,
+    source: &[u8],
+) -> Option<(Entry, Option<Node<'t>>)> {
+    let node = cursor.node();
+    if !node.is_named() {
+        return None;
+    }
+    if frame.array {
+        let number = frame.position;
+        frame.position += 1;
+        // Only an object has members to name it: a pair is never an
+        // array's child, not even in error recovery.
+        let kind = grammar.kind(node);
+        if !matches!(kind, JsonKind::Object | JsonKind::Array) {
+            return None;
+        }
+        let position = array_position(number);
+        let name = (kind == JsonKind::Object && frame.depth < JSON_MAX_DEPTH)
+            .then(|| grammar.object_name(cursor, source))
+            .flatten();
+        let entry = match name {
+            Some(name) => Entry {
+                label: [position.as_str(), " ", name.as_str()].concat(),
+                name,
+                aliases: vec![position],
+            },
+            None => Entry::named(position),
+        };
+        return Some((entry, None));
+    }
+    if grammar.kind(node) != JsonKind::Pair || !grammar.may_end_with(node, source, b"}]") {
+        return None;
+    }
+    let (Some(key), Some(value)) = grammar.pair_fields(cursor) else {
+        return None;
+    };
+    if !grammar.container(value) {
+        return None;
+    }
+    let label = compact(&json_string(key, source));
+    Some((Entry::named(label), Some(value)))
+}
+
+/// Moves `cursor` from a node down to its child `child`; when that is not
+/// among its children the cursor stays where it was.
+fn down_to<'t>(cursor: &mut TreeCursor<'t>, child: Node<'t>) -> bool {
+    if !cursor.goto_first_child() {
+        return false;
+    }
+    loop {
+        if cursor.node() == child {
+            return true;
+        }
+        if !cursor.goto_next_sibling() {
+            cursor.goto_parent();
+            return false;
+        }
+    }
+}
+
+/// The outline of the JSON value under `cursor`, walked in one
+/// pass of that cursor: an entry for each object member and array element
+/// whose value is itself an object or array.
+fn json_walk(
+    grammar: &JsonGrammar,
+    cursor: &mut TreeCursor<'_>,
+    source: &[u8],
+    result: &mut Vec<Symbol>,
+) {
+    let array = match grammar.kind(cursor.node()) {
+        JsonKind::Object => false,
+        JsonKind::Array => true,
+        _ => return,
+    };
+    if !cursor.goto_first_child() {
+        return;
+    }
     let mut stack = vec![JsonFrame {
-        items: json_items(root, source).into_iter(),
+        array,
         depth: 0,
         parent: None,
+        position: 0,
+        climb: 0,
     }];
     let mut truncated = false;
-    while let Some(frame) = stack.last_mut() {
+    loop {
+        // The cursor is on a child of the innermost container.
+        let node = cursor.node();
+        let frame = stack.last_mut().expect("a container is open");
         let (depth, parent) = (frame.depth, frame.parent);
-        let Some(item) = frame.items.next() else {
-            stack.pop();
-            continue;
-        };
-        if depth >= JSON_MAX_DEPTH {
-            // One marker for the whole file, in place of everything deeper.
-            if !truncated {
-                truncated = true;
-                let entry =
-                    Entry::named(format!("… nesting beyond {JSON_MAX_DEPTH} levels omitted"));
-                push(result, item.span, depth, entry, parent);
+        if let Some((entry, value)) = json_item(grammar, cursor, frame, source) {
+            if depth >= JSON_MAX_DEPTH {
+                // One marker for the whole file, in place of everything deeper.
+                if !truncated {
+                    truncated = true;
+                    let entry =
+                        Entry::named(format!("… nesting beyond {JSON_MAX_DEPTH} levels omitted"));
+                    push(result, node, depth, entry, parent);
+                }
+            } else {
+                let index = push(result, node, depth, entry, parent);
+                // The container to list next, with the cursor on it.
+                let (container, climb) = match value {
+                    None => (Some(node), 1),
+                    Some(value) => (down_to(cursor, value).then_some(value), 2),
+                };
+                if let Some(container) = container {
+                    if cursor.goto_first_child() {
+                        stack.push(JsonFrame {
+                            array: grammar.kind(container) == JsonKind::Array,
+                            depth: depth + 1,
+                            parent: Some(index),
+                            position: 0,
+                            climb,
+                        });
+                        continue;
+                    }
+                    // A container without children: back to `node`.
+                    if climb == 2 {
+                        cursor.goto_parent();
+                    }
+                }
             }
-            continue;
         }
-        let index = push(result, item.span, depth, item.entry, parent);
-        stack.push(JsonFrame {
-            items: json_items(item.value, source).into_iter(),
-            depth: depth + 1,
-            parent: Some(index),
-        });
+        // Next child, closing every container that has no more.
+        while !cursor.goto_next_sibling() {
+            let Some(frame) = stack.pop() else {
+                return;
+            };
+            if stack.is_empty() {
+                return;
+            }
+            for _ in 0..frame.climb {
+                cursor.goto_parent();
+            }
+        }
     }
 }
 
 pub(crate) fn json(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
     let mut result = Vec::new();
-    if let Some(value) = root.named_child(0) {
-        json_outline(value, source, &mut result);
+    let grammar = JsonGrammar::new(root);
+    let mut cursor = root.walk();
+    // The document's first named child is the value the outline lists.
+    if !cursor.goto_first_child() {
+        return result;
     }
+    while !cursor.node().is_named() {
+        if !cursor.goto_next_sibling() {
+            return result;
+        }
+    }
+    json_walk(&grammar, &mut cursor, source, &mut result);
     result
 }
 

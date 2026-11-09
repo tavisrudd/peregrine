@@ -860,7 +860,7 @@ fn deep_json_keys_cost_a_bounded_multiple_of_the_text() {
 
 /// A JSON document like the guest-boundary measurements' corpus: modules
 /// with nested objects, named array entries, escapes and non-ASCII keys.
-fn synthetic_json(bytes: usize) -> String {
+pub(super) fn synthetic_json(bytes: usize) -> String {
     let mut out = String::from("{\n  \"modules\": [\n");
     let mut item = 0usize;
     while out.len() < bytes {

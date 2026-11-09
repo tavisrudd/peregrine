@@ -865,9 +865,18 @@ separate allocation cost. Source-worker lifecycle regressions live in
   display (the C1106 range fact table) would remove the per-entry copy, but
   every consumer of =Symbol::qualified= (the =M-.= picker, tree search,
   reload's position keys, zoom matching) borrows it as a string today.
-- The JSON outline walks containers with an explicit heap stack, so nesting costs
-  no worker thread stack (a stack overflow aborts the process). It lists at most 256
-  levels and ends the listing with one marker entry. The Elisp outline likewise
+- The JSON outline walks the tree in one pass of one =TreeCursor=, with an
+  explicit heap stack of open containers, so nesting costs no worker thread
+  stack (a stack overflow aborts the process). It compares kind and field ids
+  resolved once per outline, finds a pair's key and value and an array
+  element's naming member by stepping that cursor, and decodes only keys
+  that contain an escape; it allocates only the entries' own strings. In a
+  tree without errors it skips members whose last byte shows a scalar value
+  without stepping into them. It takes about two thirds of the time of the
+  node-API walk it replaced (per-container cursors and item lists,
+  =child_by_field_name=, a decode per key); the rest is tree-sitter's cursor
+  steps, which a full cursor pass cannot avoid. It lists
+  at most 256 levels and ends the listing with one marker entry. The Elisp outline likewise
   keeps child cursors on a bounded heap stack. It descends through at most 256
   nested =progn=, =eval-and-compile= or =with-eval-after-load= groups, emits one
   omission marker at the first deeper group and continues with later siblings.
