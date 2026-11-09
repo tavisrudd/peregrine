@@ -78,3 +78,46 @@ named.
 :END:
 
 Find every runtime host and environment check, classify it, and draft cards for the ones to move.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c173-56a7-70aa-b243-703bb19cb24b
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+The full classification, with sites, heat and guard coverage, is in
+[[file:report--runtime-host-checks.org][the runtime host check report]], as
+of =c17f9b045=.
+
+- Already once at startup: 21 rows. Every direct =env::var= / =var_os= read
+  in production sits in a startup capture or a pre-viewer command; CPU
+  feature detection, topology, terminal identity and config files are also
+  read once.
+- Should move to startup: 10 rows, none per input event or per frame. They
+  are indirect, so the source scan guard misses them: =chrono::Local= reads
+  =TZ= and =lstat=s =/etc/localtime= (at most once a second per thread) on
+  the UI thread for each message-log entry, some modeline relayouts and file
+  opens; =env::current_dir= and =env::current_exe= run after startup in
+  =*help*=, the file picker, path labels, link resolution and directory
+  scans; the =ignore= dependency reads four Git environment variables and
+  parses every Git config on each directory scan.
+- Should be compile time: none. All nine runtime =cfg!= uses are already
+  constants.
+- Legitimately runtime: 14 rows (terminal size on resize, current CPU, nice
+  value, tmux clients, language-server state, editor description, terminal
+  ownership, per-spawn =PATH= search). No code searches =PATH= or probes a
+  tool's presence; each tool is started by name at its use site on a worker.
+
+Follow-up cards, by heat:
+- [[file:../C1145/index.org][C1145]]: capture the local time zone at startup
+  and guard =chrono::Local=.
+- [[file:../C1146/index.org][C1146]]: capture the working directory and the
+  README path at startup and widen the guard to other =std::env= process
+  facts.
+- [[file:../C1147/index.org][C1147]]: reuse the global excludes path while
+  the Git config stamps are unchanged.
+
+Guard gaps: it matches only the four =env::var= forms, scans only =src/=,
+cannot see dependency reads (chrono, ignore, =Command= environment copies),
+misses glob imports of =std::env=, exempts the =tmux_pick= files whole, and
+no guard covers non-environment host probes (CPUID, password database,
+sysfs), which all run once today.

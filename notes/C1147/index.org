@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1147
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1144 runtime host check audit (2026-11-09)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a056144c1b4a44612
+:ID: org:01a1c170-8b11-71e1-897b-03206e7b959e
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+#+title: C1147 — Reuse the global excludes path across directory scans
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c170-8b11-71e1-897b-031f14bb4e78
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Global, on a worker, in every directory scan that applies Git ignore rules
+(the =x d= directory picker, project file scans and listings). Each scan
+builds its rules in
+[[file-rev:c17f9b045:src/directory/ignore_rules.rs][Rules::load]], which
+finds the user's global excludes file through
+=ignore::gitignore::gitconfig_excludes_path=. That dependency function reads
+=GIT_CONFIG_GLOBAL=, =GIT_CONFIG_SYSTEM=, =XDG_CONFIG_HOME= and =HOME= from
+the live process environment (falling back to a password-database lookup
+through =std::env::home_dir= when =HOME= is unset), then opens and parses
+the global, home, XDG and system Git configs in full. It does all of this
+again on every scan. The background-work context doc records the live
+environment reads as a pre-existing exception, and
+[[file:../C975/index.org][C975]] decided not to add a Git config parser of
+our own; before the call, the scan already =stat=s every candidate config
+from the startup-captured list (=admit_git_config=).
+
+Why it matters: the environment never changes after startup, so the four
+reads always return the captured values, and the configs rarely change, so
+each scan repeats the same parse. The cost is per scan, on a worker, not on
+the UI thread; it is the coolest of the paths the audit found.
+
+Target: keep the dependency as the parser (no new parser, per C975), but
+call it only when the admitted configs change. The scan already =stat=s each
+candidate (and today discards the result); keep those stamps and reuse the previous result while every candidate's
+stamp (presence, inode, size, modification time) matches the stamps seen at
+the last call. The environment reads then happen once per session plus once
+per config change.
+
+Reuse: the captured Git config candidates
+([[file-rev:c17f9b045:src/paths.rs][StartupPaths::new]]); the admission
+stat in =admit_git_config=; the shared bounded snapshot reader that already
+loads the selected excludes file.
+
+Origin: [[file:../C1144/index.org][C1144]] runtime host check audit,
+2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c170-8b11-71e1-897b-031ee6959be4
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Allowed paths: =src/directory/ignore_rules.rs=, its tests and
+=docs/context/background-work.org=. No change to discovery precedence or
+include handling.
+
+Gate: a test shows the second scan with unchanged configs makes no call to
+the dependency lookup, and a changed, added or removed config makes one;
+the existing isolated discovery fixture still agrees; the background-work
+doc's exception paragraph describes the reuse.
+
+* TODO Excludes path reuse
+:PROPERTIES:
+:ID: org:01a1c170-8b11-71e1-897b-031d99f2ba57
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Cache the lookup result against the admission stamps, test both cases, and
+update the context doc.

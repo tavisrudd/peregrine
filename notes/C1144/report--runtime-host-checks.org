@@ -1,0 +1,222 @@
+#+title: C1144 — Runtime host and environment checks
+#+date: 2026-11-09
+
+* Results
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff68b698af21
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+Every production host or environment check in the viewer, the CLI and the
+standalone commands, as of =c17f9b045=. Line numbers drift; search for the
+named function. Tests, test-only harnesses (profile and scroll harnesses,
+spikes, generators, oracles, =alloc_regression=) and benches are excluded.
+The monitored-wait arming path (decoder arming in =src/tui/key_input.rs=,
+=Listener::activity=) is excluded because
+[[file:../C1143/index.org][C1143]] is changing it.
+
+| Classification                | Rows | Note                                                      |
+|-------------------------------+------+-----------------------------------------------------------|
+| Already once at startup       |   21 | Includes four lazy once-per-session captures              |
+| Should move to startup        |   10 | Grouped into three cards                                  |
+| Should be compile time        |    0 | Every =cfg!= is already a constant; none needs a change   |
+| Already compile time (=cfg!=) |    9 | Constant-folded; listed so the audit is complete          |
+| Legitimately runtime          |   14 | The fact can change during a session, or is per-user-file |
+
+The environment-variable rule in =performance.org= holds for direct reads:
+every production =env::var= / =var_os= call sits in a startup capture or a
+pre-viewer command. The remaining violations are indirect, which is why the
+source scan guard does not see them:
+
+- =chrono::Local= reads =TZ= and =lstat=s =/etc/localtime= after startup, at
+  most once per second per thread, on the UI thread for every message-log
+  entry, some modeline relayouts and file opens
+  ([[file:../C1145/index.org][C1145]]).
+- =std::env::current_dir= and =std::env::current_exe= run after startup on
+  the UI thread (display-path fallback, file picker sidecar, =*help*=) and on
+  workers (link resolution, directory scans), although the viewer never
+  changes either ([[file:../C1146/index.org][C1146]]).
+- The =ignore= dependency reads four Git-related environment variables and
+  parses every Git config on each directory scan, a recorded exception
+  ([[file:../C1147/index.org][C1147]]).
+
+No runtime path searches =PATH= for tools or probes a tool's presence. Every
+external tool (git, rg, delta, zoxide, ra-multiplex, tmux, editors,
+=xdg-open=, =emacsclient=) is started by bare name at its use site on a
+worker, and its absence surfaces as the spawn error. That is the only
+discovery, so there is nothing to hoist.
+
+** Hot-path items, by heat
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff67711a5d56
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+| Heat                                 | Thread | Site                                                      | Card  |
+|--------------------------------------+--------+-----------------------------------------------------------+-------|
+| Per message-log entry (each echo)    | UI     | =MessageLog::push_entry= =Local::now=                     | C1145 |
+| Per modeline relayout, dated name    | UI     | =compact_current_year_prefix= =Local::now=                | C1145 |
+| Per file open                        | UI/job | modified label =Local::now=                               | C1145 |
+| Per =*help*= generation              | UI     | =readme_link= =current_exe=, two =is_file=                | C1146 |
+| Per file picker open, relative path  | UI     | =picker_related_alt_root= =current_dir=                   | C1146 |
+| Per path label, canonicalize failure | UI     | =display_path= =current_dir=                              | C1146 |
+| Per link resolution, relative path   | worker | =repo_roots=, =related_map=, =resolve_path= =current_dir= | C1146 |
+| Per directory scan                   | worker | =Rules::load= =current_dir=                               | C1146 |
+| Per directory scan                   | worker | =gitconfig_excludes_path= env reads and config parse      | C1147 |
+| Per disk-log notice, per info fetch  | worker | =Local= conversion                                        | C1145 |
+
+No item runs per input event or per frame. The UI-thread items run per
+command or per relayout.
+
+** Cards created
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff66d0b7cae3
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+| Card                               | Heat             | Scope                                                         |
+|------------------------------------+------------------+---------------------------------------------------------------|
+| [[file:../C1145/index.org][C1145]] | UI, per message  | Capture the local time zone at startup; guard =chrono::Local= |
+| [[file:../C1146/index.org][C1146]] | UI, per command  | Capture working directory and README path; widen the guard    |
+| [[file:../C1147/index.org][C1147]] | worker, per scan | Reuse the excludes path while Git config stamps are unchanged |
+
+** Guard test coverage gaps
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff65a798e158
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+The guard is =environment_reads_stay_at_startup_across_all_sources= in
+[[file-rev:c17f9b045:src/tui/tests/bootstrap.rs][src/tui/tests/bootstrap.rs]].
+It parses every production file under =src/= with tree-sitter and flags any
+scoped identifier ending in =env::var=, =env::var_os=, =env::vars= or
+=env::vars_os= outside six named startup functions. Gaps:
+
+1. Other =std::env= process facts are not matched: =current_dir=,
+   =current_exe=, =home_dir=, =temp_dir=, =args_os=. This is how the C1146
+   sites escaped. C1146's gate widens the match.
+2. Environment reads inside dependencies are invisible to a source scan:
+   =chrono::Local= (=TZ=), =ignore::gitignore::gitconfig_excludes_path=
+   (=HOME=, =XDG_CONFIG_HOME=, =GIT_CONFIG_GLOBAL=, =GIT_CONFIG_SYSTEM=) and
+   =std::process::Command= copying the environment when a command calls
+   =env_remove= (the delta command). The guard can list known reading entry
+   points by path; C1145 adds =chrono::Local=, and C1147 confines the
+   =ignore= call to a reuse check.
+3. Only =src/= is scanned; =crates/*/src= is skipped (=path.starts_with("src/")=).
+   No crate reads the environment in production today.
+4. A glob import (=use std::env::*;= then =var(...)=) is not matched.
+5. =src/tmux_pick.rs= and =src/tmux_pick/text.rs= are exempt as whole files,
+   not by function. Both run before any viewer starts, so this is correct
+   today, but a later viewer-side helper added there would escape.
+6. Non-environment host probes have no guard: CPUID and
+   =is_x86_feature_detected=, password-database lookups (=getpwuid_r=,
+   =getpwnam_r=), sysfs topology and cpufreq reads, =available_parallelism=.
+   All run once today. Only the MWAITX detection and listener start call
+   =startup_audit::check=, and only under tests.
+
+* Already once at startup
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff6400c19f2e
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+
+Guard column: "exempt" means the read is inside a function the guard names;
+"n/a" means the check is not an environment-variable call, so the guard does
+not look at it.
+
+| Site                                                                    | Checks                                                                           | Heat                        | Guard             |
+|-------------------------------------------------------------------------+----------------------------------------------------------------------------------+-----------------------------+-------------------|
+| =src/tui/bootstrap.rs:43= =StartupPaths::capture=                       | =HOME=, =XDG_CONFIG_HOME=, =XDG_STATE_HOME=, =PERE_FACES=                        | once                        | exempt            |
+| =src/tui/bootstrap.rs:46= =StartupPaths::capture=                       | =std::env::home_dir= (account fallback, matches =ignore=)                        | once                        | n/a               |
+| =src/paths.rs:24= =StartupPaths::new=                                   | =GIT_CONFIG_GLOBAL=, =GIT_CONFIG_SYSTEM=, =XDG_CONFIG_HOME=                      | once                        | exempt            |
+| =src/tui/bootstrap.rs:144= =Environment::from_environment=              | =TMUX=, =TERM=, =TERM_PROGRAM=, =KITTY_WINDOW_ID=, =TMUX_PANE=                   | once                        | exempt            |
+| =src/tui/bootstrap.rs:150= =Environment::from_environment=              | =PERE_*= switches, editor variables, wait hint, affinity                         | once                        | exempt            |
+| =src/tui/bootstrap.rs:167= zoxide =Settings=                            | =_ZO_*=, =PATH=, =HOME=, =XDG_DATA_HOME=; =current_dir=                          | once                        | exempt            |
+| =src/tui/zoxide/database.rs:105= =Settings::policy=                     | Derives data dir; =getpwuid_r= via =passwd_current_home=                         | once, lazy, worker          | n/a               |
+| =src/tui/bootstrap.rs:1021= navigation defaults                         | =current_dir= for =NavigationContext=                                            | once                        | n/a               |
+| =src/paths.rs:60= =home_dir=                                            | =HOME= only before the capture exists                                            | pre-startup only            | exempt            |
+| =src/cli.rs:674= =run= and =run_arguments=                              | =args_os=, =FZF_PREVIEW_COLUMNS=, =current_dir=, =is_terminal=                   | once per CLI run            | exempt            |
+| =src/cli.rs:584= =color_forced=                                         | =CLICOLOR_FORCE=                                                                 | once per CLI run            | exempt            |
+| =src/tui/interaction_timing.rs:309= =full_usage_requested=              | =PERE_INTERACTION_USAGE=                                                         | once                        | exempt            |
+| =src/worker/affinity.rs:300= =UiAffinity::capture=                      | =PERE_UI_AFFINITY=; =sched_getaffinity=; sysfs CPU topology                      | once (=OnceLock=)           | exempt            |
+| =src/wake.rs:432= =MonitoredWait::detect=                               | CPUID: vendor, MONITORX, monitor geometry, TSC ratio                             | once, listener start        | n/a               |
+| =src/tui/input_listener.rs:85= =terminal_file=                          | =/proc/self/fd/0=, =/dev/stdin= identity; first terminal size                    | once, listener start        | n/a               |
+| =src/tui/presenter.rs:51= =RowComparator::detect=                       | =is_x86_feature_detected!("avx512f")=                                            | once per presenter          | n/a               |
+| =src/worker/pool.rs:165= =lane=                                         | =available_parallelism= (cgroup quota)                                           | once per lane               | n/a               |
+| =src/tui/bootstrap.rs:450=, =key_input.rs:286=, =:343=                  | =is_terminal=; =/dev/tty= opens for input and output                             | once                        | n/a               |
+| =src/tui/config.rs:90=, =src/tui/faces.rs:2099=                         | =config.toml=, faces file and theme state at captured paths                      | once                        | n/a               |
+| =src/tui/interaction_collector.rs:394=, =interaction_details.rs:684=    | =/proc/self/statm= open, page size; cpufreq table                                | once, lazy                  | n/a               |
+| =src/tmux_pick.rs=, =src/tmux_pick/text.rs=, =src/fix_org_links.rs:771= | =HOME=, =$VAR= seed expansion, =PERE_PICK_COMMAND=, =current_dir=, =current_exe= | once per standalone command | file exempt / n/a |
+
+* Should move to startup
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff637b29a78a
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+
+| Site                                                          | Checks                                                     | Heat                                  | Guard | Card  |
+|---------------------------------------------------------------+------------------------------------------------------------+---------------------------------------+-------+-------|
+| =src/tui/message_log.rs:356= =push_entry=                     | =Local::now=: =TZ= read, =/etc/localtime= =lstat= (<= 1/s) | UI, per message                       | no    | C1145 |
+| =src/tui/modeline.rs:131= =compact_current_year_prefix=       | =Local::now= for the current year                          | UI, per relayout of a dated long name | no    | C1145 |
+| =src/tui/document_view.rs:566=, =src/tui/source_view.rs:2873= | =Local::now= and =Local= conversion for the modified label | per file open                         | no    | C1145 |
+| =src/tui/disk_log.rs:318=, =src/tui/file_info/fetch.rs:58=    | =Local= conversion                                         | worker, per notice or info fetch      | no    | C1145 |
+| =src/paths.rs:219= =display_path=                             | =current_dir= when =canonicalize= fails                    | UI, per label (fallback branch)       | no    | C1146 |
+| =src/tui/file_picker.rs:165= =picker_related_alt_root=        | =current_dir= for a relative current path                  | UI, per picker open                   | no    | C1146 |
+| =src/tui/link_resolution.rs:124=, =:142=, =:223=              | =current_dir= for a relative current path                  | worker, per link resolution           | no    | C1146 |
+| =src/directory/ignore_rules.rs:151= =Rules::load=             | =current_dir= as the global excludes base                  | worker, per directory scan            | no    | C1146 |
+| =src/tui/help.rs:757=, =:763=, =:769= =readme_link=           | =current_exe=, =is_file= twice, =canonicalize=             | UI, per =*help*= generation           | no    | C1146 |
+| =src/directory/ignore_rules.rs:322= =global_excludes_path=    | dependency reads four env variables, parses Git configs    | worker, per directory scan            | no    | C1147 |
+
+Why these move rather than stay: the process environment and working
+directory never change after startup (the viewer calls no =set_var= and no
+=set_current_dir=), and the README sits beside the executable in an
+immutable store path. The accepted limits each card records: a system time
+zone change, or a rename of the working directory, during a session is not
+followed until restart.
+
+* Already compile time
+:PROPERTIES:
+:ID: org:01a1c173-1ef9-7792-81eb-ff62b854ef62
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+
+Every runtime =cfg!(...)= expands to a literal =true= or =false=, so its
+branch is removed at compile time; none needs to become a =#[cfg]= item.
+The =cfg!(test) || frontend::active()= pairs mix a constant with a live
+controller check, which is runtime state, not a host fact.
+
+| Site                                                  | Gate                | Use                              |
+|-------------------------------------------------------+---------------------+----------------------------------|
+| =src/platform.rs:26= =focus_preservation=             | WASIX               | browser focus promise            |
+| =src/frontend/transport.rs:336= =Connection::from_fd= | WASIX               | refuse inherited sockets         |
+| =src/tui/external.rs:316= =URL_OPENER=                | macOS               | =open= or =xdg-open= (a =const=) |
+| =src/worker/affinity.rs:129=, =:301=, =:358=          | Linux               | affinity and topology capture    |
+| =src/tui/interaction_collector.rs:281= to =:316=      | Linux, macOS, WASIX | memory metric labels (=const=s)  |
+| =src/tui/zoxide/database.rs:293= =home=               | Windows             | zoxide home fallback             |
+| =src/tui/bootstrap.rs:154= =from_environment=         | WASIX               | scroll-region support            |
+| =src/tui/presenter.rs:325= =from_tty=                 | test                | output position tracking         |
+| =src/tui/input_listener.rs:166= =start_file=          | test                | listener observation             |
+
+* Legitimately runtime
+:PROPERTIES:
+:ID: org:01a1c173-1ef8-7692-ab45-c56eb01b0a89
+:ADDED: [2026-11-09 Mon 10:55]
+:END:
+
+| Site                                                                      | Checks                                             | Heat                                     | Why runtime                                               |
+|---------------------------------------------------------------------------+----------------------------------------------------+------------------------------------------+-----------------------------------------------------------|
+| =src/tui/presenter.rs:447= =physical_size=                                | =tcgetwinsize= on the terminal                     | per SIGWINCH, refresh key, region change | window size changes; reads are gated by the resize flag   |
+| =src/tui/interaction_timing.rs:197= =current_cpu=                         | =sched_getcpu= (vDSO / rseq)                       | per interaction record                   | the scheduler moves the thread                            |
+| =src/tui/interaction_timing.rs:209= =read_full=                           | =getrusage(RUSAGE_THREAD)=                         | per record, full usage only              | measures this interaction                                 |
+| =src/tui/interaction_collector.rs:404= =sample_kib=                       | =pread= of the open =statm= descriptor             | per memory sample                        | resident size changes                                     |
+| =src/worker/pool.rs:280=, =:297= =run_thread=                             | =getpriority=                                      | per job                                  | a job may change its thread's nice value                  |
+| =src/worker/affinity.rs:151= =apply_to_pool_thread=                       | =sched_getaffinity=                                | per pool thread start                    | intersects with the thread's actual mask                  |
+| =src/tui/presenter.rs:1886= =refresh_tmux_clients=                        | =tmux list-clients=, =refresh-client=              | per refresh command (=C-l=)              | attached clients change                                   |
+| =src/xref/lsp.rs:89= =RaMultiplex::serving=                               | =ra-multiplex status=                              | per xref query                           | whether a server is warm for the root changes             |
+| =src/tui/external/editor.rs:154= =describe=                               | runs the editor with =--pere-editor-describe=      | per editor launch, when configured       | the wrapper describes its current context (README)        |
+| =src/worker/terminal_session.rs:226=, =src/tui/external.rs:83=            | =/dev/tty= open, foreground group                  | per editor handoff                       | terminal ownership changes                                |
+| Bare-name =Command::new= at each tool use site                            | implicit =PATH= search inside exec                 | per spawn, worker                        | no separate discovery exists; absence is the spawn error  |
+| =src/git_resource.rs:157= =delta_command=                                 | std copies the environment because of =env_remove= | per commit or diff view, worker          | children inherit the real environment (=performance.org=) |
+| Project-root probes (=display_path=, =search_root=, picker, =cli.rs:437=) | =.git=, =notes/= plus =AGENTS.md= existence        | per label, link or picker                | facts about user files, which change                      |
+| =src/frontend.rs:29= =active=                                             | live controller connection                         | per caller                               | a controller can disconnect                               |
+
+A missing optional tool (delta) is retried at each use; the failed spawn is
+an =ENOENT= per =PATH= entry on a worker, beside a process spawn that costs
+far more, and retrying lets a tool installed mid-session work. Caching
+absence would save nothing measurable, so no card is proposed.

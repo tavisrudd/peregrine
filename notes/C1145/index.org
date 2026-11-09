@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1145
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1144 runtime host check audit (2026-11-09)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a056144c1b4a44612
+:ID: org:01a1c170-8a9b-7073-95ea-651b15bf6807
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+#+title: C1145 — Capture the local time zone once at startup
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c170-8a9b-7073-95ea-651a3b711b67
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Global, on the UI thread and on workers: every place that turns a time into
+local wall-clock time. Today the viewer calls =chrono::Local= directly. Each
+message pushed to the message log stamps =Local::now()=
+([[file-rev:c17f9b045:src/tui/message_log.rs][MessageLog::push_entry]]), so
+every echo message and log line pays it on the UI thread. The modeline's
+compaction of dated file names compares the name's year with =Local::now()=
+([[file-rev:c17f9b045:src/tui/modeline.rs][compact_current_year_prefix]]) on
+each relayout where a dated name does not fit. Opening a file formats its
+modified label against =Local::now()=
+([[file-rev:c17f9b045:src/tui/document_view.rs][DocumentView::literal_shell]],
+[[file-rev:c17f9b045:src/tui/source_view.rs][SourceView::from_loaded_resource]]).
+The disk-log writer and the file information fetch also convert to =Local=
+([[file-rev:c17f9b045:src/tui/disk_log.rs][disk_log]],
+[[file-rev:c17f9b045:src/tui/file_info/fetch.rs][file_info fetch]]).
+
+Inside chrono 0.4.45 (=src/offset/local/unix.rs=), =Local= keeps a
+thread-local cache. Its first use on each thread reads =TZ= and loads and
+parses =/etc/localtime= (or falls back to the zoneinfo database); after that,
+any call more than one second after the last check reads the =TZ= environment
+variable again and =lstat=s =/etc/localtime=. That is an environment read
+after startup on the input path, which the frame invariant in
+=performance.org= forbids ("Input handlers, polling, drawing ... never read
+environment variables"), and a filesystem probe on the UI thread. The source
+scan guard does not see it because the read happens inside the dependency.
+The process environment never changes after startup, so the =TZ= read always
+returns the captured value.
+
+Target: the local zone is resolved once, in the startup environment capture,
+and every local-time conversion uses that captured zone; no production path
+reaches =chrono::Local= after startup. The cost of the captured zone: a change
+of the system time zone (=/etc/localtime=) during a session is not followed
+until restart. Daylight-saving transitions must still be correct, so the
+capture holds the zone's rules, not a fixed offset.
+
+Reuse: the startup environment capture
+([[file-rev:c17f9b045:src/tui/bootstrap.rs][Environment::capture]]), which
+already owns every startup environment read and hands owners only the fields
+they need; the source scan guard
+([[file-rev:c17f9b045:src/tui/tests/bootstrap.rs][environment_reads_stay_at_startup_across_all_sources]]),
+which can list =chrono::Local= as a forbidden path next to =env::var=.
+
+Origin: [[file:../C1144/index.org][C1144]] runtime host check audit,
+2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c170-8a9b-7073-95ea-651983f62fdd
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Allowed paths: =src/tui/bootstrap.rs=, =src/tui/message_log.rs=,
+=src/tui/modeline.rs=, =src/tui.rs= (=format_modified_label=),
+=src/tui/document_view.rs=, =src/tui/source_view.rs=, =src/tui/disk_log.rs=,
+=src/tui/file_info/=, their tests, =Cargo.toml= only if a dependency is
+approved, and the context docs those files route to.
+
+Stop and ask before adding a time-zone dependency (for example =jiff= or
+=chrono-tz=); if chrono alone cannot hold a captured zone with its rules,
+record the options on this card and wait.
+
+Gate: the source scan guard rejects =chrono::Local= outside the startup
+capture; a test shows local-time formatting after startup performs no
+environment read (a fixture with =TZ= changed after capture still formats in
+the captured zone); daylight-saving boundaries format correctly; the
+fast-build instruction guard shows no regression on the message-log push.
+
+* TODO Startup time zone capture
+:PROPERTIES:
+:ID: org:01a1c170-8a9b-7073-95ea-65180531066b
+:ADDED: [2026-11-09 Mon 10:52]
+:END:
+
+Resolve the zone in the startup capture, route every local-time conversion
+through it, extend the guard to =chrono::Local=, test, and record the accepted
+limit (no live time-zone change) in the drawing-and-input context doc.

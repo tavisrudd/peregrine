@@ -93,6 +93,8 @@ lowest risk to highest.
 
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
+- [[file:../C1145/index.org][C1145]] — Capture the local time zone once at startup (UI-thread log path).
+- [[file:../C1146/index.org][C1146]] — Capture the working directory and install paths at startup.
 - [[file:../C1141/index.org][C1141]] — Project file picker checks recent files on the UI thread.
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
@@ -164,6 +166,7 @@ lowest risk to highest.
 - [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
+- [[file:../C1147/index.org][C1147]] — Reuse the global excludes path across directory scans.
 - [[file:../C1093/index.org][C1093]] — Major dependency bumps held back by the lockfile refresh.
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
 - [[file:../C1039/index.org][C1039]] — Provider listings feed packed path storage without per-entry allocation (parked).
