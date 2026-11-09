@@ -1922,3 +1922,225 @@ fn groups_row(app: &App) -> usize {
         .position(|row| row.starts_with("Groups:"))
         .unwrap()
 }
+
+/// A card under a fresh temporary `notes/` tree whose `Groups:` row lists
+/// `groups`, with each listed card's file present; the root and the view.
+fn card_on_disk(groups: &str, width: usize) -> (std::path::PathBuf, OutlineDocument, App) {
+    let root = std::env::temp_dir().join(format!(
+        "pere-card-rows-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    for id in ["C1", "C2", "C3"] {
+        let dir = root.join("notes").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("index.org"),
+            format!("#+TITLE: {id}\n* {id} body\n"),
+        )
+        .unwrap();
+    }
+    let (document, app) = card_view(&root.join("notes/C1/index.org"), groups, width);
+    (root, document, app)
+}
+
+/// Search for `query`, accept the landing, as `C-s QUERY RET` does.
+fn search_and_accept(app: &mut App, query: &str) {
+    app.start_search(1);
+    app.search_mut().unwrap().query = query.into();
+    app.refresh_search();
+    crate::tui::tests::support::settle_document_search(app);
+    assert!(app.search_input_command(Some(crate::tui::keymap::Command::MenuAccept), None, None));
+    crate::tui::tests::support::settle_document_search(app);
+    assert!(app.search().is_none());
+}
+
+/// `core/org-enter` in `nav`, followed to the document it opens.
+fn enter_destination(
+    nav: &mut crate::tui::Navigation,
+    document: &OutlineDocument,
+) -> std::path::PathBuf {
+    let screen = crate::tui::ScreenSize {
+        width: 100,
+        height: 30,
+    };
+    let mut messages = crate::tui::MessageLog::default();
+    let mut overlay = crate::tui::Overlay::None;
+    let job = crate::tui::run_org_enter(nav, document, &mut messages, &mut overlay, screen)
+        .expect("a card link starts an open");
+    let opened = crate::tui::tests::support::finish_classified_link_job(
+        nav,
+        &mut messages,
+        &mut overlay,
+        job,
+        screen,
+    )
+    .unwrap();
+    let crate::tui::navigation::Opened::Document(opened) = opened else {
+        panic!("document target")
+    };
+    nav.finish_visit_document(crate::tui::navigation::Return::History, *opened);
+    nav.current_path.clone()
+}
+
+/// Ported from C901: the card ID is ordinary text, so the search lands
+/// point on its byte and Enter opens the link there.
+#[test]
+fn search_landing_on_the_second_card_id_opens_that_card() {
+    for width in [100, 54] {
+        let (root, document, mut app) = card_on_disk("C2, C3", width);
+        search_and_accept(&mut app, "C3");
+        let path = root.join("notes/C1/index.org");
+        let mut nav = crate::tui::Navigation::new(app, None, false, path);
+        assert_eq!(
+            enter_destination(&mut nav, &document),
+            root.join("notes/C3/index.org"),
+            "width {width}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+fn enter_target(app: &App) -> String {
+    crate::tui::buffer::LineLinks::enter_link(app)
+        .unwrap()
+        .target
+}
+
+/// Ported from C901: identical IDs are told apart by their bytes, so the
+/// search occurrence point lands on is the link Enter takes.
+#[test]
+fn repeated_card_ids_are_told_apart_by_occurrence() {
+    for width in [100, 54] {
+        let (document, mut app) =
+            card_view(std::path::Path::new("notes/C1/index.org"), "C2, C2", width);
+        let row = groups_row(&app);
+        let links: Vec<_> = app.view.links_on(row).iter().map(|hit| hit.start).collect();
+        assert_eq!(links.len(), 2, "both IDs are links");
+        let second = document.find("C2, C2").unwrap() + 4;
+        app.start_search(1);
+        app.search_mut().unwrap().query = "C2".into();
+        app.refresh_search();
+        crate::tui::tests::support::settle_document_search(&mut app);
+        assert_eq!(app.cursor, row, "the search lands on the card row");
+        assert_eq!(app.point_link_span().unwrap().start, links[0]);
+        app.move_search_match(1, false);
+        assert_eq!(app.point_link_span().unwrap().start, links[1]);
+        assert!(app.search_input_command(
+            Some(crate::tui::keymap::Command::MenuAccept),
+            None,
+            None
+        ));
+        crate::tui::tests::support::settle_document_search(&mut app);
+        // The landing is an ordinary point on the second ID's bytes.
+        let point = app.source_point().cloned().expect("point on the card row");
+        assert!(
+            (second..=second + 2).contains(&point.byte()),
+            "width {width}: {}",
+            point.byte()
+        );
+        assert_eq!(app.cursor, row);
+        assert_eq!(
+            app.point_link_span().unwrap().start,
+            links[1],
+            "width {width}"
+        );
+        assert_eq!(enter_target(&app), "file:../C2/index.org");
+        assert_eq!(
+            crate::tui::buffer::LineLinks::enter_link(&app)
+                .unwrap()
+                .prepared_offset,
+            Some(second)
+        );
+        // The lookup at point allocates nothing.
+        let (_, lookups) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(app.point_link_span());
+            }
+        });
+        assert_eq!(lookups, 0);
+    }
+}
+
+#[test]
+fn search_landing_on_a_source_row_keeps_the_source_point_path() {
+    let mut app = card_with_groups();
+    search_and_accept(&mut app, "x");
+    assert!(app.source_point().is_some());
+    assert_eq!(enter_target(&app), "file:x.org");
+}
+
+/// Ported from C901: Enter and the passive preview follow the card ID at
+/// point, and point keeps that ID through motion, reflow and staging.
+#[test]
+fn card_id_at_point_drives_enter_and_preview() {
+    let accepted = || {
+        let mut app = card_with_groups();
+        search_and_accept(&mut app, "C3");
+        assert_eq!(enter_target(&app), "file:../C3/index.org");
+        let fact = app.preview_link(false).unwrap();
+        assert_eq!(
+            (fact.target, fact.card),
+            ("C3", true),
+            "passive preview follows the same link"
+        );
+        app
+    };
+    let kept = |app: &App, case: &str| {
+        assert_eq!(app.cursor, groups_row(app), "{case}");
+        assert_eq!(enter_target(app), "file:../C3/index.org", "{case}");
+        assert_eq!(app.preview_link(false).unwrap().target, "C3", "{case}");
+    };
+    // A query edit moves the live landing with it.
+    let mut app = accepted();
+    app.start_search(1);
+    for (query, target) in [
+        ("C3", "file:../C3/index.org"),
+        ("C2", "file:../C2/index.org"),
+    ] {
+        app.search_mut().unwrap().query = query.into();
+        app.refresh_search();
+        crate::tui::tests::support::settle_document_search(&mut app);
+        assert_eq!(enter_target(&app), target);
+    }
+    // Cancelling a later search returns point to the accepted ID.
+    let mut app = accepted();
+    app.start_search(1);
+    app.search_mut().unwrap().query = "C2".into();
+    app.refresh_search();
+    crate::tui::tests::support::settle_document_search(&mut app);
+    app.cancel_search();
+    crate::tui::tests::support::settle_document_search(&mut app);
+    kept(&app, "cancel");
+    // Moving off the row and back lands point on the card row's own bytes,
+    // where Enter takes the link at point.
+    let mut app = accepted();
+    app.apply_move(crate::tui::motion::Move::Lines(1));
+    app.apply_move(crate::tui::motion::Move::Lines(-1));
+    assert_eq!(app.cursor, groups_row(&app));
+    let groups = app.source.find("GROUPS").unwrap();
+    assert_eq!(app.source_point().unwrap().byte(), groups);
+    // A narrower layout. A replacing stage still restores a point on the
+    // leading rows by row (`Point::Leading`), which the leading-row
+    // retirement (C1158) replaces with the position.
+    let mut app = accepted();
+    app.reflow(54, 30);
+    kept(&app, "reflow");
+}
+
+/// A forward search leaves point after the match, on the glyph before it:
+/// Enter then takes that link, not the first on the row, on any row.
+#[test]
+fn search_to_the_second_link_on_a_source_row_enters_it() {
+    let source = "* Links\nsee [[file:a.org][alpha]] and [[file:b.org][beta]]\n";
+    let path = std::path::Path::new("links.org");
+    let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+    let mut app = App::from_document(&document, path, 100, 30);
+    search_and_accept(&mut app, "beta");
+    assert_eq!(enter_target(&app), "file:b.org");
+    search_and_accept(&mut app, "alpha");
+    assert_eq!(enter_target(&app), "file:a.org");
+}

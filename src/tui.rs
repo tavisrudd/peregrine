@@ -2438,6 +2438,8 @@ impl App {
     }
 
     /// The same proved displayed-link fact serves Enter and passive preview.
+    /// A point that follows a link's last glyph (after affinity, where a
+    /// forward search leaves it) is on that link, as the glyph before it is.
     fn point_link_span(&self) -> Option<&crate::render::RowLink> {
         let position = self.source_point()?;
         let boundary = self.view.plain_boundary_on_row_for_position(
@@ -2446,10 +2448,13 @@ impl App {
             position,
             self.cursor,
         );
+        let after = position.affinity() == crate::document::Affinity::After;
         let local = position.byte().checked_sub(self.source_byte_base)?;
         self.view.links_on(self.cursor).iter().find(|hit| {
             boundary.is_some_and(|(row, byte)| {
-                row == self.cursor && hit.plain.0 <= byte && byte < hit.plain.1
+                row == self.cursor
+                    && (hit.plain.0 <= byte && byte < hit.plain.1
+                        || after && hit.plain.0 < byte && byte == hit.plain.1)
             }) || position.affinity() == crate::document::Affinity::Before
                 && hit.drawn.target.0 <= local
                 && local < hit.drawn.target.1

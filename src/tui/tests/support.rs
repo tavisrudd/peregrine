@@ -20,7 +20,7 @@ fn wait_for_open_result(job: &crate::tui::OpenJob) -> Result<crate::tui::Opened,
     }
 }
 
-pub(super) fn finish_classified_link_job(
+pub(in crate::tui) fn finish_classified_link_job(
     nav: &mut crate::tui::Navigation,
     messages: &mut crate::tui::MessageLog,
     overlay: &mut crate::tui::Overlay,
