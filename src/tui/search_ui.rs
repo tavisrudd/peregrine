@@ -1362,30 +1362,17 @@ pub(super) fn draw_prompt(canvas: &mut impl RowCanvas, row: usize, text: &str, w
     canvas.text_mapped(row, 0, text, width);
 }
 
-/// Paint a query prompt with a borrowed query viewport. The cursor remains
-/// inside the query allocation even when the label or query exceeds the row.
-#[cfg(test)]
-pub(super) fn draw_query_prompt(
+/// Paint a one-row query prompt with a horizontal query viewport that
+/// follows the cursor; the cursor stays inside the query allocation even
+/// when the label or query exceeds the row. Returns the occupied columns,
+/// including the cursor, for a shared echo tail.
+fn draw_query_viewport(
     canvas: &mut impl RowCanvas,
     row: usize,
     label: &str,
     query: &str,
     cursor_byte: usize,
     width: usize,
-) {
-    draw_query_prompt_focused(canvas, row, label, query, cursor_byte, width, true);
-}
-
-/// Keep an inactive window's query viewport without painting an input cursor.
-/// Returns the occupied columns, including the cursor, for a shared echo tail.
-pub(super) fn draw_query_prompt_focused(
-    canvas: &mut impl RowCanvas,
-    row: usize,
-    label: &str,
-    query: &str,
-    cursor_byte: usize,
-    width: usize,
-    focused: bool,
 ) -> usize {
     canvas.clear_row(row);
     let allocation = ResponsivePolicy::query_prompt(QueryPromptRequest {
@@ -1424,9 +1411,6 @@ pub(super) fn draw_query_prompt_focused(
         (start, end)
     };
 
-    if !focused {
-        return rendered_end;
-    }
     if cursor_at_end {
         if rendered_end < query_x + query_width {
             canvas.text_face(row, rendered_end, " ", 1, &faces::MINIBUFFER_CURSOR);
@@ -1472,57 +1456,74 @@ pub(super) struct PromptEnd {
 }
 
 /// Rows the minibuffer needs to show `label` and `query` whole in `width`
-/// columns, as [`wrap_query_rows`] wraps them.
-pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize) -> usize {
+/// columns, as [`wrap_query_rows`] wraps them, with `tail` more cells after
+/// the cursor cell on the last row (a notice and its gap) or a row for them.
+pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize, tail: usize) -> usize {
     let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
         label_columns: super::visible_width(label),
     })
     .label_columns;
-    wrap_query_rows(label_columns, query, width, |_, _, _| {})
+    let (rows, end) = wrap_query(label_columns, query, width, |_, _, _| {});
+    rows + usize::from(tail > 0 && end + 1 + tail > width)
 }
 
 /// The minibuffer's row breaks, as Emacs wraps a long minibuffer line: the
 /// label and then the query continue onto further rows, broken between
-/// characters at `width` cells, and the cell after the text holds the
-/// cursor at its end. Zero-width and joined characters stay on the row of
-/// the character they follow. Calls `row(index, start, end)` with each row's
-/// query bytes, in order, and returns the row count. Allocates nothing.
+/// whole glyphs at `width` cells, and the cell after the text holds the
+/// cursor at its end. Glyphs are stepped and measured as the canvas draws
+/// them (`glyph_len` and `visible_width`), so a joined emoji, a variation
+/// selector or a skin-tone modifier never splits from its base or changes
+/// width. Calls `row(index, start, end)` with each row's query bytes, in
+/// order, and returns the row count. Allocates nothing.
 pub(super) fn wrap_query_rows(
     label_columns: usize,
     query: &str,
     width: usize,
-    mut row: impl FnMut(usize, usize, usize),
+    row: impl FnMut(usize, usize, usize),
 ) -> usize {
+    wrap_query(label_columns, query, width, row).0
+}
+
+/// [`wrap_query_rows`], also returning the cells the text takes on its last
+/// row, without the cursor cell.
+fn wrap_query(
+    label_columns: usize,
+    query: &str,
+    width: usize,
+    mut row: impl FnMut(usize, usize, usize),
+) -> (usize, usize) {
     let mut index = 0;
     let mut start = 0;
     let mut column = label_columns.min(width);
-    let mut joined = false;
     if width > 0 {
-        for (byte, ch) in query.char_indices() {
-            let cells = UnicodeWidthChar::width(ch).unwrap_or(0);
-            if cells > 0 && !joined && column > 0 && column + cells > width {
+        let mut byte = 0;
+        while byte < query.len() {
+            let len = crate::render::glyph_len(&query[byte..]).max(1);
+            let cells = crate::render::visible_width(&query[byte..byte + len]);
+            if cells > 0 && column > 0 && column + cells > width {
                 row(index, start, byte);
                 index += 1;
                 start = byte;
                 column = 0;
             }
             column += cells;
-            joined = ch == '\u{200d}';
+            byte += len;
         }
         if column > 0 && column + 1 > width {
             row(index, start, query.len());
             index += 1;
             start = query.len();
+            column = 0;
         }
     }
     row(index, start, query.len());
-    index + 1
+    (index + 1, column)
 }
 
 /// Paint the minibuffer input in `rect`, the one implementation every
 /// prompt shares (C1149). Input that fits one row, or a one-row `rect`,
-/// keeps the horizontal query viewport of [`draw_query_prompt_focused`].
+/// keeps the horizontal query viewport of [`draw_query_viewport`].
 /// Longer input wraps through [`wrap_query_rows`] over the rows of `rect`;
 /// when it needs more rows than `rect` has, the rows scroll to keep the
 /// cursor's row in view. Records the rows the input wraps to on the canvas,
@@ -1543,8 +1544,7 @@ pub(super) fn draw_minibuffer_query(
     canvas.want_minibuffer_rows(wanted);
     let mut region = canvas.region(rect);
     if rect.height <= 1 || wanted <= 1 {
-        let occupied =
-            draw_query_prompt_focused(&mut region, 0, label, query, cursor_byte, rect.width, true);
+        let occupied = draw_query_viewport(&mut region, 0, label, query, cursor_byte, rect.width);
         for y in 1..rect.height {
             region.clear_row(y);
         }

@@ -225,77 +225,76 @@ fn resolved_search_commands_follow_command_identity_after_rebinding() {
 #[test]
 fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
     let mut canvas = Canvas::new(14, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", "abcde", 5, 14);
+    draw_one_row(&mut canvas, "Q: ", "abcde", 5, 14);
     assert_eq!(canvas.row_text(0), "Q: abcde      ");
     assert_cursor_cells(&canvas, 8, 9);
 
     let exactly_full = "123456";
     let mut canvas = Canvas::new(9, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", exactly_full, exactly_full.len(), 9);
+    draw_one_row(&mut canvas, "Q: ", exactly_full, exactly_full.len(), 9);
     assert_eq!(canvas.row_text(0), "Q: 23456 ");
     assert_cursor_cells(&canvas, 8, 9);
 
     let mut canvas = Canvas::new(14, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", "abcde", 0, 14);
+    draw_one_row(&mut canvas, "Q: ", "abcde", 0, 14);
     assert_eq!(canvas.row_text(0), "Q: abcde      ");
     assert_cursor_cells(&canvas, 3, 4);
 
     let long = "x".repeat(30);
     let mut canvas = Canvas::new(43, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", &long, long.len(), 43);
+    draw_one_row(&mut canvas, "Q: ", &long, long.len(), 43);
     assert_eq!(canvas.row_text(0), format!("Q: {long}          "));
     assert_cursor_cells(&canvas, 33, 34);
 
     let wide = "ab漢cd";
     let mut canvas = Canvas::new(9, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", wide, 2, 9);
+    draw_one_row(&mut canvas, "Q: ", wide, 2, 9);
     assert_eq!(canvas.row_text(0), "Q: ab漢cd");
     assert_cursor_cells(&canvas, 5, 7);
 
     let joined = "👩\u{200d}💻";
     let cursor = joined.find('💻').unwrap();
     let mut canvas = Canvas::new(7, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", joined, cursor, 7);
+    draw_one_row(&mut canvas, "Q: ", joined, cursor, 7);
     assert_eq!(canvas.row_text(0), "Q: 👩\u{200d}💻  ");
     assert_cursor_cells(&canvas, 3, 5);
 
     let combining = "A e\u{301}B";
     let mut canvas = Canvas::new(10, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", combining, 3, 10);
+    draw_one_row(&mut canvas, "Q: ", combining, 3, 10);
     assert_eq!(canvas.row_text(0), "Q: A e\u{301}B   ");
     assert_cursor_cells(&canvas, 5, 6);
 
     let combining_at_end = "abc e\u{301}";
     let mut canvas = Canvas::new(12, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", combining_at_end, 4, 12);
+    draw_one_row(&mut canvas, "Q: ", combining_at_end, 4, 12);
     assert_eq!(canvas.row_text(0), "Q: abc e\u{301}    ");
     assert_cursor_cells(&canvas, 7, 8);
 
     let overflow = "0123456789ABCDEFGHIJ";
     let cursor = overflow.char_indices().nth(10).unwrap().0;
     let mut canvas = Canvas::new(10, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", overflow, cursor, 10);
+    draw_one_row(&mut canvas, "Q: ", overflow, cursor, 10);
     assert_eq!(canvas.row_text(0), "Q: 789ABCD");
     assert_cursor_cells(&canvas, 6, 7);
 
     let overflow_wide = "aa漢bbcc";
     let mut canvas = Canvas::new(8, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", overflow_wide, 2, 8);
+    draw_one_row(&mut canvas, "Q: ", overflow_wide, 2, 8);
     assert_eq!(canvas.row_text(0), "Q: aa漢b");
     assert_cursor_cells(&canvas, 5, 7);
 
     let overflow_joined = "0123456789AB👩\u{200d}💻XYZ";
     let cursor = overflow_joined.find('💻').unwrap();
     let mut canvas = Canvas::new(11, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", overflow_joined, cursor, 11);
+    draw_one_row(&mut canvas, "Q: ", overflow_joined, cursor, 11);
     assert_eq!(canvas.row_text(0), "Q: B👩\u{200d}💻XYZ  ");
     assert_cursor_cells(&canvas, 4, 6);
 
     let overflow_wide_end = "0123456789abc漢";
     let mut canvas = Canvas::new(10, 1);
-    draw_query_prompt(
+    draw_one_row(
         &mut canvas,
-        0,
         "Q: ",
         overflow_wide_end,
         overflow_wide_end.len(),
@@ -307,14 +306,14 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
     let overflow_combining = "0123456789e\u{301}ABCDEFGHIJ";
     let cursor = overflow_combining.find('A').unwrap();
     let mut canvas = Canvas::new(9, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", overflow_combining, cursor, 9);
+    draw_one_row(&mut canvas, "Q: ", overflow_combining, cursor, 9);
     assert_eq!(canvas.row_text(0), "Q: 89e\u{301}ABC");
     assert_cursor_cells(&canvas, 6, 7);
 
     let near_tail_unicode = "0123456789ABCDEFGHIJ漢e\u{301}";
     let cursor = near_tail_unicode.find('J').unwrap();
     let mut canvas = Canvas::new(12, 1);
-    draw_query_prompt(&mut canvas, 0, "Q: ", near_tail_unicode, cursor, 12);
+    draw_one_row(&mut canvas, "Q: ", near_tail_unicode, cursor, 12);
     assert_eq!(canvas.row_text(0), "Q: FGHIJ漢e\u{301} ");
     assert_cursor_cells(&canvas, 7, 8);
 
@@ -322,7 +321,7 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
     let cursor = combining_cursor.find('\u{301}').unwrap();
     for width in [1, 2] {
         let mut canvas = Canvas::new(width, 1);
-        draw_query_prompt(&mut canvas, 0, "Q:", combining_cursor, cursor, width);
+        draw_one_row(&mut canvas, "Q:", combining_cursor, cursor, width);
         assert_eq!(canvas.row_text(0), if width == 1 { " " } else { "Q " });
         assert!(canvas.row(0)[width - 1].bg != super::super::canvas::DEFAULT_COLOR);
         assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
@@ -330,7 +329,7 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
 
     for width in [0, 1, 2] {
         let mut canvas = Canvas::new(width, 1);
-        draw_query_prompt(&mut canvas, 0, "Long label:", "query", 5, width);
+        draw_one_row(&mut canvas, "Long label:", "query", 5, width);
         assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
         if width > 0 {
             assert!(canvas
@@ -341,20 +340,16 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
     }
 }
 
-#[test]
-fn inactive_query_prompt_keeps_viewport_without_input_cursor() {
-    let query = "a long query with 漢字 near the end";
-    for width in [0, 1, 12, 54] {
-        let mut active = Canvas::new(width, 1);
-        draw_query_prompt(&mut active, 0, "Q: ", query, query.len(), width);
-        let mut inactive = Canvas::new(width, 1);
-        draw_query_prompt_focused(&mut inactive, 0, "Q: ", query, query.len(), width, false);
-        assert_eq!(active.row_text(0), inactive.row_text(0));
-        assert!(inactive
-            .row(0)
-            .iter()
-            .all(|cell| cell.bg == super::super::canvas::DEFAULT_COLOR));
-    }
+/// One minibuffer row of `width` cells, the shared painter's horizontal
+/// viewport.
+fn draw_one_row(canvas: &mut Canvas, label: &str, query: &str, cursor: usize, width: usize) {
+    let rect = crate::tui::canvas::Rect {
+        x: 0,
+        y: 0,
+        width,
+        height: 1,
+    };
+    draw_minibuffer_query(canvas, rect, label, query, cursor);
 }
 
 fn assert_cursor_cells(canvas: &Canvas, from: usize, to: usize) {
@@ -370,11 +365,10 @@ fn warm_query_prompt_paint_allocates_nothing() {
     let overflow_query = "long query with 漢 and e\u{301} ".repeat(8);
     let draw_queries = |canvas: &mut Canvas| {
         canvas.begin_frame(54, 1);
-        draw_query_prompt(canvas, 0, "M-x: ", fit_query, fit_query.len(), 54);
+        draw_one_row(canvas, "M-x: ", fit_query, fit_query.len(), 54);
         canvas.begin_frame(54, 1);
-        draw_query_prompt(
+        draw_one_row(
             canvas,
-            0,
             "Search: ",
             &overflow_query,
             overflow_query.len(),
@@ -784,7 +778,7 @@ fn wrapped_rows(label_columns: usize, query: &str, width: usize) -> Vec<&str> {
 fn minibuffer_rows_wrap_by_character_after_the_label() {
     // A fitting query keeps one row, including the cursor cell at its end.
     assert_eq!(wrapped_rows(3, "abcde", 9), ["abcde"]);
-    assert_eq!(query_prompt_rows("Q: ", "abcde", 9), 1);
+    assert_eq!(query_prompt_rows("Q: ", "abcde", 9, 0), 1);
     // The cursor cell after a full row starts the next row.
     assert_eq!(wrapped_rows(3, "abcdef", 9), ["abcdef", ""]);
     // Continuation rows use the full width.
@@ -801,7 +795,22 @@ fn minibuffer_rows_wrap_by_character_after_the_label() {
     // An empty query, and a label that fills the row.
     assert_eq!(wrapped_rows(3, "", 9), [""]);
     assert_eq!(wrapped_rows(9, "ab", 9), ["", "ab"]);
-    assert_eq!(query_prompt_rows("Q: ", &"x".repeat(100), 10), 11);
+    assert_eq!(query_prompt_rows("Q: ", &"x".repeat(100), 10, 0), 11);
+    // A heart with an emoji presentation selector is one two-cell glyph, as
+    // the canvas draws it: it moves whole to the next row at the edge.
+    let heart = format!("{}\u{2764}\u{fe0f}xyz", "a".repeat(39));
+    assert_eq!(wrapped_rows(14, &heart, 54), [&heart[..39], &heart[39..]]);
+    let row = format!("{}\u{2764}\u{fe0f}xyz", "a".repeat(38));
+    // Two cells before the edge, the whole heart fits there.
+    assert_eq!(wrapped_rows(14, &row, 54), [&row[..44], &row[44..]]);
+    // A skin-tone modifier stays with its base at the row edge: the glyph
+    // takes the row's last two cells.
+    let thumb = format!("{}\u{1f44d}\u{1f3fd}x", "a".repeat(38));
+    assert_eq!(wrapped_rows(14, &thumb, 54), [&thumb[..46], &thumb[46..]]);
+    // A notice after the input takes another row when the last row is full.
+    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 0), 1);
+    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 4), 1);
+    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 5), 2);
 }
 
 #[test]

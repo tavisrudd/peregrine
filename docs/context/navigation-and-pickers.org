@@ -910,10 +910,11 @@ without completing the request. A retry must stage the exact target again.
   searches paint into the layout's prompt and candidate rectangles, including
   their supplied candidate budgets. Native hits use the last presented panel
   and explicit Frame target.
-  Query prompts use the shared =search_ui::draw_query_prompt= implementation,
-  with an explicit focus option for attached entry windows. Labels receive the
-  frame policy's responsive width, while a borrowed query viewport keeps the
-  insertion point visible without building a styled copy of the query. Plain
+  Query prompts use the shared =search_ui::draw_minibuffer_query=, which wraps
+  long input and grows the frame's minibuffer (drawing-and-input context,
+  Minibuffer growth). Labels receive the frame policy's responsive width; a
+  one-row minibuffer keeps a query viewport that follows the insertion point
+  without building a styled copy of the query. Plain
   echo and confirmation rows continue through =draw_prompt=.
   Mark fallback passes that target/allocation to the existing wheel policy:
   external rows cannot select underlying native matches, native source fallback
