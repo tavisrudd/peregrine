@@ -264,3 +264,24 @@ fn shown_drawer_bytes_resolve_to_the_card_row_copy() {
         }
     }
 }
+
+/// A row limit never makes a row run past the width: writing stops at the
+/// break that would pass it.
+#[test]
+fn a_row_limit_stops_writing_instead_of_overrunning_the_width() {
+    let folds = Folds::new();
+    let source = CARD.replace("C2, C3", "C779, C780, C781, C782");
+    let input = input(&source, &folds, 12, false, Decorations::Terminal);
+    for limit in 1..6 {
+        let mut fused = RenderOutput::default();
+        RendererImpl::<true>::default().render_with_budget(&input, &mut fused, Some(limit));
+        let rows: Vec<_> = fused.text.lines().collect();
+        assert!(rows.len() <= limit, "{limit}: {rows:?}");
+        for row in &rows {
+            assert!(super::super::visible_width(row) <= 12, "{limit}: {row:?}");
+        }
+    }
+    let mut fused = RenderOutput::default();
+    RendererImpl::<true>::default().render_with_budget(&input, &mut fused, Some(2));
+    assert_eq!(fused.text, "Groups:\nC779, C780,\n");
+}

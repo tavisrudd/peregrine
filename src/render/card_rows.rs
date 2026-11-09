@@ -370,8 +370,11 @@ pub(super) fn write<const MAPPED: bool>(
         rows: 0,
     };
     let full = |rows: usize| row_limit.is_some_and(|limit| rows >= limit);
+    // Set once a break would pass the row limit: nothing more is written, so
+    // no row runs past the width instead.
+    let mut stopped = false;
     for span in card.fields.into_iter().flatten() {
-        if full(out.rows) {
+        if stopped || full(out.rows) {
             break;
         }
         let label = Atom::Label {
@@ -381,11 +384,15 @@ pub(super) fn write<const MAPPED: bool>(
         // The key's leading colon is hidden syntax at the label's start.
         provenance::hidden_if::<MAPPED>(out.runs, out.text.len(), span.key.0 - 1..span.key.0);
         label.glyphs(source, |glyph| {
-            if glyph.trailing {
+            if glyph.trailing || stopped {
                 return;
             }
             // A label wider than the whole row breaks between glyphs.
-            if out.column > 0 && out.column + glyph.width() > width && !full(out.rows + 1) {
+            if out.column > 0 && out.column + glyph.width() > width {
+                if full(out.rows + 1) {
+                    stopped = true;
+                    return;
+                }
                 out.end_row();
             }
             out.glyph(glyph);
@@ -400,8 +407,15 @@ pub(super) fn write<const MAPPED: bool>(
             end: span.value.1,
         };
         for atom in words {
+            if stopped {
+                break;
+            }
             let needed = pending.trailing_width(source) + atom.width(source);
-            if out.column > hang && out.column + needed > width && !full(out.rows + 1) {
+            if out.column > hang && out.column + needed > width {
+                if full(out.rows + 1) {
+                    stopped = true;
+                    break;
+                }
                 pending.glyphs(source, |glyph| {
                     if glyph.trailing {
                         out.drop_glyph(glyph);
@@ -417,11 +431,15 @@ pub(super) fn write<const MAPPED: bool>(
                 });
             }
             atom.glyphs(source, |glyph| {
-                if glyph.trailing {
+                if glyph.trailing || stopped {
                     return;
                 }
                 // A word wider than a whole row breaks between glyphs.
-                if out.column > hang && out.column + glyph.width() > width && !full(out.rows + 1) {
+                if out.column > hang && out.column + glyph.width() > width {
+                    if full(out.rows + 1) {
+                        stopped = true;
+                        return;
+                    }
                     out.end_row();
                     out.indent(hang);
                 }
@@ -430,11 +448,13 @@ pub(super) fn write<const MAPPED: bool>(
             pending = atom;
         }
         // The value is trimmed, so only an empty value leaves a label's gap.
-        pending.glyphs(source, |glyph| {
-            if glyph.trailing {
-                out.glyph(glyph);
-            }
-        });
+        if !stopped {
+            pending.glyphs(source, |glyph| {
+                if glyph.trailing {
+                    out.glyph(glyph);
+                }
+            });
+        }
         out.end_row();
     }
     out.rows
