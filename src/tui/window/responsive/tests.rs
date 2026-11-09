@@ -402,7 +402,7 @@ fn warm_resolution_preserves_zero_body_and_allocates_nothing() {
     assert_eq!(allocations, 0);
 }
 
-fn minibuffer_layout(height: usize, active: bool, candidates: usize, extra: usize) -> FrameLayout {
+fn minibuffer_layout(height: usize, active: bool, candidates: usize, extra: u16) -> FrameLayout {
     let mut space = PanelSpace::exact(active, candidates);
     space.minibuffer_extra = extra;
     ResponsivePolicy::resolve(LayoutRequest::for_screen(
@@ -449,4 +449,12 @@ fn minibuffer_growth_stops_at_a_quarter_of_the_frame() {
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(30), 7);
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(12), 3);
     assert_eq!(ResponsivePolicy::max_minibuffer_rows(3), 1);
+}
+
+#[test]
+fn minibuffer_growth_keeps_the_panel_space_size() {
+    // Layout requests, their cache keys and frame layouts carry PanelSpace
+    // and are copied and compared on every frame; the minibuffer's extra
+    // rows ride in its padding rather than growing them (C1149).
+    assert_eq!(std::mem::size_of::<PanelSpace>(), 24);
 }

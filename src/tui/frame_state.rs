@@ -2493,6 +2493,7 @@ impl SessionRuntime {
                 surface.height,
             ))
             .saturating_sub(1);
+        let extra = u16::try_from(extra).unwrap_or(u16::MAX);
         if let Overlay::Zoxide(menu) = &mut self.frame.input.overlay {
             if menu.minibuffer_extra() == extra {
                 return false;

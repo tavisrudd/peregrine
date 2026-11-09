@@ -349,8 +349,8 @@ pub(super) trait PickerPanel {
     /// Give the frame's minibuffer `extra` rows beyond its first while its
     /// input wraps, as Emacs's `resize-mini-windows` does; the window's
     /// body gives them up and gets them back at zero (C1149).
-    fn set_minibuffer_extra(&mut self, extra: usize);
-    fn minibuffer_extra(&self) -> usize;
+    fn set_minibuffer_extra(&mut self, extra: u16);
+    fn minibuffer_extra(&self) -> u16;
 }
 
 /// The screen size a view is laid out for.

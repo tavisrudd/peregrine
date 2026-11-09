@@ -224,7 +224,7 @@ pub(super) struct Menu {
     ready: Option<Action>,
     validation_error: Option<String>,
     /// Rows its minibuffer takes beyond the echo row while the query wraps.
-    minibuffer_extra: usize,
+    minibuffer_extra: u16,
 }
 impl Menu {
     pub(super) fn new(
@@ -288,12 +288,12 @@ impl Menu {
         request.window = self.owner.window;
         ResponsivePolicy::resolve(request)
     }
-    pub(super) fn minibuffer_extra(&self) -> usize {
+    pub(super) fn minibuffer_extra(&self) -> u16 {
         self.minibuffer_extra
     }
     /// Give the wrapped query `extra` rows above the echo row and refit the
     /// entries to the rows left.
-    pub(super) fn set_minibuffer_extra(&mut self, extra: usize, screen: ScreenSize) {
+    pub(super) fn set_minibuffer_extra(&mut self, extra: u16, screen: ScreenSize) {
         if self.minibuffer_extra != extra {
             self.minibuffer_extra = extra;
             self.entries.fit(self.layout(screen));

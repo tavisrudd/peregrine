@@ -32,12 +32,14 @@ pub(in crate::tui) struct PanelSpace {
     /// Rows the frame's minibuffer takes beyond its first while its input
     /// wraps, as Emacs's `resize-mini-windows` grows the minibuffer window:
     /// the prompt row grows when the panel is active, else the echo row.
-    /// The window above gives them up (C1149).
-    pub minibuffer_extra: usize,
+    /// The window above gives them up (C1149). A `u16` fits the padding
+    /// after `active`, so layout requests and frame layouts, copied and
+    /// compared on every frame, keep their size.
+    pub minibuffer_extra: u16,
 }
 
 impl PanelSpace {
-    fn exact_for_layout(active: bool, rows: usize, minibuffer_extra: usize) -> Self {
+    fn exact_for_layout(active: bool, rows: usize, minibuffer_extra: u16) -> Self {
         Self {
             active,
             capacity: CandidateCapacity::Exact(rows),
@@ -58,7 +60,7 @@ impl PanelSpace {
     /// keeping its header, one body row, its modeline, the panel's prompt
     /// and `candidates` rows, and the echo row.
     pub(in crate::tui) fn minibuffer_extra_for(self, height: usize, candidates: usize) -> usize {
-        self.minibuffer_extra
+        usize::from(self.minibuffer_extra)
             .min(height.saturating_sub(HEADER_ROWS + 3 + candidates + usize::from(self.active)))
     }
 }
@@ -384,7 +386,11 @@ impl ResponsivePolicy {
                 body,
                 modeline,
             },
-            panel_space: PanelSpace::exact_for_layout(panel.active, panel.rows, minibuffer_extra),
+            panel_space: PanelSpace::exact_for_layout(
+                panel.active,
+                panel.rows,
+                u16::try_from(minibuffer_extra).unwrap_or(u16::MAX),
+            ),
             panel: PanelRects {
                 modeline,
                 prompt: Rect {

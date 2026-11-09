@@ -2009,7 +2009,7 @@ pub(super) struct SourceView {
     external_picker_rows: Option<usize>,
     picker_contents_only: bool,
     /// Rows the frame's wrapped minibuffer takes from the window (C1149).
-    minibuffer_extra: usize,
+    minibuffer_extra: u16,
     /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
     tree_visible: bool,
@@ -8797,13 +8797,13 @@ impl buffer::StyledRows for SourceView {
 }
 
 impl buffer::PickerPanel for SourceView {
-    fn set_minibuffer_extra(&mut self, extra: usize) {
+    fn set_minibuffer_extra(&mut self, extra: u16) {
         if self.minibuffer_extra != extra {
             self.minibuffer_extra = extra;
             self.top = self.top.min(self.max_top());
         }
     }
-    fn minibuffer_extra(&self) -> usize {
+    fn minibuffer_extra(&self) -> u16 {
         self.minibuffer_extra
     }
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
