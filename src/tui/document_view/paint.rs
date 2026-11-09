@@ -307,13 +307,12 @@ impl App {
             );
             // Document tree search is append-only (its key handler passes
             // editable=false), so its insertion point is always at the end.
-            draw_query_prompt(
-                &mut canvas.region(layout.panel.prompt),
-                0,
+            crate::tui::search_ui::draw_minibuffer_query(
+                canvas,
+                layout.panel.prompt,
                 &prompt,
                 &search.query,
                 search.query.len(),
-                layout.panel.prompt.width,
             );
         }
         if let Some(search) = self.search().filter(|_| !external_menu) {
@@ -334,13 +333,12 @@ impl App {
                 )
             };
             let prompt = format!("{SEARCH_PROMPT_STYLE}{name}:\x1b[0m ");
-            draw_query_prompt(
-                &mut canvas.region(layout.panel.prompt),
-                0,
+            crate::tui::search_ui::draw_minibuffer_query(
+                canvas,
+                layout.panel.prompt,
                 &prompt,
                 &search.query,
                 search.input_cursor,
-                layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);

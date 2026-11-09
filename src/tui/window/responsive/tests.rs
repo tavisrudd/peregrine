@@ -401,3 +401,52 @@ fn warm_resolution_preserves_zero_body_and_allocates_nothing() {
     });
     assert_eq!(allocations, 0);
 }
+
+fn minibuffer_layout(height: usize, active: bool, candidates: usize, extra: usize) -> FrameLayout {
+    let mut space = PanelSpace::exact(active, candidates);
+    space.minibuffer_extra = extra;
+    ResponsivePolicy::resolve(LayoutRequest::for_screen(
+        ScreenSize { width: 54, height },
+        space,
+        BodyMinimum(1),
+        false,
+    ))
+}
+
+#[test]
+fn wrapped_minibuffer_grows_the_prompt_or_echo_and_shortens_the_body() {
+    // An active panel's prompt grows; its candidates move down with it.
+    let one = minibuffer_layout(30, true, 5, 0);
+    let three = minibuffer_layout(30, true, 5, 2);
+    assert_eq!(three.panel.prompt.height, 3);
+    assert_eq!(three.panel.prompt.y + 2, one.panel.prompt.y);
+    assert_eq!(three.panel.candidates.y, three.panel.prompt.y + 3);
+    assert_eq!(three.panel.candidates.height, one.panel.candidates.height);
+    assert_eq!(three.rects.body.height + 2, one.rects.body.height);
+    assert_eq!(three.rects.modeline.y + 2, one.rects.modeline.y);
+    assert_eq!(three.echo, one.echo);
+    assert_eq!(
+        three.panel_rows_for_height(30),
+        one.panel_rows_for_height(30) + 2
+    );
+    // Without a panel the echo row grows upward, ending on the last row.
+    let one = minibuffer_layout(30, false, 0, 0);
+    let two = minibuffer_layout(30, false, 0, 1);
+    assert_eq!(two.echo.height, 2);
+    assert_eq!(two.echo.y + 2, 30);
+    assert_eq!(two.rects.modeline.y + 1, two.echo.y);
+    assert_eq!(two.rects.body.height + 1, one.rects.body.height);
+    // A short window keeps one body row; the minibuffer gets what is left.
+    let short = minibuffer_layout(8, true, 2, 6);
+    assert_eq!(short.rects.body.height, 1);
+    assert_eq!(short.panel.prompt.height, 2);
+    assert_eq!(short.echo.y, 7);
+    assert_eq!(short.panel.candidates.y + 2, short.echo.y);
+}
+
+#[test]
+fn minibuffer_growth_stops_at_a_quarter_of_the_frame() {
+    assert_eq!(ResponsivePolicy::max_minibuffer_rows(30), 7);
+    assert_eq!(ResponsivePolicy::max_minibuffer_rows(12), 3);
+    assert_eq!(ResponsivePolicy::max_minibuffer_rows(3), 1);
+}

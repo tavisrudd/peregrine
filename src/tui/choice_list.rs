@@ -15,7 +15,7 @@ use super::frame_rate::FrameRate;
 use super::message_log::MessageLog;
 use super::navigation::Navigation;
 use super::orderless::Candidate;
-use super::search_ui::{self, draw_blank_results, draw_query_prompt, draw_result, SearchSelection};
+use super::search_ui::{self, draw_blank_results, draw_result, SearchSelection};
 use super::window::FrameLayout;
 use super::{
     canvas::Canvas, faces, first_visible_match, selection_counter, App, Orderless, ScreenSize,
@@ -275,13 +275,12 @@ impl ChoiceList {
                 .identity()
                 .render(NameDisplay::DropCore),
         );
-        draw_query_prompt(
-            &mut canvas.region(panel.prompt),
-            0,
+        crate::tui::search_ui::draw_minibuffer_query(
+            canvas,
+            panel.prompt,
             &prompt,
             &self.query,
             self.input_cursor,
-            panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;

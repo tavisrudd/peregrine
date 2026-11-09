@@ -30,6 +30,8 @@ mod loop_harness;
 mod mark_picker;
 mod marks;
 mod meta_minus_quits;
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+mod minibuffer_growth;
 mod modeline;
 mod named_commands;
 mod native_panel;

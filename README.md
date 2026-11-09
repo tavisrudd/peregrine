@@ -2389,8 +2389,15 @@ and `M-f`; plain arrows still move by one character.
 `C-d` and Delete remove the character after the query cursor, while Backspace
 removes the character before it. Forward deletion does nothing at the end of
 the query.
-The query viewport follows the insertion point when the prompt is too narrow
-to show the full label and query.
+
+Input longer than one row wraps, as in Emacs with `resize-mini-windows`: the
+minibuffer grows upward, taking rows from the window above, until the whole
+label and query show, up to a quarter of the frame's height. Past that it
+scrolls by rows to keep the query cursor in view. It shrinks back as text is
+deleted and returns to one row when the prompt ends. This applies to every
+prompt: `M-x`, isearch, pickers, the directory `Search:` field and the survey's
+`o` answer. A minibuffer limited to one row, as on a very short frame, keeps a
+horizontal viewport that follows the insertion point instead.
 
 Directory, zoxide and overlay picker queries and native contents, heading and
 tree searches share `core/minibuffer-self-insert`. Each typed character retains its own

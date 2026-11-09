@@ -911,6 +911,7 @@ fn panel_rows_reduce_nested_split_admission_and_resize_space() {
         PanelSpace {
             active: true,
             capacity: CandidateCapacity::Exact(3),
+            minibuffer_extra: 0,
         },
         BodyMinimum(1),
         false,
@@ -1011,6 +1012,7 @@ fn frame_panel_budget_keeps_prepared_bodies_and_adjacent_window_chrome() {
                 PanelSpace {
                     active: true,
                     capacity,
+                    minibuffer_extra: 0,
                 },
                 BodyMinimum(1),
                 false,

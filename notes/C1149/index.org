@@ -85,3 +85,25 @@ Find where the prompt row is laid out and drawn, make the prompt text wrap
 through the shared line wrapping, let the frame give the minibuffer as many
 rows as its wrapped text needs up to the cap, and keep point visible by rows.
 Cover the cases in the gate with tests, then check in a terminal.
+
+Delivered: one painter, =search_ui::draw_minibuffer_query=, now draws every
+prompt (=M-x=, isearch and tree search, imenu, the file, mark, xref and choice
+pickers, the =o= text prompt and the directory =Search:= field). It wraps the
+label and query by character and records the rows it wants on the canvas.
+After composing, the frame caps those rows at a quarter of its height (Emacs's
+default =max-mini-window-height=), gives the extra rows to the selected view's
+panel space, lays the frame tree out again and composes once more, so no frame
+with the old height is shown. No prompt has code of its own for this; the
+design is in the "Minibuffer growth" section of
+[[file-rev:4d04dcca:docs/context/drawing-and-input.org][the drawing and input context]].
+
+Policy choices the card did not settle: the cap is Emacs's quarter of the
+frame; wrapping is by character, as in Emacs's minibuffer, not by word; past the
+cap the shown rows end at the cursor's row; a minibuffer held to one row (a
+frame under eight rows) keeps the old horizontal viewport.
+
+Checked in a private tmux server at 100 and 54 columns: =o= in a survey file
+(growth to three and four rows, word motion across rows, resize between widths,
+the cap and row scrolling at 54 by 12, shrinking on =C-w=, cancel and accept),
+=M-x= and isearch in Org and Rust with long queries, and the directory window's
+echo-row prompt with its match count after the wrapped text.

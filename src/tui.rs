@@ -252,7 +252,7 @@ use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
-    draw_query_prompt, draw_result, first_visible_match, fixed_panel_rows,
+    draw_result, first_visible_match, fixed_panel_rows,
     initial_selection as initial_search_selection, line_indicator, match_patch, selection_counter,
     wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
@@ -819,6 +819,12 @@ impl window::WindowPaint for App {
 }
 
 impl buffer::PickerPanel for App {
+    fn set_minibuffer_extra(&mut self, extra: usize) {
+        self.minibuffer_extra = extra;
+    }
+    fn minibuffer_extra(&self) -> usize {
+        self.minibuffer_extra
+    }
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_preview = self.picker_rows.is_some() && self.picker_contents_only;
         self.picker_rows = picker.map(|picker| picker.rows);

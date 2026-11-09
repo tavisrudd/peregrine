@@ -28,8 +28,8 @@ use super::outline_tree::{
     Companion, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport, TreeWindow,
 };
 use super::search_ui::{
-    draw_line_result_occurrence, draw_query_prompt, draw_result, line_indicator, match_patch,
-    selection_counter, wheel_direction, SearchSelection,
+    draw_line_result_occurrence, draw_result, line_indicator, match_patch, selection_counter,
+    wheel_direction, SearchSelection,
 };
 pub(super) use super::search_ui::{edit_query, QueryEdit};
 use super::window::{FrameLayout, MouseTarget};
@@ -2008,6 +2008,8 @@ pub(super) struct SourceView {
     jump_awaiting_outline: Option<(usize, usize)>,
     external_picker_rows: Option<usize>,
     picker_contents_only: bool,
+    /// Rows the frame's wrapped minibuffer takes from the window (C1149).
+    minibuffer_extra: usize,
     /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
     tree_visible: bool,
@@ -3040,6 +3042,7 @@ impl SourceView {
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
             picker_contents_only: picker.is_none_or(|picker| picker.contents_only),
+            minibuffer_extra: 0,
             mode: SourceMode::Source,
             tree_visible: false,
             pointer_tree: None,
@@ -3244,6 +3247,7 @@ impl SourceView {
                     },
                     super::window::CandidateCapacity::Exact,
                 ),
+                minibuffer_extra: self.minibuffer_extra,
             },
             super::window::BodyMinimum(usize::from(tree)),
             !(external_menu && self.picker_contents_only) && self.tree.shown,
@@ -7557,13 +7561,12 @@ impl SourceView {
                     ),
                     if search.direction < 0 { "←" } else { "→" },
                 );
-                draw_query_prompt(
-                    &mut canvas.region(layout.panel.prompt),
-                    0,
+                crate::tui::search_ui::draw_minibuffer_query(
+                    canvas,
+                    layout.panel.prompt,
                     &prompt,
                     &search.query,
                     search.input_cursor,
-                    layout.panel.prompt.width,
                 );
             }
             self.draw_footer(canvas, layout.rects.modeline);
@@ -8048,13 +8051,12 @@ impl SourceView {
                     self.buffer.outline.len()
                 ),
             );
-            draw_query_prompt(
-                &mut canvas.region(layout.panel.prompt),
-                0,
+            crate::tui::search_ui::draw_minibuffer_query(
+                canvas,
+                layout.panel.prompt,
                 &prompt,
                 &picker.query,
                 picker.input_cursor,
-                layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
@@ -8110,13 +8112,12 @@ impl SourceView {
                 selection_counter(search.occurrences.selected, count, self.buffer.total),
                 if search.direction < 0 { "←" } else { "→" },
             );
-            draw_query_prompt(
-                &mut canvas.region(layout.panel.prompt),
-                0,
+            crate::tui::search_ui::draw_minibuffer_query(
+                canvas,
+                layout.panel.prompt,
                 &prompt,
                 &search.query,
                 search.input_cursor,
-                layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
@@ -8796,6 +8797,15 @@ impl buffer::StyledRows for SourceView {
 }
 
 impl buffer::PickerPanel for SourceView {
+    fn set_minibuffer_extra(&mut self, extra: usize) {
+        if self.minibuffer_extra != extra {
+            self.minibuffer_extra = extra;
+            self.top = self.top.min(self.max_top());
+        }
+    }
+    fn minibuffer_extra(&self) -> usize {
+        self.minibuffer_extra
+    }
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         let was_previewing = self.previewing();
         self.current_line_highlight.set_picker(picker);

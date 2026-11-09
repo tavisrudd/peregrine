@@ -8,9 +8,8 @@ use super::search_ui;
 use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
-    canvas::Canvas,
-    search_ui::{draw_query_prompt, draw_result},
-    selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    canvas::Canvas, search_ui::draw_result, selection_counter, App, Orderless, ScreenSize,
+    SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crate::command_name::NameDisplay;
 #[cfg(test)]
@@ -383,13 +382,12 @@ impl CommandPalette {
             "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m ",
             selection_counter(self.selected, self.matches.len(), self.entries.len()),
         );
-        draw_query_prompt(
-            &mut canvas.region(panel.prompt),
-            0,
+        crate::tui::search_ui::draw_minibuffer_query(
+            canvas,
+            panel.prompt,
             &prompt,
             &self.query,
             self.input_cursor,
-            panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;

@@ -2475,6 +2475,47 @@ impl SessionRuntime {
         }
     }
 
+    /// Size the frame's minibuffer to the rows its input wrapped to in the
+    /// frame just composed, at most a quarter of the frame's height as with
+    /// Emacs's default `max-mini-window-height`; one row when no prompt was
+    /// drawn. The selected window (or the directory menu covering it) gives
+    /// up or takes back the rows through the one panel reservation. True
+    /// when the windows were laid out again, so the frame must be composed
+    /// again before it is shown (C1149).
+    pub(super) fn reconcile_minibuffer_rows(&mut self) -> bool {
+        let surface = self.frame.display.surface;
+        let extra = self
+            .frame
+            .display
+            .canvas
+            .minibuffer_rows()
+            .min(window::ResponsivePolicy::max_minibuffer_rows(
+                surface.height,
+            ))
+            .saturating_sub(1);
+        if let Overlay::Zoxide(menu) = &mut self.frame.input.overlay {
+            if menu.minibuffer_extra() == extra {
+                return false;
+            }
+            menu.set_minibuffer_extra(extra, surface);
+            return true;
+        }
+        let view = self.navigation.selected_view_mut();
+        if buffer::PickerPanel::minibuffer_extra(view) == extra {
+            return false;
+        }
+        buffer::PickerPanel::set_minibuffer_extra(view, extra);
+        self.reconcile_window_panels();
+        preparation::fit_active_view(
+            self.frame.display.requested,
+            &mut self.navigation.app,
+            self.navigation.source_view.as_mut(),
+            &mut self.navigation.stage_rx,
+        );
+        self.frame.display.redraw.request();
+        true
+    }
+
     /// Give the selected window's view the tree width its window keeps, as
     /// for a view newly shown in it; the loop's fit then lays it out.
     pub(super) fn apply_tree_share(&mut self) {

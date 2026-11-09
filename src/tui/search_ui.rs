@@ -1364,6 +1364,7 @@ pub(super) fn draw_prompt(canvas: &mut impl RowCanvas, row: usize, text: &str, w
 
 /// Paint a query prompt with a borrowed query viewport. The cursor remains
 /// inside the query allocation even when the label or query exceeds the row.
+#[cfg(test)]
 pub(super) fn draw_query_prompt(
     canvas: &mut impl RowCanvas,
     row: usize,
@@ -1459,6 +1460,170 @@ pub(super) fn draw_query_prompt_focused(
         .saturating_add(usize::from(cursor_at_end))
         .max(query_x + 1)
         .min(width)
+}
+
+/// Where the drawn minibuffer input ends: the occupied columns, cursor
+/// included, on its last drawn row, and the first wrapped row shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PromptEnd {
+    pub row: usize,
+    pub occupied: usize,
+    pub first: usize,
+}
+
+/// Rows the minibuffer needs to show `label` and `query` whole in `width`
+/// columns, as [`wrap_query_rows`] wraps them.
+pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize) -> usize {
+    let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
+        allocated_columns: width,
+        label_columns: super::visible_width(label),
+    })
+    .label_columns;
+    wrap_query_rows(label_columns, query, width, |_, _, _| {})
+}
+
+/// The minibuffer's row breaks, as Emacs wraps a long minibuffer line: the
+/// label and then the query continue onto further rows, broken between
+/// characters at `width` cells, and the cell after the text holds the
+/// cursor at its end. Zero-width and joined characters stay on the row of
+/// the character they follow. Calls `row(index, start, end)` with each row's
+/// query bytes, in order, and returns the row count. Allocates nothing.
+pub(super) fn wrap_query_rows(
+    label_columns: usize,
+    query: &str,
+    width: usize,
+    mut row: impl FnMut(usize, usize, usize),
+) -> usize {
+    let mut index = 0;
+    let mut start = 0;
+    let mut column = label_columns.min(width);
+    let mut joined = false;
+    if width > 0 {
+        for (byte, ch) in query.char_indices() {
+            let cells = UnicodeWidthChar::width(ch).unwrap_or(0);
+            if cells > 0 && !joined && column > 0 && column + cells > width {
+                row(index, start, byte);
+                index += 1;
+                start = byte;
+                column = 0;
+            }
+            column += cells;
+            joined = ch == '\u{200d}';
+        }
+        if column > 0 && column + 1 > width {
+            row(index, start, query.len());
+            index += 1;
+            start = query.len();
+        }
+    }
+    row(index, start, query.len());
+    index + 1
+}
+
+/// Paint the minibuffer input in `rect`, the one implementation every
+/// prompt shares (C1149). Input that fits one row, or a one-row `rect`,
+/// keeps the horizontal query viewport of [`draw_query_prompt_focused`].
+/// Longer input wraps through [`wrap_query_rows`] over the rows of `rect`;
+/// when it needs more rows than `rect` has, the rows scroll to keep the
+/// cursor's row in view. Records the rows the input wraps to on the canvas,
+/// so the frame can grow or shrink the minibuffer to fit them.
+pub(super) fn draw_minibuffer_query(
+    canvas: &mut super::canvas::Canvas,
+    rect: super::canvas::Rect,
+    label: &str,
+    query: &str,
+    cursor_byte: usize,
+) -> PromptEnd {
+    let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
+        allocated_columns: rect.width,
+        label_columns: super::visible_width(label),
+    })
+    .label_columns;
+    let wanted = wrap_query_rows(label_columns, query, rect.width, |_, _, _| {});
+    canvas.want_minibuffer_rows(wanted);
+    let mut region = canvas.region(rect);
+    if rect.height <= 1 || wanted <= 1 {
+        let occupied =
+            draw_query_prompt_focused(&mut region, 0, label, query, cursor_byte, rect.width, true);
+        for y in 1..rect.height {
+            region.clear_row(y);
+        }
+        return PromptEnd {
+            row: 0,
+            occupied,
+            first: 0,
+        };
+    }
+    let cursor = floor_char_boundary(query, cursor_byte.min(query.len()));
+    // The cursor's row is the last whose text starts at or before it.
+    let mut cursor_row = 0;
+    wrap_query_rows(label_columns, query, rect.width, |index, start, _| {
+        if start <= cursor {
+            cursor_row = index;
+        }
+    });
+    let first = cursor_row.saturating_sub(rect.height - 1);
+    let last = (first + rect.height).min(wanted);
+    let mut end = PromptEnd {
+        row: 0,
+        occupied: 0,
+        first,
+    };
+    for y in 0..rect.height {
+        region.clear_row(y);
+    }
+    wrap_query_rows(label_columns, query, rect.width, |index, start, stop| {
+        if index < first || index >= last {
+            return;
+        }
+        let y = index - first;
+        let x = if index == 0 {
+            region.text_mapped(y, 0, label, label_columns);
+            label_columns
+        } else {
+            0
+        };
+        let text = &query[start..stop];
+        let drawn = region.text_mapped(y, x, text, rect.width.saturating_sub(x));
+        let mut occupied = drawn.max(x);
+        if index == cursor_row {
+            let cursor_char = query[cursor..].chars().next().filter(|_| cursor < stop);
+            match cursor_char {
+                Some(ch) => {
+                    let columns = query_cursor_columns(
+                        &region,
+                        text,
+                        cursor - start,
+                        cursor - start + ch.len_utf8(),
+                    );
+                    match columns {
+                        Some((from, to)) => {
+                            region.patch(y, from, to, Patch::face(&faces::MINIBUFFER_CURSOR))
+                        }
+                        None => {
+                            region.text_face(y, x, " ", 1, &faces::MINIBUFFER_CURSOR);
+                        }
+                    }
+                }
+                None if occupied < rect.width => {
+                    region.text_face(y, occupied, " ", 1, &faces::MINIBUFFER_CURSOR);
+                    occupied += 1;
+                }
+                None => region.patch(
+                    y,
+                    occupied.saturating_sub(1),
+                    occupied,
+                    Patch::face(&faces::MINIBUFFER_CURSOR),
+                ),
+            }
+        }
+        end = PromptEnd {
+            row: y,
+            occupied: occupied.min(rect.width),
+            first,
+        };
+    });
+    end
 }
 
 fn query_cursor_columns(

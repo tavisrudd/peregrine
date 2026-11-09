@@ -349,6 +349,7 @@ fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
         validation: None,
         ready: None,
         validation_error: None,
+        minibuffer_extra: 0,
     }
 }
 fn wait_for(menu: &mut Menu, predicate: impl Fn(&Menu) -> bool) {

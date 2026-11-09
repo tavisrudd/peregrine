@@ -195,6 +195,11 @@ pub(super) fn prepare<Storage: AsRef<FrameScratch> + AsMut<FrameScratch>>(
             menu_active,
             scratch,
         )?;
+        // The minibuffer grows or shrinks to its wrapped input before any
+        // frame shows it; the windows above give up or take back the rows.
+        if runtime.reconcile_minibuffer_rows() {
+            continue;
+        }
         if runtime.frame.input.pending_cursor.is_none() {
             // Continuation can demand new projection or syntax after the loop's
             // earlier admission check. Keep the accepted whole image until the

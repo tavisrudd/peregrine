@@ -305,6 +305,9 @@ pub(super) struct Canvas {
     body_clear_pending: bool,
     painted_rows: Vec<bool>,
     damage: Vec<pere_render::Rect>,
+    /// Rows the minibuffer input drawn this frame wraps to, before the
+    /// frame's height cap; zero when no prompt was drawn (C1149).
+    minibuffer_rows: usize,
     /// Actual compose_once calls, without instrumenting release workloads.
     #[cfg(test)]
     pub(super) composition_passes: usize,
@@ -831,6 +834,7 @@ impl Canvas {
             body_clear_pending: false,
             painted_rows: Vec::new(),
             damage: Vec::new(),
+            minibuffer_rows: 0,
             #[cfg(test)]
             composition_passes: 0,
             #[cfg(test)]
@@ -907,6 +911,17 @@ impl Canvas {
         self.body_clear_pending = false;
         self.painted_rows.resize(self.height(), true);
         self.painted_rows.fill(true);
+        self.minibuffer_rows = 0;
+    }
+
+    /// A minibuffer prompt drawn this frame wraps to `rows` rows.
+    pub(super) fn want_minibuffer_rows(&mut self, rows: usize) {
+        self.minibuffer_rows = self.minibuffer_rows.max(rows);
+    }
+
+    /// Rows this frame's minibuffer input wraps to, zero without a prompt.
+    pub(super) fn minibuffer_rows(&self) -> usize {
+        self.minibuffer_rows
     }
 
     /// Protect accepted regions until their producers plan this frame.

@@ -6,7 +6,6 @@
 use super::buffer::{PickerPanel, PickerRows};
 use super::{
     canvas::Canvas,
-    search_ui::draw_query_prompt,
     source_view::{self, SourceView},
     window::FrameLayout,
     App, SEARCH_PROMPT_STYLE,
@@ -96,13 +95,12 @@ impl TextPrompt {
     pub(super) fn draw(&self, canvas: &mut Canvas, layout: FrameLayout) {
         let panel = layout.panel;
         let label = format!("{SEARCH_PROMPT_STYLE}{}\x1b[0m ", self.label);
-        draw_query_prompt(
-            &mut canvas.region(panel.prompt),
-            0,
+        crate::tui::search_ui::draw_minibuffer_query(
+            canvas,
+            panel.prompt,
             &label,
             &self.text,
             self.cursor,
-            panel.prompt.width,
         );
     }
 }

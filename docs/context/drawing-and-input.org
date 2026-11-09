@@ -542,7 +542,8 @@ the gap.
   document echo, then position. An exclusive overlay supplies its own text, with
   the existing frame-notice fallback. Overlay menus suppress mtime; prefix footers
   supersede the composed echo without restarting notice clocks. Query prompts
-  retain their own cursor and use the same footer and fallback notice policy.
+  retain their own cursor and use the same footer and fallback notice policy;
+  a wrapped query grows the echo rows upward (see Minibuffer growth).
   Echo pulses require the selected notice text, and never cover a prefix footer
   or query prompt. The frame-state module retains the FrameEcho type re-export.
 - =src/tui/hover_title.rs=: one frame-owned controller decorates accepted
@@ -2781,6 +2782,41 @@ unchanged. =PulseUnderlay= carries row or first-cell coverage to the shared
 landing-pulse compositor, which splits at cell one with at most two span paints.
 It does not extend the marker across a fading pulse. Warm marker and pulse
 composition allocate nothing in regression coverage.
+
+* Minibuffer growth
+The frame's minibuffer grows while its input wraps, as Emacs's
+=resize-mini-windows= grows the minibuffer window. Every prompt paints its
+label and query through =search_ui::draw_minibuffer_query=, which wraps them
+by character with =search_ui::wrap_query_rows= (one extra cell for the cursor
+at the end, zero-width and joined characters kept with the character before
+them) and records on the canvas how many rows the input wants. A one-row
+rectangle keeps the older horizontal query viewport. A rectangle shorter than
+the input shows the rows ending at the cursor's row. The directory window's
+echo-row prompt reaches the same painter through =draw_minibuffer_prompt=;
+=FrameEcho::paint= records the wanted rows itself because a kept echo row is
+not painted again.
+
+After each private composition, =frame_present::prepare= calls
+=SessionRuntime::reconcile_minibuffer_rows=. It caps the recorded rows at
+=ResponsivePolicy::max_minibuffer_rows= (a quarter of the frame, Emacs's
+default =max-mini-window-height=) and, when the extra rows differ from the
+selected view's =PickerPanel::minibuffer_extra=, stores them on that view (or
+on the zoxide menu, which lays itself out), refits the frame tree through
+=reconcile_window_panels= and composes again; the frame with the wrong height
+is never published. The view carries the extra rows in its
+=PanelSpace::minibuffer_extra=, so its own layout, page size and cache key see
+them. =ResponsivePolicy::resolve= grows the panel prompt when the panel is
+active, else the echo rectangle upward, and shortens the body by the same
+rows, keeping at least one body row. Body rows are not rendered again: in a
+single window the view's allocation is unchanged and only its body rectangle
+shortens. The minibuffer wraps by character without the projector's word
+wrapper, since its rows carry no source correspondence and the painter must
+not allocate.
+
+Debt: the row-scrolling window is stateless, so moving the cursor up from the
+last shown row of a capped minibuffer scrolls rather than keeping the window
+start as Emacs does. A body that shrinks under a growing minibuffer does not
+scroll to keep point visible, as with a picker panel that opens.
 
 * Line wrapping and horizontal continuation
 :PROPERTIES:

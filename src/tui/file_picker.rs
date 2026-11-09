@@ -10,7 +10,7 @@ use super::visit_ring::{RingEntry, VisitRing};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
+    search_ui::{begin_result, end_result, match_patch, SearchSelection},
     visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
@@ -1177,13 +1177,12 @@ impl FilePicker {
         cache.prompt.push_str("  ");
         cache.prompt.push_str(&cache.scope);
         cache.prompt.push_str(":\x1b[0m ");
-        draw_query_prompt(
-            &mut canvas.region(panel.prompt),
-            0,
+        crate::tui::search_ui::draw_minibuffer_query(
+            canvas,
+            panel.prompt,
             &cache.prompt,
             &self.query,
             self.input_cursor,
-            panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;

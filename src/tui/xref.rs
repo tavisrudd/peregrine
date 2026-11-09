@@ -9,7 +9,7 @@ use super::{
     first_visible_match, fixed_panel_rows,
     navigation::{BufferKey, Navigation},
     preview::{Landing, Preview, PreviewLocations, PreviewOptions, PreviewSearch, Target},
-    search_ui::{self, draw_query_prompt, draw_result, SearchSelection},
+    search_ui::{self, draw_result, SearchSelection},
     selection_counter,
     window::FrameLayout,
     FileMark, SourceMark, SourceView, SEARCH_PROMPT_STYLE,
@@ -628,14 +628,7 @@ impl XrefPicker {
         prompt.push_str("  ");
         prompt.push_str(label);
         prompt.push_str(" \x1b[0m");
-        draw_query_prompt(
-            canvas,
-            panel.prompt.y,
-            &prompt,
-            &self.query,
-            self.cursor,
-            panel.prompt.width,
-        );
+        search_ui::draw_minibuffer_query(canvas, panel.prompt, &prompt, &self.query, self.cursor);
         let first = first_visible_match(self.results.len(), self.selected, panel.candidates.height);
         for row in 0..panel.candidates.height {
             let text = if let Some(candidate) = self.results.get(first + row) {

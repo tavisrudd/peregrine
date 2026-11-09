@@ -760,8 +760,10 @@ impl FrameLayout {
     }
 
     pub(super) fn panel_rows_for_height(&self, height: usize) -> usize {
-        ResponsivePolicy::candidate_rows(height, self.panel_space.capacity)
+        let candidates = ResponsivePolicy::candidate_rows(height, self.panel_space.capacity);
+        candidates
             .saturating_add(usize::from(self.panel_space.active))
+            .saturating_add(self.panel_space.minibuffer_extra_for(height, candidates))
     }
 
     /// A viewport whose top is above `end`, the row just past the opening
@@ -1294,6 +1296,7 @@ impl FrameLayout {
             panel: PanelSpace {
                 active: panel.active,
                 capacity: CandidateCapacity::Exact(panel.rows),
+                minibuffer_extra: 0,
             },
             minimum_body: BodyMinimum(minimum_body),
             companion: false,

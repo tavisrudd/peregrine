@@ -664,6 +664,7 @@ impl App {
                 capacity: self
                     .picker_rows
                     .map_or_else(|| self.search_capacity(), window::CandidateCapacity::Exact),
+                minibuffer_extra: self.minibuffer_extra,
             },
             window::BodyMinimum(1),
             !(external_menu && self.picker_contents_only) && (self.companion_preview || tree_shown),

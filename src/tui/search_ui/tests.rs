@@ -770,3 +770,118 @@ fn result_painter_visits_only_occurrences_in_the_visible_prefix() {
     );
     assert!(calls.get() < 40, "visited {} spans", calls.get());
 }
+
+fn wrapped_rows(label_columns: usize, query: &str, width: usize) -> Vec<&str> {
+    let mut rows = Vec::new();
+    wrap_query_rows(label_columns, query, width, |index, start, end| {
+        assert_eq!(index, rows.len());
+        rows.push(&query[start..end]);
+    });
+    rows
+}
+
+#[test]
+fn minibuffer_rows_wrap_by_character_after_the_label() {
+    // A fitting query keeps one row, including the cursor cell at its end.
+    assert_eq!(wrapped_rows(3, "abcde", 9), ["abcde"]);
+    assert_eq!(query_prompt_rows("Q: ", "abcde", 9), 1);
+    // The cursor cell after a full row starts the next row.
+    assert_eq!(wrapped_rows(3, "abcdef", 9), ["abcdef", ""]);
+    // Continuation rows use the full width.
+    assert_eq!(
+        wrapped_rows(3, "abcdefghijklmnopq", 9),
+        ["abcdef", "ghijklmno", "pq"]
+    );
+    // A wide character never straddles the edge; combining marks stay put.
+    assert_eq!(wrapped_rows(3, "abcde漢x", 9), ["abcde", "漢x"]);
+    assert_eq!(
+        wrapped_rows(3, "abcdefe\u{301}x", 9),
+        ["abcdef", "e\u{301}x"]
+    );
+    // An empty query, and a label that fills the row.
+    assert_eq!(wrapped_rows(3, "", 9), [""]);
+    assert_eq!(wrapped_rows(9, "ab", 9), ["", "ab"]);
+    assert_eq!(query_prompt_rows("Q: ", &"x".repeat(100), 10), 11);
+}
+
+#[test]
+fn minibuffer_query_wraps_over_its_rows_and_keeps_the_cursor_row_shown() {
+    let rect = |height| crate::tui::canvas::Rect {
+        x: 0,
+        y: 0,
+        width: 9,
+        height,
+    };
+    let query = "abcdefghijklmnopq";
+    let mut canvas = Canvas::new(9, 3);
+    let end = draw_minibuffer_query(&mut canvas, rect(3), "Q: ", query, query.len());
+    assert_eq!(canvas.minibuffer_rows(), 3);
+    assert_eq!(canvas.row_text(0), "Q: abcdef");
+    assert_eq!(canvas.row_text(1), "ghijklmno");
+    assert_eq!(canvas.row_text(2), "pq       ");
+    assert_eq!(
+        end,
+        PromptEnd {
+            row: 2,
+            occupied: 3,
+            first: 0
+        }
+    );
+    assert!(canvas.row(2)[2].bg != crate::tui::canvas::DEFAULT_COLOR);
+
+    // Capped at two rows, the rows scroll to keep the cursor's row shown.
+    let mut canvas = Canvas::new(9, 2);
+    let end = draw_minibuffer_query(&mut canvas, rect(2), "Q: ", query, query.len());
+    assert_eq!(canvas.minibuffer_rows(), 3);
+    assert_eq!(canvas.row_text(0), "ghijklmno");
+    assert_eq!(canvas.row_text(1), "pq       ");
+    assert_eq!(end.first, 1);
+    // The cursor at the start shows the first rows and its own cell.
+    canvas.begin_frame(9, 2);
+    let end = draw_minibuffer_query(&mut canvas, rect(2), "Q: ", query, 0);
+    assert_eq!(canvas.row_text(0), "Q: abcdef");
+    assert_eq!(canvas.row_text(1), "ghijklmno");
+    assert_eq!(end.first, 0);
+    assert_cursor_cells(&canvas, 3, 4);
+    // A cursor in a middle row patches its cell there.
+    canvas.begin_frame(9, 2);
+    draw_minibuffer_query(&mut canvas, rect(2), "Q: ", query, 7);
+    assert!(canvas.row(1)[1].bg != crate::tui::canvas::DEFAULT_COLOR);
+    assert!(canvas.row(1)[0].bg == crate::tui::canvas::DEFAULT_COLOR);
+
+    // Input that fits one row clears the rows it no longer needs.
+    let mut canvas = Canvas::new(9, 3);
+    draw_minibuffer_query(&mut canvas, rect(3), "Q: ", query, query.len());
+    canvas.begin_frame(9, 3);
+    draw_minibuffer_query(&mut canvas, rect(3), "Q: ", "ab", 2);
+    assert_eq!(canvas.minibuffer_rows(), 1);
+    assert_eq!(canvas.row_text(0), "Q: ab    ");
+    assert_eq!(canvas.row_text(1), "         ");
+    // One row keeps the horizontal query viewport.
+    let mut canvas = Canvas::new(9, 1);
+    draw_minibuffer_query(&mut canvas, rect(1), "Q: ", query, query.len());
+    assert_eq!(canvas.row_text(0), "Q: mnopq ");
+}
+
+#[test]
+fn warm_wrapped_minibuffer_paint_allocates_nothing() {
+    let rect = crate::tui::canvas::Rect {
+        x: 0,
+        y: 0,
+        width: 54,
+        height: 4,
+    };
+    let mut canvas = Canvas::new(54, 4);
+    let query = "a long answer with 漢 and e\u{301} that wraps ".repeat(5);
+    let draw = |canvas: &mut Canvas| {
+        canvas.begin_frame(54, 4);
+        draw_minibuffer_query(canvas, rect, "Other answer: ", &query, query.len() / 2);
+    };
+    draw(&mut canvas);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..20 {
+            draw(&mut canvas);
+        }
+    });
+    assert_eq!(allocations, 0);
+}

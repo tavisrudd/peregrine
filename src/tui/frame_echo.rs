@@ -317,6 +317,14 @@ impl FrameEcho {
         let query = prompt.prompt;
         let fallback = prompt.fallback_notice;
         let animated = self.pulse.as_ref().is_some_and(|pulse| pulse.active(now));
+        if let Some(query) = query {
+            // A kept echo row is not drawn again, but its rows stay wanted.
+            canvas.want_minibuffer_rows(search_ui::query_prompt_rows(
+                query.label,
+                query.query,
+                rect.width,
+            ));
+        }
         if !canvas.plan_echo(
             rect,
             [
@@ -456,26 +464,37 @@ pub(super) fn draw_minibuffer_prompt(
         return;
     }
     canvas.without_attributes(prompt.suppressed_attrs, |canvas| {
-        let mut row = canvas.region(rect);
-        let occupied = search_ui::draw_query_prompt_focused(
-            &mut row,
-            0,
+        let end = search_ui::draw_minibuffer_query(
+            canvas,
+            rect,
             prompt.label,
             prompt.query,
             prompt.cursor_byte,
-            rect.width,
-            true,
         );
-        let label_columns = window::ResponsivePolicy::query_prompt(window::QueryPromptRequest {
-            allocated_columns: rect.width,
-            label_columns: visible_width(prompt.label),
-        })
-        .label_columns;
-        row.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
+        let mut rows = canvas.region(rect);
+        // The label shows unless the rows scrolled past its row.
+        if end.first == 0 {
+            let label_columns =
+                window::ResponsivePolicy::query_prompt(window::QueryPromptRequest {
+                    allocated_columns: rect.width,
+                    label_columns: visible_width(prompt.label),
+                })
+                .label_columns;
+            rows.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
+        }
         if let Some(notice) = notice {
-            let tail =
-                window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
-            row.text_face(0, tail.start, notice.text, tail.len(), notice.face.get());
+            let tail = window::ResponsivePolicy::minibuffer_echo(
+                rect.width,
+                end.occupied,
+                notice.query_gap,
+            );
+            rows.text_face(
+                end.row,
+                tail.start,
+                notice.text,
+                tail.len(),
+                notice.face.get(),
+            );
         }
     });
 }

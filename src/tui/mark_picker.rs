@@ -23,8 +23,8 @@ use super::{
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark,
     search_ui::{
-        self, draw_query_prompt, draw_result, first_visible_match, selection_counter,
-        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, draw_result, first_visible_match, selection_counter, SearchSelection,
+        PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, wheel_direction, zoom_source_section, App, FileLink, FileMark, Orderless,
     ScreenSize,
@@ -1208,13 +1208,12 @@ impl MarkPicker {
             "{SEARCH_PROMPT_STYLE}{}  Marks:{label_status}\x1b[0m ",
             selection_counter(self.selected, self.matches.len(), self.listed),
         );
-        draw_query_prompt(
-            &mut canvas.region(panel.prompt),
-            0,
+        crate::tui::search_ui::draw_minibuffer_query(
+            canvas,
+            panel.prompt,
             &prompt,
             &self.query,
             self.input_cursor,
-            panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);
         let canvas = &mut candidates;

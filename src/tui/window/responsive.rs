@@ -29,13 +29,19 @@ pub(in crate::tui) enum CandidateCapacity {
 pub(in crate::tui) struct PanelSpace {
     pub active: bool,
     pub capacity: CandidateCapacity,
+    /// Rows the frame's minibuffer takes beyond its first while its input
+    /// wraps, as Emacs's `resize-mini-windows` grows the minibuffer window:
+    /// the prompt row grows when the panel is active, else the echo row.
+    /// The window above gives them up (C1149).
+    pub minibuffer_extra: usize,
 }
 
 impl PanelSpace {
-    fn exact_for_layout(active: bool, rows: usize) -> Self {
+    fn exact_for_layout(active: bool, rows: usize, minibuffer_extra: usize) -> Self {
         Self {
             active,
             capacity: CandidateCapacity::Exact(rows),
+            minibuffer_extra,
         }
     }
 
@@ -44,7 +50,16 @@ impl PanelSpace {
         Self {
             active,
             capacity: CandidateCapacity::Exact(rows),
+            minibuffer_extra: 0,
         }
+    }
+
+    /// The extra minibuffer rows a window `height` rows tall can give while
+    /// keeping its header, one body row, its modeline, the panel's prompt
+    /// and `candidates` rows, and the echo row.
+    pub(in crate::tui) fn minibuffer_extra_for(self, height: usize, candidates: usize) -> usize {
+        self.minibuffer_extra
+            .min(height.saturating_sub(HEADER_ROWS + 3 + candidates + usize::from(self.active)))
     }
 }
 
@@ -127,6 +142,13 @@ impl ResponsivePolicy {
         columns <= 60
     }
 
+    /// The most rows the frame's minibuffer grows to while its input wraps:
+    /// a quarter of the frame, at least one, as Emacs's default
+    /// `max-mini-window-height` of 0.25 (C1149).
+    pub(in crate::tui) fn max_minibuffer_rows(frame_rows: usize) -> usize {
+        (frame_rows / 4).max(1)
+    }
+
     pub(in crate::tui) fn candidate_rows(height: usize, capacity: CandidateCapacity) -> usize {
         match capacity {
             CandidateCapacity::LineMatches => height.saturating_sub(8).min(8),
@@ -150,6 +172,9 @@ impl ResponsivePolicy {
             request.surface,
             panel,
             request.minimum_body.0,
+            request
+                .panel
+                .minibuffer_extra_for(request.surface.height, panel.rows),
         );
         match Self::companion_layout(
             request.surface.width,
@@ -308,11 +333,19 @@ impl ResponsivePolicy {
         rect: Rect,
         panel: PanelRequest,
         minimum_body: usize,
+        minibuffer_extra: usize,
     ) -> FrameLayout {
         let body_height = rect
             .height
-            .saturating_sub(HEADER_ROWS + 2 + panel.rows + usize::from(panel.active))
+            .saturating_sub(
+                HEADER_ROWS + 2 + panel.rows + usize::from(panel.active) + minibuffer_extra,
+            )
             .max(minimum_body);
+        let (prompt_extra, echo_extra) = if panel.active {
+            (minibuffer_extra, 0)
+        } else {
+            (0, minibuffer_extra)
+        };
         let header = Rect {
             height: HEADER_ROWS,
             ..rect
@@ -351,23 +384,23 @@ impl ResponsivePolicy {
                 body,
                 modeline,
             },
-            panel_space: PanelSpace::exact_for_layout(panel.active, panel.rows),
+            panel_space: PanelSpace::exact_for_layout(panel.active, panel.rows, minibuffer_extra),
             panel: PanelRects {
                 modeline,
                 prompt: Rect {
                     y: modeline.y + 1,
-                    height: usize::from(panel.active),
+                    height: usize::from(panel.active) + prompt_extra,
                     ..rect
                 },
                 candidates: Rect {
-                    y: modeline.y + 2,
+                    y: modeline.y + 2 + prompt_extra,
                     height: panel.rows,
                     ..rect
                 },
             },
             echo: Rect {
-                y: rect.y + rect.height.saturating_sub(1),
-                height: usize::from(rect.height > 0),
+                y: rect.y + rect.height.saturating_sub(1 + echo_extra),
+                height: usize::from(rect.height > 0) + echo_extra,
                 ..rect
             },
         }
