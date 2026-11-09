@@ -298,6 +298,9 @@ pub(super) struct Canvas {
     kept_chrome: Vec<Rect>,
     revoked_regions: Vec<Rect>,
     protected_bodies: Vec<(Rect, bool)>,
+    /// A layout change left an accepted region unprotected this frame, so a
+    /// matching accepted record no longer proves its cells were kept.
+    protection_dropped: bool,
     pending_layout: Option<super::window::FrameLayout>,
     /// The surface itself is reusable only after a successful publication.
     surface_accepted: bool,
@@ -828,6 +831,7 @@ impl Canvas {
             kept_chrome: Vec::new(),
             revoked_regions: Vec::new(),
             protected_bodies: Vec::new(),
+            protection_dropped: false,
             pending_layout: None,
             surface_accepted: false,
             protected_body: None,
@@ -884,6 +888,7 @@ impl Canvas {
         self.kept_chrome.clear();
         self.revoked_regions.clear();
         self.protected_bodies.clear();
+        self.protection_dropped = false;
         self.pending_layout = None;
         self.cursor = None;
         self.cursor_request = None;
@@ -947,6 +952,7 @@ impl Canvas {
         }
         for record in self.positions.accepted_paints() {
             if self.layout_changed && !self.region_still_allocated(record, &layout) {
+                self.protection_dropped = true;
                 continue;
             }
             let rect = record.rect();
@@ -1082,11 +1088,14 @@ impl Canvas {
     /// Whether the retained frame kept `rect`'s cells from the accepted image.
     /// A matching accepted record alone is no proof: a region the new layout
     /// no longer allocates to its owner (a link preview's, whose layout is
-    /// not its window's) was cleared as a gap.
+    /// not its window's) was cleared as a gap. Only a frame whose layout
+    /// change dropped such a region pays for the scan.
     fn protects(&self, rect: Rect) -> bool {
-        self.protected_bodies
-            .iter()
-            .any(|(protected, _)| *protected == rect)
+        !self.protection_dropped
+            || self
+                .protected_bodies
+                .iter()
+                .any(|(protected, _)| *protected == rect)
     }
 
     /// Later frame layers cannot lend their overpainted pixels to a window.
