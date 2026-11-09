@@ -117,3 +117,56 @@ fn a_failure_is_reported_once() {
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].starts_with("M-x history not"), "{failures:?}");
 }
+
+/// A history file that exists but cannot be read is never replaced, even
+/// after this session records commands; the failure is noted once.
+#[test]
+fn an_unreadable_file_is_left_intact() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    std::fs::write(&path, "core/help\ncore/widen\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&path).is_ok() {
+        // Running as root: permissions do not stop the read.
+        return;
+    }
+    let mut history = CommandHistory::open(Some(dir.path().to_owned()));
+    let mut failures = settle(&mut history);
+    for name in ["core/next-line", "core/org-cycle"] {
+        history.record(name.to_owned());
+        failures.extend(settle(&mut history));
+    }
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "core/help\ncore/widen\n"
+    );
+}
+
+/// Two viewers sharing the state directory keep each other's commands: each
+/// write merges the saved file under its own session's list.
+#[test]
+fn two_writers_merge_their_histories() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = CommandHistory::open(Some(dir.path().to_owned()));
+    let mut second = CommandHistory::open(Some(dir.path().to_owned()));
+    assert!(settle(&mut first).is_empty() && settle(&mut second).is_empty());
+    first.record("core/help".to_owned());
+    first.record("core/widen".to_owned());
+    assert!(settle(&mut first).is_empty());
+    second.record("core/org-cycle".to_owned());
+    second.record("core/help".to_owned());
+    assert!(settle(&mut second).is_empty());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        "core/help\ncore/org-cycle\ncore/widen\n"
+    );
+    first.record("core/next-line".to_owned());
+    assert!(settle(&mut first).is_empty());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE)).unwrap(),
+        "core/next-line\ncore/widen\ncore/help\ncore/org-cycle\n"
+    );
+}

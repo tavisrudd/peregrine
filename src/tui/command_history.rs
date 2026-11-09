@@ -1,9 +1,11 @@
 //! The `M-x` history: the commands accepted from `M-x`, most recent first,
 //! distinct and bounded, kept across sessions in `command-history` in the
 //! state directory (one qualified name per line). The file is read and
-//! written on workers; the UI thread only edits the list. A write started
-//! while another runs waits for it and then writes the newest list, so
-//! writes never overlap and the last one wins.
+//! written on workers; the UI thread only edits the list. A write re-reads
+//! the file and merges it under this session's list, so another viewer's
+//! commands survive, and it writes nothing when the file exists but cannot
+//! be read. A write started while another runs waits for it, so this
+//! session's writes never overlap.
 
 use crate::worker::WorkerJob;
 use std::path::PathBuf;
@@ -33,13 +35,9 @@ impl CommandHistory {
     /// lands, `M-x` shows this session's commands as they are.
     pub(super) fn open(state_dir: Option<PathBuf>) -> Self {
         let path = state_dir.map(|dir| dir.join(FILE));
-        let read = path.clone().map(|path| {
-            WorkerJob::spawn_waking("M-x history read", move |_| match std::fs::read(&path) {
-                Ok(bytes) => Ok(parse(&String::from_utf8_lossy(&bytes))),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-                Err(error) => Err(format!("{}: {error}", path.display())),
-            })
-        });
+        let read = path
+            .clone()
+            .map(|path| WorkerJob::spawn_waking("M-x history read", move |_| read(&path)));
         Self {
             path,
             read,
@@ -70,14 +68,7 @@ impl CommandHistory {
             self.read = None;
             match result {
                 // This session's commands are the more recent ones.
-                Ok(saved) => {
-                    for name in saved {
-                        if !self.names.contains(&name) {
-                            self.names.push(name);
-                        }
-                    }
-                    self.names.truncate(LIMIT);
-                }
+                Ok(saved) => merge(&mut self.names, saved),
                 Err(error) => failure = Some(format!("M-x history not read: {error}")),
             }
             self.start_write();
@@ -104,11 +95,15 @@ impl CommandHistory {
             return;
         };
         self.unsaved = false;
-        let mut text = self.names.join("\n");
-        text.push('\n');
+        let mut names = self.names.clone();
         self.write = Some(WorkerJob::spawn_waking("M-x history write", move |_| {
             #[cfg(test)]
             tests::note_writer_thread();
+            // Another viewer may have saved since: keep its names after ours.
+            // A file that exists but cannot be read is left as it is.
+            merge(&mut names, read(&path)?);
+            let mut text = names.join("\n");
+            text.push('\n');
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
             }
@@ -122,6 +117,26 @@ impl CommandHistory {
     pub(super) fn busy(&self) -> bool {
         self.read.is_some() || self.write.is_some()
     }
+}
+
+/// The saved names at `path`; none when the file does not exist.
+fn read(path: &std::path::Path) -> Result<Vec<String>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(parse(&String::from_utf8_lossy(&bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// `saved` after `names`, which are the more recent: distinct, at most
+/// [`LIMIT`].
+fn merge(names: &mut Vec<String>, saved: Vec<String>) {
+    for name in saved {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.truncate(LIMIT);
 }
 
 /// The names in a history file: one per line, blank and duplicate lines

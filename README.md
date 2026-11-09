@@ -2630,7 +2630,9 @@ a query that is a command's whole name puts that command first, as Vertico
 does.
 It keeps the last 100 such commands across sessions in `command-history` in
 `$XDG_STATE_HOME/peregrine` or `~/.local/state/peregrine`, read and written
-in the background; a failure to read or write it is noted once in `*log*`.
+in the background; viewers running at the same time merge their commands
+into it. A file that exists but cannot be read is left as it is, and a
+failure to read or write it is noted once in `*log*`.
 The list is limited to commands supported by the current major mode, input
 state and resource: directory navigation stays in directory-mode, Org cycling stays in document
 modes, and source outlines retain their fold commands. Tree acceptance requires

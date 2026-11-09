@@ -1071,8 +1071,11 @@ Tree-only views and viewport previews answer with their selected position.
 - =src/tui/command_history.rs=: the M-x history, the commands accepted
   from M-x, most recent first, distinct and bounded, in =command-history= in
   the state directory. Workers read it at startup and write it after each
-  accepted command (temp file and rename, through =paths::replace_file=);
-  a write waits for a running one and then writes the newest list. Until
+  accepted command (temp file and rename, through =paths::replace_file=).
+  A write re-reads the file and keeps its names after the session's, so
+  viewers running at once merge their histories; a file that exists but
+  cannot be read is never replaced, and the failure is noted once in
+  =*log*=. A write waits for a running one and then writes the newest list. Until
   the read lands, M-x orders by the session's list. With an empty query
   the palette lists history entries first, then the rest by shown name
   (=sort_history_alpha=); typing filters that order, and =refresh= moves
