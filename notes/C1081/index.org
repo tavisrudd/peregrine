@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1081
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent finding, 2026-11-04
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 82f0c428-583d-424f-8c95-565f6eada67b
 :ID: org:01a1a81a-94d9-7761-a3fd-0d0bf0de0588
 :ADDED: [2026-11-04 Wed 12:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 09:30]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 #+title: C1081 — Buffer list checks unloaded files on the UI thread
 #+date: 2026-11-04
