@@ -90,6 +90,17 @@ treated that refusal as a corrupt file, deleting and recompiling it on every
 attempt. The cache needs a separate outcome, "incompatible with this engine's
 limits", that keeps the artifact and reports the extension as declined.
 
+The parallel compile and eviction spike ([[file:../C1132/index.org][C1132]])
+sets this slice's compile pool and eviction policy: one private two-thread
+compile pool at low priority (four as a setting), all misses of one
+preparation compiled in a single job, and the eviction rules in its note
+(after the first frame, at most daily, under a lock file; 256 MiB budget;
+rename, recheck and unlink, never truncate). It also found three race fixes
+this slice needs: load the artifact from the bytes just compiled rather than
+looking the file up again; treat a failed store as not cached; and treat a
+file that vanishes during lookup as absent, not corrupt. Measure a cheaper
+checksum than SHA-256 (6 ms per hit on an 11.6 MB artifact).
+
 Reuse, from branch =claude/C1107= (code tip =05ff1e2d9=):
 - [[file-rev:05ff1e2d9:src/ext_cache.rs][Compile, InProcess, ArtifactCache, write_atomic and content_hash]]:
   the compile interface and the cache to lift, with the changes above.

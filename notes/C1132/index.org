@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1132
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 3 (2026-11-09): C1126 found reload compiles run one after another; C1108 deferred eviction
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 07:28]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 08:33]
+  Note: 0c46d8313; spike branch claude/C1132 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -63,10 +67,15 @@ eviction removes stale and unused artifacts without breaking a concurrent
 loader (tested with two processes); the note recommends thread count, budget
 and eviction policy for C1109.
 
-* TODO Parallel compile and eviction
+* DONE Parallel compile and eviction
 :PROPERTIES:
 :ID: org:01a1c0b5-c123-722f-bd70-9ce841b61e25
 :ADDED: [2026-11-09 Mon 07:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 08:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Measure parallel compile, build eviction, test concurrent processes.
