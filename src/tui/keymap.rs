@@ -73,6 +73,30 @@ enum ChordKey {
     WheelDown,
 }
 
+impl ChordKey {
+    /// Whether the pointer presses this chord: a screen area, a button,
+    /// motion (hover) or the wheel.
+    fn is_pointer(self) -> bool {
+        match self {
+            Self::Key(_) | Self::Paste => false,
+            Self::Area(_)
+            | Self::DownMouse(_)
+            | Self::MouseMotion
+            | Self::WheelUp
+            | Self::WheelDown => true,
+        }
+    }
+}
+
+/// Which bindings a listing shows: `*help*` lists every binding, `M-x`
+/// and prose only the ones typed on the keyboard.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum BindingInputs {
+    All,
+    /// Leave out sequences with a mouse, wheel or hover event.
+    Keyboard,
+}
+
 /// A screen area that is not a window's text, as a mouse prefix key.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum PointerArea {
@@ -1129,19 +1153,36 @@ impl Keymap {
     /// command, sorted by [`key_order`], as Emacs's `describe-bindings`
     /// lists a map. A prefix appears only through the sequences under it.
     pub(super) fn bindings(&self, scope: Scope) -> Vec<(String, Command)> {
-        fn walk(node: &KeyNode, prefix: &mut Vec<String>, out: &mut Vec<(String, Command)>) {
+        self.bindings_of(scope, BindingInputs::All)
+    }
+
+    /// [`Keymap::bindings`] limited to the sequences pressed by `inputs`.
+    pub(super) fn bindings_of(
+        &self,
+        scope: Scope,
+        inputs: BindingInputs,
+    ) -> Vec<(String, Command)> {
+        fn walk(
+            node: &KeyNode,
+            inputs: BindingInputs,
+            prefix: &mut Vec<String>,
+            out: &mut Vec<(String, Command)>,
+        ) {
             if let Some(command) = node.command {
                 out.push((prefix.join(" "), command));
             }
             for (key, child) in &node.children {
+                if inputs == BindingInputs::Keyboard && key.key.is_pointer() {
+                    continue;
+                }
                 prefix.push(key.label());
-                walk(child, prefix, out);
+                walk(child, inputs, prefix, out);
                 prefix.pop();
             }
         }
         let mut out = Vec::new();
         if let Some(root) = self.bindings.maps.get(&scope) {
-            walk(root, &mut Vec::new(), &mut out);
+            walk(root, inputs, &mut Vec::new(), &mut out);
         }
         out.sort_by(|(left, _), (right, _)| key_order(left, right));
         out

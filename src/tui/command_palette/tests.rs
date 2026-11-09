@@ -953,11 +953,16 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
         "core/modeline-open-path".to_owned(),
     ];
     let context = super::CommandContext::for_mode(&ORG_MODE);
-    let mut palette = CommandPalette::for_context(&Keymap::document_defaults(), &context, &history);
-    let pointer = "<modeline-filename> <down-mouse-1>";
+    // The default keys are short; a long one shows how the column elides.
+    let mut keymap = Keymap::document_defaults();
+    let long = "C-c C-x C-<right>";
+    keymap
+        .bind_kbd(long, ViewCommand::ModelineOpenPath)
+        .unwrap();
+    let mut palette = CommandPalette::for_context(&keymap, &context, &history);
     assert!(
-        palette.entries.iter().any(|entry| entry.binding == pointer),
-        "the fixture needs a long pointer binding"
+        palette.entries.iter().any(|entry| entry.binding == long),
+        "the fixture needs a long binding"
     );
     let long_names = [
         "interaction-stats-memory-sampling-start",
@@ -968,14 +973,15 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
 
     // Desktop: the full key column, names and descriptions.
     let rows = drawn_rows(&mut palette, 100);
-    assert!(rows.iter().any(|row| row.contains(pointer)), "{rows:#?}");
+    assert!(rows.iter().any(|row| row.contains(long)), "{rows:#?}");
     assert!(rows.iter().any(|row| row.contains("Kill the")));
 
     // Phone: every name shows in full; long keys elide in a narrow column.
     let rows = drawn_rows(&mut palette, 54);
-    assert!(rows.iter().all(|row| !row.contains(pointer)), "{rows:#?}");
+    assert!(rows.iter().all(|row| !row.contains(long)), "{rows:#?}");
     assert!(
-        rows.iter().any(|row| row.contains("<modeline…")),
+        rows.iter()
+            .any(|row| row.contains("C-c C-x") && row.contains('…')),
         "{rows:#?}"
     );
     assert!(rows.iter().any(|row| row.starts_with("» q ")), "{rows:#?}");
@@ -1001,7 +1007,7 @@ fn narrow_frames_give_names_priority_over_the_key_column() {
     palette.refresh();
     let rows = drawn_rows(&mut palette, 30);
     assert_eq!(rows.first().map(String::as_str), Some("» kill-buffer"));
-    assert!(rows.iter().all(|row| !row.contains('<')), "{rows:#?}");
+    assert!(rows.iter().all(|row| !row.contains("C-c")), "{rows:#?}");
 }
 
 #[test]
@@ -1120,4 +1126,48 @@ fn an_exact_name_moves_to_the_front() {
     palette.query = "other-windo".to_owned();
     palette.refresh();
     assert_eq!(names(&palette), partial);
+}
+
+/// `M-x` lists a command's keyboard keys only; `*help*` keeps its mouse
+/// bindings too.
+#[test]
+fn key_column_omits_mouse_bindings_that_help_keeps() {
+    let mut keymap = Keymap::document_defaults();
+    // Three chords sort after the two-chord pointer binding, so the list
+    // shows the key only because the pointer binding is left out.
+    keymap
+        .bind_kbd("C-c C-x m", ViewCommand::ModelineOpenPath)
+        .unwrap();
+    let pointer = "<modeline-filename> <down-mouse-1>";
+    let palette = CommandPalette::new(&keymap, &ORG_MODE);
+    let key = |command| {
+        palette
+            .entries
+            .iter()
+            .find_map(|entry| (entry.command == command).then(|| entry.binding.clone()))
+    };
+    assert_eq!(
+        key(ViewCommand::ModelineOpenPath).as_deref(),
+        Some("C-c C-x m")
+    );
+    // Bound only to the pointer: no key, wherever M-x offers it.
+    assert!(matches!(
+        key(ViewCommand::ModelineHoverPath).as_deref(),
+        None | Some("")
+    ));
+    assert!(
+        palette
+            .entries
+            .iter()
+            .all(|entry| !entry.binding.contains('<')
+                || !entry.binding.contains("mouse") && !entry.binding.contains("wheel")),
+        "a pointer binding reached M-x"
+    );
+
+    let help = crate::tui::help::help_source(&keymap, &ORG_MODE)
+        .text
+        .into_owned();
+    assert!(help.contains(pointer), "{help}");
+    assert!(help.contains("<modeline-filename> <mouse-motion>"));
+    assert!(help.contains("C-c C-x m"));
 }

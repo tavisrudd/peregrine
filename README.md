@@ -2610,8 +2610,9 @@ removes it from every window's list; file marks can still reopen its file.
 #### Commands and modes
 
 `M-x` opens a temporary command minibuffer with the same completion keys. It
-lists each command's name, its doc (the one `*help*` shows) and its key in the
-buffer you opened it from, and filters by name; `&` terms match the doc
+lists each command's name, its doc (the one `*help*` shows) and its keyboard key
+in the buffer you opened it from (mouse, wheel and hover bindings are listed only
+in `*help*`), and filters by name; `&` terms match the doc
 (`file &project`, see [Searching](#searching)); its commands include project files, outline search,
 text search, the tree, marks, drawers, recentering, moving and paging
 (`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and

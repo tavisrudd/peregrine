@@ -8,7 +8,7 @@
 //! like any Org buffer; nothing here draws.
 
 use super::keymap::registry::CommandStack;
-use super::keymap::{key_order, Command, Keymap, Mode, Scope};
+use super::keymap::{key_order, BindingInputs, Command, Keymap, Mode, Scope};
 use crate::command_name::{Name, NameDisplay};
 use crate::document::Projection;
 use crate::mode::{Generator, MajorMode, SessionData, Special};
@@ -449,10 +449,10 @@ fn section_link(title: &str) -> OrgText {
     .into()
 }
 
-/// The first key bound to `command` for a buffer in `mode`, for prose and
-/// for the `M-x` list.
+/// The first keyboard key bound to `command` for a buffer in `mode`, for
+/// prose and for the `M-x` list.
 pub(super) fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Command) -> String {
-    CommandBindings::new(keymap, mode).keys_of(command)
+    CommandBindings::new(keymap, mode, BindingInputs::Keyboard).keys_of(command)
 }
 
 /// One immutable effective keymap snapshot shared by a command listing.
@@ -460,18 +460,17 @@ pub(super) struct CommandBindings {
     bindings: Vec<(String, Command, Option<Name>)>,
 }
 impl CommandBindings {
-    pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode) -> Self {
-        Self {
-            bindings: effective_bindings(keymap, mode),
-        }
+    pub(super) fn new(keymap: &Keymap, mode: &'static MajorMode, inputs: BindingInputs) -> Self {
+        Self::for_hosted(keymap, mode, None, inputs)
     }
     pub(super) fn for_hosted(
         keymap: &Keymap,
         mode: &'static MajorMode,
         hosted: Option<Mode>,
+        inputs: BindingInputs,
     ) -> Self {
         Self {
-            bindings: effective_bindings_for(keymap, mode, hosted),
+            bindings: effective_bindings_for(keymap, mode, hosted, inputs),
         }
     }
     pub(super) fn keys_of(&self, command: Command) -> String {
@@ -489,17 +488,19 @@ impl CommandBindings {
 /// with the major mode whose map binds it (`None` for the override and
 /// global maps). A key that a map searched earlier binds shadows the same
 /// key in later maps, as the keymap resolves it.
+#[cfg(test)]
 fn effective_bindings(
     keymap: &Keymap,
     mode: &'static MajorMode,
 ) -> Vec<(String, Command, Option<Name>)> {
-    effective_bindings_for(keymap, mode, None)
+    effective_bindings_for(keymap, mode, None, BindingInputs::All)
 }
 
 fn effective_bindings_for(
     keymap: &Keymap,
     mode: &'static MajorMode,
     hosted: Option<Mode>,
+    inputs: BindingInputs,
 ) -> Vec<(String, Command, Option<Name>)> {
     let scopes = std::iter::once((Scope::Override, None))
         .chain(hosted.into_iter().map(|minor| (Scope::Minor(minor), None)))
@@ -511,7 +512,7 @@ fn effective_bindings_for(
         .chain(std::iter::once((Scope::Global, None)));
     let mut out: Vec<(String, Command, Option<Name>)> = Vec::new();
     for (scope, name) in scopes {
-        for (keys, command) in keymap.bindings(scope) {
+        for (keys, command) in keymap.bindings_of(scope, inputs) {
             if !out.iter().any(|(bound, _, _)| *bound == keys) {
                 out.push((keys, command, name));
             }
@@ -533,7 +534,7 @@ pub(super) fn help_source_for(
     hosted_mode: Option<Mode>,
     pick_invocation: bool,
 ) -> Projection<'static> {
-    let mut bindings = effective_bindings_for(keymap, mode, hosted_mode);
+    let mut bindings = effective_bindings_for(keymap, mode, hosted_mode, BindingInputs::All);
     let mut context = super::keymap::CommandContext::for_mode(mode);
     context.hosted_entries = hosted;
     context.pick_invocation = pick_invocation;

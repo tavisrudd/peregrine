@@ -59,3 +59,13 @@ the key in =M-x= and both in =*help*=; a terminal check at 100 and 54 columns.
 Find where =M-x= builds a command's key column, leave out mouse, wheel and
 hover bindings there through an option on the shared binding list, and
 cover it with the gate's test.
+
+Result: =Keymap::bindings_of= takes a =BindingInputs= option and skips
+sequences with a mouse, wheel or hover chord when asked for
+=BindingInputs::Keyboard=; =CommandBindings= passes it through, so =M-x=
+and help prose ask for keyboard keys while =*help*= tables read every
+binding from the same effective list. The modeline file name commands now
+show no key in =M-x=, and its key column at desktop width follows the
+widest keyboard key. The gate test binds a three-chord key beside the
+modeline pointer binding and checks =M-x= shows only the key while
+=*help*= shows both.

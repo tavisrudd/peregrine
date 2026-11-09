@@ -888,9 +888,13 @@ without completing the request. A retry must stage the exact target again.
   The column split comes from =ResponsivePolicy::key_name_columns=, which
   gives the command name priority: descriptions show on frames at least 56
   columns wide, the key column then shrinks to the cells left beside the
-  widest name (long pointer keys elide with =…=), and it disappears when not
+  widest name (long keys elide with =…=), and it disappears when not
   even a three-cell key fits. Desktop frames keep the full key column; at
   phone width names show in full beside a short key column.
+  The key column lists keyboard bindings only: the palette reads them through
+  =CommandBindings= with =BindingInputs::Keyboard=, which leaves out sequences
+  with a mouse, wheel or hover event; =*help*= reads the same effective
+  bindings with =BindingInputs::All=.
   External menu keyboard adapters take already-resolved named commands;
   selection, endpoints, paging and finish use the shared search interpreter,
   while query operations use its command editor with the actual text payload.

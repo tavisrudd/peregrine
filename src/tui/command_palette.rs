@@ -2,7 +2,7 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::help::CommandBindings;
-use super::keymap::{CommandContext, CommandName, Keymap};
+use super::keymap::{BindingInputs, CommandContext, CommandName, Keymap};
 use super::orderless::Candidate;
 use super::search_ui;
 use super::search_ui::SearchSelection;
@@ -40,7 +40,12 @@ struct Entry {
 /// mode; each once, and only while it can run, as Emacs's
 /// `read-extended-command-predicate` filters.
 fn entries(keymap: &Keymap, context: &CommandContext, history: &[String]) -> Vec<Entry> {
-    let bindings = CommandBindings::for_hosted(keymap, context.mode, context.hosted_mode);
+    let bindings = CommandBindings::for_hosted(
+        keymap,
+        context.mode,
+        context.hosted_mode,
+        BindingInputs::Keyboard,
+    );
     let stack = super::keymap::registry::CommandStack::new(context);
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     let mut entries: Vec<Entry> = Vec::new();
