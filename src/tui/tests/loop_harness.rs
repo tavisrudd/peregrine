@@ -1402,6 +1402,79 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     assert_trace_resources(&records, id, ResourceRole::OwnerAtDispatch, &before, 3);
 }
 
+/// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
+/// does, instead of rejecting its own minibuffer as a window state change.
+#[test]
+fn split_reload_buffer_by_name_shows_the_new_text() {
+    use crate::tui::frame_state::{session, Fixture, WindowChange};
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::split_reload_buffer_by_name_shows_the_new_text",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = Fixture::new("split-reload-buffer");
+    let mut runtime = session(&fixture, 170);
+    assert_eq!(
+        runtime.run_window_command(tui::ViewCommand::SplitWindowRight),
+        WindowChange::Refit
+    );
+    let path = fixture.path("a.org");
+    let raw = std::fs::read_to_string(&path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    std::fs::write(&path, "* Freshly written heading\nnew body\n").unwrap();
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let mut steps = vec![
+        Step::Frame("Alpha"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
+    ];
+    steps.extend(
+        "reload-buffer"
+            .chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame("reload-buffer"),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+        Step::Frame("Freshly written heading"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.clone(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path.clone()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    let captured = output.borrow();
+    let last = captured.frames.last().expect("a frame");
+    let rows: Vec<_> = last
+        .rows
+        .iter()
+        .map(|row| pere_text::strip_ansi(row))
+        .collect();
+    assert!(
+        rows.iter()
+            .all(|row| !row.contains("Explicit reload failed")),
+        "{rows:#?}"
+    );
+    // Both windows of the split show the new text.
+    assert!(
+        rows.iter()
+            .any(|row| row.matches("Freshly written heading").count() == 2),
+        "{rows:#?}"
+    );
+}
+
 #[test]
 fn loop_refreshes_screen_and_expires_notice() {
     let state =

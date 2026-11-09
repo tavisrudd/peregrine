@@ -7985,6 +7985,10 @@ fn run_core_loop(
                                     .frame
                                     .command_history
                                     .record(command.identity().render(NameDisplay::Qualified));
+                                // The palette's panel rows are gone: run the
+                                // command at the layout its key would see, not
+                                // the one the palette shrank (C1162).
+                                runtime.reconcile_window_panels();
                                 Some(command)
                             }
                         }
