@@ -1924,18 +1924,12 @@ fn groups_row(app: &App) -> usize {
 }
 
 /// A card under a fresh temporary `notes/` tree whose `Groups:` row lists
-/// `groups`, with each listed card's file present; the root and the view.
-fn card_on_disk(groups: &str, width: usize) -> (std::path::PathBuf, OutlineDocument, App) {
-    let root = std::env::temp_dir().join(format!(
-        "pere-card-rows-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+/// `groups`, with each listed card's file present; the root, removed when
+/// dropped (a failing test included), and the view.
+fn card_on_disk(groups: &str, width: usize) -> (tempfile::TempDir, OutlineDocument, App) {
+    let root = tempfile::tempdir().unwrap();
     for id in ["C1", "C2", "C3"] {
-        let dir = root.join("notes").join(id);
+        let dir = root.path().join("notes").join(id);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("index.org"),
@@ -1943,7 +1937,7 @@ fn card_on_disk(groups: &str, width: usize) -> (std::path::PathBuf, OutlineDocum
         )
         .unwrap();
     }
-    let (document, app) = card_view(&root.join("notes/C1/index.org"), groups, width);
+    let (document, app) = card_view(&root.path().join("notes/C1/index.org"), groups, width);
     (root, document, app)
 }
 
@@ -1993,14 +1987,13 @@ fn search_landing_on_the_second_card_id_opens_that_card() {
     for width in [100, 54] {
         let (root, document, mut app) = card_on_disk("C2, C3", width);
         search_and_accept(&mut app, "C3");
-        let path = root.join("notes/C1/index.org");
+        let path = root.path().join("notes/C1/index.org");
         let mut nav = crate::tui::Navigation::new(app, None, false, path);
         assert_eq!(
             enter_destination(&mut nav, &document),
-            root.join("notes/C3/index.org"),
+            root.path().join("notes/C3/index.org"),
             "width {width}"
         );
-        std::fs::remove_dir_all(root).unwrap();
     }
 }
 
