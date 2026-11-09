@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1167
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1088 review finding 5, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c234-d8df-7740-892f-304d06938d51
+:ADDED: [2026-11-09 Mon 14:26]
+:DEPENDS_ON: C1088
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1088 [2026-11-09 Mon 14:26]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1167 — Link preview cells survive host layout changes
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c234-d8df-7740-892f-304c5d3a4073
+:ADDED: [2026-11-09 Mon 14:26]
+:END:
+
+Document views with link preview on (=x p=), in a split or after a resize. The canvas keeps a pane's cells from the previous frame only when its paint records still match a region the new layout allocates (=region_still_allocated= in =src/tui/canvas.rs=). A link preview's records are stored under the preview's own layout, so after any change to the host window's layout they never match, the region is treated as dropped, and the preview is repainted in full. It is correct since C1088's protection check, but it repaints work the frame could keep and costs draw time on every split, resize and window switch with a preview shown. Target: recognise a preview's records by comparing them with the host's link-preview rectangle through the preview's provider layout, so unchanged preview cells are kept. Reuse the retained-cell protection and dropped-region flag from C1088.
+
+Origin: C1088 review finding 5, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c234-d8df-7740-892f-304b6cc3a8eb
+:ADDED: [2026-11-09 Mon 14:26]
+:END:
+
+Allowed paths: =src/tui/canvas.rs=, the preview companion's layout accessor, their tests, =docs/context/drawing-and-input.org=. Gate: a test that a host layout change keeps the preview's unchanged cells; the fast-build instruction guard. After C1088.
+
+* TODO Link preview cells survive host layout changes
+:PROPERTIES:
+:ID: org:01a1c234-d8df-7740-892f-304ab44db205
+:ADDED: [2026-11-09 Mon 14:26]
+:END:
+
+Teach the retained-region check to match link preview records against the host's preview rectangle.

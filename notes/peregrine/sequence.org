@@ -195,6 +195,7 @@ comes first in this group, in slice order.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
 - [[file:../C1147/index.org][C1147]] — Reuse the global excludes path across directory scans.
 - [[file:../C1165/index.org][C1165]] — Minibuffer row scrolling keeps its window start (after C1149).
+- [[file:../C1167/index.org][C1167]] — Link preview cells survive host layout changes (after C1088).
 - [[file:../C1166/index.org][C1166]] — Zoxide host registers the directory mode's commands instead of a copied list (after C424).
 - [[file:../C1093/index.org][C1093]] — Major dependency bumps held back by the lockfile refresh.
 - [[file:../C1035/index.org][C1035]] — Exact paging across unprepared source lines and page bursts (parked).
