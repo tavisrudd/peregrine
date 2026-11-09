@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1140
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (2026-11-09): only trigger MWAITX for mouse or keyboard events, not focus, resize or socket events
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 09:44]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 10:31]
+  Note: cc514223a
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -74,10 +78,15 @@ socket events alone never enter the monitored wait while keys and mouse
 events do; ADR 0002 states the rule; the fast-build instruction guard
 (=scripts/bench_fast.py=) shows no input-path regression.
 
-* TODO Audit and restrict monitored-wait arming
+* DONE Audit and restrict monitored-wait arming
 :PROPERTIES:
 :ID: org:01a1c131-bf7f-7618-a1a9-c85e4e0dacec
 :ADDED: [2026-11-09 Mon 09:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 10:31] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Audit every arming path, restrict to keyboard and mouse, add tests per event kind, update ADR 0002.
