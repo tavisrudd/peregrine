@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1154
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 14:19]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 14:54]
+  Note: Landed 67caaca9b; LaTeX gap filed as C1168
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -66,10 +70,15 @@ Stop and report if: a needed change falls outside the slice's paths, or a
 case the decisions do not settle comes up (no content rows added after
 rendering without asking Tavis).
 
-* TODO Readable-glyph invariant guard
+* DONE Readable-glyph invariant guard
 :PROPERTIES:
 :ID: org:01a1c1f8-ceb2-76f5-bb43-60cee157a28a
 :ADDED: [2026-11-09 Mon 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 14:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Write the guard and its allowlist; stop when the guard passes on main with only the known rows allowed.

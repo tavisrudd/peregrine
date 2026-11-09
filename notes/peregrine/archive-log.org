@@ -971,6 +971,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 13:10] [[file:../C1108/index.org][C1108]] — Tavis answered the four questions 2026-11-09; slices promoted
 - [2026-11-09 Mon 13:19] [[file:../C1152/index.org][C1152]] — C-z unbound; suspend-frame stays in M-x
 - [2026-11-09 Mon 14:42] [[file:../C424/index.org][C424]] — Landed b2a55dec2..9fcbb9b18
+- [2026-11-09 Mon 14:54] [[file:../C1154/index.org][C1154]] — Landed 67caaca9b; LaTeX gap filed as C1168
 * meta
 :PROPERTIES:
 :LANE:     peregrine
