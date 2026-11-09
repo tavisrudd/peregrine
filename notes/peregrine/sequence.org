@@ -161,6 +161,7 @@ lowest risk to highest.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
 - [[file:../C1123/index.org][C1123]] — JSON outline walks with one tree-sitter cursor.
 - [[file:../C1117/index.org][C1117]] — frame_check flags the README logo row.
+- [[file:../C1134/index.org][C1134]] — Zoxide database test flakes with Text file busy.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
 - [[file:../C1093/index.org][C1093]] — Major dependency bumps held back by the lockfile refresh.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1133
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Spike round 3 (2026-11-09): C1126 reload commit needs every window showing extension output
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 07:28]
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state STARTED → DONE [2026-11-09 Mon 08:18]
+  Note: dc7f768e0; spike branch claude/C1133 kept, not merged
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
@@ -61,10 +65,15 @@ Gate: reload across split windows commits in one frame with no mixed frames
 is handled; the note recommends the registry's owner and shape for the
 production host.
 
-* TODO Cross-window registry prototype
+* DONE Cross-window registry prototype
 :PROPERTIES:
 :ID: org:01a1c0b5-c15f-771c-bd97-356a95704fd1
 :ADDED: [2026-11-09 Mon 07:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 08:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
 :END:
 
 Build the registry, fan out staging, commit across windows, test splits during staging.

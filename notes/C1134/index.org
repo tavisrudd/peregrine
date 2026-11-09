@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1134
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1133 spike (2026-11-09): ambiguity_unknown_version_and_incompatible_text_each_fallback_once failed with ETXTBSY under concurrent builds
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120
+:ID: org:01a1c0e3-6275-7183-ad49-5955a44f7f3e
+:ADDED: [2026-11-09 Mon 08:18]
+:END:
+#+title: C1134 — Zoxide database test flakes with Text file busy
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c0e3-6275-7183-ad49-5954bb5e8c99
+:ADDED: [2026-11-09 Mon 08:18]
+:END:
+
+Global test suite. The zoxide database test
+=tui::zoxide::database::tests::ambiguity_unknown_version_and_incompatible_text_each_fallback_once=
+failed with "Text file busy (os error 26)" during a full workspace run on the
+C1133 spike branch while other builds ran. ETXTBSY means the test executed a
+stub script while some thread still held it open for writing: a child forked
+by another test inherits the writable descriptor. A flaky test hides real
+failures in the workspace gate.
+
+The same race was fixed for the link handoff tests on
+[[file:../C934/index.org][C934]] (commit =fb07d946=): those fixtures now create
+the staging script in a short-lived shell child and wait for it to exit
+before publishing the file, so no thread of the test process ever
+holds a writable descriptor to it.
+
+Target: the zoxide test fixtures publish their stub executables the same way,
+through one shared fixture helper rather than a second copy, with a
+regression that fails under the old fixture.
+
+Reuse: the C934 executable fixture publication in
+[[file-rev:fb07d946:src/tui/external.rs][external.rs]] and its contract in the
+file-info and external tools context doc.
+
+Origin: seen on the C1133 spike, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c0e3-6275-7183-ad49-5953716a9191
+:ADDED: [2026-11-09 Mon 08:18]
+:END:
+
+Allowed paths: the zoxide tests and fixture code, the shared fixture helper,
+and the file-info and external tools context doc. Gate: every test that
+executes a written stub uses the shared helper; the zoxide test passes in a
+loop under concurrent load; =rg= finds no other direct stub-script writes
+followed by execution.
+
+* TODO Shared executable fixture for zoxide tests
+:PROPERTIES:
+:ID: org:01a1c0e3-6275-7183-ad49-5952ef952ddf
+:ADDED: [2026-11-09 Mon 08:18]
+:END:
+
+Move the C934 publication into a shared helper, use it in the zoxide tests, prove it under load.
