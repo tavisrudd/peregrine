@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1163
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1088 sub via link_preview_check.py --click, 2026-11-09; fails on main
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c22b-bd29-751a-9511-8fb45076ec95
 :ADDED: [2026-11-09 Mon 14:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1163 — Scrolled click into an Org or Markdown link preview misses its row
 #+date: 2026-11-09
