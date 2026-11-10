@@ -186,4 +186,199 @@ Done when:
 - [ ] Mac check by Tavis on mains and on battery: the viewer runs, and the
   interaction statistics' queue time per key over SSH is compared with
   =PERE_UI_ACTIVE_WAIT= on and off.
+- [ ] =WFET= (=FEAT_WFxT=) waits to the slice deadline when the CPU has it,
+  detected once at backend detection; otherwise the =WFE= loop with the
+  =CNTVCT_EL0= deadline. The choice is unit-tested; the =WFET= path is
+  compile-checked only, because the M1 Pro used for checks lacks
+  =FEAT_WFxT=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c52bc703f7
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+The backend adds one hardware kind to the existing monitored wait. The
+listener, the activity window, the slice loop, the socket fallback and the
+diagnostics stay as they are; the listener gains one gate that the power
+answer opens, and asks the backend for its window length. Only
+[[file-rev:c33bbf8f0:src/wake.rs][wake]] and a new Darwin module under it
+branch on the platform.
+
+*** Power state read
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c4608d6c32
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+Recommended: run =pmset -g batt= and =pmset -g= once through
+=WorkerPermit::run= (two-second limit, small output budget) on a
+=WorkerJob::spawn= job started by the listener.
+
+- The source is the first line of =pmset -g batt=: =Now drawing from 'AC
+  Power'= is mains, ='Battery Power'= is battery. A desktop Mac reports AC
+  Power.
+- Low Power Mode is =lowpowermode 1= (or =powermode 1= on releases that name
+  it so) in the settings =pmset -g= prints for the current source.
+- The answer is mains only when the source is AC Power and Low Power Mode is
+  off. Any failure, timeout or unrecognized output is no answer, which keeps
+  the kernel wait.
+
+Why not FFI: =IOPSCopyPowerSourcesInfo= gives the source but needs IOKit and
+CoreFoundation framework linking and =CFString= handling, and the public Low
+Power Mode query is =NSProcessInfo.isLowPowerModeEnabled=, which needs
+Objective-C message sends by hand. Neither can be linked or run on this host,
+so a mistake would first show on the Mac. =pmset= needs no crate, no
+framework and no =unsafe=, its parser is plain text and fully testable here,
+and its cost (two short child processes, once, on a worker) is off the UI
+thread. Open point: the Mac check should record the exact =pmset -g= and
+=pmset -g batt= output on mains, on battery and in Low Power Mode, as test
+fixtures; until then the fixtures follow Apple's documented format.
+
+*** How the answer reaches the wait
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c32e21c19c
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+#+begin_example
+Listener::start_file (UI thread, startup)
+  hardware = MonitoredWait::detect(hint)        Wfe { wfxt } on Apple aarch64
+  power_rule(hardware) == MainsOnly?
+     yes -> power_job = WorkerJob::spawn("Power state", pmset read)
+            permitted = false                   kernel wait until the answer
+     no  -> permitted = true                    AMD and every other host
+...
+job result published; the shared result notification wakes the UI
+UI collection pass: power_job.poll() -> Some(answer)
+     permitted = allows(rule, answer); power_job dropped
+wait loop: monitored slice only if hardware is Some and permitted
+#+end_example
+
+- The job's result travels as its =WorkerJob= result, polled on the UI
+  thread's existing collection pass; the gate is a =Cell<bool>= on the
+  listener. No shared atomic, no static, and the UI thread never waits on
+  the job. Dropping the listener drops the job, which kills =pmset= if it
+  is still running.
+- The activity sink is still installed whenever the backend was detected,
+  so keys arm the window from the start; while the gate is closed the wait
+  takes the kernel path and records a new wait path, "kernel: power state",
+  so the interaction statistics show why.
+- Linux and AMD: the backend's rule is "no power rule", so no job is
+  spawned and the gate starts open. The added cost is one =Cell= read in the
+  branch that already chooses between the monitored and kernel waits.
+
+*** Darwin backend
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c26db3eed0
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+In a new =src/wake/darwin.rs=, behind the existing =WaitBackend= trait:
+
+- Detection (=MonitoredWait::detect=): on =all(target_arch = "aarch64",
+  target_vendor = "apple")=, a valid hint gives a backend; the hint value
+  has no meaning on ARM. =CNTFRQ_EL0= is the tick rate. =FEAT_WFxT= is read
+  once with =sysctlbyname("hw.optional.arm.FEAT_WFxT")=; a missing key or
+  zero means no =WFET=.
+- =WaitBackend::arm= takes the whole =Doorbell= instead of its tail word.
+  =MONITORX= arms the same address, so AMD is unchanged. On Darwin =arm=
+  snapshots tail and worker word before the readiness predicate; nothing is
+  armed in hardware.
+- =sleep= is the one wait function (a later QoS step can wrap it): until a
+  word changes or the slice deadline from =CNTVCT_EL0= passes, =ldaxp= both
+  words, =clrex= and return if they differ from the snapshot, else wait.
+  The wait instruction is chosen once per call by a const generic, not per
+  iteration: =WFET= with the absolute deadline when detected, encoded as
+  =.inst 0xd5031000 | Rt= on a pinned register because the assembler
+  rejects the mnemonic without the =wfxt= feature (checked with rustc
+  1.99.0), and plain =WFE= otherwise. =WFET= is never executed unless
+  detected, since it traps on cores without it.
+- Classification stays Store, Timeout or Recheck as today.
+
+*** One-second window
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c11f7bee0c
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+The window length moves from the =ACTIVE_WINDOW= constant in
+[[file-rev:c33bbf8f0:src/tui/input_listener.rs][input_listener]] to the
+backend kind: =MonitoredWait::window()= is three seconds for =MWAITX= and
+one second for =WFE=. The kinds are a plain enum compiled on every platform
+(only their instructions are platform-gated), so both lengths and the
+selection are testable here.
+
+*** Tests on this host
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87c0251c9c3a
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+Unit tests in =src/wake/tests.rs=:
+- =pmset= parsing: mains, battery, Low Power Mode on either source,
+  desktop output, truncated and unknown output (no answer).
+- Selection: mains selects =WFE=; battery, Low Power Mode and no answer
+  select the kernel wait; "no power rule" is always open.
+- =WFET= choice from the sysctl value: one selects =WFET=; zero or a
+  missing key selects the =WFE= loop.
+- Window: =MWAITX= three seconds, =WFE= one second.
+- =PERE_UI_ACTIVE_WAIT=off= still starts no listener and therefore no
+  window or power job: covered by the existing
+  =non_tui_commands_never_start_listener_detect_wait_or_change_affinity= and
+  bootstrap tests, plus one listener test that a host without a power rule
+  never spawns the job.
+- The existing fake-backend race tests of =monitored_step= move to the
+  doorbell argument unchanged.
+
+*** Compile checks for Darwin
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87bff7c18e5c
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+This host checks the whole =pere= binary for =aarch64-apple-darwin=:
+=check= and =clippy --bin pere -- -D warnings= both pass on the current
+main, with =zig cc= (zig 0.16 from nixpkgs) standing in for the Apple C
+compiler that the tree-sitter, oniguruma and mimalloc build scripts need. A
+wrapper drops the Apple driver flags zig rejects (=-arch arm64=,
+=-mmacosx-version-min=, =--target==) and calls =zig cc -target
+aarch64-macos=; it is passed as =CC_aarch64_apple_darwin= and
+=CXX_aarch64_apple_darwin=, with =zig ar= as the archiver. Limits:
+- Nothing links or runs: there is no Apple linker or SDK here. The =pmset=
+  design needs no framework, so this costs nothing beyond the Mac check.
+- The test targets do not compile for Darwin today, independently of this
+  card (Linux-only test helpers such as =mallinfo2=, =SYS_perf_event_open=,
+  =mkfifoat= and the hop pool). The Darwin-only tests therefore run only on
+  the Mac; the platform-neutral parsing and selection tests run here.
+- The =WFET= path is compile-checked only: the M1 Pro lacks =FEAT_WFxT=.
+
+#+begin_src sh
+# Darwin compile check, given a zig wrapper script at $ZCC and zig ar at $ZAR
+env CC_aarch64_apple_darwin=$ZCC CXX_aarch64_apple_darwin=$ZCC AR_aarch64_apple_darwin=$ZAR \
+  scripts/guarded-cargo clippy --target aarch64-apple-darwin --bin pere -- -D warnings
+#+end_src
+
+*** Commits
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87befd8c44ba
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+1. Doorbell argument and backend kind: =arm= takes the =Doorbell=, the
+   window length comes from the kind, the listener's power gate exists but
+   is always open. No behaviour change on Linux; fast-build guard and focused
+   wake and listener tests.
+2. Darwin backend: =src/wake/darwin.rs= (detection, =WFE= and =WFET= wait,
+   =pmset= read and parser), the power job and gate wiring in the listener,
+   the new wait path label, the tests above, ADR 0002's Darwin section
+   (probe figures, power rule, =WFET=), the context docs
+   (=background-work.org=, =drawing-and-input.org=) and README's
+   activity-window paragraph. Darwin =check= and =clippy=, Linux fmt,
+   clippy, focused tests, fast-build guard; full workspace tests on the tip.
+3. The Mac check by Tavis, recorded under this task.
+
+*** Expected size
+:PROPERTIES:
+:ID: org:01a1c77e-8509-7597-8cdc-87bd55539b53
+:ADDED: [2026-11-10 Tue 15:05]
+:END:
+About 200 lines of production Rust: =src/wake/darwin.rs= about 130 (the
+wait loop and detection about 70, the =pmset= read and parser about 60),
+=src/wake.rs= about 40, the listener about 30. About 120 lines of tests and
+60 of documentation. The decision entry =decision-darwin-wait= names only
+=WFE=; adding =WFET= to it is outside this task's allowed paths and is left
+to the coordinator.
 
