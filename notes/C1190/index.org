@@ -154,6 +154,73 @@ Done when:
 - [ ] Terminal check at 100 and 54 columns, =d= on and off, with
   screenshots opened.
 
+** Delivered
+:PROPERTIES:
+:ID: org:01a1c6ef-d990-7539-b9b7-1e196e48d2e1
+:ADDED: [2026-11-10 Tue 12:29]
+:END:
+State: implemented on the card branch; all Done-when items checked below
+except the gate's own review. The four bugs cannot occur by construction:
+the =Title:=, =Groups:= and =Depends on:= rows read a generated region after
+the file's text, so with =d= on they and the raw lines are distinct positions.
+
+- Region and rows: Org preparation appends the copies
+  ([[file-rev:9ff2d8627:src/document/generated.rs][src/document/generated.rs]]),
+  reverse origin lookups skip them, and =meta_rows::write= reads them. The
+  plan's first two commits landed as one: the region has no reader without
+  the writer change.
+- =d= off and line jumps: =App::shown_twin= serves both the hidden-point
+  proxy and =apply_initial_target=. On main a =FILE::LINE= jump to a title
+  line under the meta heading with =d= off went through =jump_to_heading=,
+  which turns =d= on; it now lands on the rendered row and keeps =d= off.
+- Reload and marks: =reload::generated_place= keeps a point or mark on its
+  generated row at its value offset, clamped; =capture_layout= keeps an exact
+  point on a leading row by position.
+- Printed Org builds its structure through the lazy unchecked builder, as its
+  metadata-row read did on main; the worker's checked scan had cost about
+  2.5M instructions on a 300 KB card.
+
+Scope extensions, each small:
+- =src/tui.rs= =apply_initial_target= (the supervisor's allowance), as above.
+- =src/tui/link_preview.rs=: a retained hover link reads its target from the
+  prepared text by its prepared offset instead of the window's section, so a
+  card ID on a rendered row survives reflow.
+- =src/tui/document_view.rs=: the test-only =new_with_view= constructor
+  prepares its text as a projection, so test windows get the region.
+- Tests outside the listed paths that asserted file bytes on rendered rows
+  now assert the copy (=cursor_tests.rs=, =link_preview/tests.rs=).
+
+Done when:
+- [X] Four bugs: =position/tests.rs= covers motion and clicks through the raw
+  lines, the raw =#+title= isearch landing with a moving cursor, =d= toggles
+  (end of a rendered row, Down from a long title), =C-e= and Right.
+- [X] Isearch counts and lands on both copies; landings survive reflow and
+  reload.
+- [X] =d= off moves a raw point to its rendered twin; =d= straight back on
+  restores it.
+- [X] =FILE::LINE= to the =#+title:= line: raw line with =d= on, rendered row
+  with =d= off.
+- [X] Editor handoff from a label letter and a value names the file's line
+  and column (through the copies' origins; C1159 was not needed).
+- [X] Header and =TAB= on rendered rows answer for the front matter with =d=
+  on and off; marks there carry no heading anchor.
+- [X] Viewport preview, narrowing, plain output (parity on card and large
+  files) and survey (=copies_whole_resource= holds) unchanged.
+- [X] Fast-build motion guard against main: pass on all six cases, every
+  ratio within 0.03 per cent, nulls within 0.06 per cent.
+- [X] Terminal check at 100 and 54 columns, =d= on and off, screenshots
+  opened: all four bugs gone, isearch shows six matches for a phrase on the
+  title (both copies).
+
+Cost, fast-build arms of main and the tip, =--print=, ten runs each: a card
+file and a 300 KB titled card print the same bytes as main with equal or
+slightly fewer instructions; peak RSS was not higher. The viewer holds one
+more copy of a titled file's text per buffer.
+
+Open, outside this card: on a titled file over 64 KiB a staged =d= toggle
+leaves the cursor hidden until the next key, on main too; the bounded
+preview restores a leading-row point by row index (C1158).
+
 ** Diagnosis on main
 :PROPERTIES:
 :ID: org:01a1c6b3-d473-70f5-9a08-3068aa3f3fd5
