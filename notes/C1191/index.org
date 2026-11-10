@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1191
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-10, reviewing C1156
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-10 Tue 11:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-10 Tue 11:38]
+  Note: Landed 5eb9e05a2
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -63,10 +67,15 @@ Stop and record if: a caller relies on the path line (a script under
 =scripts/= or a test harness that parses it), or removing a face changes a
 user's theme file format.
 
-* TODO Printed output without a header
+* DONE Printed output without a header
 :PROPERTIES:
 :ID: org:01a1c6b2-83be-75e8-8ee2-090731934d6c
 :ADDED: [2026-11-10 Tue 11:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 11:38] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 
 Print the rendered body only.

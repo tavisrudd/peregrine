@@ -997,6 +997,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-10 Tue 00:08] [[file:../C1176/index.org][C1176]] — Landed ad6b61980; test-only
 - [2026-11-10 Tue 11:24] [[file:../C1157/index.org][C1157]] — CANCELLED: Superseded by decision-buffer-text: rendered rows become generated buffer text (C1190); branch kept as archive/C1157-copy-selector
 - [2026-11-10 Tue 11:24] [[file:../C1181/index.org][C1181]] — CANCELLED: Covered by C1190: generated rows are front matter in both d states
+- [2026-11-10 Tue 11:38] [[file:../C1191/index.org][C1191]] — Landed 5eb9e05a2
 * meta
 :PROPERTIES:
 :LANE:     peregrine
