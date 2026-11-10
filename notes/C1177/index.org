@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1177
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C1175 root cause, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c330-222d-7636-9082-7873a226c819
+:ADDED: [2026-11-09 Mon 19:01]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 19:01]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1177 — Tests send SIGWINCH to the whole test process
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c330-222d-7636-9082-7872c6a8e650
+:ADDED: [2026-11-09 Mon 19:01]
+:END:
+
+Global, the test suite. Every live =UiWake= registers a SIGWINCH handler that rings its own doorbell with =TERMINAL_CAUSE= whenever the process-global request flag is set. Tests that publish from a thread with no live notifier, or call =signal_only=, fall back to sending SIGWINCH to the whole process, so every other test in the same test binary that holds a =UiWake= sees a stray terminal wake. C1175 found this behind the =ui_channel= flake (270 failures in about 26,800 loaded runs) and hardened that one test; the same crosstalk is the likely cause of other loaded-run flakes seen today: =tui::key_input::listener::tests::worker_wake_survives_probe_and_blocking_read_while_reader_is_paused= (=src/tui/input_listener/tests.rs:596=, a read returned input where none was expected) and =tui::tests::minibuffer_growth::directory_search_grows_the_echo_rows_and_shrinks_back= (=src/tui/tests/minibuffer_growth.rs:183=). Each flake costs every agent a full rerun behind the build lock, and per-test hardening only covers the tests found so far. Target (root-cause rule): tests can no longer deliver a process-wide signal to other tests: in test builds the fallback rings a test-local doorbell or the publishing test owns a notifier, or the signal-using tests run isolated (the =test_fixtures= isolated-child pattern); then confirm the two named flakes are gone or name their own causes. Reuse =src/test_fixtures.rs= isolated runs and the wake owner in =src/worker/=.
+
+Origin: C1175 root cause, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c330-222d-7636-9082-7871aa6a7c66
+:ADDED: [2026-11-09 Mon 19:01]
+:END:
+
+Allowed paths: the wake and ui channel modules in =src/worker/= (test-only seams), =src/test_fixtures.rs=, the affected tests, =docs/context/background-work.org=. Production behaviour unchanged. Gate: a test proving a fallback publish in one test no longer reaches another test's wake; the two named tests pass about 30 loaded runs at 32 threads; full workspace tests.
+
+* TODO Tests send SIGWINCH to the whole test process
+:PROPERTIES:
+:ID: org:01a1c330-222d-7636-9082-7870de7a6537
+:ADDED: [2026-11-09 Mon 19:01]
+:END:
+
+Stop process-wide SIGWINCH crosstalk between tests at its source, then recheck the two named flakes.
