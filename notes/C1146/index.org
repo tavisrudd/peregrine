@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1146
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1144 runtime host check audit (2026-11-09)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 16:15]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 17:35]
+  Note: Landed as cherry-picks through a333f2e76
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -88,10 +92,15 @@ the existing one; relative-path link resolution, picker roots and display
 labels behave as before; =*help*= still links the installed README; the
 fast-build instruction guard shows no regression.
 
-* TODO Startup working directory and README capture
+* DONE Startup working directory and README capture
 :PROPERTIES:
 :ID: org:01a1c170-8ad9-70dd-8d23-9912bd3588cc
 :ADDED: [2026-11-09 Mon 10:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 17:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Capture both facts at startup, thread them to the listed callers, extend the

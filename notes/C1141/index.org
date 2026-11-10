@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1141
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1081 (2026-11-09): FilePicker::starting_at calls is_file for the current and each recent file while building the picker
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 17:33]
+  Note: Landed fa17b8634 and a33aaad69 as cherry-picks
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -61,10 +65,15 @@ shows building the picker makes no filesystem call for recent entries; a
 deleted recent file drops after the worker answer; one shared owner for
 both lists; tmux check at desktop and phone width.
 
-* TODO Recent-file existence off the UI thread
+* DONE Recent-file existence off the UI thread
 :PROPERTIES:
 :ID: org:01a1c138-b3cd-70d7-ace5-a5cb20b62692
 :ADDED: [2026-11-09 Mon 09:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 17:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Share C1081's owner, use it in the picker, test, check in tmux.

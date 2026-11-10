@@ -976,6 +976,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 15:23] [[file:../C1150/index.org][C1150]] — Landed 4a77740db
 - [2026-11-09 Mon 15:58] [[file:../C1088/index.org][C1088]] — Landed on main through cb393142e
 - [2026-11-09 Mon 17:07] [[file:../C1155/index.org][C1155]] — Landed on main through f5aaefe7b; follow-up C1172
+- [2026-11-09 Mon 17:33] [[file:../C1141/index.org][C1141]] — Landed fa17b8634 and a33aaad69 as cherry-picks
+- [2026-11-09 Mon 17:35] [[file:../C1146/index.org][C1146]] — Landed as cherry-picks through a333f2e76
 * meta
 :PROPERTIES:
 :LANE:     peregrine
