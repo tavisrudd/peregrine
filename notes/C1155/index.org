@@ -135,3 +135,8 @@ Left as they are after review:
 - A separator of two spaces between card IDs shown as =, = keeps one
   replacement run over the whole space, but a break that drops its trailing
   space adds a second, hidden run over the same bytes.
+- The touching-links rule makes link-at-point independent of draw order; the
+  old first-match code already chose the left link because links come in
+  column order, so its test pins the rule rather than a user-visible fix.
+- Source views still resolve the link at point by containment only;
+  [[file:../C1172/index.org][C1172]] shares the rule.

@@ -39,3 +39,8 @@ Allowed paths: =src/tui/input_listener/tests.rs= and the listener test hooks. Ga
 :END:
 
 Make the assertion independent of the wake-versus-expiry order, or gate the order.
+
+The sibling test
+=tui::key_input::listener::tests::resize_and_signal_wakes_never_enter_the_monitored_wait=
+failed the same way in two other full runs on 2026-11-09 (C1146 and C1155
+branches), passing three of three alone; fix both together.

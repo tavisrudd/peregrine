@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1172
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1155 re-review finding 4, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c2c4-e8e5-76ca-afdd-efefc6884b49
+:ADDED: [2026-11-09 Mon 17:04]
+:DEPENDS_ON: C1155
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1155 [2026-11-09 Mon 17:04]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1172 — Source views share the document link-at-point rule
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c2c4-e8e5-76ca-afdd-efee19286131
+:ADDED: [2026-11-09 Mon 17:04]
+:END:
+
+Source views (for example a Rust file) whose major mode supports links in comments. In document views, =App::point_link_span= in =src/tui.rs= treats a point with after affinity (as a forward search or =C-e= leaves it) as on the link just before it, and resolves touching links by the glyph point stands on (C1155). Source views resolve the link at point separately in =link_at_point= (around =src/tui/source_view.rs:8530=) by plain byte containment, so after a search for a URL in a comment, or =C-e= at the end of a comment that ends in a link, Enter does not open it. That is two implementations of one behaviour, which the architecture rules forbid. Target: one link-at-point rule written once over the shared link facts, used by both document and source views; the README sentence that excepts source views goes away. Reuse =point_link_span= and its tests.
+
+Origin: C1155 re-review finding 4, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c2c4-e8e5-76ca-afdd-efed2ae27d70
+:ADDED: [2026-11-09 Mon 17:04]
+:END:
+
+Allowed paths: =src/tui.rs= (=point_link_span=), =src/tui/source_view.rs= (=link_at_point=), the shared link-fact interface, their tests, =README.md=, =docs/context/navigation-and-pickers.org=, =docs/context/source-view.org=. Gate: a source-view test that search to a comment URL then Enter opens it; one shared function; terminal check.
+
+* TODO Source views share the document link-at-point rule
+:PROPERTIES:
+:ID: org:01a1c2c4-e8e4-700d-a588-54e3dc56f173
+:ADDED: [2026-11-09 Mon 17:04]
+:END:
+
+Move the link-at-point rule to one shared owner and make source views use it.
