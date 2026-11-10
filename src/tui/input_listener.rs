@@ -244,7 +244,8 @@ impl Listener {
             )),
             waits: Cell::new(crate::event_trace::InputWait::default()),
             hardware,
-            power_permits: Cell::new(rule.is_some_and(|rule| rule.permits(None))),
+            // Open without a hardware wait too, so such a host never polls.
+            power_permits: Cell::new(rule.is_none_or(|rule| rule.permits(None))),
             power: RefCell::new(power),
             notification_generation: Cell::new(0),
             collecting_generation: Cell::new(0),

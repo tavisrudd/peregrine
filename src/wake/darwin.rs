@@ -205,9 +205,7 @@ mod hardware {
                 options(nostack, preserves_flags));
             }
             if now_tail != tail || now_word != word {
-                // SAFETY: CLREX only drops this core's exclusive monitor.
-                unsafe { asm!("clrex", options(nomem, nostack, preserves_flags)) };
-                return;
+                break;
             }
             if WFXT {
                 // WFET x9 (0xd5031000 | Rt): the assembler rejects the
@@ -224,8 +222,11 @@ mod hardware {
                 unsafe { asm!("wfe", options(nostack, preserves_flags)) };
             }
             if counter() >= deadline {
-                return;
+                break;
             }
         }
+        // Every exit follows an LDAXP: drop the exclusive monitor it opened.
+        // SAFETY: CLREX only drops this core's exclusive monitor.
+        unsafe { asm!("clrex", options(nomem, nostack, preserves_flags)) };
     }
 }
