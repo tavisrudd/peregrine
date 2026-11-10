@@ -1346,6 +1346,15 @@ and colour follow the source-view wrap sigil under card C895).
     [[file:../notes/C1192/index.org][C1192]].
   Work: [[file:../notes/C1190/index.org][C1190]] (generated rows),
   [[file:../notes/C1191/index.org][C1191]] (plain output).
+- <<decision-darwin-wait>> User direction, 2026-11-10: on Apple Silicon
+  macOS the UI thread's activity-window wait (ADR 0002) uses the =WFE=
+  doorbell wait on mains power and the kernel socket wait on battery or in
+  Low Power Mode. The power source and Low Power Mode are read once, off the
+  UI thread, at startup; until that answer arrives the kernel wait is used.
+  The activity window on macOS is one second, not three. Evidence: the
+  C1142 probe, where the kernel wake's p99 was 5 to 9 ms and =WFE='s under
+  0.5 microseconds, at a cost of 80 to 100 mW with the P cluster held at its
+  top clock. Work: [[file:../notes/C1142/index.org][C1142]].
 
 - <<decision-resource-alias-identity>> User direction, 2026-11-01: one
   resource identity is the canonical logical path, resolved off the UI thread

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1142
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,13 @@
   Note: needs an Apple Silicon Mac to run the C1139 plan
   Agent: opus-5.5-medium
   Session-ID: 06fdbf52-3a8e-407c-9732-25341555f120
+- Card state WAITING → TODO [2026-11-10 Tue 14:58]
+  Note: Tavis chose the WFE backend on mains power (decision-darwin-wait)
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state TODO → STARTED [2026-11-10 Tue 14:58]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 #+title: C1142 — Measure the WFE doorbell wait on a Mac
 #+date: 2026-11-09
@@ -64,10 +71,29 @@ pass. Gate: the plan's measurements recorded with spreads on at least one
 M-series Mac; a go or no-go against the criteria; if go, ADR 0002 gains the
 Darwin wait and the platform module selects it.
 
-* TODO Mac run of the wait plan
+Decision (Tavis, 2026-11-10, window plan =decision-darwin-wait=): build the
+=WFE= backend, used on mains power only; battery and Low Power Mode keep the
+kernel wait; the power state is read once at startup, off the UI thread, with
+the kernel wait until it arrives; the macOS activity window is one second.
+
+Allowed paths for the backend task: =src/wake.rs= and its platform modules
+and tests, the startup path that spawns the power-state read (through
+=WorkerJob::spawn=), =docs/adr-0002-input-listener-and-monitored-wait.org=,
+=docs/context/background-work.org=, =docs/context/drawing-and-input.org=,
+=README.md= (environment and platform notes).
+
+Stop and record if: the power-state read needs a new crate dependency, the
+UI thread would wait on it, or Linux behaviour or cost changes.
+
+* DONE Mac run of the wait plan
 :PROPERTIES:
 :ID: org:01a1c144-3fef-7483-8fad-629b37b13709
 :ADDED: [2026-11-09 Mon 10:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 14:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 
 Run the C1139 plan on a Mac, decide, and land only on a pass.
@@ -131,3 +157,33 @@ The power state changes neither result: the kernel wake's p50 stays near
 about 80 to 100 mW more and holds the P0 cluster fully active at its top
 clock in every state (2.7 GHz is Low Power Mode's cap). At the 50-microsecond
 gap on mains power, =WFE= p99 was 0.08 against 34 for the socket.
+
+* TODO Darwin WFE backend on mains power
+:PROPERTIES:
+:ID: org:01a1c777-e7ec-75f1-913f-16736f090f6b
+:ADDED: [2026-11-10 Tue 14:58]
+:END:
+Build the =WFE= doorbell wait from the C1139 design behind the existing
+=WaitBackend= trait, gated on Apple aarch64, and select it per the decision.
+
+Plan first (under this task, before code): how the power source and Low
+Power Mode are read once (for example =pmset -g= through
+=WorkerPermit::run=, or IOKit and =NSProcessInfo= through FFI without a new
+crate), how the answer reaches the wait selection without the UI thread
+waiting, where the one-second macOS window is set, and how the backend is
+tested on this Linux host.
+
+Done when:
+- [ ] The backend compiles for =aarch64-apple-darwin= (the wake module at
+  least; record what the cross check covers) and Linux behaviour, tests and
+  the fast-build guard are unchanged.
+- [ ] Unit tests cover the selection: mains selects =WFE=, battery and Low
+  Power Mode select the kernel wait, no answer yet selects the kernel wait,
+  =PERE_UI_ACTIVE_WAIT=off= still disables the window.
+- [ ] The macOS activity window is one second; Linux keeps three.
+- [ ] ADR 0002 records the Darwin wait with the probe figures and the
+  power rule.
+- [ ] Mac check by Tavis on mains and on battery: the viewer runs, and the
+  interaction statistics' queue time per key over SSH is compared with
+  =PERE_UI_ACTIVE_WAIT= on and off.
+
