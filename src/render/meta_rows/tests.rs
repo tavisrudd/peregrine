@@ -506,7 +506,7 @@ fn the_title_row_shows_only_a_distinct_title() {
             source,
             path,
         );
-        MetaRows::of(&document).is_some_and(|rows| rows.title.is_some())
+        MetaRows::of(&document).is_some_and(|rows| rows.region.title().is_some())
     };
     assert!(!rows("#+title: Alpha\n* Alpha\n"));
     assert!(!rows("#+TITLE: alpha plan\n* ALPHA PLAN\n"));

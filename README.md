@@ -1031,13 +1031,23 @@ titles remain unchanged.
 
 When that drawer also sets `GROUPS` or `DEPENDS_ON` (card IDs separated by
 commas or spaces), `Groups:` and `Depends on:` rows follow the `Title:` row.
-They show the drawer's own text: the key relabelled, and the value as typed,
+They show a copy of the drawer's text: the key relabelled, and the value as typed,
 except that spaces between two card IDs read as `, `. Each card ID is a link
 to the sibling card file `../C<ID>/index.org`, followed with Enter or a click
 like any other link; other words show without a link. The cursor, search and
 clicks reach every letter and ID on these rows, so Enter follows the ID at
 point, and a row too wide for the window wraps. The rows also lead plain and
 `--pretty` output, `--plain` included.
+
+The `Title:`, `Groups:` and `Depends on:` rows are the buffer's own copy of the
+`#+TITLE` line and drawer values. With `d` on, the raw line and drawer show
+below them as separate text: motion, search, clicks and marks treat the two
+as unrelated, and search counts both. Turning `d` off with point on raw text
+that a row repeats moves point to the same place on that row, and turning `d`
+straight back on returns it. A link or jump to the `#+TITLE` line lands on the
+raw line with `d` on and on the `Title:` row with `d` off. A reload keeps a
+point on one of these rows on its row, or on the nearest remaining one when
+its row is gone, and never turns `d` on.
 
 ### Help
 

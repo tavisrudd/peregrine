@@ -14,45 +14,29 @@
 use super::faces;
 use super::provenance::{self, Kind, Run};
 use super::{Drawn, ParagraphLayout};
-use crate::document::structure::{is_card_id, PropertySpan, TitleSpan};
+use crate::document::generated::Region;
+use crate::document::structure::is_card_id;
 use crate::document::OutlineDocument;
 use unicode_width::UnicodeWidthChar;
 
-/// The `Title:` row: the title line and the card state's value bytes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct TitleRow {
-    span: TitleSpan,
-    state: Option<(usize, usize)>,
-}
-
 /// The rows a render presents above the document's own rows, in row order:
-/// the title row, then the meta drawer's `GROUPS` and `DEPENDS_ON`. Byte
-/// ranges are in `text`, the document's whole prepared text, whose offsets
-/// are the rendered source's: the rows lead only a render that starts at
-/// the document's first byte.
+/// the title row, then the meta drawer's `GROUPS` and `DEPENDS_ON`: the
+/// document's generated region and `text`, its whole prepared text, whose
+/// offsets are the rendered source's, since the rows lead only a render
+/// that starts at the document's first byte.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct MetaRows<'a> {
+    region: &'a Region,
     text: &'a str,
-    title: Option<TitleRow>,
-    /// Where the title value's raw copy starts, for its literal spans.
-    title_literals: usize,
-    fields: [Option<PropertySpan>; 2],
 }
 
 impl<'a> MetaRows<'a> {
     /// The rows of `document`'s generated region, or `None` when it has
     /// none.
     pub(crate) fn of(document: &'a OutlineDocument) -> Option<Self> {
-        let region = document.generated()?;
-        let title = region.title().map(|span| TitleRow {
-            span,
-            state: region.state(),
-        });
         Some(Self {
+            region: document.generated()?,
             text: document.prepared_text(),
-            title_literals: title.map_or(0, |title| document.body_byte(title.span.value.0)),
-            title,
-            fields: [region.groups(), region.depends_on()],
         })
     }
 }
@@ -697,11 +681,12 @@ pub(super) fn write<const MAPPED: bool>(
         rows: 0,
     };
     let mut stopped = false;
-    if let Some(title) = rows.title.filter(|_| !out.full(0, row_limit)) {
+    let region = rows.region;
+    if let Some(title) = region.title().filter(|_| !out.full(0, row_limit)) {
         let pieces = title_glyphs(
             source,
-            title.span.value,
-            (literals, rows.title_literals),
+            title.value,
+            (literals, region.body_byte(title.value.0).unwrap_or(0)),
             theme,
             color,
             layout,
@@ -710,27 +695,27 @@ pub(super) fn write<const MAPPED: bool>(
             source,
             pieces: &pieces,
         };
-        if let Some(state) = title.state {
+        if let Some(state) = region.state() {
             out.state = layout.keyword_face_in(&source[state.0..state.1], theme);
         }
         let label = Atom::Label {
-            key: title.span.key,
-            gap: (title.span.key.1 + 1, title.span.value.0),
+            key: title.key,
+            gap: (title.key.1 + 1, title.value.0),
         };
-        let state = title.state.map(|value| Atom::State { value });
+        let state = region.state().map(|value| Atom::State { value });
         let words = state.into_iter().chain(PieceWords {
             pieces: &pieces,
             at: 0,
         });
         // `#+` is hidden syntax at the label's start.
-        let hidden = (title.span.key.0 - 2, title.span.key.0);
+        let hidden = (title.key.0 - 2, title.key.0);
         out.row(&text, hidden, label, words, width, row_limit, &mut stopped);
     }
     let text = Text {
         source,
         pieces: &[],
     };
-    for span in rows.fields.into_iter().flatten() {
+    for span in [region.groups(), region.depends_on()].into_iter().flatten() {
         if stopped || out.full(out.rows, row_limit) {
             break;
         }

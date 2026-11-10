@@ -744,7 +744,11 @@ impl Drawn {
     /// The target as link following names it: a link's text, `#name` for
     /// an anchor, or the card file of a card ID.
     pub(crate) fn target_text(self, source: &str) -> String {
-        let text = source.get(self.target.0..self.target.1).unwrap_or("");
+        self.target_of(source.get(self.target.0..self.target.1).unwrap_or(""))
+    }
+
+    /// The target as link following names it, from its drawn `text`.
+    fn target_of(self, text: &str) -> String {
         if self.anchor {
             format!("#{text}")
         } else if self.card {
@@ -905,16 +909,7 @@ impl RenderOutput {
     /// A drawn link's target as link following names it
     /// ([`Drawn::target_text`]).
     pub(crate) fn drawn_target(&self, drawn: Drawn, source: &str) -> String {
-        if source.get(drawn.target.0..drawn.target.1).is_some() {
-            return drawn.target_text(source);
-        }
-        let Some((revision, base)) = self.map_revision.as_ref() else {
-            return drawn.target_text(source);
-        };
-        let Some(text) = revision.text(0..base + drawn.target.1) else {
-            return drawn.target_text(source);
-        };
-        drawn.target_text(&text[*base..])
+        drawn.target_of(self.drawn_target_str(drawn, source).unwrap_or(""))
     }
     /// Moves the position layout `bytes` later, for tests that splice rows.
     #[cfg(test)]
