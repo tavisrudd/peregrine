@@ -25,6 +25,7 @@ use crate::tui::{
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -2664,6 +2665,7 @@ fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
     let mut picker = FilePicker::with_navigation(
         &current,
         std::slice::from_ref(&target),
+        &HashSet::new(),
         test_origin(),
         Some(&navigation),
     );
@@ -2678,6 +2680,7 @@ fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
     let explicit_picker = FilePicker::starting_at(
         &current,
         &[],
+        &HashSet::new(),
         test_origin(),
         Some(explicit.clone()),
         Some(&navigation),
@@ -2686,7 +2689,7 @@ fn published_navigation_overrides_virtual_defaults_and_keeps_explicit_roots() {
     assert_eq!(explicit_picker.root_policy.project_root, Some(root.clone()));
     let launcher = FilePicker::from_directory(&explicit, test_origin());
     assert_eq!(launcher.root, explicit);
-    let default = FilePicker::with_navigation(&current, &[], test_origin(), None);
+    let default = FilePicker::with_navigation(&current, &[], &HashSet::new(), test_origin(), None);
     assert_eq!(default.root, explicit);
     let marks = FilePicker::marked_buffers_with_navigation(
         &current,
@@ -2708,7 +2711,13 @@ fn directory_only_navigation_does_not_infer_a_project_from_the_resource_uri() {
         project_root: None,
     };
     let current = crate::frontend::virtual_path("cards:project/single.org").unwrap();
-    let picker = FilePicker::with_navigation(&current, &[], test_origin(), Some(&navigation));
+    let picker = FilePicker::with_navigation(
+        &current,
+        &[],
+        &HashSet::new(),
+        test_origin(),
+        Some(&navigation),
+    );
     assert_eq!(picker.root, navigation.directory);
     assert_eq!(
         picker.root_policy.invocation_directory,
@@ -2933,4 +2942,123 @@ fn shared_history_narrows_file_results_and_invalidates_replaced_candidates() {
     assert!(buffers.refresh_buffers(&[root.join("beta"), root.join("alpine")]));
     assert_eq!(buffers.matches.len(), 1);
     assert_eq!(buffers.candidates[buffers.matches[0]], root.join("alpine"));
+}
+
+/// Wait until the session's file existence check answers with a change.
+fn finish_existence_check(nav: &mut Navigation) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !nav.poll_unloaded_files() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "existence check timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        (".git/config", b"[core]\n"),
+        ("a.org", b"* A\n"),
+        ("b.org", b"* B\n"),
+        ("gone.org", b"* Gone\n"),
+    ]);
+    let root = fixture.path();
+    let (a, b, gone) = (
+        root.join("a.org"),
+        root.join("b.org"),
+        root.join("gone.org"),
+    );
+    let mut nav = window(&a, 30);
+    fs::remove_file(&gone).unwrap();
+    let recent = [gone.clone(), b.clone()];
+    let mut picker =
+        FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    // Nothing is known gone yet, so building the picker lists the deleted
+    // file: it never asked the disk.
+    assert_eq!(
+        picker.candidate_paths(),
+        [a.clone(), gone.clone(), b.clone()]
+    );
+    picker.selected = 2;
+    picker.selection_explicit = true;
+    nav.check_files(picker.candidate_paths().to_vec());
+    finish_existence_check(&mut nav);
+    assert!(nav.known_absent().contains(&gone));
+    // The answer drops the row while the scan is still under way; the scan
+    // then merges against the rows that stay.
+    assert!(picker.scan_job.is_some());
+    assert!(picker.drop_known_absent(nav.known_absent()));
+    assert!(
+        !picker.drop_known_absent(nav.known_absent()),
+        "nothing left to drop"
+    );
+    assert_eq!(picker.candidate_paths(), [a.clone(), b.clone()]);
+    assert_eq!(picker.selected_path(), Some(b.as_path()));
+    finish_scan(&mut picker);
+    assert!(!picker.candidate_paths().contains(&gone));
+    assert_eq!(picker.selected_path(), Some(b.as_path()));
+    // The next picker leaves the known-gone file out from the start.
+    let again = FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    assert_eq!(again.candidate_paths(), [a.clone(), b.clone()]);
+    // A later check covers it again, so a recreated file returns.
+    fs::write(&gone, b"* Back\n").unwrap();
+    nav.check_files(again.candidate_paths().to_vec());
+    finish_existence_check(&mut nav);
+    let back = FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
+    assert_eq!(back.candidate_paths(), [a, gone, b]);
+}
+
+#[test]
+fn a_recent_file_gone_after_the_scan_drops_from_the_ranked_matches() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        (".git/config", b"[core]\n"),
+        ("a.rs", b"fn a() {}\n"),
+        ("nested/z.rs", b"fn z() {}\n"),
+        ("nested/y.rs", b"fn y() {}\n"),
+    ]);
+    let root = fixture.path();
+    let (a, z, y) = (
+        root.join("a.rs"),
+        root.join("nested/z.rs"),
+        root.join("nested/y.rs"),
+    );
+    let mut nav = window(&a, 30);
+    let mut picker = FilePicker::with_navigation(
+        &a,
+        &[z.clone(), y.clone()],
+        nav.known_absent(),
+        test_origin(),
+        None,
+    );
+    finish_scan(&mut picker);
+    picker.query = "rs".to_owned();
+    picker.refresh();
+    let before: Vec<PathBuf> = picker
+        .matches
+        .iter()
+        .map(|index| picker.candidates[*index].clone())
+        .collect();
+    assert_eq!(before.len(), 3);
+    let index = before.iter().position(|path| *path == y).unwrap();
+    picker.selected = index;
+    picker.selection_explicit = true;
+    fs::remove_file(&z).unwrap();
+    nav.check_files(picker.candidate_paths().to_vec());
+    finish_existence_check(&mut nav);
+    assert!(picker.drop_known_absent(nav.known_absent()));
+    let after: Vec<PathBuf> = picker
+        .matches
+        .iter()
+        .map(|index| picker.candidates[*index].clone())
+        .collect();
+    let expected: Vec<PathBuf> = before.into_iter().filter(|path| *path != z).collect();
+    assert_eq!(
+        after, expected,
+        "the ranked order stays, less the gone file"
+    );
+    assert_eq!(picker.query, "rs");
+    assert_eq!(picker.selected_path(), Some(y.as_path()));
+    assert_eq!(picker.ranked_candidates.len(), picker.candidates.len());
 }

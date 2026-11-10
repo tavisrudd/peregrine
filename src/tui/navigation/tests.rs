@@ -5585,6 +5585,7 @@ fn generated_refresh_retains_launch_directory_and_ordinary_buffer_defaults() {
     let picker = super::super::file_picker::FilePicker::with_navigation(
         path,
         &[],
+        nav.known_absent(),
         nav.key(),
         nav.filesystem_navigation_context().as_deref(),
     );

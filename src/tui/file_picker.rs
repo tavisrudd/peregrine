@@ -4,6 +4,7 @@ mod release;
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::label::{color_directory_segments_into, compact_path_label, compact_path_label_into};
+use super::navigation::buffer_list::visits_a_file;
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::visit_ring::{RingEntry, VisitRing};
@@ -557,23 +558,30 @@ impl FilePicker {
     /// buffer on screen.
     #[cfg(test)]
     pub(super) fn new(current: &Path, recent: &[PathBuf], origin: BufferKey) -> Self {
-        Self::with_navigation(current, recent, origin, None)
+        Self::with_navigation(current, recent, &HashSet::new(), origin, None)
     }
 
+    /// Find file from `current`, listing `recent` first except the files in
+    /// `known_absent`, the last check's answer (see
+    /// [`Navigation::known_absent`]); `origin` is the buffer on screen.
     pub(super) fn with_navigation(
         current: &Path,
         recent: &[PathBuf],
+        known_absent: &HashSet<PathBuf>,
         origin: BufferKey,
         navigation: Option<&crate::resource::NavigationContext>,
     ) -> Self {
-        Self::starting_at(current, recent, origin, None, navigation)
+        Self::starting_at(current, recent, known_absent, origin, None, navigation)
     }
 
     /// A picker for the buffer `current`, searching from `root` when given
-    /// and otherwise from the related-files root or project root.
+    /// and otherwise from the related-files root or project root. It lists
+    /// `current` and `recent` from last known state and never stats them:
+    /// one known gone drops when [`Self::drop_known_absent`] hears so.
     fn starting_at(
         current: &Path,
         recent: &[PathBuf],
+        known_absent: &HashSet<PathBuf>,
         origin: BufferKey,
         root: Option<PathBuf>,
         navigation: Option<&crate::resource::NavigationContext>,
@@ -593,7 +601,7 @@ impl FilePicker {
         let mut candidate_ranks = Vec::new();
         let mut seen = HashSet::new();
         for path in std::iter::once(current).chain(recent.iter().map(PathBuf::as_path)) {
-            if !path.is_file() {
+            if known_absent.contains(path) || !visits_a_file(path) {
                 continue;
             }
             let Ok(relative) = path.strip_prefix(&root) else {
@@ -651,6 +659,7 @@ impl FilePicker {
         Self::starting_at(
             &directory.join(crate::mode::LAUNCHER_NAME),
             &[],
+            &HashSet::new(),
             origin,
             Some(directory.to_owned()),
             None,
@@ -730,6 +739,11 @@ impl FilePicker {
         self.candidates = candidates;
         self.refilter(selected.as_deref());
         true
+    }
+
+    /// The files listed so far, in candidate order.
+    pub(super) fn candidate_paths(&self) -> &[PathBuf] {
+        &self.candidates
     }
 
     /// Why the last scan may be incomplete, for the `*log*`.
@@ -1050,6 +1064,51 @@ impl FilePicker {
         // Until the scan publishes the merged order, preserve a valid index
         // sequence. The scan worker will replace it with the ranked order.
         self.ranked_candidates = (0..self.candidates.len()).collect();
+    }
+
+    /// Drops the project files that the session's last existence check
+    /// found gone (see [`Navigation::check_files`]), keeping the query and
+    /// the selected file when it stays. True when a row went. Call only
+    /// when that answer changes, never on a warm frame.
+    pub(super) fn drop_known_absent(&mut self, absent: &HashSet<PathBuf>) -> bool {
+        if !matches!(self.kind, PickerKind::ProjectFiles)
+            || absent.is_empty()
+            || !self.candidates.iter().any(|path| absent.contains(path))
+        {
+            return false;
+        }
+        let selected = self.selected_path().map(Path::to_owned);
+        self.filter_history.clear();
+        let candidates = std::mem::take(&mut self.candidates);
+        let labels = std::mem::take(&mut self.labels);
+        let ranks = std::mem::take(&mut self.candidate_ranks);
+        // Each old candidate index's new one, `None` for a dropped row.
+        let mut moved = Vec::with_capacity(candidates.len());
+        for ((path, label), rank) in candidates.into_iter().zip(labels).zip(ranks) {
+            if absent.contains(&path) {
+                moved.push(None);
+            } else {
+                moved.push(Some(self.candidates.len()));
+                self.push_candidate(path, label, rank);
+            }
+        }
+        self.ranked_candidates = self
+            .ranked_candidates
+            .iter()
+            .filter_map(|old| moved[*old])
+            .collect();
+        // A scan under way merges against the candidates it was given;
+        // scan again from the ones that stay.
+        if self.scan_job.is_some() {
+            self.scan_job = Some(spawn_scan(
+                &self.root,
+                self.show_hidden,
+                &self.candidate_ranks,
+                self.release_ticket.clone(),
+            ));
+        }
+        self.refilter(selected.as_deref());
+        true
     }
 
     /// Lists and matches hidden files and folders, or stops, and scans

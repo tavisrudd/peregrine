@@ -81,10 +81,12 @@ pub(in crate::tui) struct BufferEntry {
     pub(in crate::tui) shown_in: Option<WindowRef>,
 }
 
-/// The unloaded files the buffer list leaves out because the last check
-/// found them gone, and the check under way. The list is built from this
-/// last known state, so building it never touches the filesystem; the
-/// check runs on a worker with the file monitor's disk probe.
+/// The session's last known existence of files no buffer holds: the paths
+/// the last check found gone, and the check under way. The buffer list
+/// (`x b`) leaves out unloaded files and the project file picker (`x f`)
+/// its recent files that are known gone. Both build from this last known
+/// state, so building never touches the filesystem; the check runs on a
+/// worker with the file monitor's disk probe.
 #[derive(Default)]
 pub(in crate::tui) struct UnloadedFiles {
     absent: HashSet<PathBuf>,
@@ -125,6 +127,15 @@ fn origin_of(mode: &'static MajorMode, path: &Path) -> BufferOrigin {
 /// closes when left, is never a switch target.
 fn temporary(mode: &'static MajorMode) -> bool {
     mode.is_transient() || mode.closes_on_departure()
+}
+
+/// Whether a buffer at `path` would visit a file on disk, judged by its
+/// name alone: not a generated, special, temporary, controller or stdin
+/// buffer. Whether that file is there is [`Navigation::known_absent`]'s
+/// question.
+pub(in crate::tui) fn visits_a_file(path: &Path) -> bool {
+    let mode = mode_for(path);
+    !temporary(mode) && origin_of(mode, path) == BufferOrigin::File
 }
 
 impl Navigation {
@@ -237,20 +248,27 @@ impl Navigation {
         SessionBuffers { entries }
     }
 
-    /// Check on a worker whether the unloaded files `list` names, and those
-    /// an earlier check found gone, are on disk. The list shows them as last
-    /// known meanwhile; [`Self::poll_unloaded_files`] takes the answer. A new
-    /// check replaces (and cancels) one still running.
+    /// Check on a worker whether the unloaded files `list` names are on
+    /// disk; see [`Self::check_files`].
     pub(in crate::tui) fn check_unloaded_files(&mut self, list: &SessionBuffers) {
         let unloaded = list.entries.iter().filter(|entry| {
             entry.id.is_none() && entry.origin == BufferOrigin::File && entry.key.1.is_none()
         });
-        let paths: Vec<PathBuf> = unloaded
-            .map(|entry| entry.key.0.clone())
+        self.check_files(unloaded.map(|entry| entry.key.0.clone()));
+    }
+
+    /// Check on a worker whether `paths`, and the files an earlier check
+    /// found gone, are on disk. Lists show them as last known meanwhile;
+    /// [`Self::poll_unloaded_files`] takes the answer. A new check replaces
+    /// (and cancels) one still running; since every check covers the files
+    /// known gone, the answer replaces the last one whole.
+    pub(in crate::tui) fn check_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        let paths: Vec<PathBuf> = paths
+            .into_iter()
             .chain(self.unloaded_files.absent.iter().cloned())
             .collect();
         self.unloaded_files.check = (!paths.is_empty()).then(|| {
-            WorkerJob::spawn_waking("Buffer list check", move |permit| {
+            WorkerJob::spawn_waking("File existence check", move |permit| {
                 let mut absent = HashSet::new();
                 for path in paths {
                     permit.check()?;
@@ -269,8 +287,14 @@ impl Navigation {
         }
     }
 
-    /// Take a finished [`Self::check_unloaded_files`] answer. True when it
-    /// changed which files are known gone, so an open buffer list rebuilds.
+    /// The files the last check found gone; building a list never stats.
+    pub(in crate::tui) fn known_absent(&self) -> &HashSet<PathBuf> {
+        &self.unloaded_files.absent
+    }
+
+    /// Take a finished [`Self::check_files`] answer. True when it
+    /// changed which files are known gone, so an open buffer list or
+    /// project file picker drops them.
     pub(in crate::tui) fn poll_unloaded_files(&mut self) -> bool {
         let Some(result) = self.unloaded_files.check.as_ref().and_then(WorkerJob::poll) else {
             return false;

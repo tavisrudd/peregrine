@@ -6218,7 +6218,9 @@ fn run_core_loop(
                     .paths();
                 let (session, navigation, overlay, display) = runtime.session_data();
                 if let Overlay::FilePicker(picker) = overlay {
-                    if picker.refresh_buffers(&buffers) {
+                    if picker.refresh_buffers(&buffers)
+                        || picker.drop_known_absent(navigation.known_absent())
+                    {
                         picker.show_selection(navigation, &session, display.requested.height);
                         display.redraw.request();
                     }

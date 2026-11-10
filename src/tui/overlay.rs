@@ -340,8 +340,16 @@ fn project_file_picker(
     );
     let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
     let context = nav.filesystem_navigation_context();
-    let mut picker =
-        FilePicker::with_navigation(&current.path, &recent, nav.key(), context.as_deref());
+    let mut picker = FilePicker::with_navigation(
+        &current.path,
+        &recent,
+        nav.known_absent(),
+        nav.key(),
+        context.as_deref(),
+    );
+    // The picker lists its recent files as last known now; one deleted
+    // since drops out when the check's answer arrives.
+    nav.check_files(picker.candidate_paths().to_vec());
     picker.adjust_viewport(nav, height);
     picker
 }

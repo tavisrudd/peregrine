@@ -68,3 +68,22 @@ both lists; tmux check at desktop and phone width.
 :END:
 
 Share C1081's owner, use it in the picker, test, check in tmux.
+
+Result: the project file picker (=x f=) no longer stats its current and
+recent files when it opens. =Navigation::check_files= in
+[[file-rev:8749521d8:src/tui/navigation/buffer_list.rs][buffer_list.rs]] is now the
+one owner of the last known existence of files no buffer holds, used by both
+the buffer list (=x b=) and the picker: the picker leaves out recent files the
+last check found gone and judges the rest by name alone (=visits_a_file=,
+which excludes generated, special, temporary, controller and stdin buffers),
+then starts a check on the rows it listed. When the answer arrives, the event
+loop calls =FilePicker::drop_known_absent=, which drops the gone rows and
+keeps the query, the ranked order and the selection. A scan still under way
+is restarted from the remaining rows, because the scan merges against the
+candidate list it was given.
+
+Wiring the shared owner in needed small call-site edits outside the card's
+allowed paths: =project_file_picker= in =src/tui/overlay.rs= starts the
+check, the existence-answer refresh in =src/tui.rs= calls
+=drop_known_absent=, and one test in =src/tui/navigation/tests.rs= passes
+the new argument.
