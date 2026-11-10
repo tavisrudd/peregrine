@@ -595,6 +595,18 @@ const RUNTIME_ENVIRONMENT_CALLS: [&str; 9] = [
 /// a syntax scan; they go through `crate::paths::absolute_path` by review.
 const RELATIVE_CANONICALIZE_RECEIVERS: [&str; 2] = ["Path::new(\".\")", "PathBuf::from(\".\")"];
 
+/// Existing startup-only entry points, plus the explicitly approved HOME
+/// fallback for CLI startup and isolated test executables, by file and
+/// function name.
+const STARTUP_FUNCTIONS: [(&str, &str); 6] = [
+    ("src/tui/bootstrap.rs", "capture"),
+    ("src/cli.rs", "run_arguments"),
+    ("src/cli.rs", "color_forced"),
+    ("src/tui/interaction_timing.rs", "full_usage_requested"),
+    ("src/worker/affinity.rs", "capture"),
+    ("src/paths.rs", "home_dir"),
+];
+
 fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
     fn visit(node: tree_sitter::Node<'_>, path: &str, source: &str, calls: &mut Vec<String>) {
         // The grammar can reject newer Rust syntax. Unknown syntax containing
@@ -616,17 +628,7 @@ fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
                 .unwrap()
                 .utf8_text(source.as_bytes())
                 .unwrap();
-            // Existing startup-only entry points, plus the explicitly approved
-            // HOME fallback for CLI startup and isolated test executables.
-            if matches!(
-                (path, name),
-                ("src/tui/bootstrap.rs", "capture")
-                    | ("src/cli.rs", "run_arguments")
-                    | ("src/cli.rs", "color_forced")
-                    | ("src/tui/interaction_timing.rs", "full_usage_requested")
-                    | ("src/worker/affinity.rs", "capture")
-                    | ("src/paths.rs", "home_dir")
-            ) {
+            if STARTUP_FUNCTIONS.contains(&(path, name)) {
                 return;
             }
         }
@@ -802,18 +804,19 @@ fn environment_guard_finds_process_path_queries() {
 
 #[test]
 fn startup_exemptions_leave_other_functions_guarded() {
-    for (path, startup) in [
-        ("src/tui/bootstrap.rs", "capture"),
-        ("src/cli.rs", "run_arguments"),
-        ("src/cli.rs", "color_forced"),
-    ] {
+    for (path, startup) in STARTUP_FUNCTIONS {
         let code = format!(
-            r#"fn {startup}() {{ std::env::var_os("STARTUP"); }}
-                fn handler() {{ std::env::var_os("RUNTIME"); }}"#
+            r#"fn {startup}() {{ std::env::var_os("STARTUP"); std::env::current_dir(); }}
+                fn handler() {{ std::env::var_os("RUNTIME"); }}
+                fn run() {{ std::env::current_dir(); }}"#
         );
         let calls = runtime_environment_calls(path, &code);
-        assert_eq!(calls.len(), 1, "{path}: {calls:?}");
+        assert_eq!(calls.len(), 2, "{path}: {calls:?}");
         assert!(calls[0].contains(":2:"), "{path}: {calls:?}");
+        assert!(calls[1].contains(":3:"), "{path}: {calls:?}");
+        // The exemption names one file: the same function elsewhere is guarded.
+        let elsewhere = runtime_environment_calls("src/shared.rs", &code);
+        assert_eq!(elsewhere.len(), 4, "{startup}: {elsewhere:?}");
     }
 }
 
