@@ -3118,7 +3118,8 @@ link. A point just after a link's last character counts as on that link, so
 after a forward search, or `C-e` at the end of a row that ends in a link, `RET`
 opens the link just before point. Between two links that touch, it opens the
 one holding that character. A line without links leaves the buffer unchanged.
-Source contents use the same command and precedence when their major mode supports comment links;
+Source contents use the same command and precedence when their major mode supports comment links,
+except that a point just after a link is not on it there;
 Fundamental mode keeps those links literal. Enter in source contents does not fold
 symbols, and an unlinked row leaves the view unchanged. Link activation uses
 the same history and landing behavior as a click.

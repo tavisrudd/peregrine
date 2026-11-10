@@ -2443,7 +2443,8 @@ impl App {
     /// (where a forward search or `C-e` leaves it) the one before it, so a
     /// point just after a link's last glyph is on that link. The link holding
     /// that glyph wins over any other the boundary touches, so two touching
-    /// links never depend on the order they were drawn in.
+    /// links never depend on the order they were drawn in; failing that, a
+    /// link that contains point or starts at it is taken.
     fn point_link_span(&self) -> Option<&crate::render::RowLink> {
         let position = self.source_point()?;
         let boundary = self.view.plain_boundary_on_row_for_position(

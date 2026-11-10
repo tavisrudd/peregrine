@@ -2708,10 +2708,12 @@ either deferred Enter or explicit picker acceptance.
 Org binds it to =x p= in its major-mode map; Markdown exposes the named command.
 The generic =LineLinks= capability supplies borrowed cursor and hover-only link
 facts. Its composed selection uses the hovered link taking precedence over the link at point and then the first link on
-the current visual row. The link at point (=App::point_link_span=) is the link
-whose cells contain point, else one that point follows directly with after
-affinity, as a forward search or =C-e= leaves it, so Enter and the passive
-preview take the link just before such a point. Other wrapped rows of the same physical source line do not supply a fallback.
+the current visual row. The link at point (=App::point_link_span=) is, with
+after affinity (as a forward search or =C-e= leaves point), the link just
+before point; otherwise, or when none ends there, the link whose cells contain
+point or that starts at it. Enter and the passive preview take that link. The
+rule applies to document contents; source views resolve the link at point by
+containment only. Other wrapped rows of the same physical source line do not supply a fallback.
 The window-local companion retains the last hovered prepared-source link when
 its prior selection came from the cursor. Active hover keeps precedence. Deliberate
 source-point movement or proved displayed-cell movement releases retention within
