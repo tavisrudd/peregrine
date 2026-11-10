@@ -71,3 +71,44 @@ Darwin wait and the platform module selects it.
 :END:
 
 Run the C1139 plan on a Mac, decide, and land only on a pass.
+
+** Standalone probe results
+:PROPERTIES:
+:ID: org:01a1c764-8f30-77dd-bffb-6a858d64627c
+:ADDED: [2026-11-10 Tue 14:36]
+:END:
+The full plan's harness port, =hop_profile.py= darwin mode and the =WFE=
+backend were never built, so a standalone probe answered the go or no-go
+question first:
+[[file-rev:df71e0da9:scripts/darwin_wait_probe.rs][scripts/darwin_wait_probe.rs]].
+It times one thread's publication to another thread's wake for four waits,
+rotating their order each round: =ldaxr= plus a =WFE= loop (twice, the second
+as the A/A null), =os_sync_wait_on_address=, and =poll= on a Unix socket pair,
+which is peregrine's kernel path. It ran on a MacBookPro18,1 (M1 Pro), macOS
+27.2.1, no =FEAT_WFxT=, on mains power, on 2026-11-10.
+
+Median of per-round p99, in microseconds (300 samples a round, three rounds):
+
+| Gap and load              | WFE  | WFE A/A | os_sync | socket |
+|---------------------------+------+---------+---------+--------|
+| 30 ms, default QoS        | 0.46 |    0.25 |    6546 |   5268 |
+| 30 ms, user-interactive   | 0.33 |    0.29 |    6339 |   8369 |
+| 30 ms, every core loaded  | 4818 |    7696 |   10219 |  10165 |
+
+At the 30 ms gap the socket wake's p50 is about 110 microseconds and its p99
+5 to 8 milliseconds; the =WFE= wake's p50 is 0.08 and its p99 under 0.5. The
+50-microsecond run stopped after two rounds; in those, =WFE= stayed under
+0.25 against a socket p99 of about 35. Under full load every path degrades,
+and =WFE= stays no worse than the socket.
+
+Power, 30 seconds idle with =powermetrics= at 250 ms: an idle =WFE= loop
+raised CPU power from a median of 64 mW to 164 mW (means 233 and 350), and it
+held the P0 cluster at 100 percent active residency and 3.2 GHz, against 3
+percent and 654 MHz when sleeping. The scheduler treats the waiting thread as
+always runnable, so the cluster ramps to its top frequency.
+
+Against the plan's criteria: correctness, the 2-microsecond p99, the gain over
+the socket (about 10,000 times), the null and contention all pass; the power
+criterion is at the proposed 100 mW budget and fails its "no cluster frequency
+rise" condition. The window's own cost after it closes was not measured,
+because the probe has no window.
