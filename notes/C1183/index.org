@@ -49,6 +49,33 @@ C1182 found the likely cause of the palette test: like the hosted discovery
 test it ends on =M--= while the =M-x= history write is pending, so its script
 needs =Step::AwaitExit= after the quit, as C1182 added.
 
+** Result
+:PROPERTIES:
+:ID: org:01a1c440-29f4-7229-92c0-9ea043ba980d
+:ADDED: [2026-11-09 Mon 23:58]
+:END:
+
+The palette test failed for the cause C1182 found, and so could any script
+that ends on =M--= after =M-x= commands in a session with a state directory:
+the quit waits for the =M-x= history write
+([[file-rev:7b1247d3a:src/tui/quit_wait.rs][quit wait]]), and the script,
+out of steps, failed with "script exhausted before quit". The two
+=c1030_palette_cursor_after_source_search= tests have the same shape. Rather
+than add =Step::AwaitExit= to each script, the harness now waits for the loop
+to exit whenever its last input was =M--=, so no script can forget it.
+
+Evidence, at 32 test threads beside a loop of full application test runs:
+the palette test failed in 3 of 30 full runs on the C1182 tip and in none of
+30 on this one.
+
+Allocation tests. =warmed_left_right_event_loop_does_not_allocate= did not
+fail in those 30 runs. Its sibling
+=warmed_source_horizontal_and_vertical_event_loop_does_not_allocate= failed
+in 2 of them, each with six allocations on one counted pass (=Up= once,
+=Down= once). Not reproduced in isolation or diagnosed here; a likely
+candidate is a background source job from warm-up completing inside a
+counted pass. Left open.
+
 * TODO Isolated loop-harness tests write the user's real state directory
 :PROPERTIES:
 :ID: org:01a1c410-ef41-73fc-a496-a71f21623ef2

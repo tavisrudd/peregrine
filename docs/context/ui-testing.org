@@ -907,7 +907,10 @@ barriers. Equal timestamps retain list order; offsets
 must not decrease. A frame barrier waits for a later successful composed frame
 containing its text. The worker step waits for a real worker result and its
 normal notification before continuing. A bounded watchdog reports the pending
-step. The test runs in an isolated child with private state directories.
+step. A script that ends on the =M--= quit keeps waiting for the loop to exit,
+because a quit first waits for pending saves such as the =M-x= history write;
+without that wait a loaded run reported "script exhausted before quit". The
+test runs in an isolated child with private state directories.
 
 The input offsets stamp ingress; they do not advance the loop's real clock.
 Resize updates the shared in-memory physical dimensions before delivery. The

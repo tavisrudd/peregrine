@@ -81,6 +81,8 @@ pub(in crate::tui) struct Script {
     last_click: Option<(u16, u16)>,
     worker_trace: Arc<Mutex<Vec<(&'static str, Instant)>>>,
     waits: Vec<(Instant, Duration, bool, bool, PollResult, Duration)>,
+    /// The last input read was the `M--` quit.
+    quit_read: bool,
 }
 
 impl Script {
@@ -110,6 +112,7 @@ impl Script {
             last_click: None,
             worker_trace: Arc::new(Mutex::new(Vec::new())),
             waits: Vec::new(),
+            quit_read: false,
         }
     }
     fn wait(&self, timeout: Duration) -> io::Result<PollResult> {
@@ -325,6 +328,9 @@ impl Source for Script {
                     }
                     return Ok(ready);
                 }
+                // A quit waits for pending saves, such as the `M-x` history
+                // write; the save's worker wake ends that wait.
+                None if self.quit_read => return self.wait(timeout),
                 None => return Err(io::Error::other("script exhausted before quit")),
             }
         }
@@ -379,6 +385,8 @@ impl Source for Script {
         if let Event::Resize(width, height) = event {
             self.output.borrow_mut().size = (width, height);
         }
+        self.quit_read = matches!(&event, Event::Key(key)
+            if key.code == KeyCode::Char('-') && key.modifiers == KeyModifiers::ALT);
         let at = self.epoch + offset;
         Ok((event, at, at))
     }
