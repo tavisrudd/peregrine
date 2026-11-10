@@ -76,3 +76,57 @@ rendering without asking Tavis).
 :END:
 
 Remove the leading-row special cases and check that =rg= finds none of the retired names.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1c739-415e-7107-9603-9ddc6b444fae
+:ADDED: [2026-11-10 Tue 13:49]
+:END:
+State: plan written against =41f662b1f=, after C1190 landed.
+
+What C1190 already did: the =Title:=, =Groups:= and =Depends on:= rows read
+a generated region of the buffer, so every glyph on them has a position;
+=capture_layout= already keeps an exact point on those rows by position, and
+a new window starts on the first row. Slices 2 and 3 removed the spliced
+rows (=prepend_org_leading_rows=, =org_title_row_in=, =org_card_link_rows=,
+=owned_targets=, =start_below_leading_rows=). The scope is not stale: the
+rules below still exist only to handle rows without a source line at the
+top of a view, and with positions on those rows they have nothing left to do.
+
+What remains, by owner:
+- State transfer (=src/tui/state_transfer.rs=): =Point::Leading= and
+  =Viewport::Leading=. A layout's point becomes the mark itself; its rows
+  rule loses the leading-row count. The source view's reload drops its
+  unreachable arm.
+- Marks (=position.rs=): =App::leading_rows=, =leading_unmapped_rows=, the
+  leading count in =mark_line_and_visual_row= and the line-1 branch of
+  =row_for_mark=. A row without a source line that has a position gets an
+  exact mark at its start, with the line its origin names, so the viewport
+  top and search origins on header rows are kept by position. The modeline
+  line number (=chrome.rs=, one call outside the slice's paths) reads the
+  same row line.
+- Reload (=reload.rs=): the leading branches in =capture_layout=,
+  =capture_geometry_layout=, =point_mark=, =place_rows=, =still_current= and
+  the restore's first-row rule, which becomes an explicit first-row landing.
+- Viewport preview (=viewport_preview.rs=, =projection.rs=):
+  =ViewportPreview::leading_rows=, =leading_cursor_row= and the
+  projection's =cursor_leading_row=. The preview carries the window's point
+  when that point is on a row without a source line, finds its row in the
+  bounded render by position, and the geometry capture keeps it as an exact
+  mark. This fixes the known bug: on a titled Org file over 64 KiB a staged
+  =d= toggle restored a header-row point by row index and hid the cursor.
+- Search transfer (=search_transfer.rs=): the leading branches for the
+  cancellation origin and its viewport; the origin row's mark carries them.
+- Motion (=cursor_dispatch.rs=, =motion.rs=, =interaction_diagnostics.rs=):
+  =nearest_start= and =unproven_content_row=, once no visible content row
+  leaves point unset.
+
+Commits:
+1. Header rows by position: state transfer, marks, reload, viewport
+   preview, search transfer and modeline, with the regression test for the
+   staged toggle (the preview fix needs the plain point type, so the plan's
+   first two commits landed as one).
+2. Motion loses its unproven-row start.
+Each carries its tests, the drawing and input doc changes and these notes.
+
+Expected production delta: a net shrink of roughly 150 lines.

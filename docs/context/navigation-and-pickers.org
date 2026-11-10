@@ -420,8 +420,9 @@ window owners.
   against the same origin. Adapters supply existing mapped origin marks; no
   additional search state or invalidation owner exists. A document without a
   captured mark falls back to the original origin row's source-line fact; if
-  both are unavailable, result numbers keep the ordinary face. The existing
-  leading-title convention supplies line one when a mark proves it.
+  both are unavailable, result numbers keep the ordinary face. A generated
+  row (the =Title:= and card rows) has no source line of its own; its exact
+  mark supplies the line its origin names.
   Window adapters apply proved anchors through their point and viewport
   primitives and retain their layout and conditional fold checkpoints.
   Replacement projections rebuild the arena; exact source anchors carry the

@@ -1,6 +1,6 @@
 //! Window projection queries and shared header/modeline/title adapters.
 
-use super::position::mark_line_and_visual_row;
+use super::position::line_at_or_above;
 use super::App;
 use crate::render::{HeadingRow, RenderOutput};
 #[cfg(test)]
@@ -148,9 +148,8 @@ impl App {
             );
             return;
         }
-        let line =
-            mark_line_and_visual_row(&self.view.source_lines, self.cursor, self.leading_rows())
-                .map_or(0, |(line, _)| line + self.source_line_base);
+        let line = line_at_or_above(&self.view.source_lines, self.cursor, 1)
+            .map_or(0, |line| line + self.source_line_base);
         let _ = if self.total_source_lines == 0 {
             write!(label, "{line}/?")
         } else {

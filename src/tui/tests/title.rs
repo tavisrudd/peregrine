@@ -541,16 +541,28 @@ fn title_row_preview_from_the_top_keeps_title_and_cursor() {
         .unwrap();
     assert_eq!(chained.cursor, 0);
     assert!(pere_text::strip_ansi(&chained.lines[0]).starts_with("Title: Top title"));
-    app.show_drawers = true;
-    app.adopt_stage(App::new_with_view(
-        &source,
-        &crate::mode::ORG_MODE,
-        path,
-        80,
-        22,
-        true,
-        Default::default(),
-    ));
+
+    // `d` stages behind a preview; the stage lands with point on the title.
+    app.viewport_preview = None;
+    let mut nav = crate::tui::Navigation::new(app, None, false, path.to_owned());
+    let document = nav.app.buffer.prepared_document().clone();
+    let screen = crate::tui::ScreenSize {
+        width: 80,
+        height: 22,
+    };
+    crate::tui::visibility_dispatch::run_visibility_command(
+        &mut nav,
+        &document,
+        None,
+        crate::tui::keymap::Command::ToggleDrawers,
+        screen,
+        None,
+    );
+    assert!(nav.app.viewport_preview.is_some());
+    let stage = nav.stage_rx.take().unwrap();
+    nav.app.adopt_stage(stage.recv().unwrap());
+    let app = nav.app;
+    assert!(app.show_drawers);
     assert_eq!(app.cursor, 0);
     assert_eq!(app.top, 0);
     assert!(plain_rows(&app)[0].starts_with("Title: Top title"));

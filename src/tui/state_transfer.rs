@@ -3,24 +3,16 @@ use super::{current_line::CurrentLineHighlight, fold_state::FoldSnapshot};
 use crate::worker::WorkerPermit;
 
 #[derive(Clone)]
-pub(super) enum Point<P> {
-    Source(P),
-    Leading(usize),
-}
-#[derive(Clone)]
 pub(super) enum Viewport<P> {
     PointOffset(usize),
     /// Source anchor and point offset to retain if it has no projected row.
     Source(P, usize),
-    /// Leading row and point offset to retain if that row disappears.
-    Leading(usize, usize),
 }
 impl<P: Clone> Viewport<P> {
     pub(super) fn matches(&self, other: &Self, same: impl Fn(P, P) -> bool) -> bool {
         match (self, other) {
             (Self::Source(left, _), Self::Source(right, _)) => same(left.clone(), right.clone()),
-            (Self::Leading(left, _), Self::Leading(right, _))
-            | (Self::PointOffset(left), Self::PointOffset(right)) => left == right,
+            (Self::PointOffset(left), Self::PointOffset(right)) => left == right,
             _ => false,
         }
     }
@@ -36,7 +28,7 @@ pub(super) struct Companion<P> {
 }
 #[derive(Clone)]
 pub(super) struct Layout<P> {
-    pub point: Point<P>,
+    pub point: P,
     pub viewport: Viewport<P>,
     pub scope: Option<usize>,
     pub companion: Companion<P>,
@@ -50,14 +42,10 @@ impl<P: Clone> Layout<P> {
         scope: impl Fn(usize) -> Option<usize>,
     ) -> Result<Self, String> {
         Ok(Self {
-            point: match self.point.clone() {
-                Point::Source(point) => Point::Source(position(point)?),
-                Point::Leading(row) => Point::Leading(row),
-            },
+            point: position(self.point.clone())?,
             viewport: match self.viewport.clone() {
                 Viewport::Source(point, offset) => Viewport::Source(position(point)?, offset),
                 Viewport::PointOffset(offset) => Viewport::PointOffset(offset),
-                Viewport::Leading(row, offset) => Viewport::Leading(row, offset),
             },
             scope: self.scope.and_then(scope),
             companion: Companion {
@@ -84,30 +72,13 @@ impl<P: Clone> Layout<P> {
     pub(super) fn rows(
         &self,
         mut row: impl FnMut(P) -> Option<usize>,
-        leading: usize,
         fallback: usize,
     ) -> (usize, usize) {
-        let cursor = match self.point.clone() {
-            Point::Source(point) => row(point).unwrap_or(fallback),
-            Point::Leading(index) => {
-                if index < leading {
-                    index
-                } else {
-                    fallback
-                }
-            }
-        };
+        let cursor = row(self.point.clone()).unwrap_or(fallback);
         let top = match self.viewport.clone() {
             Viewport::PointOffset(offset) => cursor.saturating_sub(offset),
             Viewport::Source(point, offset) => {
                 row(point).unwrap_or_else(|| cursor.saturating_sub(offset))
-            }
-            Viewport::Leading(index, offset) => {
-                if index < leading {
-                    index
-                } else {
-                    cursor.saturating_sub(offset)
-                }
             }
         };
         (cursor, top)

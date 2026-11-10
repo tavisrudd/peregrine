@@ -3,8 +3,7 @@
 
 use super::App;
 use crate::tui::{
-    leading_unmapped_rows, CodeHighlightCache, MotionOptions, Moved, PointMotion, RecenterCycle,
-    WindowRows,
+    CodeHighlightCache, MotionOptions, Moved, PointMotion, RecenterCycle, WindowRows,
 };
 
 pub(in crate::tui) struct ViewportPreview {
@@ -14,9 +13,15 @@ pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) highlighted_code: Vec<Option<CodeHighlightCache>>,
     pub(in crate::tui) code_work: super::highlighting::CodeWorkset,
     pub(in crate::tui) source_start: usize,
+    /// The local line the preview's rows start at.
+    pub(in crate::tui) first_line: usize,
     pub(in crate::tui) source_end: usize,
     pub(in crate::tui) render_width: usize,
     pub(in crate::tui) cursor: usize,
+    /// The window's point, while the preview's cursor stays on the row
+    /// found for it: kept when that row has no source line (a generated
+    /// metadata row), whose position no line names.
+    pub(in crate::tui) point: Option<crate::document::PreparedPosition>,
     pub(in crate::tui) top: isize,
     pub(in crate::tui) wheel_scrolled: bool,
 }
@@ -71,24 +76,7 @@ impl ViewportPreview {
         )
     }
 
-    /// Unmapped rows at the top of a preview that starts the document, such as
-    /// the title row. They stand for the top of the document (line 1).
-    pub(in crate::tui) fn leading_rows(&self) -> usize {
-        if self.source_start == 0 {
-            leading_unmapped_rows(&self.source_lines)
-        } else {
-            0
-        }
-    }
-
-    pub(in crate::tui) fn leading_cursor_row(&self) -> Option<usize> {
-        (self.cursor < self.leading_rows()).then_some(self.cursor)
-    }
-
     pub(in crate::tui) fn source_line(&self) -> Option<usize> {
-        if self.leading_cursor_row().is_some() {
-            return Some(1);
-        }
         self.source_lines
             .get(self.cursor)
             .copied()
@@ -116,16 +104,14 @@ impl ViewportPreview {
         (self.cursor as isize - self.top).max(0) as usize
     }
 
+    /// The source line the top row sits under
+    /// ([`super::position::line_at_or_above`]).
     pub(in crate::tui) fn top_source_line(&self) -> Option<usize> {
-        if (self.top.max(0) as usize) < self.leading_rows() {
-            return Some(1);
-        }
-        self.source_lines
-            .iter()
-            .skip(self.top.max(0) as usize)
-            .copied()
-            .flatten()
-            .next()
+        super::position::line_at_or_above(
+            &self.source_lines,
+            self.top.max(0) as usize,
+            self.first_line,
+        )
     }
 }
 
@@ -152,6 +138,9 @@ impl PointMotion for PreviewWindow<'_> {
     }
 
     fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
+        if self.preview.cursor != rows.point {
+            self.preview.point = None;
+        }
         self.preview.cursor = rows.point;
         self.preview.top = rows.top;
         self.preview.wheel_scrolled = moved == Moved::Wheel;

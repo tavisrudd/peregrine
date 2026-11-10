@@ -130,24 +130,15 @@ impl State {
             && self.fold_revision == app.fold_generation
             && (!self.geometry_window || self.geometry_viewport == GeometryViewport::capture(app))
             && (!geometry || self.size == (app.width, app.height))
-            && match (&self.layout.point, &current_layout.point) {
-                (
-                    super::super::state_transfer::Point::Leading(left),
-                    super::super::state_transfer::Point::Leading(right),
-                ) => left == right,
-                (
-                    super::super::state_transfer::Point::Source(saved),
-                    super::super::state_transfer::Point::Source(mark),
-                ) => {
-                    if geometry {
-                        saved == mark
-                    } else {
-                        saved.exact == mark.exact
-                            && saved.source_line == mark.source_line
-                            && saved.source_column == mark.source_column
-                    }
+            && {
+                let (saved, mark) = (&self.layout.point, &current_layout.point);
+                if geometry {
+                    saved == mark
+                } else {
+                    saved.exact == mark.exact
+                        && saved.source_line == mark.source_line
+                        && saved.source_column == mark.source_column
                 }
-                _ => false,
             }
             && self
                 .layout
@@ -214,12 +205,9 @@ impl State {
                 })
     }
     fn positions(&self) -> impl Iterator<Item = Mark> + '_ {
-        use super::super::state_transfer::{Point, Viewport};
+        use super::super::state_transfer::Viewport;
         [
-            match self.layout.point.clone() {
-                Point::Source(mark) => Some(mark),
-                Point::Leading(_) => None,
-            },
+            Some(self.layout.point.clone()),
             match self.layout.viewport.clone() {
                 Viewport::Source(mark, _) => Some(mark),
                 _ => None,
@@ -238,25 +226,23 @@ impl State {
         buffer_state: bool,
     ) -> Result<(), String> {
         permit.check()?;
-        use super::super::state_transfer::{mapped_folds, Point};
+        use super::super::state_transfer::mapped_folds;
         let mut layout = self.layout.mapped(
             |mark| map.mark(mark, permit),
             |key| map.nodes.node(key),
             |key| map.nodes.scope(key),
         )?;
-        // A point on a generated row whose rows are all gone keeps the
+        // A point on a generated row whose rows are all gone takes the
         // buffer's first row; it never follows its origin into raw text.
-        if let (Point::Source(old), Point::Source(new)) = (&self.layout.point, &layout.point) {
-            let generated = old
+        let first_row = layout.point.exact.is_none()
+            && self
+                .layout
+                .point
                 .exact
                 .as_ref()
                 .and_then(crate::position::SnapshotPosition::prepared)
                 .is_some_and(|position| map.source.body_byte(position.byte()) != position.byte());
-            if generated && new.exact.is_none() {
-                layout.point = Point::Leading(0);
-            }
-        }
-        let mut mark = point_mark(&layout);
+        let mut mark = layout.point.clone();
         if let Some(offset) = layout.scope {
             let index = map
                 .new_outline
@@ -276,7 +262,7 @@ impl State {
                 map.lines.new_line(end.saturating_sub(1)),
             );
             mark.heading_offset = None;
-            layout.point = Point::Source(mark.clone());
+            layout.point = mark.clone();
         }
         if buffer_state {
             app.folded = mapped_folds(
@@ -323,7 +309,7 @@ impl State {
         if self.link_preview_enabled != app.link_preview.is_some() {
             app.toggle_link_preview();
         }
-        self.restore_projection(app, layout, mark.clone(), map, permit, true)
+        self.restore_projection(app, layout, map, permit, true, first_row)
     }
 
     /// Geometry preserves canonical source coordinates; no content map is built.
@@ -343,17 +329,16 @@ impl State {
             |offset| canonical(offset).map(|offset| offset - base),
         )?;
         if let Some(line) = landing {
-            layout.point = super::super::state_transfer::Point::Source(Mark {
+            layout.point = Mark {
                 exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: line,
                 source_column: 1,
                 visual_row: 0,
-                screen_offset: point_mark(&layout).screen_offset,
-            });
+                screen_offset: layout.point.screen_offset,
+            };
         }
-        let mark = point_mark(&layout);
         let baseline = super::super::state_transfer::mapped_folds(
             &self.buffer.folds,
             |offset| {
@@ -402,10 +387,10 @@ impl State {
         self.restore_projection(
             app,
             layout,
-            mark,
             &GeometryPositions { start: base, end },
             permit,
             reflow,
+            false,
         )?;
         Ok(baseline)
     }
@@ -426,14 +411,16 @@ impl State {
         Ok(())
     }
 
+    /// `first_row` puts point at the start of the first row instead of on
+    /// `mark`.
     fn restore_projection(
         &self,
         app: &mut App,
         layout: super::super::state_transfer::Layout<Mark>,
-        mark: Mark,
         mapping: &impl ProjectionPositions,
         permit: &WorkerPermit,
         reflow: bool,
+        first_row: bool,
     ) -> Result<(), String> {
         app.narrowed_to = layout.scope;
         app.narrow_range = None;
@@ -450,6 +437,7 @@ impl State {
             app.update_narrow_range();
         }
         permit.check()?;
+        let mark = &layout.point;
         let saved = FileMark {
             target: crate::tui::mark_ring::ReturnTarget::Resource,
             path: app.buffer.path().to_path_buf(),
@@ -457,24 +445,19 @@ impl State {
             mark: mark.clone(),
         };
         // A surviving visible heading needs no reveal. Revealing it through the
-        // mark-ring path would open its own folded body during a reload. A
-        // leading-row point names no text to reveal.
-        let leading = matches!(
-            layout.point,
-            super::super::state_transfer::Point::Leading(_)
-        );
-        if mapping.reveal_point() && !leading && app.row_for_mark(&mark).is_none() {
+        // mark-ring path would open its own folded body during a reload. The
+        // first row names no text to reveal.
+        if mapping.reveal_point() && !first_row && app.row_for_mark(mark).is_none() {
             buffer::LandOnMark::restore_on_mark(app, &saved);
         }
         place_rows(
             app,
             &layout,
-            &mark,
             self.geometry_window.then_some(self.geometry_viewport),
         );
-        if leading && app.point.is_none() {
-            // A row kept by index takes its start, so the cursor shows.
-            app.set_point_row(app.cursor);
+        if first_row {
+            app.set_point_row(0);
+            motion::PointMotion::keep_point_visible(app);
         }
         app.tree_cache = (layout.companion.shown || layout.companion.selection.is_some())
             .then(|| app.build_tree());
@@ -906,13 +889,11 @@ pub(in crate::tui) fn rebase_saved_mark(
 fn place_rows(
     app: &mut App,
     layout: &super::super::state_transfer::Layout<Mark>,
-    mark: &Mark,
     geometry: Option<GeometryViewport>,
 ) {
-    let leading = leading_unmapped_rows(&app.view.source_lines);
-    let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), leading, app.cursor);
+    let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), app.cursor);
     app.cursor = cursor;
-    app.retain_exact_mark(mark);
+    app.retain_exact_mark(&layout.point);
     app.top = if geometry.is_some_and(|geometry| geometry.preview) {
         // Preview offsets name painted body rows. Ordinary saved tops name
         // logical rows; use the shared header-boundary conversion once.
@@ -954,46 +935,21 @@ impl GeometryRows {
         }
     }
     pub(in crate::tui) fn restore(&self, app: &mut App) {
-        place_rows(
-            app,
-            &self.layout,
-            &point_mark(&self.layout),
-            Some(self.viewport),
-        );
+        place_rows(app, &self.layout, Some(self.viewport));
     }
 }
 
-fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
-    match layout.point.clone() {
-        super::super::state_transfer::Point::Source(mark) => mark,
-        super::super::state_transfer::Point::Leading(_) => Mark {
-            exact: None,
-            heading_offset: None,
-            line_in_heading: 0,
-            source_line: 1,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
-        },
-    }
-}
 fn capture_geometry_layout(
     app: &App,
     narrowed: Option<usize>,
 ) -> super::super::state_transfer::Layout<Mark> {
     let mut layout = capture_layout(app, narrowed);
     if let Some(preview) = &app.viewport_preview {
-        use super::super::state_transfer::{Point, Viewport};
+        use super::super::state_transfer::Viewport;
         let screen = preview.screen_offset();
         layout.viewport = Viewport::PointOffset(screen);
-        if let Some(row) = preview.leading_cursor_row() {
-            layout.point = Point::Leading(row);
-        }
         if preview.wheel_scrolled {
-            let row = preview.top.max(0) as usize;
-            layout.viewport = if row < preview.leading_rows() {
-                Viewport::Leading(row, screen)
-            } else {
+            layout.viewport =
                 preview
                     .top_source_line()
                     .map_or(Viewport::PointOffset(screen), |line| {
@@ -1009,8 +965,7 @@ fn capture_geometry_layout(
                             },
                             screen,
                         )
-                    })
-            };
+                    });
         }
     }
     layout
@@ -1020,7 +975,7 @@ pub(super) fn capture_layout(
     app: &App,
     narrowed: Option<usize>,
 ) -> super::super::state_transfer::Layout<Mark> {
-    use super::super::state_transfer::{Companion, Layout, Point, Viewport};
+    use super::super::state_transfer::{Companion, Layout, Viewport};
     let mark = app.current_mark().unwrap_or(Mark {
         exact: None,
         heading_offset: None,
@@ -1030,24 +985,13 @@ pub(super) fn capture_layout(
         visual_row: 0,
         screen_offset: 0,
     });
-    let viewport = if app.top < leading_unmapped_rows(&app.view.source_lines) {
-        Viewport::Leading(app.top, mark.screen_offset)
-    } else {
-        app.mark_at(app.top, app.top)
-            .map_or(Viewport::PointOffset(mark.screen_offset), |top| {
-                Viewport::Source(top, mark.screen_offset)
-            })
-    };
+    let viewport = app
+        .mark_at(app.top, app.top)
+        .map_or(Viewport::PointOffset(mark.screen_offset), |top| {
+            Viewport::Source(top, mark.screen_offset)
+        });
     Layout {
-        // An exact point on a leading row (a generated metadata row) keeps
-        // its position; only a row without one is kept by index.
-        point: if app.cursor < leading_unmapped_rows(&app.view.source_lines)
-            && app.exact_point().is_none()
-        {
-            Point::Leading(app.cursor)
-        } else {
-            Point::Source(mark)
-        },
+        point: mark,
         viewport,
         scope: narrowed,
         companion: Companion {

@@ -307,6 +307,8 @@ fn preview_keys_and_wheel_move_its_own_rows() {
         code_work: Default::default(),
         highlighted_code: Vec::new(),
         source_start: 0,
+        first_line: 1,
+        point: None,
         source_end: 0,
         render_width: 80,
         cursor: 3,

@@ -1379,7 +1379,7 @@ pub(super) trait WindowPaint {
     /// Whether keyboard focus is in this window's outline companion.
     fn companion_focused(&self) -> bool;
     /// The focused window's proven point, in the current frame allocation.
-    /// Leading rows, stale geometry and unsupported correspondence stay hidden.
+    /// An unset point, stale geometry and unsupported correspondence stay hidden.
     fn projected_cursor(
         &self,
         _layout: FrameLayout,

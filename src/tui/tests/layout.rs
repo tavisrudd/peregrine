@@ -235,6 +235,8 @@ fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         code_work: Default::default(),
         highlighted_code: Vec::new(),
         source_start: 0,
+        first_line: 1,
+        point: None,
         source_end: 0,
         render_width: 54,
         cursor: 0,

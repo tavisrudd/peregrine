@@ -4053,7 +4053,7 @@ impl SourceView {
         }
         self.prepare_header_end();
         self.sync_point_part();
-        let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
+        let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), self.visible_row());
         self.top = top.min(self.max_top());
         if let Some(offset) = point_offset {
             // Keep a visible point at its screen row.

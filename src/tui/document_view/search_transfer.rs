@@ -1,6 +1,6 @@
 //! Native document search capture and worker-side state reconstruction.
 use super::*;
-use crate::tui::state_transfer::{Layout, Point, Viewport};
+use crate::tui::state_transfer::{Layout, Viewport};
 use crate::worker::WorkerPermit;
 
 #[derive(Clone)]
@@ -63,19 +63,15 @@ impl Capture {
         };
         let selected_anchors = search.session.selected_anchors.as_ref();
         let mut returning = super::reload::capture_layout(app, app.narrowed_to);
-        returning.point = if native.origin < leading_unmapped_rows(&app.view.source_lines) {
-            Point::Leading(native.origin)
-        } else {
-            point(native.origin).map_or(Point::Leading(0), Point::Source)
-        };
+        // An origin row without a mark returns to the first row.
+        if let Some(origin) = point(native.origin).or_else(|| point(0)) {
+            returning.point = origin;
+        }
         let screen = native.origin.saturating_sub(native.origin_top);
-        returning.viewport = if native.origin_top < leading_unmapped_rows(&app.view.source_lines) {
-            Viewport::Leading(native.origin_top, screen)
-        } else {
-            point(native.origin_top).map_or(Viewport::PointOffset(screen), |mark| {
+        returning.viewport = point(native.origin_top)
+            .map_or(Viewport::PointOffset(screen), |mark| {
                 Viewport::Source(mark, screen)
-            })
-        };
+            });
         Some(Self {
             anchor: point(native.line_anchor),
             candidate: candidate(native.origin_candidate),
@@ -168,10 +164,7 @@ impl Capture {
     }
     pub(in crate::tui) fn positions(&self) -> impl Iterator<Item = Mark> {
         [
-            match self.returning.point.clone() {
-                Point::Source(mark) => Some(mark),
-                _ => None,
-            },
+            Some(self.returning.point.clone()),
             match self.returning.viewport.clone() {
                 Viewport::Source(mark, _) => Some(mark),
                 _ => None,
@@ -203,11 +196,7 @@ impl Capture {
         permit.check()?;
         let mut native = self.native.clone();
         let returning = self.returning.mapped(&mut position, Some, Some)?;
-        let (origin, top) = returning.rows(
-            |mark| app.row_for_mark(&mark),
-            leading_unmapped_rows(&app.view.source_lines),
-            0,
-        );
+        let (origin, top) = returning.rows(|mark| app.row_for_mark(&mark), 0);
         native.origin = origin;
         native.origin_top = top;
         native.origin_mark = native.origin_mark.map(&mut position).transpose()?;

@@ -182,11 +182,11 @@ impl State {
         self.fold_revision == view.fold_generation
             && (!geometry || self.size == (view.width, view.height))
             && (if geometry {
-                point_mark(&self.layout) == view.mark()
+                self.layout.point == view.mark()
             } else {
-                point_mark(&self.layout).exact == view.mark().exact
-                    && point_mark(&self.layout).line == view.mark().line
-                    && point_mark(&self.layout).column == view.mark().column
+                self.layout.point.exact == view.mark().exact
+                    && self.layout.point.line == view.mark().line
+                    && self.layout.point.column == view.mark().column
             })
             && self
                 .layout
@@ -276,7 +276,7 @@ impl State {
             |key| map.nodes.node(key),
             |key| map.nodes.scope(key),
         )?;
-        let mut mark = point_mark(&layout);
+        let mut mark = layout.point.clone();
         if let Some(index) = layout.scope {
             let scope = &view.outline[index];
             mark.line = mark.line.clamp(scope.line, scope.end_line.max(scope.line));
@@ -291,8 +291,7 @@ impl State {
         view.point = mark.line;
         view.rebuild_visibility(mark.screen_offset);
         view.restore_external_mark(mark);
-        let (cursor, top) =
-            layout.rows(|mark| view.row_for_source_mark(mark), 0, view.visible_row());
+        let (cursor, top) = layout.rows(|mark| view.row_for_source_mark(mark), view.visible_row());
         let _ = cursor; // Point's source column/wrapped part was restored above.
         view.top = top.min(view.max_top());
         if buffer_state {
@@ -592,14 +591,6 @@ impl<'a> Map<'a> {
         Ok(mark)
     }
 }
-fn point_mark(layout: &super::super::state_transfer::Layout<SourceMark>) -> SourceMark {
-    match layout.point.clone() {
-        super::super::state_transfer::Point::Source(mark) => mark,
-        super::super::state_transfer::Point::Leading(_) => {
-            unreachable!("source point is file-backed")
-        }
-    }
-}
 fn source_mark(mark: crate::tui::Mark) -> SourceMark {
     SourceMark {
         exact: mark
@@ -629,7 +620,7 @@ fn document_mark(mark: SourceMark) -> crate::tui::Mark {
 pub(super) fn capture_layout(
     view: &SourceView,
 ) -> super::super::state_transfer::Layout<SourceMark> {
-    use super::super::state_transfer::{Companion, Layout, Point, Viewport};
+    use super::super::state_transfer::{Companion, Layout, Viewport};
     let point = view.mark();
     let viewport = view
         .top_mark()
@@ -637,7 +628,7 @@ pub(super) fn capture_layout(
             Viewport::Source(mark, point.screen_offset)
         });
     Layout {
-        point: Point::Source(point),
+        point,
         viewport,
         scope: view.zoom,
         companion: Companion {

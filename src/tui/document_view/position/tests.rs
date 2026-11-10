@@ -717,3 +717,100 @@ fn reload_that_removes_the_row_under_point_keeps_d_and_a_rendered_row() {
         assert!(reloaded.source_point().is_some(), "the cursor shows");
     }
 }
+
+/// On a titled file too large to restage at once, `d` shows a bounded
+/// viewport preview first. A point on a rendered row keeps its position
+/// through the preview and the stage that replaces it, and the cursor shows.
+#[test]
+fn a_staged_toggle_on_a_large_file_keeps_a_rendered_point_by_position() {
+    let text = format!(
+        "{CARD}{}",
+        "A body paragraph line of plain words.\n".repeat(2400)
+    );
+    assert!(text.len() > 64 * 1024);
+    for width in [100, 54] {
+        let mut nav = card_from(&text, width);
+        for drawers in [false, true] {
+            let row = row_with(&nav.app, 0, "Groups:");
+            let id = nav.app.view.plain_row(row).find("C1154").unwrap();
+            install(&mut nav, width, row, id);
+            let byte = nav.app.source_point().unwrap().byte();
+            let painted_before = painted(&mut nav, width);
+            let document = nav.app.buffer.prepared_document().clone();
+            let screen = crate::tui::ScreenSize {
+                width: nav.app.width,
+                height: nav.app.height,
+            };
+            crate::tui::visibility_dispatch::run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                crate::tui::keymap::Command::ToggleDrawers,
+                screen,
+                None,
+            );
+            assert!(nav.app.viewport_preview.is_some(), "a preview stands in");
+            let stage = nav.stage_rx.take().expect("the toggle is staged");
+            nav.app.adopt_stage(stage.recv().unwrap());
+            assert!(nav.app.viewport_preview.is_none());
+            assert_eq!(nav.app.show_drawers, drawers);
+            assert_eq!(
+                nav.app.source_point().map(|point| point.byte()),
+                Some(byte),
+                "width {width}, d {drawers}"
+            );
+            assert_eq!(nav.app.cursor, row_with(&nav.app, 0, "Groups:"));
+            assert_eq!(painted(&mut nav, width), painted_before, "the cursor shows");
+        }
+    }
+}
+
+/// A point inside a rendered row stays on its position, not just its row,
+/// when a search is cancelled and when the window's width changes.
+#[test]
+fn search_cancellation_and_resize_keep_a_rendered_point_by_position() {
+    for (width, other) in [(100, 54), (54, 100)] {
+        let mut nav = card(width);
+        let row = row_with(&nav.app, 0, "Groups:");
+        let id = nav.app.view.plain_row(row).find("C1154").unwrap();
+        install(&mut nav, width, row, id + 2);
+        let byte = nav.app.source_point().unwrap().byte();
+
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "Body".into();
+        nav.app.refresh_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        assert_ne!(nav.app.cursor, row, "the search moved point");
+        nav.app.cancel_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        assert_eq!(
+            nav.app.source_point().unwrap().byte(),
+            byte,
+            "cancel at {width}"
+        );
+        assert_eq!(nav.app.cursor, row);
+
+        for size in [other, width] {
+            let mut stage = None;
+            crate::tui::preparation::fit_document(
+                &mut nav.app,
+                &mut stage,
+                crate::tui::ScreenSize {
+                    width: size,
+                    height: 30,
+                },
+            );
+            if let Some(stage) = stage {
+                nav.app.adopt_stage(stage.recv().unwrap());
+            }
+            assert_eq!(nav.app.width, size);
+            assert_eq!(
+                nav.app.source_point().unwrap().byte(),
+                byte,
+                "resize {width} to {size}"
+            );
+            assert_eq!(nav.app.cursor, row_with(&nav.app, 0, "Groups:"));
+            painted(&mut nav, size);
+        }
+    }
+}

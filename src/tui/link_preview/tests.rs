@@ -1042,6 +1042,8 @@ fn provisional_viewport_preserves_selection_and_cover_suspends_it() {
         code_work: Default::default(),
         highlighted_code: Vec::new(),
         source_start: 0,
+        first_line: 1,
+        point: None,
         source_end: 0,
         render_width: 40,
         cursor: 0,
@@ -2226,9 +2228,7 @@ fn card_id_at_point_drives_enter_and_preview() {
         .rfind("GROUPS")
         .unwrap();
     assert_eq!(app.source_point().unwrap().byte(), groups);
-    // A narrower layout. A replacing stage still restores a point on the
-    // leading rows by row (`Point::Leading`), which the leading-row
-    // retirement (C1158) replaces with the position.
+    // A narrower layout keeps point by its position.
     let mut app = accepted();
     app.reflow(54, 30);
     kept(&app, "reflow");

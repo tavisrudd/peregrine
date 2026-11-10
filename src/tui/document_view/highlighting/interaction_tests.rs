@@ -12,6 +12,8 @@ fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> Viewpo
             .take(app.view.code_blocks.len())
             .collect(),
         source_start: 0,
+        first_line: 1,
+        point: None,
         source_end,
         render_width,
         cursor: 0,

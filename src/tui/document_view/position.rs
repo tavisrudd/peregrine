@@ -48,53 +48,64 @@ impl App {
         })
     }
 
-    /// Unmapped rows at the top of the full view when it starts the document,
-    /// such as the title row. They stand for line 1.
-    pub(in crate::tui) fn leading_rows(&self) -> usize {
-        if self.source_byte_base == 0 {
-            leading_unmapped_rows(&self.view.source_lines)
-        } else {
-            0
+    /// The mark for `row`: its source line, or for a row without one (such
+    /// as a generated metadata row) the exact position at its start.
+    pub(in crate::tui) fn mark_at(&self, row: usize, top: usize) -> Option<Mark> {
+        let screen_offset = row.saturating_sub(top);
+        if let Some((source_line, visual_row)) =
+            mark_line_and_visual_row(&self.view.source_lines, row)
+        {
+            return self.mark_for_line(source_line, visual_row, screen_offset);
         }
+        let position = self.view.row_boundary_position(
+            self.buffer.prepared_document(),
+            self.source_byte_base,
+            row,
+            false,
+        )?;
+        self.mark_for_position(&position, 0, screen_offset)
     }
 
-    pub(in crate::tui) fn mark_at(&self, row: usize, top: usize) -> Option<Mark> {
-        let (source_line, visual_row) =
-            mark_line_and_visual_row(&self.view.source_lines, row, self.leading_rows())?;
-        self.mark_for_line(source_line, visual_row, row.saturating_sub(top))
+    /// An exact mark for `position`, with the line and column its origin
+    /// names.
+    fn mark_for_position(
+        &self,
+        position: &crate::document::PreparedPosition,
+        visual_row: usize,
+        screen_offset: usize,
+    ) -> Option<Mark> {
+        let (line, column) = self.prepared_line_column(position.byte())?;
+        let mut exact = self.mark_for_line(
+            line.checked_sub(self.source_line_base)?,
+            visual_row,
+            screen_offset,
+        )?;
+        exact.source_column = column;
+        // Generated rows are front matter, whichever drawer line they copy.
+        if self.buffer.prepared_document().body_byte(position.byte()) != position.byte() {
+            exact.heading_offset = None;
+            exact.line_in_heading = 0;
+        }
+        exact.exact = Some(crate::position::SnapshotPosition::Prepared(
+            position.clone(),
+        ));
+        Some(exact)
     }
 
     pub(in crate::tui) fn current_mark(&self) -> Option<Mark> {
         if let Some(preview) = &self.viewport_preview {
+            if let Some(point) = &preview.point {
+                return self.mark_for_position(point, 0, preview.screen_offset());
+            }
             let source_line = preview.source_line()?;
-            let visual_row = mark_line_and_visual_row(
-                &preview.source_lines,
-                preview.cursor,
-                preview.leading_rows(),
-            )
-            .filter(|(line, _)| *line == source_line)
-            .map_or(0, |(_, visual_row)| visual_row);
+            let visual_row = mark_line_and_visual_row(&preview.source_lines, preview.cursor)
+                .filter(|(line, _)| *line == source_line)
+                .map_or(0, |(_, visual_row)| visual_row);
             return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
         let mark = self.mark_at(self.cursor, self.top)?;
         if let Some(position) = self.source_point() {
-            let (line, column) = self.prepared_line_column(position.byte())?;
-            let mut exact = self.mark_for_line(
-                line.checked_sub(self.source_line_base)?,
-                mark.visual_row,
-                mark.screen_offset,
-            )?;
-            exact.source_column = column;
-            // Generated rows are front matter, whichever drawer line they
-            // copy.
-            if self.buffer.prepared_document().body_byte(position.byte()) != position.byte() {
-                exact.heading_offset = None;
-                exact.line_in_heading = 0;
-            }
-            exact.exact = Some(crate::position::SnapshotPosition::Prepared(
-                position.clone(),
-            ));
-            return Some(exact);
+            return self.mark_for_position(position, mark.visual_row, mark.screen_offset);
         }
         Some(mark)
     }
@@ -308,21 +319,6 @@ impl App {
             }
         }
         let local_line = self.local_line_for_mark(mark)?;
-        let leading = self.leading_rows();
-        if local_line == 1 && leading > 0 {
-            if mark.visual_row < leading {
-                return Some(mark.visual_row);
-            }
-            let mut row = (leading..self.view.source_lines.len())
-                .find(|row| self.view.row_contains_line(*row, 1))?;
-            for _ in leading..mark.visual_row {
-                if !self.view.row_contains_line(row + 1, 1) {
-                    break;
-                }
-                row += 1;
-            }
-            return Some(row);
-        }
         let target_offset = self.facts.source_line_offsets[local_line - 1];
         let heading_index = self
             .view
@@ -760,33 +756,30 @@ impl buffer::BufferMarks for App {
     }
 }
 
-/// Rows before the first row that maps to a source line. With a title row
-/// these stand for the top of the document.
-pub(in crate::tui) fn leading_unmapped_rows(lines: &[Option<usize>]) -> usize {
-    lines.iter().take_while(|line| line.is_none()).count()
-}
-
-/// The source line and the visual row within it for a mark at `row`. The
-/// first `leading` unmapped rows (the title row) count as the first visual
-/// rows of line 1, so rows that render line 1 follow them in numbering and
-/// every row keeps a distinct mark.
+/// The source line `row` renders and the visual row within it.
 pub(in crate::tui) fn mark_line_and_visual_row(
     lines: &[Option<usize>],
     row: usize,
-    leading: usize,
 ) -> Option<(usize, usize)> {
-    if row < leading {
-        return Some((1, row));
-    }
     let line = lines.get(row).copied().flatten()?;
-    let mut visual_row = (0..row)
+    let visual_row = (0..row)
         .rev()
         .take_while(|index| lines[*index] == Some(line))
         .count();
-    if line == 1 && row - visual_row == leading {
-        visual_row += leading;
-    }
     Some((line, visual_row))
+}
+
+/// The source line `row` sits under: its own, else the nearest one above
+/// it, else `first`, the line the rows start at. A row without a line of
+/// its own (a generated metadata row, a table border) belongs to the text
+/// before it. `None` past the last row.
+pub(in crate::tui) fn line_at_or_above(
+    lines: &[Option<usize>],
+    row: usize,
+    first: usize,
+) -> Option<usize> {
+    let rows = lines.get(..=row)?;
+    Some(rows.iter().rev().find_map(|line| *line).unwrap_or(first))
 }
 
 #[cfg(test)]

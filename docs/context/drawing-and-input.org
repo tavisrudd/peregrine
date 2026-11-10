@@ -763,16 +763,18 @@ Tree-only views and viewport previews answer with their selected position.
   companion snapshots shared by reload and geometry adoption. Buffer folds and
   marks are captured once; each window retains its own presentation state.
   Viewport anchors preserve scrolling independently of point and fall back to
-  its captured screen offset when an anchor disappears. A point on a leading
-  metadata row (the =Title:= and card rows) is captured by its exact
-  position; reload and saved marks keep it on the same generated row at the
-  same value offset, clamped to the row's new length, or on the nearest
-  remaining generated row when its row is gone, and on the first row when
-  none remain (=reload::generated_place=). Its file origin never decides the
-  landing, and a leading-row point never reveals hidden text, so a reload
-  keeps =d= as it was. A leading row without an exact point keeps
-  its row index; a reload then puts point at that row's start, so the cursor
-  shows. A new window's point starts on the first row
+  its captured screen offset when an anchor disappears. Point and anchors are
+  marks; none is a row index. A row without a source line of its own (the
+  =Title:= and card rows, which are generated text) is captured by an exact
+  position: point's own, or the row's start for a viewport top or a search
+  origin (=App::mark_at=). Reload, geometry changes and saved marks keep such
+  a point on the same generated row at the same value offset, clamped to the
+  row's new length, or on the nearest remaining generated row when its row is
+  gone, and at the start of the first row when none remain
+  (=reload::generated_place=). Its file origin never decides the landing, and
+  a point on a generated row never reveals hidden text, so a reload keeps =d=
+  as it was. The modeline line of such a row is the line it sits under
+  (=position::line_at_or_above=). A new window's point starts on the first row
   (=App::start_on_first_row=): those rows are the buffer's generated text,
   so point there is an ordinary position. A point that is unset on such a row
   still starts its first character or row command from the nearest proven cell
@@ -886,6 +888,12 @@ Tree-only views and viewport previews answer with their selected position.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
   staged visibility requests, preview movement, layout requests, restyling,
   relayout and recorded resize geometry. These are unchanged App methods.
+  A bounded preview anchors on source lines; when point is on a row without
+  one (a generated metadata row), the preview holds that point instead,
+  renders its slice with positions to find the point's row, and refuses when
+  the slice lacks it. Geometry capture and marks read the held point, so the
+  stage that replaces the preview lands on the same position; preview motion
+  off that row drops it.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.

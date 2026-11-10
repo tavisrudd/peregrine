@@ -75,7 +75,6 @@ mod interaction_event_context;
 mod mark_ring;
 mod pointer_context;
 mod visit_ring;
-use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
 use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};

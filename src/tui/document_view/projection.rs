@@ -2,6 +2,7 @@
 //! Frame policy remains in the existing layout dependencies.
 
 use super::super::keymap::Command;
+use super::position::line_at_or_above;
 use super::*;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
@@ -102,18 +103,23 @@ impl App {
     ) -> Option<ViewportPreview> {
         let theme = faces::current();
         let offsets = &self.facts.source_line_offsets;
-        let leading = leading_unmapped_rows(&self.view.source_lines);
-        let cursor_leading_row = if anchor_source_line.is_some() {
+        // A point on a row without a source line (a generated metadata row)
+        // has no line to anchor on: the preview finds its row by position.
+        let held = if anchor_source_line.is_some() {
             None
         } else if let Some(preview) = &self.viewport_preview {
-            preview.leading_cursor_row()
+            preview.point.clone()
         } else {
-            (self.cursor < leading).then_some(self.cursor)
+            self.exact_point()
+                .filter(|_| {
+                    self.view
+                        .source_lines
+                        .get(self.cursor)
+                        .is_some_and(Option::is_none)
+                })
+                .cloned()
         };
         let source_line_at = |row: usize| {
-            if row < leading {
-                return Some(1);
-            }
             self.view
                 .source_lines
                 .get(row)
@@ -131,18 +137,27 @@ impl App {
         };
         let anchor_line = anchor_source_line
             .or_else(|| {
-                self.viewport_preview
-                    .as_ref()
-                    .and_then(ViewportPreview::source_line)
+                let preview = self.viewport_preview.as_ref()?;
+                if held.is_some() {
+                    line_at_or_above(&preview.source_lines, preview.cursor, preview.first_line)
+                } else {
+                    preview.source_line()
+                }
             })
-            .or_else(|| source_line_at(self.cursor))
+            .or_else(|| {
+                if held.is_some() {
+                    line_at_or_above(&self.view.source_lines, self.cursor, 1)
+                } else {
+                    source_line_at(self.cursor)
+                }
+            })
             .unwrap_or(1)
             .min(offsets.len());
         let top_line = self
             .viewport_preview
             .as_ref()
             .and_then(ViewportPreview::top_source_line)
-            .or_else(|| source_line_at(self.top))
+            .or_else(|| line_at_or_above(&self.view.source_lines, self.top, 1))
             .unwrap_or(anchor_line)
             .min(offsets.len());
         let earliest = top_line.saturating_sub(160).max(1);
@@ -225,24 +240,38 @@ impl App {
         let starts = self.source_byte_base == 0 && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         let source = &self.source[first_byte..last_byte];
-        let rendered = crate::render::render_view_with_source_highlighting_in(
+        let input = crate::render::RenderInput {
+            theme,
             source,
             width,
-            true,
-            &local_folds,
+            color: true,
+            folded: &local_folds,
             show_drawers,
-            false,
-            self.paragraph_layout,
-            self.literals.view(first_byte..last_byte),
-            Some(self.buffer.prepared_document().todo_keywords()),
-            self.meta_rows(starts),
-            theme,
-        );
-        let local_line = anchor_line - first_line + 1;
-        let selected = cursor_leading_row
-            .filter(|row| first_byte == 0 && *row < leading_unmapped_rows(&rendered.source_lines))
-            .or_else(|| rendered.first_row_at_or_after(local_line))
-            .unwrap_or(rendered.source_lines.len().saturating_sub(1));
+            highlight_source_blocks: false,
+            layout: self.paragraph_layout,
+            literals: self.literals.view(first_byte..last_byte),
+            todo: Some(self.buffer.prepared_document().todo_keywords()),
+            meta: self.meta_rows(starts),
+        };
+        let mut rendered = crate::render::RenderOutput::default();
+        let selected = if let Some(point) = &held {
+            // Only a held point pays for positions in the bounded render.
+            let document = self.buffer.prepared_document();
+            let base = self.source_byte_base + first_byte;
+            let mut renderer = crate::render::PositionRenderer::default();
+            renderer.set_conversion_facts(document.conversion_facts(), base);
+            renderer.render(&input, &mut rendered);
+            rendered.bind_positions(document, base);
+            rendered.index_rows_in(theme);
+            // Without the point's row the preview proves no landing.
+            rendered.row_for_position(document, base, point)?
+        } else {
+            crate::render::Renderer::default().render(&input, &mut rendered);
+            let local_line = anchor_line - first_line + 1;
+            rendered
+                .first_row_at_or_after(local_line)
+                .unwrap_or(rendered.source_lines.len().saturating_sub(1))
+        };
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
             || {
                 self.cursor
@@ -284,9 +313,11 @@ impl App {
                 .collect(),
             code_blocks: rendered.code_blocks,
             source_start: first_byte,
+            first_line,
             source_end: last_byte,
             render_width: window::render_width(self.rendered_width),
             cursor: selected,
+            point: held,
             top,
             wheel_scrolled: false,
         })
