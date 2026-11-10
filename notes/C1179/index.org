@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1179
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1177 sub's loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c373-c83e-72f2-bce6-d6c55d67a663
+:ADDED: [2026-11-09 Mon 20:15]
+:END:
+#+title: C1179 — Two listener tests assume a 5 ms sleep or a closed pipe end under load
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c373-c83e-72f2-bce6-d6c44a302190
+:ADDED: [2026-11-09 Mon 20:15]
+:END:
+
+Global, the input listener tests. Two tests still fail under loaded parallel runs after C1177 removed signal crosstalk: =tui::key_input::tests::hangup_task_closes_pipe_when_thread_spawn_fails= (=src/tui/key_input/tests.rs:481=) read would-block instead of end-of-file in 2 of 30 full runs, likely because another test's child process holds a copy of the pipe's write end until it calls exec (the same failure is noted on [[file:../C1041/index.org][C1041]]); and =tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer= (isolated, =src/tui/input_listener/tests.rs:741=) failed twice in a loaded subset loop because its writer thread sleeps 5 ms and assumes the reader is already blocked. Flaky tests cost every agent a full rerun behind the build lock. Target: the pipe is created close-on-exec (or the test isolates its fork), and the writer waits on an observable "reader blocked" signal instead of a sleep; both pass about 30 loaded runs.
+
+Origin: C1177's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c373-c83e-72f2-bce6-d6c31d11df7a
+:ADDED: [2026-11-09 Mon 20:15]
+:END:
+
+Allowed paths: the two test files, the key-input hangup task's pipe creation if it lacks close-on-exec (report first if production), =src/test_fixtures.rs=. Gate: causes named; about 30 loaded runs at 32 threads without either failing.
+
+* TODO Two listener tests assume a 5 ms sleep or a closed pipe end under load
+:PROPERTIES:
+:ID: org:01a1c373-c83e-72f2-bce6-d6c275aa236b
+:ADDED: [2026-11-09 Mon 20:15]
+:END:
+
+Fix the inherited pipe end and replace the 5 ms sleep with an observed wait.
