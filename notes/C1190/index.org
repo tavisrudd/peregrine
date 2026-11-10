@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1190
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-10, reviewing C1156 (decision-buffer-text)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-10 Tue 11:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-10 Tue 13:03]
+  Note: Landed through 7ee43dde8; supervisor accepted +476 production lines (no per-key cost)
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -110,10 +114,15 @@ Stop and record if: the plan needs content rows added after rendering, a
 change falls outside the allowed paths, a case =decision-buffer-text= does
 not settle comes up, or the motion guard regresses beyond the noise floor.
 
-* TODO Metadata rows from a generated buffer region
+* DONE Metadata rows from a generated buffer region
 :PROPERTIES:
 :ID: org:01a1c6b2-8381-73e1-bd6a-f7cd7d9dacc4
 :ADDED: [2026-11-10 Tue 11:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 13:03] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 
 Plan first, then implement in reviewed commits.
