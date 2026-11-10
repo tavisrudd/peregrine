@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1171
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main, 2026-11-09 15:45; passed 5 of 5 alone
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c27d-fd02-7458-9203-1084afd659e5
 :ADDED: [2026-11-09 Mon 15:46]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 17:46]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1171 — Flaky monitored-wait listener test: controller socket wake queued instead of expired
 #+date: 2026-11-09

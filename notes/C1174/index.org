@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1174
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1162 re-review finding 2, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c2eb-494c-70ac-bd55-cfc33b833353
+:ADDED: [2026-11-09 Mon 17:46]
+:DEPENDS_ON: C1162
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1162 [2026-11-09 Mon 17:46]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1174 — Remaining partial copies of the window settle step
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c2eb-494c-70ac-bd55-cfc24f96b45a
+:ADDED: [2026-11-09 Mon 17:46]
+:END:
+
+Global, the event loop. C1162 made =SessionRuntime::settle_windows= in =src/tui/frame_state.rs= the one place that runs the window settle sequence each turn (link preview poll, panel reconciliation, tree share, =fit_active_view=), called by the loop and by =M-x= before its command. Older partial copies of those steps remain: =refit_for_minibuffer= (=frame_state.rs=, C1149) lays windows out and fits the active view without the preview poll; =frame_present.rs= polls the selected link preview again after a cursor replay; the resize paths in =src/tui.rs= and =src/tui/input_orchestration.rs= lay windows out and call =fit_document= directly; and =apply_tree_share= runs twice when panel reconciliation lays windows out. None is wrong today, but a future change to the settle order can miss one of them, the duplication the architecture rules forbid. Target: each of these paths calls =settle_windows= (or a named sub-step of it) instead of repeating steps, with behaviour unchanged.
+
+Origin: C1162 re-review finding 2, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c2eb-494c-70ac-bd55-cfc18519f0c3
+:ADDED: [2026-11-09 Mon 17:46]
+:END:
+
+Allowed paths: =src/tui/frame_state.rs=, =src/tui/frame_present.rs=, =src/tui.rs= resize handling, =src/tui/input_orchestration.rs=, their tests, =docs/context/drawing-and-input.org=. Gate: no partial copy of the settle sequence remains (one owner), existing minibuffer, resize and cursor-replay tests pass unchanged, fast-build instruction guard passes.
+
+* TODO Remaining partial copies of the window settle step
+:PROPERTIES:
+:ID: org:01a1c2eb-494b-764d-a6e1-c9ea8198385b
+:ADDED: [2026-11-09 Mon 17:46]
+:END:
+
+Route each partial copy through settle_windows or a named sub-step of it.

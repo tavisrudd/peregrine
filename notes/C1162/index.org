@@ -93,3 +93,13 @@ Find why the explicit command fails the state check in a split, make it share =C
   in both windows. Another runs =scroll-up-command= by name in the top window
   of a stacked split and checks it shows the same rows as =SPC=; it fails
   without the palette's settle call.
+- Scope: the fix lives in the loop (=src/tui.rs=) and =src/tui/frame_state.rs=,
+  outside the card's listed reload paths, because the cause was the palette's
+  dispatch timing, not reload (supervisor's call). The reload code is
+  unchanged.
+- Order: the per-turn link preview poll now runs inside the settle step,
+  after commands that waited for a reflow, the released window-wait link
+  press and early overlay polling; they reach the preview in the same turn
+  instead of the next.
+- Follow-up: [[file:../C1174/index.org][C1174]] merges the older partial
+  copies of the settle steps (minibuffer refit, cursor replay, resize paths).

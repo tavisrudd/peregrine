@@ -186,10 +186,10 @@ comes first in this group, in slice order.
 - [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1173/index.org][C1173]] — Interaction details tests assert a bare 9999 is absent from the whole report.
-- [[file:../C1171/index.org][C1171]] — Flaky monitored-wait listener test: controller socket wake queued instead of expired.
 - [[file:../C1161/index.org][C1161]] — Flaky executor groups traced-command count test.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).
 - [[file:../C1147/index.org][C1147]] — Reuse the global excludes path across directory scans.
+- [[file:../C1174/index.org][C1174]] — Remaining partial copies of the window settle step (after C1162).
 - [[file:../C1169/index.org][C1169]] — Minibuffer growth takes rows from the window above it only (after C1149).
 - [[file:../C1165/index.org][C1165]] — Minibuffer row scrolling keeps its window start (after C1149).
 - [[file:../C1167/index.org][C1167]] — Link preview cells survive host layout changes (after C1088).
