@@ -1558,7 +1558,9 @@ Tree-only views and viewport previews answer with their selected position.
   separate. No owner predicate, coverage scan or Uncovered state remains.
   Buried documents, mode views, statistics buffers and attached/split windows
   do not alter wait eligibility. Monitored waits use at most 250-microsecond
-  slices within the three-second activity window, which only keyboard and
+  slices within the activity window (three seconds for =MWAITX=, one second
+  for the Apple Silicon =WFE= wait; the length comes from the detected
+  backend's =Instructions::window=), which only keyboard and
   mouse input (and bracketed paste, which counts as keyboard input) arms,
   through the decoder's pure kind classifier =arms_monitored_wait= in
   =key_input.rs= (ADR 0002). Host availability is decided once at listener
@@ -1568,7 +1570,11 @@ Tree-only views and viewport previews answer with their selected position.
   reports, signal wakes, worker results and the controller frontend socket
   never arm it. Expiry and unavailable
   hardware use the kernel socket; cursor queries retain their bounded kernel
-  wait and preserve outer collection readiness.
+  wait and preserve outer collection readiness. A backend whose power rule is
+  mains-only (=WFE=) starts with the listener's power gate closed and a
+  =WorkerJob= reading =pmset=; the wait loop polls that job only while the
+  gate is closed and opens it on a mains answer outside Low Power Mode. A
+  closed gate takes the kernel wait and records the =PowerState= wait path.
   Hardware waiting is unpinned and adds no affinity operation, core lease or
   placement acknowledgement. Migration cannot lose publication: the post-arm
   predicate reads fresh readiness, the ring retains its bytes, the socket stays
@@ -1592,7 +1598,8 @@ Tree-only views and viewport previews answer with their selected position.
   or the optional-work loop. The pending-at-admission,
   armed-by-event and actually-collected masks use the name tables beside
   worker and optional-work constants; recording copies integers only.
-  Monitored counts include only executed MWAITX instructions. Store, timeout
+  Monitored counts include only executed hardware slices (=MWAITX=, or one
+  =WFE= or =WFET= loop to its slice deadline). Store, timeout
   and spurious labels describe observed predicates and elapsed time, not
   architectural exit-status bits. Post-arm readiness returns are separate.
   Queue delivery records retain read, batch-publication, UI-return and

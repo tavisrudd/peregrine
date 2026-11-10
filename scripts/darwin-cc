@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# darwin-cc — zig cc as the aarch64-apple-darwin C compiler for
+# scripts/darwin-check.sh. cc-rs passes Apple driver flags zig cc rejects
+# (-arch arm64, -mmacosx-version-min=, --target=); drop them and name the
+# target zig's way.
+args=()
+skip=0
+for arg in "$@"; do
+  if [[ $skip == 1 ]]; then
+    skip=0
+    continue
+  fi
+  case "$arg" in
+    -arch) skip=1 ;;
+    -mmacosx-version-min=* | --target=*) ;;
+    # zig cc --version also writes an empty a.o into the crate directory.
+    --version) args+=("$arg" -o /dev/null) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec zig cc -target aarch64-macos "${args[@]}"

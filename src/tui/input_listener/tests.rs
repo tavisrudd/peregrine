@@ -272,7 +272,7 @@ fn startup_preserves_inherited_masks_without_a_placement_requirement() {
         let (reader, _writer) = socket_pair().unwrap();
         let file = File::from(std::os::fd::OwnedFd::from(reader));
         let listener = Listener::start_file(file, Some(0), || Ok((100, 30))).unwrap();
-        assert_eq!(listener.hardware_wait_available(), expected);
+        assert_eq!(listener.hardware_wait().is_some(), expected);
         assert_eq!(mask(0), inherited, "UI mask changed");
         let mut found = false;
         // The kernel keeps 15 bytes of the thread name.
@@ -1236,7 +1236,7 @@ fn only_keyboard_and_mouse_input_enters_the_monitored_wait() {
             assert_eq!(wait.monitored, 0, "{case}: {wait:?}");
         }
         // Only a host with the monitored wait gets an activity window.
-        let arms = arms && owner.listener.hardware_wait_available();
+        let arms = arms && owner.listener.hardware_wait().is_some();
         assert_eq!(owner.armed(), arms, "{case}");
         owner.assert_idle_wait(arms, case);
     }
@@ -1252,7 +1252,7 @@ fn a_host_without_the_monitored_wait_never_touches_the_activity_window() {
         return;
     }
     let mut owner = Owner::start_with_hint(|| Ok((100, 30)), None);
-    assert!(!owner.listener.hardware_wait_available());
+    assert!(owner.listener.hardware_wait().is_none());
     // Decided once at installation: the decoder holds no window to extend.
     assert!(owner.listener.activity_sink().is_none());
     assert!(super::super::STREAM_DECODER.with(|decoder| decoder.borrow().activity.is_none()));
@@ -1267,6 +1267,42 @@ fn a_host_without_the_monitored_wait_never_touches_the_activity_window() {
         assert!(input.stamp.is_some(), "{case}: {input:?}");
         assert_eq!(owner.listener.activity.until(), None, "{case}");
         owner.assert_idle_wait(false, case);
+    }
+}
+
+#[test]
+fn a_closed_power_gate_keeps_the_kernel_wait_inside_the_window() {
+    let owner = Owner::start(|| Ok((100, 30)));
+    let listener = &owner.listener;
+    // MWAITX needs no power answer: no read is spawned and the gate is open.
+    assert!(listener.power.borrow().is_none());
+    let Some(_) = listener.hardware_wait() else {
+        return;
+    };
+    assert!(listener.power_permits.get());
+    // A backend waiting for its power answer (macOS before pmset replies,
+    // or on battery) takes the kernel wait even with the window armed.
+    listener.power_permits.set(false);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut bytes = [0; 1024];
+    loop {
+        // A startup wake may still be queued; collect it and wait again.
+        listener.begin_collection();
+        listener.collection_complete();
+        listener.activity(Instant::now());
+        listener
+            .chunk(&mut bytes, Some(Duration::from_millis(1)), false)
+            .unwrap();
+        let wait = listener.take_waits(None);
+        assert_eq!(wait.monitored, 0, "{wait:?}");
+        if wait.path == crate::event_trace::InputWaitPath::PowerState {
+            assert!(wait.kernel_unavailable > 0, "{wait:?}");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "never took the kernel wait: {wait:?}"
+        );
     }
 }
 

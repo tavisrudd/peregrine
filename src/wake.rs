@@ -446,7 +446,18 @@ pub(crate) struct MonitoredWait {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Instructions {
     /// AMD MONITORX and MWAITX with the TSC-relative timer.
+    // Constructed only by x86-64 detection; other hosts build it in tests.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     Mwaitx,
+    /// Apple Silicon: an exclusive pair load of the doorbell, then WFE (or
+    /// WFET with the slice deadline when `wfxt`), looped to the deadline.
+    // Constructed only by Apple aarch64 detection; other hosts build it in
+    // tests of the window and power policy.
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_vendor = "apple")),
+        allow(dead_code)
+    )]
+    Wfe { wfxt: bool },
 }
 
 /// Whether a backend may run before the platform's power state is known.
@@ -455,22 +466,58 @@ pub(crate) enum Instructions {
 pub(crate) enum PowerRule {
     /// The wait is used whenever it was detected.
     Always,
+    /// The wait is used only on mains power outside Low Power Mode; until
+    /// the startup read answers, the kernel wait stands in.
+    MainsOnly,
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+impl PowerRule {
+    /// Whether the hardware wait may run given the startup power answer,
+    /// `None` while it is pending or when it failed.
+    pub(crate) fn permits(self, answer: Option<PowerState>) -> bool {
+        match self {
+            Self::Always => true,
+            Self::MainsOnly => answer.is_some_and(PowerState::permits_hardware_wait),
+        }
+    }
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl Instructions {
     /// How long keyboard or mouse input keeps the monitored wait in use.
+    /// WFE holds the performance cluster at its top clock, so its window is
+    /// shorter (window plan, `decision-darwin-wait`).
     pub(crate) fn window(self) -> std::time::Duration {
         match self {
             Self::Mwaitx => std::time::Duration::from_secs(3),
+            Self::Wfe { .. } => std::time::Duration::from_secs(1),
         }
     }
     pub(crate) fn power_rule(self) -> PowerRule {
         match self {
             Self::Mwaitx => PowerRule::Always,
+            Self::Wfe { .. } => PowerRule::MainsOnly,
+        }
+    }
+    /// The startup description of the input wait on this host.
+    pub(crate) fn description(self) -> &'static str {
+        match self {
+            Self::Mwaitx => "Input wait: unpinned MWAITX; 3 s active window, 250 us maximum slices",
+            Self::Wfe { wfxt: false } => {
+                "Input wait: WFE on mains power; 1 s active window, 250 us maximum slices"
+            }
+            Self::Wfe { wfxt: true } => {
+                "Input wait: WFET on mains power; 1 s active window, 250 us maximum slices"
+            }
         }
     }
 }
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+mod darwin;
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+pub(crate) use darwin::{read_power_state, PowerState};
 
 /// A backend's wait reads the whole doorbell: the tail and the worker word
 /// share its line, so a store to either ends the wait.
@@ -607,11 +654,43 @@ impl MonitoredWait {
                 instructions: Instructions::Mwaitx,
             })
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        // The hint has no hardware meaning on ARM; it only enables the wait.
+        #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
+        {
+            let ticks_per_second = darwin::counter_frequency();
+            if !(1_000_000..=20_000_000_000).contains(&ticks_per_second) {
+                return None;
+            }
+            Some(Self {
+                hint,
+                ticks_per_second,
+                instructions: Instructions::Wfe {
+                    wfxt: darwin::wfxt(),
+                },
+            })
+        }
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_vendor = "apple")
+        )))]
         {
             let _ = hint;
             None
         }
+    }
+
+    /// The per-wait backend: the detected instructions themselves on AMD, a
+    /// doorbell snapshot plus WFE or WFET on Apple Silicon.
+    #[cfg(not(all(target_arch = "aarch64", target_vendor = "apple")))]
+    fn backend(self) -> Self {
+        self
+    }
+    #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
+    fn backend(self) -> darwin::Wfe {
+        darwin::Wfe::new(matches!(
+            self.instructions,
+            Instructions::Wfe { wfxt: true }
+        ))
     }
 
     #[cfg(any(target_arch = "x86_64", test))]
@@ -645,7 +724,10 @@ impl MonitoredWait {
     }
 }
 
-#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[cfg(not(any(
+    all(target_os = "wasi", target_vendor = "wasmer"),
+    all(target_arch = "aarch64", target_vendor = "apple")
+)))]
 impl WaitBackend for MonitoredWait {
     fn arm(&mut self, doorbell: &Doorbell) {
         #[cfg(target_arch = "x86_64")]
@@ -937,10 +1019,10 @@ impl UiWake {
         let ticks = hardware.ticks(timeout);
         let hint = hardware.hint;
         #[cfg(not(test))]
-        let mut backend = hardware;
+        let mut backend = hardware.backend();
         #[cfg(test)]
         let mut backend = test_waits::Entered {
-            backend: hardware,
+            backend: hardware.backend(),
             entered: &self.notifier.waits_entered,
         };
         let deadline = Instant::now() + timeout;

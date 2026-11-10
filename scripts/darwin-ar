@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# darwin-ar — zig ar as the aarch64-apple-darwin archiver for
+# scripts/darwin-check.sh.
+exec zig ar "$@"

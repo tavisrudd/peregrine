@@ -32,8 +32,8 @@ pub(super) fn rows(wait: &InputWait, work: Option<ProcessingBits>) -> Vec<Vec<Or
     let path = match wait.path {
         InputWaitPath::Queued => "already queued".to_owned(),
         InputWaitPath::Direct => "direct terminal/kernel".to_owned(),
-        InputWaitPath::Monitored => "monitored MWAITX slice".to_owned(),
-        InputWaitPath::Recheck => "post-arm recheck; MWAITX skipped".to_owned(),
+        InputWaitPath::Monitored => "monitored hardware slice (MWAITX or WFE)".to_owned(),
+        InputWaitPath::Recheck => "post-arm recheck; hardware wait skipped".to_owned(),
         InputWaitPath::Expired => "kernel: activity window expired".to_owned(),
         InputWaitPath::Query => "kernel: cursor query".to_owned(),
         InputWaitPath::Unavailable => "kernel: hardware unavailable or hint disabled".to_owned(),

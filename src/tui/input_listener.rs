@@ -131,6 +131,9 @@ pub(super) struct Listener {
     /// Whether the detected hardware wait may run now. Open from the start
     /// unless the backend waits for the platform's power state.
     power_permits: Cell<bool>,
+    /// The startup power-state read for a backend whose rule needs it,
+    /// polled while the gate is closed and dropped once answered.
+    power: RefCell<Option<WorkerJob<crate::wake::PowerState>>>,
     notification_generation: Cell<u64>,
     collecting_generation: Cell<u64>,
     collection_mask: Cell<u64>,
@@ -154,6 +157,15 @@ impl Listener {
         crate::cli::startup_audit::check("input listener");
         let hardware = MonitoredWait::detect(hint);
         let wake = UiWake::new()?;
+        let rule = hardware.map(|hardware| hardware.instructions().power_rule());
+        // Spawned after the wake owner, so its result notification reaches
+        // this session. The UI never waits on it: the kernel wait stands in.
+        let power = rule.filter(|rule| !rule.permits(None)).map(|_| {
+            WorkerJob::spawn("Power state", |permit| {
+                crate::wake::read_power_state(permit)
+                    .ok_or_else(|| "power state unknown".to_owned())
+            })
+        });
         let clock = crate::tui::LAUNCHED
             .get()
             .copied()
@@ -232,9 +244,8 @@ impl Listener {
             )),
             waits: Cell::new(crate::event_trace::InputWait::default()),
             hardware,
-            power_permits: Cell::new(hardware.is_some_and(|hardware| {
-                hardware.instructions().power_rule() == crate::wake::PowerRule::Always
-            })),
+            power_permits: Cell::new(rule.is_some_and(|rule| rule.permits(None))),
+            power: RefCell::new(power),
             notification_generation: Cell::new(0),
             collecting_generation: Cell::new(0),
             collection_mask: Cell::new(0),
@@ -262,8 +273,21 @@ impl Listener {
         Ok(self.worker_ready())
     }
 
-    pub(super) fn hardware_wait_available(&self) -> bool {
-        self.hardware.is_some()
+    /// The detected hardware wait, whether or not power permits it now.
+    pub(super) fn hardware_wait(&self) -> Option<MonitoredWait> {
+        self.hardware
+    }
+    /// Take the startup power answer once it has arrived. Never waits.
+    fn poll_power(&self) {
+        let answer = self.power.borrow().as_ref().and_then(WorkerJob::poll);
+        if let Some(answer) = answer {
+            *self.power.borrow_mut() = None;
+            self.power_permits.set(
+                self.hardware.is_some_and(|hardware| {
+                    hardware.instructions().power_rule().permits(answer.ok())
+                }),
+            );
+        }
     }
     /// The decoder's handle to the activity window, decided once at
     /// installation: only a host whose monitored wait was detected at startup
@@ -494,6 +518,9 @@ impl Listener {
                 return Ok(None);
             }
             if !query {
+                if !self.power_permits.get() {
+                    self.poll_power();
+                }
                 let permitted = self.hardware.filter(|_| self.power_permits.get());
                 if let Some((hardware, slice)) = permitted.and_then(|hardware| {
                     Self::active_slice(

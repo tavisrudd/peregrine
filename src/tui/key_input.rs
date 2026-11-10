@@ -659,12 +659,12 @@ pub(super) fn startup_wait_message() -> &'static str {
     #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
     {
         LISTENER.with(|slot| match slot.borrow().as_ref() {
-            Some(listener) if listener.hardware_wait_available() => {
-                "Input wait: unpinned MWAITX; 3 s active window, 250 us maximum slices"
-            }
-            Some(_) => {
-                "Input wait: listener with kernel fallback; hardware unavailable or hint disabled"
-            }
+            Some(listener) => match listener.hardware_wait() {
+                Some(hardware) => hardware.instructions().description(),
+                None => {
+                    "Input wait: listener with kernel fallback; hardware unavailable or hint disabled"
+                }
+            },
             None => "Input wait: direct terminal/kernel; active wait off",
         })
     }

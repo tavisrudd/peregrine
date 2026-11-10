@@ -158,6 +158,20 @@ about 80 to 100 mW more and holds the P0 cluster fully active at its top
 clock in every state (2.7 GHz is Low Power Mode's cap). At the 50-microsecond
 gap on mains power, =WFE= p99 was 0.08 against 34 for the socket.
 
+A QoS-demoted =WFE= wait was probed on the same Mac on battery, the same day,
+with the probe modes added in
+[[file-rev:be15d2aa0:scripts/darwin_wait_probe.rs][the probe]]. Lowering the
+waiting thread to utility QoS during the wait and restoring it on wake costs
+about 1.2 microseconds at p50, with a p99 of 7 to 14; at background QoS the
+wake degrades to a p50 of 0.17 to 1.9 ms and a p99 of 18 to 25 ms, worse than
+the socket. Power over 30 seconds idle, CPU median: 64 mW sleeping, 164 mW in
+=WFE=, and 245 mW in =WFE= at utility QoS, with the P0 cluster still at
+3.2 GHz and the E cluster raised to 2.1 GHz. A Low Power Mode run at utility
+QoS read 1465 mW with both clusters fully active and is treated as disturbed
+by other load. Conclusion (supervisor): QoS demotion does not lower the cost,
+so battery and Low Power Mode keep the kernel wait as decided, and the
+backend gets no QoS step.
+
 * TODO Darwin WFE backend on mains power
 :PROPERTIES:
 :ID: org:01a1c777-e7ec-75f1-913f-16736f090f6b
@@ -381,4 +395,48 @@ wait loop and detection about 70, the =pmset= read and parser about 60),
 60 of documentation. The decision entry =decision-darwin-wait= names only
 =WFE=; adding =WFET= to it is outside this task's allowed paths and is left
 to the coordinator.
+
+*** Supervisor's calls
+:PROPERTIES:
+:ID: org:01a1c78d-b57a-7674-90a7-85ef7ccd52f0
+:ADDED: [2026-11-10 Tue 15:21]
+:END:
+Recorded from the supervisor's approval, 2026-11-10:
+- The power state is read with =pmset= through =WorkerPermit::run= on a
+  =WorkerJob=; any failure or unknown output keeps the kernel wait.
+- The Darwin compile check is committed as a script, not scratch files.
+- The supervisor adds =WFET= to =decision-darwin-wait= on main.
+- The Darwin test-target build breakage is filed as a separate card.
+- =pmset= fixtures come from Tavis's Mac and replace the documented formats
+  in the parser tests.
+- No QoS step in the backend (probe result above).
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1c78d-b57a-7674-90a7-85ee17646939
+:ADDED: [2026-11-10 Tue 15:21]
+:END:
+The backend is built as planned, with three differences:
+- The gate is polled in the wait loop while it is closed rather than on the
+  collection pass: the answer then lands exactly where it is needed, without
+  depending on which pass collects the worker's notification.
+- Commit 1 carries only the =Always= power rule; =MainsOnly= arrives with the
+  backend, which is its only user.
+- =scripts/darwin-check.sh= also runs full code generation with =true= as
+  the linker, because =check= and =clippy= never assemble inline assembly.
+  Disassembling that object showed both wait loops, the =LDAXP= pair load and
+  =WFET x9= decoded from the =.inst= word.
+
+Coverage and limits:
+- The parser tests use =pmset -g= and =pmset -g batt= captured on the
+  M1 Pro on mains and on battery in Low Power Mode, in
+  =tests/fixtures/pmset/=. Battery with Low Power Mode off has no capture of
+  its own; it is tested as the battery source line with the mains settings.
+- A listener test on this AMD host closes the gate and shows the kernel wait
+  and the new "kernel: power state" path inside an armed window; MWAITX hosts
+  spawn no power job.
+- Nothing Darwin-specific runs here: the wait loop, =sysctlbyname= and the
+  =pmset= child run only on the Mac. =WFET= is compile-checked only.
+- The fast-build guard passed for commit 1: instruction ratio 0.99984
+  (A/A null within 0.0005), verdict pass.
 

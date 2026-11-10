@@ -468,3 +468,119 @@ fn a_fallback_publish_in_one_test_never_reaches_another_tests_wake() {
     assert_eq!(wake.notifier.take_worker_word(), 0);
     assert_eq!(withheld, 3, "every publication took the signal fallback");
 }
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+mod darwin_policy {
+    use super::super::darwin::{
+        parse_low_power, parse_source, wfxt_from_sysctl, PowerSource, PowerState,
+    };
+    use super::super::{Instructions, PowerRule};
+
+    // Captured on an M1 Pro, macOS 27.2.1: `pmset -g batt` and `pmset -g`
+    // on mains, and on battery in Low Power Mode.
+    const BATT_MAINS: &str = include_str!("../../tests/fixtures/pmset/ac-batt.txt");
+    const BATT_BATTERY: &str = include_str!("../../tests/fixtures/pmset/lpm-batt.txt");
+    const SETTINGS: &str = include_str!("../../tests/fixtures/pmset/ac-g.txt");
+    const SETTINGS_LOW_POWER: &str = include_str!("../../tests/fixtures/pmset/lpm-g.txt");
+    const BATT_DESKTOP: &str = "Now drawing from 'AC Power'\n";
+
+    #[test]
+    fn captured_pmset_output_reads_as_the_power_state_it_was_taken_in() {
+        let read = |batt, settings| {
+            let source = parse_source(batt)?;
+            let low_power = parse_low_power(settings)?;
+            Some(PowerState { source, low_power })
+        };
+        let mains = read(BATT_MAINS, SETTINGS).unwrap();
+        assert_eq!(mains.source, PowerSource::Mains);
+        assert!(!mains.low_power);
+        assert!(mains.permits_hardware_wait());
+        let low_power = read(BATT_BATTERY, SETTINGS_LOW_POWER).unwrap();
+        assert_eq!(low_power.source, PowerSource::Battery);
+        assert!(low_power.low_power);
+        assert!(!low_power.permits_hardware_wait());
+        // Battery with Low Power Mode off: no capture of its own, so the
+        // battery source line with the mains settings.
+        let battery = read(BATT_BATTERY, SETTINGS).unwrap();
+        assert_eq!(battery.source, PowerSource::Battery);
+        assert!(!battery.low_power);
+        assert!(!battery.permits_hardware_wait());
+        // Low Power Mode on mains.
+        assert!(!read(BATT_MAINS, SETTINGS_LOW_POWER)
+            .unwrap()
+            .permits_hardware_wait());
+    }
+
+    #[test]
+    fn pmset_source_names_mains_and_battery_and_nothing_else() {
+        assert_eq!(parse_source(BATT_MAINS), Some(PowerSource::Mains));
+        assert_eq!(parse_source(BATT_DESKTOP), Some(PowerSource::Mains));
+        assert_eq!(parse_source(BATT_BATTERY), Some(PowerSource::Battery));
+        for text in [
+            "",
+            "Now drawing from 'UPS Power'\n",
+            "Now drawing from 'AC Pow",
+            "pmset: unknown option\n",
+        ] {
+            assert_eq!(parse_source(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn pmset_low_power_reads_the_settings_in_use() {
+        assert_eq!(parse_low_power(SETTINGS), Some(false));
+        assert_eq!(parse_low_power(SETTINGS_LOW_POWER), Some(true));
+        // Releases naming it powermode: 1 is Low Power, 2 High Power.
+        let named = SETTINGS.replace("lowpowermode         0", " powermode            1");
+        assert_eq!(parse_low_power(&named), Some(true));
+        let high = SETTINGS.replace("lowpowermode         0", " powermode            2");
+        assert_eq!(parse_low_power(&high), Some(false));
+        // A Mac without the setting has no Low Power Mode.
+        let absent = SETTINGS.replace(" lowpowermode         0\n", "");
+        assert_eq!(parse_low_power(&absent), Some(false));
+        // No settings section, or an unreadable value, is no answer.
+        assert_eq!(parse_low_power(""), None);
+        assert_eq!(parse_low_power(" lowpowermode 0\n"), None);
+        let garbled = SETTINGS.replace("lowpowermode         0", "lowpowermode         on");
+        assert_eq!(parse_low_power(&garbled), None);
+    }
+
+    #[test]
+    fn wfe_runs_only_on_mains_outside_low_power_mode() {
+        let state = |source, low_power| Some(PowerState { source, low_power });
+        let rule = Instructions::Wfe { wfxt: false }.power_rule();
+        assert_eq!(rule, PowerRule::MainsOnly);
+        assert!(rule.permits(state(PowerSource::Mains, false)));
+        assert!(!rule.permits(state(PowerSource::Battery, false)));
+        assert!(!rule.permits(state(PowerSource::Mains, true)));
+        assert!(!rule.permits(state(PowerSource::Battery, true)));
+        // No answer yet, or a failed read, keeps the kernel wait.
+        assert!(!rule.permits(None));
+        // MWAITX never waits for a power answer.
+        assert!(PowerRule::Always.permits(None));
+        assert!(PowerRule::Always.permits(state(PowerSource::Battery, true)));
+    }
+
+    #[test]
+    fn wfet_only_where_the_sysctl_reports_it() {
+        assert!(wfxt_from_sysctl(Some(1)));
+        for value in [None, Some(0), Some(2), Some(-1)] {
+            assert!(!wfxt_from_sysctl(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn macos_window_is_one_second() {
+        for wfxt in [false, true] {
+            let wfe = Instructions::Wfe { wfxt };
+            assert_eq!(wfe.window(), std::time::Duration::from_secs(1));
+            assert!(wfe.description().contains("1 s active window"));
+        }
+        assert!(Instructions::Wfe { wfxt: true }
+            .description()
+            .contains("WFET"));
+        assert!(Instructions::Mwaitx
+            .description()
+            .contains("3 s active window"));
+    }
+}
