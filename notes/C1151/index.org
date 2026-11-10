@@ -72,3 +72,12 @@ link, path-segment or preview-row target. Faces still cover the =…=, and a
 click on it still selects an outline tree row, whose row hit does not use
 the extent. This removes C1078's =TreeElision= option, because the
 directory root row's inert =…= is now the rule for every row.
+
+The fast instruction guard against main reads "regress" on a geometric
+ratio of about 1.0003. That is roughly 30 to 40 instructions per key out of
+about 120,000, inside the A/A null's largest deviation of 0.001, and the
+equivalence test passes on every workload. One workload improved by 0.1
+percent. The guard's motion workloads draw no tree rows, so the drift is
+build noise or code layout rather than tree work. The change adds no
+per-row work: it drops one =visible_width= scan from the directory root
+row.
