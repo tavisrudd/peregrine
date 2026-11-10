@@ -80,6 +80,9 @@ C1105.
 :END:
 
 - [[file:../C1193/index.org][C1193]] — Word motion stays word motion when a held C-right turns into C-left (likely upstream).
+- [[file:../C1195/index.org][C1195]] — Staged d toggle on a large file shows a shifted frame with a blank top row.
+- [[file:../C1196/index.org][C1196]] — Blank rows at the top after d with point on the first heading (may need a decision).
+- [[file:../C1197/index.org][C1197]] — Moving the cursor during a staged d toggle drops a header-row point.
 
 
 
@@ -131,6 +134,7 @@ comes first in this group, in slice order.
 
 - [[file:../C1172/index.org][C1172]] — Source views share the document link-at-point rule.
 - [[file:../C1178/index.org][C1178]] — Title row show-or-hide decision goes stale on a theme change (after C1156).
+- [[file:../C1194/index.org][C1194]] — Row motions never leave point unset on decoration rows.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.

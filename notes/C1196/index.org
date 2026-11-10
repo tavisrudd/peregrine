@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1196
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1158 result and review, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c756-dd14-73b6-96d7-eaeb770c92dc
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+#+title: C1196 — Blank rows at the top after d with point on the first heading
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c756-dd14-73b6-96d7-eaea2fb0a8fa
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Org card files in the document view, with the metadata toggle =d=. On a card
+whose =* Context= heading is the third row with =d= off (for example C1010,
+whose title does not wrap), pressing Down twice puts point on that heading;
+then =d= shows the raw drawer, keeps point on its screen row, and the window
+top shows an empty header line (point is on the heading itself, so the
+breadcrumb is empty) and the file's blank line before =* Context=, with the
+rendered title rows scrolled off above. It reads as two blank rows above
+=● Context=. Main does the same, at 54 and 100 columns.
+
+Why it matters: after =d= the user loses sight of the title rows and sees
+blank space instead, which looks like a rendering fault.
+
+Target: decide and implement what =d= keeps in view: likely the header line
+shows the front matter or the first heading's context rather than nothing,
+or =d= keeps the window start rather than point's screen row when point is
+near the top. This may need a user decision; bring the options with a
+recommendation before changing behaviour. Reuse the header line owner and
+the reflow capture in =src/tui/document_view/projection.rs=.
+
+Origin: C1158 result and review, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c756-dd14-73b6-96d7-eae9c36cc02e
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Allowed paths: =src/tui/document_view/projection.rs=,
+=src/tui/document_view/chrome.rs=, their tests,
+=docs/context/drawing-and-input.org=.
+
+Stop and record if: the fix changes what =d= keeps in view in general; that
+is a user decision.
+
+* TODO Explain and fix the blank top rows after d
+:PROPERTIES:
+:ID: org:01a1c756-dd14-73b6-96d7-eae870f00c0d
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Reproduce, explain which rule produces the blank rows, and propose the fix.
+
+Done when:
+- [ ] The cause is recorded under this task with the options and a
+  recommendation for the user.
+- [ ] After the user's choice, a test and a terminal check at 100 and 54
+  columns show no blank rows at the top after =d=.

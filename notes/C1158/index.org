@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1158
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 - Card state TODO → STARTED [2026-11-10 Tue 13:30]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-10 Tue 14:21]
+  Note: Landed through 77934b3d5; nearest_start and unproven_content_row kept for decoration rows (follow-up card)
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -69,10 +73,15 @@ Stop and report if: a needed change falls outside the slice's paths, or a
 case the decisions do not settle comes up (no content rows added after
 rendering without asking Tavis).
 
-* TODO Leading-row special cases retire
+* DONE Leading-row special cases retire
 :PROPERTIES:
 :ID: org:01a1c1f8-d01d-73e7-b09c-074ee218fc2b
 :ADDED: [2026-11-09 Mon 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 14:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 
 Remove the leading-row special cases and check that =rg= finds none of the retired names.

@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1197
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1158 result, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c756-dd58-7666-9dcb-467795f36e95
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+#+title: C1197 — Moving the cursor during a staged d toggle drops a header-row point
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c756-dd58-7666-9dcb-46761f8b49cb
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Org files over 64 KiB in the document view. When the metadata toggle =d= is
+staged with point on a rendered header row (=Title:=, =Groups:=,
+=Depends on:=), the viewport preview holds point's exact position so the
+landing keeps it (C1158). If the user moves the cursor in the preview before
+the stage lands, the held position is dropped, and the landed view opens on
+the first body row instead of the row the cursor moved to.
+
+Why it matters: the cursor jumps after the user moved it, against the rule
+that motion never gets lost (window plan, =decision-buffer-text=). It is a
+narrow case, since most motions wait for the stage to land.
+
+Target: motion in the preview carries an exact position into the landing,
+whichever row it ends on. Reuse the held-point path C1158 added to the
+viewport preview in =src/tui/document_view/projection.rs=.
+
+Origin: C1158 result, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c756-dd58-7666-9dcb-4675cc661c7f
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Allowed paths: =src/tui/document_view/projection.rs=,
+=src/tui/document_view/viewport_preview.rs=, their tests.
+
+* TODO Keep the moved position across a staged toggle
+:PROPERTIES:
+:ID: org:01a1c756-dd58-7666-9dcb-4674b40fc13c
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Keep the moved position across the stage.
+
+Done when:
+- [ ] A test moves the cursor in a staged preview from a header row and
+  asserts the landing keeps the moved position.
+- [ ] Terminal check on a titled file over 64 KiB.

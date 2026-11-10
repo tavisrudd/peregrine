@@ -999,6 +999,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-10 Tue 11:24] [[file:../C1181/index.org][C1181]] — CANCELLED: Covered by C1190: generated rows are front matter in both d states
 - [2026-11-10 Tue 11:38] [[file:../C1191/index.org][C1191]] — Landed 5eb9e05a2
 - [2026-11-10 Tue 13:03] [[file:../C1190/index.org][C1190]] — Landed through 7ee43dde8; supervisor accepted +476 production lines (no per-key cost)
+- [2026-11-10 Tue 14:21] [[file:../C1158/index.org][C1158]] — Landed through 77934b3d5; nearest_start and unproven_content_row kept for decoration rows (follow-up card)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

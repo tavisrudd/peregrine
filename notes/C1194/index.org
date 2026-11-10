@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1194
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1158 result and review, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c756-dc8f-74f6-857f-4c28f79afa18
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+#+title: C1194 — Row motions never leave point unset on decoration rows
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c756-dc8f-74f6-857f-4c27afa21730
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Global: cursor motion in document views. Row motions (=j=, =SPC=, half
+pages, paging) move by whole rows, so they can end on a row that has no
+stops, such as a table border or block frame, and leave point unset there.
+The next arrow key then starts from the nearest cell on that row through
+=nearest_start= and =unproven_content_row=
+([[file-rev:77934b3d5:src/tui/document_view/position.rs][position.rs]]),
+a second motion-start rule beside ordinary point.
+
+Why it matters: the window plan's =decision-buffer-text= requires that
+cursor motion never gets stuck and that all reachable text has positions;
+an unset point on a decoration row is the one remaining state where the
+next key depends on a separate rule. C1158 retired the other leading-row
+cases but had to keep this one.
+
+Target: row motions always leave point on a position, skipping rows with no
+stops in the direction of travel (as Emacs's line motion skips invisible
+text), so =nearest_start= and =unproven_content_row= can go. Reuse the shared
+row motion owner and the painted-extent stops that column motion uses. C1158's
+test =row_motion_onto_a_table_border_leaves_a_start_for_the_next_key= pins
+today's behaviour and becomes the regression test for the new rule.
+
+Origin: C1158 result and review, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c756-dc8f-74f6-857f-4c26b0bc2c79
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Allowed paths: =src/tui/motion.rs=, =src/tui/cursor_dispatch.rs=,
+=src/tui/document_view/position.rs=, their tests,
+=docs/context/drawing-and-input.org=.
+
+Stop and record if: skipping decoration rows changes paging distance in a
+way a user would notice (for example a page of only table borders), or the
+motion fast-build guard regresses beyond noise.
+
+* TODO Row motions land on a position
+:PROPERTIES:
+:ID: org:01a1c756-dc8f-74f6-857f-4c25eadf9d2e
+:ADDED: [2026-11-10 Tue 14:22]
+:END:
+
+Make row motions land on a position and retire the nearest-cell start.
+
+Done when:
+- [ ] =j=, =k=, =SPC=, half pages and paging onto or across a table border
+  or block frame leave point on a position, never unset.
+- [ ] =nearest_start= and =unproven_content_row= are gone.
+- [ ] Motion fast-build guard shows no regression against main.
+- [ ] Terminal check at 100 and 54 columns on a file with tables and
+  blocks.
