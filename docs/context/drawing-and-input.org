@@ -731,7 +731,12 @@ Tree-only views and viewport previews answer with their selected position.
   with source-point changes without another cursor reducer or row-text lookup.
   An explicit heading reveal follows the parked content anchor while its
   visible proxy is untouched, so a proxy on the next heading cannot reveal
-  the wrong fold.
+  the wrong fold. A document window's proxy for hidden raw text that a
+  generated row repeats (a card's title line or drawer with =d= off) is the
+  same place in that row (=App::shown_twin=), so =d= off shows point on the
+  rendered row and =d= straight back on restores the raw point. A line
+  landing (=FILE::LINE=, line jumps) whose raw line is hidden lands on that
+  row the same way, keeping =d= off.
 - =src/tui/cursor_tests.rs=: shared runtime cursor regression fixtures.
 - =src/tui/tests.rs= and =src/tui/tests/=: the TUI root's unit tests, one
   suite module per test family, named =tui::tests::<suite>::<test>=. Suites are

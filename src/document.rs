@@ -788,6 +788,15 @@ impl OutlineDocument {
         self.prepared.generated.as_ref()
     }
 
+    /// The copy in the generated region of the raw text at `position`,
+    /// when a generated row repeats it.
+    pub(crate) fn generated_twin(&self, position: &PreparedPosition) -> Option<PreparedPosition> {
+        let byte = self
+            .generated()?
+            .twin(position.byte(), position.affinity == Affinity::After)?;
+        self.position(byte, position.affinity)
+    }
+
     /// The raw byte a generated `byte` copies; any other byte as it is.
     pub(crate) fn body_byte(&self, byte: usize) -> usize {
         self.generated()

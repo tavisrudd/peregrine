@@ -132,6 +132,15 @@ impl Region {
         byte > self.start
     }
 
+    /// The copy of body `byte` in the region: a byte inside a copied range,
+    /// or its end with `after`.
+    pub(crate) fn twin(&self, byte: usize, after: bool) -> Option<usize> {
+        self.copies.iter().find_map(|copy| {
+            (copy.body.contains(&byte) || (after && byte == copy.body.end))
+                .then(|| copy.prepared.start + byte - copy.body.start)
+        })
+    }
+
     /// The body byte that region `byte` copies: inside a copied range or at
     /// its end.
     pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {

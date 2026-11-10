@@ -99,6 +99,22 @@ impl App {
         Some(mark)
     }
 
+    /// Where hidden raw text that a generated row repeats (a card's title
+    /// line or drawer with `d` off) shows: the same place in that row, and
+    /// the row. Point keeps the raw position; the hidden-point proxy and
+    /// line landings show it here.
+    pub(in crate::tui) fn shown_twin(
+        &self,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<(crate::document::PreparedPosition, usize)> {
+        let document = self.buffer.prepared_document();
+        let twin = document.generated_twin(position)?;
+        let row = self
+            .view
+            .row_for_position(document, self.source_byte_base, &twin)?;
+        Some((twin, row))
+    }
+
     pub(in crate::tui) fn source_point(&self) -> Option<&crate::document::PreparedPosition> {
         self.point
             .as_ref()
@@ -483,6 +499,17 @@ impl motion::CursorWindow for App {
             .is_some()
         {
             return Projection::Visible { cell: None };
+        }
+        if let Some((twin, _)) = self.shown_twin(&position) {
+            return Projection::Hidden {
+                proxy: ProjectedPoint {
+                    hit: cell_map::Hit {
+                        byte: twin.byte(),
+                        affinity: twin.affinity(),
+                    },
+                    cell: None,
+                },
+            };
         }
         self.view
             .nearest_visible_position(

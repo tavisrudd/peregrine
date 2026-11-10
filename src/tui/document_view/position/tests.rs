@@ -378,3 +378,190 @@ fn row_end_and_right_reach_the_end_of_rendered_rows() {
         }
     }
 }
+
+/// Point on the raw `:GROUPS:` card ID, then `d` off.
+fn raw_point_with_the_toggle_off(text: &str, width: usize) -> (Navigation, usize) {
+    let mut nav = card_from(text, width);
+    let groups = raw_row(&nav.app, ":GROUPS:");
+    let id = nav.app.view.plain_row(groups).find("C1154").unwrap();
+    install(&mut nav, width, groups, id + 2);
+    let byte = nav.app.source_point().unwrap().byte();
+    toggle_drawers(&mut nav);
+    assert!(!nav.app.show_drawers);
+    (nav, byte)
+}
+
+#[test]
+fn the_toggle_off_moves_a_raw_point_to_the_same_place_in_the_rendered_row() {
+    for width in [100, 54] {
+        let (mut nav, byte) = raw_point_with_the_toggle_off(CARD, width);
+        let (column, row) = painted(&mut nav, width);
+        assert!(nav.app.view.plain_row(row).starts_with("Groups:"));
+        assert_eq!(nav.app.cursor, row);
+        assert_eq!(point_copy(&nav.app), Copy::Rendered);
+        let document = nav.app.buffer.prepared_document();
+        let point = nav.app.source_point().unwrap().byte();
+        assert_eq!(document.body_byte(point), byte);
+        // The same glyph: two into the card ID.
+        let id = nav.app.view.plain_row(row).find("C1154").unwrap();
+        assert_eq!(column, id + 2, "width {width}");
+    }
+}
+
+#[test]
+fn the_toggle_off_and_straight_back_on_restores_the_raw_point() {
+    for width in [100, 54] {
+        let (mut nav, byte) = raw_point_with_the_toggle_off(CARD, width);
+        let marks = nav.app.buffer.marks().len();
+        // The loop presents a frame between the two keys.
+        painted_row(&mut nav, width);
+        toggle_drawers(&mut nav);
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        assert_eq!(painted_row(&mut nav, width), groups, "width {width}");
+        assert_eq!(nav.app.cursor, groups);
+        assert_eq!(nav.app.source_point().unwrap().byte(), byte);
+        assert_eq!(nav.app.buffer.marks().len(), marks);
+    }
+}
+
+#[test]
+fn motion_while_the_toggle_is_off_keeps_the_rendered_copy() {
+    for width in [100, 54] {
+        let (mut nav, _) = raw_point_with_the_toggle_off(CARD, width);
+        painted_row(&mut nav, width);
+        key(&mut nav, width, CursorCommand::BackwardCell);
+        toggle_drawers(&mut nav);
+        let row = painted_row(&mut nav, width);
+        assert!(row < nav.app.view.meta_rows, "width {width}");
+        assert_eq!(point_copy(&nav.app), Copy::Rendered);
+    }
+}
+
+/// Toggling `d` with point at the end of a rendered row leaves it there,
+/// and every key still moves it.
+#[test]
+fn toggles_never_leave_point_stuck() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        toggle_drawers(&mut nav);
+        assert!(!nav.app.show_drawers);
+        let depends = row_with(&nav.app, 0, "Depends on:");
+        install(&mut nav, width, depends, 3);
+        key(&mut nav, width, CursorCommand::RowEnd);
+        let end = painted(&mut nav, width);
+        toggle_drawers(&mut nav);
+        assert!(nav.app.show_drawers);
+        assert_eq!(painted(&mut nav, width), end, "width {width}");
+        for command in [
+            CursorCommand::BackwardCell,
+            CursorCommand::ForwardCell,
+            CursorCommand::RowStart,
+            CursorCommand::NextRow,
+            CursorCommand::PreviousRow,
+        ] {
+            let before = painted(&mut nav, width);
+            key(&mut nav, width, command);
+            assert_ne!(painted(&mut nav, width), before, "{command:?} at {width}");
+        }
+        // Down from far along the title row reaches the shorter row below.
+        if width == 100 {
+            install(&mut nav, width, 0, 40);
+            key(&mut nav, width, CursorCommand::NextRow);
+            let (column, row) = painted(&mut nav, width);
+            assert_eq!(row, 1);
+            assert_eq!(column, nav.app.view.plain_row(1).chars().count());
+        }
+    }
+}
+
+/// A line jump to the `#+title:` line lands on the raw line with `d` on
+/// and on the rendered row with `d` off.
+#[test]
+fn a_line_jump_to_the_title_line_picks_the_visible_copy() {
+    use crate::navigation_target::{InitialTarget, JumpTarget};
+    let line = CARD
+        .lines()
+        .position(|line| line.starts_with("#+title"))
+        .unwrap()
+        + 1;
+    for width in [100, 54] {
+        for drawers in [true, false] {
+            let mut nav = card(width);
+            if !drawers {
+                toggle_drawers(&mut nav);
+            }
+            nav.app
+                .apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))
+                .unwrap();
+            // The landing row (and its pulse) is the painted one.
+            let landed = nav.app.cursor;
+            let row = painted_row(&mut nav, width);
+            assert_eq!((landed, nav.app.cursor), (row, row));
+            assert_eq!(nav.app.show_drawers, drawers, "the jump keeps d");
+            let shown = nav.app.view.plain_row(row);
+            if drawers {
+                assert!(
+                    shown.trim_start().starts_with("#+title:"),
+                    "{width}: {shown:?}"
+                );
+                assert_eq!(point_copy(&nav.app), Copy::Raw);
+            } else {
+                assert!(shown.starts_with("Title:"), "{width}: {shown:?}");
+                assert_eq!(point_copy(&nav.app), Copy::Rendered);
+            }
+        }
+    }
+}
+
+/// Editor handoff from a rendered label letter or value opens the file's
+/// line and column of the byte it copies.
+#[test]
+fn editor_handoff_from_a_rendered_row_names_the_file_position() {
+    for drawers in [true, false] {
+        let mut nav = card(100);
+        if !drawers {
+            toggle_drawers(&mut nav);
+        }
+        let rendered = row_with(&nav.app, 0, "Groups:");
+        let line = CARD
+            .lines()
+            .position(|line| line.starts_with(":GROUPS:"))
+            .unwrap()
+            + 1;
+        let id = nav.app.view.plain_row(rendered).find("C1154").unwrap();
+        // `r` stands for the key's `R`, column 3 of the line; the ID starts
+        // at column 12.
+        for (column, expected) in [(1, 3), (id, 12)] {
+            install(&mut nav, 100, rendered, column);
+            assert_eq!(point_copy(&nav.app), Copy::Rendered);
+            let origin = nav.app.editor_origin().expect("the copy has an origin");
+            assert_eq!(origin.line_column(), (line, expected), "column {column}");
+        }
+    }
+}
+
+/// With point on a rendered row the header and `TAB` answer for the front
+/// matter, with `d` on and off.
+#[test]
+fn rendered_rows_belong_to_the_front_matter() {
+    for drawers in [true, false] {
+        let mut nav = card(100);
+        if !drawers {
+            toggle_drawers(&mut nav);
+        }
+        for needle in ["Title:", "Groups:"] {
+            let row = row_with(&nav.app, 0, needle);
+            install(&mut nav, 100, row, 2);
+            assert!(nav.app.contents_outline_index().is_none(), "{needle}");
+            assert!(
+                matches!(
+                    nav.app.cycle_at_point(),
+                    crate::tui::CycleAt::Message("Before first heading")
+                ),
+                "{needle} with d {drawers}"
+            );
+            let (header, _) = nav.app.breadcrumb(100);
+            assert!(!header.contains("meta"), "{needle}: {header:?}");
+        }
+    }
+}

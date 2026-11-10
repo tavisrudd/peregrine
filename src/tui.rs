@@ -1061,6 +1061,19 @@ impl App {
                     } else {
                         row
                     });
+                } else if let Some((_, row)) = self
+                    .buffer
+                    .prepared_document()
+                    .position(
+                        self.source_byte_base + offset,
+                        crate::document::Affinity::Before,
+                    )
+                    .and_then(|position| self.shown_twin(&position))
+                {
+                    // A hidden line a generated row repeats lands on that
+                    // row; point keeps the raw position below, as the
+                    // hidden-point proxy shows it.
+                    self.set_point_row(row);
                 } else {
                     let headings = visible_source(&self.source, &Folds::new(), true).headings;
                     if let Some(heading) = headings.before(offset) {

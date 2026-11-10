@@ -71,3 +71,29 @@ fn a_title_the_first_heading_holds_generates_nothing() {
     assert!(document.generated().is_none());
     assert_eq!(document.prepared_text(), text);
 }
+
+#[test]
+fn twins_pair_raw_and_generated_bytes() {
+    let document = org(CARD);
+    let text = document.prepared_text();
+    let raw = find(text, "card title", 0);
+    let copy = find(text, "card title", 1);
+    let twin = document
+        .generated_twin(&document.position(raw, Affinity::Before).unwrap())
+        .unwrap();
+    assert_eq!(twin.byte(), copy);
+    assert_eq!(document.body_byte(copy), raw);
+    assert_eq!(document.body_byte(raw), raw);
+    // A value's end has a twin only after it.
+    let end = raw + "card title".len();
+    assert!(document
+        .generated_twin(&document.position(end, Affinity::Before).unwrap())
+        .is_none());
+    assert_eq!(
+        document
+            .generated_twin(&document.position(end, Affinity::After).unwrap())
+            .unwrap()
+            .byte(),
+        copy + "card title".len()
+    );
+}
