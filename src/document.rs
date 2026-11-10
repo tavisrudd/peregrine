@@ -351,6 +351,10 @@ impl PreparedRevision {
     pub(crate) fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
         self.0.text.get(range)
     }
+    /// The generated region of this preparation.
+    pub(crate) fn generated(&self) -> Option<&generated::Region> {
+        self.0.generated.as_ref()
+    }
     pub(crate) fn copied_range(
         &self,
         range: std::ops::Range<usize>,

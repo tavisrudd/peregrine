@@ -565,3 +565,85 @@ fn rendered_rows_belong_to_the_front_matter() {
         }
     }
 }
+
+/// Reload `nav`'s window into `edited`, as a file change does.
+fn reload(nav: &mut Navigation, edited: &str, width: usize) -> App {
+    use crate::tui::document_view::reload::{Map, State};
+    let permit = crate::worker::WorkerPermit::for_test();
+    let state = State::capture(&mut nav.app, false);
+    let target = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        edited,
+        Path::new(PATH),
+    );
+    let mut reloaded = App::from_document(&target, Path::new(PATH), width, 30);
+    let map = Map::new(&state, &target, &[], &permit).unwrap();
+    state
+        .restore_with_map(&mut reloaded, &map, &permit, true)
+        .unwrap();
+    reloaded
+}
+
+#[test]
+fn marks_and_reload_keep_the_copy() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        let rendered = row_with(&nav.app, 0, "Groups:");
+        let raw_id = nav.app.view.plain_row(groups).find("C1154").unwrap();
+        install(&mut nav, width, groups, raw_id);
+        let raw_mark = nav.app.current_mark().unwrap();
+        let id = nav.app.view.plain_row(rendered).find("C1154").unwrap();
+        install(&mut nav, width, rendered, id);
+        let rendered_mark = nav.app.current_mark().unwrap();
+        assert!(!raw_mark.same_location(&rendered_mark));
+        assert_eq!(nav.app.row_for_mark(&raw_mark), Some(groups));
+        assert_eq!(nav.app.row_for_mark(&rendered_mark), Some(rendered));
+        assert!(rendered_mark.heading_offset.is_none(), "front matter");
+        nav.app.retain_exact_mark(&raw_mark);
+        assert_eq!(nav.app.cursor, groups);
+        assert_eq!(painted_row(&mut nav, width), groups);
+        nav.app.retain_exact_mark(&rendered_mark);
+        assert_eq!(nav.app.cursor, rendered);
+
+        // Reload into an edited file keeps point and saved marks on their
+        // copies.
+        let edited = CARD.replace("Body mentions", "Body now mentions");
+        for (row, column, mark, copy) in [
+            (groups, raw_id, raw_mark.clone(), Copy::Raw),
+            (rendered, id, rendered_mark.clone(), Copy::Rendered),
+        ] {
+            install(&mut nav, width, row, column);
+            nav.app.buffer.marks().push(mark);
+            let reloaded = reload(&mut nav, &edited, width);
+            assert!(reloaded.show_drawers);
+            assert_eq!(reloaded.cursor, row, "width {width} {copy:?}");
+            assert_eq!(point_copy(&reloaded), copy);
+            let saved = reloaded.buffer.marks().pop().unwrap();
+            assert_eq!(reloaded.row_for_mark(&saved), Some(row));
+            nav.app.buffer.marks().pop();
+        }
+    }
+}
+
+/// A point on a rendered row stays on that row at its value offset, clamped
+/// when the value shrinks.
+#[test]
+fn reload_keeps_a_rendered_point_on_its_row_clamped() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        toggle_drawers(&mut nav);
+        let title = row_with(&nav.app, 0, "Title:");
+        let shown = nav.app.view.plain_row(title).to_owned();
+        let at = shown.find("card").unwrap() + 2;
+        install(&mut nav, width, title, at);
+        let edited = CARD.replace("Fixture card rendered from the title line", "Fix");
+        let reloaded = reload(&mut nav, &edited, width);
+        assert_eq!(reloaded.cursor, 0, "width {width}");
+        assert_eq!(point_copy(&reloaded), Copy::Rendered);
+        let mut nav = Navigation::new(reloaded, None, false, Path::new(PATH).to_owned());
+        let (column, row) = painted(&mut nav, width);
+        assert_eq!(row, 0);
+        assert_eq!(column, nav.app.view.plain_row(0).chars().count());
+    }
+}

@@ -763,9 +763,12 @@ Tree-only views and viewport previews answer with their selected position.
   companion snapshots shared by reload and geometry adoption. Buffer folds and
   marks are captured once; each window retains its own presentation state.
   Viewport anchors preserve scrolling independently of point and fall back to
-  its captured screen offset when an anchor disappears. Leading metadata rows
-  (the =Title:= and card rows) retain their row without inventing a source
-  location. A new window's point starts on the first row
+  its captured screen offset when an anchor disappears. A point on a leading
+  metadata row (the =Title:= and card rows) is captured by its exact
+  position; reload and saved marks keep it on the same generated row at the
+  same value offset, clamped to the row's new length
+  (=reload::generated_place=). A leading row without an exact point keeps
+  its row index without inventing a source location. A new window's point starts on the first row
   (=App::start_on_first_row=): those rows are the buffer's generated text,
   so point there is an ordinary position. A point that is unset on such a row
   still starts its first character or row command from the nearest proven cell

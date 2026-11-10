@@ -18,6 +18,24 @@ struct Copy {
     body: Range<usize>,
 }
 
+/// Which generated row a byte is on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Row {
+    Title,
+    State,
+    Groups,
+    DependsOn,
+}
+
+/// A place on a generated row that survives a new preparation: the row and
+/// the byte offset from its start, or from its value's start when `value`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Slot {
+    row: Row,
+    value: bool,
+    offset: usize,
+}
+
 /// The generated region of a prepared text: a newline the file does not
 /// hold, then each copied row followed by a newline.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -146,6 +164,63 @@ impl Region {
     pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {
         self.copy_at(byte)
             .map(|copy| copy.body.start + byte - copy.prepared.start)
+    }
+
+    /// Each row's copied range and where its value starts.
+    fn rows(&self) -> impl Iterator<Item = (Row, Range<usize>, usize)> {
+        let title = self
+            .title
+            .map(|span| (Row::Title, span.key.0 - 2..span.value.1, span.value.0));
+        let state = self.state.map(|(from, to)| (Row::State, from..to, from));
+        let property = |row, span: Option<PropertySpan>| {
+            span.map(|span| (row, span.key.0 - 1..span.value.1, span.value.0))
+        };
+        [
+            title,
+            state,
+            property(Row::Groups, self.groups),
+            property(Row::DependsOn, self.depends_on),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Where region `byte` is on its row, to find the same place in another
+    /// preparation's region.
+    pub(crate) fn slot(&self, byte: usize) -> Option<Slot> {
+        let (row, range, value) = self
+            .rows()
+            .find(|(_, range, _)| range.start <= byte && byte <= range.end)?;
+        Some(if byte >= value {
+            Slot {
+                row,
+                value: true,
+                offset: byte - value,
+            }
+        } else {
+            Slot {
+                row,
+                value: false,
+                offset: byte - range.start,
+            }
+        })
+    }
+
+    /// The byte at `slot` on the same row of this region, clamped to the
+    /// row's length and moved back to a character boundary of `text`, the
+    /// prepared text holding this region.
+    pub(crate) fn place(&self, slot: Slot, text: &str) -> Option<usize> {
+        let (_, range, value) = self.rows().find(|(row, _, _)| *row == slot.row)?;
+        let mut byte = if slot.value {
+            value + slot.offset
+        } else {
+            range.start + slot.offset
+        }
+        .min(range.end);
+        while !text.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        Some(byte)
     }
 
     fn copy_at(&self, byte: usize) -> Option<&Copy> {

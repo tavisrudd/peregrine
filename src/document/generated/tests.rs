@@ -97,3 +97,29 @@ fn twins_pair_raw_and_generated_bytes() {
         copy + "card title".len()
     );
 }
+
+#[test]
+fn a_slot_lands_on_the_same_row_clamped() {
+    let old = org(CARD);
+    let new = org(&CARD.replace("A card title", "Short"));
+    let text = old.prepared_text();
+    let byte = find(text, "title", 3) + 2;
+    let slot = old.generated().unwrap().slot(byte).unwrap();
+    let placed = new
+        .generated()
+        .unwrap()
+        .place(slot, new.prepared_text())
+        .unwrap();
+    let title = new.generated().unwrap().title().unwrap();
+    assert_eq!(placed, title.value.1);
+    // A label byte keeps its place.
+    let label = find(text, "#+title", 1) + 3;
+    let slot = old.generated().unwrap().slot(label).unwrap();
+    assert_eq!(
+        new.generated()
+            .unwrap()
+            .place(slot, new.prepared_text())
+            .unwrap(),
+        title.key.0 + 1
+    );
+}
