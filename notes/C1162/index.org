@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1162
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1088 sub, 2026-11-09; reproduces on deployed main
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 16:10]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 17:47]
+  Note: Landed as cherry-picks through 506b99cb8; follow-up C1174
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -49,10 +53,15 @@ dispatch, their tests. Gate: a loop test that runs =reload-buffer= by name in a
 split after an on-disk change and sees the new text; terminal check at 100
 and 54 columns.
 
-* TODO M-x reload-buffer fails in a split frame
+* DONE M-x reload-buffer fails in a split frame
 :PROPERTIES:
 :ID: org:01a1c22b-bce2-7516-a180-ec1d2a66fd23
 :ADDED: [2026-11-09 Mon 14:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 17:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Find why the explicit command fails the state check in a split, make it share =C-l='s path, and add the regression test.
