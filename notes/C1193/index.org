@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1193
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-10: C-right repeats then C-left gives backward-char; also seen in Emacs
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c6bd-8fec-73c5-97c6-8c7af7388964
+:ADDED: [2026-11-10 Tue 11:34]
+:END:
+#+title: C1193 — Word motion stays word motion when a held C-right turns into C-left
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c6bd-8fec-73c5-97c6-8c79a8c91cce
+:ADDED: [2026-11-10 Tue 11:34]
+:END:
+
+Global: cursor motion in every view (documents, source views, generated
+buffers). Tavis holds =C-<right>= to run forward-word on key repeat, then,
+without lifting the arrow finger, switches to =C-<left>=; peregrine then
+moves backward by characters instead of by words. The same happens in Emacs
+under the same terminal stack (tmux, kitty, keyd), so the likely cause is
+outside peregrine: a key event that arrives without its Control modifier
+when the arrow changes during a repeat.
+
+Why it matters: if peregrine also drops or misreads modifiers in fast
+repeated arrow input (input coalescing, repeat batching, or a parse of
+split escape sequences), motion would silently change unit mid-run.
+
+Target: verify that peregrine maps every arrow key event it receives to the
+command its modifiers name, with no edge case in runs of repeated arrow keys
+that change direction or modifier, and record where the observed bug comes
+from. Reuse the key decoding and motion coalescing that the input listener
+already owns (=docs/adr-0002-input-listener-and-monitored-wait.org=,
+=docs/context/drawing-and-input.org=).
+
+Origin: Tavis, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c6bd-8fec-73c5-97c6-8c78b1977e00
+:ADDED: [2026-11-10 Tue 11:34]
+:END:
+
+Investigation first. Allowed paths for a fix, if peregrine is at fault: the
+key decoding and motion coalescing owners named in
+=docs/context/drawing-and-input.org=, their tests, and that doc.
+
+Stop and record if: peregrine receives the event without Control (the bug is
+upstream); then record the raw bytes captured and which layer dropped the
+modifier, and make no change.
+
+* TODO Arrow repeat runs that change direction
+:PROPERTIES:
+:ID: org:01a1c6bd-8fec-73c5-97c6-8c7737a695cc
+:ADDED: [2026-11-10 Tue 11:34]
+:END:
+
+Check repeated arrow runs that change direction or modifier.
+
+Done when:
+- [ ] A test feeds the decoder and motion path a run of =C-<right>= events
+  followed at once by =C-<left>= events (including escape sequences split
+  across reads and coalesced repeats) and asserts forward-word then
+  backward-word, never a char motion; the same for plain arrows turning into
+  =C-= arrows and back.
+- [ ] Raw bytes captured from the real stack (kitty, tmux, keyd) during the
+  reported gesture are recorded under this task, with the layer that drops
+  Control named, or a note that the bytes are correct and peregrine misread
+  them.
+- [ ] Any peregrine defect found is fixed with its regression test.

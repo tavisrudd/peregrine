@@ -79,6 +79,8 @@ C1105.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C1193/index.org][C1193]] — Word motion stays word motion when a held C-right turns into C-left (likely upstream).
+
 
 
 The added defects prioritize unbounded captured output and lost retained source
