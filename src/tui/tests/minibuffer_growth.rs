@@ -141,8 +141,9 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
         Step::Frame("b.org"),
     ];
     steps.extend(typed(&query));
-    // Checkpoint 2: the whole query on two echo rows.
-    steps.push(Step::Frame("END"));
+    // Checkpoint 2: the whole query on two echo rows, with the match count
+    // that directory discovery fills in once it completes.
+    steps.push(Step::FrameWithAll(&["END", "0 matches"]));
     steps.push(press(KeyCode::Char('u'), KeyModifiers::CONTROL));
     // Checkpoint 3: one echo row again.
     steps.push(Step::FrameWithout("zzz"));

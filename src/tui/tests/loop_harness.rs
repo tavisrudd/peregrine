@@ -1,6 +1,6 @@
 //! Drive the real loop through typed input and completed-frame barriers.
 
-use super::support::TestOutput;
+use super::support::{TestFrame, TestOutput};
 use crate::tui::{
     self,
     key_input::{self, PollResult, Source},
@@ -48,6 +48,9 @@ fn thread_states() -> Vec<String> {
 #[derive(Debug)]
 pub(in crate::tui) enum Step {
     Frame(&'static str),
+    /// A frame that shows every text, for content that a worker fills in
+    /// after the frame showing the input.
+    FrameWithAll(&'static [&'static str]),
     FrameWithout(&'static str),
     EchoClock(Rc<Cell<Option<Instant>>>, Option<Instant>),
     Input(Duration, Event),
@@ -220,13 +223,19 @@ impl Source for Script {
                     self.steps.pop_front();
                     return Ok(PollResult::Timeout);
                 }
-                Some(Step::Frame(text) | Step::FrameWithout(text)) => {
+                Some(step @ (Step::Frame(_) | Step::FrameWithout(_) | Step::FrameWithAll(_))) => {
+                    let shows = |frame: &TestFrame, text: &str| {
+                        frame.rows.iter().any(|row| row.contains(text))
+                    };
+                    let wanted = |frame: &TestFrame| match step {
+                        Step::Frame(text) => shows(frame, text),
+                        Step::FrameWithout(text) => !shows(frame, text),
+                        Step::FrameWithAll(texts) => texts.iter().all(|text| shows(frame, text)),
+                        _ => unreachable!(),
+                    };
                     let output = self.output.borrow();
-                    let absent = matches!(self.steps.front(), Some(Step::FrameWithout(_)));
                     if output.frames.len() > self.last_frame
-                        && output.frames.last().is_some_and(|frame| {
-                            frame.rows.iter().any(|row| row.contains(text)) != absent
-                        })
+                        && output.frames.last().is_some_and(wanted)
                     {
                         self.last_frame = output.frames.len();
                         self.checkpoints.borrow_mut().push(self.last_frame - 1);
@@ -379,7 +388,7 @@ pub(in crate::tui) fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
     Event::Key(KeyEvent::new(code, modifiers))
 }
 
-fn assert_cursor(frame: &super::support::TestFrame, cursor: (usize, usize), row: &str, cell: char) {
+fn assert_cursor(frame: &TestFrame, cursor: (usize, usize), row: &str, cell: char) {
     assert_eq!(frame.cursor, Some(cursor));
     let text = pere_text::strip_ansi(&frame.rows[cursor.1]);
     assert_eq!(text.trim_end(), row);
