@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1186
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1170 re-review, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c429-3c92-754a-ba68-72da0dcfe6e6
+:ADDED: [2026-11-09 Mon 23:33]
+:END:
+#+title: C1186 — Table attribute scan follows Org affiliated-keyword rules
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c429-3c92-754a-ba68-72d95f1fc906
+:ADDED: [2026-11-09 Mon 23:33]
+:END:
+
+Org and Markdown rendering, Org tables. C1170 added a table attribute, =#+attr_pere: :key-column t=, that narrows a table's key column at phone width (=*help*= writes it on its binding tables; users may put it on their own). =table_has_key_column= in =src/render/table.rs= scans the lines above a table and differs from Emacs Org in three small ways: when the property appears more than once, the occurrence nearest the table wins, where Org's =org-export-read-attribute= joins attribute lines in buffer order and the first occurrence wins; property names and =nil= match without regard to case, where Org is case-sensitive; and the backward scan passes through any line starting with =#+=, so =#+end_src= or a non-affiliated keyword such as =#+title:= between an attribute and the table does not end it, and a block whose last line is an =#+attr_pere:= line would mark the table after it. Each is unlikely in practice, but a user's table can render differently from what Org would read. Target: the scan accepts only affiliated keywords (attr lines, caption, name and the like) directly above the table, and property lookup matches Org's first-wins, case-sensitive rule; tests for each case.
+
+Origin: C1170 re-review, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c429-3c92-754a-ba68-72d82a472d26
+:ADDED: [2026-11-09 Mon 23:33]
+:END:
+
+Allowed paths: =src/render/table.rs= and its tests; =docs/context/render.org= if its description changes. Gate: tests for the three cases; focused render tests pass.
+
+* TODO Table attribute scan follows Org affiliated-keyword rules
+:PROPERTIES:
+:ID: org:01a1c429-3c92-754a-ba68-72d76fc5d581
+:ADDED: [2026-11-09 Mon 23:33]
+:END:
+
+Match Org's affiliated-keyword scan and first-wins, case-sensitive property lookup.
