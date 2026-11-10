@@ -171,7 +171,7 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
                 layout: ParagraphLayout::for_mode(mode),
                 literals: document.literals().view(0..source.len()),
                 todo: None,
-                card: None,
+                meta: None,
             };
             let output = super::super::render_reference_with_policy::<true, false>(
                 &input,
@@ -220,7 +220,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
                 layout,
                 literals: document.literals().view(0..source.len()),
                 todo: None,
-                card: None,
+                meta: None,
             };
             let mut renderer = RendererImpl::<true, true>::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -326,7 +326,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                         layout,
                         literals: document.literals().view(0..source.len()),
                         todo: None,
-                        card: None,
+                        meta: None,
                     };
                     let mut renderer = RendererImpl::<true, true>::default();
                     renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -528,7 +528,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
                 layout,
                 literals: document.literals().view(0..source.len()),
                 todo: None,
-                card: None,
+                meta: None,
             };
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -707,7 +707,7 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
             todo: None,
-            card: None,
+            meta: None,
         };
         for reference in [false, true] {
             let mut output = if reference {
@@ -793,7 +793,7 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
             todo: None,
-            card: None,
+            meta: None,
         };
         let mut renderer = fused::FusedImpl::<true>::default();
         renderer
@@ -919,7 +919,7 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
             todo: None,
-            card: None,
+            meta: None,
         };
         for reference in [false, true] {
             let mut output = if reference {
@@ -1005,7 +1005,7 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
         layout: ParagraphLayout::for_mode(&ORG_MODE),
         literals: document.literals().view(0..source.len()),
         todo: None,
-        card: None,
+        meta: None,
     };
     let mut output = RenderOutput::default();
     PositionRenderer::default().render(&input, &mut output);
@@ -1119,7 +1119,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
                 layout,
                 literals: document.literals().view(0..source.len()),
                 todo: None,
-                card: None,
+                meta: None,
             };
             let mut renderer = PositionRenderer::default();
             renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -1169,7 +1169,7 @@ fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
             layout: ParagraphLayout::for_mode(&ORG_MODE).with_decorations(decorations),
             literals: document.literals().view(0..source.len()),
             todo: None,
-            card: None,
+            meta: None,
         };
         for reference in [false, true] {
             let mut output = if reference {
@@ -1273,7 +1273,7 @@ fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: document.literals().view(0..source.len()),
                     todo: None,
-                    card: None,
+                    meta: None,
                 };
                 let mut output = if reference {
                     render_reference_impl::<true>(&input)
@@ -1339,7 +1339,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                 literals: document.literals().view(0..source.len()),
                 todo: None,
-                card: None,
+                meta: None,
             };
             let mut output = if reference {
                 render_reference_impl::<true>(&input)
@@ -1413,7 +1413,7 @@ fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
                     layout: ParagraphLayout::for_mode(&ORG_MODE),
                     literals: document.literals().view(0..source.len()),
                     todo: None,
-                    card: None,
+                    meta: None,
                 };
                 let mut output = if reference {
                     render_reference_impl::<true>(&input)
@@ -1477,7 +1477,7 @@ fn explicit_display_boundaries_use_indexed_style_spans() {
         layout: ParagraphLayout::for_mode(&ORG_MODE),
         literals: document.literals().view(0..source.len()),
         todo: None,
-        card: None,
+        meta: None,
     };
     for reference in [false, true] {
         let mut output = if reference {
@@ -1582,7 +1582,7 @@ fn c307_actual_renderers_keep_repeated_joined_words_and_unicode_bytes() {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: document.literals().view(0..source.len()),
             todo: None,
-            card: None,
+            meta: None,
         };
         for reference in [false, true] {
             let mut output = if reference {
@@ -1672,7 +1672,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         layout: ParagraphLayout::for_mode(&ORG_MODE),
         literals: document.literals().view(0..source.len()),
         todo: None,
-        card: None,
+        meta: None,
     };
     PositionRenderer::default().render(&input, &mut output);
     output.index_rows();
@@ -1705,7 +1705,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         layout: ParagraphLayout::for_mode(&ORG_MODE),
         literals: document.literals().view(0..large.len()),
         todo: None,
-        card: None,
+        meta: None,
     };
     let mut renderer = PositionRenderer::default();
     for _ in 0..3 {
@@ -1797,7 +1797,7 @@ fn readable_glyph_window_rows(
         layout,
         literals: document.literals().view(0..source.len()),
         todo: Some(document.todo_keywords()),
-        card: MetaRows::of(document, source.len()),
+        meta: MetaRows::of(document, source.len()),
     };
     let mut production = RenderOutput::default();
     let mut renderer = PositionRenderer::default();

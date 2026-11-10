@@ -1436,7 +1436,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             layout,
             literals,
             todo,
-            card,
+            meta,
         } = *input;
         // A document supplies its keywords; other text reads its own.
         let own_todo;
@@ -1524,7 +1524,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.last_lines.reserve(rows);
         }
         let card_rows = super::meta_rows::write::<MAPPED>(
-            card,
+            meta,
             source,
             literals,
             theme,

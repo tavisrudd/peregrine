@@ -33,7 +33,7 @@ fn input<'a>(
         layout: ParagraphLayout::for_tree(decorations),
         literals: crate::document::LiteralView::NONE,
         todo: None,
-        card: card_rows(source),
+        meta: card_rows(source),
     }
 }
 
@@ -386,7 +386,7 @@ fn title_markup_renders_as_body_text_does() {
                 path,
             );
             let input = RenderInput {
-                card: MetaRows::of(&document, source.len()),
+                meta: MetaRows::of(&document, source.len()),
                 ..input(&source, &folds, 200, color, decorations)
             };
             let mut output = render(&input);
@@ -492,7 +492,7 @@ fn every_title_glyph_names_its_own_bytes() {
             for width in [12, 30, 200] {
                 let case = format!("{title:?} {color} {decorations:?} {width}");
                 let input = RenderInput {
-                    card: MetaRows::of(&document, source.len()),
+                    meta: MetaRows::of(&document, source.len()),
                     ..input(&source, &folds, width, color, decorations)
                 };
                 let output = render(&input);

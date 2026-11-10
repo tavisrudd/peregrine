@@ -122,7 +122,7 @@ cold fact preparation. The same drawer's raw =GROUPS= and =DEPENDS_ON= values
 are lent too, with the byte ranges of their keys and values
 (=PropertySpan=), and the state's span. The renderer presents them as the
 metadata rows: a render that starts at its document's first byte gets
-=RenderInput::card= (=MetaRows::of=, in =src/render/meta_rows.rs=), and both
+=RenderInput::meta= (=MetaRows::of=, in =src/render/meta_rows.rs=), and both
 renderers write the rows first through =meta_rows::write=, so the viewer, plain
 and =--pretty= output and the reference renderer share one writer and nothing
 is spliced after rendering.

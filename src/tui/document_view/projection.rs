@@ -1015,7 +1015,7 @@ impl App {
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
-        let card = self.meta_rows(starts, self.source.len());
+        let meta = self.meta_rows(starts, self.source.len());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.set_conversion_facts(
             self.buffer.prepared_document().conversion_facts(),
@@ -1033,7 +1033,7 @@ impl App {
                 layout: self.paragraph_layout,
                 literals: self.literals.view(0..self.source.len()),
                 todo: Some(self.buffer.prepared_document().todo_keywords()),
-                card,
+                meta,
             },
             view,
             row_limit,

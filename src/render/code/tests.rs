@@ -263,7 +263,7 @@ fn rendered_block_cache(
         layout: ParagraphLayout::for_mode(crate::mode::mode_for(std::path::Path::new("x.org"))),
         literals: LiteralView::NONE,
         todo: None,
-        card: None,
+        meta: None,
     };
     let mut output = RenderOutput::default();
     Renderer::default().render_with_budget(&request, &mut output, budget);

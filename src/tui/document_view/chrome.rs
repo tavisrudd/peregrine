@@ -354,7 +354,7 @@ impl App {
                 layout,
                 literals: document.literals().view(start..end),
                 todo: Some(document.todo_keywords()),
-                card: None,
+                meta: None,
             },
             &mut rows,
         );

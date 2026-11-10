@@ -24,7 +24,7 @@ mod tests {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: LiteralView::NONE,
             todo: None,
-            card: None,
+            meta: None,
         };
         let mut renderer = PositionRenderer::default();
         renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -107,7 +107,7 @@ mod tests {
                                 layout: ParagraphLayout::for_mode(&ORG_MODE),
                                 literals: LiteralView::NONE,
                                 todo: None,
-                                card: None,
+                                meta: None,
                             };
                             let mut renderer = PositionRenderer::default();
                             renderer.set_conversion_facts(document.conversion_facts(), base);
@@ -260,7 +260,7 @@ mod tests {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: LiteralView::NONE,
             todo: None,
-            card: None,
+            meta: None,
         };
         let mut renderer = PositionRenderer::default();
         renderer.set_conversion_facts(document.conversion_facts(), 0);
@@ -322,7 +322,7 @@ mod tests {
             layout: ParagraphLayout::for_mode(&ORG_MODE),
             literals: LiteralView::NONE,
             todo: None,
-            card: None,
+            meta: None,
         };
         let mut output = render_reference_with_conversions::<true>(
             &input,
@@ -365,7 +365,7 @@ mod tests {
                 for color in [false, true] {
                     let folds = Folds::new();
                     let input = RenderInput { theme: crate::tui::faces::current(),  source, width, color, folded: &folds, show_drawers: true, highlight_source_blocks: false,
-                        layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)), literals: LiteralView::NONE, todo: None, card: None };
+                        layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)), literals: LiteralView::NONE, todo: None, meta: None };
                     let mut output = render_reference_with_conversions::<true>(&input, Some((document.conversion_facts(), 0)));
                     output.index_rows();
                     output.bind_positions(&document, 0);

@@ -7694,7 +7694,7 @@ pub(crate) struct RenderInput<'a> {
     pub(crate) todo: Option<&'a TodoKeywords>,
     /// The metadata rows (title and card rows) written above the rows of
     /// `source`, for a render that starts at its document's first byte.
-    pub(crate) card: Option<MetaRows>,
+    pub(crate) meta: Option<MetaRows>,
 }
 
 /// The renderer: the fused single pass ([`fused`]) with its arenas, kept
@@ -7862,8 +7862,8 @@ pub(crate) fn render_view_with_source_highlighting(
     )
 }
 
-/// Renders once, through a fresh [`Renderer`], with the card rows `card`
-/// ([`RenderInput::card`]) and `theme`.
+/// Renders once, through a fresh [`Renderer`], with the metadata rows `meta`
+/// ([`RenderInput::meta`]) and `theme`.
 #[allow(clippy::too_many_arguments)] // The render inputs and their captured theme.
 pub(crate) fn render_view_with_source_highlighting_in(
     source: &str,
@@ -7875,7 +7875,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
-    card: Option<MetaRows>,
+    meta: Option<MetaRows>,
     theme: &'static faces::ResolvedTheme,
 ) -> RenderOutput {
     let mut out = RenderOutput::default();
@@ -7891,7 +7891,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
             layout,
             literals,
             todo,
-            card,
+            meta,
         },
         &mut out,
     );
@@ -7944,7 +7944,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         layout,
         literals,
         todo,
-        card,
+        meta,
     } = *input;
     let rules = layout.markup_rules();
     let structure = visible_source_with_headings(
@@ -8068,7 +8068,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         };
     }
     let card_rows = meta_rows::write::<MAPPED>(
-        card,
+        meta,
         source,
         literals,
         theme,
@@ -9690,7 +9690,7 @@ pub(super) fn title_render<const MAPPED: bool>(
             },
             literals: mapped_literals.view(0..input.len()),
             todo: None,
-            card: None,
+            meta: None,
         },
         &mut rendered,
     );
@@ -9782,7 +9782,7 @@ pub(crate) fn render_document(
     width: usize,
     color: bool,
 ) -> String {
-    render_document_with_card(source, None, literals, path, None, layout, width, color)
+    render_document_with_meta(source, None, literals, path, None, layout, width, color)
 }
 
 /// The plain or `--pretty` output of a whole document: its path header,
@@ -9798,13 +9798,13 @@ pub(crate) fn render_document_named(
     color: bool,
 ) -> String {
     let rows = MetaRows::of(document, document.len());
-    render_document_with_card(document, rows, literals, path, name, layout, width, color)
+    render_document_with_meta(document, rows, literals, path, name, layout, width, color)
 }
 
 #[allow(clippy::too_many_arguments)] // The document, its metadata rows and the output's inputs.
-fn render_document_with_card(
+fn render_document_with_meta(
     source: &str,
-    card: Option<MetaRows>,
+    meta: Option<MetaRows>,
     literals: LiteralView<'_>,
     path: &Path,
     name: Option<&str>,
@@ -9813,7 +9813,7 @@ fn render_document_with_card(
     color: bool,
 ) -> String {
     // The body's `Title:` row presents the title in place of the header line.
-    let title = document_title(source).filter(|_| !card.is_some_and(MetaRows::shows_title));
+    let title = document_title(source).filter(|_| !meta.is_some_and(MetaRows::shows_title));
     let filename = name
         .map(str::to_owned)
         .unwrap_or_else(|| display_path(path));
@@ -9827,7 +9827,7 @@ fn render_document_with_card(
         layout,
         literals,
         None,
-        card,
+        meta,
         faces::current(),
     )
     .text;
