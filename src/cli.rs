@@ -1255,7 +1255,7 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else if let Err(error) = io::stdout().write_all(
-        mode.render_preview(&source, &file, width, style.color, style.decorations)
+        mode.render_preview(&source, width, style.color, style.decorations)
             .as_bytes(),
     ) {
         if error.kind() != io::ErrorKind::BrokenPipe {

@@ -144,8 +144,8 @@ and the row index's link hits onto the value's own bytes, so hidden markers are
 hidden runs and a link in the title is an ordinary =Drawn::link=. The text
 matches the body's, but inline faces other than links are not kept: the row
 shows the title in the title face. A title without markup characters copies its
-bytes without the nested render, and a relayout renders a title at most once. Plain output's header prints the title line above
-the path only when the rows show no =Title:= row (=MetaRows::shows_title=).
+bytes without the nested render, and a relayout renders a title at most once. Plain output prints the rendered body only, with no title or path line
+(=decision-buffer-text=).
 The title row needs its bytes inside the render's source, so a viewport preview
 slice that ends before a far-down =#+title:= line shows no title row until the
 full render lands. The label is the key relabelled (=:GROUPS:= shows as =Groups:=):

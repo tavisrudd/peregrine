@@ -257,6 +257,23 @@ fn renamed_binary_uses_a_terminal_for_the_viewer_and_a_pipe_for_printing() {
 }
 
 #[test]
+fn printed_output_has_no_path_line_in_any_style() {
+    let doc = file();
+    for style in [None, Some("--plain"), Some("--pretty")] {
+        let mut args = vec![doc.path()];
+        args.extend(style);
+        let out = run(None, &args, &[]);
+        assert_eq!(out.status, Some(0), "{}", out.stderr);
+        let first = out.stdout.lines().next().unwrap_or_default();
+        assert!(
+            !first.contains("doc.org") && !first.trim().is_empty(),
+            "{style:?}: {}",
+            out.stdout
+        );
+    }
+}
+
+#[test]
 fn print_on_a_pipe_is_plain_too() {
     let doc = file();
     let out = run(None, &[doc.path(), "--print"], &[]);
@@ -336,7 +353,7 @@ fn standard_input_follows_the_same_rules() {
     assert!(is_plain(&plain.stdout), "{}", plain.stdout);
     let pretty = run(Some(DOC), &["-", "--pretty"], &[]);
     assert_eq!(pretty.status, Some(0), "{}", pretty.stderr);
-    assert!(pretty.stdout.contains("*stdin*"), "{}", pretty.stdout);
+    assert!(!pretty.stdout.contains("*stdin*"), "{}", pretty.stdout);
     assert!(is_decorated(&pretty.stdout), "{}", pretty.stdout);
 }
 

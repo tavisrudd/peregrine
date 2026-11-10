@@ -6,6 +6,7 @@ mod tests {
     use super::super::*;
     use crate::document::{Affinity, OutlineDocument};
     use crate::mode::ORG_MODE;
+    use std::path::Path;
 
     #[test]
     fn recipe_queries_retain_content_identity_below_an_unmapped_title() {

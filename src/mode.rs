@@ -428,27 +428,18 @@ impl MajorMode {
         self.special()?.load(path, width)
     }
 
-    /// The static `--print` rendering of prepared text: a title header and
-    /// the body, in this mode's paragraph layout.
+    /// The static `--print` rendering of prepared text: the rendered
+    /// body, in this mode's paragraph layout.
     pub(crate) fn render_preview(
         &'static self,
         source: &crate::document::OutlineDocument,
-        path: &Path,
         width: usize,
         color: bool,
         decorations: crate::render::Decorations,
     ) -> String {
         let layout = crate::render::ParagraphLayout::for_mode(self).with_decorations(decorations);
         let literals = source.literals().view(0..source.len());
-        crate::render::render_document_named(
-            source,
-            literals,
-            path,
-            source.resource().name.as_deref(),
-            layout,
-            width,
-            color,
-        )
+        crate::render::render_document_named(source, literals, layout, width, color)
     }
 }
 

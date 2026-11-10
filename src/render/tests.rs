@@ -670,7 +670,7 @@ fn plain_print(source: &str, path: impl AsRef<Path>, width: usize) -> String {
     let path = path.as_ref();
     let mode = crate::mode::mode_for(path);
     let document = crate::document::OutlineDocument::from_source(mode, source, path);
-    mode.render_preview(&document, path, width, false, Decorations::Plain)
+    mode.render_preview(&document, width, false, Decorations::Plain)
 }
 
 #[test]
@@ -719,7 +719,7 @@ fn plain_print_shows_stars_blocks_and_tables_as_org_writes_them() {
             long long long long long long long long\n#+end_src\n\
             #+begin_quote\nquoted\n#+end_quote\n";
     let shown = plain_print(source, "t.org", 40);
-    assert!(shown.contains("\n* TODO One  :tag:\n"), "{shown}");
+    assert!(shown.starts_with("* TODO One  :tag:\n"), "{shown}");
     assert!(shown.contains("\n** Two\n"), "{shown}");
     assert!(shown.contains("| a | b  |\n"), "{shown}");
     assert!(shown.contains("|---+----|\n"), "{shown}");
@@ -1307,7 +1307,6 @@ fn print_shows_the_default_heading_display() {
             "* TODO a\n** DONE b\n",
             Path::new("a.org"),
         ),
-        Path::new("a.org"),
         80,
         false,
         Default::default(),
@@ -1577,16 +1576,16 @@ fn log_levels_have_faces_only_in_log_mode() {
 }
 
 #[test]
-fn document_without_explicit_title_uses_path_only_in_header() {
+fn printed_document_is_the_rendered_body_without_a_path_line() {
     let preview = render_document(
         "* COMMENT org config\n* Links\n",
         LiteralView::NONE,
-        Path::new("/tmp/dentatle.org"),
         ParagraphLayout::for_mode(&ORG_MODE),
         80,
         false,
     );
-    assert!(preview.starts_with("/tmp/dentatle.org\n\n"));
+    assert!(!preview.contains("dentatle.org"), "{preview}");
+    assert!(!preview.starts_with('\n'), "{preview}");
     assert!(!preview.contains("COMMENT org config"));
     assert!(preview.contains("Links"));
 }
@@ -1641,17 +1640,20 @@ fn colors_inline_org_emphasis_and_keeps_literal_source() {
 }
 
 #[test]
-fn cli_header_uses_title_under_comment_meta_and_path() {
+fn printed_title_under_comment_meta_has_no_header_lines() {
     let source = "* COMMENT meta\n#+title: Visible document title\n* Body\nDetails.\n";
     let preview = render_document(
         source,
         LiteralView::NONE,
-        Path::new("/tmp/example.org"),
         ParagraphLayout::for_mode(&ORG_MODE),
         76,
         false,
     );
-    assert!(preview.starts_with("Visible document title\n/tmp/example.org\n\n"));
+    assert!(!preview.contains("example.org"), "{preview}");
+    assert!(
+        !preview.starts_with("Visible document title\n"),
+        "{preview}"
+    );
     assert!(!preview.contains("COMMENT meta"));
 }
 
@@ -1668,12 +1670,6 @@ fn display_paths_replace_terminal_controls_in_file_names() {
     assert_eq!(display_path(&evil), "evil?]2;PWNED???.org");
     let home_label = display_home_path(&evil);
     assert!(home_label.ends_with("evil?]2;PWNED???.org"));
-    let org = ParagraphLayout::for_mode(&ORG_MODE);
-    let printed = render_document("* Heading\n", LiteralView::NONE, &evil, org, 80, true);
-    assert!(!printed.contains(['\x07', '\r', '\u{009b}']));
-    assert!(!printed.contains("\x1b]"));
-    let plain = render_document("* Heading\n", LiteralView::NONE, &evil, org, 80, false);
-    assert!(plain.contains("evil?]2;PWNED???.org"));
     fs::remove_dir_all(root).unwrap();
 }
 

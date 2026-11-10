@@ -512,14 +512,14 @@ git show HEAD:notes/a.org | pere --stdin --as notes/a.org
 |                         | current directory)                                                         |
 | `--mime TYPE`           | The document type (default: `text/x-org`): a MIME type or a short name     |
 | `--name NAME`           | The buffer's name, shown wherever `*stdin*` would be: the modeline, `x b`, |
-|                         | the marks, the header and the pretty style's name line                     |
+|                         | the marks and the header                                                   |
 | `--source-context PATH` | Original-document context for native queries (see Native Org queries)      |
 | `--as PATH`             | Treat the text as the file PATH: its name picks the type, its directory is |
 |                         | where relative links resolve, its base name is the buffer's name           |
 
 `--cwd`, `--mime` and `--name` win over what `--as` gives. The buffer never takes
 PATH itself as its path, so a link to the real PATH still reads the file on disk.
-`--name` only renames the buffer: nothing is added to the text or to `--plain`
+`--name` only renames the buffer: nothing is added to the text or to printed
 output, so a document that wants a title carries its own `#+TITLE:`.
 
 The MIME types, each mapped by the mode loader to the major mode a file of that
@@ -537,8 +537,7 @@ case. An unknown type is an error that lists both forms. `--cwd`, `--mime`,
 `/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
 and `x i` (file information) say there is no file.
 
-The pretty style starts with the buffer's name line (`*stdin*`, or the name given); `--plain`
-leaves it and the blank line after it out, so its output starts with the text.
+Printed output of stdin text, like that of a file, is exactly the rendered text: no name line.
 
 #### Controller resources
 
@@ -1019,9 +1018,8 @@ file. The cursor, search and clicks reach every letter of the row, a link in
 the title is followed like any other, and a newly opened view puts the cursor on
 the first row.
 
-Plain and `--pretty` output start with the same row. Their header then prints
-only the path; a document that shows no `Title:` row (a Markdown file, or a
-title the first heading already holds) keeps the title line above the path.
+Plain and `--pretty` output are the rendered buffer and nothing else: they start
+with the same row and print no path line, title line or leading blank line.
 
 Org buffers with a top-level `meta` or `COMMENT meta` heading whose property drawer
 contains `CARD_ID` automatically enable the buffer-local `core/card-mode`.
@@ -3592,8 +3590,6 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `stats-p50`                     | on #001800                               | The rolling p50 latency band background.                               |
 | `stats-p75`                     | on #000e00                               | The rolling p75 latency band background.                               |
 | `stats-p95`                     | on #000600                               | The rolling p95 latency band background.                               |
-| `document-header-title`         | #c57bdb bold                             | The title in a document header.                                        |
-| `document-header-file`          | dim                                      | The file name in a document header.                                    |
 | `org-document-info-keyword`     | #898c91                                  | The document title row's label.                                        |
 | `org-document-title`            | #d2b48c bold                             | The document title row's title.                                        |
 | `log-error`                     | #dc5f5f bold                             | ERROR entries in `*log*`.                                              |

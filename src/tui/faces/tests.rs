@@ -48,7 +48,6 @@ fn default_sgr_strings_are_the_renderers_historic_literals() {
     assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
     assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
     assert_eq!(ansi(BOLD), "\x1b[1m");
-    assert_eq!(ansi(DOCUMENT_HEADER_FILE), "\x1b[2m");
     assert_eq!(ansi(ORG_BLOCK), "\x1b[48;2;26;29;36m");
     assert_eq!(
         ansi(SEARCH_MATCH),

@@ -46,7 +46,6 @@ org-block = { bg = "#20242c" }
 org-block-border = { fg = "#434c5e" }
 org-table-border = { fg = "#434c5e" }
 org-document-title = { fg = "#eceff4", bold = true }
-document-header-title = { fg = "#88c0d0", bold = true }
 hl-line = { bg = "#2e3440" }
 header-line = { bg = "default" }
 mode-line = { bg = "#2e3440" }
@@ -85,7 +84,6 @@ org-block = { bg = "#1d2021" }
 org-block-border = { fg = "#504945" }
 org-table-border = { fg = "#504945" }
 org-document-title = { fg = "#ebdbb2", bold = true }
-document-header-title = { fg = "#fe8019", bold = true }
 hl-line = { bg = "#282828" }
 header-line = { bg = "default" }
 mode-line = { bg = "#32302f" }
@@ -124,7 +122,6 @@ org-block = { bg = "#16161e" }
 org-block-border = { fg = "#3b4261" }
 org-table-border = { fg = "#3b4261" }
 org-document-title = { fg = "#c0caf5", bold = true }
-document-header-title = { fg = "#bb9af7", bold = true }
 hl-line = { bg = "#1f2335" }
 header-line = { bg = "default" }
 mode-line = { bg = "#1f2335" }
@@ -164,7 +161,6 @@ org-block = { bg = "#1c1b19" }
 org-block-border = { fg = "#3e3b35" }
 org-table-border = { fg = "#3e3b35" }
 org-document-title = { fg = "#f2ecdf", bold = true }
-document-header-title = { fg = "#e8e2d5", bold = true }
 hl-line = { bg = "#24231f" }
 header-line = { bg = "default" }
 mode-line = { bg = "#24231f" }

@@ -72,11 +72,19 @@ user's theme file format.
 Print the rendered body only.
 
 Done when:
-- [ ] =pere FILE --plain=, =--pretty= and piped output of an Org card, an Org
+- [X] =pere FILE --plain=, =--pretty= and piped output of an Org card, an Org
   file whose first heading repeats its title, a Markdown file and a source
   file print no path line, no title header and no leading blank line.
-- [ ] Tests that asserted the header are updated; a test fails if a path line
+- [X] Tests that asserted the header are updated; a test fails if a path line
   comes back.
-- [ ] The unused header faces are removed, or kept with the reason recorded.
-- [ ] =scripts/= and checkers that read printed output still pass.
-- [ ] README and the context docs describe printed output without the header.
+- [X] The unused header faces are removed, or kept with the reason recorded.
+- [X] =scripts/= and checkers that read printed output still pass.
+- [X] README and the context docs describe printed output without the header.
+
+Result: printed output of every style (=--plain=, =--pretty=, piped, stdin)
+is exactly the rendered body. =render_document_named= and
+=MajorMode::render_preview= no longer take a path or name; the faces
+=document-header-title= and =document-header-file= and =MetaRows::shows_title=
+are gone. No script under =scripts/= reads the path line. A user
+=faces.toml= that still lists =document-header-title= (the bundled themes
+did) now gets an "unknown face" warning on start until the line is removed.

@@ -35,7 +35,6 @@ pub(crate) struct RowAction {
 }
 
 use crate::mode::{KeywordFaces, MajorMode, RowFace};
-use crate::paths::display_path;
 use crate::tui::faces::{self, FaceId};
 use orgize::{
     ast::{Clock, Drawer, Entity, Headline, Keyword, PropertyDrawer},
@@ -49,7 +48,6 @@ use std::sync::{Arc, OnceLock};
 use std::{
     collections::HashMap,
     hash::{BuildHasherDefault, DefaultHasher},
-    path::Path,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -9780,47 +9778,36 @@ mod title_link_tests;
 pub(crate) fn render_document(
     source: &str,
     literals: LiteralView<'_>,
-    path: &Path,
     layout: ParagraphLayout,
     width: usize,
     color: bool,
 ) -> String {
-    render_document_with_meta(source, None, literals, path, None, layout, width, color)
+    render_document_with_meta(source, None, literals, layout, width, color)
 }
 
-/// The plain or `--pretty` output of a whole document: its path header,
-/// then its rows, starting with its metadata rows ([`MetaRows`]). The header
-/// prints the title above the path only when the rows show no `Title:` row.
+/// The plain or `--pretty` output of a whole document: exactly its rendered
+/// rows, starting with its metadata rows ([`MetaRows`]). Nothing names the
+/// file or repeats the title above them (window plan, `decision-buffer-text`).
 pub(crate) fn render_document_named(
     document: &crate::document::OutlineDocument,
     literals: LiteralView<'_>,
-    path: &Path,
-    name: Option<&str>,
     layout: ParagraphLayout,
     width: usize,
     color: bool,
 ) -> String {
     let rows = MetaRows::of(document, document.len());
-    render_document_with_meta(document, rows, literals, path, name, layout, width, color)
+    render_document_with_meta(document, rows, literals, layout, width, color)
 }
 
-#[allow(clippy::too_many_arguments)] // The document, its metadata rows and the output's inputs.
 fn render_document_with_meta(
     source: &str,
     meta: Option<MetaRows>,
     literals: LiteralView<'_>,
-    path: &Path,
-    name: Option<&str>,
     layout: ParagraphLayout,
     width: usize,
     color: bool,
 ) -> String {
-    // The body's `Title:` row presents the title in place of the header line.
-    let title = document_title(source).filter(|_| !meta.is_some_and(MetaRows::shows_title));
-    let filename = name
-        .map(str::to_owned)
-        .unwrap_or_else(|| display_path(path));
-    let body = render_view_with_source_highlighting_in(
+    render_view_with_source_highlighting_in(
         source,
         width,
         color,
@@ -9833,29 +9820,7 @@ fn render_document_with_meta(
         meta,
         faces::current(),
     )
-    .text;
-    // Plain text of standard input has no file to name: no `*stdin*` line.
-    if layout.decorations.is_plain() && crate::paths::is_stdin_buffer(path) {
-        return match title {
-            Some(title) => format!("{title}\n\n{body}"),
-            None => body,
-        };
-    }
-    match (color, title) {
-        (true, Some(title)) => format!(
-            "{}{title}\x1b[0m\n{}{filename}\x1b[0m\n\n{}",
-            faces::DOCUMENT_HEADER_TITLE,
-            faces::DOCUMENT_HEADER_FILE,
-            body
-        ),
-        (false, Some(title)) => format!("{title}\n{filename}\n\n{body}"),
-        (true, None) => format!(
-            "{}{filename}\x1b[0m\n\n{}",
-            faces::DOCUMENT_HEADER_FILE,
-            body
-        ),
-        (false, None) => format!("{filename}\n\n{body}"),
-    }
+    .text
 }
 
 #[cfg(test)]

@@ -448,10 +448,6 @@ faces! {
     STATS_P75 "stats-p75" = bg(0, 14, 0);
     /// The rolling p95 latency band background.
     STATS_P95 "stats-p95" = bg(0, 6, 0);
-    /// The title in a document header.
-    DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
-    /// The file name in a document header.
-    DOCUMENT_HEADER_FILE "document-header-file" = attrs(Face::DIM);
     /// The document title row's label.
     ORG_DOCUMENT_INFO_KEYWORD "org-document-info-keyword" = fg(137, 140, 145);
     /// The document title row's title.

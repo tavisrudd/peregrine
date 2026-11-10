@@ -626,7 +626,6 @@ fn markdown_print_is_deterministic() {
         crate::render::render_document(
             &org,
             org.literal_view(),
-            &path,
             crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
             80,
             false,
@@ -639,18 +638,12 @@ fn markdown_print_is_deterministic() {
 
 /// Renders Markdown `source` at `width` columns as `--print` does, with
 /// no colour.
-///
-/// The file sits in a fixture directory marked as a project root, so the
-/// header names it `quote.md` wherever the test executable runs.
 fn render_markdown(source: &str, width: usize) -> String {
-    let project = crate::test_fixtures::FixtureDir::new(&[(".git/HEAD", b"".as_slice())]);
-    let path = project.path().join("quote.md");
-    let path = path.as_path();
+    let path = Path::new("quote.md");
     let org = MARKDOWN_MODE.prepare(source, Some(path));
     crate::render::render_document(
         &org,
         org.literal_view(),
-        path,
         crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
         width,
         false,
@@ -667,7 +660,7 @@ fn wrapped_markdown_quote_rows_keep_the_quote_prefix() {
     assert_eq!(
         rendered,
         crate::render::with_bullets(
-            "quote.md\n\n{1} Quotes\n\n  > A fairly long single quote line that certainly\n  \
+            "{1} Quotes\n\n  > A fairly long single quote line that certainly\n  \
              > needs to wrap at fifty-four columns, yes it does.\n"
         )
     );
@@ -684,7 +677,7 @@ fn wrapped_nested_markdown_quote_rows_repeat_every_marker() {
     assert_eq!(
         rendered,
         crate::render::with_bullets(
-            "quote.md\n\n{1} Quotes\n\n  > Outer quote text that is long enough to wrap\n  \
+            "{1} Quotes\n\n  > Outer quote text that is long enough to wrap\n  \
              > around at narrow widths.\n  >\n  > > Nested quote text that is also long \
              enough to\n  > > wrap around at narrow widths.\n"
         )
@@ -701,7 +694,7 @@ fn wrapped_list_item_in_a_markdown_quote_hangs_after_the_prefix() {
     assert_eq!(
         rendered,
         crate::render::with_bullets(
-            "quote.md\n\n{1} Quotes\n\n  > Quote with list:\n  >\n  > - first item that is long \
+            "{1} Quotes\n\n  > Quote with list:\n  >\n  > - first item that is long \
              enough to wrap around at\n  >   narrow widths for sure okay\n  > - second\n"
         )
     );

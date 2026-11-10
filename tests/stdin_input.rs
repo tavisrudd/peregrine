@@ -41,13 +41,8 @@ fn org_is_the_default_type() {
         let out = run("* Heading\nbody text\n", &["-", flag]);
         assert_eq!(out.status, Some(0), "{flag}: {}", out.stderr);
         assert!(out.stdout.contains("Heading"), "{flag}: {}", out.stdout);
-        // Only `--plain` (the no-terminal default) leaves out the buffer's name: it has no file to show.
-        assert_eq!(
-            out.stdout.contains("*stdin*"),
-            flag == "--pretty",
-            "{flag}: {}",
-            out.stdout
-        );
+        // Printed output is the rendered body: no buffer name line in either style.
+        assert!(!out.stdout.contains("*stdin*"), "{flag}: {}", out.stdout);
         assert!(out.stdout.contains("body text"), "{flag}");
     }
 }
@@ -145,9 +140,9 @@ fn plain_output_starts_with_the_text_and_keeps_its_links() {
     // The body's `Title:` row presents the title in place of a header line.
     let out = run("#+title: Notes\n* Heading\n", &["-", "--plain"]);
     assert_eq!(out.stdout, "Title: Notes\n* Heading\n", "{}", out.stdout);
-    // A title the first heading holds shows no row, so the header keeps it.
+    // A title the first heading holds shows no row and prints no header line.
     let out = run("#+title: Heading\n* Heading\n", &["-", "--plain"]);
-    assert_eq!(out.stdout, "Heading\n\n* Heading\n", "{}", out.stdout);
+    assert_eq!(out.stdout, "* Heading\n", "{}", out.stdout);
 }
 
 #[test]
@@ -181,13 +176,13 @@ fn stdin_is_the_same_as_a_dash() {
 }
 
 #[test]
-fn name_replaces_the_name_line_and_adds_no_title() {
+fn name_adds_no_line_to_printed_output() {
     let out = run(
         "* Heading\n",
         &["--stdin", "--pretty", "--name", "git show a.org"],
     );
     assert_eq!(out.status, Some(0), "{}", out.stderr);
-    assert!(out.stdout.contains("git show a.org"), "{}", out.stdout);
+    assert!(!out.stdout.contains("git show a.org"), "{}", out.stdout);
     assert!(!out.stdout.contains("*stdin*"), "{}", out.stdout);
     let out = run(
         "* Heading\n",
@@ -207,7 +202,8 @@ fn as_picks_the_mode_and_the_name_from_the_path() {
         &["--stdin", "--as", as_path.to_str().unwrap(), "--pretty"],
     );
     assert_eq!(out.status, Some(0), "{}", out.stderr);
-    assert!(out.stdout.contains("a.md"), "{}", out.stdout);
+    assert!(!out.stdout.contains("a.md"), "{}", out.stdout);
+    assert!(out.stdout.contains("Title"), "{}", out.stdout);
     assert!(!out.stdout.contains("# Title"), "{}", out.stdout);
     assert!(!out.stdout.contains("*stdin*"), "{}", out.stdout);
     // --name and --mime win over what --as gives.
@@ -219,7 +215,7 @@ fn as_picks_the_mode_and_the_name_from_the_path() {
     );
     assert_eq!(out.status, Some(0), "{}", out.stderr);
     assert!(
-        out.stdout.contains("other") && !out.stdout.contains("a.rs"),
+        !out.stdout.contains("other") && !out.stdout.contains("a.rs"),
         "{}",
         out.stdout
     );

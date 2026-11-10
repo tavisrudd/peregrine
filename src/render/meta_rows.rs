@@ -61,11 +61,6 @@ impl MetaRows {
         };
         (rows.title.is_some() || rows.fields.iter().any(Option::is_some)).then_some(rows)
     }
-
-    /// Whether the rows include the `Title:` row.
-    pub(crate) fn shows_title(self) -> bool {
-        self.title.is_some()
-    }
 }
 
 /// Whether the document's title says something its first heading does not:
