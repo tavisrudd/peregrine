@@ -310,7 +310,12 @@ fn warm_document_redraw_does_not_allocate() {
             (0, 0),
             "App::draw allocated at width {width}: (unchanged, paging)"
         );
-        let visible_line = app.view.source_lines[app.top].unwrap() + app.source_line_base;
+        // The first source row at or below the top: a title row has none.
+        let visible_line = app.view.source_lines[app.top..]
+            .iter()
+            .find_map(|line| *line)
+            .unwrap()
+            + app.source_line_base;
         let mut pulse_counts = [0; 2];
         for (index, line) in [visible_line, usize::MAX].into_iter().enumerate() {
             app.link_flash = Some(super::LinkPulse::new(line, "Section".to_owned()));

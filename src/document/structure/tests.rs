@@ -205,6 +205,8 @@ fn card_metadata_requires_its_own_proven_meta_drawer() {
     for heading in ["meta", "COMMENT meta"] {
         let text = format!("#+title: Review\n* {heading}\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: WAITING\n:END:\n* Body\n");
         let facts = SourceFacts::build(&text, None).unwrap();
+        let state_key = text.find("TODO_STATE").unwrap();
+        let state_value = text.find("WAITING").unwrap();
         assert_eq!(
             facts.card_metadata(),
             Some(CardMetadata {
@@ -214,6 +216,10 @@ fn card_metadata_requires_its_own_proven_meta_drawer() {
                 depends_on: None,
                 groups_span: None,
                 depends_on_span: None,
+                state_span: Some(PropertySpan {
+                    key: (state_key, state_key + "TODO_STATE".len()),
+                    value: (state_value, state_value + "WAITING".len()),
+                }),
             })
         );
         let state = text.find(":TODO_STATE:").unwrap();
@@ -447,4 +453,20 @@ fn canonical_fold_queries_are_prepared_once_and_allocate_nothing() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn title_span_names_the_first_valued_title_line() {
+    let text = "#+TITLE:\n# note\n  #+Title:   Real *title*  \n#+title: Later\n";
+    let facts = SourceFacts::build(text, None).unwrap();
+    let span = facts.title_span().unwrap();
+    assert_eq!(&text[span.key.0..span.key.1], "Title");
+    assert_eq!(&text[span.key.1..span.key.1 + 1], ":");
+    assert_eq!(&text[span.value.0..span.value.1], "Real *title*");
+    assert_eq!(
+        SourceFacts::build("* Heading\n", None)
+            .unwrap()
+            .title_span(),
+        None
+    );
 }

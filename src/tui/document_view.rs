@@ -436,7 +436,7 @@ impl App {
         } else {
             app.reflow(width, height);
         }
-        app.start_below_leading_rows();
+        app.start_on_first_row();
         app
     }
 
@@ -462,7 +462,7 @@ impl App {
             buffer,
         );
         app.prepare_retained_render(width, height, permit)?;
-        app.start_below_leading_rows();
+        app.start_on_first_row();
         Ok(app)
     }
 
@@ -653,16 +653,12 @@ impl App {
         }
     }
 
-    /// A new window's point starts on the first row that has source
-    /// authority. The leading rows (the title row) map to no source line, so
-    /// point on one has no proven cell: the cursor is hidden and character
-    /// and row movement refuse to start. The title stays visible above.
-    /// Later commands may still put point on the title row deliberately.
-    fn start_below_leading_rows(&mut self) {
-        let leading = self.leading_rows();
-        if self.cursor < leading && leading < self.view.row_count() {
-            self.set_point_row(leading);
-            self.keep_point_visible();
+    /// A new window's point starts on the first row, as in Emacs: the
+    /// metadata rows ([`crate::render::MetaRows`]) are ordinary text, so
+    /// point there is a position like any other.
+    fn start_on_first_row(&mut self) {
+        if self.cursor == 0 && self.point.is_none() {
+            self.set_point_row(0);
         }
     }
 }

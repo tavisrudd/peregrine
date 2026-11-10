@@ -923,58 +923,52 @@ fn whitespace_and_empty_rows_have_proved_keyboard_stops() {
 }
 
 #[test]
-fn new_window_point_starts_below_the_title_row_so_the_cursor_shows_and_moves() {
+fn new_window_point_starts_on_the_title_row_so_the_cursor_shows_and_moves() {
     for text in [
         "#+title: T\n\nIntro text.\n\n* H\nBody.\n",
         "#+title: T\n* H\nBody.\n",
     ] {
-        let first = text.find("Intro").or_else(|| text.find("* H")).unwrap();
         let mut nav = document(text, "cursor.org", 80);
-        // The title row exists but is not where point starts.
+        // The title row is ordinary text rendered from the title line.
         let (canvas, witness) = present(&mut nav, 80);
-        assert!(nav.app.view.plain_row(0).starts_with("Title:"));
-        let (column, row) = canvas.cursor().expect("cursor is visible below the title");
-        assert!(row > nav.app.top, "cursor sits below the title row");
+        assert!(nav.app.view.plain_row(0).starts_with("Title: T"));
+        assert_eq!(nav.app.cursor, 0);
+        let (column, row) = canvas.cursor().expect("cursor shows on the title row");
         let hit = canvas.cursor_point().expect("cursor has a source point");
-        assert_eq!(hit.byte, first);
+        assert!(hit.byte <= text.find(':').unwrap(), "{hit:?}");
         let state = CursorState {
             target: canvas.positions.cell_for_hit(&witness, hit).unwrap(),
             goal_column: None,
         };
         assert_eq!((state.target.column, state.target.row), (column, row));
         let down = step(&canvas, &witness, state, CursorCommand::NextRow);
-        assert!(down.target.row > row, "first Down moves off the first row");
+        assert!(down.target.row > row, "first Down moves off the title row");
     }
 }
 
 #[test]
-fn motion_from_the_title_row_starts_at_the_nearest_content_cell() {
+fn motion_reaches_every_letter_of_the_title_row() {
     use super::cursor_dispatch::nearest_start;
-    let text = "#+title: T\n\nIntro text.\n\n* H\nBody.\n";
-    let first = text.find("Intro").unwrap();
-    for command in [
-        CursorCommand::NextRow,
-        CursorCommand::ForwardCell,
-        CursorCommand::PreviousRow,
-        CursorCommand::BackwardCell,
-    ] {
-        let mut nav = document(text, "cursor.org", 80);
-        // beginning-of-buffer leaves point deliberately on the title row.
-        nav.app.set_point_row(0);
-        let (canvas, witness) = present(&mut nav, 80);
-        assert!(nav.app.view.plain_row(0).starts_with("Title:"));
-        assert_eq!(canvas.cursor(), None, "title row has no cursor cell");
-        let point = nearest_start(&nav.app, &canvas.positions, &witness, command)
-            .expect("motion has a nearest proven cell");
-        assert_eq!(point.target.hit.byte, first, "{command:?}");
-        super::cursor_dispatch::install_stop(&mut nav.app, point, true);
-        let (canvas, _) = present(&mut nav, 80);
-        assert!(canvas.cursor().is_some(), "{command:?} shows the cursor");
-        assert_eq!(canvas.cursor_point().map(|hit| hit.byte), Some(first));
-    }
-    // A point with source authority never takes this path.
+    let text = "#+title: Two words\n\nIntro text.\n\n* H\nBody.\n";
     let mut nav = document(text, "cursor.org", 80);
+    nav.app.set_point_row(0);
     let (canvas, witness) = present(&mut nav, 80);
+    assert_eq!(nav.app.view.plain_row(0), "Title: Two words");
+    let start = canvas.cursor_point().expect("title row has a cursor cell");
+    let mut state = CursorState {
+        target: canvas.positions.cell_for_hit(&witness, start).unwrap(),
+        goal_column: None,
+    };
+    let mut columns = vec![state.target.column];
+    for _ in 0.."Title: Two words".len() - 1 {
+        state = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+        columns.push(state.target.column);
+    }
+    let expected: Vec<_> = (columns[0]..columns[0] + "Title: Two words".len()).collect();
+    assert_eq!(columns, expected, "every glyph is a stop");
+    let words = text.find("words").unwrap();
+    assert_eq!(state.target.hit.byte, words + "words".len() - 1);
+    // A point with source authority takes no nearest-cell start.
     assert!(nearest_start(
         &nav.app,
         &canvas.positions,

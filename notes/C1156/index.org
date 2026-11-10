@@ -77,3 +77,54 @@ rendering without asking Tavis).
 :END:
 
 Render the title row from the file, update plain output, and remove the splicing helpers.
+
+Delivered: the =Title:= row is the renderer's own first row, written by the
+shared metadata row writer that slice 2 added for the card rows,
+[[file-rev:282210a0b:src/render/card_rows.rs][src/render/card_rows.rs]], now
+=src/render/meta_rows.rs= as it writes all of them (=MetaRows=). The structural scan records the first
+valued =#+title:= line (=SourceFacts::title_span=); =#+= is hidden syntax, the
+keyword's letters are relabelled one replacement per changed letter, the card
+state is copied from the drawer in its keyword face, and the title value renders
+its markup through the one nested render =plain_title_text_in= already used,
+its runs and drawn links moved onto the value's bytes. So hidden emphasis
+markers are hidden runs, a link in the title is an ordinary =Drawn::link=, and
+every letter of the label, state and title is a stop that motion, search and
+clicks reach. The row wraps under its value instead of being cut with =…=. A
+new window's point starts on the first row (=App::start_on_first_row=).
+=org_title_row_in=, =prepend_org_leading_rows=, =distinct_org_title= and the
+guard's =SplicedTitleRow= entry are gone; the allowlist holds only the
+pending indicators and the unproven LaTeX frame.
+
+Supervisor's calls (2026-11-09), under the recorded decisions:
+- A title with markup or links renders it as the same text renders in the body,
+  in each output style; =C1066= and =C1170= (titles naming =*log*= and =*help*=)
+  are test fixtures.
+- The viewer's rule stays: no title row when the first heading already contains
+  the title, ignoring case; plain output uses the same rule.
+- The plain header prints the title line above the path only when the body
+  shows no =Title:= row, a generic rule, so Markdown keeps its header title.
+  The second call also said plain output then shows no title line for a file
+  whose first heading holds the title; that contradicts the third call, and the
+  third, generic rule is what is implemented: such a file keeps its header
+  title line, as today.
+
+Paths beyond the slice: =src/tui.rs= (imports), =src/tui/cursor_tests.rs=,
+=src/tui/alloc_regression.rs=, =src/tui/tests/chrome.rs=,
+=src/tui/tests/link_hits.rs=, =src/tui/tests/title.rs=,
+=src/tui/document_view/chrome/tests.rs=, =src/render/conversion.rs= (a
+test-only helper), =src/render/recipe_queries.rs= and =tests/stdin_input.rs=,
+for tests that asserted the old title-row exceptions or spliced a =Title:=
+row; and =docs/context/drawing-and-input.org=, whose title-row notes became
+untrue. =index_rows_in= now accepts links on any leading row without a
+source line, which only the metadata rows are, instead of card IDs only.
+
+Open, left to later slices or recorded here:
+- A resize or other replacing relayout restores a point on the title row to
+  the row's start (=Point::Leading=), as for the card rows;
+  [[file:../C1158/index.org][C1158]] replaces that with the position.
+- A viewport preview slice that ends before a far-down =#+title:= line has no
+  title row, so the preview can lack the row the full render has. Titles sit at
+  the top in practice; the test that put one past 64 KiB now puts it near the top.
+- The first-heading rule skips the meta heading whether or not =d= shows it;
+  before, with =d= on, the meta heading counted as the first heading.
+- A control character in the state shows as =?= in the viewer, as before.

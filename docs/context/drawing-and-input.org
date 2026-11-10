@@ -757,15 +757,14 @@ Tree-only views and viewport previews answer with their selected position.
   companion snapshots shared by reload and geometry adoption. Buffer folds and
   marks are captured once; each window retains its own presentation state.
   Viewport anchors preserve scrolling independently of point and fall back to
-  its captured screen offset when an anchor disappears. Leading title rows
-  retain their position without inventing a source location. A new window's
-  point starts on the first row below them (=start_below_leading_rows=), since a
-  point on a row with no source authority has no proven cell: the cursor would be
-  hidden and character and row movement refused. A command can still put point
-  on the title row (=g s=); the cursor stays hidden there, and the first
-  character or row command starts from the nearest proven cell
+  its captured screen offset when an anchor disappears. Leading metadata rows
+  (the =Title:= and card rows) retain their row without inventing a source
+  location. A new window's point starts on the first row
+  (=App::start_on_first_row=): those rows are rendered from the file's bytes,
+  so point there is an ordinary position. A point that is unset on such a row
+  still starts its first character or row command from the nearest proven cell
   (=cursor_dispatch::nearest_start=: first cell at or after the row, last at or
-  before it for backward commands). Highlight capture
+  before it for backward commands), until C1158 retires that rule. Highlight capture
   observes movement since the last draw before carrying the existing state.
   Its shared tree-search capture retains direction, input position, selected
   node and independent cancellation selection/top through immutable anchors.
@@ -2356,15 +2355,13 @@ the background pass's attachment. No authority is cached across passes.
   pulse. An already-paced deadline frame skips result-collection sleeps and
   returns to the next deadline when no input is ready; echo and which-key waits
   cannot stretch that frame. Ready input retains the ordinary dispatch path.
-- The shared =org_title_row= prepends a card's optional =TODO_STATE= from its
-  mode capability. =ParagraphLayout::keyword_face= resolves the full canonical
-  state before width clipping, using named TODO faces; unsupported names
-  have no added face. A custom =#+TODO= declaration alone does not supply a
-  title face through its TODO/DONE kind. The prefix shares the existing single title-row width
-  budget and full/preview preparation helper. Title suppression, narrowing and
-  source-free correspondence remain unchanged. Warm metadata lookup borrows
-  canonical facts, and a warmed relayout allocation gate bounds prefix creation
-  to the measured styled-title preparation cost.
+- The renderer's =Title:= row (=src/render/meta_rows.rs=) shows a card's
+  optional =TODO_STATE= before the title, copied from the drawer.
+  =ParagraphLayout::keyword_face_in= picks its face from the full state, using
+  named TODO faces; unsupported names have no added face. A custom =#+TODO=
+  declaration alone does not supply a title face through its TODO/DONE kind.
+  Warm metadata lookup borrows canonical facts, and a warmed relayout
+  allocation gate bounds the title row's cost.
 - A heading title shown as a label (breadcrumb, heading search and hover
   path, mark picker context, document title) is the display form from
   =title_label_checked= in =src/render.rs=, computed once in canonical heading
@@ -2453,9 +2450,10 @@ the background pass's attachment. No authority is cached across passes.
     table cells out again at 54 and 100 columns in turn: the fused render
     into the window's arenas and the row index (rows, plain rows, link
     hits) allocate nothing. Debt, held to a ceiling of 40 allocations over
-    four relayouts: a document with a title row and source blocks builds
-    the title row's text (=org_title_row=, then =prepend_org_title_row=)
-    and the list of highlighted blocks again on every relayout.
+    four relayouts: a document with a title row and source blocks decides
+    whether the title shows (its plain text against the first heading's),
+    renders a title with markup once, and builds the list of highlighted
+    blocks again on every relayout.
   Paths the regressions do not enter are not held to zero: a frame with an
   active search or tree search formats its label and compiles its matcher;
   uncached transformed rows also collect match ranges. Picker panels are not measured.

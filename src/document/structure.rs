@@ -69,6 +69,7 @@ pub(crate) struct SourceFacts {
     properties: Vec<Property>,
     len: usize,
     card: Option<CardProperties>,
+    title: Option<TitleSpan>,
     base_directories: Vec<BaseDirectory>,
 }
 struct Property {
@@ -86,6 +87,37 @@ struct Property {
 pub(crate) struct PropertySpan {
     pub(crate) key: (usize, usize),
     pub(crate) value: (usize, usize),
+}
+
+/// Where the document's `#+title:` line has its keyword letters (`title`,
+/// after `#+`, before the colon) and its trimmed value, as byte ranges: the
+/// first such line with a value, as [`crate::render::document_title`] reads it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TitleSpan {
+    pub(crate) key: (usize, usize),
+    pub(crate) value: (usize, usize),
+}
+
+impl TitleSpan {
+    /// The title keyword on the text line `text` at `offset`, if it is one.
+    fn of_line(text: &str, offset: usize) -> Option<Self> {
+        let trimmed = text.trim_start();
+        let lead = text.len() - trimmed.len();
+        let (keyword, value) = trimmed.trim_end().split_once(':')?;
+        if !keyword.eq_ignore_ascii_case("#+title") {
+            return None;
+        }
+        let shown = value.trim();
+        if shown.is_empty() {
+            return None;
+        }
+        let key = offset + lead + 2;
+        let value = offset + lead + keyword.len() + 1 + (value.len() - value.trim_start().len());
+        Some(Self {
+            key: (key, offset + lead + keyword.len()),
+            value: (value, value + shown.len()),
+        })
+    }
 }
 
 /// Immutable effective directory or authored error; cloning only retains its owner.
@@ -152,6 +184,8 @@ pub(crate) struct CardMetadata<'a> {
     pub(crate) groups: Option<&'a str>,
     /// Raw `:DEPENDS_ON:` value; see [`is_card_id`].
     pub(crate) depends_on: Option<&'a str>,
+    /// Where the `:TODO_STATE:` key and value are, for the title row.
+    pub(crate) state_span: Option<PropertySpan>,
     /// Where the `:GROUPS:` and `:DEPENDS_ON:` keys and values are, for the
     /// card rows the renderer presents from those bytes.
     pub(crate) groups_span: Option<PropertySpan>,
@@ -468,6 +502,7 @@ impl SourceFacts {
         let mut properties = Vec::new();
         let mut drawer_properties = Vec::new();
         let mut folds = crate::org_scan::FoldFacts::default();
+        let mut title = None;
         let mut scanner = crate::org_scan::structure(source).buffered_drawers();
         while let Some(line) = scanner.next_checked(&mut check)? {
             folds.push_checked(line, &mut check)?;
@@ -558,6 +593,13 @@ impl SourceFacts {
                         }
                         properties.push(property);
                     }
+                }
+                crate::org_scan::LineKind::Text
+                    if title.is_none()
+                        && !literals.overlaps(line.offset, line.offset + line.text.len()) =>
+                {
+                    title = TitleSpan::of_line(line.text, line.offset);
+                    crate::render::TodoKeywords::admit_line(&mut todo, line);
                 }
                 _ => crate::render::TodoKeywords::admit_line(&mut todo, line),
             }
@@ -725,8 +767,15 @@ impl SourceFacts {
             properties,
             len: source.len(),
             card,
+            title,
         })
     }
+
+    /// The document's `#+title:` line, when it has one.
+    pub(crate) fn title_span(&self) -> Option<TitleSpan> {
+        self.title
+    }
+
     /// Canonical heading facts in a section; visibility does not delete facts.
     pub(crate) fn headings_in_range(
         &self,
@@ -775,6 +824,7 @@ impl SourceFacts {
             depends_on: value(card.depends_on),
             groups_span: span(card.groups),
             depends_on_span: span(card.depends_on),
+            state_span: span(card.state),
         })
     }
 

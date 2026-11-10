@@ -1523,11 +1523,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.first_lines.reserve(rows);
             self.last_lines.reserve(rows);
         }
-        let card_rows = super::card_rows::write::<MAPPED>(
+        let card_rows = super::meta_rows::write::<MAPPED>(
             card,
             source,
             theme,
             color,
+            layout,
             ctx.width,
             row_limit,
             &mut self.text,

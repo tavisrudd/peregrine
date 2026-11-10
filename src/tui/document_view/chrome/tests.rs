@@ -1,5 +1,6 @@
 use super::*;
 use crate::tui::canvas::{Canvas, Rect};
+use crate::tui::label_width;
 
 fn draw_header(app: &mut App, width: usize) -> Canvas {
     let row = app

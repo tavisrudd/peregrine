@@ -10,7 +10,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
     let source = "#+TITLE: A long review title that retains its original text and Unicode λ detail\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: DONE\n:END:\n* Body\nParagraph.\n";
     for width in [100, 54] {
         let app = App::new(source, Path::new("ordinary-name.org"), width, 24);
-        let title = crate::tui::org_title_row(&app, true, width).unwrap();
+        let title = app.rows()[0].to_owned();
         assert!(pere_text::strip_ansi(&title).starts_with("Title: DONE A long review title"));
         let mut canvas = Canvas::new(width, 1);
         canvas.text(0, 0, &title, width);
@@ -21,9 +21,15 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
             canvas.palette.rgb_of(canvas.row(0)[7].fg),
             crate::tui::faces::ORG_DONE.get().fg
         );
-        assert!(crate::tui::label_width(&pere_text::strip_ansi(&title)) <= width);
         assert_eq!(app.view.source_lines[0], None);
-        assert!(crate::tui::org_title_row(&app, false, width).is_none());
+        // The long title wraps within the window instead of being cut.
+        let rows = app.plain_rows();
+        let body = rows.iter().position(|row| row.contains("Body")).unwrap();
+        for row in &rows[..body] {
+            assert!(crate::tui::label_width(row) <= width, "{width}: {row}");
+            assert!(!row.contains('…'), "{width}: {row}");
+        }
+        assert!(rows[..body].iter().any(|row| row.contains("detail")));
         let preview = app
             .prepare_viewport_preview(false, &Default::default(), Some(1))
             .unwrap();
@@ -31,16 +37,6 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
             pere_text::strip_ansi(&preview.lines[0]),
             pere_text::strip_ansi(&app.rows()[0])
         );
-        let clipped = crate::tui::org_title_row(&app, true, 9).unwrap();
-        let mut clipped_canvas = Canvas::new(9, 1);
-        clipped_canvas.text(0, 0, &clipped, 9);
-        assert_eq!(
-            clipped_canvas.palette.rgb_of(clipped_canvas.row(0)[7].fg),
-            crate::tui::faces::ORG_DONE.get().fg
-        );
-        assert!(crate::tui::label_width(&pere_text::strip_ansi(&clipped)) <= 9);
-        let tiny = crate::tui::org_title_row(&app, true, 7).unwrap();
-        assert_eq!(pere_text::strip_ansi(&tiny), "Title: ");
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
                 std::hint::black_box(app.buffer.prepared_document().card_metadata());
@@ -56,9 +52,10 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
     ] {
         let changed = source.replace(":TODO_STATE: DONE", property);
         let app = App::new(&changed, Path::new("x.org"), 100, 24);
+        let row = &app.plain_rows()[0];
         assert!(
-            pere_text::strip_ansi(&crate::tui::org_title_row(&app, true, 100).unwrap())
-                .starts_with(&format!("Title: {prefix}A long"))
+            row.starts_with(&format!("Title: {prefix}A long")),
+            "{row:?}"
         );
     }
     let ordinary = source.replace(":CARD_ID: C483\n", "");
@@ -189,10 +186,7 @@ fn distinct_org_title_is_a_scrollable_first_row() {
         80,
         24,
     );
-    assert_eq!(
-        crate::tui::distinct_org_title(&distinct).as_deref(),
-        Some("Project review")
-    );
+    assert_eq!(distinct.plain_rows()[0], "Title: Project review");
     assert!(distinct.rows()[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
     assert!(distinct.rows()[0].contains("Project review"));
     assert_eq!(distinct.view.source_lines[0], None);
@@ -206,7 +200,6 @@ fn distinct_org_title_is_a_scrollable_first_row() {
         80,
         24,
     );
-    assert_eq!(crate::tui::distinct_org_title(&repeated), None);
     assert!(!repeated.rows()[0].contains("Title:"));
 }
 
@@ -353,8 +346,18 @@ fn title_row_renders_markup_and_shortens_at_narrow_width() {
         plain_rows(&app)[0].trim_end(),
         "Title: Read the example with bold and code"
     );
-    assert!(!app.rows()[0].contains("\x1b[1;4;38;2;81;175;239m"));
-    assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
+    // The title's link is an ordinary link on its row.
+    let hits = app.link_hits();
+    let link = hits.iter().find(|hit| hit.row == 0).unwrap();
+    assert_eq!(link.target, "https://example.com");
+    assert_eq!(
+        plain_rows(&app)[0]
+            .chars()
+            .skip(link.start)
+            .take(link.end - link.start)
+            .collect::<String>(),
+        "the example"
+    );
     assert_eq!(
         crate::render::plain_title_text("* Not a heading"),
         "* Not a heading"
@@ -364,15 +367,13 @@ fn title_row_renders_markup_and_shortens_at_narrow_width() {
         "- Not a list"
     );
     assert_eq!(crate::render::plain_title_text("[[]]"), "");
-    assert_eq!(
-        crate::tui::distinct_org_title(&App::new(
-            "#+TITLE: [[]]\n* Root\n",
-            Path::new("x.org"),
-            80,
-            24
-        )),
-        None
-    );
+    assert!(!plain_rows(&App::new(
+        "#+TITLE: [[]]\n* Root\n",
+        Path::new("x.org"),
+        80,
+        24
+    ))[0]
+        .contains("Title:"));
 
     let wide_title = format!("{}end", "Wide title words ".repeat(8));
     assert!(wide_title.len() > 130);
@@ -393,20 +394,31 @@ fn title_row_renders_markup_and_shortens_at_narrow_width() {
     );
     for width in [21, 30, 54] {
         let app = App::new(&long, Path::new("x.org"), width, 18);
-        let row = plain_rows(&app)[0].trim_end().to_owned();
-        assert!(row.starts_with("Title: Long title"), "{row}");
-        assert!(row.ends_with('…'), "{row}");
-        assert!(crate::tui::label_width(&row) <= crate::tui::window::render_width(width));
+        let rows = plain_rows(&app);
+        assert!(rows[0].starts_with("Title: Long title"), "{rows:?}");
+        let title: Vec<_> = rows
+            .iter()
+            .take_while(|row| !row.contains("Root"))
+            .collect();
+        assert!(title.len() > 1, "a long title wraps: {rows:?}");
+        for row in &title {
+            assert!(!row.contains('…'), "{row}");
+            assert!(
+                crate::tui::label_width(row.trim_end()) <= crate::tui::window::render_width(width)
+            );
+        }
     }
 }
 
 #[test]
 fn title_row_preview_and_full_render_agree() {
+    // The title row's bytes must be inside the preview slice for it to
+    // show there; a title line far below the top is outside it.
     let body = "Body text that fills the preview window.\n".repeat(2000);
-    let source = format!("* Alpha\n{body}#+TITLE: Far title\n");
+    let source = format!("* Alpha\n#+TITLE: Near title\n{body}");
     assert!(source.len() > 64 * 1024);
     let app = App::new(&source, Path::new("x.org"), 80, 22);
-    assert!(plain_rows(&app)[0].starts_with("Title: Far title"));
+    assert!(plain_rows(&app)[0].starts_with("Title: Near title"));
     let preview = app
         .prepare_viewport_preview(false, &Default::default(), Some(3))
         .unwrap();
@@ -419,7 +431,12 @@ fn title_row_preview_and_full_render_agree() {
         );
         assert_eq!(preview.source_lines[row], app.view.source_lines[row]);
     }
-    assert_eq!(preview.source_lines[preview.cursor], Some(3));
+    assert_eq!(
+        preview.source_lines[preview.cursor],
+        app.view
+            .first_row_at_or_after(3)
+            .and_then(|row| app.view.source_lines[row])
+    );
 
     let earlier = "* Earlier\nEarlier body.\n".repeat(50);
     let section = "* Target\n#+TITLE: Doc title\nTarget body.\n";
@@ -498,8 +515,9 @@ fn title_row_preview_from_the_top_keeps_title_and_cursor() {
     let path = Path::new("x.org");
     let mut app = App::new(&source, path, 80, 22);
     assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
-    // A new window starts below the title; a command can still put point on it.
-    assert_eq!(app.cursor, 1);
+    // A new window starts on the title row.
+    assert_eq!(app.cursor, 0);
+    assert!(app.source_point().is_some());
     app.set_point_row(0);
     let preview = app
         .prepare_viewport_preview(false, &Default::default(), None)
@@ -562,31 +580,10 @@ fn title_row_keeps_marks_and_position() {
         late.cursor = row;
         assert!(late.position_indicator().starts_with("1/"));
     }
-    late.cursor = intro;
+    late.set_point_row(intro);
     late.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     late.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(late.cursor, intro);
-}
-
-#[test]
-fn distinct_org_title_suppression_boundaries() {
-    let title = |source: &str| {
-        let app = App::new(source, Path::new("x.org"), 80, 24);
-        crate::tui::distinct_org_title(&app)
-    };
-    assert_eq!(title("#+TITLE: Alpha\n* Alpha\n"), None);
-    assert_eq!(title("#+TITLE: alpha plan\n* ALPHA PLAN\n"), None);
-    assert_eq!(title("#+TITLE: Plan\n* TODO The plan for today\n"), None);
-    assert_eq!(
-        title("#+TITLE: Plan for today\n* Plan\n").as_deref(),
-        Some("Plan for today")
-    );
-    assert_eq!(title("#+TITLE: Notes\nBody.\n").as_deref(), Some("Notes"));
-    assert_eq!(
-        title("#+TITLE: [[https://example.com][Alpha]]\n* Alpha\n"),
-        None
-    );
-    assert_eq!(title("Body.\n* Alpha\n"), None);
 }
 
 #[test]

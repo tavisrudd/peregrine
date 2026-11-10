@@ -825,14 +825,13 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
             .position(first, crate::document::Affinity::Before)
             .unwrap();
         let row = output.row_for_position(&document, 0, &position).unwrap();
-        // Title insertion rebuilds row/source indices, rather than reusing
-        // indices that describe the previous emitted image.
-        // The row reads as the TUI's spliced title row, which the
-        // readable-glyph guard allows until C1156.
-        output.text.insert_str(0, "Title:\n");
+        // Inserting a row rebuilds row/source indices, rather than reusing
+        // indices that describe the previous emitted image. The row is
+        // blank, which the readable-glyph guard passes.
+        output.text.insert(0, '\n');
         for run in &mut output.provenance {
-            run.rendered.start += 7;
-            run.rendered.end += 7;
+            run.rendered.start += 1;
+            run.rendered.end += 1;
         }
         output.source_first_lines.insert(0, None);
         output.source_lines.insert(0, None);
@@ -1798,9 +1797,7 @@ fn readable_glyph_window_rows(
         layout,
         literals: document.literals().view(0..source.len()),
         todo: Some(document.todo_keywords()),
-        card: document
-            .card_metadata()
-            .and_then(|card| CardRows::of(&card, source.len())),
+        card: MetaRows::of(document, source.len(), crate::tui::faces::current()),
     };
     let mut production = RenderOutput::default();
     let mut renderer = PositionRenderer::default();
@@ -1937,6 +1934,15 @@ fn readable_glyph_guard_holds_on_card_titled_table_block_and_generated_rows() {
             GlyphAllowance::UnprovenFrame
         ]
     );
+    // The title rows were painted, with the card's state.
+    assert!(
+        painted.contains("Title: STARTED C7 — Card title"),
+        "no card Title: row painted"
+    );
+    assert!(
+        painted.contains("Title: Distinct title"),
+        "no Title: row painted"
+    );
     // The card rows were painted, from a value with a space-separated ID
     // list, a tab and a word that is not a card ID.
     assert!(
@@ -1967,7 +1973,7 @@ fn readable_glyph_splice(output: &mut crate::render::RenderOutput, rows: &str) {
 }
 
 #[test]
-fn readable_glyph_guard_reports_unbacked_text_and_allows_only_spliced_rows() {
+fn readable_glyph_guard_reports_unbacked_text_and_allows_no_spliced_rows() {
     use crate::{
         document::OutlineDocument,
         folds::Folds,
@@ -2009,31 +2015,20 @@ fn readable_glyph_guard_reports_unbacked_text_and_allows_only_spliced_rows() {
     output.index_rows();
     assert_eq!(audit(&output).0, Some(UnbackedGlyph { row: 1, glyph: 'b' }));
 
-    // Today's spliced title row is allowed, by name.
-    let mut output = fresh();
-    readable_glyph_splice(&mut output, "Title: STARTED Card\n");
-    output.index_rows();
-    assert_eq!(
-        audit(&output),
-        (
-            None,
-            vec![
-                (0, GlyphAllowance::SplicedTitleRow),
-                (1, GlyphAllowance::PendingIndicator),
-            ]
-        )
-    );
-
-    // Any other leading row without a source is new sourceless text,
-    // including a card row: the renderer writes those from the drawer.
-    for (row, glyph) in [("Summary: words\n", 'S'), ("Groups: C8, C9\n", 'G')] {
+    // A leading row without a source is new sourceless text, the title and
+    // card rows included: the renderer writes those from the file.
+    for (row, glyph) in [
+        ("Title: STARTED Card\n", 'T'),
+        ("Summary: words\n", 'S'),
+        ("Groups: C8, C9\n", 'G'),
+    ] {
         let mut output = fresh();
         readable_glyph_splice(&mut output, row);
         output.index_rows();
         assert_eq!(audit(&output).0, Some(UnbackedGlyph { row: 0, glyph }));
     }
 
-    // A label row is allowed only above the first source row.
+    // A label row below the first source row is unbacked too.
     let mut output = fresh();
     output.text.push_str("Title: late\n");
     output.source_lines.push(None);

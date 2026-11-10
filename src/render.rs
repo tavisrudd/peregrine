@@ -4,20 +4,20 @@
 //! about terminals, input or the event loop.
 
 mod backlinks;
-mod card_rows;
 mod code;
 pub(crate) mod conversion;
 mod fused;
+mod meta_rows;
 pub(crate) mod provenance;
 #[cfg(test)]
 mod recipe_queries;
 mod table;
 
 pub(crate) use backlinks::backlinks;
-pub(crate) use card_rows::CardRows;
 use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 pub(crate) use fused::Unsupported;
+pub(crate) use meta_rows::MetaRows;
 use table::table_layouts;
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
@@ -703,7 +703,7 @@ pub(crate) struct HeadingRow {
 pub(crate) struct Drawn {
     pub(crate) target: (usize, usize),
     pub(crate) anchor: bool,
-    /// A card ID on a card row ([`CardRows`]): `target` is the ID's own
+    /// A card ID on a card row ([`MetaRows`]): `target` is the ID's own
     /// bytes, and it links to that card's file ([`card_link_target`]).
     pub(crate) card: bool,
 }
@@ -864,9 +864,6 @@ pub(crate) struct RenderOutput {
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum GlyphAllowance {
-    /// The `Title:` row the TUI splices above a titled Org file's rows
-    /// (`prepend_org_leading_rows`); C1156 renders it from the file.
-    SplicedTitleRow,
     /// A heading level number or a TODO marker beside its keyword, painted
     /// as decoration; C1160 makes them readable text.
     PendingIndicator,
@@ -875,14 +872,6 @@ pub(crate) enum GlyphAllowance {
     /// (`\begin{equation}`): its name and body rows carry no runs at all, so
     /// point cannot reach them. No card removes it yet.
     UnprovenFrame,
-}
-
-#[cfg(test)]
-impl GlyphAllowance {
-    /// The allowance of a leading row without a source line, by its label.
-    fn spliced_row(text: &str) -> Option<Self> {
-        text.starts_with("Title:").then_some(Self::SplicedTitleRow)
-    }
 }
 
 /// A painted glyph that breaks the readable-glyph invariant.
@@ -910,6 +899,8 @@ impl RenderOutput {
     pub(crate) fn drawn_target(&self, drawn: Drawn, source: &str) -> String {
         drawn.target_text(source)
     }
+    /// Moves the position layout `bytes` later, for tests that splice rows.
+    #[cfg(test)]
     pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
         self.conversion_layout.shift(bytes);
     }
@@ -1912,6 +1903,12 @@ impl RenderOutput {
             source_first_lines.get(row).copied().flatten().is_some()
                 && source_lines.get(row).copied().flatten().is_some()
         };
+        // The metadata rows ([`MetaRows`]) lead the render without source
+        // lines; their links are their own bytes.
+        let leading = (0..source_lines.len())
+            .find(|row| mapped(*row))
+            .unwrap_or(source_lines.len());
+        let linked = |row: usize| row < leading || mapped(row);
         let mut next_link = 0;
         let mut next_anchor = 0;
         let mut take = |anchor: bool| {
@@ -2003,7 +2000,7 @@ impl RenderOutput {
                             }
                         }
                     } else if sequence == link {
-                        active = take(false).filter(|entry| entry.card || mapped(row));
+                        active = take(false).filter(|_| linked(row));
                         if borders > 0 {
                             let cell = borders - 1;
                             if cell_links.len() <= cell {
@@ -2221,15 +2218,9 @@ impl RenderOutput {
     ) -> Option<UnbackedGlyph> {
         let runs = &self.index.position_runs;
         let mut next = 0;
-        let mut leading = true;
         let mut unproven_frame = false;
         for (row, &(start, end)) in self.index.plain_rows.iter().enumerate() {
             let text = &self.index.plain[start..end];
-            leading &= self.source_lines.get(row).copied().flatten().is_none();
-            if let Some(allowance) = leading.then(|| GlyphAllowance::spliced_row(text)).flatten() {
-                allowed(row, allowance);
-                continue;
-            }
             // The label of a block frame's top row, `╭─ label ─…╮`.
             let frame_label = text.trim_start().strip_prefix("╭─").map(|rest| {
                 let label = text.len() - rest.len();
@@ -7701,9 +7692,9 @@ pub(crate) struct RenderInput<'a> {
     /// declare them outside it; `None` reads the declarations of `source`
     /// itself.
     pub(crate) todo: Option<&'a TodoKeywords>,
-    /// The card rows written above the rows of `source`, for a render that
-    /// starts at a card document's first byte.
-    pub(crate) card: Option<CardRows>,
+    /// The metadata rows (title and card rows) written above the rows of
+    /// `source`, for a render that starts at its document's first byte.
+    pub(crate) card: Option<MetaRows>,
 }
 
 /// The renderer: the fused single pass ([`fused`]) with its arenas, kept
@@ -7884,7 +7875,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
-    card: Option<CardRows>,
+    card: Option<MetaRows>,
     theme: &'static faces::ResolvedTheme,
 ) -> RenderOutput {
     let mut out = RenderOutput::default();
@@ -8076,11 +8067,12 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
         };
     }
-    let card_rows = card_rows::write::<MAPPED>(
+    let card_rows = meta_rows::write::<MAPPED>(
         card,
         source,
         theme,
         color,
+        layout,
         width,
         row_limit,
         &mut out,
@@ -9632,6 +9624,12 @@ pub(crate) fn plain_title_text_in<'a>(
         .0
 }
 
+/// The characters that can start markup in a title: a title without any
+/// shows as it is typed.
+const TITLE_MARKUP: &[char] = &[
+    '[', '<', '*', '/', '_', '=', '~', '+', '\\', '$', '^', '@', '{',
+];
+
 fn title_label_with_links<'a>(
     title: &'a str,
     base: usize,
@@ -9641,11 +9639,8 @@ fn title_label_with_links<'a>(
     theme: &'static faces::ResolvedTheme,
 ) -> Result<PreparedTitle<'a>, String> {
     check()?;
-    const MARKUP: &[char] = &[
-        '[', '<', '*', '/', '_', '=', '~', '+', '\\', '$', '^', '@', '{',
-    ];
     let linked = record && (title.contains("[[") || title.contains("://"));
-    if !title.contains(MARKUP) && !linked {
+    if !title.contains(TITLE_MARKUP) && !linked {
         return Ok((Cow::Borrowed(title), None));
     }
     let input = format!("x {title}");
@@ -9740,8 +9735,9 @@ pub(crate) fn render_document(
     render_document_with_card(source, None, literals, path, None, layout, width, color)
 }
 
-/// The plain or `--pretty` output of a whole document: its title and path
-/// header, then its rows, starting with a card's rows ([`CardRows`]).
+/// The plain or `--pretty` output of a whole document: its path header,
+/// then its rows, starting with its metadata rows ([`MetaRows`]). The header
+/// prints the title above the path only when the rows show no `Title:` row.
 pub(crate) fn render_document_named(
     document: &crate::document::OutlineDocument,
     literals: LiteralView<'_>,
@@ -9751,16 +9747,14 @@ pub(crate) fn render_document_named(
     width: usize,
     color: bool,
 ) -> String {
-    let card = document
-        .card_metadata()
-        .and_then(|card| CardRows::of(&card, document.len()));
-    render_document_with_card(document, card, literals, path, name, layout, width, color)
+    let rows = MetaRows::of(document, document.len(), faces::current());
+    render_document_with_card(document, rows, literals, path, name, layout, width, color)
 }
 
-#[allow(clippy::too_many_arguments)] // The document, its card rows and the output's inputs.
+#[allow(clippy::too_many_arguments)] // The document, its metadata rows and the output's inputs.
 fn render_document_with_card(
     source: &str,
-    card: Option<CardRows>,
+    card: Option<MetaRows>,
     literals: LiteralView<'_>,
     path: &Path,
     name: Option<&str>,
@@ -9768,7 +9762,8 @@ fn render_document_with_card(
     width: usize,
     color: bool,
 ) -> String {
-    let title = document_title(source);
+    // The body's `Title:` row presents the title in place of the header line.
+    let title = document_title(source).filter(|_| !card.is_some_and(MetaRows::shows_title));
     let filename = name
         .map(str::to_owned)
         .unwrap_or_else(|| display_path(path));

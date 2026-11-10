@@ -1016,6 +1016,7 @@ impl Layout {
             false
         }
     }
+    #[cfg(test)]
     pub(super) fn shift(&mut self, bytes: usize) {
         #[cfg(test)]
         self.positions.invalidate();

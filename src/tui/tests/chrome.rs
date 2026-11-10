@@ -46,7 +46,8 @@ fn tree_view_uses_compact_header_and_modeline() {
     app.buffer
         .set_modified_label_for_test(Some("09-26 12:00".to_owned()));
     app.enter_tree();
-    assert_eq!(app.position_indicator(), "2/3");
+    // Point starts on the title row, which stands for line 1.
+    assert_eq!(app.position_indicator(), "1/3");
     let line = pere_text::strip_ansi(&app.modeline(80));
     assert!(line.contains("x.org"));
     assert!(!line.contains("line "));

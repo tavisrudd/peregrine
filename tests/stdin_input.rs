@@ -142,8 +142,12 @@ fn plain_output_starts_with_the_text_and_keeps_its_links() {
         out.stdout,
         "* Heading\nSee [[file:a.org][a file]] and <<here>>.\n"
     );
+    // The body's `Title:` row presents the title in place of a header line.
     let out = run("#+title: Notes\n* Heading\n", &["-", "--plain"]);
-    assert_eq!(out.stdout, "Notes\n\n* Heading\n", "{}", out.stdout);
+    assert_eq!(out.stdout, "Title: Notes\n* Heading\n", "{}", out.stdout);
+    // A title the first heading holds shows no row, so the header keeps it.
+    let out = run("#+title: Heading\n* Heading\n", &["-", "--plain"]);
+    assert_eq!(out.stdout, "Heading\n\n* Heading\n", "{}", out.stdout);
 }
 
 #[test]

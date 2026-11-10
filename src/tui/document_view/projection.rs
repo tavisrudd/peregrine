@@ -225,7 +225,7 @@ impl App {
         let starts = self.source_byte_base == 0 && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         let source = &self.source[first_byte..last_byte];
-        let mut rendered = crate::render::render_view_with_source_highlighting_in(
+        let rendered = crate::render::render_view_with_source_highlighting_in(
             source,
             width,
             true,
@@ -235,12 +235,8 @@ impl App {
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
             Some(self.buffer.prepared_document().todo_keywords()),
-            self.card_rows(starts, source.len()),
+            self.meta_rows(starts, source.len(), theme),
             theme,
-        );
-        prepend_org_leading_rows(
-            &mut rendered,
-            org_title_row_in(self, starts, width, theme).as_deref(),
         );
         let local_line = anchor_line - first_line + 1;
         let selected = cursor_leading_row
@@ -993,14 +989,18 @@ impl App {
         }
     }
 
-    /// The card rows of a render of `len` bytes from this buffer's first
-    /// byte, when `starts` says it begins there and the buffer is a card.
-    fn card_rows(&self, starts: bool, len: usize) -> Option<crate::render::CardRows> {
+    /// The metadata rows of a render of `len` bytes from this buffer's first
+    /// byte, when `starts` says it begins there.
+    fn meta_rows(
+        &self,
+        starts: bool,
+        len: usize,
+        theme: &'static faces::ResolvedTheme,
+    ) -> Option<crate::render::MetaRows> {
         if !starts {
             return None;
         }
-        let card = self.buffer.prepared_document().card_metadata()?;
-        crate::render::CardRows::of(&card, len)
+        crate::render::MetaRows::of(self.buffer.prepared_document(), len, theme)
     }
 
     /// Render this window's source at `render_width`, in place: into the
@@ -1017,13 +1017,10 @@ impl App {
             gate.production();
         }
         let starts = self.source_byte_base == 0;
-        let title = org_title_row_in(self, starts, render_width, theme);
-        let row_limit =
-            row_limit.map(|limit| limit.saturating_sub(usize::from(title.is_some())).max(1));
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
-        let card = self.card_rows(starts, self.source.len());
+        let card = self.meta_rows(starts, self.source.len(), theme);
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.set_conversion_facts(
             self.buffer.prepared_document().conversion_facts(),
@@ -1055,9 +1052,6 @@ impl App {
                 .map(|facts| (&facts.folds, self.source_byte_base)),
         );
         view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-        let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-        prepend_org_leading_rows(view, title.as_deref());
-        let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         view.index_rows_in(theme);
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
     }

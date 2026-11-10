@@ -36,8 +36,8 @@ mod tests {
             .position(source.find("Body").unwrap(), Affinity::Before)
             .unwrap();
         let original = output.recipe_source_boundary(&document, 0, &point).unwrap();
-        // Reads as the spliced title row the readable-glyph guard allows.
-        let title = "Title:\n";
+        // An unmapped blank row above, which the readable-glyph guard passes.
+        let title = "\n";
         output.text.insert_str(0, title);
         output.shift_position_layout(title.len());
         for run in &mut output.provenance {

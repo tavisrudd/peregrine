@@ -1003,21 +1003,26 @@ always prints the IDs:
 
 #### Title row
 
-An interactive Org view shows the document's `#+TITLE` as a `Title:` row above
-the contents, with links shown by their labels and inline markup rendered as in
-the body. A title wider than the screen ends in `…`. The row is left out when
-the first heading already contains the title, ignoring case, and when the view
-starts partway into the file. A newly opened view puts the cursor on the first row
-below the title, which has source text the cursor can move through; the title row
-itself has none.
+An Org view shows the document's `#+TITLE` line as a `Title:` row above the
+contents: the keyword relabelled, and the title's links and inline markup
+rendered as the same text renders in the body. A title wider than the window
+wraps under its text. The row is left out when the first heading already
+contains the title, ignoring case, and when the view starts partway into the
+file. The cursor, search and clicks reach every letter of the row, a link in
+the title is followed like any other, and a newly opened view puts the cursor on
+the first row.
+
+Plain and `--pretty` output start with the same row. Their header then prints
+only the path; a document that shows no `Title:` row (a Markdown file, or a
+title the first heading already holds) keeps the title line above the path.
 
 Org buffers with a top-level `meta` or `COMMENT meta` heading whose property drawer
 contains `CARD_ID` automatically enable the buffer-local `core/card-mode`.
-If that same drawer supplies `TODO_STATE`, the title shows the state before its
-text, using the standard TODO keyword color. Unknown states remain uncolored.
-The title keeps its existing width clipping and source-free row; reloads update
-the state and remove card mode when `CARD_ID` disappears. Filenames do not activate
-card mode, and ordinary Org titles remain unchanged.
+If that same drawer supplies `TODO_STATE`, the title row shows the state before
+its text, as the drawer has it, in the standard TODO keyword color. Unknown
+states remain uncolored. Reloads update the state and remove card mode when
+`CARD_ID` disappears. Filenames do not activate card mode, and ordinary Org
+titles remain unchanged.
 
 When that drawer also sets `GROUPS` or `DEPENDS_ON` (card IDs separated by
 commas or spaces), `Groups:` and `Depends on:` rows follow the `Title:` row.

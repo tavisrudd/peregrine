@@ -75,11 +75,6 @@ mod interaction_event_context;
 mod mark_ring;
 mod pointer_context;
 mod visit_ring;
-#[cfg(test)]
-use document_view::chrome::distinct_org_title;
-#[cfg(test)]
-use document_view::chrome::org_title_row;
-use document_view::chrome::{org_title_row_in, prepend_org_leading_rows};
 use document_view::position::leading_unmapped_rows;
 use document_view::viewport_preview::ViewportPreview;
 use document_view::App;
@@ -219,8 +214,9 @@ use interaction_statistics::Outcome as InteractionOutcome;
 use keymap::typed_char;
 use keymap::{Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution};
 #[cfg(test)]
+use label::label_width;
+#[cfg(test)]
 use label::push_elided;
-use label::{label_width, shorten_label};
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::{Echo, EchoKind, LinkEvent, MessageLog};
 #[cfg(test)]

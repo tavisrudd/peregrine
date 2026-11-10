@@ -448,7 +448,8 @@ fn bare_urls_are_not_links_inside_other_objects_or_blocks() {
         "#+begin_quote\nhttps://j.org\n#+end_quote\n",
         ":PROPERTIES:\n:URL: https://k.org\n:END:\n",
         "\\begin{equation}\nhttps://l.org\n\\end{equation}\n",
-        "#+title: https://m.org\n",
+        // The title row renders the title as body text, so its URL links.
+        "#+date: https://m.org\n",
         "\\[ https://n.org \\]\n",
         "$a https://o.org b$ math\n",
         "xhttps://p.org prefixed\n",

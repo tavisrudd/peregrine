@@ -2,17 +2,17 @@ use super::super::{
     provenance::Kind, render_reference_with_policy, Decorations, Drawn, ParagraphLayout,
     RenderInput, RenderOutput, RendererImpl,
 };
-use super::CardRows;
+use super::MetaRows;
 use crate::folds::Folds;
 
-const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Card\n\n* Body\ntext\n";
+/// A card whose title the first heading already holds: card rows only.
+const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Body\n\n* Body\ntext\n";
 
-fn card_rows(source: &str) -> Option<CardRows> {
+fn card_rows(source: &str) -> Option<MetaRows> {
     let path = std::path::Path::new("notes/C1/index.org");
     let document =
         crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-    let card = document.card_metadata()?;
-    CardRows::of(&card, source.len())
+    MetaRows::of(&document, source.len(), crate::tui::faces::current())
 }
 
 fn input<'a>(
@@ -284,4 +284,178 @@ fn a_row_limit_stops_writing_instead_of_overrunning_the_width() {
     let mut fused = RenderOutput::default();
     RendererImpl::<true>::default().render_with_budget(&input, &mut fused, Some(2));
     assert_eq!(fused.text, "Groups:\nC779, C780,\n");
+}
+
+/// A card with a title row: its state, markup and a link.
+const TITLED: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:TODO_STATE: DONE\n:GROUPS: C2\n:END:\n#+title:  Read *bold* [[https://example.com][the example]] now\n\n* Body\ntext\n";
+
+#[test]
+fn the_title_row_renders_from_the_title_line_and_state() {
+    let folds = Folds::new();
+    let mut output = render(&input(TITLED, &folds, 100, true, Decorations::Terminal));
+    let rows = rows(&mut output);
+    assert_eq!(
+        rows[..2],
+        ["Title: DONE Read bold the example now", "Groups: C2"]
+    );
+    assert_eq!(output.source_lines[..2], [None, None]);
+    let key = TITLED.find("title:").unwrap();
+    let plain = output.plain_rows().next().unwrap().to_owned();
+    let text = &output.text[..output.text.find('\n').unwrap()];
+    let at = |needle: &str| {
+        let shown = plain.find(needle).unwrap();
+        // The coloured row's glyph offset: the n-th plain byte.
+        let mut seen = 0;
+        let mut index = 0;
+        let bytes = text.as_bytes();
+        while index < bytes.len() {
+            if bytes[index] == 0x1b {
+                index = pere_text::escape_end(bytes, index);
+                continue;
+            }
+            if seen == shown {
+                return index;
+            }
+            seen += 1;
+            index += 1;
+        }
+        panic!("{needle}")
+    };
+    // `T` stands for `t`; the rest of the label is the key's own bytes.
+    assert_eq!(
+        origin(&output, at("Title")),
+        (Kind::Replacement, key..key + 1)
+    );
+    assert_eq!(
+        origin(&output, at("itle")),
+        (Kind::Copied, key + 1..key + 2)
+    );
+    let state = TITLED.find("DONE").unwrap();
+    assert_eq!(
+        origin(&output, at("DONE")),
+        (Kind::Copied, state..state + 1)
+    );
+    let bold = TITLED.find("bold").unwrap();
+    assert_eq!(origin(&output, at("bold")), (Kind::Copied, bold..bold + 1));
+    let example = TITLED.find("the example").unwrap();
+    assert_eq!(
+        origin(&output, at("the example")),
+        (Kind::Copied, example..example + 1)
+    );
+    // `#+` and the emphasis markers are hidden syntax.
+    for hidden in [key - 2..key, bold - 1..bold, bold + 4..bold + 5] {
+        assert!(
+            output
+                .provenance
+                .iter()
+                .any(|run| run.kind == Kind::Hidden && run.source == hidden),
+            "{hidden:?}"
+        );
+    }
+    // The title's link is an ordinary drawn link over its own target bytes.
+    let target = TITLED.find("https://example.com").unwrap();
+    let link = Drawn::link(target, target + "https://example.com".len());
+    assert_eq!(output.drawn[0], link);
+    let hits = output.links_on(0);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].drawn, link);
+    assert_eq!(&plain[hits[0].plain.0..hits[0].plain.1], "the example");
+}
+
+/// The title's markup renders as the same text renders in the body, in
+/// every output style: the viewer's, `--pretty`, plain and `--plain`.
+#[test]
+fn title_markup_renders_as_body_text_does() {
+    let folds = Folds::new();
+    for title in [
+        // C1066 and C1170, titles naming generated buffers.
+        "C1066 — Link followed from *log* dropped when the log refreshes",
+        "C1170 — *help* key column at phone width",
+        "Read *bold* [[https://example.com][the example]] and =code=",
+    ] {
+        let source = format!("#+title: {title}\n\n* Heading\n{title}\n");
+        for (color, decorations) in [
+            (true, Decorations::Terminal),
+            (false, Decorations::Terminal),
+            (false, Decorations::Plain),
+        ] {
+            let path = std::path::Path::new("x.org");
+            let document = crate::document::OutlineDocument::from_source(
+                crate::mode::mode_for(path),
+                &source,
+                path,
+            );
+            let input = RenderInput {
+                card: MetaRows::of(&document, source.len(), crate::tui::faces::current()),
+                ..input(&source, &folds, 200, color, decorations)
+            };
+            let mut output = render(&input);
+            let rows = rows(&mut output);
+            let body = rows.last().unwrap().trim();
+            assert_eq!(
+                rows[0].strip_prefix("Title: "),
+                Some(body),
+                "{title} {color} {decorations:?}: {rows:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_long_title_wraps_under_its_value() {
+    let folds = Folds::new();
+    let source = TITLED.replace("now", "and then some more words after it");
+    for width in [30, 54] {
+        let mut output = render(&input(&source, &folds, width, true, Decorations::Terminal));
+        let rows = rows(&mut output);
+        let title: Vec<_> = rows
+            .iter()
+            .take_while(|row| !row.starts_with("Groups"))
+            .collect();
+        assert!(title.len() > 1, "{width}: {rows:?}");
+        for row in &title {
+            assert!(super::super::visible_width(row) <= width, "{width}: {row}");
+            assert!(!row.contains('…'));
+        }
+        assert!(
+            title[1].starts_with("       "),
+            "{width}: hung under the value"
+        );
+        let words: Vec<_> = title
+            .iter()
+            .flat_map(|row| row.split_whitespace())
+            .collect();
+        assert_eq!(
+            words.join(" "),
+            "Title: DONE Read bold the example and then some more words after it"
+        );
+    }
+}
+
+#[test]
+fn the_title_row_shows_only_a_distinct_title() {
+    let rows = |source: &str| {
+        let path = std::path::Path::new("x.org");
+        let document = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(path),
+            source,
+            path,
+        );
+        MetaRows::of(&document, source.len(), crate::tui::faces::current())
+            .is_some_and(MetaRows::shows_title)
+    };
+    assert!(!rows("#+title: Alpha\n* Alpha\n"));
+    assert!(!rows("#+TITLE: alpha plan\n* ALPHA PLAN\n"));
+    assert!(!rows("#+TITLE: Plan\n* TODO The plan for today\n"));
+    assert!(!rows("#+TITLE: [[https://example.com][Alpha]]\n* Alpha\n"));
+    assert!(!rows("#+TITLE: [[]]\n* Root\n"));
+    assert!(!rows("Body.\n* Alpha\n"));
+    assert!(rows("#+TITLE: Plan for today\n* Plan\n"));
+    assert!(rows("#+TITLE: Notes\nBody.\n"));
+    // The meta heading is not the first heading.
+    assert!(rows(
+        "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:END:\n#+title: meta\n* Body\n"
+    ));
+    // A value right after the colon still renders.
+    assert!(rows("#+title:Tight\n* Body\n"));
 }

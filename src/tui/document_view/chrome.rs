@@ -7,8 +7,8 @@ use crate::render::{HeadingRow, RenderOutput};
 use crate::tui::modeline;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::{
-    faces, header_line, label_width, shorten_label, HeaderAnchor, HeaderLine, HeaderOutline,
-    MajorMode, ModelineCache, ModelineData, PositionData, WithHeader,
+    faces, header_line, HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache,
+    ModelineData, PositionData, WithHeader,
 };
 use std::path::Path;
 #[cfg(test)]
@@ -536,107 +536,6 @@ impl PositionData for App {
 
     fn link_pulse_line(&self) -> Option<usize> {
         self.link_flash.as_ref().map(|pulse| pulse.line)
-    }
-}
-
-/// The document title as plain text, or `None` when there is no title or the
-/// first heading already contains it (ignoring case).
-#[cfg(test)]
-pub(in crate::tui) fn distinct_org_title(app: &App) -> Option<String> {
-    distinct_org_title_in(app, faces::current())
-}
-
-fn distinct_org_title_in(app: &App, theme: &'static faces::ResolvedTheme) -> Option<String> {
-    let title = crate::render::plain_title_text_in(app.buffer.title()?, theme).into_owned();
-    if title.is_empty() {
-        return None;
-    }
-    let Some(first) = app
-        .outline
-        .iter()
-        .find(|item| !item.preamble)
-        .map(|item| item.title())
-    else {
-        return Some(title);
-    };
-    (!first.to_lowercase().contains(&title.to_lowercase())).then_some(title)
-}
-
-/// The finished "Title:" row for an Org view, or `None` when the view does
-/// not start at the top of the whole document or the title is not distinct.
-/// The title comes from the whole document (`app.buffer.title()`), so a preview slice
-/// and the full render agree on whether the row exists.
-#[cfg(test)]
-pub(in crate::tui) fn org_title_row(
-    app: &App,
-    starts_document: bool,
-    max_width: usize,
-) -> Option<String> {
-    org_title_row_in(app, starts_document, max_width, faces::current())
-}
-
-pub(in crate::tui) fn org_title_row_in(
-    app: &App,
-    starts_document: bool,
-    max_width: usize,
-    theme: &'static faces::ResolvedTheme,
-) -> Option<String> {
-    const LABEL: &str = "Title: ";
-    if !starts_document || !app.buffer.major_mode().org_source() {
-        return None;
-    }
-    let title = distinct_org_title_in(app, theme)?;
-    let state = app
-        .buffer
-        .prepared_document()
-        .card_metadata()
-        .and_then(|card| card.state);
-    let available = max_width.saturating_sub(label_width(LABEL));
-    let prefix_width = state.map_or(0, |state| label_width(state).saturating_add(1));
-    let title = shorten_label(&title, available.saturating_sub(prefix_width));
-    let label_face = theme.face(faces::ORG_DOCUMENT_INFO_KEYWORD).ansi;
-    let title_face = theme.face(faces::ORG_DOCUMENT_TITLE).ansi;
-    if let Some(state) = state.filter(|_| available > 0) {
-        let face = crate::render::ParagraphLayout::for_mode(app.buffer.major_mode())
-            .keyword_face_in(state, theme);
-        let separator = if available > 1 { " " } else { "" };
-        let display = shorten_label(state, available.saturating_sub(separator.len()));
-        Some(format!(
-            "{label_face}Title:\x1b[0m {face}{display}\x1b[0m{separator}{title_face}{title}\x1b[0m"
-        ))
-    } else {
-        Some(format!(
-            "{label_face}Title:\x1b[0m {title_face}{title}\x1b[0m"
-        ))
-    }
-}
-
-/// Inserts the title row above the rendered document. It maps to no source
-/// line, so "first row at or after line N" lookups skip it and
-/// `source_lines` stays monotonic wherever `#+TITLE` sits in the file. A
-/// card's rows are the renderer's own ([`crate::render::CardRows`]).
-pub(in crate::tui) fn prepend_org_leading_rows(rendered: &mut RenderOutput, title: Option<&str>) {
-    let Some(title) = title else {
-        return;
-    };
-    let mut leading = String::with_capacity(title.len() + 1);
-    leading.push_str(title);
-    leading.push('\n');
-    let shift = leading.len();
-    for run in &mut rendered.provenance {
-        run.rendered.start += shift;
-        run.rendered.end += shift;
-    }
-    rendered.shift_position_layout(shift);
-    rendered.text.insert_str(0, &leading);
-    rendered.source_first_lines.insert(0, None);
-    rendered.source_lines.insert(0, None);
-    for heading in &mut rendered.headings {
-        heading.row += 1;
-    }
-    for block in &mut rendered.code_blocks {
-        block.start_row += 1;
-        block.end_row += 1;
     }
 }
 
