@@ -281,6 +281,28 @@ fn worktree_fixture_provenance() {
     );
 }
 
+/// Whether `dir` is a test fixture: under the temporary directory, or under
+/// `/dev/null`, which no write can reach.
+fn is_fixture_directory(dir: &Path) -> bool {
+    dir.starts_with(fixture_temp_root())
+        || dir.starts_with(std::env::temp_dir())
+        || dir.starts_with("/dev/null")
+}
+
+/// A test process never uses the user's own state or config directory: a
+/// viewer started there would save its `M-x` history, logs and faces in
+/// them and read the user's configuration. Startup drops each directory
+/// that is not a fixture, so the session saves and reads nothing there.
+/// `run_isolated` gives each child fixture directories unless the test
+/// names its own; a test that saves state names fixture directories.
+pub(crate) fn drop_user_directories(state: &mut Option<PathBuf>, config: &mut Option<PathBuf>) {
+    for dir in [state, config] {
+        if dir.as_deref().is_some_and(|dir| !is_fixture_directory(dir)) {
+            *dir = None;
+        }
+    }
+}
+
 /// Execute a process-global fixture alone. The parent verifies that the
 /// selected test actually ran; the child returns true and executes its body.
 #[cfg(not(target_os = "wasi"))]
@@ -300,6 +322,14 @@ pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process:
     #[cfg(unix)]
     command.process_group(0);
     configure(&mut command);
+    // A child that did not choose its own state and config directories gets
+    // fixture ones, never the user's (`drop_user_directories`).
+    let homes = FixtureDir::new(&[("state/.keep", b""), ("config/.keep", b"")]);
+    for (name, dir) in [("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")] {
+        if !command.get_envs().any(|(key, _)| key == name) {
+            command.env(name, homes.path().join(dir));
+        }
+    }
     let output = command.output().expect("run isolated test");
     // A failing child's stderr is part of the parent's failure message below.
     // Set this to see it from passing children too (run with --nocapture).

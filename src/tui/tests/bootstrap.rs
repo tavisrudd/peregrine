@@ -503,6 +503,51 @@ fn spent_admission_checks_allocate_nothing() {
     assert_eq!(allocations, 0);
 }
 
+// A test process never saves to or reads from the user's own state and
+// config directories, whatever its environment says.
+#[test]
+fn test_startup_keeps_only_fixture_directories() {
+    use super::StartupPaths;
+    let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+    let state = fixture.path().join("state");
+    let capture = |state: Option<&std::path::Path>, faces: Option<&str>| {
+        StartupPaths::capture(
+            |name| match name {
+                "HOME" => Some("/home/someone".into()),
+                "XDG_STATE_HOME" => state.map(|dir| dir.as_os_str().to_owned()),
+                "PERE_FACES" => faces.map(Into::into),
+                _ => None,
+            },
+            Err(std::io::ErrorKind::NotFound.into()),
+            None,
+        )
+        .without_user_directories()
+    };
+    let user = capture(None, None);
+    assert_eq!(
+        (user.state_dir, user.config_dir, user.faces_file),
+        (None, None, None)
+    );
+    let fixture_state = capture(Some(&state), Some("/faces/custom.toml"));
+    assert_eq!(fixture_state.state_dir, Some(state.join("peregrine")));
+    assert_eq!(fixture_state.config_dir, None);
+    // An explicit faces file is the test's own choice.
+    assert_eq!(
+        fixture_state.faces_file,
+        Some(("/faces/custom.toml".into(), true))
+    );
+    let started = super::startup_paths();
+    for dir in [&started.state_dir, &started.config_dir]
+        .into_iter()
+        .flatten()
+    {
+        assert!(
+            dir.starts_with(std::env::temp_dir()) || dir.starts_with("/dev/null"),
+            "{dir:?}"
+        );
+    }
+}
+
 #[test]
 fn captured_settings_preserve_empty_absent_and_explicit_values() {
     use super::{Environment, StartupPaths};

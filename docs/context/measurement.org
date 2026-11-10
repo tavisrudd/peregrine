@@ -21,7 +21,11 @@ Process-wide measurement and signal-sensitive fixtures use the test-only
 separate process and verifies that the selected case passed, so a stale or
 mistyped filter cannot silently run zero tests. A failing child's status, stdout and stderr
 are the parent's failure message; setting =PERE_ISOLATED_STDERR= also forwards
-the child's stderr from passing children (run with =--nocapture=). The RSS growth regression
+the child's stderr from passing children (run with =--nocapture=). A child
+whose test does not name its own =XDG_STATE_HOME= or =XDG_CONFIG_HOME= gets
+fixture ones. Viewer startup in any test process also drops a state or config
+directory outside the temporary directory, so no test saves to or reads the
+user's own =~/.local/state/peregrine= or =~/.config/peregrine=. The RSS growth regression
 releases neighboring pages through an IPC barrier after the measured
 baseline; those pages belong to the parent, while sampling belongs to the
 child. Per-record allocation, timing and growth assertions are unchanged.

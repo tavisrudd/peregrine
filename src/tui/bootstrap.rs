@@ -86,6 +86,18 @@ impl StartupPaths {
             readme,
         }
     }
+
+    /// A test process's startup keeps only fixture state and config
+    /// directories (`test_fixtures::drop_user_directories`), and the faces
+    /// file only when it is explicit or in a kept config directory.
+    #[cfg(test)]
+    fn without_user_directories(mut self) -> Self {
+        crate::test_fixtures::drop_user_directories(&mut self.state_dir, &mut self.config_dir);
+        if self.config_dir.is_none() {
+            self.faces_file.take_if(|(_, explicit)| !*explicit);
+        }
+        self
+    }
 }
 
 /// Capture before dispatch can start workers, including non-viewer commands.
@@ -143,6 +155,8 @@ impl Environment {
                 std::env::current_dir(),
                 std::env::current_exe().ok().as_deref(),
             );
+            #[cfg(test)]
+            let paths = paths.without_user_directories();
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));
             crate::paths::capture_startup_paths(std::sync::Arc::clone(&environment.paths.shared));
             environment.pool_affinity_error =

@@ -88,3 +88,38 @@ counted pass. Left open.
 =command-history.tmp.*= files there under load (seen 2026-11-09). Give every
 isolated test that reaches =initialize_document_script= a fixture state
 directory, and make the harness refuse to run against the real one.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c440-5aef-77cd-8534-d7cfaa9c93ee
+:ADDED: [2026-11-09 Mon 23:58]
+:END:
+
+The leak was wider than isolated loop-harness tests: viewer startup in any
+test process resolved its state and config directories from the test's
+environment, which names neither, so they fell back to the user's
+=~/.local/state/peregrine= and =~/.config/peregrine=. Isolated scripts that
+run =M-x= saved history there, and in-process tests read the user's
+configuration and faces.
+
+- =test_fixtures::run_isolated= gives each child fixture =XDG_STATE_HOME= and
+  =XDG_CONFIG_HOME= directories unless the test names its own, so isolated
+  tests keep saving, into fixtures.
+- Startup in a test build drops a state or config directory outside the
+  temporary directory (=test_fixtures::drop_user_directories=, called from
+  =StartupPaths::without_user_directories= in
+  [[file-rev:7b1247d3a:src/tui/bootstrap.rs][bootstrap]]), along with a faces
+  file derived from a dropped config directory. A session in a test then
+  saves and reads nothing there. Production builds compile without it.
+- A literal refusal (a panic at startup) was tried first: it failed 26
+  in-process tests (help, palette, commands) that start the viewer's
+  environment only to read paths, which would all have needed to move into
+  isolated children. Dropping the directories gives the same guarantee
+  without that churn.
+
+Evidence: a full application test run with =HOME= set to a fresh directory
+outside the temporary directory created no =.local/state= or =.config= in
+it. During the 30 loaded runs, =~/.local/state/peregrine/command-history=
+was rewritten once (23:42) and no new files appeared; the test binary under
+test writes nothing there, so that write came from another checkout's tests
+running on the shared host.
