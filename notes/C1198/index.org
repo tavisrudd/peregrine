@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1198
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1142 plan, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c77f-52b1-7204-a456-f5c4fed1bf84
+:ADDED: [2026-11-10 Tue 15:06]
+:END:
+#+title: C1198 — Test targets build for aarch64-apple-darwin
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c77f-52b1-7204-a456-f5c37b36240e
+:ADDED: [2026-11-10 Tue 15:06]
+:END:
+
+Global: the test build on macOS. The =pere= binary checks and passes clippy
+for =aarch64-apple-darwin= (C1142 found this with =zig cc= standing in for the
+Apple C compiler), but the test targets do not build there: some test helpers
+use Linux-only interfaces such as =mallinfo2=, =SYS_perf_event_open=,
+=mkfifoat= and the hop pool.
+
+Why it matters: Darwin-only code (the C1142 wait backend, its power-state
+parser and selection) has unit tests that can run only on a Mac, and today
+they cannot build there, so =cargo test= on the Mac fails before it starts.
+
+Target: =scripts/guarded-cargo test --no-run --target aarch64-apple-darwin=
+compiles on this host (through the C1142 darwin check script), and the full
+test suite builds and runs on a Mac, with Linux-only helpers and their tests
+gated by platform in the module that owns them. Reuse the allocation counter
+and performance counter helpers' existing platform modules where they have
+them.
+
+Origin: C1142 plan, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c77f-52b1-7204-a456-f5c276d362b1
+:ADDED: [2026-11-10 Tue 15:06]
+:END:
+
+Allowed paths: the test helpers named above and their callers' =cfg=
+attributes, the C1142 darwin check script, their docs in
+=docs/context/measurement.org=.
+
+Stop and record if: a Linux-only test asserts behaviour that matters on
+macOS too; then record the gap rather than gating it away.
+
+* TODO Darwin test build
+:PROPERTIES:
+:ID: org:01a1c77f-52b1-7204-a456-f5c14aa0360f
+:ADDED: [2026-11-10 Tue 15:06]
+:END:
+
+Gate the Linux-only test helpers so the tests build for Darwin.
+
+Done when:
+- [ ] The darwin check script also compiles the test targets without
+  linking, and passes.
+- [ ] Linux tests are unchanged.
+- [ ] On a Mac, the test suite builds and runs; failures that are real
+  macOS defects are filed as cards.
