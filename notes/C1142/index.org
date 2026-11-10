@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1142
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
 :CREATED_BY: opus-5.5-medium
@@ -35,6 +35,17 @@
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state STARTED → WAITING [2026-11-10 Tue 16:27]
   Note: Battery change landed (bdfbe0823); waiting on Tavis's battery check
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state WAITING → TODO [2026-11-10 Tue 16:41]
+  Note: Mac battery check passed
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state TODO → STARTED [2026-11-10 Tue 16:41]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-10 Tue 16:41]
+  Note: Landed through bdfbe0823; checked on an M1 Pro on mains and battery
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -494,10 +505,15 @@ microseconds (357 keys) with Low Power Mode off, and p50 491, p95 818, p99
 with the active wait (p50 23), from the kernel wake and a core that wakes
 cold and slow.
 
-* TODO WFE on battery with a shorter window
+* DONE WFE on battery with a shorter window
 :PROPERTIES:
 :ID: org:01a1c7b1-22fd-77cd-a8f1-ed0402eac6e1
 :ADDED: [2026-11-10 Tue 16:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 16:41] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 Tavis's amendment (2026-11-10, =decision-darwin-wait=): on battery with Low
 Power Mode off, use the doorbell wait with a 500 ms activity window (the
@@ -532,3 +548,7 @@ An already armed window keeps its end. The window and selection tests cover
 mains, battery without Low Power Mode (the battery source line with the
 mains settings, as no separate capture exists), Low Power Mode on either
 source, and no answer. Linux is unchanged.
+
+Mac check on battery (Tavis, 2026-11-10): the monitored wait is used on
+battery with Low Power Mode off, and the statistics and records are as
+expected.
