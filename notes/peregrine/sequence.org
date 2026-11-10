@@ -125,6 +125,7 @@ comes first in this group, in slice order.
 
 - [[file:../C1172/index.org][C1172]] — Source views share the document link-at-point rule.
 - [[file:../C1178/index.org][C1178]] — Title row show-or-hide decision goes stale on a theme change (after C1156).
+- [[file:../C1181/index.org][C1181]] — Header and TAB under d answer for the meta heading instead of the rendered rows (after C1157).
 - [[file:../C1158/index.org][C1158]] — Leading-row special cases retire.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.

@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1181
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1155 note and C1157 report, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c37c-382d-769c-adad-380e0a20e223
+:ADDED: [2026-11-09 Mon 20:24]
+:DEPENDS_ON: C1157
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1157 [2026-11-09 Mon 20:24]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1181 — Header and TAB under d answer for the meta heading instead of the rendered rows
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c37c-382d-769c-adad-380d648bfbde
+:ADDED: [2026-11-09 Mon 20:24]
+:END:
+
+Org card files with the metadata toggle =d= on. The title and card rows (=Title:=, =Groups:=, =Depends on:=) are rendered from the file's =#+title:= line and meta drawer (C1155, C1156). With =d= off they are front matter: the header line and =TAB= answer "Before first heading". With =d= on the meta drawer is shown, and its bytes belong to the shown =COMMENT meta= heading, so with point on a rendered card row the header names that heading and =TAB= folds it, although the rows sit above the heading on screen. The rendered rows should behave the same whichever way =d= is set, since the rendered copy is the canonical position (C1077 decision, 2026-11-09). Target: the outline treats the rendered meta rows as front matter in both states, and only the raw drawer rows under =d= belong to the meta heading. Reuse the document outline's front-matter membership (=src/tui/document_outline.rs=) and the copy selector from C1157.
+
+Origin: C1155 result note and C1157 report, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c37c-382d-769c-adad-380c9c2dfe64
+:ADDED: [2026-11-09 Mon 20:24]
+:END:
+
+Allowed paths: =src/tui/document_outline.rs=, the header and =TAB= owners that ask it, their tests, =docs/context/navigation-and-pickers.org=. Gate: tests that point on a rendered card row reports front matter with =d= on and off; terminal check of the header and =TAB=. After C1157.
+
+* TODO Header and TAB under d answer for the meta heading instead of the rendered rows
+:PROPERTIES:
+:ID: org:01a1c37c-382d-769c-adad-380bf7e13c78
+:ADDED: [2026-11-09 Mon 20:24]
+:END:
+
+Make rendered meta rows front matter in both toggle states.
