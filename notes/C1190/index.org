@@ -182,3 +182,300 @@ copy. Turning =d= on with point at the end of a rendered row moves point
 onto the raw copy
 ([[file-rev:05373da27:src/tui/document_view/projection.rs][reflow capture]]),
 where Left and =C-a= are refused.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-3101f3855390
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+State: plan for review; no production code yet. Sources read at
+=d52798782=.
+
+*** Summary
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-3100bb232c47
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+The generated region is a tail of the buffer's prepared text, after the
+file's own bytes. Every document view (the whole buffer and its sections)
+still dereferences to the file's bytes only, so the Org scan, line facts,
+folds, search corpora and the outline never see the tail. Positions, origins
+and the metadata row writer do. The writer keeps its label, hidden-syntax
+and value runs and reads the tail instead of the file's bytes, so each
+painted glyph has one prepared byte and an exact file origin, and the four
+bugs cannot occur. The =d=-off move is one lookup in the window's existing
+hidden-point proxy. Nothing is added per key or per frame.
+
+#+begin_example
+prepared text (owned only when the buffer has metadata rows)
+0                  body_len +1
+|-- file bytes ----| \n |#+title: V|\n|DONE|\n|:GROUPS: C1|\n|:DEPENDS_ON: C2|
+ one identity copied gap each row one Mapping::Copied run, newlines unmapped
+ run; what the views no
+ dereference to      origin
+#+end_example
+
+The tail also copies the card's =:TODO_STATE:= value, because the =Title:=
+row shows it; left in the drawer, those glyphs would stay painted twice.
+
+*** Region in preparation
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30ffc3dee4da
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- New module =src/document/generated.rs=: =Region= holds the tail's start and
+  the rows' spans in prepared coordinates (=TitleSpan=, the state value and
+  the two =PropertySpan=s, the shapes =MetaRows= uses now). =Region::build=
+  copies each row from its hidden syntax (=#+=, the key's colon) to its value
+  end and returns the tail text and one =origins::Run= per row. It also
+  answers =twin= (a raw body byte to its copy in the tail),
+  =body_byte= (a tail byte to the raw byte it copies), =slot= and =place=
+  (a tail byte as row and value offset, and back; used by reload).
+- Which rows exist is decided there, by the rule =MetaRows::of= applies
+  today: the title row unless the first non-meta heading already holds the
+  title, and the card rows whose spans exist. It asks the same existing
+  capability questions (=mode().org_source()=, =card_metadata()=,
+  =structure().title_span()= and =title_label()=), so nothing branches on
+  file type and =src/mode.rs= is untouched (open question 2).
+- [[file-rev:d52798782:src/document.rs][src/document.rs]]: =PreparedDocument=
+  gains =body_len= and =generated: Option<Region>=. One function,
+  =finish_preparation=, replaces the =prepare_structure= tails of
+  =from_runtime_with_structure=, =from_projection_with_navigation= and
+  =from_content=: it builds the structure (when asked, or for an Org-source
+  mode, which every Org print already does today through =MetaRows::of=),
+  then the region, and when there is one rebuilds the =PreparedDocument=
+  with owned text (body plus tail), the body origins plus the tail's runs and
+  the same structure and TODO tables.
+- =build=, =whole= and =section= set the view text to
+  =prepared.text.section(0..body_len)=; =canonical_len= returns =body_len=.
+  The scan, =DocumentFacts= (line offsets, block ranges), TODO keywords,
+  backlinks, xref and search therefore stop at the file's end by
+  construction. =position= and =PreparedPosition::origin= keep validating
+  against the full text, so tail bytes are ordinary positions; the end-of-text
+  rule in =origin= uses =body_len=.
+- [[file-rev:d52798782:src/document/origins.rs][src/document/origins.rs]]:
+  =Origins= records where its generated runs begin
+  (=Origins::with_generated= validates only the new runs). Reverse lookups
+  (=locate_with=, =rebase=), =copies_whole= and =end_position= consider body
+  runs only, so a file byte or line always names the raw text, as the decision
+  requires: origin is metadata, never identity. =validate= needs no change:
+  it checks ordered, disjoint prepared ranges and equal copied text and never
+  requires unique sources (includes rely on that), so the copied rows pass as
+  they are. The one-byte unmapped gap keeps a =Before= position at the file's
+  end from resolving to the first copied row.
+
+*** Render input
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30feb0eb5526
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- =RenderInput::meta= becomes =Option<MetaInput>=: the =MetaRows= (spans in
+  prepared coordinates) and the full prepared text. =meta_rows::write= reads
+  glyphs from that text instead of =source=
+  ([[file-rev:d52798782:src/render/meta_rows.rs][meta_rows::write]]). The run
+  offsets it records need no translation, because metadata rows are written
+  only for a render whose source starts at prepared byte 0 (=starts= in
+  =projection.rs=, and =render_document_named=), where source offsets equal
+  prepared offsets. Both renderers keep calling the one writer.
+- =MetaRows::of(document)= reads =document.generated()=; its =source_len=
+  parameter and range filters go. Callers: =App::meta_rows= in
+  [[file-rev:d52798782:src/tui/document_view/projection.rs][projection.rs]]
+  (full render and viewport preview), =render_document_named= (plain and
+  =--pretty= output) and the provenance tests.
+- Viewport preview: same input from the buffer's prepared document. A slice
+  that ends before a far-down =#+title:= line now shows the =Title:= row,
+  which removes the row shift when the full render lands (render.org note
+  updated).
+- Narrowing and zoomed sections: unchanged; a render whose section starts
+  past byte 0 writes no metadata rows, as today.
+- Link text: =RenderOutput::drawn_target_str= and =drawn_target= read a target
+  that lies past the window's section from the bound preparation's text
+  (=map_revision=, set by =bind_positions=; new =PreparedRevision::text=).
+  Card-ID and title links keep working with the =src/tui.rs= callers
+  unchanged. =OutlineDocument::prepared_link_base= maps a tail offset to its
+  raw twin first, so =file:../C<ID>/index.org= resolves from the card's
+  directory as before.
+- The source-order index is unchanged: tail runs sort after every body run,
+  so the tie on source end the diagnosis describes cannot arise.
+
+*** Outline, links and survey
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30fdf5b920d1
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- Front matter: the header (=header_inputs=, =contents_outline_index=) and
+  =TAB= (=cycle_at_point=) decide by the cursor row's source line, and
+  metadata rows have none, so with =d= on and off they answer front matter
+  as today and only the raw drawer rows belong to the meta heading. Tail
+  bytes never reach the outline's offset lookups.
+  [[file-rev:d52798782:src/tui/document_outline.rs][document_outline.rs]]
+  needs no change; regression tests pin the header and =TAB= on rendered
+  rows with =d= on and off. The one byte-based path is =App::current_mark=:
+  for a tail byte it takes the origin's line and column and no heading
+  anchor.
+- Card-ID links: classification stays in the writer (=is_card_id=); target
+  text and base as above. =link_resolution.rs= needs no change.
+- Survey: =Support::for_document= keeps =copies_whole_resource=, which now
+  proves the body is a whole copy of the host. Answers go to origin offsets
+  (=point_offset= through =editor_origin=), which for a tail byte is the raw
+  file byte. =survey.rs= needs no change; a regression test proves a titled
+  card file stays surveyable. Writing back with generated text is C1192.
+
+*** Metadata toggle
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30fc9eb03818
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- =d= off: =App::project_anchor= in
+  [[file-rev:d52798782:src/tui/document_view/position.rs][position.rs]], the
+  hook the hidden-point proxy asks each frame, gains one step: when the
+  anchor has no row, ask =OutlineDocument::generated_twin=; when the twin
+  has a row, answer =Projection::Hidden= with the twin as proxy, otherwise
+  =nearest_visible_position= as today. The reducer parks the raw anchor.
+- =d= straight back on: the parked anchor is visible again, so the existing
+  reducer restores it. Any motion retires the parked anchor, as with folds.
+- A point on a rendered row needs nothing: those rows always show.
+- The lookup runs only when the anchor is hidden and scans at most four
+  runs.
+
+*** Positions named by file line or byte
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30fbb9e8d7d2
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+Reverse lookups never name tail bytes, so =FILE::LINE= links and line jumps
+(=apply_initial_target=), survey landing, file-position marks and
+=rebase_saved_mark= produce the raw byte. With =d= on it has a row; with
+=d= off the proxy above moves point to the rendered copy before the frame
+paints. The choice lives in one place, =Region::twin= through
+=project_anchor=; =src/tui.rs= is unchanged.
+
+*** Reload and marks
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30fa63a40004
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- A mark or point saved by buffer position keeps its copy: in
+  [[file-rev:d52798782:src/tui/document_view/reload.rs][reload.rs]]
+  (=Map::new=, =rebase_exact=) and =rebase_saved_mark=, a position in the old
+  preparation's tail moves by =slot= to the same row of the new tail, at the
+  same value offset clamped to the row's new length; when the new file has
+  no such row it falls back to the origin rebase (the raw byte).
+- =locate_in= and =prepared_line_column= answer a tail byte with its
+  origin's line and column. Without this =locate_in= would slice past the
+  body's end and panic.
+- =capture_layout= records =Point::Leading= for any cursor on a leading row,
+  which loses the column; open question 4.
+- Mark ring and editor handoff go through =source_origin= and
+  =editor_origin=, which already resolve through origins; no change.
+
+*** Cost
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f93a3dd67c
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- Memory: a buffer with metadata rows holds owned prepared text, one more
+  copy of the file. Card files are 5 to 10 KB; the largest titled Org file in
+  the repository is about 300 KB. Files without metadata rows keep their
+  borrowed text.
+- Preparation: one copy of the file on the worker (about 0.2 ms per MB) and
+  at most four row copies. No new scan: Org output already builds the
+  structure through =MetaRows::of=.
+- Per key and per frame: nothing added; the writer paints the same glyphs.
+- Measured at the end: the fast-build motion guard against main, and
+  =--print= instructions and peak RSS for a card file and a large titled
+  file, recorded under this task.
+
+*** Commits
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f8a62f42a7
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+1. Region in preparation: =document.rs=, =document/generated.rs=,
+   =document/origins.rs= and their tests (tail and runs, reverse lookups name
+   the raw byte, =copies_whole= still holds, line facts stop at the file's
+   end, =twin= and =body_byte=). No visible change: rows still read the
+   file's bytes.
+2. Metadata rows from the region: =render/meta_rows.rs=, =render.rs=,
+   =projection.rs=, render.org. Fixes motion, clicks, isearch landing, =C-e=
+   and Right by construction. Tests ported from
+   =archive/C1157-copy-selector= (=position/tests.rs=: motion reaches the raw
+   copy, clicks on either copy, search counts and lands on both), asserting
+   tail or raw bytes instead of =MetaCopy=; plus =C-e= and Right on rendered
+   rows, plain output parity and the preview's =Title:= row.
+3. Metadata toggle and file-position landing: =position.rs=, drawing and
+   input doc. Tests: =d= off and on round trip, =FILE::LINE= to the title line
+   with =d= on and off, editor handoff from a label letter and a value,
+   header and =TAB= on rendered rows.
+4. Reload and marks keep their copy: =reload.rs=, navigation and pickers
+   doc. Tests: reload and marks on both copies, a row whose value shrinks.
+Each commit carries its card notes; the last adds the guard, cost and
+terminal-check results.
+
+*** Deletions and line delta
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f7fc56937e
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- Deleted: =MetaRows::of='s =source_len= parameter and range filters (its
+  =distinct= rule moves to the region builder), and the render.org lines on
+  the card row sorting first and on previews missing the title row. The copy
+  selector never lands, so its production lines and per-key cost never
+  arrive.
+- Expected production delta: about +200 to +260 lines (region module about
+  110, =document.rs= 40, origins 25, render 25, position and reload 50), with
+  about 30 deleted.
+
+*** Order against C1159
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f67ae7d900
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+C1159 need not land first. Editor handoff (=editor_location= in
+=store_link.rs=) already reads =App::editor_origin=, which resolves point
+through origins, so a label letter (a replacement run over the tail's copied
+key byte) or a value byte opens the file at its exact line and column. C1159
+matters for text whose prepared lines differ from the file's (Markdown,
+includes); this card only adds the tail case to =prepared_line_column=.
+
+*** Risks
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f5137ca55f
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+- Code that treats =prepared.text.len()= as the file's end: confined to
+  =document.rs= and audited in commit 1. Slicing the body by a point's byte:
+  only =locate_in= does it (handled above).
+- Test-only conversion queries (=recipe_query=) may answer "proved none" for
+  tail bytes instead of falling back to the production lookup; commit 2
+  checks the ported tests run on both paths.
+- A =FILE::LINE= jump with =d= off sets its row first and the proxy moves it
+  before the paint; the landing pulse could start on the earlier row.
+  Fixing that would touch =apply_initial_target= in =src/tui.rs=, outside the
+  allowed paths, so it would be recorded, not widened into.
+- Staged =d= toggles on titled files over 64 KiB still restore by row index
+  (=Point::Leading=) until C1158; card files are far smaller.
+- C1191 also edits =render_document_with_meta=; whichever lands second
+  rebases.
+
+*** Open questions
+:PROPERTIES:
+:ID: org:01a1c6c0-17be-73ba-b3b8-30f4f1312982
+:ADDED: [2026-11-10 Tue 11:37]
+:END:
+1. Owned contiguous text or a separate region buffer. A separate buffer
+   avoids the extra file copy but makes positions, origins and validation
+   span two texts. Recommendation: contiguous, given the sizes above.
+2. Which rows exist: decided from existing capabilities in
+   =src/document/generated.rs=, or a new =Document= trait method in
+   =src/mode.rs= (outside the allowed paths). Recommendation: existing
+   capabilities now.
+3. "At its column" after a reload: the byte offset within the row's value,
+   clamped. It differs from the display column only where spaces between
+   card IDs show as =, =. Recommendation: value offset.
+4. Reload of a point on a rendered row: take =Point::Source= in
+   =capture_layout= when the mark has an exact position (a few lines in
+   =reload.rs=), or leave =Point::Leading= to C1158 and land at the row's
+   start meanwhile. Recommendation: take =Point::Source= now, since the gate
+   requires each landing to keep its copy across reload; C1158 still retires
+   =Point::Leading=.
