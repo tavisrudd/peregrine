@@ -126,7 +126,6 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1172/index.org][C1172]] — Source views share the document link-at-point rule.
-- [[file:../C1156/index.org][C1156]] — Title row rendered from the title line and card state.
 - [[file:../C1157/index.org][C1157]] — Copy selector for the metadata toggle.
 - [[file:../C1158/index.org][C1158]] — Leading-row special cases retire.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
