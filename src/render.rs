@@ -851,6 +851,8 @@ pub(crate) struct RenderOutput {
     /// The links and anchors drawn, in drawing order; written only by a
     /// coloured render.
     pub(crate) drawn: Vec<Drawn>,
+    /// How many rows the metadata rows ([`MetaRows`]) take at the top.
+    pub(crate) meta_rows: usize,
     /// Filled by [`RenderOutput::index_rows_in`].
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
@@ -1856,6 +1858,7 @@ impl RenderOutput {
             source_first_lines,
             source_lines,
             drawn,
+            meta_rows,
             index,
             provenance: source_positions,
             ..
@@ -1905,10 +1908,7 @@ impl RenderOutput {
         };
         // The metadata rows ([`MetaRows`]) lead the render without source
         // lines; their links are their own bytes.
-        let leading = (0..source_lines.len())
-            .find(|row| mapped(*row))
-            .unwrap_or(source_lines.len());
-        let linked = |row: usize| row < leading || mapped(row);
+        let linked = |row: usize| row < *meta_rows || mapped(row);
         let mut next_link = 0;
         let mut next_anchor = 0;
         let mut take = |anchor: bool| {
@@ -8083,6 +8083,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     source_first_lines.resize(card_rows, None);
     source_lines.resize(card_rows, None);
     row += card_rows;
+    let meta_rows = card_rows;
     let mut list_walk = ListWalk::new(source, item_facts);
     'source: for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         stop_at_row_limit!('source);
@@ -9543,6 +9544,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         code_blocks,
         fallback: None,
         drawn,
+        meta_rows,
         index: RowIndex::default(),
         row_face_spans: Vec::new(),
         row_face_rows: Vec::new(),

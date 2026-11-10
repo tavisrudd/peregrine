@@ -94,6 +94,8 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     pub(crate) code_blocks: Vec<CodeBlockSpan>,
     /// The links and anchors drawn, in order.
     pub(crate) drawn: Vec<Drawn>,
+    /// How many rows the metadata rows took.
+    meta_rows: usize,
     /// The paragraph being filled and its wrap arena.
     paragraph: super::ParagraphArena<MAPPED>,
     /// The wrap arena of rows written one line at a time (headings,
@@ -1290,6 +1292,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         std::mem::swap(&mut self.last_lines, &mut out.source_lines);
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
         std::mem::swap(&mut self.drawn, &mut out.drawn);
+        out.meta_rows = self.meta_rows;
         // Either width can need more classified runs. Both exchanged buffers
         // retain the largest warm capacity, independent of resize order.
         let capacity = self.provenance.capacity().max(out.provenance.capacity());
@@ -1538,6 +1541,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         );
         self.first_lines.resize(card_rows, None);
         self.last_lines.resize(card_rows, None);
+        self.meta_rows = card_rows;
         let mut list_walk = super::ListWalk::new(source, item_facts);
         let mut offset = 0;
         let mut line_no = 0;

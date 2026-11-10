@@ -47,6 +47,7 @@ fn render(input: &RenderInput<'_>) -> RenderOutput {
     assert_eq!(fused.source_lines, reference.source_lines);
     assert_eq!(fused.source_first_lines, reference.source_first_lines);
     assert_eq!(fused.drawn, reference.drawn);
+    assert_eq!(fused.meta_rows, reference.meta_rows);
     let sourced = |output: &RenderOutput| {
         output
             .provenance
@@ -170,6 +171,12 @@ fn card_ids_are_links_to_their_own_bytes() {
         .flat_map(|row| output.links_on(row).iter().map(|link| link.drawn))
         .collect();
     assert_eq!(links, expected);
+    // Links count on rows without a source line only within the metadata
+    // rows the writer recorded.
+    assert_eq!(output.meta_rows, 2);
+    output.meta_rows = 0;
+    output.index_rows();
+    assert!((0..2).all(|row| output.links_on(row).is_empty()));
 }
 
 #[test]

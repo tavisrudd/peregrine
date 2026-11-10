@@ -156,8 +156,8 @@ as a =, = replacement. Every glyph therefore has an exact drawer byte, so
 point, search and clicks reach it like any other text. Each card ID is a
 =Drawn::card= link over its own bytes, whose target text
 (=Drawn::target_text=) is the sibling card's =file:../C<ID>/index.org=;
-=index_rows_in= accepts links on the leading rows that have no source line,
-which only the metadata rows are. Rows wrap between
+=index_rows_in= accepts links on rows without a source line only within the
+rows the writer recorded as metadata rows (=RenderOutput::meta_rows=). Rows wrap between
 words at the window width, continuation rows hanging under the value when the
 label takes at most half the row; plain rows never wrap. The rows map to no
 source line, so =source_lines= stays monotone and line lookups skip them;

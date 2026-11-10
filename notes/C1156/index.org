@@ -119,8 +119,9 @@ Paths beyond the slice: =src/tui.rs= (imports), =src/tui/cursor_tests.rs=,
 test-only helper), =src/render/recipe_queries.rs= and =tests/stdin_input.rs=,
 for tests that asserted the old title-row exceptions or spliced a =Title:=
 row; and =docs/context/drawing-and-input.org=, whose title-row notes became
-untrue. =index_rows_in= now accepts links on any leading row without a
-source line, which only the metadata rows are, instead of card IDs only.
+untrue. =index_rows_in= now accepts links on rows without a source line
+within the rows the writer records as metadata rows (=RenderOutput::meta_rows=),
+instead of card IDs only.
 
 The fast-build instruction guard (=scripts/bench_fast.py=, main =282210a0b=
 against =623c5c7f1=) flags =docs/context/render.org=, the one workload with a
