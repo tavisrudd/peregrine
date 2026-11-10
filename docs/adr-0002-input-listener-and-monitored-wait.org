@@ -48,7 +48,7 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
    the listener is installed (Tavis, 2026-11-09, C1143): only then does the
    decoder receive the activity window, so on any other host input does no
    arming work.
-6. On Apple Silicon macOS the hardware wait is =WFE= on mains power only
+6. On Apple Silicon macOS the hardware wait is =WFE= outside Low Power Mode
    (Tavis, 2026-11-10, window plan =decision-darwin-wait=,
    [[file:../notes/C1142/index.org][C1142]]). After the readiness
    predicate, an exclusive pair load (=LDAXP=) of the doorbell's tail and
@@ -56,9 +56,13 @@ memory word, the doorbell, with the AMD =MONITORX=/=MWAITX= instructions:
    to the slice deadline where the core has =FEAT_WFxT= (detected once with
    =sysctlbyname=), and loops on the event stream to the deadline read from
    =CNTVCT_EL0=. A store by another core to either word ends the wait. The
-   activity window is one second. The power source and Low Power Mode are
-   read once at startup by =pmset= on a worker; until it answers, and on
-   battery or in Low Power Mode, the kernel wait is used. The C1142 probe on
+   activity window is one second on mains power and 500 ms on battery
+   (amended by Tavis, 2026-11-10, after the Mac check showed keys on battery
+   about twenty times slower on the kernel wait). The power source and Low
+   Power Mode are read once at startup by =pmset= on a worker; until it
+   answers, and in Low Power Mode, the kernel wait is used. The window
+   length is read where input arms the window and follows the answer once
+   it arrives. The C1142 probe on
    an M1 Pro measured the =WFE= wake's p99 under 0.5 microseconds against
    5 to 9 ms for the kernel socket at 30 ms gaps, at a cost of 80 to 100 mW
    with the performance cluster held at its top clock in every power state;
@@ -171,8 +175,9 @@ Costs:
   cursor-query ownership remain unchanged.
 - The UI core is held in a shallow state during the activity window, which
   costs some power while the user is typing. On Apple Silicon the cost is
-  larger (the cluster runs at its top clock), hence the shorter window and
-  the mains-only rule; a power source change applies at the next launch.
+  larger (the cluster runs at its top clock), hence the shorter window
+  (shorter again on battery) and the Low Power Mode rule; a power state
+  change applies at the next launch.
 
 * Revisit if
 

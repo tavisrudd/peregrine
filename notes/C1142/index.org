@@ -510,3 +510,17 @@ Done when:
 - [ ] Mac check by Tavis: on battery the wait reads as the monitored path,
   and key interactions in kitty compare with the battery figures above.
 
+
+** Delivered
+The power rule is "outside Low Power Mode": the =WFE= doorbell wait runs on
+mains and on battery, and Low Power Mode and an unread power state keep the
+kernel wait. =Instructions::window= takes the power answer and is the one
+place the lengths live: three seconds for =MWAITX=, one second for =WFE= on
+mains or before the answer, 500 ms on battery. The listener starts the
+activity window with the unanswered length and sets the answered length when
+the =pmset= job reports, from the wait loop's existing gate poll; the window
+length is an atomic read in the key path's =extend=, so keys add no work.
+An already armed window keeps its end. The window and selection tests cover
+mains, battery without Low Power Mode (the battery source line with the
+mains settings, as no separate capture exists), Low Power Mode on either
+source, and no answer. Linux is unchanged.

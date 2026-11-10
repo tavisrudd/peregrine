@@ -850,7 +850,8 @@ fn local_event(event: Event, region: Option<(usize, usize)>) -> Event {
 /// names no platform; an atomic only because the direct decoder is a static.
 pub(super) struct ActivityWindow {
     base: Instant,
-    length: Duration,
+    /// Nanoseconds; the listener sets it again when the power answer lands.
+    length: AtomicU64,
     /// Nanoseconds after `base` plus one; zero means never armed.
     until: AtomicU64,
 }
@@ -862,15 +863,26 @@ impl ActivityWindow {
     pub(super) fn new(base: Instant, length: Duration) -> Self {
         Self {
             base,
-            length,
+            length: AtomicU64::new(Self::nanos(length)),
             until: AtomicU64::new(0),
         }
+    }
+
+    fn nanos(length: Duration) -> u64 {
+        length.as_nanos().min(u128::from(u64::MAX)) as u64
+    }
+
+    /// Change the length later inputs arm; an armed window keeps its end.
+    #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+    pub(super) fn set_length(&self, length: Duration) {
+        self.length.store(Self::nanos(length), Ordering::Relaxed);
     }
 
     /// Extend the window to `length` after input that was ready at `ready_at`.
     /// Only the UI thread writes, so a relaxed load and store suffice.
     pub(super) fn extend(&self, ready_at: Instant) {
-        let until = self.encode(ready_at + self.length);
+        let until =
+            self.encode(ready_at + Duration::from_nanos(self.length.load(Ordering::Relaxed)));
         if until > self.until.load(Ordering::Relaxed) {
             self.until.store(until, Ordering::Relaxed);
         }

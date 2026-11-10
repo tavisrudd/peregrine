@@ -292,9 +292,9 @@ either, then executes at most a 250-microsecond slice within the three-second
 activity window. On Apple Silicon (=src/wake/darwin.rs=) =arm= only snapshots
 the doorbell's tail and worker word; =sleep= sets the exclusive monitor with
 =LDAXP= after the readiness predicate and waits with =WFE= (=WFET= to the
-slice deadline where =FEAT_WFxT= exists), within a one-second window and only
-once the startup =pmset= job, run through =WorkerPermit::run=, reports mains
-power outside Low Power Mode. Cursor queries use their bounded kernel wait while retaining
+slice deadline where =FEAT_WFxT= exists), within a one-second window on mains
+and a 500-millisecond window on battery, and only once the startup =pmset=
+job, run through =WorkerPermit::run=, reports power outside Low Power Mode. Cursor queries use their bounded kernel wait while retaining
 worker notifications for ordinary collection. Expired activity, unsupported
 processors, unknown monitor granules and invalid =PERE_UI_WAIT_HINT= values use
 the kernel socket. New keyboard or mouse input re-arms the window

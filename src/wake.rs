@@ -466,9 +466,9 @@ pub(crate) enum Instructions {
 pub(crate) enum PowerRule {
     /// The wait is used whenever it was detected.
     Always,
-    /// The wait is used only on mains power outside Low Power Mode; until
-    /// the startup read answers, the kernel wait stands in.
-    MainsOnly,
+    /// The wait is used on mains and on battery, but not in Low Power Mode;
+    /// until the startup read answers, the kernel wait stands in.
+    OutsideLowPower,
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -478,26 +478,33 @@ impl PowerRule {
     pub(crate) fn permits(self, answer: Option<PowerState>) -> bool {
         match self {
             Self::Always => true,
-            Self::MainsOnly => answer.is_some_and(PowerState::permits_hardware_wait),
+            Self::OutsideLowPower => answer.is_some_and(PowerState::permits_hardware_wait),
         }
     }
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl Instructions {
-    /// How long keyboard or mouse input keeps the monitored wait in use.
+    /// How long keyboard or mouse input keeps the monitored wait in use,
+    /// given the startup power answer (`None` while pending or failed).
     /// WFE holds the performance cluster at its top clock, so its window is
-    /// shorter (window plan, `decision-darwin-wait`).
-    pub(crate) fn window(self) -> std::time::Duration {
+    /// shorter: one second on mains, 500 ms on battery (window plan,
+    /// `decision-darwin-wait`). This is the one place the lengths live.
+    pub(crate) fn window(self, answer: Option<PowerState>) -> std::time::Duration {
         match self {
             Self::Mwaitx => std::time::Duration::from_secs(3),
-            Self::Wfe { .. } => std::time::Duration::from_secs(1),
+            Self::Wfe { .. } => match answer {
+                Some(state) if state.source == PowerSource::Battery => {
+                    std::time::Duration::from_millis(500)
+                }
+                _ => std::time::Duration::from_secs(1),
+            },
         }
     }
     pub(crate) fn power_rule(self) -> PowerRule {
         match self {
             Self::Mwaitx => PowerRule::Always,
-            Self::Wfe { .. } => PowerRule::MainsOnly,
+            Self::Wfe { .. } => PowerRule::OutsideLowPower,
         }
     }
     /// The startup description of the input wait on this host.
@@ -505,10 +512,10 @@ impl Instructions {
         match self {
             Self::Mwaitx => "Input wait: unpinned MWAITX; 3 s active window, 250 us maximum slices",
             Self::Wfe { wfxt: false } => {
-                "Input wait: WFE on mains power; 1 s active window, 250 us maximum slices"
+                "Input wait: WFE outside Low Power Mode; 1 s active window on mains, 500 ms on battery, 250 us maximum slices"
             }
             Self::Wfe { wfxt: true } => {
-                "Input wait: WFET on mains power; 1 s active window, 250 us maximum slices"
+                "Input wait: WFET outside Low Power Mode; 1 s active window on mains, 500 ms on battery, 250 us maximum slices"
             }
         }
     }
@@ -517,7 +524,7 @@ impl Instructions {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 mod darwin;
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
-pub(crate) use darwin::{read_power_state, PowerState};
+pub(crate) use darwin::{read_power_state, PowerSource, PowerState};
 
 /// A backend's wait reads the whole doorbell: the tail and the worker word
 /// share its line, so a store to either ends the wait.

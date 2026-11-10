@@ -54,10 +54,18 @@ fn feature_gate_rejects_missing_instructions_and_noninvariant_tsc() {
 #[test]
 fn mwaitx_keeps_a_three_second_window_and_needs_no_power_answer() {
     assert_eq!(
-        Instructions::Mwaitx.window(),
+        Instructions::Mwaitx.window(None),
         std::time::Duration::from_secs(3)
     );
     assert_eq!(Instructions::Mwaitx.power_rule(), PowerRule::Always);
+    let battery = PowerState {
+        source: super::PowerSource::Battery,
+        low_power: false,
+    };
+    assert_eq!(
+        Instructions::Mwaitx.window(Some(battery)),
+        std::time::Duration::from_secs(3)
+    );
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -504,8 +512,8 @@ mod darwin_policy {
         let battery = read(BATT_BATTERY, SETTINGS).unwrap();
         assert_eq!(battery.source, PowerSource::Battery);
         assert!(!battery.low_power);
-        assert!(!battery.permits_hardware_wait());
-        // Low Power Mode on mains.
+        assert!(battery.permits_hardware_wait());
+        // Low Power Mode on mains keeps the kernel wait too.
         assert!(!read(BATT_MAINS, SETTINGS_LOW_POWER)
             .unwrap()
             .permits_hardware_wait());
@@ -546,12 +554,12 @@ mod darwin_policy {
     }
 
     #[test]
-    fn wfe_runs_only_on_mains_outside_low_power_mode() {
+    fn wfe_runs_on_either_source_outside_low_power_mode() {
         let state = |source, low_power| Some(PowerState { source, low_power });
         let rule = Instructions::Wfe { wfxt: false }.power_rule();
-        assert_eq!(rule, PowerRule::MainsOnly);
+        assert_eq!(rule, PowerRule::OutsideLowPower);
         assert!(rule.permits(state(PowerSource::Mains, false)));
-        assert!(!rule.permits(state(PowerSource::Battery, false)));
+        assert!(rule.permits(state(PowerSource::Battery, false)));
         assert!(!rule.permits(state(PowerSource::Mains, true)));
         assert!(!rule.permits(state(PowerSource::Battery, true)));
         // No answer yet, or a failed read, keeps the kernel wait.
@@ -570,11 +578,20 @@ mod darwin_policy {
     }
 
     #[test]
-    fn macos_window_is_one_second() {
+    fn macos_window_follows_the_power_state() {
+        let state = |source, low_power| Some(PowerState { source, low_power });
+        let second = std::time::Duration::from_secs(1);
         for wfxt in [false, true] {
             let wfe = Instructions::Wfe { wfxt };
-            assert_eq!(wfe.window(), std::time::Duration::from_secs(1));
-            assert!(wfe.description().contains("1 s active window"));
+            assert_eq!(wfe.window(state(PowerSource::Mains, false)), second);
+            assert_eq!(
+                wfe.window(state(PowerSource::Battery, false)),
+                std::time::Duration::from_millis(500)
+            );
+            // Unread or failed: the mains length, with the kernel wait
+            // standing in until an answer permits the hardware wait.
+            assert_eq!(wfe.window(None), second);
+            assert!(wfe.description().contains("500 ms on battery"));
         }
         assert!(Instructions::Wfe { wfxt: true }
             .description()

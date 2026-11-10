@@ -240,7 +240,9 @@ impl Listener {
             // Without a hardware wait the window is never armed or read.
             activity: Arc::new(super::ActivityWindow::new(
                 clock,
-                hardware.map_or(Duration::ZERO, |hardware| hardware.instructions().window()),
+                hardware.map_or(Duration::ZERO, |hardware| {
+                    hardware.instructions().window(None)
+                }),
             )),
             waits: Cell::new(crate::event_trace::InputWait::default()),
             hardware,
@@ -283,11 +285,13 @@ impl Listener {
         let answer = self.power.borrow().as_ref().and_then(WorkerJob::poll);
         if let Some(answer) = answer {
             *self.power.borrow_mut() = None;
-            self.power_permits.set(
-                self.hardware.is_some_and(|hardware| {
-                    hardware.instructions().power_rule().permits(answer.ok())
-                }),
-            );
+            let answer = answer.ok();
+            if let Some(hardware) = self.hardware {
+                let instructions = hardware.instructions();
+                self.activity.set_length(instructions.window(answer));
+                self.power_permits
+                    .set(instructions.power_rule().permits(answer));
+            }
         }
     }
     /// The decoder's handle to the activity window, decided once at

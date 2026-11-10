@@ -1048,6 +1048,19 @@ fn the_activity_window_starts_unarmed_and_only_grows() {
 }
 
 #[test]
+fn a_new_window_length_applies_to_later_input_only() {
+    let base = Instant::now();
+    let window = ActivityWindow::new(base, Duration::from_secs(1));
+    window.extend(base);
+    window.set_length(Duration::from_millis(500));
+    // The armed end stays; the next input arms the shorter length.
+    assert_eq!(window.until(), Some(base + Duration::from_secs(1)));
+    let later = base + Duration::from_secs(5);
+    window.extend(later);
+    assert_eq!(window.until(), Some(later + Duration::from_millis(500)));
+}
+
+#[test]
 fn only_keyboard_and_mouse_kinds_arm_the_monitored_wait() {
     use super::super::interaction_statistics::Kind;
     for kind in [Kind::Key, Kind::Mouse, Kind::Wheel, Kind::Paste] {

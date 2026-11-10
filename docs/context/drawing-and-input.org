@@ -1558,9 +1558,11 @@ Tree-only views and viewport previews answer with their selected position.
   separate. No owner predicate, coverage scan or Uncovered state remains.
   Buried documents, mode views, statistics buffers and attached/split windows
   do not alter wait eligibility. Monitored waits use at most 250-microsecond
-  slices within the activity window (three seconds for =MWAITX=, one second
-  for the Apple Silicon =WFE= wait; the length comes from the detected
-  backend's =Instructions::window=), which only keyboard and
+  slices within the activity window (three seconds for =MWAITX=, one second on mains
+  and 500 ms on battery for the Apple Silicon =WFE= wait; the length comes
+  from the detected backend and the power answer through
+  =Instructions::window=, and the listener sets it on the window when the
+  answer arrives), which only keyboard and
   mouse input (and bracketed paste, which counts as keyboard input) arms,
   through the decoder's pure kind classifier =arms_monitored_wait= in
   =key_input.rs= (ADR 0002). Host availability is decided once at listener
@@ -1571,9 +1573,9 @@ Tree-only views and viewport previews answer with their selected position.
   never arm it. Expiry and unavailable
   hardware use the kernel socket; cursor queries retain their bounded kernel
   wait and preserve outer collection readiness. A backend whose power rule is
-  mains-only (=WFE=) starts with the listener's power gate closed and a
+  outside-Low-Power-Mode (=WFE=) starts with the listener's power gate closed and a
   =WorkerJob= reading =pmset=; the wait loop polls that job only while the
-  gate is closed and opens it on a mains answer outside Low Power Mode. A
+  gate is closed and opens it on any answer outside Low Power Mode. A
   closed gate takes the kernel wait and records the =PowerState= wait path.
   Hardware waiting is unpinned and adds no affinity operation, core lease or
   placement acknowledgement. Migration cannot lose publication: the post-arm

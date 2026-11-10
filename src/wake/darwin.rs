@@ -3,8 +3,9 @@
 //!
 //! The wait parks the UI thread with `WFE` (or `WFET` where the CPU has
 //! `FEAT_WFxT`) on an exclusive pair load of the doorbell. It holds the
-//! performance cluster at its top clock, so it runs only on mains power
-//! outside Low Power Mode; `pmset` answers that once, on a worker, at startup.
+//! performance cluster at its top clock, so it runs only outside Low Power
+//! Mode, with a shorter activity window on battery; `pmset` answers that
+//! once, on a worker, at startup.
 //! The parsers are plain text and compile on every host for tests; only the
 //! instructions are gated on Apple aarch64.
 
@@ -17,8 +18,8 @@ pub(crate) enum PowerSource {
     Battery,
 }
 
-/// The startup power answer. Only mains outside Low Power Mode permits the
-/// hardware wait.
+/// The startup power answer. Outside Low Power Mode the hardware wait runs on
+/// either source; the window length follows the source (`Instructions::window`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PowerState {
     pub(crate) source: PowerSource,
@@ -27,7 +28,7 @@ pub(crate) struct PowerState {
 
 impl PowerState {
     pub(crate) fn permits_hardware_wait(self) -> bool {
-        self.source == PowerSource::Mains && !self.low_power
+        !self.low_power
     }
 }
 

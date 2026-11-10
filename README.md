@@ -2061,12 +2061,12 @@ slice is at most 250 microseconds. The listener adds no CPU placement or core
 reservation. Unsupported hardware uses the kernel wait.
 
 On Apple Silicon macOS the hardware wait is `WFE` (or `WFET` on cores that
-have it) for one second after keyboard, mouse or paste activity, and only on
-mains power outside Low Power Mode: it keeps the performance cores at their top
-clock while it waits. `pmset` reads the power source and Low Power Mode once,
-in the background, at startup; until it answers, and on battery or in Low Power
-Mode, the kernel wait is used. A later change of power source takes effect at
-the next launch. `PERE_UI_WAIT_HINT` has no meaning there beyond an invalid
+have it) after keyboard, mouse or paste activity, outside Low Power Mode: for
+one second on mains power and 500 milliseconds on battery, because it keeps the
+performance cores at their top clock while it waits. `pmset` reads the power
+source and Low Power Mode once, in the background, at startup; until it
+answers, and in Low Power Mode, the kernel wait is used. A later change of
+power source or Low Power Mode takes effect at the next launch. `PERE_UI_WAIT_HINT` has no meaning there beyond an invalid
 value disabling the hardware wait. Startup records the
 selected input wait in `*log*`; each interaction records the actual wait path.
 Opening more buffers, statistics or split windows preserves hardware waiting.
