@@ -337,11 +337,11 @@ impl App {
         let width = source.len().saturating_add(80);
         // A cold, unwrapped heading uses the ordinary renderer and canonical
         // annotations. Its cache key excludes point, viewport and geometry.
-        let mut renderer = crate::render::PositionRenderer::default();
-        renderer.set_conversion_facts(document.conversion_facts(), start);
         let mut rows = RenderOutput::default();
         let layout = self.paragraph_layout.with_fill_column(width);
-        renderer.render(
+        crate::render::PositionRenderer::default().render_positioned(
+            &document,
+            start,
             &crate::render::RenderInput {
                 theme,
                 source,
@@ -356,9 +356,9 @@ impl App {
                 meta: None,
             },
             &mut rows,
+            None,
+            false,
         );
-        rows.bind_positions(&document, start);
-        rows.index_rows_in(theme);
         rows.prepare_source_appearance(&document, start);
         if rows.row_count() == 0 {
             return;

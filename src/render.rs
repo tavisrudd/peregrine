@@ -7715,6 +7715,35 @@ pub(crate) struct RenderInput<'a> {
 pub(crate) type Renderer = RendererImpl<false>;
 pub(crate) type PositionRenderer = RendererImpl<true>;
 
+impl PositionRenderer {
+    /// Renders `input`, the text of `document` from prepared byte `base`,
+    /// with positions: its conversion facts, then rows bound to `document`
+    /// and indexed, so positions and rows map both ways. `row_limit` bounds
+    /// the rows; `published` reuses the document's published headings and
+    /// fold facts, which describe the text from `base`.
+    pub(crate) fn render_positioned(
+        &mut self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        input: &RenderInput<'_>,
+        out: &mut RenderOutput,
+        row_limit: Option<usize>,
+        published: bool,
+    ) {
+        self.set_conversion_facts(document.conversion_facts(), base);
+        let structure = published.then(|| document.published_structure()).flatten();
+        self.render_with_budget_and_headings(
+            input,
+            out,
+            row_limit,
+            structure.map(|facts| (facts.headings.as_slice(), base)),
+            structure.map(|facts| (&facts.folds, base)),
+        );
+        out.bind_positions(document, base);
+        out.index_rows_in(input.theme);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct RendererImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
     fused: fused::FusedImpl<MAPPED, KEEP_CLASSIFIED>,

@@ -258,11 +258,14 @@ impl App {
             // Only a held point pays for positions in the bounded render.
             let document = self.buffer.prepared_document();
             let base = self.source_byte_base + first_byte;
-            let mut renderer = crate::render::PositionRenderer::default();
-            renderer.set_conversion_facts(document.conversion_facts(), base);
-            renderer.render(&input, &mut rendered);
-            rendered.bind_positions(document, base);
-            rendered.index_rows_in(theme);
+            crate::render::PositionRenderer::default().render_positioned(
+                document,
+                base,
+                &input,
+                &mut rendered,
+                None,
+                false,
+            );
             // Without the point's row the preview proves no landing.
             rendered.row_for_position(document, base, point)?
         } else {
@@ -1053,11 +1056,9 @@ impl App {
             .then(|| crate::render::MetaRows::of(self.buffer.prepared_document()))
             .flatten();
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-        self.renderer.set_conversion_facts(
-            self.buffer.prepared_document().conversion_facts(),
+        self.renderer.render_positioned(
+            self.buffer.prepared_document(),
             self.source_byte_base,
-        );
-        self.renderer.render_with_budget_and_headings(
             &crate::render::RenderInput {
                 theme,
                 source: &self.source,
@@ -1073,17 +1074,8 @@ impl App {
             },
             view,
             row_limit,
-            self.buffer
-                .prepared_document()
-                .published_structure()
-                .map(|facts| (facts.headings.as_slice(), self.source_byte_base)),
-            self.buffer
-                .prepared_document()
-                .published_structure()
-                .map(|facts| (&facts.folds, self.source_byte_base)),
+            true,
         );
-        view.bind_positions(self.buffer.prepared_document(), self.source_byte_base);
-        view.index_rows_in(theme);
         view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
     }
 
