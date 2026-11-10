@@ -479,3 +479,10 @@ includes); this card only adds the tail case to =prepared_line_column=.
    start meanwhile. Recommendation: take =Point::Source= now, since the gate
    requires each landing to keep its copy across reload; C1158 still retires
    =Point::Leading=.
+
+Answers (the supervisor's call, 2026-11-10): a contiguous owned tail; existing
+capabilities, no new =Document= trait method; reload keeps the byte offset
+within the row's value, clamped; =capture_layout= takes =Point::Source= for an
+exact rendered-row point now. If the =FILE::LINE= pulse with =d= off is
+visibly wrong, scope may extend to =apply_initial_target= in =src/tui.rs=,
+fixed through the existing landing path and recorded here.
