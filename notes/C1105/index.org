@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1105
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1096 parity spike (2026-11-06): a guest-backed outline silently changes which M-. backends apply
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 14:45]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 23:59]
+  Note: Landed 728b289a9; follow-up C1187
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -86,10 +90,15 @@ Gate: no behaviour change for built-in modes (same =M-.= backends per mode, a
 test pins the selection); the grammar is reachable without =Symbols=; the
 workspace gate and the instruction guard pass.
 
-* TODO Grammar as its own mode capability
+* DONE Grammar as its own mode capability
 :PROPERTIES:
 :ID: org:01a1b328-2a12-75cf-8b4f-6fe995d8907c
 :ADDED: [2026-11-06 Fri 16:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 23:59] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Move the grammar handle to its own mode capability and point every reader at
