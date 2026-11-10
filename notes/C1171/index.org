@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1171
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main, 2026-11-09 15:45; passed 5 of 5 alone
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 17:46]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 18:06]
+  Note: Landed 138ddbf3f as a cherry-pick; test-only
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: full workspace run on main, 2026-11-09.
 
 Allowed paths: =src/tui/input_listener/tests.rs= and the listener test hooks. Gate: about 30 full parallel runs of the listener tests without a failure, or the cause named and fixed; otherwise park with what to record next time.
 
-* TODO Flaky monitored-wait listener test: controller socket wake queued instead of expired
+* DONE Flaky monitored-wait listener test: controller socket wake queued instead of expired
 :PROPERTIES:
 :ID: org:01a1c27d-fd01-74f7-b655-6e895ef9975e
 :ADDED: [2026-11-09 Mon 15:46]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 18:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Make the assertion independent of the wake-versus-expiry order, or gate the order.
