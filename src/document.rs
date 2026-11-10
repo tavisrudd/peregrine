@@ -587,13 +587,19 @@ impl OutlineDocument {
     }
 
     /// Structure, when asked for or when the mode can generate text from
-    /// it, then the generated region. Org output always reads the
-    /// structure for its metadata rows, so printed Org pays no extra scan.
+    /// it, then the generated region. Org output always read the structure
+    /// for its metadata rows; printed preparation builds it as that lazy
+    /// read did ([`Self::structure`]), so printed Org pays no extra work.
     fn finish_preparation(self, structure: bool) -> Result<Self, String> {
-        if !structure && !self.mode.org_source() {
+        let document = if structure {
+            self.prepare_structure()?
+        } else if self.mode.org_source() {
+            self.structure();
+            self
+        } else {
             return Ok(self);
-        }
-        self.prepare_structure()?.attach_generated()
+        };
+        document.attach_generated()
     }
 
     /// Append the generated region ([`generated::Region`]) after the
