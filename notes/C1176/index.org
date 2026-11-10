@@ -44,3 +44,68 @@ Allowed paths: =src/tui/tests/loop_harness.rs=; the mark-label wait computation 
 :END:
 
 Reproduce both under load, name the causes, fix the tests or the wait ordering.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c43e-dd59-75c0-a232-7df92d8cfe20
+:ADDED: [2026-11-09 Mon 23:56]
+:END:
+
+Three test-harness causes, no production bug; all fixes are in
+[[file-rev:621ccc4dc:src/tui/tests/loop_harness.rs][the loop harness]].
+
+- Stalled mark labels :: the label job's result deadline (its 100 ms limit
+  plus the one-second grace) is armed when the test spawns the job, before
+  the loop starts. On a slow host the loop's first passes took longer than
+  that, so its first wait was already past the deadline and zero long; the
+  loop timed the job out in that nonblocking pass, drew "labels unavailable"
+  and then waited for input with its idle one-day timeout. The script still
+  held its deadline step and read that idle wait as a missing deadline. The
+  loop's wait computation is correct: it includes the deadline whenever the
+  job is still pending. The step now carries the job's result deadline; once
+  the deadline has passed it hands over to the next step, which checks the
+  "labels unavailable" frame, and before the deadline it still asserts the
+  bounded wait.
+- Pending mark labels :: the worker publication sets its doorbell bits
+  before it writes the wake byte. A publisher preempted between the two
+  writes the byte after the loop has already collected its bits, so a stale
+  byte stays readable until the loop's next collection. Every scripted wait
+  then returned at once with no wake, so the step's 40 ms quiet wait ended
+  early and its 5 s wait for the released labels failed immediately with
+  "completed labels did not wake the loop". The step now waits its whole
+  timeout through such a byte.
+- Log link during a pending log link :: a frame over the 8 ms budget on a
+  slow host adds a PERF entry to =*log*=; it names the document and its
+  context table fills the window, pushing the earlier =Opened= entry off
+  screen. The test clicked the first row showing =sample.org=, which was the
+  PERF entry's text and not a link, so no link resolution started and the
+  script waited for the landing frame until its watchdog. The failing run's
+  frame dump shows exactly this. The test now moves to the log's start
+  (=g s=) and clicks =sample.org= in the row that shows =Opened=, through
+  two new script steps: one that accepts the latest frame when it already
+  shows a text, and a click on a text within a chosen row. The sibling test
+  =log_entry_during_pending_return_keeps_the_return= failed the same way in
+  the loaded runs (PERF entries hid the =ERROR= entry it waits for) and now
+  searches from the log's start to the entry before its frame check.
+
+Evidence: holding the stalled test for the job's deadline before the loop
+starts reproduces the original failure exactly ("mark deadline not included
+in wait: 86400s"); with the fix that case passes, and it is now the
+regression test =mark_labels_past_their_deadline_time_out_in_the_first_pass=.
+The stale wake byte is inferred from the code, not observed: the original
+message can only come from a scripted wait that returned without a wake
+before its five seconds, and a readable byte without worker bits is the one
+way that happens. The log-link cause is in the failing run's frame dump.
+In 30 runs of the loop-harness tests at 32 test threads, alongside a loop of
+full application test runs, before the sibling fix the sibling test failed
+in four runs; with all the fixes, 30 more such runs passed all five tests
+every time, as did the three original tests in the 60 loaded runs since
+their fixes.
+
+Other flakes seen in the loaded runs, not part of this card:
+=document_palette_cursor_matches_binding= and
+=c1030_palette_cursor_after_source_search_resized= end with "script
+exhausted before quit", the first in about one run in six. Their scripts end
+on the quit key after =M-x= commands, so the likely cause is the history-write wait that C1182
+fixed elsewhere with =Step::AwaitExit=; it also runs without a fixture state
+directory.

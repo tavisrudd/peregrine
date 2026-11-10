@@ -52,16 +52,24 @@ pub(in crate::tui) enum Step {
     /// after the frame showing the input.
     FrameWithAll(&'static [&'static str]),
     FrameWithout(&'static str),
+    /// The latest frame shows the text, whether or not an earlier step
+    /// already checked it; otherwise wait for a new frame that does. For a
+    /// command that redraws only when it changes what is shown.
+    Shown(&'static str),
     EchoClock(Rc<Cell<Option<Instant>>>, Option<Instant>),
     Input(Duration, Event),
     Click(Duration, &'static str, Option<u16>),
+    /// Click the second text in the first row that shows the first, for a
+    /// target whose text other rows can also show.
+    ClickIn(Duration, &'static str, &'static str),
     RepeatClick(Duration),
     Timeout,
     // Ignore nonblocking probes; consume only the eventual idle wait.
     IdleTimeout,
     Worker,
     MarkLabels(std::sync::mpsc::Sender<()>),
-    MarkDeadline,
+    /// The stalled label job's result deadline, set once the job is spawned.
+    MarkDeadline(Rc<Cell<Option<Instant>>>),
     Release(std::sync::mpsc::Sender<()>),
     // Publish a detached-program notice, which the loop adds to `*log*`.
     Notice(&'static str),
@@ -94,8 +102,10 @@ impl Script {
         let steps: VecDeque<_> = steps.into_iter().collect();
         let mut last = Duration::ZERO;
         for step in &steps {
-            if let Step::Input(offset, _) | Step::Click(offset, _, _) | Step::RepeatClick(offset) =
-                step
+            if let Step::Input(offset, _)
+            | Step::Click(offset, _, _)
+            | Step::ClickIn(offset, _, _)
+            | Step::RepeatClick(offset) = step
             {
                 assert!(*offset >= last, "script timestamps must be ordered");
                 last = *offset;
@@ -113,6 +123,25 @@ impl Script {
             worker_trace: Arc::new(Mutex::new(Vec::new())),
             waits: Vec::new(),
             quit_read: false,
+        }
+    }
+    /// Wait the whole timeout for a worker wake. A wake byte whose worker
+    /// bits the loop already collected (the publisher sets the bits before it
+    /// writes the byte, so a preempted publisher writes after the collection)
+    /// stays readable until the loop's next collection, and makes every
+    /// scripted wait return at once without a wake; this keeps waiting
+    /// through it instead of reporting that early return as quiet.
+    fn wait_for_wake(timeout: Duration) -> io::Result<bool> {
+        let started = Instant::now();
+        loop {
+            let left = timeout.saturating_sub(started.elapsed());
+            if key_input::wait_scripted_wake(left)? {
+                return Ok(true);
+            }
+            if left.is_zero() || started.elapsed() >= timeout {
+                return Ok(false);
+            }
+            std::thread::yield_now();
         }
     }
     fn wait(&self, timeout: Duration) -> io::Result<PollResult> {
@@ -218,28 +247,33 @@ impl Source for Script {
                     tui::external::push_notice((*text).to_owned());
                     self.steps.pop_front();
                 }
-                Some(Step::Input(..) | Step::Click(..) | Step::RepeatClick(..)) => {
-                    return Ok(PollResult::Ready)
-                }
+                Some(
+                    Step::Input(..) | Step::Click(..) | Step::ClickIn(..) | Step::RepeatClick(..),
+                ) => return Ok(PollResult::Ready),
                 Some(Step::IdleTimeout) if timeout.is_zero() => return Ok(PollResult::Timeout),
                 Some(Step::IdleTimeout | Step::Timeout) => {
                     self.steps.pop_front();
                     return Ok(PollResult::Timeout);
                 }
-                Some(step @ (Step::Frame(_) | Step::FrameWithout(_) | Step::FrameWithAll(_))) => {
+                Some(
+                    step @ (Step::Frame(_)
+                    | Step::FrameWithout(_)
+                    | Step::FrameWithAll(_)
+                    | Step::Shown(_)),
+                ) => {
                     let shows = |frame: &TestFrame, text: &str| {
                         frame.rows.iter().any(|row| row.contains(text))
                     };
                     let wanted = |frame: &TestFrame| match step {
-                        Step::Frame(text) => shows(frame, text),
+                        Step::Frame(text) | Step::Shown(text) => shows(frame, text),
                         Step::FrameWithout(text) => !shows(frame, text),
                         Step::FrameWithAll(texts) => texts.iter().all(|text| shows(frame, text)),
                         _ => unreachable!(),
                     };
                     let output = self.output.borrow();
-                    if output.frames.len() > self.last_frame
-                        && output.frames.last().is_some_and(wanted)
-                    {
+                    let fresh =
+                        output.frames.len() > self.last_frame || matches!(step, Step::Shown(_));
+                    if fresh && output.frames.last().is_some_and(wanted) {
                         self.last_frame = output.frames.len();
                         self.checkpoints.borrow_mut().push(self.last_frame - 1);
                         drop(output);
@@ -259,7 +293,7 @@ impl Source for Script {
                     );
                     // Other startup workers can publish before this owner is
                     // quiet. Let the loop collect them before holding the gate.
-                    if key_input::wait_scripted_wake(Duration::from_millis(40))? {
+                    if Self::wait_for_wake(Duration::from_millis(40))? {
                         return Ok(PollResult::Worker);
                     }
                     let Some(Step::MarkLabels(release)) = self.steps.pop_front() else {
@@ -267,15 +301,24 @@ impl Source for Script {
                     };
                     release.send(()).unwrap();
                     assert!(
-                        key_input::wait_scripted_wake(Duration::from_secs(5))?,
+                        Self::wait_for_wake(Duration::from_secs(5))?,
                         "completed labels did not wake the loop"
                     );
                     return Ok(PollResult::Worker);
                 }
-                Some(Step::MarkDeadline) if timeout.is_zero() => {
+                Some(Step::MarkDeadline(_)) if timeout.is_zero() => {
                     return Ok(PollResult::Timeout);
                 }
-                Some(Step::MarkDeadline) => {
+                Some(Step::MarkDeadline(due)) => {
+                    let due = due.get().expect("stalled label job spawned");
+                    if Instant::now() >= due {
+                        // A slow host reached the deadline before the loop's
+                        // first blocking wait; the loop timed the job out in
+                        // a nonblocking pass, and the next step checks the
+                        // frame that reports it.
+                        self.steps.pop_front();
+                        return Ok(PollResult::Timeout);
+                    }
                     assert!(
                         timeout <= Duration::from_secs(2),
                         "mark deadline not included in wait: {timeout:?}"
@@ -341,7 +384,12 @@ impl Source for Script {
     fn read_stamped(&mut self) -> io::Result<(Event, Instant, Instant)> {
         let (offset, event, click) = match self.steps.pop_front() {
             Some(Step::Input(offset, event)) => (offset, Some(event), None),
-            Some(Step::Click(offset, text, column)) => {
+            Some(step @ (Step::Click(offset, text, _) | Step::ClickIn(offset, _, text))) => {
+                let (row_text, column) = match step {
+                    Step::Click(_, _, column) => (text, column),
+                    Step::ClickIn(_, row_text, _) => (row_text, None),
+                    _ => unreachable!(),
+                };
                 let output = self.output.borrow();
                 let frame = output
                     .frames
@@ -351,7 +399,8 @@ impl Source for Script {
                     .rows
                     .iter()
                     .enumerate()
-                    .find_map(|(row, line)| line.find(text).map(|byte| (row, byte)))
+                    .find(|(_, line)| line.contains(row_text))
+                    .and_then(|(row, line)| line.find(text).map(|byte| (row, byte)))
                     .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?;
                 let column =
                     column.unwrap_or_else(|| tui::visible_width(&frame.rows[row][..byte]) as u16);
@@ -591,6 +640,7 @@ fn document_loop_replays_events_and_worker_wake() {
 fn pending_mark_labels_do_not_retry_and_completion_wakes_loop() {
     mark_labels_wait_case(
         false,
+        false,
         "tui::tests::loop_harness::pending_mark_labels_do_not_retry_and_completion_wakes_loop",
     );
 }
@@ -599,11 +649,23 @@ fn pending_mark_labels_do_not_retry_and_completion_wakes_loop() {
 fn stalled_mark_labels_time_out_without_a_result() {
     mark_labels_wait_case(
         true,
+        false,
         "tui::tests::loop_harness::stalled_mark_labels_time_out_without_a_result",
     );
 }
 
-fn mark_labels_wait_case(stalled: bool, name: &str) {
+/// Labels whose deadline passed before the loop's first wait are timed out
+/// in the loop's first pass, which then waits for input alone.
+#[test]
+fn mark_labels_past_their_deadline_time_out_in_the_first_pass() {
+    mark_labels_wait_case(
+        true,
+        true,
+        "tui::tests::loop_harness::mark_labels_past_their_deadline_time_out_in_the_first_pass",
+    );
+}
+
+fn mark_labels_wait_case(stalled: bool, late: bool, name: &str) {
     let state =
         crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
     if !crate::test_fixtures::run_isolated(name, |command| {
@@ -616,8 +678,9 @@ fn mark_labels_wait_case(stalled: bool, name: &str) {
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let (release, released) = std::sync::mpsc::channel();
+    let due = Rc::new(Cell::new(None));
     let step = if stalled {
-        Step::MarkDeadline
+        Step::MarkDeadline(Rc::clone(&due))
     } else {
         Step::MarkLabels(release.clone())
     };
@@ -649,7 +712,7 @@ fn mark_labels_wait_case(stalled: bool, name: &str) {
             .map_err(|_| "fixture cancelled".to_owned())?;
         Err("fixture failure".to_owned())
     };
-    picker.label_job = Some(if stalled {
+    let job = if stalled {
         crate::worker::WorkerJob::spawn_waking_with_deadline(
             "stalled Mark labels",
             Duration::from_millis(100),
@@ -657,7 +720,14 @@ fn mark_labels_wait_case(stalled: bool, name: &str) {
         )
     } else {
         crate::worker::WorkerJob::spawn_waking("gated Mark labels", work)
-    });
+    };
+    due.set(job.result_deadline());
+    if late {
+        // The slow host's case: the deadline passes before the loop starts.
+        let due = due.get().expect("stalled job has a deadline");
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+    }
+    picker.label_job = Some(job);
     running.recv_timeout(Duration::from_secs(5)).unwrap();
     initialized.runtime.frame.input.overlay = tui::Overlay::MarkPicker(Box::new(picker));
     let (result, _) =
@@ -3785,9 +3855,19 @@ fn log_entry_during_pending_return_keeps_the_return() {
             // Shown again, the log has the entry that landed meanwhile.
             Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
             Step::Input(Duration::ZERO, key(KeyCode::Char('l'), KeyModifiers::NONE)),
-            Step::Frame("ERROR"),
-            quit_key(),
-        ],
+            // A frame over budget on a slow host adds PERF entries whose
+            // context tables can fill the window; search from the log's start
+            // to the entry so it is on screen.
+            Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('s'), KeyModifiers::NONE)),
+            Step::Input(
+                Duration::ZERO,
+                key(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            ),
+        ]
+        .into_iter()
+        .chain(typed("Probe"))
+        .chain([Step::Frame("ERROR"), quit_key()]),
     );
     let _session = key_input::ScriptSession::start(script).unwrap();
     let (result, _) =
@@ -3804,10 +3884,18 @@ fn log_entry_during_pending_return_keeps_the_return() {
         let rows = &output.frames[frame].rows;
         assert!(!rows.iter().any(|row| row.contains("superseded")));
     }
-    let shown = &output.frames[checkpoints[4]].rows;
-    assert!(shown
+    let shown: Vec<_> = output.frames[checkpoints[4]]
+        .rows
         .iter()
-        .any(|row| row.contains("ERROR") && row.contains("Probe entry")));
+        .map(|row| pere_text::strip_ansi(row))
+        .collect();
+    assert!(
+        shown
+            .iter()
+            .any(|row| row.contains("ERROR") && row.contains("Probe entry")),
+        "log entry not shown:\n{}",
+        shown.join("\n")
+    );
 }
 
 /// A `*log*` entry that lands while a link followed from `*log*` resolves
@@ -3839,8 +3927,14 @@ fn log_entry_during_pending_log_link_keeps_the_link() {
             Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
             Step::Input(Duration::ZERO, key(KeyCode::Char('l'), KeyModifiers::NONE)),
             Step::Frame("*log*"),
+            // A frame over budget on a slow host adds a PERF entry, which
+            // names the document and can push the earlier `Opened` entry off
+            // screen. Show the log's start and click the entry's own link.
+            Step::Input(Duration::ZERO, key(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('s'), KeyModifiers::NONE)),
+            Step::Shown("Opened"),
             // The `Opened` entry links to the document.
-            Step::Click(Duration::ZERO, "sample.org", None),
+            Step::ClickIn(Duration::ZERO, "Opened", "sample.org"),
             Step::Notice("Probe entry"),
             Step::Frame("Probe entry"),
             Step::Release(release),
@@ -3862,7 +3956,7 @@ fn log_entry_during_pending_log_link_keeps_the_link() {
         tui::navigation::take_worker_hold(tui::navigation::HeldWorker::LinkResolution).is_none()
     );
     let output = output.borrow();
-    let landed = &output.frames[checkpoints.borrow()[3]].rows;
+    let landed = &output.frames[checkpoints.borrow()[4]].rows;
     assert!(landed.iter().any(|row| row.contains("First")));
 }
 
