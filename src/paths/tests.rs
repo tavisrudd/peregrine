@@ -9,7 +9,11 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
             capture_startup_paths(std::sync::Arc::new(super::StartupPaths::new(
                 (case == "captured").then(|| PathBuf::from("/captured-home")),
                 None,
-                (case == "captured").then(|| PathBuf::from("/captured-cwd")),
+                if case == "captured" {
+                    Ok(PathBuf::from("/captured-cwd"))
+                } else {
+                    Err("No such file or directory (os error 2)".to_owned())
+                },
                 |_| None,
             )));
         }
@@ -47,7 +51,11 @@ fn shared_home_capture_includes_absence_and_leaves_the_child_environment_real() 
             }
         }
         if case == "absent" {
-            assert!(super::absolute_path(relative).is_err());
+            // The startup failure's OS reason, as a live read would report it.
+            assert_eq!(
+                super::absolute_path(relative).unwrap_err().to_string(),
+                "No such file or directory (os error 2)"
+            );
         }
         if case == "captured" {
             assert_eq!(
@@ -457,7 +465,7 @@ fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
     let home = std::path::Path::new("/account");
     for value in [None, Some(std::ffi::OsString::new())] {
         assert_eq!(
-            StartupPaths::new(None, Some(home), None, |_| value.clone()).git_config,
+            StartupPaths::new(None, Some(home), Err(String::new()), |_| value.clone()).git_config,
             [
                 None,
                 Some(home.join(".gitconfig")),
@@ -466,7 +474,7 @@ fn git_config_candidates_preserve_empty_variables_and_home_fallback() {
             ]
         );
         assert_eq!(
-            StartupPaths::new(None, None, None, |_| value.clone()).git_config,
+            StartupPaths::new(None, None, Err(String::new()), |_| value.clone()).git_config,
             [None, None, None, Some("/etc/gitconfig".into())]
         );
     }

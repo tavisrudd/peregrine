@@ -46,7 +46,7 @@ impl StartupPaths {
     /// the viewer has no `cd` and its executable does not move.
     fn capture(
         mut var: impl FnMut(&str) -> Option<std::ffi::OsString>,
-        working_directory: Option<PathBuf>,
+        working_directory: io::Result<PathBuf>,
         executable: Option<&Path>,
     ) -> Self {
         let home = var("HOME").map(PathBuf::from);
@@ -56,7 +56,7 @@ impl StartupPaths {
         let shared = std::sync::Arc::new(crate::paths::StartupPaths::new(
             home,
             git_home.as_deref(),
-            working_directory,
+            working_directory.map_err(|error| error.to_string()),
             &mut var,
         ));
         let config_dir = var("XDG_CONFIG_HOME")
@@ -140,7 +140,7 @@ impl Environment {
         ENVIRONMENT.get_or_init(|| {
             let paths = StartupPaths::capture(
                 |name| std::env::var_os(name),
-                std::env::current_dir().ok(),
+                std::env::current_dir(),
                 std::env::current_exe().ok().as_deref(),
             );
             let mut environment = Self::from_environment(paths, |name| std::env::var_os(name));

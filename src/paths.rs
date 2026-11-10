@@ -30,13 +30,15 @@ pub(crate) struct StartupPaths {
     /// it, so relative paths resolve against this spelling for the whole
     /// session, even if the directory is renamed meanwhile.
     pub(crate) working_directory: Option<PathBuf>,
+    /// Why the startup working directory could not be read, as the OS said.
+    pub(crate) working_directory_error: Option<String>,
 }
 
 impl StartupPaths {
     pub(crate) fn new(
         home: Option<PathBuf>,
         git_home: Option<&Path>,
-        working_directory: Option<PathBuf>,
+        working_directory: Result<PathBuf, String>,
         mut var: impl FnMut(&str) -> Option<OsString>,
     ) -> Self {
         // Potential inputs in ignore's lookup order, including its fallbacks.
@@ -56,7 +58,8 @@ impl StartupPaths {
                 xdg.map(|xdg| xdg.join("git/config")),
                 Some(system),
             ],
-            working_directory,
+            working_directory_error: working_directory.as_ref().err().cloned(),
+            working_directory: working_directory.ok(),
         }
     }
 }
@@ -112,10 +115,11 @@ pub(crate) fn require_working_directory() -> io::Result<PathBuf> {
     working_directory()
         .map(std::borrow::Cow::into_owned)
         .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "the working directory was unreadable at startup",
-            )
+            // The OS reason from startup, as a live read would have given it.
+            let reason = startup_paths()
+                .and_then(|paths| paths.working_directory_error.clone())
+                .unwrap_or_else(|| "the working directory was not captured".to_owned());
+            io::Error::new(io::ErrorKind::NotFound, reason)
         })
 }
 

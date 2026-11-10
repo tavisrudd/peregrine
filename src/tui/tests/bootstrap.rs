@@ -514,7 +514,7 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
             "PERE_FACES" => Some("/faces/custom.toml".into()),
             _ => None,
         },
-        None,
+        Err(std::io::ErrorKind::NotFound.into()),
         None,
     );
     assert_eq!(
@@ -541,7 +541,7 @@ fn captured_settings_preserve_empty_absent_and_explicit_values() {
     );
     assert_eq!(settings.editor[0].as_deref(), Some("my-editor --wait"));
     assert!(settings.editor_provider(Default::default()).is_ok());
-    let absent = StartupPaths::capture(|_| None, None, None);
+    let absent = StartupPaths::capture(|_| None, Err(std::io::ErrorKind::NotFound.into()), None);
     assert!(
         absent.config_dir.is_none() && absent.state_dir.is_none() && absent.faces_file.is_none()
     );
@@ -563,13 +563,22 @@ fn startup_capture_keeps_working_directory_and_installed_readme() {
     }
     std::fs::write(doc.join("README.md"), "installed").unwrap();
     let launch = std::path::PathBuf::from("/launch/directory");
-    let paths = StartupPaths::capture(|_| None, Some(launch.clone()), Some(&bin.join("pere")));
+    let paths = StartupPaths::capture(|_| None, Ok(launch.clone()), Some(&bin.join("pere")));
     assert_eq!(paths.shared.working_directory.as_ref(), Some(&launch));
     // `..` is resolved, so the link names the installed file plainly.
     assert_eq!(paths.readme, Some(doc.join("README.md")));
     std::fs::remove_dir_all(&root).unwrap();
-    let unknown = StartupPaths::capture(|_| None, None, None);
+    let unknown = StartupPaths::capture(|_| None, Err(std::io::ErrorKind::NotFound.into()), None);
     assert!(unknown.shared.working_directory.is_none());
+    // The OS reason survives for errors that need the directory later.
+    assert_eq!(
+        unknown.shared.working_directory_error.as_deref(),
+        Some(
+            std::io::Error::from(std::io::ErrorKind::NotFound)
+                .to_string()
+                .as_str()
+        )
+    );
 }
 
 /// Search syntax rather than strings: comments and fixture strings do not
@@ -826,14 +835,16 @@ fn startup_exemptions_leave_other_functions_guarded() {
 fn active_wait_switch_is_captured_once_and_off_disables_the_whole_path() {
     use super::{Environment, StartupPaths};
     for (value, enabled) in [(None, true), (Some("on"), true), (Some("off"), false)] {
-        let environment =
-            Environment::from_environment(StartupPaths::capture(|_| None, None, None), |name| {
+        let environment = Environment::from_environment(
+            StartupPaths::capture(|_| None, Err(std::io::ErrorKind::NotFound.into()), None),
+            |name| {
                 if name == "PERE_UI_ACTIVE_WAIT" {
                     value.map(Into::into)
                 } else {
                     None
                 }
-            });
+            },
+        );
         assert_eq!(environment.ui_active_wait, enabled);
     }
 }
@@ -846,14 +857,14 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
         (Some("0xf0"), Some(240)),
         (Some("bad"), None),
     ] {
-        let environment =
-            Environment::from_environment(StartupPaths::capture(|_| None, None, None), |name| {
-                match name {
-                    "PERE_UI_ACTIVE_WAIT" => Some("off".into()),
-                    "PERE_UI_WAIT_HINT" => value.map(Into::into),
-                    _ => None,
-                }
-            });
+        let environment = Environment::from_environment(
+            StartupPaths::capture(|_| None, Err(std::io::ErrorKind::NotFound.into()), None),
+            |name| match name {
+                "PERE_UI_ACTIVE_WAIT" => Some("off".into()),
+                "PERE_UI_WAIT_HINT" => value.map(Into::into),
+                _ => None,
+            },
+        );
         assert!(!environment.ui_active_wait);
         assert_eq!(environment.ui_wait_hint, expected);
     }
@@ -863,7 +874,7 @@ fn wait_hint_is_captured_separately_from_the_whole_feature_switch() {
 fn scroll_capability_rejects_unknown_transports_and_browser() {
     use super::{Environment, StartupPaths};
     let captured = Environment::from_environment(
-        StartupPaths::capture(|_| None, None, None),
+        StartupPaths::capture(|_| None, Err(std::io::ErrorKind::NotFound.into()), None),
         |name| match name {
             "TERM" => Some("xterm-kitty".into()),
             "KITTY_WINDOW_ID" => Some("1".into()),
