@@ -42,6 +42,15 @@ pub(crate) struct Doorbell {
     pub(crate) worker_bits: AtomicU64,
     padding: [u8; 112],
 }
+impl Doorbell {
+    pub(crate) const fn new() -> Self {
+        Self {
+            tail: AtomicU64::new(0),
+            worker_bits: AtomicU64::new(0),
+            padding: [0; 112],
+        }
+    }
+}
 #[repr(C, align(128))]
 pub(crate) struct HeadLine {
     pub(crate) value: AtomicU64,
@@ -64,11 +73,7 @@ pub(crate) struct UiLines {
 impl UiLines {
     pub(crate) const fn new() -> Self {
         Self {
-            doorbell: Doorbell {
-                tail: AtomicU64::new(0),
-                worker_bits: AtomicU64::new(0),
-                padding: [0; 112],
-            },
+            doorbell: Doorbell::new(),
             head: HeadLine {
                 value: AtomicU64::new(0),
                 padding: [0; 120],
@@ -431,11 +436,47 @@ pub(crate) fn wait_hint(value: Option<&std::ffi::OsStr>) -> Option<u32> {
 pub(crate) struct MonitoredWait {
     hint: u32,
     ticks_per_second: u64,
+    instructions: Instructions,
+}
+
+/// Which hardware wait a detected backend executes. Plain data on every
+/// platform, so window length and power policy are testable on any host; only
+/// the instructions themselves are platform-gated.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Instructions {
+    /// AMD MONITORX and MWAITX with the TSC-relative timer.
+    Mwaitx,
+}
+
+/// Whether a backend may run before the platform's power state is known.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PowerRule {
+    /// The wait is used whenever it was detected.
+    Always,
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+impl Instructions {
+    /// How long keyboard or mouse input keeps the monitored wait in use.
+    pub(crate) fn window(self) -> std::time::Duration {
+        match self {
+            Self::Mwaitx => std::time::Duration::from_secs(3),
+        }
+    }
+    pub(crate) fn power_rule(self) -> PowerRule {
+        match self {
+            Self::Mwaitx => PowerRule::Always,
+        }
+    }
+}
+
+/// A backend's wait reads the whole doorbell: the tail and the worker word
+/// share its line, so a store to either ends the wait.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 trait WaitBackend {
-    fn arm(&mut self, epoch: &AtomicU64);
+    fn arm(&mut self, doorbell: &Doorbell);
     fn sleep(&mut self, ticks: u32, hint: u32);
 }
 
@@ -453,17 +494,18 @@ pub(crate) enum MonitoredEnd {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 fn monitored_step(
-    epoch: &AtomicU64,
+    doorbell: &Doorbell,
     observed: u64,
     mut ready: impl FnMut() -> std::io::Result<bool>,
     backend: &mut impl WaitBackend,
     ticks: u32,
     hint: u32,
 ) -> std::io::Result<bool> {
+    let epoch = &doorbell.tail;
     if epoch.load(Ordering::Acquire) != observed {
         return Ok(false);
     }
-    backend.arm(epoch);
+    backend.arm(doorbell);
     if ready()? || epoch.load(Ordering::Acquire) != observed {
         return Ok(false);
     }
@@ -485,8 +527,8 @@ mod test_waits {
     }
 
     impl<B: WaitBackend> WaitBackend for Entered<'_, B> {
-        fn arm(&mut self, epoch: &AtomicU64) {
-            self.backend.arm(epoch);
+        fn arm(&mut self, doorbell: &super::Doorbell) {
+            self.backend.arm(doorbell);
         }
         fn sleep(&mut self, ticks: u32, hint: u32) {
             self.entered.fetch_add(1, Ordering::Release);
@@ -562,6 +604,7 @@ impl MonitoredWait {
             Some(Self {
                 hint,
                 ticks_per_second,
+                instructions: Instructions::Mwaitx,
             })
         }
         #[cfg(not(target_arch = "x86_64"))]
@@ -589,6 +632,10 @@ impl MonitoredWait {
         minimum == maximum && minimum.is_power_of_two() && (16..=128).contains(&minimum)
     }
 
+    pub(crate) fn instructions(self) -> Instructions {
+        self.instructions
+    }
+
     fn ticks(self, duration: std::time::Duration) -> u32 {
         (duration
             .as_nanos()
@@ -600,18 +647,18 @@ impl MonitoredWait {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl WaitBackend for MonitoredWait {
-    fn arm(&mut self, epoch: &AtomicU64) {
+    fn arm(&mut self, doorbell: &Doorbell) {
         #[cfg(target_arch = "x86_64")]
         // SAFETY: instances are created only after CPUID advertises MONITORX.
-        // The borrowed epoch has stable storage through the wait. No nomem:
+        // The borrowed doorbell has stable storage through the wait. No nomem:
         // publication loads must not move across the monitor/recheck boundary.
         unsafe {
-            std::arch::asm!("monitorx", in("rax") epoch as *const AtomicU64,
+            std::arch::asm!("monitorx", in("rax") doorbell as *const Doorbell,
             in("rcx") 0u64, in("rdx") 0u64, options(nostack, preserves_flags));
         }
         #[cfg(not(target_arch = "x86_64"))]
         {
-            let _ = epoch;
+            let _ = doorbell;
             unreachable!("unsupported monitored wait");
         }
     }
@@ -899,7 +946,7 @@ impl UiWake {
         let deadline = Instant::now() + timeout;
         let publications = self.notifier.publications();
         let slept = monitored_step(
-            &self.notifier.lines.doorbell.tail,
+            &self.notifier.lines.doorbell,
             observed,
             ready,
             &mut backend,

@@ -442,6 +442,9 @@ pub(crate) enum InputWaitPath {
     Expired,
     Query,
     Unavailable,
+    /// The hardware wait exists but waits for, or was refused by, the
+    /// platform's power state (battery or Low Power Mode on macOS).
+    PowerState,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -772,7 +772,8 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
 }
 
 #[test]
-fn active_window_expires_after_three_seconds_and_slices_stay_bounded() {
+fn active_window_expires_at_its_end_and_slices_stay_bounded() {
+    const ACTIVE_WINDOW: Duration = Duration::from_secs(3);
     let now = Instant::now();
     assert_eq!(Listener::active_slice(now, None, Duration::MAX), None);
     assert_eq!(

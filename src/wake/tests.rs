@@ -43,6 +43,7 @@ fn feature_gate_rejects_missing_instructions_and_noninvariant_tsc() {
     let wait = MonitoredWait {
         hint: 0,
         ticks_per_second: 2_000_000_000,
+        instructions: Instructions::Mwaitx,
     };
     assert_eq!(wait.ticks(std::time::Duration::from_micros(250)), 500_000);
     assert_eq!(wait.ticks(std::time::Duration::from_nanos(1)), 2);
@@ -51,19 +52,29 @@ fn feature_gate_rejects_missing_instructions_and_noninvariant_tsc() {
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
+fn mwaitx_keeps_a_three_second_window_and_needs_no_power_answer() {
+    assert_eq!(
+        Instructions::Mwaitx.window(),
+        std::time::Duration::from_secs(3)
+    );
+    assert_eq!(Instructions::Mwaitx.power_rule(), PowerRule::Always);
+}
+
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
 fn publication_before_and_after_arming_never_enters_a_stale_wait() {
     struct Fake<'a> {
         publish_on_arm: bool,
-        epoch: &'a AtomicU64,
+        doorbell: &'a Doorbell,
         arms: usize,
         sleeps: usize,
     }
     impl WaitBackend for Fake<'_> {
-        fn arm(&mut self, epoch: &AtomicU64) {
-            assert!(std::ptr::eq(epoch, self.epoch));
+        fn arm(&mut self, doorbell: &Doorbell) {
+            assert!(std::ptr::eq(doorbell, self.doorbell));
             self.arms += 1;
             if self.publish_on_arm {
-                self.epoch.fetch_add(1, Ordering::Release);
+                self.doorbell.tail.fetch_add(1, Ordering::Release);
             }
         }
         fn sleep(&mut self, ticks: u32, hint: u32) {
@@ -72,19 +83,20 @@ fn publication_before_and_after_arming_never_enters_a_stale_wait() {
         }
     }
     for stage in 0..5 {
-        let epoch = AtomicU64::new(0);
+        let doorbell = Doorbell::new();
+        let epoch = &doorbell.tail;
         let observed = epoch.load(Ordering::Acquire);
         if stage == 0 {
             epoch.fetch_add(1, Ordering::Release);
         }
         let mut fake = Fake {
             publish_on_arm: stage == 1,
-            epoch: &epoch,
+            doorbell: &doorbell,
             arms: 0,
             sleeps: 0,
         };
         monitored_step(
-            &epoch,
+            &doorbell,
             observed,
             || {
                 if stage == 2 {
@@ -115,7 +127,7 @@ fn delayed_hint_clear_cannot_override_authoritative_post_arm_readiness() {
         slept: bool,
     }
     impl WaitBackend for DelayedClear<'_> {
-        fn arm(&mut self, _: &AtomicU64) {
+        fn arm(&mut self, _: &Doorbell) {
             if self.publish_on_arm {
                 self.committed.store(true, Ordering::Release);
                 self.bits.fetch_or(WORKER_RESULTS, Ordering::Release);
@@ -129,7 +141,7 @@ fn delayed_hint_clear_cannot_override_authoritative_post_arm_readiness() {
         }
     }
     for during_arm in [false, true] {
-        let tail = AtomicU64::new(0);
+        let tail = Doorbell::new();
         let bits = AtomicU64::new(0);
         let committed = AtomicBool::new(false);
         if !during_arm {
@@ -165,13 +177,14 @@ fn native_wait_returns_on_publication_and_bounded_timeout() {
     let Some(mut hardware) = MonitoredWait::detect(Some(0)) else {
         return;
     };
-    let epoch = std::sync::Arc::new(AtomicU64::new(0));
+    let doorbell = std::sync::Arc::new(Doorbell::new());
+    let epoch = &doorbell.tail;
     let go = std::sync::Arc::new(AtomicBool::new(false));
     let value = std::sync::Arc::new(AtomicU64::new(0));
     // A timeout is a recheck, with no fabricated publication.
-    monitored_step(&epoch, 0, || Ok(false), &mut hardware, 1, 0).unwrap();
+    monitored_step(&doorbell, 0, || Ok(false), &mut hardware, 1, 0).unwrap();
     assert_eq!(epoch.load(Ordering::Acquire), 0);
-    let (sender_epoch, sender_go, sender_value) = (epoch.clone(), go.clone(), value.clone());
+    let (sender_doorbell, sender_go, sender_value) = (doorbell.clone(), go.clone(), value.clone());
     let job = crate::worker::WorkerJob::spawn("Native wait publication", move |permit| {
         while !sender_go.load(Ordering::Acquire) {
             if permit.cancelled() {
@@ -180,7 +193,7 @@ fn native_wait_returns_on_publication_and_bounded_timeout() {
             std::thread::yield_now();
         }
         sender_value.store(42, Ordering::Relaxed);
-        sender_epoch.fetch_add(1, Ordering::Release);
+        sender_doorbell.tail.fetch_add(1, Ordering::Release);
         Ok(())
     });
     let deadline = Instant::now() + std::time::Duration::from_secs(5);
@@ -190,7 +203,7 @@ fn native_wait_returns_on_publication_and_bounded_timeout() {
             "publication did not reach monitored consumer"
         );
         monitored_step(
-            &epoch,
+            &doorbell,
             0,
             || {
                 go.store(true, Ordering::Release);
@@ -211,14 +224,14 @@ fn native_wait_returns_on_publication_and_bounded_timeout() {
 fn warm_monitor_rechecks_and_returns_allocate_nothing() {
     struct Fake;
     impl WaitBackend for Fake {
-        fn arm(&mut self, _: &AtomicU64) {}
+        fn arm(&mut self, _: &Doorbell) {}
         fn sleep(&mut self, _: u32, _: u32) {}
     }
-    let epoch = AtomicU64::new(0);
+    let doorbell = Doorbell::new();
     let mut backend = Fake;
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..32 {
-            monitored_step(&epoch, 0, || Ok(false), &mut backend, 1, 0).unwrap();
+            monitored_step(&doorbell, 0, || Ok(false), &mut backend, 1, 0).unwrap();
         }
     });
     assert_eq!(allocations, 0);

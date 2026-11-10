@@ -28,7 +28,6 @@ use std::{
 mod hop_harness;
 #[path = "input_ring.rs"]
 mod ring;
-const ACTIVE_WINDOW: Duration = Duration::from_secs(3);
 const WAIT_SLICE: Duration = Duration::from_micros(250);
 const RUN: u64 = 0;
 const PAUSE: u64 = 1;
@@ -129,6 +128,9 @@ pub(super) struct Listener {
     activity: Arc<super::ActivityWindow>,
     waits: Cell<crate::event_trace::InputWait>,
     hardware: Option<MonitoredWait>,
+    /// Whether the detected hardware wait may run now. Open from the start
+    /// unless the backend waits for the platform's power state.
+    power_permits: Cell<bool>,
     notification_generation: Cell<u64>,
     collecting_generation: Cell<u64>,
     collection_mask: Cell<u64>,
@@ -223,9 +225,16 @@ impl Listener {
             physical: Cell::new(size().ok()),
             delivery: Cell::new(None),
             size,
-            activity: Arc::new(super::ActivityWindow::new(clock, ACTIVE_WINDOW)),
+            // Without a hardware wait the window is never armed or read.
+            activity: Arc::new(super::ActivityWindow::new(
+                clock,
+                hardware.map_or(Duration::ZERO, |hardware| hardware.instructions().window()),
+            )),
             waits: Cell::new(crate::event_trace::InputWait::default()),
             hardware,
+            power_permits: Cell::new(hardware.is_some_and(|hardware| {
+                hardware.instructions().power_rule() == crate::wake::PowerRule::Always
+            })),
             notification_generation: Cell::new(0),
             collecting_generation: Cell::new(0),
             collection_mask: Cell::new(0),
@@ -485,7 +494,8 @@ impl Listener {
                 return Ok(None);
             }
             if !query {
-                if let Some((hardware, slice)) = self.hardware.and_then(|hardware| {
+                let permitted = self.hardware.filter(|_| self.power_permits.get());
+                if let Some((hardware, slice)) = permitted.and_then(|hardware| {
                     Self::active_slice(
                         Instant::now(),
                         self.activity.until(),
@@ -545,6 +555,10 @@ impl Listener {
                 ),
                 false if self.hardware.is_none() => (
                     crate::event_trace::InputWaitPath::Unavailable,
+                    &mut waits.kernel_unavailable,
+                ),
+                false if !self.power_permits.get() => (
+                    crate::event_trace::InputWaitPath::PowerState,
                     &mut waits.kernel_unavailable,
                 ),
                 _ => (

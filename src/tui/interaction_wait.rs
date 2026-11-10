@@ -37,6 +37,9 @@ pub(super) fn rows(wait: &InputWait, work: Option<ProcessingBits>) -> Vec<Vec<Or
         InputWaitPath::Expired => "kernel: activity window expired".to_owned(),
         InputWaitPath::Query => "kernel: cursor query".to_owned(),
         InputWaitPath::Unavailable => "kernel: hardware unavailable or hint disabled".to_owned(),
+        InputWaitPath::PowerState => {
+            "kernel: power state (battery, Low Power Mode or not yet read)".to_owned()
+        }
     };
     let ended = match wait.ended {
         crate::event_trace::WaitEnd::None => "unavailable (no observed idle boundary)",
