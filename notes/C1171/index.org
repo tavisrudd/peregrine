@@ -49,3 +49,36 @@ The sibling test
 =tui::key_input::listener::tests::resize_and_signal_wakes_never_enter_the_monitored_wait=
 failed the same way in two other full runs on 2026-11-09 (C1146 and C1155
 branches), passing three of three alone; fix both together.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c2fa-1e93-7694-bc24-f4bb9d632572
+:ADDED: [2026-11-09 Mon 18:02]
+:END:
+Both failures were test-timing assumptions, not a production race. The
+helper that checks the next idle wait (=Owner::assert_idle_wait= in
+[[file-rev:ac6f9b111:src/tui/input_listener/tests.rs][assert_idle_wait]]) assumed no wake was still in
+flight after the case's own wake was collected. Any wake landing between
+that collection and the helper's wait ends the wait before it starts, so the
+helper saw =Queued= instead of =Expired=. In production such a wake is simply
+collected by the next pass; no wait entered the monitored wait in any failure.
+
+- Resize and signal test: a signal-only wake rings twice. The signal handler
+  rings the doorbell at once; the listener thread later publishes its
+  same-size resize record and rings again. The second ring could land after
+  the test's collection.
+- Worker and controller-socket test: the closure that wrote the controller
+  notification owned the controller stream and dropped it, hanging up. The
+  frontend pump then published a disconnect wake and, when its job ended, a
+  worker-result wake (=worker_bits: 4= in the original failure), both after
+  the case's collection.
+
+Fix: the controller stays connected until the test ends, so the controller
+case sees only its own wake; and the idle-wait helper collects any late wake
+of the case as the event loop would and waits again, asserting on every pass
+that no wait outside an armed activity window was monitored.
+
+Evidence: the isolated children of the two tests, run 8 at a time, failed 7
+of 400 runs before the fix (6 resize, 1 controller). After it, the four
+tests that use the helper passed 2000 of 2000 such runs, and the listener
+test group passed 30 of 30 runs with =--test-threads=32=.

@@ -1086,20 +1086,40 @@ impl Owner {
     /// The next idle wait after a collection pass with nothing pending:
     /// monitored only inside an activity window that keyboard or mouse
     /// input armed.
+    ///
+    /// A case's own wake can have a tail that lands after the pass that
+    /// collected it: the listener thread publishes its record of a signal
+    /// after the signal handler rang. Such a wake ends the next chunk before
+    /// it waits (`Queued`). Collect it as the event loop would and wait
+    /// again. Outside an armed window no pass, waiting or not, may enter the
+    /// monitored wait.
     fn assert_idle_wait(&self, armed: bool, case: &str) {
         let listener = &self.listener;
-        listener.begin_collection();
-        listener.collection_complete();
-        listener.take_waits(None);
+        let until = Instant::now() + Duration::from_secs(5);
         let mut bytes = [0; 1024];
-        assert!(
-            listener
-                .chunk(&mut bytes, Some(Duration::from_millis(2)), false)
-                .unwrap()
-                .is_none(),
-            "{case}: nothing else was pending"
-        );
-        let wait = listener.take_waits(None);
+        let wait = loop {
+            listener.begin_collection();
+            listener.collection_complete();
+            listener.take_waits(None);
+            assert!(
+                listener
+                    .chunk(&mut bytes, Some(Duration::from_millis(2)), false)
+                    .unwrap()
+                    .is_none(),
+                "{case}: nothing else was pending"
+            );
+            let wait = listener.take_waits(None);
+            if !armed {
+                assert_eq!(wait.monitored + wait.recheck, 0, "{case}: {wait:?}");
+            }
+            if wait.path != crate::event_trace::InputWaitPath::Queued {
+                break wait;
+            }
+            assert!(
+                Instant::now() < until,
+                "{case}: wakes never stopped: {wait:?}"
+            );
+        };
         assert_eq!(wait.kernel_query, 0, "{case}: {wait:?}");
         if listener.hardware.is_none() {
             assert_eq!(
@@ -1275,13 +1295,17 @@ fn worker_and_controller_socket_wakes_never_enter_the_monitored_wait() {
         return;
     }
     // The controller connects before the UI starts, as `--frontend-fd` does.
-    let (connection, mut controller) = crate::frontend::test_connection(None);
+    let (connection, controller) = crate::frontend::test_connection(None);
     let owner = Owner::start(|| Ok((100, 30)));
     let (sender, receiver) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
     let publish_worker = move || sender.publish(42).map_err(|_| "receiver gone".to_owned());
+    // The controller stays connected through every case: a hangup would end
+    // the frontend pump, and its disconnect and job-end wakes would land
+    // after the case under test.
+    let mut writer = controller.try_clone().unwrap();
     let publish_controller = move || {
         writeln!(
-            controller,
+            writer,
             r#"{{"jsonrpc":"2.0","method":"fs.changed","params":{{"uri":"vfs://cards/a.org"}}}}"#
         )
         .map_err(|error| error.to_string())
@@ -1325,5 +1349,6 @@ fn worker_and_controller_socket_wakes_never_enter_the_monitored_wait() {
         owner.assert_idle_wait(false, case);
     }
     assert_eq!(receiver.try_recv().unwrap(), 42);
+    drop(controller);
     drop(connection);
 }
