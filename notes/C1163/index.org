@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1163
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C1088 sub via link_preview_check.py --click, 2026-11-09; fails on main
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 22:39]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 23:20]
+  Note: Landed 7daf46ee2; checker bug, viewer unchanged
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -49,10 +53,15 @@ row mapping it uses, their tests. Gate: =link_preview_check.py --click=
 passes at both widths for Org, Markdown and source; a unit test for the
 scrolled Org case.
 
-* TODO Scrolled click into an Org or Markdown link preview misses its row
+* DONE Scrolled click into an Org or Markdown link preview misses its row
 :PROPERTIES:
 :ID: org:01a1c22b-bd29-751a-9511-8fb1e4b9ce8e
 :ADDED: [2026-11-09 Mon 14:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 23:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Reproduce with the checker, find where the scroll offset is lost for document previews, fix it in the shared path, and add the test.
