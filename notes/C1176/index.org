@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1176
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1161 sub's loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c320-913a-70d3-af7e-70d0a172ef0e
+:ADDED: [2026-11-09 Mon 18:44]
+:END:
+#+title: C1176 — Two loop-harness tests time out under load: stalled mark labels, log link during pending log
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c320-913a-70d3-af7e-70cf9d642e48
+:ADDED: [2026-11-09 Mon 18:44]
+:END:
+
+Global, the loop-harness tests in =src/tui/tests/loop_harness.rs=. Under loaded parallel runs on 2026-11-09 two tests each failed once and pass alone: =stalled_mark_labels_time_out_without_a_result= failed at line 215 with "mark deadline not included in wait: 86400s" (the loop waited with a one-day timeout instead of the mark deadline), and =log_entry_during_pending_log_link_keeps_the_link= hit its script watchdog while waiting for a frame without =*log*=. The first may be a real ordering issue (a wait computed before the mark deadline is armed); the second is a timing wait. Flaky tests cost every agent a full rerun behind the build lock. Target: name each cause; fix the test (wait on the event it needs, as C1161 and C1171 did) or, if the mark-deadline wait is a production ordering bug, fix it with a regression test. Reuse C1161's =TraceCapture= and C1171's late-wake collection patterns.
+
+Origin: C1161's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c320-913a-70d3-af7e-70ce96e7d54a
+:ADDED: [2026-11-09 Mon 18:44]
+:END:
+
+Allowed paths: =src/tui/tests/loop_harness.rs=; the mark-label wait computation only if a production bug is found (report first). Gate: each cause named; about 30 loaded runs at 32 test threads without a failure of either test.
+
+* TODO Two loop-harness tests time out under load: stalled mark labels, log link during pending log
+:PROPERTIES:
+:ID: org:01a1c320-913a-70d3-af7e-70cd5225624b
+:ADDED: [2026-11-09 Mon 18:44]
+:END:
+
+Reproduce both under load, name the causes, fix the tests or the wait ordering.
