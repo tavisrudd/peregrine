@@ -431,3 +431,27 @@ fn only_a_same_size_resize_after_a_request_is_a_wake() {
     // One request wakes the loop once.
     assert!(!take_wake(&requested, &Event::Resize(80, 24), 80, 24));
 }
+
+/// Parallel tests share this process. A fallback publication in one test, from
+/// a thread whose session has no live notifier, used to send SIGWINCH to the
+/// whole process and ring every other test's `UiWake` with `TERMINAL_CAUSE`.
+#[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
+#[test]
+fn a_fallback_publish_in_one_test_never_reaches_another_tests_wake() {
+    let wake = UiWake::new().unwrap();
+    wake.notifier.take_worker_word();
+    // Another test's producer: a fresh thread has its own session and no
+    // notifier, so each publication takes the signal fallback.
+    let withheld = std::thread::spawn(|| {
+        result_ready();
+        result_ready_for(MODE_RESULTS);
+        signal_only();
+        test_signals::withheld()
+    })
+    .join()
+    .unwrap();
+    // A delivered signal runs this wake's callback within moments.
+    assert!(!wake.poll(std::time::Duration::from_millis(100)).unwrap());
+    assert_eq!(wake.notifier.take_worker_word(), 0);
+    assert_eq!(withheld, 3, "every publication took the signal fallback");
+}

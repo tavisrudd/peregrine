@@ -772,6 +772,9 @@ fn terminal_contract_probe() {
         return;
     };
     let enabled = mode == "on";
+    // This child runs alone on its PTY. With the listener off, a worker's
+    // wake is the real SIGWINCH fallback, which crossterm reads as a resize.
+    crate::wake::test_signals::deliver_in_this_process();
     {
         use std::os::unix::fs::MetadataExt;
         let original = rustix::fs::fcntl_getfl(std::io::stdin()).unwrap();

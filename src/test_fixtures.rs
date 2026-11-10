@@ -289,6 +289,8 @@ pub(crate) fn run_isolated(test: &str, configure: impl FnOnce(&mut std::process:
     use std::os::unix::process::CommandExt;
     const CASE: &str = "PERE_ISOLATED_TEST_CASE";
     if std::env::var_os(CASE).as_deref() == Some(std::ffi::OsStr::new(test)) {
+        // This process runs the one test, so a real SIGWINCH reaches only it.
+        crate::wake::test_signals::deliver_in_this_process();
         return true;
     }
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());

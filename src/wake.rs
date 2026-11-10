@@ -311,9 +311,53 @@ fn signal_transport() {
     // descriptor makes the poll itself readable, without periodic wakeups.
     let _ = crossterm::event::wake();
     #[cfg(unix)]
-    // Both backends call only getpid and kill, which are signal-safe.
-    let _ =
-        rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::WINCH);
+    {
+        #[cfg(test)]
+        if !test_signals::deliver() {
+            return;
+        }
+        // Both backends call only getpid and kill, which are signal-safe.
+        let _ = rustix::process::kill_process(
+            rustix::process::getpid(),
+            rustix::process::Signal::WINCH,
+        );
+    }
+}
+
+/// Parallel tests share one process, and every live `UiWake` and input
+/// listener answers any SIGWINCH. A fallback in one test would therefore wake
+/// every other test's owner. Test builds withhold the process signal and count
+/// it on the sending thread; only a child process running one test alone
+/// (`test_fixtures::run_isolated`, or a child that opts in) delivers it. The
+/// request flags above are still set, exactly as in production.
+#[cfg(test)]
+pub(crate) mod test_signals {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static DELIVER: AtomicBool = AtomicBool::new(false);
+    thread_local! {
+        // Const-initialized with no destructor: safe to touch from the
+        // fatal-signal callbacks that also reach `signal_only`.
+        static WITHHELD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Only for a process that runs one test alone.
+    pub(crate) fn deliver_in_this_process() {
+        DELIVER.store(true, Ordering::Release);
+    }
+
+    pub(super) fn deliver() -> bool {
+        if DELIVER.load(Ordering::Acquire) {
+            return true;
+        }
+        WITHHELD.with(|count| count.set(count.get() + 1));
+        false
+    }
+
+    /// Fallback signals this thread withheld.
+    pub(crate) fn withheld() -> u64 {
+        WITHHELD.with(std::cell::Cell::get)
+    }
 }
 
 /// Ordinary producer publication can wake the monitored UI directly. Keep

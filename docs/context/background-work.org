@@ -249,6 +249,14 @@ also follow jobs, latest requests and syntax service actors. Exceptional
 signal-safe callbacks retain SIGWINCH; identified unchanged-size transport
 resizes are discarded even after their collection has completed.
 
+Test builds withhold that SIGWINCH (=wake::test_signals=). Parallel tests
+share one process, and every live =UiWake= and input listener answers any
+SIGWINCH, so one test's fallback would wake every other test's owner. The
+fallback still sets the request flags and counts the withheld signal on the
+sending thread. A child that runs one test alone (=test_fixtures::run_isolated=,
+or a child that calls =deliver_in_this_process=) delivers it, so tests of real
+signal delivery run there, and so must any test that raises SIGWINCH itself.
+
 The worker word's low 32 bits name owners, while its high 32 bits count rings
 until collection. The count makes a publication with no naming bit observable.
 Workers OR names and increment the count after publishing; UI swaps the word

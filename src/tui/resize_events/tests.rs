@@ -44,8 +44,14 @@ fn ordinary_input_and_resizes_never_query_the_terminal() {
 
 #[test]
 fn a_sigwinch_raises_the_flag() {
-    // Other tests' workers may wake the loop with SIGWINCH too, so this
-    // asserts only that a raised signal is seen.
+    // A raised SIGWINCH reaches every live wake and listener in the process,
+    // so it is sent only from a child that runs this test alone.
+    if !crate::test_fixtures::run_isolated(
+        "tui::resize_events::tests::a_sigwinch_raises_the_flag",
+        |_| {},
+    ) {
+        return;
+    }
     let winch = WinchFlag::register();
     signal_hook::low_level::raise(libc::SIGWINCH).unwrap();
     assert!(winch.take());

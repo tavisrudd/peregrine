@@ -16,11 +16,9 @@ fn channel_created_before_input_targets_the_session_when_it_starts() {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn owner_metadata_precedes_the_doorbell_and_disconnect_is_a_publication() {
-    // Every live UiWake's SIGWINCH handler rings its own doorbell with
-    // TERMINAL_CAUSE whenever any test in the process sends SIGWINCH, so the
-    // publication count is shared with parallel tests. Assert on this channel's
-    // owner bit instead, and inject a terminal wake at each step to keep that
-    // independence covered.
+    // A terminal wake (the SIGWINCH callback's TERMINAL_CAUSE) also advances
+    // the publication count. Assert on this channel's owner bit instead, and
+    // inject a terminal wake at each step to keep that independence covered.
     let owner = crate::wake::MODE_RESULTS;
     let wake = crate::wake::UiWake::new().unwrap();
     let (send, receive) = ui_channel(owner);

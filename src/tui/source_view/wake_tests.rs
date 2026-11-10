@@ -144,6 +144,8 @@ fn source_service_and_opener_publish_directly_without_sigwinch() {
         return;
     }
 
+    // Alone in this child: a fallback must reach sigpending below, not be withheld.
+    crate::wake::test_signals::deliver_in_this_process();
     let before_input = std::env::var(CASE).unwrap() == "before";
     let wake = (!before_input).then(|| crate::wake::UiWake::new().unwrap());
     let token = Arc::new(());
