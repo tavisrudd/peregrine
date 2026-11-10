@@ -983,6 +983,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 18:27] [[file:../C1173/index.org][C1173]] — Landed f1a38b637; trace ID nonce was the source
 - [2026-11-09 Mon 18:44] [[file:../C1161/index.org][C1161]] — Landed 1c0681e84; trace queue overflow in the test harness
 - [2026-11-09 Mon 19:01] [[file:../C1175/index.org][C1175]] — Landed db5628a61; process-wide SIGWINCH crosstalk between tests
+- [2026-11-09 Mon 20:03] [[file:../C1156/index.org][C1156]] — Landed through 58716c3ba; per-key cost accepted by Tavis
 * meta
 :PROPERTIES:
 :LANE:     peregrine

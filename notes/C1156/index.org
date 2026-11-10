@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1156
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 - Card state TODO → STARTED [2026-11-09 Mon 17:30]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 20:03]
+  Note: Landed through 58716c3ba; per-key cost accepted by Tavis
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -70,10 +74,15 @@ Stop and report if: a needed change falls outside the slice's paths, or a
 case the decisions do not settle comes up (no content rows added after
 rendering without asking Tavis).
 
-* TODO Title row rendered from the title line and card state
+* DONE Title row rendered from the title line and card state
 :PROPERTIES:
 :ID: org:01a1c1f8-cf75-7664-b12b-f6db15a28898
 :ADDED: [2026-11-09 Mon 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 20:03] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Render the title row from the file, update plain output, and remove the splicing helpers.
@@ -129,8 +138,11 @@ title row: motion costs about 170 more instructions per key, a ratio of 1.0015
 at 170x48 and 1.0010 at 54x30, outside the A/A null. =src/tui.rs= and
 =*interaction-stats*= pass inside the null. This is the cost the design
 predicted: the title row's glyphs are now stops, so each presented frame writes
-their cell proofs as it does for any text row. It is accepted rather than
-fixed, as the price of the row being ordinary text.
+their cell proofs as it does for any text row. Tavis accepted it on
+2026-11-09 as the price of the row being ordinary text; the fix round's rerun
+at =ac67b8cae= measured 1.0013 and 1.0012, and its review found no avoidable
+per-frame work. Follow-up: [[file:../C1178/index.org][C1178]] (the row's
+show-or-hide decision goes stale on a theme change).
 
 Open, left to later slices or recorded here:
 - A resize or other replacing relayout restores a point on the title row to
