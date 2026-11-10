@@ -458,3 +458,116 @@ fn the_title_row_shows_only_a_distinct_title() {
     // A value right after the colon still renders.
     assert!(rows("#+title:Tight\n* Body\n"));
 }
+
+/// Every glyph of the title rows names the bytes it shows: a copied glyph is
+/// its own source text, a replacement stands for bytes of the title line, and
+/// nothing readable is left without a run. In colour and plain, wrapped and
+/// not.
+#[test]
+fn every_title_glyph_names_its_own_bytes() {
+    let folds = Folds::new();
+    for title in [
+        "Read *bold* now",
+        "*see [[https://a.org][a link]] here* end",
+        "[[https://b.org][a *bold* label]] end",
+        "漢字のタイトル *強調* です",
+        "Ship it 🚀 *now* 🎉 done",
+        "Tab\there *x* y",
+        "[[https://c.org][漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字]] tail",
+    ] {
+        let source = format!("#+title: {title}\n\n* Heading\ntext\n");
+        let line = 0..source.find('\n').unwrap();
+        let key = source.find("title").unwrap();
+        let path = std::path::Path::new("x.org");
+        let document = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(path),
+            &source,
+            path,
+        );
+        for (color, decorations) in [
+            (true, Decorations::Terminal),
+            (false, Decorations::Terminal),
+            (false, Decorations::Plain),
+        ] {
+            for width in [12, 30, 200] {
+                let case = format!("{title:?} {color} {decorations:?} {width}");
+                let input = RenderInput {
+                    card: MetaRows::of(&document, source.len()),
+                    ..input(&source, &folds, width, color, decorations)
+                };
+                let output = render(&input);
+                let title_rows = output
+                    .source_lines
+                    .iter()
+                    .take_while(|line| line.is_none())
+                    .count();
+                assert!(title_rows > 0, "{case}");
+                let end = output
+                    .text
+                    .match_indices('\n')
+                    .nth(title_rows - 1)
+                    .unwrap()
+                    .0;
+                let bytes = output.text.as_bytes();
+                let mut at = 0;
+                let mut shown = String::new();
+                while at < end {
+                    if bytes[at] == 0x1b {
+                        at = pere_text::escape_end(bytes, at);
+                        continue;
+                    }
+                    let ch = output.text[at..].chars().next().unwrap();
+                    let run = output.provenance.iter().find(|run| {
+                        run.rendered.contains(&at)
+                            && matches!(
+                                run.kind,
+                                Kind::Copied | Kind::Replacement | Kind::Decoration
+                            )
+                    });
+                    match run {
+                        Some(run) if run.kind == Kind::Copied => {
+                            let from = run.source.start + at - run.rendered.start;
+                            assert_eq!(
+                                &source[from..from + ch.len_utf8()],
+                                ch.to_string(),
+                                "{case} at {at}"
+                            );
+                        }
+                        Some(run) if run.kind == Kind::Replacement => {
+                            assert!(
+                                line.start <= run.source.start && run.source.end <= line.end,
+                                "{case}: {ch:?} stands for {:?}",
+                                &source[run.source.clone()]
+                            );
+                            if ch == 'T' && shown.is_empty() {
+                                assert_eq!(run.source, key..key + 1, "{case}");
+                            }
+                            if ch == ' ' && source[run.source.clone()] == *"\t" {
+                                assert!(title.contains('\t'));
+                            }
+                        }
+                        Some(_) => assert!(ch.is_whitespace(), "{case}: {ch:?} is decoration"),
+                        None => assert!(ch.is_whitespace(), "{case}: {ch:?} has no run"),
+                    }
+                    if ch != '\n' {
+                        shown.push(ch);
+                    }
+                    at += ch.len_utf8();
+                }
+                assert!(shown.starts_with("Title:"), "{case}: {shown:?}");
+                // The tab shows as a space standing for its byte, or is
+                // hidden syntax where the row breaks at it.
+                if title.contains('\t') {
+                    let tab = source.find('\t').unwrap();
+                    assert!(
+                        output.provenance.iter().any(|run| {
+                            matches!(run.kind, Kind::Replacement | Kind::Hidden)
+                                && run.source == (tab..tab + 1)
+                        }),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+}
