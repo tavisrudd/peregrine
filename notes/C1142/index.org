@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1142
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
 :CREATED_BY: opus-5.5-medium
@@ -31,6 +31,10 @@
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-10 Tue 16:00]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → WAITING [2026-11-10 Tue 16:27]
+  Note: Battery change landed (bdfbe0823); waiting on Tavis's battery check
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -512,6 +516,10 @@ Done when:
 
 
 ** Delivered
+:PROPERTIES:
+:ID: org:01a1c7c9-74c4-759e-9fc6-3e099bdf93e1
+:ADDED: [2026-11-10 Tue 16:27]
+:END:
 The power rule is "outside Low Power Mode": the =WFE= doorbell wait runs on
 mains and on battery, and Low Power Mode and an unread power state keep the
 kernel wait. =Instructions::window= takes the power answer and is the one
