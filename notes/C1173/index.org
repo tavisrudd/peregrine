@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1173
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main, 2026-11-09 17:30: two tests failed together, passed alone
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c2df-21eb-7441-8287-98b15d2aa742
 :ADDED: [2026-11-09 Mon 17:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 18:08]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1173 — Interaction details tests assert a bare 9999 is absent from the whole report
 #+date: 2026-11-09
