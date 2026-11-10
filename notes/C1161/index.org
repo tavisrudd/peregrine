@@ -56,3 +56,39 @@ about 30 full runs, park the card with what to record next time.
 :END:
 
 Reproduce, name the race, fix the test's wait, or park with notes.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c31d-96e9-73fb-aaca-d77de329bcfb
+:ADDED: [2026-11-09 Mon 18:40]
+:END:
+
+The test's own trace reader, not a production race. Each loop-harness test
+that checks traced commands installed a trace transport of 256 queued batches
+and drained it only after the run. Every loop pass publishes at least one
+batch, and the script's frame barrier waits in slices of at most 20 ms, so a
+slow host adds idle passes and publications in proportion to wall time. Once
+the queue held 256 unread batches, later publications were dropped, and the
+last commands of the script, the two line motions, lost their records. The
+point check before the trace check passed, so both motions did run. In
+production the trace collector thread drains the queue at each frame
+boundary, so it never sits full for a whole session.
+
+Fix: =TraceCapture= in
+[[file-rev:51b2dfa24:src/tui/tests/loop_harness.rs][the loop harness]]
+installs the test's trace reader, the script drains it at every input poll
+as the collector would, and the final read asserts that no record was
+dropped. All loop-harness tests that read traced commands use it, since each
+had the same end-of-run drain.
+
+Evidence: with a diagnostic in the assertion, the failure showed 97 dropped
+records and exactly 256 batches published and received, the queue's
+capacity. Before the fix, 30 runs of the loop-harness tests at 32 test threads,
+alongside a loop of full application test runs, failed this test once. After
+it, the same 30 loaded runs passed this test every time, and five runs with
+the queue cut to 8 batches also passed with no record dropped.
+
+Other flakes seen in these loaded runs, not part of this card:
+=stalled_mark_labels_time_out_without_a_result= ("mark deadline not included
+in wait: 86400s") and =log_entry_during_pending_log_link_keeps_the_link=
+(script watchdog expired waiting for the frame without =*log*=).

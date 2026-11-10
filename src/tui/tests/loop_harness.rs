@@ -117,8 +117,60 @@ impl Script {
         }
     }
 }
+
+thread_local! {
+    static TRACE_CAPTURE: RefCell<Option<(crate::event_trace::Reader, Vec<crate::event_trace::Record>)>> =
+        const { RefCell::new(None) };
+}
+
+/// The test's trace reader, drained on every input poll the way the
+/// production collector drains at each frame boundary. Draining only after
+/// the run let a slow host fill the bounded transport with one publication
+/// per idle pass and drop the last commands' records.
+pub(in crate::tui) struct TraceCapture;
+
+impl TraceCapture {
+    pub(in crate::tui) fn start() -> Self {
+        let reader = crate::event_trace::start_session(256, 256, Instant::now()).unwrap();
+        TRACE_CAPTURE.set(Some((reader, Vec::new())));
+        Self
+    }
+
+    fn drain() {
+        TRACE_CAPTURE.with_borrow_mut(|capture| {
+            if let Some((reader, records)) = capture.as_mut() {
+                while let Ok(batch) = reader.try_recv() {
+                    records.extend(batch.records[..batch.len].iter().flatten().copied());
+                }
+            }
+        });
+    }
+
+    /// Every record captured since the previous call, with none dropped.
+    pub(in crate::tui) fn records(&self) -> Vec<crate::event_trace::Record> {
+        crate::event_trace::flush();
+        Self::drain();
+        TRACE_CAPTURE.with_borrow_mut(|capture| {
+            let (reader, records) = capture.as_mut().expect("trace capture installed");
+            assert_eq!(
+                reader.counter_handle().dropped_count(),
+                0,
+                "trace records dropped"
+            );
+            std::mem::take(records)
+        })
+    }
+}
+
+impl Drop for TraceCapture {
+    fn drop(&mut self) {
+        TRACE_CAPTURE.set(None);
+    }
+}
+
 impl Source for Script {
     fn poll(&mut self, timeout: Duration) -> io::Result<PollResult> {
+        TraceCapture::drain();
         loop {
             if Instant::now() >= self.deadline {
                 return Err(io::Error::other(format!(
@@ -600,7 +652,7 @@ fn mark_labels_wait_case(stalled: bool, name: &str) {
 #[test]
 fn scripted_key_and_click_keep_the_dispatch_owner() {
     use super::support::{assert_trace_command, assert_trace_resources};
-    use crate::event_trace::{self as trace, PointerRegion, Record, ResourceRole};
+    use crate::event_trace::{PointerRegion, Record, ResourceRole};
     use crate::tui::frame_state::{session, Fixture};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::scripted_key_and_click_keep_the_dispatch_owner",
@@ -629,7 +681,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         column: None,
     };
     runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::start(link, 100, 30));
-    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let script = Script::new(
         Rc::clone(&output),
@@ -666,11 +718,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     assert_eq!(replies.len(), 1, "{replies:?}");
     assert_eq!(replies[0]["id"], "open-test");
     assert!(replies[0].get("result").is_some(), "{}", replies[0]);
-    trace::flush();
-    let mut records = Vec::new();
-    while let Ok(batch) = reader.try_recv() {
-        records.extend(batch.records[..batch.len].iter().flatten().copied());
-    }
+    let records = trace_capture.records();
     let key_id = records
         .iter()
         .find_map(|record| match record {
@@ -714,7 +762,6 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     );
     assert!(records.iter().any(|record| matches!(record,
         Record::PointerTarget { id, region: PointerRegion::Link, .. } if *id == link_id)));
-    drop(reader);
 }
 
 /// Every reply the controller received, once the viewer has written them all.
@@ -1291,7 +1338,7 @@ fn hosted_picker_paste_is_owned_by_its_entry_host() {
 #[test]
 fn split_palette_admits_the_owner_before_switching_windows() {
     use super::support::{assert_trace_command, assert_trace_resources};
-    use crate::event_trace::{self as trace, Record, ResourceRole};
+    use crate::event_trace::{Record, ResourceRole};
     use crate::tui::frame_state::{session, show, Fixture, WindowChange};
     use std::time::Duration;
     if !crate::test_fixtures::run_isolated(
@@ -1309,7 +1356,7 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     show(&mut runtime, &fixture, "b.org");
     let before = runtime.navigation.telemetry_path().to_path_buf();
     assert_eq!(before, fixture.path("b.org"));
-    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     let mut steps = vec![Step::Frame("Beta")];
     steps.extend(named_command_steps("other-window"));
     steps.extend([
@@ -1321,11 +1368,7 @@ fn split_palette_admits_the_owner_before_switching_windows() {
         initialized.runtime.navigation.telemetry_path(),
         fixture.path("a.org")
     );
-    let mut records = Vec::new();
-    trace::flush();
-    while let Ok(batch) = reader.try_recv() {
-        records.extend(batch.records[..batch.len].iter().flatten().copied());
-    }
+    let records = trace_capture.records();
     let id = records
         .iter()
         .find_map(|record| match record {
@@ -1668,7 +1711,7 @@ fn resize_burst_normalises_each_admitted_resize_once() {
 
 #[test]
 fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
-    use crate::event_trace::{self as trace, AttributeValue, Record};
+    use crate::event_trace::{AttributeValue, Record};
     use crate::tui::frame_state::{session, Fixture};
     use crate::tui::{
         self, window, LinkPulse, NoticeFade, OutlineDocument, PositionNotice, ViewCommand,
@@ -1712,7 +1755,7 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
     });
     echo.last_mtime_phase = 0;
     echo.last_position_phase = 0;
-    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let script = Script::new(
         Rc::clone(&output),
@@ -1737,11 +1780,7 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
         extras: Default::default(),
     };
     tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-    let mut records = Vec::new();
-    trace::flush();
-    while let Ok(batch) = reader.try_recv() {
-        records.extend(batch.records[..batch.len].iter().flatten().copied());
-    }
+    let records = trace_capture.records();
     let events: Vec<_> = records
         .iter()
         .filter_map(|record| match record {
@@ -3281,7 +3320,7 @@ fn document_palette_cursor_matches_binding() {
 // command is admitted once with its own event.
 #[test]
 fn executor_groups_run_by_key_and_by_name() {
-    use crate::event_trace::{self as trace, Record};
+    use crate::event_trace::Record;
     use crate::tui::frame_state::{session, Fixture};
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::executor_groups_run_by_key_and_by_name",
@@ -3294,7 +3333,7 @@ fn executor_groups_run_by_key_and_by_name() {
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
     let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
-    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
     let named = |name: &str, frame: &'static str| {
@@ -3352,11 +3391,7 @@ fn executor_groups_run_by_key_and_by_name() {
     assert_eq!(runtime.navigation.telemetry_path(), path);
     // Two line motions, by name and by key, moved point from the top.
     assert_eq!(runtime.navigation.app.cursor, 2);
-    let mut records = Vec::new();
-    trace::flush();
-    while let Ok(batch) = reader.try_recv() {
-        records.extend(batch.records[..batch.len].iter().flatten().copied());
-    }
+    let records = trace_capture.records();
     for (command, admissions) in [
         (tui::ViewCommand::SplitWindowRight, 1),
         (tui::ViewCommand::DeleteOtherWindows, 1),
@@ -3387,7 +3422,7 @@ fn executor_groups_run_by_key_and_by_name() {
 // and cancel and accept complete the menu.
 #[test]
 fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
-    use crate::event_trace::{self as trace, Record};
+    use crate::event_trace::Record;
     use crate::tui::frame_state::{session, Fixture};
     use std::fs;
     if !crate::test_fixtures::run_isolated(
@@ -3413,7 +3448,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
         |name| (name == "_ZO_DATA_DIR").then(|| fixture.path("zoxide").into_os_string()),
         Some(fixture.path("")),
     )));
-    let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
     let typed = |text: &str| {
         text.chars()
@@ -3510,11 +3545,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             shows(13, "choice-beta"),
             "listing after cancel at width {width}"
         );
-        let mut records = Vec::new();
-        trace::flush();
-        while let Ok(batch) = reader.try_recv() {
-            records.extend(batch.records[..batch.len].iter().flatten().copied());
-        }
+        let records = trace_capture.records();
         for (command, admissions) in [
             (tui::ViewCommand::ZoxideJump, 4),
             (tui::ViewCommand::InputDeleteBackward, 2),
@@ -3663,16 +3694,12 @@ fn log_entry_during_pending_log_link_keeps_the_link() {
 // Count each command's admissions since the last call, and check that each
 // admitted interaction traced that command.
 fn assert_admissions(
-    reader: &mut crate::event_trace::Reader,
+    trace_capture: &TraceCapture,
     expected: &[(tui::ViewCommand, usize)],
     label: &str,
 ) {
-    use crate::event_trace::{self as trace, Record};
-    let mut records = Vec::new();
-    trace::flush();
-    while let Ok(batch) = reader.try_recv() {
-        records.extend(batch.records[..batch.len].iter().flatten().copied());
-    }
+    use crate::event_trace::Record;
+    let records = trace_capture.records();
     for &(command, admissions) in expected {
         let identity = command.identity();
         let ids: Vec<_> = records
@@ -3725,7 +3752,7 @@ fn directory_entry_commands_run_before_the_executor() {
     let fixture = Fixture::new("directory-entry-commands");
     fs::create_dir_all(fixture.path("sub")).unwrap();
     fs::write(fixture.path("sub/inner.org"), "* Inner\n").unwrap();
-    let mut reader = crate::event_trace::start_session(256, 256, Instant::now()).unwrap();
+    let trace_capture = TraceCapture::start();
     for width in [100, 54] {
         let runtime = session(&fixture, width);
         let path = fixture.path("a.org");
@@ -3820,7 +3847,7 @@ fn directory_entry_commands_run_before_the_executor() {
             "accepted file at width {width}"
         );
         assert_admissions(
-            &mut reader,
+            &trace_capture,
             &[
                 (tui::ViewCommand::EntryParent, 1),
                 (tui::ViewCommand::PickerMode, 2),
