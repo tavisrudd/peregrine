@@ -123,3 +123,6 @@ of another relative path stays invisible to the scan. Left as they are by the
 supervisor's call: the grouped imports nit, and the README lookup running on
 every invocation (including non-viewer commands) rather than on first
 =*help*=.
+Also left by the supervisor's call after the second review: =link_directory=
+on a =.= or empty path, =display_path= when the startup capture failed, the
+scanner missing function-form =canonicalize= calls, and the gate's wording.
