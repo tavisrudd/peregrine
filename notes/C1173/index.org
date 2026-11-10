@@ -44,3 +44,23 @@ Allowed paths: =src/tui/interaction_details/tests.rs=, and the report rendering 
 :END:
 
 Find what else can print 9999 and narrow both assertions to the field they mean.
+
+Cause: the event details report prints a "Trace details" line with the trace ID as 32 hex
+digits, and its upper half is a per-process nonce made from wall-clock nanoseconds and the
+pid ([[file-rev:355bf3d6c:src/event_trace.rs][process_nonce]]). The nonce is fixed once per test
+process, so when it happened to contain the digits 9999 both tests failed in the same run.
+The trace ID belongs in the report (it correlates the record with exported traces), so the
+rendering is unchanged. The mouse test also asserted that a bare 1234 was absent, which had
+the same hazard.
+
+Fix: each test now asserts on the text the hidden record would render: "serial 9999" for
+the other event's result publication, and "frame 9999", "serial 9999" and "byte 1234" for
+the other event's pointer target. None of these can occur inside a hex trace ID, which has
+no spaces.
+
+Evidence: with the nonce temporarily forced to =0x9999_1234_9999_1234=, the old assertions
+failed in both tests and the narrowed ones passed. With event 2's records temporarily merged
+into event 1, the publication test failed on "serial 9999", and each of the three mouse
+assertions failed on its own. Thirty runs of both tests with 32 test threads, each in a new
+process with a new nonce and run while the full application test binary ran alongside, all
+passed.

@@ -884,7 +884,9 @@ fn directory_publications_preserve_exact_identity_and_postcompletion_timestamps(
         text.contains("Selected preview: +120.00 ms from event start; after command completion")
     );
     assert!(text.contains("reason selection; generation 7; frame 2; serial 18"));
-    assert!(!text.contains("9999"));
+    // Event 2's publication would show as "serial 9999". A bare "9999" is not
+    // checked: the trace ID line prints a per-process nonce in hex.
+    assert!(!text.contains("serial 9999"));
     let missing = render_event(vec![preview], sample(1, 1, 100));
     assert!(missing.contains("timestamp unavailable"));
     assert!(!missing.contains("+0"));
@@ -1060,8 +1062,12 @@ fn mouse_evidence_keeps_raw_screen_coordinates_and_only_proven_exact_targets() {
     assert!(!text.contains("Decoded key"));
     assert!(!text.contains("Binding sequence"));
     assert!(!text.contains("Resolved keymap"));
-    assert!(!text.contains("9999"));
-    assert!(!text.contains("1234"));
+    // Event 2's target would show as "frame 9999", "serial 9999" and "source
+    // byte 1234". Bare digits are not checked: the trace ID line prints a
+    // per-process nonce in hex.
+    assert!(!text.contains("frame 9999"));
+    assert!(!text.contains("serial 9999"));
+    assert!(!text.contains("byte 1234"));
     let missing = render_event(
         vec![Record::InputMouse {
             id: EventId(1),
