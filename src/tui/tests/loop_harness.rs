@@ -2667,6 +2667,64 @@ fn survey_quit_case(failure: bool, name: &str) {
     assert_eq!(checkpoints.borrow().len(), if failure { 3 } else { 2 });
 }
 
+/// C1164: quitting right after an accepted `M-x` command waits for its
+/// history write, held running here, so the next session finds the command.
+/// The child process runs the session; the parent reads what it left.
+#[test]
+fn quit_waits_for_the_m_x_history_write() {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    let history = state.path().join("state/peregrine/command-history");
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::quit_waits_for_the_m_x_history_write",
+        |command| {
+            command.env("XDG_CONFIG_HOME", state.path().join("config"));
+            command.env("XDG_STATE_HOME", state.path().join("state"));
+        },
+    ) {
+        // The child process has exited: the file it left is what the next
+        // session reads.
+        assert_eq!(
+            std::fs::read_to_string(&history).unwrap(),
+            "core/beginning-of-buffer\n"
+        );
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\nBody\n")]);
+    let path = fixture.path().join("sample.org");
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::mode::ORG_MODE,
+        "* First\nBody\n",
+        &path,
+    );
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let release = tui::command_history::tests::hold_next_write();
+    let mut steps = vec![Step::Frame("First")];
+    steps.extend(named_command_steps("beginning-of-buffer"));
+    steps.extend([
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        Step::Frame("Saving…"),
+        Step::Release(release),
+        Step::AwaitExit,
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, report) = tui::run_core_with_setup(
+        &source,
+        &path,
+        &mut transport,
+        tui::bootstrap::Startup::default(),
+        true,
+        |runtime| install_shutdown_probe(runtime, fixture.path()),
+    );
+    assert_shutdown(report, true);
+    assert!(matches!(result.unwrap(), crate::pick::Outcome::Cancelled));
+    // The document, the palette's match and the save notice were each shown.
+    assert_eq!(checkpoints.borrow().len(), 3);
+}
+
 #[test]
 fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
     use crate::resource::ResourceData;

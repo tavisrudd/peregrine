@@ -112,9 +112,10 @@ The event loop carries each completed turn as =frame_state::Turn=: continue,
 redraw or exit with the pick outcome. Its bottom dispatcher applies that value
 after the turn's existing phase and bookkeeping boundaries. I/O errors pass
 through the same boundary. =SessionRuntime::request_user_quit= delegates
-survey policy and always ends the turn (exit, or redraw while a survey save
-holds the quit); =request_external_quit= returns a =QuitDecision= whose
-unchanged waits fall through, while completed survey and forced-signal exits
+the pending-saves policy to the survey's quit wait, passing whether the M-x
+history is still saving, and always ends the turn (exit, or redraw while a
+survey save or history write holds the quit); =request_external_quit=
+returns a =QuitDecision= whose unchanged waits fall through, while completed survey and forced-signal exits
 are already decisions.
 SessionRuntime also schedules the synthetic resize for a window change needing
 refit; visit completion, window commands and buffer kill retain their own turn
@@ -1081,7 +1082,11 @@ Tree-only views and viewport previews answer with their selected position.
   A write re-reads the file and keeps its names after the session's, so
   viewers running at once merge their histories; a file that exists but
   cannot be read is never replaced, and the failure is noted once in
-  =*log*=. A write waits for a running one and then writes the newest list. Until
+  =*log*=. A write waits for a running one and then writes the newest list.
+  Quitting while a write runs or waits to start (=CommandHistory::saving=)
+  holds the quit through the survey's quit wait in =src/tui/survey.rs=: its
+  one deadline, with the echo =Saving…= when no survey save is pending; a
+  late history write does not keep the viewer open. Until
   the read lands, M-x orders by the session's list. With an empty query
   the palette lists history entries first, then the rest by shown name
   (=sort_history_alpha=); typing filters that order, and =refresh= moves

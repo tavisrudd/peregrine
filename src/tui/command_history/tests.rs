@@ -5,6 +5,31 @@ use std::time::{Duration, Instant};
 
 static WRITERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
 
+/// The next write waits here until its sender sends or drops.
+static WRITE_GATE: Mutex<Option<std::sync::mpsc::Receiver<()>>> = Mutex::new(None);
+
+/// Hold the process's next history write until the returned sender sends,
+/// so a test can quit while the write is still running. Only for tests
+/// that run in their own process.
+pub(in crate::tui) fn hold_next_write() -> std::sync::mpsc::Sender<()> {
+    let (release, wait) = std::sync::mpsc::channel();
+    *WRITE_GATE.lock().unwrap() = Some(wait);
+    release
+}
+
+/// Called by the write job: wait at a gate set by [`hold_next_write`]. A
+/// gate whose sender is dropped unsent abandons the write, so a session that
+/// exits without waiting leaves no file behind.
+pub(super) fn wait_at_write_gate() -> Result<(), String> {
+    let gate = WRITE_GATE.lock().unwrap().take();
+    match gate {
+        Some(wait) => wait
+            .recv()
+            .map_err(|_| "test history write abandoned".to_owned()),
+        None => Ok(()),
+    }
+}
+
 /// Called by the write job: which thread wrote.
 pub(super) fn note_writer_thread() {
     WRITERS.lock().unwrap().push(std::thread::current().id());

@@ -833,22 +833,35 @@ pub(super) fn prompt_cancelled(nav: &mut Navigation, purpose: Purpose) {
 fn busy(nav: &Navigation) -> bool {
     nav.survey.writing.is_some() || nav.survey.landing.is_some()
 }
-pub(super) fn request_quit(nav: &mut Navigation, now: Instant) -> bool {
+/// Quitting waits for pending saves: the survey's own, and
+/// `saving_elsewhere` for another owner's (the `M-x` history). The wait is
+/// this one deadline, so quitting with nothing pending exits at once.
+pub(super) fn request_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
     nav.survey.quit_failed = false;
     nav.survey.retained_notice = None;
-    continue_quit(nav, now)
+    continue_quit(nav, now, saving_elsewhere)
 }
 /// A repeated controller shutdown cannot rearm a failed or expired quit.
-pub(super) fn external_quit(nav: &mut Navigation, now: Instant) -> bool {
-    !nav.survey.quit_failed && continue_quit(nav, now)
+pub(super) fn external_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
+    !nav.survey.quit_failed && continue_quit(nav, now, saving_elsewhere)
 }
-fn continue_quit(nav: &mut Navigation, now: Instant) -> bool {
-    if !busy(nav) && nav.survey.queued.is_empty() {
+/// Survey saves still to land: a write, its reload or queued commands.
+fn survey_saving(nav: &Navigation) -> bool {
+    busy(nav) || !nav.survey.queued.is_empty()
+}
+fn continue_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
+    let survey = survey_saving(nav);
+    if !survey && !saving_elsewhere {
         return true;
     }
     if nav.survey.quit_due.is_none() {
         nav.survey.quit_due = Some(now + Duration::from_secs(2));
-        nav.echo("Saving survey answers…".to_owned());
+        let notice = if survey {
+            "Saving survey answers…"
+        } else {
+            "Saving…"
+        };
+        nav.echo(notice.to_owned());
     }
     false
 }
@@ -875,6 +888,7 @@ pub(super) fn poll(
     size: ScreenSize,
     pending: &mut Option<PendingVisit>,
     now: Instant,
+    saving_elsewhere: bool,
 ) -> (bool, bool) {
     let mut redraw = false;
     if nav
@@ -949,7 +963,13 @@ pub(super) fn poll(
         }
     }
     if let Some(due) = nav.survey.quit_due {
-        if now >= due {
+        let survey = survey_saving(nav);
+        if now >= due && !survey {
+            // Only another owner's save is late: it is not worth keeping
+            // the viewer open for.
+            nav.survey.quit_due = None;
+            return (true, true);
+        } else if now >= due {
             nav.survey.quit_due = None;
             nav.survey.quit_failed = true;
             let notice =
@@ -957,7 +977,7 @@ pub(super) fn poll(
             nav.survey.retained_notice = Some(notice.clone());
             nav.echo(notice);
             redraw = true;
-        } else if !busy(nav) && nav.survey.queued.is_empty() {
+        } else if !survey && !saving_elsewhere {
             nav.survey.quit_due = None;
             return (true, true);
         }

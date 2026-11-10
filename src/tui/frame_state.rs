@@ -1083,10 +1083,11 @@ impl SessionRuntime {
         )
     }
 
-    /// End the session on the user's request, or redraw while a survey
-    /// save holds the quit.
+    /// End the session on the user's request, or redraw while a pending
+    /// save (a survey answer or the `M-x` history) holds the quit.
     pub(super) fn request_user_quit(&mut self, now: Instant) -> Turn {
-        if survey::request_quit(&mut self.navigation, now) {
+        let saving = self.frame.command_history.saving();
+        if survey::request_quit(&mut self.navigation, now, saving) {
             Turn::Exit(crate::pick::Outcome::Cancelled)
         } else {
             Turn::Redraw
@@ -1094,7 +1095,8 @@ impl SessionRuntime {
     }
     pub(super) fn request_external_quit(&mut self, now: Instant) -> QuitDecision {
         let before = survey::quit_deadline(&self.navigation);
-        if survey::external_quit(&mut self.navigation, now) {
+        let saving = self.frame.command_history.saving();
+        if survey::external_quit(&mut self.navigation, now, saving) {
             QuitDecision::Turn(Turn::Exit(crate::pick::Outcome::Cancelled))
         } else if before != survey::quit_deadline(&self.navigation) {
             QuitDecision::Turn(Turn::Redraw)
@@ -1104,7 +1106,8 @@ impl SessionRuntime {
     }
     /// Collect survey write, replay and quit-wait progress at the early owner
     /// phase, then ask again for a written answer's cancelled reload. True when
-    /// a quit that waited for the survey may now exit. Inlined like the
+    /// a quit that waited for pending saves may now exit; the `M-x` history
+    /// was collected earlier in the turn. Inlined like the
     /// readiness observations: it runs on every turn, at its old loop site.
     #[inline(always)]
     pub(super) fn poll_survey(
@@ -1123,6 +1126,7 @@ impl SessionRuntime {
                 size,
                 pending_visit,
                 now,
+                self.frame.command_history.saving(),
             );
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
                 self.messages.push_error(detail);

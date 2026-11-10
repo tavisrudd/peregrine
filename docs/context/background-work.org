@@ -768,7 +768,10 @@ collection never uses a synthesized worker-deadline error to forget a write
 whose filesystem call may still run. Worker-only byte validation, permissions,
 sync, replacement and owned-temporary cleanup precede acknowledgement. The
 separate bounded quit wait keeps its deadline on the UI owner and does not
-cancel the admitted write after timeout. No periodic survey scan is added.
+cancel the admitted write after timeout. The same wait also holds a quit for
+a pending M-x history write (=CommandHistory::saving=), the session's one
+pending-saves wait; at its deadline only a survey save keeps the viewer open.
+No periodic survey scan is added.
 
 The native process allocator is mimalloc (=Allocator= and the global allocator in
 =src/main.rs=; tests count allocations over the same allocator). glibc's

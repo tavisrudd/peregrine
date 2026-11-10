@@ -5,7 +5,8 @@
 //! the file and merges it under this session's list, so another viewer's
 //! commands survive, and it writes nothing when the file exists but cannot
 //! be read. A write started while another runs waits for it, so this
-//! session's writes never overlap.
+//! session's writes never overlap. Quitting waits briefly for a pending
+//! write through the quit path's pending-saves wait ([`CommandHistory::saving`]).
 
 use crate::worker::WorkerJob;
 use std::path::PathBuf;
@@ -99,6 +100,8 @@ impl CommandHistory {
         self.write = Some(WorkerJob::spawn_waking("M-x history write", move |_| {
             #[cfg(test)]
             tests::note_writer_thread();
+            #[cfg(test)]
+            tests::wait_at_write_gate()?;
             // Another viewer may have saved since: keep its names after ours.
             // A file that exists but cannot be read is left as it is.
             merge(&mut names, read(&path)?);
@@ -110,6 +113,13 @@ impl CommandHistory {
             crate::paths::replace_file(&path, text.as_bytes())
                 .map_err(|error| format!("{}: {error}", path.display()))
         }));
+    }
+
+    /// Whether this session's list has a write running or still to start,
+    /// so quitting now could lose the newest command. A read alone is not a
+    /// save, and without a state directory nothing is ever saved.
+    pub(super) fn saving(&self) -> bool {
+        self.path.is_some() && (self.unsaved || self.write.is_some())
     }
 
     /// Whether a read or write is still running.
@@ -156,4 +166,4 @@ fn parse(text: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
