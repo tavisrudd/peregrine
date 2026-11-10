@@ -326,10 +326,13 @@ def check_click_scrolled(binary: Path, root: Path, width: int, suffix: str) -> N
         for _ in range(80):
             if marker in viewer.text():
                 break
-            before = viewer.frames
+            # Wait for this wheel step's own content, not merely another
+            # frame: a document provider also presents its completed stage,
+            # and clicking a superseded screen would address older rows.
+            previous = viewer.rows()[first]
             at = f"{column + 1};{first + 1}".encode()
             viewer.send(b"\x1b[<65;" + at + b"M")
-            viewer.wait_for(lambda screen: viewer.frames > before,
+            viewer.wait_for(lambda screen: viewer.rows()[first] != previous,
                             "scrolled companion frame")
         else:
             raise AssertionError(f"wrapped target did not scroll into view\n{viewer.text()}")

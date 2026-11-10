@@ -56,3 +56,22 @@ scrolled Org case.
 :END:
 
 Reproduce with the checker, find where the scroll offset is lost for document previews, fix it in the shared path, and add the test.
+
+Outcome: the viewer resolves the scrolled click correctly; the checker raced
+it. The checker waited for any completed frame after each wheel step. A
+document companion that scrolls near the end of its partial projection
+demands the complete stage, and installing that stage presents one extra
+frame with unchanged rows. From then on the checker read the screen one wheel
+step behind, and its click addressed rows that the next, already presented
+step had replaced. The click proof compares against the presented frame, so
+the viewer landed on the row then on screen under the pointer. Source
+companions have no stage, so they never lagged.
+
+The scrolled case in [[file-rev:0bda6b662:scripts/link_preview_check.py][the link preview checker]] now waits for each wheel
+step's own rows to change. A unit test in [[file-rev:0bda6b662:src/tui/link_preview/tests.rs][the companion tests]] scrolls an
+Org companion until a wrapped row shows, clicks its third visual row and
+checks the transferred window's point row and exact source byte.
+
+The bare =--click= run still fails earlier, in the base resize check without
+=--top=: it expects phone width to hide the companion, but narrow previews are
+placed above since C494. The documented run with =--top= passes at both widths.

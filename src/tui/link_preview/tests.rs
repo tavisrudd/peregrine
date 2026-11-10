@@ -889,6 +889,110 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
 }
 
 #[test]
+fn scrolled_companion_click_lands_on_the_wrapped_org_row() {
+    let marker = "WRAPPED_CLICK_COLUMN";
+    let source = "#+STARTUP: showall\n* Origin\n[[file:target.org][go]]\n";
+    let destination = format!(
+        "#+STARTUP: showall\n* Target\n{}",
+        (0..45)
+            .map(|index| if index == 34 {
+                format!("- ROW {index:03} {}{marker}\n", "prefix ".repeat(12))
+            } else {
+                format!("- ROW {index:03} plain\n")
+            })
+            .collect::<String>()
+    );
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("origin.org", source.as_bytes()),
+        ("target.org", destination.as_bytes()),
+    ]);
+    let origin = fixture.path().join("origin.org");
+    let target = fixture.path().join("target.org");
+    let document = OutlineDocument::from_source(crate::mode::mode_for(&origin), source, &origin);
+    let app = App::from_document(&document, &origin, 100, 30);
+    let mut nav = super::super::navigation::Navigation::new(app, None, false, origin.clone());
+    let app = &mut nav.app;
+    app.set_point_row(app.link_hits()[0].row);
+    app.toggle_link_preview();
+    app.poll_link_preview(false, Duration::ZERO);
+    app.reflow(100, 30);
+    app.poll_link_preview(false, Duration::ZERO);
+    app.link_preview.as_mut().unwrap().preview.settle_for_test();
+    app.poll_link_preview(false, Duration::ZERO);
+    let owner = nav
+        .displayed_identity
+        .as_ref()
+        .unwrap()
+        .runtime()
+        .unwrap()
+        .buffer;
+    let layout = nav.app.frame_layout();
+    let rect = layout.link_preview.unwrap();
+    let body = Companion::provider_layout(layout, rect).rects.body;
+    // Paint and commit the companion as the presenter would, so each wheel
+    // step and the click are proved against the frame on screen.
+    let present = |nav: &mut super::super::navigation::Navigation, serial: u64| {
+        let companion = nav.app.link_preview.as_mut().unwrap();
+        companion.preview.settle_for_test();
+        let mut canvas = Canvas::new(100, 30);
+        companion.draw(&mut canvas, layout, rect).unwrap();
+        companion.stage_paint(owner, layout);
+        companion.commit_paint(Some(serial));
+        canvas
+    };
+    let mut serial = 1;
+    let mut canvas = present(&mut nav, serial);
+    while !(body.y..body.y + body.height).any(|row| canvas.row_text(row).contains(marker)) {
+        assert!(serial < 80, "wrapped row scrolled into the companion");
+        nav.app
+            .link_preview
+            .as_mut()
+            .unwrap()
+            .scroll(
+                owner,
+                super::super::keymap::Command::PreviewScrollDown,
+                body.y,
+                body.x + 2,
+                Some(serial),
+            )
+            .unwrap();
+        serial += 1;
+        canvas = present(&mut nav, serial);
+    }
+    assert!(serial > 2, "fixture needs the companion scrolled");
+    let row = (body.y..body.y + body.height)
+        .find(|&row| canvas.row_text(row).contains(marker))
+        .unwrap();
+    let column = canvas
+        .row_text(row)
+        .split_once(marker)
+        .unwrap()
+        .0
+        .chars()
+        .count()
+        + 8;
+    assert!(nav
+        .open_link_preview_point(
+            owner,
+            super::super::keymap::Command::PreviewOpenPoint,
+            row,
+            column,
+            Some(serial),
+            (100, 30),
+        )
+        .unwrap());
+    assert_eq!(nav.current_path, target);
+    assert_eq!(
+        nav.location().source_mark().exact.unwrap().byte(),
+        destination.find(marker).unwrap() + 8
+    );
+    assert!(
+        nav.app.view.plain_row(nav.app.cursor).contains(marker),
+        "point row shows the clicked column"
+    );
+}
+
+#[test]
 fn long_prefix_keeps_visual_row_intent_through_reflow() {
     let path = std::path::Path::new("preview.org");
     let source = format!(
