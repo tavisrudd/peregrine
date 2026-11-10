@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1183
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1179 loaded runs, 2026-11-09
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c3de-e0bd-72a4-af98-c66df4e57e70
 :ADDED: [2026-11-09 Mon 22:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 23:06]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1183 — Flaky loop-harness test: document palette cursor matches binding
 #+date: 2026-11-09
@@ -30,7 +35,7 @@ Origin: C1179's loaded runs, 2026-11-09.
 :ADDED: [2026-11-09 Mon 22:12]
 :END:
 
-Allowed paths: the loop-harness tests and the allocation regression tests and their fixtures; production only if a real race is found (report first). Gate: causes named; about 30 loaded runs at 32 threads without a failure of either test.
+Allowed paths: the loop-harness tests, the allocation regression tests and their fixtures (including =test_fixtures= state-directory setup); production only if a real race is found (report first). Gate: causes named; about 30 loaded runs at 32 threads without a failure of either test.
 
 * TODO Flaky loop-harness test: document palette cursor matches binding
 :PROPERTIES:
@@ -39,3 +44,20 @@ Allowed paths: the loop-harness tests and the allocation regression tests and th
 :END:
 
 Reproduce under load, name the causes, fix the tests.
+
+C1182 found the likely cause of the palette test: like the hosted discovery
+test it ends on =M--= while the =M-x= history write is pending, so its script
+needs =Step::AwaitExit= after the quit, as C1182 added.
+
+* TODO Isolated loop-harness tests write the user's real state directory
+:PROPERTIES:
+:ID: org:01a1c410-ef41-73fc-a496-a71f21623ef2
+:ADDED: [2026-11-09 Mon 23:06]
+:END:
+
+=document_palette_cursor_matches_binding= runs isolated with no fixture
+=XDG_STATE_HOME=, so it saves =M-x= history to
+=~/.local/state/peregrine/command-history= and leaves zero-byte
+=command-history.tmp.*= files there under load (seen 2026-11-09). Give every
+isolated test that reaches =initialize_document_script= a fixture state
+directory, and make the harness refuse to run against the real one.
