@@ -118,6 +118,15 @@ row; and =docs/context/drawing-and-input.org=, whose title-row notes became
 untrue. =index_rows_in= now accepts links on any leading row without a
 source line, which only the metadata rows are, instead of card IDs only.
 
+The fast-build instruction guard (=scripts/bench_fast.py=, main =282210a0b=
+against =623c5c7f1=) flags =docs/context/render.org=, the one workload with a
+title row: motion costs about 170 more instructions per key, a ratio of 1.0015
+at 170x48 and 1.0010 at 54x30, outside the A/A null. =src/tui.rs= and
+=*interaction-stats*= pass inside the null. This is the cost the design
+predicted: the title row's glyphs are now stops, so each presented frame writes
+their cell proofs as it does for any text row. It is accepted rather than
+fixed, as the price of the row being ordinary text.
+
 Open, left to later slices or recorded here:
 - A resize or other replacing relayout restores a point on the title row to
   the row's start (=Point::Leading=), as for the card rows;
