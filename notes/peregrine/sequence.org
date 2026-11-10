@@ -106,7 +106,6 @@ lowest risk to highest.
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1170/index.org][C1170]] — *help* key column at phone width.
-- [[file:../C1151/index.org][C1151]] — Tree rows elide with an ellipsis by default (Tavis, 2026-11-09).
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
 - [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
@@ -186,6 +185,7 @@ comes first in this group, in slice order.
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
 - [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
+- [[file:../C1173/index.org][C1173]] — Interaction details tests assert a bare 9999 is absent from the whole report.
 - [[file:../C1171/index.org][C1171]] — Flaky monitored-wait listener test: controller socket wake queued instead of expired.
 - [[file:../C1161/index.org][C1161]] — Flaky executor groups traced-command count test.
 - [[file:../C1118/index.org][C1118]] — One minibuffer history per prompt kind (after C424).

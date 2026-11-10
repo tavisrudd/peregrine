@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1151
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-09 survey: make C1063's opt-in ellipsis the default at narrow widths
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c1ef-7988-77f6-9bbc-2c64fd199475
 :ADDED: [2026-11-09 Mon 13:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 17:33]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1151 — Tree rows elide with an ellipsis by default
 #+date: 2026-11-09

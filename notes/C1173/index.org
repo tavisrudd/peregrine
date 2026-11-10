@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1173
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run on main, 2026-11-09 17:30: two tests failed together, passed alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c2df-21eb-7441-8287-98b15d2aa742
+:ADDED: [2026-11-09 Mon 17:32]
+:END:
+#+title: C1173 — Interaction details tests assert a bare 9999 is absent from the whole report
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c2df-21eb-7441-8287-98b055b3ce58
+:ADDED: [2026-11-09 Mon 17:32]
+:END:
+
+Global, the test suite for the interaction details report (=src/tui/interaction_details/tests.rs=). Two tests, =directory_publications_preserve_exact_identity_and_postcompletion_timestamps= (line 887) and =mouse_evidence_keeps_raw_screen_coordinates_and_only_proven_exact_targets= (line 1063), pass a record with the value 9999 that must not be shown and then assert =!text.contains("9999")= over the whole rendered report. Both failed together in one full workspace run on main on 2026-11-09 under heavy host load and passed alone, so something else in the rendered text (an environment-dependent figure such as a timing, memory or host value) can contain the digits 9999 by chance. A flaky test costs every agent a full rerun behind the build lock. Target: each test asserts on the specific field or line the hidden value would appear in, or the report text is made independent of the environment, so an incidental 9999 elsewhere cannot fail it; the property (the hidden value is not shown) stays tested.
+
+Origin: full workspace run on main, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c2df-21eb-7441-8287-98af360c4eb1
+:ADDED: [2026-11-09 Mon 17:32]
+:END:
+
+Allowed paths: =src/tui/interaction_details/tests.rs=, and the report rendering only if the environment-dependent value should not be there. Gate: name which text contained 9999 if it can be found; tests assert on the exact field; both still fail if the hidden value is shown.
+
+* TODO Interaction details tests assert a bare 9999 is absent from the whole report
+:PROPERTIES:
+:ID: org:01a1c2df-21eb-7441-8287-98ae729f9c8b
+:ADDED: [2026-11-09 Mon 17:32]
+:END:
+
+Find what else can print 9999 and narrow both assertions to the field they mean.
