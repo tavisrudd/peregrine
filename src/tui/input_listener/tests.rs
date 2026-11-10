@@ -590,7 +590,11 @@ fn worker_wake_survives_probe_and_blocking_read_while_reader_is_paused() {
     listener.active(false);
     listener.begin_collection();
     listener.collection_complete();
-    let worker = WorkerJob::spawn_waking("Held raw reader regression", |_| Ok(42));
+    // A worker result through the transport every worker uses. Its sender
+    // rings again when it drops (a disconnect is a publication), so a joined
+    // thread, unlike a pool job, proves every ring landed before collection.
+    let (sender, results) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
+    let worker = std::thread::spawn(move || sender.publish(42).is_ok());
     assert!(listener.wake.poll(Duration::from_secs(5)).unwrap());
     let mut bytes = [0; 1024];
     assert!(listener
@@ -600,7 +604,8 @@ fn worker_wake_survives_probe_and_blocking_read_while_reader_is_paused() {
     assert!(listener.worker_ready());
     // An indefinite read must return collection without listener progress.
     assert!(listener.chunk(&mut bytes, None, false).unwrap().is_none());
-    assert_eq!(worker.wait_result().unwrap(), 42);
+    assert!(worker.join().unwrap());
+    assert_eq!(results.try_recv().unwrap(), 42);
     assert_ne!(listener.begin_collection() & crate::wake::WORKER_RESULTS, 0);
     listener.collection_complete();
     assert!(!listener.worker_ready());
