@@ -1260,8 +1260,12 @@ fn resize_and_signal_wakes_never_enter_the_monitored_wait() {
     let mut bytes = [0; 1024];
     // A signal-only wake (fatal-signal and hangup callbacks, the resize
     // envelope of a same-size transport) is collection, not input.
+    let before = owner.listener.wake.notifier.tail();
     crate::wake::signal_only();
-    while !owner.listener.worker_ready() {
+    // The wake callback rings before the listener thread publishes its
+    // same-size transport record. Wait for that record too: published after
+    // the size change below, it would read as a second resize.
+    while !owner.listener.worker_ready() || owner.listener.wake.notifier.tail() == before {
         assert!(Instant::now() < until, "signal wake never arrived");
         assert!(owner
             .listener
