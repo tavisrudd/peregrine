@@ -16,25 +16,33 @@ fn channel_created_before_input_targets_the_session_when_it_starts() {
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
 fn owner_metadata_precedes_the_doorbell_and_disconnect_is_a_publication() {
+    // Every live UiWake's SIGWINCH handler rings its own doorbell with
+    // TERMINAL_CAUSE whenever any test in the process sends SIGWINCH, so the
+    // publication count is shared with parallel tests. Assert on this channel's
+    // owner bit instead, and inject a terminal wake at each step to keep that
+    // independence covered.
+    let owner = crate::wake::MODE_RESULTS;
     let wake = crate::wake::UiWake::new().unwrap();
-    let (send, receive) = ui_channel(0);
-    let generation = wake.notifier.publications();
+    let (send, receive) = ui_channel(owner);
+    let stray = || wake.notifier.notify_for(crate::wake::TERMINAL_CAUSE);
+    wake.notifier.take_worker_bits();
     send.publish_with(1, || {
-        assert_eq!(wake.notifier.publications(), generation);
+        stray();
+        assert_eq!(wake.notifier.worker_bits() & owner, 0);
         assert_eq!(receive.try_recv(), Ok(1));
     })
     .unwrap();
-    assert!(wake.notifier.publications() > generation);
-    let generation = wake.notifier.publications();
+    assert_ne!(wake.notifier.take_worker_bits() & owner, 0);
     send.try_publish_with(2, || {
-        assert_eq!(wake.notifier.publications(), generation);
+        stray();
+        assert_eq!(wake.notifier.worker_bits() & owner, 0);
         assert_eq!(receive.try_recv(), Ok(2));
     })
     .unwrap();
-    assert!(wake.notifier.publications() > generation);
-    let generation = wake.notifier.publications();
+    assert_ne!(wake.notifier.take_worker_bits() & owner, 0);
+    stray();
     drop(send);
-    assert!(wake.notifier.publications() > generation);
+    assert_ne!(wake.notifier.take_worker_bits() & owner, 0);
     assert_eq!(receive.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
 

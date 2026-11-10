@@ -44,3 +44,34 @@ Allowed paths: =src/worker/ui_channel/tests.rs= and the ui channel test hooks; p
 :END:
 
 Find where the third publication comes from and make the test independent of it, or report a production race.
+
+Cause: the extra publication is a terminal wake rung by another test, not a duplicate from
+the channel. Every live =UiWake= registers a SIGWINCH handler that rings its own doorbell
+with =TERMINAL_CAUSE= whenever the process-global request flag is set
+([[file-rev:e49c5f5ff:src/wake.rs][UiWake::new]]). Any test that publishes from a thread with
+no live notifier, or calls =signal_only=, falls back to sending SIGWINCH to the whole process,
+so every other test holding a =UiWake= sees its publication count rise. The test read the
+count, then asserted inside the owner-metadata callback that it had not moved; a stray
+SIGWINCH between the two failed it. In production one session owns one =UiWake=, and a
+terminal wake counting as a publication is intended, so this is not a production bug.
+
+Fix: the test now gives its channel the =MODE_RESULTS= owner bit and asserts on that bit,
+which only this channel's doorbell sets: clear before each step, absent inside the metadata
+callback, present after the publication and after the disconnect. It injects a terminal
+wake (=notify_for(TERMINAL_CAUSE)=, exactly what the signal handler does) inside each
+callback and before the drop, so independence from stray terminal wakes is covered on every
+run. The test no longer covers a zero owner bit; readiness with a zero bit rests on
+=notify_for= always advancing the publication count.
+
+Evidence: the old test passed 30 of 30 runs alone at 32 test threads beside full
+application runs, but failed 270 times in about 26,800 runs of the =ui_channel= and =wake::=
+tests together at 32 test threads (beside six full runs), always at the first metadata
+callback with count 1 against 0. Under the same loop the new test passed all of about
+26,400 subset runs, and it did not fail in any of the six full runs beside them.
+
+Two unrelated flakes appeared in the full runs, one each, reported for new cards:
+=tui::tests::minibuffer_growth::directory_search_grows_the_echo_rows_and_shrinks_back=
+(assertion at =src/tui/tests/minibuffer_growth.rs:183=) and
+=tui::key_input::listener::tests::worker_wake_survives_probe_and_blocking_read_while_reader_is_paused=
+(assertion at =src/tui/input_listener/tests.rs:596=, a chunk returned where none was
+expected; a stray terminal wake may be the same cause, unconfirmed).
