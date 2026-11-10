@@ -12,6 +12,8 @@ use crate::tui::window::WindowRef;
 use std::collections::HashSet;
 
 #[cfg(test)]
+pub(in crate::tui) use tests::finish_existence_check;
+#[cfg(test)]
 pub(super) use tests::kill_fixture;
 
 /// A borrowed buffer key: the resource's path and revision.
@@ -83,8 +85,8 @@ pub(in crate::tui) struct BufferEntry {
 
 /// The session's last known existence of files no buffer holds: the paths
 /// the last check found gone, and the check under way. The buffer list
-/// (`x b`) leaves out unloaded files and the project file picker (`x f`)
-/// its recent files that are known gone. Both build from this last known
+/// (`x b`) leaves out unloaded files and the project file picker
+/// (`M-x find-project-file`) its recent files that are known gone. Both build from this last known
 /// state, so building never touches the filesystem; the check runs on a
 /// worker with the file monitor's disk probe.
 #[derive(Default)]

@@ -17,6 +17,7 @@ use super::{
 };
 use crate::tui::label::color_directory_segments;
 use crate::tui::message_log::MessageLog;
+use crate::tui::navigation::buffer_list::finish_existence_check;
 use crate::tui::tests::support as appearance;
 use crate::tui::{
     canvas::Canvas,
@@ -2944,18 +2945,6 @@ fn shared_history_narrows_file_results_and_invalidates_replaced_candidates() {
     assert_eq!(buffers.candidates[buffers.matches[0]], root.join("alpine"));
 }
 
-/// Wait until the session's file existence check answers with a change.
-fn finish_existence_check(nav: &mut Navigation) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !nav.poll_unloaded_files() {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "existence check timed out"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-}
-
 #[test]
 fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[
@@ -2984,7 +2973,7 @@ fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
     picker.selected = 2;
     picker.selection_explicit = true;
     nav.check_files(picker.candidate_paths().to_vec());
-    finish_existence_check(&mut nav);
+    assert!(finish_existence_check(&mut nav));
     assert!(nav.known_absent().contains(&gone));
     // The answer drops the row while the scan is still under way; the scan
     // then merges against the rows that stay.
@@ -3005,7 +2994,7 @@ fn recent_files_list_as_last_known_and_a_gone_one_drops_after_the_check() {
     // A later check covers it again, so a recreated file returns.
     fs::write(&gone, b"* Back\n").unwrap();
     nav.check_files(again.candidate_paths().to_vec());
-    finish_existence_check(&mut nav);
+    assert!(finish_existence_check(&mut nav));
     let back = FilePicker::with_navigation(&a, &recent, nav.known_absent(), test_origin(), None);
     assert_eq!(back.candidate_paths(), [a, gone, b]);
 }
@@ -3046,7 +3035,7 @@ fn a_recent_file_gone_after_the_scan_drops_from_the_ranked_matches() {
     picker.selection_explicit = true;
     fs::remove_file(&z).unwrap();
     nav.check_files(picker.candidate_paths().to_vec());
-    finish_existence_check(&mut nav);
+    assert!(finish_existence_check(&mut nav));
     assert!(picker.drop_known_absent(nav.known_absent()));
     let after: Vec<PathBuf> = picker
         .matches

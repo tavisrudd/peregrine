@@ -575,15 +575,17 @@ window owners.
   (=UnloadedFiles=): a worker probes the given paths, plus those found gone
   before, with the file monitor's =disk_state=, and its answer replaces the
   known-gone set (=Navigation::known_absent=). The project file picker
-  (=x f=) shares it: =FilePicker::with_navigation= lists the current and
+  (=M-x find-project-file=) shares it: =FilePicker::with_navigation= lists the current and
   recent files from the known-gone set and the mode loader's name rules
   (=visits_a_file=) without a stat, then =check_files= runs on its listed
   rows. The event loop takes the answer (=poll_unloaded_files=) and refreshes
   an open picker through =FilePicker::refresh_buffers= (=x b=) or
-  =FilePicker::drop_known_absent= (=x f=, which rescans when a scan is under
-  way, since the scan merges against the rows it was given), keeping its
-  query and selection, so a deleted file's row drops and a recreated one
-  returns without a loading state. =buffer_list_order= alone decides the
+  =FilePicker::drop_known_absent= (=M-x find-project-file=, which rescans
+  when a scan is under way, since the scan merges against the rows it was
+  given), keeping its query and selection, so a deleted file's row drops
+  without a loading state. Only the open buffer list brings a recreated file
+  back; the project file picker shows it again when reopened, or at its scan
+  position when =rg= lists it. =buffer_list_order= alone decides the
   order: the invoking window's recency, then each peer's shown buffer and
   recency in tree order, then the registry remainder in slot order. The
   coordinator chose it on the user's go; Emacs's =buffer-list= /
@@ -876,7 +878,7 @@ Failed output and covered allocations discard staged timing and pointer proof
 without completing the request. A retry must stage the exact target again.
 
 - =src/tui/preview.rs=: the shared loader and readiness pipeline for auxiliary
-  entry previews and every picker (=x f=, =x b=, =*log*=,
+  entry previews and every picker (=M-x find-project-file=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
   highlighting), and =LinkHover=, the link under the pointer in any window.

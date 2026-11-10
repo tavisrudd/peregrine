@@ -6179,7 +6179,8 @@ fn run_core_loop(
                 }
                 break 'turn Ok(Continue);
             }
-            let mut list_changed = runtime.navigation.poll_unloaded_files();
+            let existence_changed = runtime.navigation.poll_unloaded_files();
+            let mut list_changed = existence_changed;
             if let Some(update) = runtime
                 .navigation
                 .poll_startup_buffers(runtime.frame.display.requested)
@@ -6218,8 +6219,11 @@ fn run_core_loop(
                     .paths();
                 let (session, navigation, overlay, display) = runtime.session_data();
                 if let Overlay::FilePicker(picker) = overlay {
+                    // Only a fresh existence answer drops project rows; a
+                    // startup-buffer update alone leaves them.
                     if picker.refresh_buffers(&buffers)
-                        || picker.drop_known_absent(navigation.known_absent())
+                        || (existence_changed
+                            && picker.drop_known_absent(navigation.known_absent()))
                     {
                         picker.show_selection(navigation, &session, display.requested.height);
                         display.redraw.request();
