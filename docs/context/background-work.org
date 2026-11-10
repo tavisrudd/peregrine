@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/search_worker.rs src/tui/input_listener.rs
+#+routes: src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/worker/* src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/quit_wait.rs src/tui/quit_wait/* src/tui/search_worker.rs src/tui/input_listener.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -767,11 +767,24 @@ actual commit acknowledgement uses the existing UI channel alongside the job;
 collection never uses a synthesized worker-deadline error to forget a write
 whose filesystem call may still run. Worker-only byte validation, permissions,
 sync, replacement and owned-temporary cleanup precede acknowledgement. The
-separate bounded quit wait keeps its deadline on the UI owner and does not
-cancel the admitted write after timeout. The same wait also holds a quit for
-a pending M-x history write (=CommandHistory::saving=), the session's one
-pending-saves wait; at its deadline only a survey save keeps the viewer open.
-No periodic survey scan is added.
+session's quit wait does not cancel the admitted write after timeout. No
+periodic survey scan is added.
+
+=src/tui/quit_wait.rs= is the session's one quit wait for pending saves,
+held on =SessionRuntime=. Owners of saves implement its =PendingSave= trait:
+whether a save is pending, the notice to echo while a quit waits for it,
+whether a save still running at the deadline keeps the viewer open, and
+whether a save failed since asked. The survey's =SurveyState= and the M-x
+=CommandHistory= implement it. A user quit, a standalone pick's result and a
+controller shutdown all ask it; with nothing pending it exits at once. Otherwise
+it holds one two-second deadline, polled each turn after the owners collected
+their results, echoes the first pending saver's notice whenever that changes,
+and exits with the requested outcome once nothing is pending, including at
+the deadline. A survey failure (reported through =take_failure=) or a survey
+save still running at the deadline fails the wait and leaves the viewer open;
+a late history write is abandoned. A repeated controller shutdown cannot rearm
+a failed wait; a new user quit can. Its deadline is the loop's
+=quit-save-wait= readiness reason.
 
 The native process allocator is mimalloc (=Allocator= and the global allocator in
 =src/main.rs=; tests count allocations over the same allocator). glibc's

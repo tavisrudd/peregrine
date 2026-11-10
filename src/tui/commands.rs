@@ -185,7 +185,11 @@ pub(super) fn entry_window(
         runtime.frame.input.cancel_deferred(MenuAccept);
     }
     if let Some(turn) = pick_invocation::command(&mut runtime.navigation, command) {
-        return Some(turn);
+        // A finished pick exits through the quit wait, keeping its outcome.
+        return Some(match turn {
+            Turn::Exit(outcome) => runtime.request_exit(outcome, Instant::now()),
+            turn => turn,
+        });
     }
     if command == PickerMode {
         if let Some(entries) = runtime.navigation.app.entries.as_mut() {

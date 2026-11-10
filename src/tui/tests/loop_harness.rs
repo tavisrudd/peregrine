@@ -2908,7 +2908,7 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
         |runtime| {
             install_shutdown_probe(runtime, fixture.path());
             let release = block_first(&mut runtime.navigation, false);
-            expire_pending_quit(&mut runtime.navigation);
+            expire_pending_quit(runtime);
             let (connection, peer) = crate::frontend::test_connection(None);
             let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
             service.shutdown_deadline = Some(Instant::now());

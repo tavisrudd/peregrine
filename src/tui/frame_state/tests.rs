@@ -713,7 +713,7 @@ fn readiness_deadlines_keep_overdue_owner_work_and_allocate_nothing() {
     assert_eq!(
         session
             .frame
-            .readiness_deadline(&mut session.navigation, None, false),
+            .readiness_deadline(&mut session.navigation, &session.quit_wait, None, false),
         Some((
             due,
             "initial-resource",
@@ -723,9 +723,12 @@ fn readiness_deadlines_keep_overdue_owner_work_and_allocate_nothing() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             assert_eq!(
-                session
-                    .frame
-                    .readiness_deadline(&mut session.navigation, None, false),
+                session.frame.readiness_deadline(
+                    &mut session.navigation,
+                    &session.quit_wait,
+                    None,
+                    false
+                ),
                 Some((
                     due,
                     "initial-resource",
@@ -2209,6 +2212,7 @@ pub(in crate::tui) fn session_around(
         frontend: None,
         messages: MessageLog::default(),
         file_monitor: file_monitor::FileMonitor::default(),
+        quit_wait: Default::default(),
         frame,
     };
     session.lay_out_windows(ScreenSize { width, height: 30 });
@@ -2418,6 +2422,7 @@ fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> Ses
         frontend: None,
         messages: MessageLog::default(),
         file_monitor: file_monitor::FileMonitor::default(),
+        quit_wait: Default::default(),
         frame,
     };
     session.lay_out_windows(ScreenSize { width, height: 30 });
@@ -8608,6 +8613,51 @@ fn repeated_turn_dispatch_does_not_allocate() {
     ));
 }
 
+/// C1164: a standalone pick's accepted result exits through the quit wait:
+/// a pending `M-x` history write holds it, and the exit keeps the outcome.
+#[test]
+fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
+    let fixture = Fixture::new("pick-quit-wait");
+    let state = fixture.path("state");
+    let mut runtime = session(&fixture, 100);
+    runtime.frame.command_history =
+        super::super::command_history::CommandHistory::open(Some(state.clone()));
+    runtime
+        .frame
+        .command_history
+        .record("core/beginning-of-buffer".to_owned());
+    let outcome = crate::pick::Outcome::Accepted(crate::pick::Accepted {
+        results: Vec::new(),
+        bytes: b"picked\0".to_vec(),
+    });
+    assert!(matches!(
+        runtime.request_exit(outcome, Instant::now()),
+        Turn::Redraw
+    ));
+    assert_eq!(
+        runtime.navigation.app.echo_message.as_deref(),
+        Some("Saving…")
+    );
+    let mut pending = None;
+    let due = Instant::now() + Duration::from_secs(10);
+    let exit = loop {
+        assert!(runtime.frame.command_history.poll().is_none());
+        if let Some(exit) = runtime.poll_survey(&mut pending, Instant::now()) {
+            break exit;
+        }
+        assert!(Instant::now() < due, "the history write never landed");
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    assert!(matches!(
+        exit,
+        crate::pick::Outcome::Accepted(accepted) if accepted.bytes == b"picked\0"
+    ));
+    assert_eq!(
+        fs::read_to_string(state.join("command-history")).unwrap(),
+        "core/beginning-of-buffer\n"
+    );
+}
+
 #[test]
 fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     use crate::resource::ResourceData;
@@ -8627,21 +8677,26 @@ fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     let deadline = |runtime: &mut SessionRuntime| {
         runtime
             .frame
-            .readiness_deadline(&mut runtime.navigation, runtime.frontend.as_ref(), false)
+            .readiness_deadline(
+                &mut runtime.navigation,
+                &runtime.quit_wait,
+                runtime.frontend.as_ref(),
+                false,
+            )
             .map(|(due, reason, _)| (due, reason))
     };
     assert_eq!(deadline(&mut runtime), None);
     let release = block_first(&mut runtime.navigation, false);
     let now = Instant::now();
     assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
-    let quit = survey::quit_deadline(&runtime.navigation).unwrap();
-    assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
+    let quit = runtime.quit_wait.deadline().unwrap();
+    assert_eq!(deadline(&mut runtime), Some((quit, "quit-save-wait")));
     // A drained controller shutdown would otherwise wake at once.
     let (connection, _peer) = crate::frontend::test_connection(None);
     let mut service = super::super::frontend::Service::new(connection.client.clone());
     service.shutdown_deadline = Some(now - Duration::from_secs(1));
     runtime.frontend = Some(service);
-    assert_eq!(deadline(&mut runtime), Some((quit, "survey-save-quit")));
+    assert_eq!(deadline(&mut runtime), Some((quit, "quit-save-wait")));
     release.send(()).unwrap();
 }
 

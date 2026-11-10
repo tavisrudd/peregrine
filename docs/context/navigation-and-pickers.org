@@ -1043,11 +1043,13 @@ without completing the request. A retry must stage the exact target again.
   The file monitor's own-write notice remains suppressed during the pipeline
   (=file_change_is_news=). =SessionRuntime::poll_survey= runs the survey's
   collection at the loop's early owner phase: it logs diagnostics, applies the
-  redraw, reports a quit that may now exit, and asks again for a cancelled
-  reload. Visit completion still calls =after_reload= and =reload_failed=
+  redraw, polls the session's quit wait (=src/tui/quit_wait.rs=, where the
+  survey is a =PendingSave=) and returns the outcome of a quit that may now
+  exit, and asks again for a cancelled reload. Visit completion still calls =after_reload= and =reload_failed=
   directly after fitting the reloaded document.
-  Quit waits asynchronously for the pipeline with a two-second deadline;
-  failure or timeout abandons the quit intent and keeps the viewer open.
+  Quit waits asynchronously for the pipeline through that quit wait, with its
+  two-second deadline; failure or timeout abandons the quit intent and keeps
+  the viewer open.
   Timeout retains the write acknowledgement. A subsequent explicit quit is
   independent; repeated controller shutdown cannot rearm an expired intent.
   Limits: surveyed buffers must show the file as written (no =#+include=),
@@ -1821,6 +1823,8 @@ policy and validation job in the same window record, independently of reroots.
 validates on one cancellable worker, and admits a result only for matching
 window/runtime, collection session/revision, query/facts/refresh and focus.
 Intentional input revokes validation; queued input takes priority over completion.
+An accepted or cancelled result exits through the session's quit wait for
+pending saves (=SessionRuntime::request_exit=), which keeps the outcome.
 Errors repaint immediately and keep the collection usable. Geometry and hover
 preserve acceptance. The frame owns named-command admission and FIFO input,
 not a second acceptance queue. Entry policy keeps single selection and runtime

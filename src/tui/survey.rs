@@ -9,6 +9,7 @@
 
 use super::buffer_store::BufferId;
 use super::keymap::Command;
+use super::quit_wait::PendingSave;
 use super::text_prompt::{Purpose, TextPrompt};
 use super::*;
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -324,8 +325,8 @@ pub(in crate::tui) struct SurveyState {
     writing: Option<WritePending>,
     origin: Option<Origin>,
     prompt_origin: Option<Origin>,
-    quit_due: Option<Instant>,
-    quit_failed: bool,
+    /// A save failed since the quit wait last asked.
+    quit_failure: bool,
     replaying: bool,
     retained_notice: Option<String>,
     diagnostic: Option<String>,
@@ -808,10 +809,8 @@ fn abort_queue(nav: &mut Navigation, summary: &str, detail: Option<&str>, fail_q
     nav.survey.diagnostic = Some(notice);
     let notice = format!("{summary}; {answers} {noun} discarded");
     nav.survey.retained_notice = Some(notice.clone());
-    if fail_quit {
-        nav.survey.quit_failed |= nav.survey.quit_due.is_some();
-        nav.survey.quit_due = None;
-    }
+    // A quit waiting for this save fails (`PendingSave::take_failure`).
+    nav.survey.quit_failure |= fail_quit;
     nav.echo(notice);
 }
 pub(super) fn reload_failed(nav: &mut Navigation, message: &str) {
@@ -833,52 +832,36 @@ pub(super) fn prompt_cancelled(nav: &mut Navigation, purpose: Purpose) {
 fn busy(nav: &Navigation) -> bool {
     nav.survey.writing.is_some() || nav.survey.landing.is_some()
 }
-/// Quitting waits for pending saves: the survey's own, and
-/// `saving_elsewhere` for another owner's (the `M-x` history). The wait is
-/// this one deadline, so quitting with nothing pending exits at once.
-pub(super) fn request_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
-    nav.survey.quit_failed = false;
-    nav.survey.retained_notice = None;
-    continue_quit(nav, now, saving_elsewhere)
-}
-/// A repeated controller shutdown cannot rearm a failed or expired quit.
-pub(super) fn external_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
-    !nav.survey.quit_failed && continue_quit(nav, now, saving_elsewhere)
-}
-/// Survey saves still to land: a write, its reload or queued commands.
-fn survey_saving(nav: &Navigation) -> bool {
-    busy(nav) || !nav.survey.queued.is_empty()
-}
-fn continue_quit(nav: &mut Navigation, now: Instant, saving_elsewhere: bool) -> bool {
-    let survey = survey_saving(nav);
-    if !survey && !saving_elsewhere {
-        return true;
+/// The survey's answer writes are saves a quit waits for: a write, its
+/// reload or queued commands. A late one keeps the viewer open, and a failed
+/// one fails the waiting quit.
+impl PendingSave for SurveyState {
+    fn saving(&self) -> bool {
+        self.writing.is_some() || self.landing.is_some() || !self.queued.is_empty()
     }
-    if nav.survey.quit_due.is_none() {
-        nav.survey.quit_due = Some(now + Duration::from_secs(2));
-        let notice = if survey {
-            "Saving survey answers…"
-        } else {
-            "Saving…"
-        };
-        nav.echo(notice.to_owned());
+    fn notice(&self) -> &'static str {
+        "Saving survey answers…"
     }
-    false
-}
-pub(super) fn exit_waiting_or_failed(nav: &Navigation) -> bool {
-    nav.survey.quit_due.is_some() || nav.survey.quit_failed
+    fn late(&mut self) -> Option<String> {
+        let notice = "Survey save wait timed out; viewer stays open and saving continues";
+        self.retained_notice = Some(notice.to_owned());
+        Some(notice.to_owned())
+    }
+    fn take_failure(&mut self) -> bool {
+        std::mem::take(&mut self.quit_failure)
+    }
+    fn quit_requested(&mut self) {
+        self.retained_notice = None;
+    }
 }
 pub(super) fn pending(nav: &Navigation) -> bool {
-    nav.survey.origin.is_some() || nav.survey.quit_due.is_some()
+    nav.survey.origin.is_some()
 }
 pub(super) fn take_diagnostic(nav: &mut Navigation) -> Option<String> {
     nav.survey.diagnostic.take()
 }
 pub(super) fn input_started(nav: &mut Navigation) {
     nav.survey.retained_notice = None;
-}
-pub(super) fn quit_deadline(nav: &Navigation) -> Option<Instant> {
-    nav.survey.quit_due
 }
 
 /// One nonblocking collection at the existing owner readiness phase.
@@ -887,9 +870,7 @@ pub(super) fn poll(
     overlay: &mut Overlay,
     size: ScreenSize,
     pending: &mut Option<PendingVisit>,
-    now: Instant,
-    saving_elsewhere: bool,
-) -> (bool, bool) {
+) -> bool {
     let mut redraw = false;
     if nav
         .survey
@@ -962,26 +943,6 @@ pub(super) fn poll(
             redraw = true;
         }
     }
-    if let Some(due) = nav.survey.quit_due {
-        let survey = survey_saving(nav);
-        if now >= due && !survey {
-            // Only another owner's save is late: it is not worth keeping
-            // the viewer open for.
-            nav.survey.quit_due = None;
-            return (true, true);
-        } else if now >= due {
-            nav.survey.quit_due = None;
-            nav.survey.quit_failed = true;
-            let notice =
-                "Survey save wait timed out; viewer stays open and saving continues".to_owned();
-            nav.survey.retained_notice = Some(notice.clone());
-            nav.echo(notice);
-            redraw = true;
-        } else if !survey && !saving_elsewhere {
-            nav.survey.quit_due = None;
-            return (true, true);
-        }
-    }
     if !busy(nav) && nav.survey.queued.is_empty() && nav.survey.prompt_origin.is_none() {
         nav.survey.origin = None;
     }
@@ -990,7 +951,7 @@ pub(super) fn poll(
             nav.echo(error);
         }
     }
-    (redraw, false)
+    redraw
 }
 
 /// Whether a written answer's reload must be asked for again: input

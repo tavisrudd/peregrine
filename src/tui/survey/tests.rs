@@ -1,5 +1,6 @@
 use super::*;
 use crate::org_scan::survey_facts;
+use crate::tui::quit_wait::{self, QuitWait};
 
 const SURVEY: &str = "#+pere_survey: t\n\
 * Closes [0/2]\n\
@@ -23,6 +24,8 @@ struct Fixture {
     size: ScreenSize,
     overlay: Overlay,
     pending: Option<PendingVisit>,
+    /// The session's quit wait, over the survey alone.
+    quit: QuitWait,
 }
 impl Fixture {
     fn new(name: &str, width: usize) -> Self {
@@ -47,28 +50,63 @@ impl Fixture {
             size: ScreenSize { width, height: 30 },
             overlay: Overlay::None,
             pending: None,
+            quit: QuitWait::default(),
         }
     }
     fn block_first(&mut self, failure: bool) -> std::sync::mpsc::Sender<()> {
         block_first(&mut self.nav, failure)
     }
+    /// Settle the survey pipeline; true when a waiting quit exits.
     fn drive(&mut self) -> bool {
-        drive(
-            &mut self.nav,
-            &mut self.overlay,
-            &mut self.pending,
-            self.size,
-        )
+        let until = Instant::now() + Duration::from_secs(10);
+        let mut quit = false;
+        loop {
+            quit |= self.poll(Instant::now()).1;
+            if let Some(update) = self.nav.poll_visit(&mut self.pending, self.size) {
+                match update {
+                    super::super::navigation::VisitUpdate::Reloaded { installed } => {
+                        assert!(installed);
+                        after_reload(&mut self.nav);
+                    }
+                    super::super::navigation::VisitUpdate::Retrying { .. } => {}
+                    _ => panic!("unexpected survey reload outcome"),
+                }
+            }
+            if (!busy(&self.nav) && self.nav.survey.queued.is_empty())
+                || self.nav.survey.prompt_origin.is_some()
+            {
+                quit |= self.poll(Instant::now()).1;
+                return quit;
+            }
+            assert!(Instant::now() < until, "survey pipeline did not settle");
+            std::thread::yield_now();
+        }
     }
+    /// The survey's collection, then the quit wait's, as one session turn
+    /// runs them: whether it redraws and whether a waiting quit exits.
     fn poll(&mut self, now: Instant) -> (bool, bool) {
-        poll(
+        let redraw = poll(
             &mut self.nav,
             &mut self.overlay,
             self.size,
             &mut self.pending,
-            now,
-            false,
-        )
+        );
+        let quit = self.quit.deadline().is_some()
+            && quit_step(&mut self.nav, |nav| {
+                self.quit.poll(&mut [&mut nav.survey], now)
+            });
+        (redraw, quit)
+    }
+    fn request_quit(&mut self, now: Instant) -> bool {
+        quit_step(&mut self.nav, |nav| {
+            self.quit
+                .request(&mut [&mut nav.survey], now, crate::pick::Outcome::Cancelled)
+        })
+    }
+    fn external_quit(&mut self, now: Instant) -> bool {
+        quit_step(&mut self.nav, |nav| {
+            self.quit.external(&mut [&mut nav.survey], now)
+        })
     }
     fn text(&self) -> String {
         std::fs::read_to_string(&self.path).unwrap()
@@ -106,34 +144,14 @@ pub(in crate::tui) fn block_first(
     release
 }
 
-fn drive(
-    nav: &mut Navigation,
-    overlay: &mut Overlay,
-    pending: &mut Option<PendingVisit>,
-    size: ScreenSize,
-) -> bool {
-    let until = Instant::now() + Duration::from_secs(10);
-    let mut quit = false;
-    loop {
-        let (_, done) = poll(nav, overlay, size, pending, Instant::now(), false);
-        quit |= done;
-        if let Some(update) = nav.poll_visit(pending, size) {
-            match update {
-                super::super::navigation::VisitUpdate::Reloaded { installed } => {
-                    assert!(installed);
-                    after_reload(nav);
-                }
-                super::super::navigation::VisitUpdate::Retrying { .. } => {}
-                _ => panic!("unexpected survey reload outcome"),
-            }
-        }
-        if (!busy(nav) && nav.survey.queued.is_empty()) || nav.survey.prompt_origin.is_some() {
-            quit |= poll(nav, overlay, size, pending, Instant::now(), false).1;
-            return quit;
-        }
-        assert!(Instant::now() < until, "survey pipeline did not settle");
-        std::thread::yield_now();
+/// One quit-wait step, echoing its notice as the session does; true when
+/// it exits.
+fn quit_step(nav: &mut Navigation, step: impl FnOnce(&mut Navigation) -> quit_wait::Step) -> bool {
+    let quit_wait::Step { exit, notice } = step(nav);
+    if let Some(notice) = notice {
+        nav.echo(notice);
     }
+    exit.is_some()
 }
 
 #[test]
@@ -152,7 +170,7 @@ fn delayed_save_fifo_and_quit_drain_publish_each_answer_before_replay() {
         });
         assert_eq!(allocations, 0);
         fixture.nav.app.reflow(width, 28);
-        assert!(!request_quit(&mut fixture.nav, Instant::now(), false));
+        assert!(!fixture.request_quit(Instant::now()));
         assert!(fixture
             .nav
             .app
@@ -192,7 +210,7 @@ fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
     let mut fixture = Fixture::new("timeout", 100);
     let release = fixture.block_first(false);
     let now = Instant::now();
-    assert!(!request_quit(&mut fixture.nav, now, false));
+    assert!(!fixture.request_quit(now));
     assert!(!fixture.poll(now + Duration::from_secs(2)).1);
     assert!(fixture.nav.survey.writing.is_some());
     assert!(fixture
@@ -213,42 +231,44 @@ fn quit_timeout_keeps_the_write_and_viewer_alive_then_collects_the_commit() {
         .as_deref()
         .unwrap()
         .contains("timed out"));
-    assert!(!external_quit(&mut fixture.nav, Instant::now(), false));
-    assert!(request_quit(&mut fixture.nav, Instant::now(), false));
+    assert!(!fixture.external_quit(Instant::now()));
+    assert!(fixture.request_quit(Instant::now()));
 }
 
-/// Another owner's pending save (the `M-x` history) holds the quit under the
-/// same deadline with a generic notice; it exits once that save lands, and
-/// also at the deadline, since such a save does not keep the viewer open.
+/// A survey save that lands and is collected before the deadline lets a
+/// quit polled at exactly the deadline exit, without failing the wait.
 #[test]
-fn quit_waits_for_another_owners_save() {
-    let mut fixture = Fixture::new("elsewhere", 100);
+fn a_save_collected_by_the_deadline_exits_at_the_deadline() {
+    let mut fixture = Fixture::new("deadline-edge", 100);
+    let release = fixture.block_first(false);
     let now = Instant::now();
-    assert!(!request_quit(&mut fixture.nav, now, true));
-    assert_eq!(fixture.nav.app.echo_message.as_deref(), Some("Saving…"));
-    let due = quit_deadline(&fixture.nav).unwrap();
-    assert_eq!(due, now + Duration::from_secs(2));
-    let poll_at = |fixture: &mut Fixture, at: Instant, saving: bool| {
+    assert!(!fixture.request_quit(now));
+    let due = fixture.quit.deadline().unwrap();
+    assert_eq!(due, now + quit_wait::BOUND);
+    release.send(()).unwrap();
+    // Collect the write and its reload with the quit's clock held before
+    // the deadline.
+    let until = Instant::now() + Duration::from_secs(10);
+    while busy(&fixture.nav) {
         poll(
             &mut fixture.nav,
             &mut fixture.overlay,
             fixture.size,
             &mut fixture.pending,
-            at,
-            saving,
-        )
-    };
-    assert_eq!(poll_at(&mut fixture, now, true), (false, false));
-    assert_eq!(poll_at(&mut fixture, now, false), (true, true));
-    assert!(quit_deadline(&fixture.nav).is_none());
-
-    assert!(!request_quit(&mut fixture.nav, now, true));
-    assert_eq!(poll_at(&mut fixture, due, true), (true, true));
-    assert!(!fixture.nav.survey.quit_failed);
-    // Nothing pending exits at once, with no notice.
-    fixture.nav.app.echo_message = None;
-    assert!(request_quit(&mut fixture.nav, now, false));
-    assert!(fixture.nav.app.echo_message.is_none());
+        );
+        if let Some(super::super::navigation::VisitUpdate::Reloaded { installed }) =
+            fixture.nav.poll_visit(&mut fixture.pending, fixture.size)
+        {
+            assert!(installed);
+            after_reload(&mut fixture.nav);
+        }
+        assert!(Instant::now() < until, "survey pipeline did not settle");
+        std::thread::yield_now();
+    }
+    assert!(fixture.quit.deadline().is_some(), "the quit still waits");
+    assert_eq!(fixture.poll(due), (false, true));
+    assert!(!fixture.quit.failed());
+    assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
 }
 
 #[test]
@@ -265,7 +285,7 @@ fn failed_write_counts_discarded_answers_and_does_not_move_point_or_exit() {
     let next = survey_facts(THREE).questions[1].start;
     land(&mut fixture.nav.app, THREE, next);
     let before = point_offset(&fixture.nav.app);
-    assert!(!request_quit(&mut fixture.nav, Instant::now(), false));
+    assert!(!fixture.request_quit(Instant::now()));
     assert!(
         !file_change_is_news(&fixture.nav),
         "the write in flight is ours"
@@ -284,7 +304,7 @@ fn failed_write_counts_discarded_answers_and_does_not_move_point_or_exit() {
     assert!(message.contains("write failed"), "{message}");
     assert!(message.contains("2 answers discarded"), "{message}");
     assert!(fixture.nav.survey.queued.is_empty());
-    assert!(fixture.nav.survey.quit_due.is_none());
+    assert!(fixture.quit.deadline().is_none());
     let detail = take_diagnostic(&mut fixture.nav).unwrap();
     assert!(detail.contains("2 answers discarded (3 commands)"));
     assert!(detail.contains("injected write failure"));
@@ -404,7 +424,7 @@ fn committed_save_reload_failure_is_not_a_failed_or_repeated_write() {
     let mut fixture = Fixture::new("reload-failure", 100);
     let release = fixture.block_first(false);
     run(&mut fixture.nav, Command::SurveyNo);
-    assert!(!request_quit(&mut fixture.nav, Instant::now(), false));
+    assert!(!fixture.request_quit(Instant::now()));
     release.send(()).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     while fixture.nav.survey.landing.is_none() {
@@ -418,7 +438,7 @@ fn committed_save_reload_failure_is_not_a_failed_or_repeated_write() {
     assert_eq!(fixture.text(), answered(THREE, 0, Some(Answer::Yes)));
     assert_eq!(fixture.nav.app.buffer.resource().text().unwrap(), THREE);
     assert!(fixture.nav.survey.queued.is_empty());
-    assert!(fixture.nav.survey.quit_due.is_none());
+    assert!(fixture.quit.deadline().is_none());
     let message = fixture.nav.app.echo_message.as_deref().unwrap();
     assert!(
         message.starts_with("Saved; reload failed; 1 answer discarded"),
@@ -735,32 +755,29 @@ fn writes_are_refused_when_the_file_changed() {
     std::fs::remove_dir(&directory).unwrap();
 }
 
-pub(in crate::tui) fn expire_pending_quit(nav: &mut Navigation) {
+/// Quit while the survey save in flight is held, then let the wait expire:
+/// the viewer stays open, and a repeated controller shutdown cannot rearm it.
+pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state::SessionRuntime) {
+    use crate::tui::frame_state::{QuitDecision, Turn};
     let now = Instant::now();
-    assert!(!request_quit(nav, now, false));
-    let deadline = quit_deadline(nav);
-    assert!(!external_quit(nav, now, false));
-    assert!(!external_quit(nav, now, false));
-    assert_eq!(quit_deadline(nav), deadline);
-    let mut overlay = Overlay::None;
+    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
+    let deadline = runtime.quit_wait.deadline();
+    for _ in 0..2 {
+        assert!(matches!(
+            runtime.request_external_quit(now),
+            QuitDecision::FallThrough
+        ));
+    }
+    assert_eq!(runtime.quit_wait.deadline(), deadline);
     let mut pending = None;
-    let size = ScreenSize {
-        width: 100,
-        height: 30,
-    };
-    assert!(
-        !poll(
-            nav,
-            &mut overlay,
-            size,
-            &mut pending,
-            now + Duration::from_secs(2),
-            false
-        )
-        .1
-    );
-    assert!(nav.survey.quit_failed);
-    assert!(nav.survey.quit_due.is_none());
-    assert!(!external_quit(nav, now + Duration::from_secs(2), false));
-    assert!(nav.survey.quit_due.is_none());
+    assert!(runtime
+        .poll_survey(&mut pending, now + quit_wait::BOUND)
+        .is_none());
+    assert!(runtime.quit_wait.failed());
+    assert!(runtime.quit_wait.deadline().is_none());
+    assert!(matches!(
+        runtime.request_external_quit(now + quit_wait::BOUND),
+        QuitDecision::FallThrough
+    ));
+    assert!(runtime.quit_wait.deadline().is_none());
 }

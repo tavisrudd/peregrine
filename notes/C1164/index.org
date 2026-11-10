@@ -58,16 +58,29 @@ with nothing pending is not slower.
 
 Make quit wait for a pending history write through the existing pending-save wait.
 
-Result: quitting now waits for a pending M-x history write through the
-survey's quit wait in =src/tui/survey.rs=, which became the session's one
-pending-saves wait: =CommandHistory::saving= (a write running, or a recorded
-command whose write waits for the startup read) is passed to
-=request_quit=, =external_quit= and the survey poll. The bound stays the
-survey's two seconds. The echo is =Saving survey answers…= when a survey save
-is pending and the generic =Saving…= when only the history is. At the
-deadline a late history write is abandoned and the viewer exits; only a
-survey save keeps it open with an error. Quitting with nothing pending exits
-at once, as before. The loop-harness test =quit_waits_for_the_m_x_history_write=
-holds the history write, quits right after an accepted M-x command, sees
-=Saving…=, releases the write and finds the command in the file the child
-session left; it fails without the wait.
+Result: quitting now waits for a pending M-x history write through one
+session-level quit wait, =QuitWait= in =src/tui/quit_wait.rs=, held on
+=SessionRuntime=. Owners of saves implement its small =PendingSave= trait
+(pending, notice, whether a late save keeps the viewer open, failures since
+asked); the survey's =SurveyState= and =CommandHistory= do. The survey no
+longer owns the quit deadline: its write failures reach the wait through
+=take_failure=. A user quit, a controller shutdown and a standalone pick's
+result (=SessionRuntime::request_exit=, which keeps the accepted outcome) all
+go through it.
+
+- Quitting with nothing pending exits at once, as before.
+- The bound is the survey's two seconds. The echo is the first pending
+  saver's notice, picked each turn: =Saving survey answers…=, then =Saving…=
+  once only the history is left.
+- At the deadline a late history write is abandoned and the viewer exits;
+  a late or failed survey save keeps it open with an error.
+- A survey save collected before the deadline exits when polled exactly at
+  it, without failing the wait.
+- The loop's readiness reason for the deadline is =quit-save-wait=.
+
+Coverage: the loop-harness test =quit_waits_for_the_m_x_history_write= holds
+the history write, quits right after an accepted M-x command, sees =Saving…=,
+releases the write and finds the command in the file the child session left;
+it fails without the wait. A frame-state test exits a pick's accepted
+outcome through the wait; quit-wait unit tests cover notice changes, the
+deadline per saver and failures; a survey test covers the deadline edge.

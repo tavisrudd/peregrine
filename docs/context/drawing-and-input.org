@@ -111,12 +111,12 @@ input polls as before.
 The event loop carries each completed turn as =frame_state::Turn=: continue,
 redraw or exit with the pick outcome. Its bottom dispatcher applies that value
 after the turn's existing phase and bookkeeping boundaries. I/O errors pass
-through the same boundary. =SessionRuntime::request_user_quit= delegates
-the pending-saves policy to the survey's quit wait, passing whether the M-x
-history is still saving, and always ends the turn (exit, or redraw while a
-survey save or history write holds the quit); =request_external_quit=
-returns a =QuitDecision= whose unchanged waits fall through, while completed survey and forced-signal exits
-are already decisions.
+through the same boundary. =SessionRuntime::request_user_quit= and
+=request_exit= (a standalone pick's outcome) go through the session's quit
+wait for pending saves (=src/tui/quit_wait.rs=) and always end the turn: exit,
+or redraw while a save holds the quit. =request_external_quit= returns a
+=QuitDecision= whose unchanged waits fall through, while completed waits and
+forced-signal exits are already decisions.
 SessionRuntime also schedules the synthetic resize for a window change needing
 refit; visit completion, window commands and buffer kill retain their own turn
 results and use that one deferred-input effect.
@@ -808,9 +808,9 @@ Tree-only views and viewport previews answer with their selected position.
   covering-overlay policy, and resets once every visible window is ready.
   FrameRuntime composes existing owner deadlines at the runner's late-readiness
   site; it does not own another timer or move polling or input order. The
-  survey's save-and-quit deadline replaces the list's earliest owner only
-  when strictly earlier, and a controller shutdown waiting on that survey quit
-  contributes no socket deadline. Warm
+  quit wait's deadline (=quit-save-wait=) replaces the list's earliest owner
+  only when strictly earlier, and a controller shutdown whose quit waits for
+  pending saves, or whose wait failed, contributes no socket deadline. Warm
   composition and ready-frame hold checks allocate nothing. FrameEcho
   owns the composed echo line and notices. App/SourceView still provide their
   window-local search and message intents; those are not shared frame state.
@@ -1083,10 +1083,10 @@ Tree-only views and viewport previews answer with their selected position.
   viewers running at once merge their histories; a file that exists but
   cannot be read is never replaced, and the failure is noted once in
   =*log*=. A write waits for a running one and then writes the newest list.
-  Quitting while a write runs or waits to start (=CommandHistory::saving=)
-  holds the quit through the survey's quit wait in =src/tui/survey.rs=: its
-  one deadline, with the echo =Saving…= when no survey save is pending; a
-  late history write does not keep the viewer open. Until
+  The history is one of the session quit wait's pending savers
+  (=PendingSave=): a write running or waiting to start holds a quit, with
+  the echo =Saving…=, and a write still running at the deadline is
+  abandoned. Until
   the read lands, M-x orders by the session's list. With an empty query
   the palette lists history entries first, then the rest by shown name
   (=sort_history_alpha=); typing filters that order, and =refresh= moves

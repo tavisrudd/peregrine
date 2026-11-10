@@ -1053,6 +1053,7 @@ pub(super) fn initialize<'a>(
         frontend: crate::frontend::active().map(frontend::Service::new),
         messages,
         file_monitor,
+        quit_wait: Default::default(),
         frame: frame_state::FrameRuntime {
             optional_dirty: frame_state::BACKGROUND_NOTICES_DIRTY | frame_state::DISK_FAILURE_DIRTY,
             optional_deadline: None,

@@ -2646,9 +2646,10 @@ It keeps the last 100 such commands across sessions in `command-history` in
 `$XDG_STATE_HOME/peregrine` or `~/.local/state/peregrine`, read and written
 in the background; viewers running at the same time merge their commands
 into it. A file that exists but cannot be read is left as it is, and a
-failure to read or write it is noted once in `*log*`. Quitting while a write
-is still running shows `Saving…` and waits for it for about two seconds, the
-survey saves' wait; past that the viewer exits without it.
+failure to read or write it is noted once in `*log*`. Quitting, or finishing
+a standalone pick, while a write is still running shows `Saving…` and waits
+up to about two seconds for it; a write still running then is dropped and the
+viewer exits.
 The list is limited to commands supported by the current major mode, input
 state and resource: directory navigation stays in directory-mode, Org cycling stays in document
 modes, and source outlines retain their fold commands. Tree acceptance requires
@@ -3228,8 +3229,8 @@ at a time; answers for another survey are refused as busy until it settles.
 Quitting with pending survey saves shows `Saving survey answers…` and waits
 for them, and for a pending `M-x` history write, for about two seconds.
 Successful completion exits. A survey write failure or timeout keeps the
-viewer open with an error; a timed-out admitted write
-continues to a collected result. Quitting again after reviewing the error is
+viewer open with an error; a timed-out admitted write continues to a
+collected result. Quitting again after reviewing the error is
 an explicit new request.
 
 Only local files whose shown text is the file as written (no `#+include`)

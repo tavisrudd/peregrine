@@ -6,8 +6,9 @@
 //! commands survive, and it writes nothing when the file exists but cannot
 //! be read. A write started while another runs waits for it, so this
 //! session's writes never overlap. Quitting waits briefly for a pending
-//! write through the quit path's pending-saves wait ([`CommandHistory::saving`]).
+//! write through the session's quit wait (`src/tui/quit_wait.rs`).
 
+use super::quit_wait::PendingSave;
 use crate::worker::WorkerJob;
 use std::path::PathBuf;
 
@@ -115,17 +116,23 @@ impl CommandHistory {
         }));
     }
 
-    /// Whether this session's list has a write running or still to start,
-    /// so quitting now could lose the newest command. A read alone is not a
-    /// save, and without a state directory nothing is ever saved.
-    pub(super) fn saving(&self) -> bool {
-        self.path.is_some() && (self.unsaved || self.write.is_some())
-    }
-
     /// Whether a read or write is still running.
     #[cfg(test)]
     pub(super) fn busy(&self) -> bool {
         self.read.is_some() || self.write.is_some()
+    }
+}
+
+/// A quit waits briefly for the history's write; a late one is abandoned.
+impl PendingSave for CommandHistory {
+    /// Whether this session's list has a write running or still to start,
+    /// so quitting now could lose the newest command. A read alone is not a
+    /// save, and without a state directory nothing is ever saved.
+    fn saving(&self) -> bool {
+        self.path.is_some() && (self.unsaved || self.write.is_some())
+    }
+    fn notice(&self) -> &'static str {
+        "Saving…"
     }
 }
 

@@ -155,6 +155,7 @@ mod link_resolution;
 mod link_transaction;
 mod preview;
 mod preview_point;
+mod quit_wait;
 mod resize_events;
 mod search_ui;
 mod search_worker;
@@ -5942,8 +5943,8 @@ fn run_core_loop(
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw.request();
             }
-            if runtime.poll_survey(&mut pending_visit, Instant::now()) {
-                break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
+            if let Some(outcome) = runtime.poll_survey(&mut pending_visit, Instant::now()) {
+                break 'turn Ok(Exit(outcome));
             }
             if entry_view::Opening::poll_or_cancel(
                 &mut pending_entries,
@@ -5980,7 +5981,7 @@ fn run_core_loop(
                     && runtime.frame.input.typeahead.is_empty()
                     && !try_io!('turn, key_input::poll(Duration::ZERO));
                 if let Some(outcome) = pick_invocation::poll(&mut runtime.navigation, may_finish) {
-                    break 'turn Ok(Exit(outcome));
+                    break 'turn Ok(runtime.request_exit(outcome, Instant::now()));
                 }
                 if runtime
                     .navigation
@@ -6644,6 +6645,7 @@ fn run_core_loop(
                 }
                 let mut pulse_due = runtime.frame.readiness_deadline(
                     &mut runtime.navigation,
+                    &runtime.quit_wait,
                     runtime.frontend.as_ref(),
                     mode_updates_allowed,
                 );
@@ -7183,7 +7185,7 @@ fn run_core_loop(
                                     .and_then(WorkerJob::result_deadline),
                                 _ => None,
                             },
-                            survey::quit_deadline(&runtime.navigation),
+                            runtime.quit_wait.deadline(),
                         ]
                         .into_iter()
                         .flatten()

@@ -2,6 +2,7 @@
 //! Window search and message intents remain on their views; one frame owns
 //! presentation, minibuffer dispatch and the echo line composed from those intents.
 use super::interaction_input::InputEvent;
+use super::quit_wait::{self, PendingSave, QuitWait};
 use super::*;
 
 #[cfg(test)]
@@ -43,6 +44,8 @@ pub(super) struct SessionRuntime {
     pub messages: MessageLog,
     pub file_monitor: file_monitor::FileMonitor,
     pub frame: FrameRuntime,
+    /// The session's quit wait for pending saves.
+    pub quit_wait: QuitWait,
 }
 pub(super) struct FrameRuntime {
     /// Optional owners are admitted in one ordered update, never rediscovered
@@ -1084,69 +1087,83 @@ impl SessionRuntime {
     }
 
     /// End the session on the user's request, or redraw while a pending
-    /// save (a survey answer or the `M-x` history) holds the quit.
+    /// save holds the quit.
     pub(super) fn request_user_quit(&mut self, now: Instant) -> Turn {
-        let saving = self.frame.command_history.saving();
-        if survey::request_quit(&mut self.navigation, now, saving) {
-            Turn::Exit(crate::pick::Outcome::Cancelled)
-        } else {
-            Turn::Redraw
-        }
+        self.request_exit(crate::pick::Outcome::Cancelled, now)
+    }
+    /// End the session with `outcome` (a standalone pick's result, or a
+    /// cancelled quit) once no save is pending; redraw while one holds it.
+    pub(super) fn request_exit(&mut self, outcome: crate::pick::Outcome, now: Instant) -> Turn {
+        let step = self.quit_step(|wait, savers| wait.request(savers, now, outcome));
+        step.map_or(Turn::Redraw, Turn::Exit)
     }
     pub(super) fn request_external_quit(&mut self, now: Instant) -> QuitDecision {
-        let before = survey::quit_deadline(&self.navigation);
-        let saving = self.frame.command_history.saving();
-        if survey::external_quit(&mut self.navigation, now, saving) {
-            QuitDecision::Turn(Turn::Exit(crate::pick::Outcome::Cancelled))
-        } else if before != survey::quit_deadline(&self.navigation) {
-            QuitDecision::Turn(Turn::Redraw)
-        } else {
-            QuitDecision::FallThrough
+        let before = self.quit_wait.deadline();
+        match self.quit_step(|wait, savers| wait.external(savers, now)) {
+            Some(outcome) => QuitDecision::Turn(Turn::Exit(outcome)),
+            None if before != self.quit_wait.deadline() => QuitDecision::Turn(Turn::Redraw),
+            None => QuitDecision::FallThrough,
         }
     }
-    /// Collect survey write, replay and quit-wait progress at the early owner
-    /// phase, then ask again for a written answer's cancelled reload. True when
-    /// a quit that waited for pending saves may now exit; the `M-x` history
-    /// was collected earlier in the turn. Inlined like the
-    /// readiness observations: it runs on every turn, at its old loop site.
+    /// Run one step of the session's quit wait over its pending savers: the
+    /// survey's answer writes, then the `M-x` history. Echoes the step's
+    /// notice; returns the outcome to exit with.
+    fn quit_step(
+        &mut self,
+        step: impl FnOnce(&mut QuitWait, &mut [&mut dyn PendingSave]) -> quit_wait::Step,
+    ) -> Option<crate::pick::Outcome> {
+        let quit_wait::Step { exit, notice } = step(
+            &mut self.quit_wait,
+            &mut [&mut self.navigation.survey, &mut self.frame.command_history],
+        );
+        if let Some(notice) = notice {
+            self.navigation.echo(notice);
+            self.frame.display.redraw.request();
+            self.frame.echo.clear_notice();
+        }
+        exit
+    }
+    /// Collect survey write and replay progress at the early owner phase,
+    /// then the quit wait's (the `M-x` history was collected earlier in the
+    /// turn), then ask again for a written answer's cancelled reload. Returns
+    /// the outcome when a quit that waited for pending saves may now exit.
+    /// Inlined like the readiness observations: it runs on every turn, at its
+    /// old loop site.
     #[inline(always)]
     pub(super) fn poll_survey(
         &mut self,
         pending_visit: &mut Option<PendingVisit>,
         now: Instant,
-    ) -> bool {
+    ) -> Option<crate::pick::Outcome> {
         let size = self.frame.display.requested;
-        let (redraw, quit) = if survey::pending(&self.navigation) {
+        if survey::pending(&self.navigation) {
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
                 self.messages.push_error(detail);
             }
-            let result = survey::poll(
+            let redraw = survey::poll(
                 &mut self.navigation,
                 &mut self.frame.input.overlay,
                 size,
                 pending_visit,
-                now,
-                self.frame.command_history.saving(),
             );
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
                 self.messages.push_error(detail);
             }
-            result
-        } else {
-            (false, false)
-        };
-        if redraw {
-            self.frame.display.redraw.request();
-            self.frame.echo.clear_notice();
+            if redraw {
+                self.frame.display.redraw.request();
+                self.frame.echo.clear_notice();
+            }
         }
-        if quit {
-            return true;
+        if self.quit_wait.deadline().is_some() {
+            if let Some(outcome) = self.quit_step(|wait, savers| wait.poll(savers, now)) {
+                return Some(outcome);
+            }
         }
         if pending_visit.is_none() && survey::reload_again(&mut self.navigation) {
             survey::reload(&mut self.navigation, size, pending_visit);
         }
         survey::refresh_lighter(&mut self.navigation);
-        false
+        None
     }
 
     /// The launcher's accepted target is still opening, so input waits.
@@ -2871,6 +2888,7 @@ impl FrameRuntime {
     pub(super) fn readiness_deadline(
         &self,
         navigation: &mut Navigation,
+        quit_wait: &QuitWait,
         frontend: Option<&frontend::Service>,
         mode_updates_allowed: bool,
     ) -> Option<(Instant, &'static str, crate::event_trace::EventClass)> {
@@ -2883,13 +2901,11 @@ impl FrameRuntime {
                 "initial-resource",
                 Interaction,
             ),
-            // A shutdown whose quit waits for, or abandoned, a survey save
-            // leaves the survey's own quit deadline in charge.
+            // A shutdown whose quit waits for pending saves, or whose wait
+            // failed, leaves the quit wait's own deadline in charge.
             (
                 frontend
-                    .filter(|service| {
-                        !(service.shutdown_ready() && survey::exit_waiting_or_failed(navigation))
-                    })
+                    .filter(|service| !(service.shutdown_ready() && quit_wait.waiting_or_failed()))
                     .and_then(frontend::Service::readiness_deadline),
                 "socket-readiness",
                 Interaction,
@@ -2917,10 +2933,10 @@ impl FrameRuntime {
         .into_iter()
         .filter_map(|(at, reason, class)| at.map(|at| (at, reason, class)))
         .min_by_key(|(at, _, _)| *at);
-        // Only a strictly earlier survey quit replaces another owner's reason.
-        match survey::quit_deadline(navigation) {
+        // Only a strictly earlier quit wait replaces another owner's reason.
+        match quit_wait.deadline() {
             Some(quit) if due.is_none_or(|(current, _, _)| quit < current) => {
-                Some((quit, "survey-save-quit", Interaction))
+                Some((quit, "quit-save-wait", Interaction))
             }
             _ => due,
         }
