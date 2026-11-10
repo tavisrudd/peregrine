@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1199
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1142 Mac check, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c7ca-8ff2-72d7-890b-6e9db6bc4ba3
+:ADDED: [2026-11-10 Tue 16:28]
+:END:
+#+title: C1199 — Interaction statistics record the UI core on macOS
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c7ca-8ff2-72d7-890b-6e9c3f77e23d
+:ADDED: [2026-11-10 Tue 16:28]
+:END:
+
+macOS, the =*interaction-stats*= record details for an input event. Each
+record's "UI core / placement" row reads "unavailable" on macOS, because the
+UI thread's current core is read only on Linux. The C1142 Mac check (M1 Pro)
+showed it on every record.
+
+Why it matters: on Apple Silicon whether the UI thread ran on a performance
+or an efficiency core explains much of a key's cost, and the WFE wait's value
+depends on staying on a warm performance core.
+
+Target: on macOS the row names the core, read with =pthread_cpu_number_np=
+(macOS 11 and later) at the same point the Linux path reads it, in the
+platform module that owns that read; other platforms unchanged. Reuse the
+existing core read and its row in =src/tui/interaction_wait.rs=.
+
+Origin: C1142 Mac check, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c7ca-8ff2-72d7-890b-6e9b2a7a8fa6
+:ADDED: [2026-11-10 Tue 16:28]
+:END:
+
+Allowed paths: the module that reads the UI thread's core for interaction
+records, its tests, =docs/context/drawing-and-input.org=. Checked with
+=scripts/darwin-check.sh=; the Mac result is checked by Tavis.
+
+* TODO UI core on macOS
+:PROPERTIES:
+:ID: org:01a1c7ca-8ff2-72d7-890b-6e9a31baa1f2
+:ADDED: [2026-11-10 Tue 16:28]
+:END:
+
+Read the UI core on macOS.
+
+Done when:
+- [ ] The darwin check passes and Linux is unchanged.
+- [ ] On a Mac, a key record shows a core number in "UI core / placement".
