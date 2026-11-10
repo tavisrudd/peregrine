@@ -148,3 +148,33 @@ doc comments now name that case, and a regression test pins it.
 Retiring them needs row motions that never leave point unset (for example,
 landing a row motion on the nearest row with a stop); that changes row
 motion for every document and is outside this card.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1c747-d825-720a-b096-d21ff8a75b6d
+:ADDED: [2026-11-10 Tue 14:05]
+:END:
+State: implemented on the card branch; every retired name is gone except the
+motion start rule, which stays for decoration rows (above).
+
+- Point and anchors in window layouts are marks; =Point::Leading=,
+  =Viewport::Leading=, =leading_unmapped_rows=, =App::leading_rows=,
+  =ViewportPreview::leading_rows=, =leading_cursor_row= and
+  =cursor_leading_row= are gone. A row without a source line is marked by
+  its exact start position (=App::mark_at=).
+- Fixed: on a titled Org file over 64 KiB, a staged =d= toggle restored a
+  header-row point by row index and hid the cursor. The viewport preview now
+  holds that point and finds its row by position; the stage lands on the
+  same byte with the cursor shown.
+- A reload that loses every generated row puts point at the start of the
+  first row explicitly, instead of through a row index.
+- Scope extensions, each one line: =src/tui/document_view/chrome.rs= (the
+  modeline line number) and =src/tui/source_view.rs= (the shared rows rule
+  lost its leading count).
+- Net production change against main, tests excluded: about 90 lines
+  fewer.
+- Fast-build motion guard against main: pass on all six cases, every ratio
+  within 0.04 per cent of the A/A null.
+- Terminal check at 100 and 54 columns on a card file and a titled file over
+  64 KiB: =d= on and off, resize, reload and isearch cancel all keep a point
+  inside the =Groups:= row on the same glyph, with the cursor shown.
