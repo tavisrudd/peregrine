@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1170
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1150 sub, 2026-11-09: long mouse binding names widen *help*'s key column at 54 columns
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 21:48]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 23:43]
+  Note: Landed 753b8df7e
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: noticed by the C1150 sub, 2026-11-09.
 
 Allowed paths: =src/tui/help.rs=, the shared key-column rule, their tests, =README.md= if it describes =*help*= layout. Gate: a test at 54 columns that descriptions keep a minimum width; terminal check of =*help*= at 100 and 54 columns.
 
-* TODO *help* key column at phone width
+* DONE *help* key column at phone width
 :PROPERTIES:
 :ID: org:01a1c267-555c-7474-99b8-fda55998797a
 :ADDED: [2026-11-09 Mon 15:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 23:43] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Cap or wrap the help key column at narrow widths through the rule M-x already uses.
