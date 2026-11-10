@@ -21,9 +21,12 @@ context docs routed at the end.
 * Frame and input invariants
 
 The environment is read only at startup. Settings, including environment-based
-diagnostic switches, are captured once and passed as explicit state. Input
-handlers, polling, drawing, background admission and per-row paths never read
-environment variables. Child processes keep inheriting the real environment.
+diagnostic switches, are captured once and passed as explicit state. After
+startup nothing reads environment variables, the working directory (including
+through =std::path::absolute= or =canonicalize= of a relative path), the
+executable path or the home and temporary directories; relative paths resolve
+against the startup capture. Child processes keep inheriting the real
+environment.
 
 Rejected interactions retain an explicit reason and bounded owning context:
 command, resource/mode, frame/window/buffer identity, point/viewport and relevant
