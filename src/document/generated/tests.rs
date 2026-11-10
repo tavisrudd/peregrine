@@ -84,18 +84,14 @@ fn twins_pair_raw_and_generated_bytes() {
     assert_eq!(twin.byte(), copy);
     assert_eq!(document.body_byte(copy), raw);
     assert_eq!(document.body_byte(raw), raw);
-    // A value's end has a twin only after it.
+    // A value's end has a twin with either affinity: the end of the row.
     let end = raw + "card title".len();
-    assert!(document
-        .generated_twin(&document.position(end, Affinity::Before).unwrap())
-        .is_none());
-    assert_eq!(
-        document
-            .generated_twin(&document.position(end, Affinity::After).unwrap())
-            .unwrap()
-            .byte(),
-        copy + "card title".len()
-    );
+    for affinity in [Affinity::Before, Affinity::After] {
+        let twin = document
+            .generated_twin(&document.position(end, affinity).unwrap())
+            .unwrap();
+        assert_eq!(twin.byte(), copy + "card title".len());
+    }
 }
 
 #[test]

@@ -127,6 +127,13 @@ impl Origins {
         &self,
         range: Range<usize>,
     ) -> Option<(&Arc<ResourceData>, Range<usize>)> {
+        let (run, start) = self.copied(&range)?;
+        Some((&run.source.resource, start..start + range.len()))
+    }
+
+    /// The copied run holding all of nonempty `range`, and the source offset
+    /// of its first byte.
+    fn copied(&self, range: &Range<usize>) -> Option<(&Run, usize)> {
         let index = self
             .0
             .partition_point(|run| run.prepared.end <= range.start);
@@ -137,10 +144,7 @@ impl Origins {
         let Mapping::Copied { start } = run.mapping else {
             return None;
         };
-        Some((
-            &run.source.resource,
-            start + range.start - run.prepared.start..start + range.end - run.prepared.start,
-        ))
+        Some((run, start + range.start - run.prepared.start))
     }
 
     /// Malformed, overlapping or out-of-bounds provider runs are rejected.
@@ -172,22 +176,11 @@ impl Origins {
     /// A run mapping `at..at + range.len()` to the bytes `range` of this
     /// prepared text copy, when `range` lies in one copied run.
     pub(crate) fn copied_run(&self, range: Range<usize>, at: usize) -> Option<Run> {
-        let index = self
-            .0
-            .partition_point(|run| run.prepared.end <= range.start);
-        let run = self.0.get(index)?;
-        if range.is_empty() || range.start < run.prepared.start || range.end > run.prepared.end {
-            return None;
-        }
-        let Mapping::Copied { start } = run.mapping else {
-            return None;
-        };
+        let (run, start) = self.copied(&range)?;
         Some(Run {
             prepared: at..at + range.len(),
             source: run.source.clone(),
-            mapping: Mapping::Copied {
-                start: start + range.start - run.prepared.start,
-            },
+            mapping: Mapping::Copied { start },
         })
     }
     pub(crate) fn validate(&self, text: &str) -> Result<(), String> {

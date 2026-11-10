@@ -244,6 +244,18 @@ impl State {
             |key| map.nodes.node(key),
             |key| map.nodes.scope(key),
         )?;
+        // A point on a generated row whose rows are all gone keeps the
+        // buffer's first row; it never follows its origin into raw text.
+        if let (Point::Source(old), Point::Source(new)) = (&self.layout.point, &layout.point) {
+            let generated = old
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::prepared)
+                .is_some_and(|position| map.source.body_byte(position.byte()) != position.byte());
+            if generated && new.exact.is_none() {
+                layout.point = Point::Leading(0);
+            }
+        }
         let mut mark = point_mark(&layout);
         if let Some(offset) = layout.scope {
             let index = map
@@ -445,8 +457,13 @@ impl State {
             mark: mark.clone(),
         };
         // A surviving visible heading needs no reveal. Revealing it through the
-        // mark-ring path would open its own folded body during a reload.
-        if mapping.reveal_point() && app.row_for_mark(&mark).is_none() {
+        // mark-ring path would open its own folded body during a reload. A
+        // leading-row point names no text to reveal.
+        let leading = matches!(
+            layout.point,
+            super::super::state_transfer::Point::Leading(_)
+        );
+        if mapping.reveal_point() && !leading && app.row_for_mark(&mark).is_none() {
             buffer::LandOnMark::restore_on_mark(app, &saved);
         }
         place_rows(
@@ -627,7 +644,7 @@ impl<'a> Map<'a> {
                 let key = (position.byte(), position.affinity());
                 if let std::collections::hash_map::Entry::Vacant(entry) = exact.entry(key) {
                     let mapped = match generated_place(position, target) {
-                        Some(byte) => Some(byte),
+                        Some(byte) => byte,
                         None => source
                             .resolve_position(position)
                             .map(|origin| target.origins().rebase(&origin, permit))
@@ -748,40 +765,35 @@ impl<'a> Map<'a> {
 }
 /// Where a position on a generated row (a card's metadata rows) lands in
 /// `target`: the same row at the same value offset, clamped to the row's
-/// new length (window plan, =decision-buffer-text=). `None` when `position`
-/// is not generated text or `target` has no such row; it then follows its
-/// file origin to the raw text.
+/// new length, else the nearest remaining generated row (window plan,
+/// =decision-buffer-text=); `Some(None)` when `target` has no generated
+/// rows. Its file origin is metadata and never decides the landing. `None`
+/// when `position` is not generated text.
 fn generated_place(
     position: &crate::document::PreparedPosition,
     target: &OutlineDocument,
-) -> Option<usize> {
+) -> Option<Option<usize>> {
     let slot = position
         .revision()
         .generated()
         .filter(|region| region.contains(position.byte()))?
         .slot(position.byte())?;
-    target.generated()?.place(slot, target.prepared_text())
+    Some(
+        target
+            .generated()
+            .and_then(|region| region.place(slot, target.prepared_text())),
+    )
 }
 
-/// One-based line and column of prepared `byte` in `target`; a generated
-/// byte answers with the raw text it copies.
+/// One-based line and column of prepared `byte` in `target`.
 fn locate_in(
     target: &OutlineDocument,
     byte: usize,
     permit: &WorkerPermit,
 ) -> Result<(usize, usize), String> {
-    let byte = target.body_byte(byte);
-    let offsets = &target.facts().source_line_offsets;
-    let line = offsets.partition_point(|start| *start <= byte).max(1);
-    let start = offsets[line - 1];
-    let mut column = 1;
-    for (index, _) in target[start..byte].chars().enumerate() {
-        if index % 1024 == 0 {
-            permit.check()?;
-        }
-        column += 1;
-    }
-    Ok((line, column))
+    target
+        .line_column(byte, || permit.check())?
+        .ok_or_else(|| "position outside its document".to_owned())
 }
 
 /// The physical source position a saved mark's exact position names, and
@@ -837,12 +849,14 @@ pub(in crate::tui) fn rebase_saved_mark(
         mark.exact = Some(exact);
         return Ok(mark);
     }
-    // A position on a generated row keeps its row (`generated_place`).
+    // A position on a generated row keeps a generated row
+    // (`generated_place`).
     let generated = exact.prepared().and_then(|position| {
-        target.position(generated_place(position, target)?, position.affinity())
+        generated_place(position, target)
+            .map(|byte| byte.and_then(|byte| target.position(byte, position.affinity())))
     });
     let rebased = match saved_origin(&exact, path) {
-        _ if generated.is_some() => generated,
+        _ if generated.is_some() => generated.flatten(),
         Some((origin, affinity)) => {
             let mut byte = target.origins().rebase(&origin, permit)?;
             if byte.is_none() {

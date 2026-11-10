@@ -10,21 +10,29 @@ use super::structure::{PropertySpan, TitleSpan};
 use super::OutlineDocument;
 use std::ops::Range;
 
-/// One copied row: where it sits in the prepared text and the body bytes
-/// it copies.
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Copy {
-    prepared: Range<usize>,
-    body: Range<usize>,
-}
-
-/// Which generated row a byte is on.
+/// Which generated row a copy feeds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Row {
+    /// The `#+title:` line from its `#+`.
     Title,
+    /// The card's `TODO_STATE` value, shown on the title row.
     State,
+    /// The `:GROUPS:` line from its leading colon.
     Groups,
+    /// The `:DEPENDS_ON:` line from its leading colon.
     DependsOn,
+}
+
+/// One copied row: where it sits in the prepared text, the body bytes it
+/// copies, and its key and value in prepared coordinates (the state has an
+/// empty key).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Copy {
+    row: Row,
+    pub(super) prepared: Range<usize>,
+    pub(super) body: Range<usize>,
+    key: (usize, usize),
+    value: (usize, usize),
 }
 
 /// A place on a generated row that survives a new preparation: the row and
@@ -37,31 +45,22 @@ pub(crate) struct Slot {
 }
 
 /// The generated region of a prepared text: a newline the file does not
-/// hold, then each copied row followed by a newline.
+/// hold, then each copied row followed by a newline, in row order.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Region {
     /// Where the region starts: the end of the file's bytes.
     start: usize,
-    copies: Vec<Copy>,
-    title: Option<TitleSpan>,
-    state: Option<(usize, usize)>,
-    groups: Option<PropertySpan>,
-    depends_on: Option<PropertySpan>,
-}
-
-/// A region and the text it adds after the body.
-pub(super) struct Built {
-    pub(super) region: Region,
-    pub(super) tail: String,
+    pub(super) copies: Vec<Copy>,
 }
 
 impl Region {
-    /// The region of a prepared `document` whose structure is ready, or
-    /// `None` when it shows no generated rows. An Org file's title shows
+    /// The region of a prepared `document` whose structure is ready, with
+    /// the text it adds after the body, or `None` when it shows no
+    /// generated rows. An Org file's title shows
     /// unless the first heading already holds it (ignoring case); a card's
     /// state shows with the title, and its `GROUPS` and `DEPENDS_ON` rows
     /// show when present.
-    pub(super) fn build(document: &OutlineDocument) -> Option<Built> {
+    pub(super) fn build(document: &OutlineDocument) -> Option<(Region, String)> {
         let card = document.card_metadata();
         let real = |span: &PropertySpan| span.key.0 > 0;
         let title = document
@@ -75,74 +74,72 @@ impl Region {
             .filter(real);
         let groups = card.and_then(|card| card.groups_span).filter(real);
         let depends_on = card.and_then(|card| card.depends_on_span).filter(real);
-        if title.is_none() && groups.is_none() && depends_on.is_none() {
+        // Each row from its hidden syntax (`#+`, the key's colon) to its
+        // value's end.
+        let rows = [
+            title.map(|span| (Row::Title, span.key.0 - 2, span.key, span.value)),
+            state.map(|span| {
+                (
+                    Row::State,
+                    span.value.0,
+                    (span.value.0, span.value.0),
+                    span.value,
+                )
+            }),
+            groups.map(|span| (Row::Groups, span.key.0 - 1, span.key, span.value)),
+            depends_on.map(|span| (Row::DependsOn, span.key.0 - 1, span.key, span.value)),
+        ];
+        if rows.iter().all(Option::is_none) {
             return None;
         }
         let body: &str = document;
         let start = body.len();
         let mut tail = String::from("\n");
-        let mut region = Region {
-            start,
-            ..Region::default()
-        };
-        let mut copy = |from: usize, to: usize| {
+        let mut copies = Vec::with_capacity(rows.len());
+        for (row, from, key, value) in rows.into_iter().flatten() {
             let at = start + tail.len();
-            tail.push_str(&body[from..to]);
+            tail.push_str(&body[from..value.1]);
             tail.push('\n');
-            region.copies.push(Copy {
-                prepared: at..at + to - from,
-                body: from..to,
-            });
-            at as isize - from as isize
-        };
-        let shift = |(from, to): (usize, usize), by: isize| {
-            ((from as isize + by) as usize, (to as isize + by) as usize)
-        };
-        if let Some(span) = title {
-            let by = copy(span.key.0 - 2, span.value.1);
-            region.title = Some(TitleSpan {
-                key: shift(span.key, by),
-                value: shift(span.value, by),
+            let shift = |(a, b): (usize, usize)| (a - from + at, b - from + at);
+            copies.push(Copy {
+                row,
+                prepared: at..at + value.1 - from,
+                body: from..value.1,
+                key: shift(key),
+                value: shift(value),
             });
         }
-        if let Some(span) = state {
-            let by = copy(span.value.0, span.value.1);
-            region.state = Some(shift(span.value, by));
-        }
-        let mut property = |span: PropertySpan| {
-            let by = copy(span.key.0 - 1, span.value.1);
-            PropertySpan {
-                key: shift(span.key, by),
-                value: shift(span.value, by),
-            }
-        };
-        region.groups = groups.map(&mut property);
-        region.depends_on = depends_on.map(&mut property);
-        Some(Built { region, tail })
+        Some((Region { start, copies }, tail))
     }
 
-    /// The prepared range of each copied row, with the body range it copies.
-    pub(super) fn copies(&self) -> impl Iterator<Item = (Range<usize>, Range<usize>)> + '_ {
-        self.copies
-            .iter()
-            .map(|copy| (copy.prepared.clone(), copy.body.clone()))
+    fn row(&self, row: Row) -> Option<&Copy> {
+        self.copies.iter().find(|copy| copy.row == row)
+    }
+    fn property(&self, row: Row) -> Option<PropertySpan> {
+        self.row(row).map(|copy| PropertySpan {
+            key: copy.key,
+            value: copy.value,
+        })
     }
 
     /// The title row's keyword and value, in prepared coordinates.
     pub(crate) fn title(&self) -> Option<TitleSpan> {
-        self.title
+        self.row(Row::Title).map(|copy| TitleSpan {
+            key: copy.key,
+            value: copy.value,
+        })
     }
     /// The card state's value, shown on the title row.
     pub(crate) fn state(&self) -> Option<(usize, usize)> {
-        self.state
+        self.row(Row::State).map(|copy| copy.value)
     }
     /// The `GROUPS` row's key and value.
     pub(crate) fn groups(&self) -> Option<PropertySpan> {
-        self.groups
+        self.property(Row::Groups)
     }
     /// The `DEPENDS_ON` row's key and value.
     pub(crate) fn depends_on(&self) -> Option<PropertySpan> {
-        self.depends_on
+        self.property(Row::DependsOn)
     }
 
     /// Whether prepared `byte` lies in the region (its end included).
@@ -150,11 +147,11 @@ impl Region {
         byte > self.start
     }
 
-    /// The copy of body `byte` in the region: a byte inside a copied range,
-    /// or its end with `after`.
-    pub(crate) fn twin(&self, byte: usize, after: bool) -> Option<usize> {
+    /// The copy of body `byte` in the region: a byte of a copied range or
+    /// its end.
+    pub(crate) fn twin(&self, byte: usize) -> Option<usize> {
         self.copies.iter().find_map(|copy| {
-            (copy.body.contains(&byte) || (after && byte == copy.body.end))
+            (copy.body.start <= byte && byte <= copy.body.end)
                 .then(|| copy.prepared.start + byte - copy.body.start)
         })
     }
@@ -166,57 +163,42 @@ impl Region {
             .map(|copy| copy.body.start + byte - copy.prepared.start)
     }
 
-    /// Each row's copied range and where its value starts.
-    fn rows(&self) -> impl Iterator<Item = (Row, Range<usize>, usize)> {
-        let title = self
-            .title
-            .map(|span| (Row::Title, span.key.0 - 2..span.value.1, span.value.0));
-        let state = self.state.map(|(from, to)| (Row::State, from..to, from));
-        let property = |row, span: Option<PropertySpan>| {
-            span.map(|span| (row, span.key.0 - 1..span.value.1, span.value.0))
-        };
-        [
-            title,
-            state,
-            property(Row::Groups, self.groups),
-            property(Row::DependsOn, self.depends_on),
-        ]
-        .into_iter()
-        .flatten()
-    }
-
     /// Where region `byte` is on its row, to find the same place in another
     /// preparation's region.
     pub(crate) fn slot(&self, byte: usize) -> Option<Slot> {
-        let (row, range, value) = self
-            .rows()
-            .find(|(_, range, _)| range.start <= byte && byte <= range.end)?;
-        Some(if byte >= value {
-            Slot {
-                row,
-                value: true,
-                offset: byte - value,
-            }
-        } else {
-            Slot {
-                row,
-                value: false,
-                offset: byte - range.start,
-            }
+        let copy = self.copy_at(byte)?;
+        let value = byte >= copy.value.0;
+        Some(Slot {
+            row: copy.row,
+            value,
+            offset: byte
+                - if value {
+                    copy.value.0
+                } else {
+                    copy.prepared.start
+                },
         })
     }
 
     /// The byte at `slot` on the same row of this region, clamped to the
     /// row's length and moved back to a character boundary of `text`, the
-    /// prepared text holding this region.
+    /// prepared text holding this region. When that row is gone, the start
+    /// of the nearest remaining row; `None` only for an empty region.
     pub(crate) fn place(&self, slot: Slot, text: &str) -> Option<usize> {
-        let (_, range, value) = self.rows().find(|(row, _, _)| *row == slot.row)?;
-        let mut byte = if slot.value {
-            value + slot.offset
+        let Some(copy) = self.row(slot.row) else {
+            let distance = |copy: &&Copy| (copy.row as isize - slot.row as isize).abs();
+            return self
+                .copies
+                .iter()
+                .min_by_key(distance)
+                .map(|copy| copy.prepared.start);
+        };
+        let from = if slot.value {
+            copy.value.0
         } else {
-            range.start + slot.offset
-        }
-        .min(range.end);
+            copy.prepared.start
+        };
+        let mut byte = (from + slot.offset).min(copy.prepared.end);
         while !text.is_char_boundary(byte) {
             byte -= 1;
         }

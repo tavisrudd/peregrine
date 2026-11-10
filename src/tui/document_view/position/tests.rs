@@ -647,3 +647,72 @@ fn reload_keeps_a_rendered_point_on_its_row_clamped() {
         assert_eq!(column, nav.app.view.plain_row(0).chars().count());
     }
 }
+
+/// `d` off from the end of a raw line lands at the end of its rendered row.
+#[test]
+fn the_toggle_off_from_a_raw_line_end_lands_at_the_rendered_row_end() {
+    for width in [100, 54] {
+        for (raw, rendered) in [(":DEPENDS_ON:", "Depends on:"), ("#+title:", "Title:")] {
+            if width == 54 && rendered == "Title:" {
+                // The title row wraps at phone width; its end is not on row 0.
+                continue;
+            }
+            let mut nav = card(width);
+            let row = raw_row(&nav.app, raw);
+            install(&mut nav, width, row, 4);
+            key(&mut nav, width, CursorCommand::RowEnd);
+            toggle_drawers(&mut nav);
+            let (column, at) = painted(&mut nav, width);
+            let shown = row_with(&nav.app, 0, rendered);
+            assert_eq!(
+                (column, at),
+                (nav.app.view.plain_row(shown).chars().count(), shown),
+                "{raw} at {width}"
+            );
+            assert_eq!(point_copy(&nav.app), Copy::Rendered);
+        }
+    }
+}
+
+/// A reload that removes the row under point keeps `d` as it was and point
+/// on a rendered row: the nearest remaining one, else the first row.
+#[test]
+fn reload_that_removes_the_row_under_point_keeps_d_and_a_rendered_row() {
+    for width in [100, 54] {
+        for (needle, removed, lands) in [
+            ("Depends on:", ":DEPENDS_ON: C1155 C1154\n", "Groups:"),
+            (
+                "Title:",
+                "#+title: Fixture card rendered from the title line\n",
+                "Groups:",
+            ),
+        ] {
+            let mut nav = card(width);
+            toggle_drawers(&mut nav);
+            assert!(!nav.app.show_drawers);
+            let row = row_with(&nav.app, 0, needle);
+            install(&mut nav, width, row, 2);
+            key(&mut nav, width, CursorCommand::RowEnd);
+            let reloaded = reload(&mut nav, &CARD.replace(removed, ""), width);
+            assert!(!reloaded.show_drawers, "{needle} at {width}");
+            assert_eq!(point_copy(&reloaded), Copy::Rendered, "{needle}");
+            let row = reloaded.cursor;
+            assert!(
+                reloaded.view.plain_row(row).starts_with(lands),
+                "{needle} at {width}: {:?}",
+                reloaded.view.plain_row(row)
+            );
+        }
+        // No generated rows left: the buffer's first row, d still off.
+        let mut nav = card(width);
+        toggle_drawers(&mut nav);
+        let row = row_with(&nav.app, 0, "Groups:");
+        install(&mut nav, width, row, 2);
+        let bare = CARD
+            .replace(":CARD_ID:  C9001\n", "")
+            .replace("#+title: Fixture card rendered from the title line\n", "");
+        let reloaded = reload(&mut nav, &bare, width);
+        assert!(!reloaded.show_drawers, "bare at {width}");
+        assert_eq!(reloaded.cursor, 0);
+    }
+}

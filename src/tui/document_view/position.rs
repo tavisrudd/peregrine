@@ -144,23 +144,13 @@ impl App {
         );
     }
 
-    /// The line and column of prepared `byte`; a byte of the buffer's
-    /// generated text answers with the raw text it copies.
+    /// The line and column of prepared `byte` ([`OutlineDocument::line_column`]).
     pub(in crate::tui) fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
-        let document = self.buffer.prepared_document();
-        let byte = document.body_byte(byte);
-        let line = document
-            .facts()
-            .source_line_offsets
-            .partition_point(|start| *start <= byte)
-            .max(1);
-        let start = document
-            .facts()
-            .source_line_offsets
-            .get(line - 1)
-            .copied()
-            .unwrap_or(0);
-        Some((line, document.get(start..byte)?.chars().count() + 1))
+        self.buffer
+            .prepared_document()
+            .line_column(byte, || Ok(()))
+            .ok()
+            .flatten()
     }
 
     /// A mapped click or search retains its exact validated preparation byte.
