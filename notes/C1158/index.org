@@ -126,7 +126,25 @@ Commits:
    preview, search transfer and modeline, with the regression test for the
    staged toggle (the preview fix needs the plain point type, so the plan's
    first two commits landed as one).
-2. Motion loses its unproven-row start.
+2. Motion loses its unproven-row start (not done; see the note below).
 Each carries its tests, the drawing and input doc changes and these notes.
 
 Expected production delta: a net shrink of roughly 150 lines.
+
+** Motion start rule stays
+:PROPERTIES:
+:ID: org:01a1c73d-3186-72a5-bbb8-f70373febefe
+:ADDED: [2026-11-10 Tue 13:53]
+:END:
+=cursor_dispatch::nearest_start= and =unproven_content_row= are not a
+leading-row rule any more, so they stay. Every header row now has a
+position and a new window starts with one, but row motions (=j=, =SPC=,
+half pages, paging) move by rows through =App::set_point_row=, which leaves
+point unset on a decoration row without stops, such as a table border or a
+block frame. Without the rule the next arrow key there is refused, so
+cursor motion would get stuck, which =decision-buffer-text= forbids. Their
+doc comments now name that case, and a regression test pins it.
+
+Retiring them needs row motions that never leave point unset (for example,
+landing a row motion on the nearest row with a stop); that changes row
+motion for every document and is outside this card.

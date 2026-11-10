@@ -776,10 +776,11 @@ Tree-only views and viewport previews answer with their selected position.
   as it was. The modeline line of such a row is the line it sits under
   (=position::line_at_or_above=). A new window's point starts on the first row
   (=App::start_on_first_row=): those rows are the buffer's generated text,
-  so point there is an ordinary position. A point that is unset on such a row
-  still starts its first character or row command from the nearest proven cell
-  (=cursor_dispatch::nearest_start=: first cell at or after the row, last at or
-  before it for backward commands), until C1158 retires that rule. Highlight capture
+  so point there is an ordinary position. Row motions (=j=, =SPC=, paging)
+  move by rows and can leave point unset on a decoration row without stops,
+  such as a table border; the next character or row command then starts from
+  the nearest proven cell (=cursor_dispatch::nearest_start=: first cell at or
+  after the row, last at or before it for backward commands). Highlight capture
   observes movement since the last draw before carrying the existing state.
   Its shared tree-search capture retains direction, input position, selected
   node and independent cancellation selection/top through immutable anchors.

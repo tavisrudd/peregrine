@@ -990,6 +990,31 @@ fn motion_reaches_every_letter_of_the_title_row() {
     .is_none());
 }
 
+/// Motion has no start rule for an unset point, so every view starts with
+/// one: a window opening on decoration (a table border, a block frame) or a
+/// generated title row shows its cursor, and Down moves it.
+#[test]
+fn a_new_window_has_a_point_to_move_from() {
+    for text in [
+        "| a | b |\n|---+---|\n| 1 | 2 |\n\nAfter.\n",
+        "#+begin_src sh\necho hi\n#+end_src\nAfter.\n",
+        "#+title: T\n| a | b |\n|---+---|\n| 1 | 2 |\nAfter.\n",
+        "#+title: T\n\nIntro.\n* H\nBody.\n",
+    ] {
+        let mut nav = document(text, "start.org", 80);
+        let (canvas, witness) = present(&mut nav, 80);
+        let start = canvas
+            .cursor_point()
+            .unwrap_or_else(|| panic!("no cursor for {text:?}"));
+        let state = CursorState {
+            target: canvas.positions.cell_for_hit(&witness, start).unwrap(),
+            goal_column: None,
+        };
+        let down = step(&canvas, &witness, state, CursorCommand::NextRow);
+        assert!(down.target.row > state.target.row, "Down moves in {text:?}");
+    }
+}
+
 #[test]
 fn files_without_a_title_keep_point_on_the_first_row() {
     let mut nav = document("* H\nBody.\n", "cursor.org", 80);
@@ -2100,4 +2125,33 @@ fn a_ten_column_window_wraps_its_text_and_keeps_the_cursor_visible() {
         let (canvas, _) = present(&mut nav, 10);
         assert!(canvas.cursor().is_some(), "{path}: cursor not shown");
     }
+}
+
+/// Row motions (`j`, `SPC`, paging) move by rows, so they can leave point
+/// on a decoration row that has no stop, such as a table border. The next
+/// character or row command then starts from the nearest proven cell rather
+/// than being refused.
+#[test]
+fn row_motion_onto_a_table_border_leaves_a_start_for_the_next_key() {
+    use super::cursor_dispatch::nearest_start;
+    let mut nav = document(
+        "| a | b |\n|---+---|\n| 1 | 2 |\nAfter.\n",
+        "border.org",
+        80,
+    );
+    crate::tui::motion::PointMotion::apply_move(&mut nav.app, crate::tui::motion::Move::Lines(1));
+    assert!(nav.app.view.plain_row(nav.app.cursor).contains('─'));
+    assert!(nav.app.source_point().is_none(), "a border row has no stop");
+    let (canvas, witness) = present(&mut nav, 80);
+    let start = nearest_start(
+        &nav.app,
+        &canvas.positions,
+        &witness,
+        CursorCommand::NextRow,
+    )
+    .expect("motion starts from the nearest cell");
+    assert_ne!(
+        start.target.row,
+        witness.body.y + nav.app.cursor - witness.top
+    );
 }

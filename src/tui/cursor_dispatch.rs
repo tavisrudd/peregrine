@@ -201,10 +201,11 @@ pub(super) fn pointer_point(
     })
 }
 
-/// Point has no source (it is on the title row): the stop motion starts from,
-/// the nearest proven cell. Forward commands take the first cell at or after
-/// the row, backward ones the last at or before it. The stored point is
-/// untouched, so a deliberate title-row point survives until motion lands.
+/// Point is unset because a row motion left it on a row without stops (a
+/// table border or block frame): the stop motion starts from the nearest
+/// proven cell. Forward commands take the first cell at or after the row,
+/// backward ones the last at or before it. The stored point is untouched
+/// until motion lands.
 pub(super) fn nearest_start(
     view: &impl CursorWindow,
     cells: &super::cell_map::PresentedCells,

@@ -403,8 +403,9 @@ pub(super) trait CursorWindow {
         None
     }
     /// The content row the window sits on when it has no source point to
-    /// move from (the title row), so motion can start from the nearest
-    /// proven cell instead of being refused.
+    /// move from (a row motion left it on decoration without stops), so
+    /// motion can start from the nearest proven cell instead of being
+    /// refused.
     fn unproven_content_row(&self) -> Option<usize> {
         None
     }
