@@ -472,6 +472,10 @@ impl State {
             &mark,
             self.geometry_window.then_some(self.geometry_viewport),
         );
+        if leading && app.point.is_none() {
+            // A row kept by index takes its start, so the cursor shows.
+            app.set_point_row(app.cursor);
+        }
         app.tree_cache = (layout.companion.shown || layout.companion.selection.is_some())
             .then(|| app.build_tree());
         app.pointer_tree = None;

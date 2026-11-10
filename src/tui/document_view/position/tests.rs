@@ -714,5 +714,6 @@ fn reload_that_removes_the_row_under_point_keeps_d_and_a_rendered_row() {
         let reloaded = reload(&mut nav, &bare, width);
         assert!(!reloaded.show_drawers, "bare at {width}");
         assert_eq!(reloaded.cursor, 0);
+        assert!(reloaded.source_point().is_some(), "the cursor shows");
     }
 }
