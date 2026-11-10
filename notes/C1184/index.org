@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1184
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1179 loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c3de-e102-7059-90c4-1487ba6ec403
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+#+title: C1184 — Listener and key-input tests that sleep before publishing
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c3de-e102-7059-90c4-1486580081ef
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Global, the input listener and key-input tests in =src/tui/input_listener/tests.rs= and =src/tui/key_input/tests.rs=. C1179 fixed =raw_bytes_resume_monitored_and_kernel_waits_without_a_timer=, whose writer slept 5 ms before publishing and so sometimes published before the UI entered its wait; it now waits on the test-only =UiNotifier::waits_entered= counter in =src/wake.rs=. =every_owner_publication_wakes_both_idle_paths_without_a_bit_gate= (around line 213 of the listener tests) uses the same 5 ms sleep and failed in 2 of 3,000 loaded runs; =worker_wakes_defer_escape_expiry_for_default_and_custom_windows= failed once in 1,500. Target: move every listener and key-input test that sleeps before publishing onto the =waits_entered= counter, and confirm the escape-expiry failure's cause.
+
+Origin: C1179's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c3de-e102-7059-90c4-148544f861b7
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Allowed paths: the two test files and the test-only counter in =src/wake.rs=. Gate: no sleep-before-publish left in those tests; 3,000 loaded runs of the listener and key-input tests without a failure.
+
+* TODO Listener and key-input tests that sleep before publishing
+:PROPERTIES:
+:ID: org:01a1c3de-e102-7059-90c4-1484e6ea355a
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Replace sleep-before-publish waits with the UI wait counter; confirm the escape-expiry cause.

@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1182
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C1179 loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c3de-e076-77be-908a-4053b04c64c5
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1182 — Flaky loop-harness test: hosted discovery after a symlinked launch
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c3de-e076-77be-908a-4052b10a58c8
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Global, the loop-harness tests in =src/tui/tests/loop_harness.rs=. =tui::tests::loop_harness::hosted_discovery_returns_after_a_symlinked_launch= failed in about a third of loaded full workspace runs at 32 test threads during the C1179 investigation (2026-11-09), on both the base and final binaries, and once in an unloaded workspace run. It is the most frequent flake seen today, so it costs agents the most full reruns behind the shared build lock. Target: reproduce it, name what the test waits on by timing rather than by event (the hosted discovery result, the symlink resolution or a child process), and make it wait on the event or run isolated through =test_fixtures::run_isolated= if a process-wide resource is the cause, as C1177 and C1179 did.
+
+Origin: C1179's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c3de-e076-77be-908a-4051247009b6
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Allowed paths: =src/tui/tests/loop_harness.rs= and the test fixtures it uses; production only if a real race is found (report first). Gate: cause named; about 30 loaded runs at 32 threads without a failure.
+
+* TODO Flaky loop-harness test: hosted discovery after a symlinked launch
+:PROPERTIES:
+:ID: org:01a1c3de-e076-77be-908a-40508ea5a02e
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Reproduce under load, name the cause, fix the test's wait.

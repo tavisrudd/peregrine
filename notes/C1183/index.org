@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1183
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1179 loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c3de-e0bd-72a4-af98-c66df4e57e70
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+#+title: C1183 — Flaky loop-harness test: document palette cursor matches binding
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c3de-e0bd-72a4-af98-c66c1550947d
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Global, the loop-harness tests in =src/tui/tests/loop_harness.rs=. =tui::tests::loop_harness::document_palette_cursor_matches_binding= failed in about one in ten loaded full workspace runs at 32 test threads during the C1179 investigation (2026-11-09), on base and final binaries alike. The allocation test =warmed_left_right_event_loop_does_not_allocate= also failed occasionally in the same runs and may share a cause (another thread's allocations counted, or a frame barrier racing). Flaky tests cost every agent a full rerun behind the build lock. Target: reproduce both, name the causes, and make each wait on the event it needs or count only its own thread's work.
+
+Origin: C1179's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c3de-e0bd-72a4-af98-c66b6d720059
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Allowed paths: the loop-harness tests and the allocation regression tests and their fixtures; production only if a real race is found (report first). Gate: causes named; about 30 loaded runs at 32 threads without a failure of either test.
+
+* TODO Flaky loop-harness test: document palette cursor matches binding
+:PROPERTIES:
+:ID: org:01a1c3de-e0bd-72a4-af98-c66add014416
+:ADDED: [2026-11-09 Mon 22:12]
+:END:
+
+Reproduce under load, name the causes, fix the tests.
