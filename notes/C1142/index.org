@@ -85,7 +85,7 @@ It times one thread's publication to another thread's wake for four waits,
 rotating their order each round: =ldaxr= plus a =WFE= loop (twice, the second
 as the A/A null), =os_sync_wait_on_address=, and =poll= on a Unix socket pair,
 which is peregrine's kernel path. It ran on a MacBookPro18,1 (M1 Pro), macOS
-27.2.1, no =FEAT_WFxT=, on mains power, on 2026-11-10.
+27.2.1, no =FEAT_WFxT=, on battery power, on 2026-11-10.
 
 Median of per-round p99, in microseconds (300 samples a round, three rounds):
 
@@ -112,3 +112,6 @@ the socket (about 10,000 times), the null and contention all pass; the power
 criterion is at the proposed 100 mW budget and fails its "no cluster frequency
 rise" condition. The window's own cost after it closes was not measured,
 because the probe has no window.
+The run was on battery, so both the kernel wake's tail and the power figures
+may differ on mains power; a rerun on mains power is needed before choosing a
+power-dependent policy.
