@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1185
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1163, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c418-0961-7581-8779-882d9af67eb9
+:ADDED: [2026-11-09 Mon 23:14]
+:END:
+#+title: C1185 — Terminal checkers wait for any frame after a scroll and fall out of step
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c418-0961-7581-8779-882cc4618983
+:ADDED: [2026-11-09 Mon 23:14]
+:END:
+
+Global, the terminal check scripts in =scripts/= that drive a real viewer over a private tmux server. C1163 found that =scripts/link_preview_check.py= waited for any new frame after each wheel step; an Org or Markdown preview also presents a frame when its completed render stage is installed, so the checker read the screen one step behind and its click addressed rows the viewer had already replaced. C1163 fixed that one case by waiting until the scrolled rows change. The same wait-for-any-frame pattern after scrolling remains in =scripts/core_event_check.py= (near its two scroll checks) and can fall out of step against document previews the same way. Separately, a bare =link_preview_check.py --click= without =--top= fails before any click case: at 54 columns its resize check expects the preview hidden, but narrow previews have been placed above the content since C494. A checker that misreads the screen sends agents chasing viewer bugs that do not exist; C1163 was one. Target: every scroll step in the checkers waits for its own content change through one shared helper in the checkers' common module, and the 54-column resize expectation matches the above-content placement.
+
+Origin: C1163, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c418-0961-7581-8779-882b4314625f
+:ADDED: [2026-11-09 Mon 23:14]
+:END:
+
+Allowed paths: =scripts/link_preview_check.py=, =scripts/core_event_check.py= and their shared helper module; =docs/context/ui-testing.org=. Gate: both checkers pass at 100 and 54 columns, three runs each; =--click= passes without =--top=.
+
+* TODO Terminal checkers wait for any frame after a scroll and fall out of step
+:PROPERTIES:
+:ID: org:01a1c418-0961-7581-8779-882ad231c876
+:ADDED: [2026-11-09 Mon 23:14]
+:END:
+
+Move scroll waits onto one content-change helper and fix the 54-column resize expectation.
