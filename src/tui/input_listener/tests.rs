@@ -700,19 +700,34 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         let (reader, mut writer) = socket_pair().unwrap();
         let file = File::from(std::os::fd::OwnedFd::from(reader));
         let listener = Listener::start_file(file, Some(0), || Ok((100, 30))).unwrap();
+        // The listener stores its startup acknowledgement before it rings the
+        // UI socket, and startup returns on the store. Unless startup already
+        // consumed that ring, wait for it, so the collection below takes it
+        // and the waits measured next see only the byte.
+        if listener.notification_generation.get() == 0 {
+            assert!(
+                listener.wake.poll(Duration::from_secs(5)).unwrap(),
+                "the startup ring never arrived"
+            );
+        }
         listener.begin_collection();
         listener.collection_complete();
         if monitored {
             listener.activity(Instant::now());
         }
         let (release, held) = std::sync::mpsc::channel();
+        let notifier = std::sync::Arc::clone(&listener.wake.notifier);
         let writer = std::thread::Builder::new()
             .name("pere-test-raw-byte-writer".to_owned())
             .spawn(move || {
-                held.recv().map_err(|error| error.to_string())?;
-                // Let the UI enter the actual wait. The byte and listener
-                // socket publication are the only wake sources after this.
-                std::thread::sleep(Duration::from_millis(5));
+                let before: u64 = held.recv().map_err(|error| error.to_string())?;
+                // Publish only once the UI has entered its wait, monitored or
+                // kernel: the byte and listener socket publication then end
+                // that wait, and they are its only wake sources.
+                crate::test_fixtures::poll_until(
+                    || (notifier.waits_entered.load(Ordering::Acquire) > before).then_some(()),
+                    "the UI wait",
+                );
                 writer.write_all(b"x").map_err(|error| error.to_string())
             })
             .unwrap();
@@ -721,13 +736,21 @@ fn raw_bytes_resume_monitored_and_kernel_waits_without_a_timer() {
         // SAFETY: this watchdog belongs only to the isolated child.
         unsafe { libc::alarm(5) };
         let started = Instant::now();
-        release.take().unwrap().send(()).unwrap();
+        let entered = listener.wake.notifier.waits_entered.load(Ordering::Acquire);
+        release.take().unwrap().send(entered).unwrap();
         let chunk = listener.chunk(&mut bytes, None, false).unwrap();
         // SAFETY: cancel the same child-local watchdog after admission.
         unsafe { libc::alarm(0) };
         assert!(
             matches!(chunk, Some(Chunk::Data { len: 1, .. })),
-            "expected the published raw byte"
+            "expected the published raw byte (monitored {monitored}), got {}; worker bits {:#x}; {:?}",
+            match chunk {
+                None => "no chunk".to_owned(),
+                Some(Chunk::Data { len, .. }) => format!("{len} bytes"),
+                Some(Chunk::Resize { width, height, .. }) => format!("resize {width}x{height}"),
+            },
+            listener.pending_bits(),
+            listener.take_waits(None)
         );
         assert_eq!(bytes[0], b'x');
         assert!(

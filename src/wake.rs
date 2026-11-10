@@ -471,6 +471,30 @@ fn monitored_step(
     Ok(true)
 }
 
+/// Counts monitored waits for [`UiNotifier::waits_entered`]. The count lands
+/// between the post-arm recheck and the sleep; a store to the armed line after
+/// it still ends the sleep at once.
+#[cfg(all(test, not(all(target_os = "wasi", target_vendor = "wasmer"))))]
+mod test_waits {
+    use super::WaitBackend;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    pub(super) struct Entered<'a, B> {
+        pub(super) backend: B,
+        pub(super) entered: &'a AtomicU64,
+    }
+
+    impl<B: WaitBackend> WaitBackend for Entered<'_, B> {
+        fn arm(&mut self, epoch: &AtomicU64) {
+            self.backend.arm(epoch);
+        }
+        fn sleep(&mut self, ticks: u32, hint: u32) {
+            self.entered.fetch_add(1, Ordering::Release);
+            self.backend.sleep(ticks, hint);
+        }
+    }
+}
+
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 impl MonitoredWait {
     pub(crate) fn detect(hint: Option<u32>) -> Option<Self> {
@@ -750,6 +774,12 @@ pub(crate) struct UiNotifier {
     writer: std::os::unix::net::UnixStream,
     // Retain the read end through any in-flight signal callback as well.
     reader: std::os::unix::net::UnixStream,
+    /// Waits this owner has entered, for tests that must publish only once
+    /// the UI is blocked: counted after a monitored wait is armed and
+    /// rechecked, and just before each kernel poll, so a publication made
+    /// after an observed increment ends that same wait.
+    #[cfg(test)]
+    pub(crate) waits_entered: AtomicU64,
 }
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
@@ -809,6 +839,8 @@ impl UiWake {
             lines: std::sync::Arc::new(UiLines::new()),
             writer,
             reader,
+            #[cfg(test)]
+            waits_entered: AtomicU64::new(0),
         });
         let session = context
             .session
@@ -852,18 +884,25 @@ impl UiWake {
         &self,
         observed: u64,
         timeout: std::time::Duration,
-        mut hardware: MonitoredWait,
+        hardware: MonitoredWait,
         ready: impl FnMut() -> std::io::Result<bool>,
     ) -> std::io::Result<(MonitoredEnd, Instant)> {
         let ticks = hardware.ticks(timeout);
         let hint = hardware.hint;
+        #[cfg(not(test))]
+        let mut backend = hardware;
+        #[cfg(test)]
+        let mut backend = test_waits::Entered {
+            backend: hardware,
+            entered: &self.notifier.waits_entered,
+        };
         let deadline = Instant::now() + timeout;
         let publications = self.notifier.publications();
         let slept = monitored_step(
             &self.notifier.lines.doorbell.tail,
             observed,
             ready,
-            &mut hardware,
+            &mut backend,
             ticks,
             hint,
         )?;
@@ -890,6 +929,8 @@ impl UiWake {
                 Some(self.notifier.reader.as_fd()),
                 libc::POLLIN,
             )];
+            #[cfg(test)]
+            self.notifier.waits_entered.fetch_add(1, Ordering::Release);
             let error =
                 match crate::platform::poll::poll(&mut fd, millis.min(i32::MAX as u128) as i32) {
                     Ok(result) => return Ok(result > 0),

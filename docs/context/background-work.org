@@ -257,6 +257,17 @@ sending thread. A child that runs one test alone (=test_fixtures::run_isolated=,
 or a child that calls =deliver_in_this_process=) delivers it, so tests of real
 signal delivery run there, and so must any test that raises SIGWINCH itself.
 
+A test that must publish only once the UI is blocked waits on the test-only
+count =UiNotifier::waits_entered=, never on a sleep. The count rises after a
+monitored wait is armed and rechecked, just before its sleep, and just before
+each kernel poll, so a publication made after an observed increase ends that
+same wait.
+
+A test that needs end-of-file from a pipe it closed runs isolated too. The
+pipe is close-on-exec, but a child that another test spawns holds a copy of
+every descriptor until its exec, so in a shared process the write end can
+outlive the test's own close.
+
 The worker word's low 32 bits name owners, while its high 32 bits count rings
 until collection. The count makes a publication with no naming bit observable.
 Workers OR names and increment the count after publishing; UI swaps the word

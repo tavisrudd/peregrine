@@ -44,3 +44,46 @@ Allowed paths: the two test files, the key-input hangup task's pipe creation if 
 :END:
 
 Fix the inherited pipe end and replace the 5 ms sleep with an observed wait.
+
+** Result
+
+Both failures were test timing assumptions. The production code was
+already correct: the hangup pipe is close-on-exec (=std::io::pipe= creates
+it with =O_CLOEXEC=, and =hangup_pipe_flags_and_empty_read= asserts it), so
+no production fix was needed.
+
+- Hangup pipe test. A child that another test spawns gets a copy of every
+  descriptor of the test process, the hangup pipe's write end included, and
+  holds it until its exec closes the close-on-exec ones. A read in that
+  window sees no end-of-file. A diagnostic copy of the test that loops over
+  the case never failed in 100 loaded runs alone, failed in 42 of 100 beside
+  one isolated test whose parent only spawns a child and waits, and failed in
+  63 of 100 beside the listener tests. No other descriptor for the write end
+  existed in the test process. The test now runs isolated
+  (=test_fixtures::run_isolated=), where nothing else forks.
+- Raw byte test, two causes. First, the 5 ms sleep: under load the writer
+  published before the UI reached its first wait, so the byte was already
+  queued (=path: Queued=, no wait counted). The writer now waits for the
+  test-only count =UiNotifier::waits_entered= in
+  [[file-rev:233f0cd51:src/wake.rs][wake]] to rise. The count rises after a
+  monitored wait is armed and rechecked, just before its sleep, and just
+  before each kernel poll, so the byte always ends a real wait. Production
+  builds compile without it. Second, the startup ring: the listener stores
+  its startup acknowledgement, then rings the UI socket, and startup returns
+  on the store. A ring landing after the test's collection made the first
+  read return no chunk ("expected the published raw byte"). The base
+  binary's failures showed both modes. The test now waits for that ring
+  unless startup already consumed it.
+
+Evidence, at 32 test threads beside a loop of full application test runs:
+on the base revision the hangup test failed in 1 of 30 full runs, and in a
+loop of the key-input and listener tests the hangup test failed in 94 of
+1,500 runs and the raw byte test in 6. On the final tree, neither test failed
+in 30 full runs or 3,000 runs of that loop.
+
+Seen in the same loaded runs, not part of this card:
+=every_owner_publication_wakes_both_idle_paths_without_a_bit_gate= (2 of
+3,000 loop runs; its sender also sleeps 5 ms before publishing) and the
+loop-harness tests =hosted_discovery_returns_after_a_symlinked_launch= and
+=document_palette_cursor_matches_binding= (failing in about a third of the
+full runs, base and final alike).

@@ -466,6 +466,15 @@ fn hangup_pipe_flags_and_empty_read() {
 #[test]
 fn hangup_task_closes_pipe_when_thread_spawn_fails() {
     use std::io::Read;
+    // The pipe is close-on-exec, but a child that another test forks holds a
+    // copy of its write end until that child execs, and the read below would
+    // then see no end-of-file. Run alone, so nothing else forks meanwhile.
+    if !crate::test_fixtures::run_isolated(
+        "tui::key_input::tests::hangup_task_closes_pipe_when_thread_spawn_fails",
+        |_| {},
+    ) {
+        return;
+    }
     let (reader, writer) = hangup_pipe().unwrap();
     let mut observer = reader.try_clone().unwrap();
     let task = hangup_task(reader, writer);
