@@ -111,3 +111,15 @@ working directory, which no test changes; production always captures first in
 =cli::run=. The fast-build instruction guard passed with no regression.
 Accepted limit: a working directory renamed during a session leaves relative
 paths resolving against the captured spelling.
+
+Review round: the CLI commands (picker, standard input, peek, directory
+launcher, =fix-org-links=) also read the capture, so the guard exempts no
+command entry point beyond =run_arguments=. =absolute_path= mirrors
+=std::path::absolute= against the capture and serves input files, =--as=,
+=--cwd=, stored links, external link directories and syntax detection;
+display labels canonicalize the already-absolute path. The guard also
+rejects =path::absolute= and =canonicalize= on a =.= path; a =canonicalize=
+of another relative path stays invisible to the scan. Left as they are by the
+supervisor's call: the grouped imports nit, and the README lookup running on
+every invocation (including non-viewer commands) rather than on first
+=*help*=.
