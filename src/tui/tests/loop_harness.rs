@@ -1137,16 +1137,9 @@ fn hosted_discovery_steps() -> Vec<Step> {
             key(KeyCode::Char('g'), KeyModifiers::CONTROL),
         ),
         Step::Frame("Zoxide: alpha"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
     ]);
-    steps.extend(
-        "describe-bindings"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    steps.extend(named_command_steps("describe-bindings"));
     steps.extend([
-        Step::Frame("describe-bindings"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("Title: Help"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
         Step::Frame("M-x:"),
@@ -1155,29 +1148,15 @@ fn hosted_discovery_steps() -> Vec<Step> {
             key(KeyCode::Char('g'), KeyModifiers::CONTROL),
         ),
         Step::Frame("Title: Help"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
     ]);
-    steps.extend(
-        "beginning-of-buffer"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    steps.extend(named_command_steps("beginning-of-buffer"));
     steps.extend([
-        Step::Frame("beginning-of-buffer"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("Title: Help"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('q'), KeyModifiers::NONE)),
         Step::Frame("Zoxide: alpha"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
     ]);
-    steps.extend(
-        "directory-refresh"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    steps.extend(named_command_steps("directory-refresh"));
     steps.extend([
-        Step::Frame("directory-refresh"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("Zoxide: alpha"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
     ]);
@@ -1314,7 +1293,7 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     use super::support::{assert_trace_command, assert_trace_resources};
     use crate::event_trace::{self as trace, Record, ResourceRole};
     use crate::tui::frame_state::{session, show, Fixture, WindowChange};
-    use std::{cell::RefCell, rc::Rc, time::Duration};
+    use std::time::Duration;
     if !crate::test_fixtures::run_isolated(
         "tui::tests::loop_harness::split_palette_admits_the_owner_before_switching_windows",
         |_| {},
@@ -1330,42 +1309,14 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     show(&mut runtime, &fixture, "b.org");
     let before = runtime.navigation.telemetry_path().to_path_buf();
     assert_eq!(before, fixture.path("b.org"));
-    let raw = std::fs::read_to_string(&before).unwrap();
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &before);
     let mut reader = trace::start_session(256, 256, Instant::now()).unwrap();
-    let output = Rc::new(RefCell::new(TestOutput::new()));
-    let mut steps = vec![
-        Step::Frame("Beta"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-    ];
-    steps.extend(
-        "other-window"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    let mut steps = vec![Step::Frame("Beta")];
+    steps.extend(named_command_steps("other-window"));
     steps.extend([
-        Step::Frame("other-window"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("Alpha"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
     ]);
-    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
-    let _script = key_input::ScriptSession::start(script).unwrap();
-    let mut transport = tui::presenter::UiOutput::memory(output);
-    let mut initialized = tui::bootstrap::Initialized {
-        runtime,
-        frame_scratch: Default::default(),
-        winch: tui::resize_events::WinchFlag::register(),
-        start_path: before.clone(),
-        root_path: before.parent().unwrap().to_path_buf(),
-        recent_files: vec![before.clone()],
-        pending_initial_source: None,
-        pending_entries: None,
-        frontend_uri: None,
-        extras: Default::default(),
-    };
-    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    let (initialized, _) = run_session_steps(runtime, &before, steps);
     assert_eq!(
         initialized.runtime.navigation.telemetry_path(),
         fixture.path("a.org")
@@ -1402,23 +1353,105 @@ fn split_palette_admits_the_owner_before_switching_windows() {
     assert_trace_resources(&records, id, ResourceRole::OwnerAtDispatch, &before, 3);
 }
 
-/// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
-/// does, instead of rejecting the window state its own palette left behind:
-/// the panel rows that shrank the windows and the cover over a link preview.
-#[test]
-fn split_reload_buffer_by_name_shows_the_new_text() {
-    split_reload_by_name_case(false, "split_reload_buffer_by_name_shows_the_new_text");
+/// Steps that run `name` through `M-x`: open the palette, type the name,
+/// wait for the palette to show it and accept it.
+pub(in crate::tui) fn named_command_steps(name: &'static str) -> Vec<Step> {
+    let mut steps = vec![Step::Input(
+        Duration::ZERO,
+        key(KeyCode::Char('x'), KeyModifiers::ALT),
+    )];
+    steps.extend(
+        name.chars()
+            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
+    );
+    steps.extend([
+        Step::Frame(name),
+        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
+    ]);
+    steps
 }
 
+/// Run the real loop over a prepared session showing the Org file at
+/// `path`, replaying `steps`; returns the session and its frames.
+fn run_session_steps(
+    runtime: tui::frame_state::SessionRuntime,
+    path: &std::path::Path,
+    steps: Vec<Step>,
+) -> (
+    tui::bootstrap::Initialized<'static>,
+    Rc<RefCell<TestOutput>>,
+) {
+    let raw = std::fs::read_to_string(path).unwrap();
+    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
+    let _script = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let mut initialized = tui::bootstrap::Initialized {
+        runtime,
+        frame_scratch: Default::default(),
+        winch: tui::resize_events::WinchFlag::register(),
+        start_path: path.to_path_buf(),
+        root_path: path.parent().unwrap().to_path_buf(),
+        recent_files: vec![path.to_path_buf()],
+        pending_initial_source: None,
+        pending_entries: None,
+        frontend_uri: None,
+        extras: Default::default(),
+    };
+    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
+    (initialized, output)
+}
+
+fn last_rows(output: &Rc<RefCell<TestOutput>>) -> Vec<String> {
+    let captured = output.borrow();
+    let last = captured.frames.last().expect("a frame");
+    last.rows
+        .iter()
+        .map(|row| pere_text::strip_ansi(row))
+        .collect()
+}
+
+/// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
+/// does: the palette settles the windows it shrank and the link preview it
+/// covered before the command captures them.
 #[test]
-fn split_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
+fn side_by_side_reload_buffer_by_name_shows_the_new_text() {
     split_reload_by_name_case(
-        true,
-        "split_reload_buffer_by_name_with_link_preview_shows_the_new_text",
+        tui::ViewCommand::SplitWindowRight,
+        false,
+        "side_by_side_reload_buffer_by_name_shows_the_new_text",
     );
 }
 
-fn split_reload_by_name_case(preview: bool, name: &str) {
+#[test]
+fn side_by_side_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
+    split_reload_by_name_case(
+        tui::ViewCommand::SplitWindowRight,
+        true,
+        "side_by_side_reload_buffer_by_name_with_link_preview_shows_the_new_text",
+    );
+}
+
+#[test]
+fn stacked_reload_buffer_by_name_shows_the_new_text() {
+    split_reload_by_name_case(
+        tui::ViewCommand::SplitWindowBelow,
+        false,
+        "stacked_reload_buffer_by_name_shows_the_new_text",
+    );
+}
+
+#[test]
+fn stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text() {
+    split_reload_by_name_case(
+        tui::ViewCommand::SplitWindowBelow,
+        true,
+        "stacked_reload_buffer_by_name_with_link_preview_shows_the_new_text",
+    );
+}
+
+fn split_reload_by_name_case(split: tui::ViewCommand, preview: bool, name: &str) {
     use crate::tui::frame_state::{session, Fixture, WindowChange};
     if !crate::test_fixtures::run_isolated(&format!("tui::tests::loop_harness::{name}"), |_| {}) {
         return;
@@ -1430,66 +1463,23 @@ fn split_reload_by_name_case(preview: bool, name: &str) {
         std::fs::write(&path, format!("* Alpha\n{link}")).unwrap();
     }
     let mut runtime = session(&fixture, 170);
-    assert_eq!(
-        runtime.run_window_command(tui::ViewCommand::SplitWindowRight),
-        WindowChange::Refit
-    );
-    let raw = std::fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
-    std::fs::write(&path, format!("* Freshly written heading\n{link}")).unwrap();
-    let output = Rc::new(RefCell::new(TestOutput::new()));
-    let named = |command: &'static str| {
-        let mut steps = vec![Step::Input(
-            Duration::ZERO,
-            key(KeyCode::Char('x'), KeyModifiers::ALT),
-        )];
-        steps.extend(
-            command
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
-        steps.extend([
-            Step::Frame(command),
-            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
-        ]);
-        steps
-    };
+    assert_eq!(runtime.run_window_command(split), WindowChange::Refit);
     let mut steps = vec![Step::Frame("Alpha")];
     if preview {
-        steps.extend(named("org-link-preview-mode"));
+        steps.extend(named_command_steps("org-link-preview-mode"));
         steps.extend([
             Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
             Step::Frame("Beta paragraph"),
         ]);
     }
-    steps.extend(named("reload-buffer"));
+    steps.extend(named_command_steps("reload-buffer"));
     steps.extend([
         Step::Frame("Freshly written heading"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
     ]);
-    let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
-    let _script = key_input::ScriptSession::start(script).unwrap();
-    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
-    let mut initialized = tui::bootstrap::Initialized {
-        runtime,
-        frame_scratch: Default::default(),
-        winch: tui::resize_events::WinchFlag::register(),
-        start_path: path.clone(),
-        root_path: path.parent().unwrap().to_path_buf(),
-        recent_files: vec![path.clone()],
-        pending_initial_source: None,
-        pending_entries: None,
-        frontend_uri: None,
-        extras: Default::default(),
-    };
-    tui::run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
-    let captured = output.borrow();
-    let last = captured.frames.last().expect("a frame");
-    let rows: Vec<_> = last
-        .rows
-        .iter()
-        .map(|row| pere_text::strip_ansi(row))
-        .collect();
+    std::fs::write(&path, format!("* Freshly written heading\n{link}")).unwrap();
+    let (_, output) = run_session_steps(runtime, &path, steps);
+    let rows = last_rows(&output);
     assert!(
         rows.iter()
             .all(|row| !row.contains("Explicit reload failed")),
@@ -1503,6 +1493,58 @@ fn split_reload_by_name_case(preview: bool, name: &str) {
         2,
         "{rows:#?}"
     );
+}
+
+/// C1162: `M-x scroll-up-command` in the top window of a stacked split pages
+/// by that window's settled height, exactly as its key (`SPC`) does, not by
+/// the height the palette shrank the window to.
+#[test]
+fn stacked_scroll_up_command_by_name_pages_as_its_key() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::stacked_scroll_up_command_by_name_pages_as_its_key",
+        |_| {},
+    ) {
+        return;
+    }
+    let keyed = stacked_scroll_rows("stacked-scroll-up-key", false);
+    let named = stacked_scroll_rows("stacked-scroll-up-name", true);
+    // Row 0 is the top window's header; its body continues after Row 012.
+    assert!(keyed[1].contains("Row 013"), "{keyed:#?}");
+    assert_eq!(named, keyed);
+}
+
+fn stacked_scroll_rows(name: &str, by_name: bool) -> Vec<String> {
+    use crate::tui::frame_state::{session, Fixture, WindowChange};
+    let fixture = Fixture::new(name);
+    let path = fixture.path("a.org");
+    let text: String = (0..80).map(|row| format!("* Row {row:03}\n")).collect();
+    std::fs::write(&path, text).unwrap();
+    let mut runtime = session(&fixture, 170);
+    assert_eq!(
+        runtime.run_window_command(tui::ViewCommand::SplitWindowBelow),
+        WindowChange::Refit
+    );
+    let mut steps = vec![Step::Frame("Row 000")];
+    if by_name {
+        steps.extend(named_command_steps("scroll-up-command"));
+    } else {
+        steps.push(Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char(' '), KeyModifiers::NONE),
+        ));
+    }
+    steps.extend([
+        // Rows from 020 are below both windows until the top one pages.
+        Step::Frame("Row 02"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ]);
+    let (_, output) = run_session_steps(runtime, &path, steps);
+    // Compare the windows only: the modelines name the fixture directory and
+    // the echo row can show the clock, which differ between the two runs.
+    let mut rows = last_rows(&output);
+    rows.pop();
+    rows.retain(|row| !row.contains("pere-windows-"));
+    rows
 }
 
 #[test]
@@ -2996,18 +3038,9 @@ fn palette_cursor_after_source_search(width: u16, newline: &str, resized: Option
         } = source_script_fixture("horizontal.go", text.as_bytes(), false);
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width, 30);
-        let mut steps = vec![
-            Step::Frame("horizontal"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-        ];
-        steps.extend(
-            "toggle-line-wrap"
-                .chars()
-                .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-        );
+        let mut steps = vec![Step::Frame("horizontal")];
+        steps.extend(named_command_steps("toggle-line-wrap"));
         steps.extend([
-            Step::Frame("toggle-line-wrap"),
-            Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
             Step::Frame("horizontal"),
             Step::Input(
                 Duration::ZERO,
@@ -3064,18 +3097,8 @@ fn palette_cursor_after_source_search(width: u16, newline: &str, resized: Option
             ("forward-char", 'b', 'f'),
             ("beginning-of-line", 'f', 'a'),
         ] {
-            steps.push(Step::Input(
-                Duration::ZERO,
-                key(KeyCode::Char('x'), KeyModifiers::ALT),
-            ));
-            steps.extend(
-                name.chars().map(|ch| {
-                    Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))
-                }),
-            );
+            steps.extend(named_command_steps(name));
             steps.extend([
-                Step::Frame(name),
-                Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
                 Step::Frame("horizontal"),
                 Step::Input(
                     Duration::ZERO,
@@ -3203,18 +3226,9 @@ fn document_palette_cursor_matches_binding() {
     let output = Rc::new(RefCell::new(TestOutput::new()));
     output.borrow_mut().size = (54, 30);
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
-    let mut steps = vec![
-        Step::Frame("First"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
-    ];
-    steps.extend(
-        "forward-char"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    let mut steps = vec![Step::Frame("First")];
+    steps.extend(named_command_steps("forward-char"));
     steps.extend([
-        Step::Frame("forward-char"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("First"),
         Step::Input(
             Duration::ZERO,
@@ -3226,16 +3240,9 @@ fn document_palette_cursor_matches_binding() {
             key(KeyCode::Char('f'), KeyModifiers::CONTROL),
         ),
         Step::Frame("First"),
-        Step::Input(Duration::ZERO, key(KeyCode::Char('x'), KeyModifiers::ALT)),
     ]);
-    steps.extend(
-        "next-line"
-            .chars()
-            .map(|ch| Step::Input(Duration::ZERO, key(KeyCode::Char(ch), KeyModifiers::NONE))),
-    );
+    steps.extend(named_command_steps("next-line"));
     steps.extend([
-        Step::Frame("next-line"),
-        Step::Input(Duration::ZERO, key(KeyCode::Enter, KeyModifiers::NONE)),
         Step::Frame("First"),
         Step::Input(Duration::ZERO, key(KeyCode::Up, KeyModifiers::NONE)),
         Step::Frame("First"),

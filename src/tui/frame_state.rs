@@ -2466,21 +2466,36 @@ impl SessionRuntime {
         self.frame.display.requested
     }
 
-    /// Bring the selected document's link preview up to date, including
-    /// whether an overlay covers it; requests a redraw when it changed.
-    pub(super) fn poll_selected_link_preview(&mut self) {
-        if self.navigation.source_view.is_some() || self.navigation.app.link_preview.is_none() {
-            return;
+    /// Settle the windows before a command runs: bring the selected
+    /// document's link preview up to date with whether an overlay covers it,
+    /// lay the windows out again when a panel changed, give the selected view
+    /// its window's tree width, and fit that view to its allocation. The loop
+    /// runs this each turn; the `M-x` palette runs it before dispatching its
+    /// chosen command, so that command sees the windows its key would.
+    pub(super) fn settle_windows(&mut self) {
+        if self.navigation.source_view.is_none() && self.navigation.app.link_preview.is_some() {
+            self.frame.display.redraw |= self.navigation.app.poll_link_preview(
+                !self.frame.input.overlay.is_none(),
+                self.frame.display.frame_rate.interval(),
+            );
         }
-        self.frame.display.redraw |= self.navigation.app.poll_link_preview(
-            !self.frame.input.overlay.is_none(),
-            self.frame.display.frame_rate.interval(),
-        );
+        self.reconcile_window_panels();
+        // A view newly shown in the window takes its kept tree width.
+        self.apply_tree_share();
+        if preparation::fit_active_view(
+            self.frame.display.requested,
+            &mut self.navigation.app,
+            self.navigation.source_view.as_mut(),
+            &mut self.navigation.stage_rx,
+        ) {
+            self.frame.input.burst = 0;
+            self.frame.display.redraw.request();
+        }
     }
 
     /// Panel changes refit the same frame tree before drawing or readiness
     /// admission, so every painted body remains covered by its producer fit.
-    pub(super) fn reconcile_window_panels(&mut self) {
+    fn reconcile_window_panels(&mut self) {
         let display = &self.frame.display;
         let local = self.navigation.window().frame_layout();
         let panel_rows = local

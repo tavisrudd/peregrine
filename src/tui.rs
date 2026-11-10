@@ -246,7 +246,10 @@ use overlay::{command_overlay, Overlay};
 use position_notice::{NoticeFade, PositionData, PositionNotice};
 #[cfg(test)]
 use preparation::spawn_view_update;
-use preparation::{fit_active_view, fit_shown_document, run_search_stage, stage_view_change};
+use preparation::{fit_shown_document, run_search_stage, stage_view_change};
+// Tests fit the selected view directly, as `settle_windows` does.
+#[cfg(test)]
+use preparation::fit_active_view;
 use presenter::{resume_screen, ScreenPresenter, UiOutput};
 use resize_events::{coalesce_ready_resizes, resize_on_size_change};
 #[cfg(test)]
@@ -5963,7 +5966,6 @@ fn run_core_loop(
                     break 'turn Err(io::Error::other(error));
                 }
             }
-            runtime.poll_selected_link_preview();
             if let Some(preview) = runtime.frame.input.overlay.preview_mut() {
                 preview.set_frame_interval(runtime.frame.display.frame_rate.interval());
             }
@@ -6078,18 +6080,7 @@ fn run_core_loop(
                 now,
                 runtime.frame.display.surface,
             ));
-            runtime.reconcile_window_panels();
-            // A view newly shown in the window takes its kept tree width.
-            runtime.apply_tree_share();
-            if fit_active_view(
-                runtime.frame.display.requested,
-                &mut runtime.navigation.app,
-                runtime.navigation.source_view.as_mut(),
-                &mut runtime.navigation.stage_rx,
-            ) {
-                runtime.frame.input.burst = 0;
-                runtime.frame.display.redraw.request();
-            }
+            runtime.settle_windows();
             if runtime
                 .navigation
                 .selected_view_mut()
@@ -7978,11 +7969,10 @@ fn run_core_loop(
                                     .frame
                                     .command_history
                                     .record(command.identity().render(NameDisplay::Qualified));
-                                // The palette is gone: run the command with the
-                                // window layout and link preview cover its key
-                                // would see, not the ones the palette set (C1162).
-                                runtime.reconcile_window_panels();
-                                runtime.poll_selected_link_preview();
+                                // The palette is gone: settle the windows it
+                                // shrank and the link preview it covered, so the
+                                // command sees what its key would (C1162).
+                                runtime.settle_windows();
                                 Some(command)
                             }
                         }

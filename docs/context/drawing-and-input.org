@@ -1997,14 +1997,16 @@ without frame callers branching on the view implementation. The frame retains
 echo rows before laying out leaves. =Frame::layout_with_panel= settles the
 bounded height-dependent capacity with rectangle arithmetic, then fits the
 selected view with its panel and echo allowances and parked views with only
-the echo allowance. =reconcile_window_panels= applies changed reservations
-before readiness and fitting in the event loop. When the =M-x= palette runs a
-command, it first calls it and =SessionRuntime::poll_selected_link_preview=
-(the loop's per-turn link preview poll, which also clears the cover the
-palette put over a link preview), so a command run by name captures and fits
-windows in the state its key would see; =M-x reload-buffer= was otherwise
-rejected as a window state change once the next frame settled them; =FrameLayout::placed_window=
-places independent chrome at the leaf origin and replaces local allowances
+the echo allowance. =SessionRuntime::settle_windows= is the one settle step
+before readiness and fitting: it polls the selected document's link preview
+(including whether an overlay covers it), applies changed panel reservations
+through =reconcile_window_panels=, gives the selected view its window's tree
+width and fits that view to its allocation. The event loop calls it each turn.
+The =M-x= palette calls it after closing, and after restoring a picker the
+palette opened over, before running the chosen command. A command run by name
+therefore captures and fits windows at the layout its key would see, not the
+one the palette's rows shrank. =FrameLayout::placed_window= places independent
+chrome at the leaf origin and replaces local allowances
 with shared frame prompts, candidates and echo. A leaf needs three rows;
 insufficient height shows only the selected window and retains the split ratio.
 Both modelines retain filename input through their presented row allocations.
