@@ -577,7 +577,7 @@ fn startup_capture_keeps_working_directory_and_installed_readme() {
 /// Process facts fixed for the session: environment variables, the working
 /// directory, the executable's path and the home and temporary directories.
 /// `path::absolute` reads the working directory for a relative path; use
-/// `crate::paths::absolute_path` instead.
+/// `crate::paths::absolute_path`, its one exempt caller, instead.
 const RUNTIME_ENVIRONMENT_CALLS: [&str; 9] = [
     "env::var",
     "env::var_os",
@@ -598,13 +598,15 @@ const RELATIVE_CANONICALIZE_RECEIVERS: [&str; 2] = ["Path::new(\".\")", "PathBuf
 /// Existing startup-only entry points, plus the explicitly approved HOME
 /// fallback for CLI startup and isolated test executables, by file and
 /// function name.
-const STARTUP_FUNCTIONS: [(&str, &str); 6] = [
+const STARTUP_FUNCTIONS: [(&str, &str); 7] = [
     ("src/tui/bootstrap.rs", "capture"),
     ("src/cli.rs", "run_arguments"),
     ("src/cli.rs", "color_forced"),
     ("src/tui/interaction_timing.rs", "full_usage_requested"),
     ("src/worker/affinity.rs", "capture"),
     ("src/paths.rs", "home_dir"),
+    // Calls std::path::absolute only on absolute paths, which never getcwd.
+    ("src/paths.rs", "absolute_path"),
 ];
 
 fn runtime_environment_calls(path: &str, source: &str) -> Vec<String> {
