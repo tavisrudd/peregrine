@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1175
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1173 sub's background full runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c311-9b03-73a2-acb3-9cd182644325
+:ADDED: [2026-11-09 Mon 18:27]
+:END:
+#+title: C1175 — Flaky ui_channel test: owner metadata publication count 3 instead of 2
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c311-9b02-73d2-9a2f-a0a949ea1d72
+:ADDED: [2026-11-09 Mon 18:27]
+:END:
+
+Global, the worker test suite. =worker::ui_channel::tests::owner_metadata_precedes_the_doorbell_and_disconnect_is_a_publication= (assertion at =src/worker/ui_channel/tests.rs:30=) failed once with a count of 3 where it expects 2, in one of ten full parallel test runs on 2026-11-09 under heavy host load; it passes alone. The test checks that a worker publishes its owner metadata before ringing the UI doorbell and that a disconnect counts as a publication; an extra publication under load suggests a wake or disconnect from a previous step landing in the counted window, or a shared counter. A flaky test costs every agent a full rerun behind the build lock. Target: the test asserts the ordering property without depending on timing, or the extra publication is shown to be a real production bug. Reuse the approach of C1171, which made the listener tests collect late wakes the way the loop does.
+
+Origin: background full runs during C1173, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c311-9b02-73d2-9a2f-a0a872294b4b
+:ADDED: [2026-11-09 Mon 18:27]
+:END:
+
+Allowed paths: =src/worker/ui_channel/tests.rs= and the ui channel test hooks; production code only if a real race is found (stop and report first). Gate: cause named; about 30 runs at 32 test threads under load without a failure.
+
+* TODO Flaky ui_channel test: owner metadata publication count 3 instead of 2
+:PROPERTIES:
+:ID: org:01a1c311-9b02-73d2-9a2f-a0a742ba9e19
+:ADDED: [2026-11-09 Mon 18:27]
+:END:
+
+Find where the third publication comes from and make the test independent of it, or report a production race.

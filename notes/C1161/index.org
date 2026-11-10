@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1161
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Seen in C1149's full workspace run, 2026-11-09; passed 5 of 5 alone
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :ID: org:01a1c224-4379-764d-a3b2-a0c39b8bd71b
 :ADDED: [2026-11-09 Mon 14:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-09 Mon 18:28]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 #+title: C1161 — Flaky executor groups traced-command count test
 #+date: 2026-11-09

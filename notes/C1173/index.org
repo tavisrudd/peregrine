@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1173
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Full workspace run on main, 2026-11-09 17:30: two tests failed together, passed alone
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 18:08]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 18:27]
+  Note: Landed f1a38b637; trace ID nonce was the source
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: full workspace run on main, 2026-11-09.
 
 Allowed paths: =src/tui/interaction_details/tests.rs=, and the report rendering only if the environment-dependent value should not be there. Gate: name which text contained 9999 if it can be found; tests assert on the exact field; both still fail if the hidden value is shown.
 
-* TODO Interaction details tests assert a bare 9999 is absent from the whole report
+* DONE Interaction details tests assert a bare 9999 is absent from the whole report
 :PROPERTIES:
 :ID: org:01a1c2df-21eb-7441-8287-98ae729f9c8b
 :ADDED: [2026-11-09 Mon 17:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 18:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Find what else can print 9999 and narrow both assertions to the field they mean.
