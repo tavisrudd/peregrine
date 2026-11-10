@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1155
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1077 uniform rows migration, design approved by Tavis 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 - Card state TODO → STARTED [2026-11-09 Mon 14:54]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 17:07]
+  Note: Landed on main through f5aaefe7b; follow-up C1172
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -72,10 +76,15 @@ Stop and report if: a needed change falls outside the slice's paths, or a
 case the decisions do not settle comes up (no content rows added after
 rendering without asking Tavis).
 
-* TODO Card rows rendered from the meta drawer
+* DONE Card rows rendered from the meta drawer
 :PROPERTIES:
 :ID: org:01a1c1f8-cf0c-74bb-b49d-fa69295fd7b0
 :ADDED: [2026-11-09 Mon 13:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 17:07] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Render the card rows from the drawer bytes, port the C901 tests, and remove the owned-target path.
