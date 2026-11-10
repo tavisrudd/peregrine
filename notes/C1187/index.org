@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1187
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1105 review, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c438-88ef-7715-aaef-297852f18ab1
+:ADDED: [2026-11-09 Mon 23:50]
+:END:
+#+title: C1187 — Grammar identity guard and mismatched-grammar hand-off test
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c438-88ef-7715-aaef-2977328baa44
+:ADDED: [2026-11-09 Mon 23:50]
+:END:
+
+Source views, the major-mode object model. C1105 made the tree-sitter grammar its own mode capability: each mode has a =grammar= slot holding a static =mode::Grammar= (a stable name such as "rust" plus the tree-sitter =Language=), and the colour parse hands its parse tree to the outline only when the outline's =Symbols::tree_grammar()= equals the colour grammar (=src/tui/source_view/highlight.rs=). Two grammars are equal when their names match (=src/mode.rs=). Today every grammar is a host static and the names are distinct, so this is safe. Once an extension or a second static uses an existing name with a different =Language= (another version, say), the colour tree would be handed to an outline that walks it with the wrong node-kind ids, and the outline would come out wrong with no error. Nothing tests the mismatched case either: no test checks that an outline whose grammar differs from the colour grammar parses for itself. The card's original "name and version" identity is only partly delivered: the version is reachable through =Language= metadata but is not part of equality, which matters for the runtime registry (C1097) if extensions bring their own grammar versions. Target: equality that cannot confuse two languages (compare the =Language= too, a cheap pointer comparison, or assert in =grammar_names_match_the_parsers_own= that equal names imply equal languages across built-in modes), and a test mode with Rust colours and a Python outline proving the outline parses for itself.
+
+Origin: C1105 review, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c438-88ef-7715-aaef-29760979b4a2
+:ADDED: [2026-11-09 Mon 23:50]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/tests.rs=, the source-view highlight tests; =docs/context/source-view.org= if the identity rule changes. Gate: the two tests; focused tests; fast instruction guard if the comparison changes.
+
+* TODO Grammar identity guard and mismatched-grammar hand-off test
+:PROPERTIES:
+:ID: org:01a1c438-88ef-7715-aaef-29752fd5d84d
+:ADDED: [2026-11-09 Mon 23:50]
+:END:
+
+Guard grammar identity and test the mismatched-grammar hand-off.
