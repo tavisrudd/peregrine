@@ -57,12 +57,10 @@ baseline comes first; the parity spike reuses its harness. The registry
 spike and the effect audit may run beside them; the registry spike follows
 C424, which reshapes mode command registration.
 
-- [[file:../C1097/index.org][C1097]] — Runtime-registered names, commands and modes (after C424 and C1105).
 
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.
 
-- [[file:../C1109/index.org][C1109]] — Extension host crate, compile interface and artifact cache.
 - [[file:../C1110/index.org][C1110]] — Extension engine, pooled instances and deadlines on workers.
 - [[file:../C1111/index.org][C1111]] — Extension manifest, namespace and grants.
 - [[file:../C1112/index.org][C1112]] — Guest outline through the host adapter.
@@ -80,9 +78,7 @@ C1105.
 :END:
 
 - [[file:../C1193/index.org][C1193]] — Word motion stays word motion when a held C-right turns into C-left (likely upstream).
-- [[file:../C1195/index.org][C1195]] — Staged d toggle on a large file shows a shifted frame with a blank top row.
 - [[file:../C1196/index.org][C1196]] — Blank rows at the top after d with point on the first heading (may need a decision).
-- [[file:../C1197/index.org][C1197]] — Moving the cursor during a staged d toggle drops a header-row point.
 
 
 

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1109
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
 :ID: org:01a1b855-dc8a-7779-90fd-8d6018bd9815
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-10 Tue 16:43]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 #+title: C1109 — Extension host crate, compile interface and artifact cache
 #+date: 2026-11-07

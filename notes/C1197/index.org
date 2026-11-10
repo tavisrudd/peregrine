@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1197
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result, 2026-11-10
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :ID: org:01a1c756-dd58-7666-9dcb-467795f36e95
 :ADDED: [2026-11-10 Tue 14:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-10 Tue 16:43]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 #+title: C1197 — Moving the cursor during a staged d toggle drops a header-row point
 #+date: 2026-11-10

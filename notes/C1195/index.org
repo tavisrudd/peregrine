@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1195
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1158 review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :ID: org:01a1c756-dcd1-72f1-80f9-6fe6c454e06b
 :ADDED: [2026-11-10 Tue 14:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-10 Tue 16:43]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 #+title: C1195 — Staged d toggle on a large file shows a shifted frame with a blank top row
 #+date: 2026-11-10
