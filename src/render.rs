@@ -892,13 +892,29 @@ enum RecipeQuery<T> {
 impl RenderOutput {
     /// The borrowed text of a drawn link's target range: the target without
     /// an anchor's `#`, or a card ID itself.
-    pub(crate) fn drawn_target_str<'a>(&self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
-        source.get(drawn.target.0..drawn.target.1)
+    /// A target past `source`, the window's section, is in the document's
+    /// generated text (a card ID on a metadata row): it reads the bound
+    /// preparation's text.
+    pub(crate) fn drawn_target_str<'a>(&'a self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
+        let range = drawn.target.0..drawn.target.1;
+        source.get(range.clone()).or_else(|| {
+            let (revision, base) = self.map_revision.as_ref()?;
+            revision.text(base + range.start..base + range.end)
+        })
     }
     /// A drawn link's target as link following names it
     /// ([`Drawn::target_text`]).
     pub(crate) fn drawn_target(&self, drawn: Drawn, source: &str) -> String {
-        drawn.target_text(source)
+        if source.get(drawn.target.0..drawn.target.1).is_some() {
+            return drawn.target_text(source);
+        }
+        let Some((revision, base)) = self.map_revision.as_ref() else {
+            return drawn.target_text(source);
+        };
+        let Some(text) = revision.text(0..base + drawn.target.1) else {
+            return drawn.target_text(source);
+        };
+        drawn.target_text(&text[*base..])
     }
     /// Moves the position layout `bytes` later, for tests that splice rows.
     #[cfg(test)]
@@ -7693,7 +7709,7 @@ pub(crate) struct RenderInput<'a> {
     pub(crate) todo: Option<&'a TodoKeywords>,
     /// The metadata rows (title and card rows) written above the rows of
     /// `source`, for a render that starts at its document's first byte.
-    pub(crate) meta: Option<MetaRows>,
+    pub(crate) meta: Option<MetaRows<'a>>,
 }
 
 /// The renderer: the fused single pass ([`fused`]) with its arenas, kept
@@ -7874,7 +7890,7 @@ pub(crate) fn render_view_with_source_highlighting_in(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
     todo: Option<&TodoKeywords>,
-    meta: Option<MetaRows>,
+    meta: Option<MetaRows<'_>>,
     theme: &'static faces::ResolvedTheme,
 ) -> RenderOutput {
     let mut out = RenderOutput::default();
@@ -8068,7 +8084,6 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     }
     let card_rows = meta_rows::write::<MAPPED>(
         meta,
-        source,
         literals,
         theme,
         color,
@@ -9795,13 +9810,13 @@ pub(crate) fn render_document_named(
     width: usize,
     color: bool,
 ) -> String {
-    let rows = MetaRows::of(document, document.len());
+    let rows = MetaRows::of(document);
     render_document_with_meta(document, rows, literals, layout, width, color)
 }
 
 fn render_document_with_meta(
     source: &str,
-    meta: Option<MetaRows>,
+    meta: Option<MetaRows<'_>>,
     literals: LiteralView<'_>,
     layout: ParagraphLayout,
     width: usize,

@@ -1797,7 +1797,7 @@ fn readable_glyph_window_rows(
         layout,
         literals: document.literals().view(0..source.len()),
         todo: Some(document.todo_keywords()),
-        meta: MetaRows::of(document, source.len()),
+        meta: MetaRows::of(document),
     };
     let mut production = RenderOutput::default();
     let mut renderer = PositionRenderer::default();

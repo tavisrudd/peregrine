@@ -7,6 +7,7 @@
 //! outline and bat highlighting.
 
 pub(crate) mod actions;
+pub(crate) mod generated;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
@@ -307,6 +308,16 @@ struct PreparedDocument {
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
     literals: Literals,
+    /// Where the file's own text ends; generated text follows it.
+    body_len: usize,
+    generated: Option<generated::Region>,
+}
+
+impl PreparedDocument {
+    /// The prepared text before any generated region.
+    fn body(&self) -> &str {
+        &self.text[..self.body_len]
+    }
 }
 
 /// Loading owns a mode runtime until the buffer interpretation adopts it.
@@ -336,6 +347,10 @@ pub(crate) struct OutlineDocument {
 #[derive(Clone)]
 pub(crate) struct PreparedRevision(Arc<PreparedDocument>);
 impl PreparedRevision {
+    /// Prepared text in `range`, including generated text.
+    pub(crate) fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
+        self.0.text.get(range)
+    }
     pub(crate) fn copied_range(
         &self,
         range: std::ops::Range<usize>,
@@ -393,7 +408,7 @@ impl PreparedPosition {
             prepared.origins.resolve(self.byte)
         };
         origin.or_else(|| {
-            (self.byte == prepared.text.len())
+            (self.byte == prepared.body_len)
                 .then(|| prepared.origins.end_position(self.byte))
                 .flatten()
         })
@@ -564,19 +579,85 @@ impl OutlineDocument {
                 actions,
             },
         );
-        if structure {
-            document.prepare_structure()
-        } else {
-            Ok(document)
+        document.finish_preparation(structure)
+    }
+
+    /// Structure, when asked for or when the mode can generate text from
+    /// it, then the generated region. Org output always reads the
+    /// structure for its metadata rows, so printed Org pays no extra scan.
+    fn finish_preparation(self, structure: bool) -> Result<Self, String> {
+        if !structure && !self.mode.org_source() {
+            return Ok(self);
         }
+        self.prepare_structure()?.attach_generated()
+    }
+
+    /// Append the generated region ([`generated::Region`]) after the
+    /// file's text, with each copy's origin, when the document shows
+    /// generated rows. The text becomes owned; views keep showing the
+    /// file's text only.
+    fn attach_generated(self) -> Result<Self, String> {
+        let Some(built) = generated::Region::build(&self) else {
+            return Ok(self);
+        };
+        let body_len = self.prepared.body_len;
+        let mut text = String::with_capacity(body_len + built.tail.len());
+        text.push_str(self.prepared.body());
+        text.push_str(&built.tail);
+        let runs = built
+            .region
+            .copies()
+            .filter_map(|(prepared, body)| self.prepared.origins.copied_run(body, prepared.start))
+            .collect();
+        let origins = self.prepared.origins.with_generated(&text, runs)?;
+        let Self {
+            prepared,
+            resource,
+            mode,
+            literals,
+            ..
+        } = self;
+        let PreparedDocument {
+            structure,
+            todo,
+            diagnostics,
+            appearance,
+            actions,
+            literals: prepared_literals,
+            ..
+        } = Arc::try_unwrap(prepared).map_err(|_| "preparation is already shared")?;
+        let text = crate::resource::SharedText::from(text);
+        let facts = Arc::new(std::sync::OnceLock::new());
+        let prepared = Arc::new(PreparedDocument {
+            conversion: std::sync::OnceLock::new(),
+            structure,
+            todo,
+            diagnostics,
+            appearance,
+            actions,
+            origins,
+            facts: facts.clone(),
+            text: text.clone(),
+            literals: prepared_literals,
+            body_len,
+            generated: Some(built.region),
+        });
+        Ok(Self {
+            prepared,
+            resource,
+            facts,
+            text: text.section(0..body_len),
+            mode,
+            literals,
+        })
     }
 
     fn prepare_structure(self) -> Result<Self, String> {
         let _stage = crate::event_trace::startup_stage("document structure");
         let permit = crate::worker::WorkerPermit::current();
         let facts = structure::SourceFacts::build_with_context(
-            &self.prepared.text,
-            self.prepared.literals.view(0..self.prepared.text.len()),
+            self.prepared.body(),
+            self.prepared.literals.view(0..self.prepared.body_len),
             &self.prepared.origins,
             self.link_directory(),
             permit.as_ref(),
@@ -629,7 +710,7 @@ impl OutlineDocument {
             .structure
             .get()
             .ok_or_else(|| Arc::<str>::from("Link context is not prepared"))?
-            .link_base(offset)
+            .link_base(self.body_byte(offset))
     }
 
     fn link_directory(&self) -> &Path {
@@ -671,8 +752,8 @@ impl OutlineDocument {
         self.prepared.structure.get_or_init(|| {
             Arc::new(
                 structure::SourceFacts::build_with_context(
-                    &self.prepared.text,
-                    self.prepared.literals.view(0..self.prepared.text.len()),
+                    self.prepared.body(),
+                    self.prepared.literals.view(0..self.prepared.body_len),
                     &self.prepared.origins,
                     self.link_directory(),
                     None,
@@ -692,13 +773,32 @@ impl OutlineDocument {
             .get_or_init(|| match self.prepared.structure.get() {
                 Some(structure) => Arc::clone(&structure.todo),
                 None => {
-                    Arc::new(crate::render::TodoKeywords::scan(&self.prepared.text).into_owned())
+                    Arc::new(crate::render::TodoKeywords::scan(self.prepared.body()).into_owned())
                 }
             })
     }
 
     pub(crate) fn canonical_len(&self) -> usize {
-        self.prepared.text.len()
+        self.prepared.body_len
+    }
+
+    /// The generated region after the file's text, when the document has
+    /// one ([`generated::Region`]).
+    pub(crate) fn generated(&self) -> Option<&generated::Region> {
+        self.prepared.generated.as_ref()
+    }
+
+    /// The raw byte a generated `byte` copies; any other byte as it is.
+    pub(crate) fn body_byte(&self, byte: usize) -> usize {
+        self.generated()
+            .filter(|region| region.contains(byte))
+            .and_then(|region| region.body_byte(byte))
+            .unwrap_or(byte)
+    }
+
+    /// The whole prepared text, generated region included.
+    pub(crate) fn prepared_text(&self) -> &str {
+        &self.prepared.text
     }
 
     pub(crate) fn canonical_range(&self) -> Range<usize> {
@@ -776,7 +876,7 @@ impl OutlineDocument {
                 actions,
             },
         )
-        .prepare_structure()
+        .finish_preparation(true)
     }
 
     /// Provider transformations need origins; built-in mode projections retain
@@ -831,7 +931,7 @@ impl OutlineDocument {
                 actions: content.projection.actions.clone(),
             },
         )
-        .prepare_structure()
+        .finish_preparation(true)
     }
 
     pub(crate) fn diagnostics(&self) -> &[String] {
@@ -895,6 +995,8 @@ impl OutlineDocument {
             actions,
             origins,
             facts: facts.clone(),
+            body_len: text.len(),
+            generated: None,
             text: text.clone(),
             literals: literals.clone(),
         });
@@ -914,7 +1016,7 @@ impl OutlineDocument {
             prepared: self.prepared.clone(),
             resource: self.resource.clone(),
             facts: self.prepared.facts.clone(),
-            text: self.prepared.text.clone(),
+            text: self.prepared.text.section(0..self.prepared.body_len),
             literals: self.prepared.literals.clone(),
             mode: self.mode,
         }

@@ -41,8 +41,12 @@ pub(crate) struct Run {
     pub(crate) source: Arc<Snapshot>,
     pub(crate) mapping: Mapping,
 }
+/// Runs in prepared order. Runs from the second field's index on map a
+/// buffer's generated text ([`super::generated::Region`]): their origins are
+/// metadata for editor handoff, so reverse lookups from a file position
+/// never name them.
 #[derive(Clone, Default)]
-pub(crate) struct Origins(Arc<Vec<Run>>);
+pub(crate) struct Origins(Arc<Vec<Run>>, Option<usize>);
 pub(crate) struct Origin {
     pub(crate) source: Arc<Snapshot>,
     pub(crate) offset: usize,
@@ -108,7 +112,7 @@ impl Origins {
     /// A constant-time proof that all prepared bytes copy this whole snapshot.
     /// The run was validated when prepared; querying it never compares text.
     pub(crate) fn copies_whole(&self, resource: &Arc<ResourceData>, length: usize) -> bool {
-        let [run] = self.0.as_slice() else {
+        let [run] = self.body() else {
             return false;
         };
         run.prepared.start == 0
@@ -141,9 +145,50 @@ impl Origins {
 
     /// Malformed, overlapping or out-of-bounds provider runs are rejected.
     pub(crate) fn new(text: &str, runs: Vec<Run>) -> Result<Self, String> {
-        let value = Self(Arc::new(runs));
+        let value = Self(Arc::new(runs), None);
         value.validate(text)?;
         Ok(value)
+    }
+    /// The runs of the file's own text, before any generated copies.
+    fn body(&self) -> &[Run] {
+        &self.0[..self.1.unwrap_or(self.0.len())]
+    }
+    /// These origins followed by `runs`, which map generated text after
+    /// every existing run and are validated against `text`.
+    pub(crate) fn with_generated(&self, text: &str, runs: Vec<Run>) -> Result<Self, String> {
+        let body = self.body().len();
+        let generated = Self(Arc::new(runs), None);
+        generated.validate(text)?;
+        if let (Some(last), Some(first)) = (self.0.last(), generated.0.first()) {
+            if first.prepared.start < last.prepared.end {
+                return Err("generated runs overlap prepared text".into());
+            }
+        }
+        let mut all = Vec::with_capacity(self.0.len() + generated.0.len());
+        all.extend(self.0.iter().cloned());
+        all.extend(generated.0.iter().cloned());
+        Ok(Self(Arc::new(all), Some(body)))
+    }
+    /// A run mapping `at..at + range.len()` to the bytes `range` of this
+    /// prepared text copy, when `range` lies in one copied run.
+    pub(crate) fn copied_run(&self, range: Range<usize>, at: usize) -> Option<Run> {
+        let index = self
+            .0
+            .partition_point(|run| run.prepared.end <= range.start);
+        let run = self.0.get(index)?;
+        if range.is_empty() || range.start < run.prepared.start || range.end > run.prepared.end {
+            return None;
+        }
+        let Mapping::Copied { start } = run.mapping else {
+            return None;
+        };
+        Some(Run {
+            prepared: at..at + range.len(),
+            source: run.source.clone(),
+            mapping: Mapping::Copied {
+                start: start + range.start - run.prepared.start,
+            },
+        })
     }
     pub(crate) fn validate(&self, text: &str) -> Result<(), String> {
         let mut previous = 0;
@@ -322,7 +367,7 @@ impl Origins {
     /// A cursor may stand just after the final copied character. This is a
     /// position boundary, not a glyph range; gaps and generated ends stay unknown.
     pub(crate) fn end_position(&self, prepared_end: usize) -> Option<Origin> {
-        let run = self.0.last()?;
+        let run = self.body().last()?;
         if run.prepared.end != prepared_end {
             return None;
         }
@@ -372,7 +417,7 @@ impl Origins {
         let mut changed_anchor = None;
         let mut sources = std::collections::HashSet::new();
         let mut found = None;
-        for run in self.0.iter() {
+        for run in self.body() {
             permit.check()?;
             if run.source.path != origin.source.path
                 || run.source.resource.revision != origin.source.resource.revision
@@ -451,7 +496,7 @@ impl Origins {
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Option<usize>, String> {
         let mut found = None;
-        for run in self.0.iter() {
+        for run in self.body() {
             check()?;
             if run.source.path != origin.source.path
                 || !Arc::ptr_eq(&run.source.resource, &origin.source.resource)

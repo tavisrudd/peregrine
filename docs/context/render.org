@@ -121,15 +121,20 @@ prepared content replaces its metadata. State display sanitation happens during
 cold fact preparation. The same drawer's raw =GROUPS= and =DEPENDS_ON= values
 are lent too, with the byte ranges of their keys and values
 (=PropertySpan=), and the state's span. The renderer presents them as the
-metadata rows: a render that starts at its document's first byte gets
-=RenderInput::meta= (=MetaRows::of=, in =src/render/meta_rows.rs=), and both
+metadata rows. They are the buffer's own text (window plan,
+=decision-buffer-text=): preparation copies the title line, the state value
+and the two property lines into a generated region after the file's text
+(=src/document/generated.rs=), and the rows read that region, so with =d=
+on the raw lines and the rows are distinct text with distinct positions. A
+render that starts at its document's first byte gets =RenderInput::meta=
+(=MetaRows::of=, in =src/render/meta_rows.rs=), and both
 renderers write the rows first through =meta_rows::write=, so the viewer, plain
 and =--pretty= output and the reference renderer share one writer and nothing
 is spliced after rendering.
 
 The first of them is an Org file's =Title:= row, from the first =#+title:= line
 with a value (=SourceFacts::title_span=, found in the structural scan) and the
-card's =TODO_STATE= value. =MetaRows::of= leaves it out when the first heading
+card's =TODO_STATE= value. =Region::build= leaves it out when the first heading
 that is not the meta heading already contains the title's display form
 (=SourceFacts::title_label=, prepared once with the headings' titles), ignoring
 case. =#+= is hidden syntax and the keyword's letters are relabelled as the
@@ -146,13 +151,13 @@ matches the body's, but inline faces other than links are not kept: the row
 shows the title in the title face. A title without markup characters copies its
 bytes without the nested render, and a relayout renders a title at most once. Plain output prints the rendered body only, with no title or path line
 (=decision-buffer-text=).
-The title row needs its bytes inside the render's source, so a viewport preview
-slice that ends before a far-down =#+title:= line shows no title row until the
-full render lands. The label is the key relabelled (=:GROUPS:= shows as =Groups:=):
+The rows read the generated region, not the render's source, so a viewport
+preview slice shows them however short it is. The label is the key relabelled (=:GROUPS:= shows as =Groups:=):
 the leading colon is hidden syntax, a letter shown as typed is copied and a
 changed letter or =_= is a one-byte replacement. The value is copied as typed,
 except that spaces between two card IDs (=is_card_id=: =C= and digits) show
-as a =, = replacement. Every glyph therefore has an exact drawer byte, so
+as a =, = replacement. Every glyph therefore has an exact byte in the region, whose copied origin
+is the file's byte, so
 point, search and clicks reach it like any other text. Each card ID is a
 =Drawn::card= link over its own bytes, whose target text
 (=Drawn::target_text=) is the sibling card's =file:../C<ID>/index.org=;
@@ -162,7 +167,7 @@ words at the window width, continuation rows hanging under the value when the
 label takes at most half the row; plain rows never wrap. The rows map to no
 source line, so =source_lines= stays monotone and line lookups skip them;
 byte lookups find them through the provenance runs and the source-order index,
-which sorts a byte shown twice under =d= with the card row first. Other document
+where the region's bytes sort after the file's. Other document
 capabilities default to no card metadata.
 
 Canonical fold planning uses =SourceFacts::folds=, populated in the existing
@@ -442,8 +447,8 @@ inputs count toward the query byte budget.
   ([[file:../../notes/C359/index.org][single bounded position maps]]).
 
 - =src/render/meta_rows.rs=: the =Title:= row and a card document's =Groups:=
-  and =Depends on:= rows, written by both renderers from the file's bytes (see
-  the card metadata note above).
+  and =Depends on:= rows, written by both renderers from the buffer's
+  generated region (see the card metadata note above).
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.
   Document windows use the mapped renderer policy; ordinary headless rendering
@@ -761,10 +766,24 @@ inputs count toward the query byte budget.
   (=Literals=) preserve Markdown code spans, escaped characters and generated
   free text for rendering and link hits. Org and Markdown document capabilities
   retain the existing Markdown-to-Org projection.
+- =src/document/generated.rs=: a buffer's generated text. Org preparation
+  appends a region after the file's text (a newline with no origin, then a
+  copy of each metadata row's line from its hidden syntax to its value end),
+  which makes the prepared text owned. Every document view dereferences to
+  the file's text only, so scans, line facts, folds, search corpora and
+  outlines stop at the file's end; positions, origins and the metadata row
+  writer reach the region. Each copy is a =Mapping::Copied= run, so editor
+  handoff from a rendered row opens the file's line and column. Org printed
+  output builds its structure at preparation, which its metadata rows needed
+  anyway. A link target past a window's section (a card ID on a rendered
+  row) reads the bound preparation's text (=RenderOutput::drawn_target_str=).
 - =src/document/origins.rs=: prepared source ranges retain a shared immutable
   resource snapshot and source path. Copied runs map matching bytes; generated
   runs anchor to an explicit source position. Lookup checks range membership,
-  and reverse lookup rejects repeated ambiguous occurrences. Sections retain
+  and reverse lookup rejects repeated ambiguous occurrences. Generated runs
+  (=Origins::with_generated=) come after the file's runs; reverse lookups,
+  =copies_whole= and the end-of-text rule ignore them, so a file position
+  always names the raw text. Sections retain
   the canonical map rather than becoming new source identities. This is
   preparation metadata; it does not supply the full visible-cell cursor model.
   Initial and watched document admission share the preparing runtime's origin

@@ -85,6 +85,12 @@ impl App {
                 mark.screen_offset,
             )?;
             exact.source_column = column;
+            // Generated rows are front matter, whichever drawer line they
+            // copy.
+            if self.buffer.prepared_document().body_byte(position.byte()) != position.byte() {
+                exact.heading_offset = None;
+                exact.line_in_heading = 0;
+            }
             exact.exact = Some(crate::position::SnapshotPosition::Prepared(
                 position.clone(),
             ));
@@ -122,8 +128,11 @@ impl App {
         );
     }
 
+    /// The line and column of prepared `byte`; a byte of the buffer's
+    /// generated text answers with the raw text it copies.
     pub(in crate::tui) fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
         let document = self.buffer.prepared_document();
+        let byte = document.body_byte(byte);
         let line = document
             .facts()
             .source_line_offsets
@@ -762,3 +771,6 @@ pub(in crate::tui) fn mark_line_and_visual_row(
     }
     Some((line, visual_row))
 }
+
+#[cfg(test)]
+mod tests;

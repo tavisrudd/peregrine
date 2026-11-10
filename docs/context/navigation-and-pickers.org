@@ -2813,7 +2813,9 @@ source. Browser/editor, unregistered controller URI and historical directory
 targets without a working copy report a bounded explanation; relative targets without source correspondence are refused.
 Previewing performs no browser/editor handoff or web fetch.
 A card ID on a card's =Groups:= or =Depends on:= row is ordinary text with
-its own drawer bytes: its preview fact (=PreviewLink=) carries the ID as its
+its own bytes in the buffer's generated region (=src/document/generated.rs=),
+read through the preparation's text because they lie past the window's
+section; its relative base is its drawer twin's. Its preview fact (=PreviewLink=) carries the ID as its
 target with =card= set, is identified by its prepared offset like any source
 link, and asks for the sibling card's =file:../C<ID>/index.org=
 (=render::card_link_target=), which its hover echo shows too. Enter and

@@ -379,12 +379,12 @@ impl App {
         folded: Folds,
     ) -> Self {
         Self::with_literals(
-            OutlineDocument::from_prepared(
+            // Prepared as a projection, so it gets its generated text.
+            OutlineDocument::from_projection(
                 major_mode,
-                crate::resource::ResourceData::new(source.as_bytes().to_vec(), None),
-                source.into(),
-                crate::document::Literals::default(),
-            ),
+                crate::document::Projection::plain(source.into()),
+            )
+            .expect("valid test projection"),
             major_mode.create_runtime(path),
             path,
             width,

@@ -1,0 +1,380 @@
+//! A card's metadata rows are the buffer's generated text (window plan,
+//! =decision-buffer-text=): with `d` on, the raw title line and drawer show
+//! the same file text at other buffer positions, and every position
+//! consumer treats the two as unrelated text.
+
+use crate::tui::cell_map::{CellTarget, Witness};
+use crate::tui::cursor_motion::{CursorCommand, CursorState};
+use crate::tui::cursor_tests::{present, step};
+use crate::tui::motion::VisualPoint;
+use crate::tui::{App, Canvas, Navigation};
+use crossterm::event::KeyModifiers;
+use std::path::Path;
+
+const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C9001\n:TODO_STATE: STARTED\n:GROUPS:   C1154\n:DEPENDS_ON: C1155 C1154\n:END:\n#+title: Fixture card rendered from the title line\n\n* Context\nBody mentions C1154 once.\n";
+
+const PATH: &str = "notes/C9001/index.org";
+
+/// Which text point is on: the file's raw text or the generated rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Copy {
+    Raw,
+    Rendered,
+}
+
+/// A card window at `width` with the metadata toggle on.
+fn card(width: usize) -> Navigation {
+    card_from(CARD, width)
+}
+
+fn card_from(text: &str, width: usize) -> Navigation {
+    let path = Path::new(PATH);
+    let mut nav = Navigation::new(
+        App::new(text, path, width, 30),
+        None,
+        false,
+        path.to_owned(),
+    );
+    toggle_drawers(&mut nav);
+    assert!(nav.app.show_drawers);
+    nav
+}
+
+/// `d`, as the event loop runs it: the named command stages the change and
+/// the window adopts the staged rows.
+fn toggle_drawers(nav: &mut Navigation) {
+    let document = nav.app.buffer.prepared_document().clone();
+    let screen = crate::tui::ScreenSize {
+        width: nav.app.width,
+        height: nav.app.height,
+    };
+    assert_eq!(
+        crate::tui::visibility_dispatch::run_visibility_command(
+            nav,
+            &document,
+            None,
+            crate::tui::keymap::Command::ToggleDrawers,
+            screen,
+            None,
+        ),
+        None
+    );
+    if let Some(stage) = nav.stage_rx.take() {
+        nav.app.adopt_stage(stage.recv().unwrap());
+        crate::tui::visibility_dispatch::run_waiting_command(nav, &document, None, screen);
+    }
+}
+
+/// The first row at or after `from` whose text contains `needle`.
+fn row_with(app: &App, from: usize, needle: &str) -> usize {
+    (from..app.view.source_lines.len())
+        .find(|row| app.view.plain_row(*row).contains(needle))
+        .unwrap_or_else(|| panic!("no row with {needle:?}"))
+}
+
+/// The raw row holding `needle`, below the metadata rows.
+fn raw_row(app: &App, needle: &str) -> usize {
+    row_with(app, app.view.meta_rows, needle)
+}
+
+/// The presented cell of the glyph at `column` of the plain `row`.
+fn cell(app: &App, canvas: &Canvas, witness: &Witness, row: usize, column: usize) -> CellTarget {
+    let screen = witness.body.y + row - witness.top;
+    let target = canvas
+        .positions
+        .pointer_cell(witness, screen, witness.body.x + column)
+        .unwrap_or_else(|| panic!("row {row} column {column} has a presented cell"));
+    assert_eq!(target.row, screen, "{:?}", app.view.plain_row(row));
+    target
+}
+
+/// Put point on the glyph at `column` of `row`, as motion or a click does.
+fn install(nav: &mut Navigation, width: usize, row: usize, column: usize) -> CellTarget {
+    let (canvas, witness) = present(nav, width);
+    let target = cell(&nav.app, &canvas, &witness, row, column);
+    crate::tui::cursor_dispatch::install_stop(
+        &mut nav.app,
+        VisualPoint {
+            witness,
+            target,
+            goal_column: None,
+        },
+        true,
+    );
+    target
+}
+
+fn point_copy(app: &App) -> Copy {
+    let byte = app.source_point().expect("point has a position").byte();
+    if byte > app.buffer.prepared_document().len() {
+        Copy::Rendered
+    } else {
+        Copy::Raw
+    }
+}
+
+/// The row the painted cursor is on, as a content row.
+fn painted_row(nav: &mut Navigation, width: usize) -> usize {
+    let (canvas, witness) = present(nav, width);
+    let (_, row) = canvas.cursor().expect("the cursor is painted");
+    row - witness.body.y + witness.top
+}
+
+/// The painted cursor's column and row.
+fn painted(nav: &mut Navigation, width: usize) -> (usize, usize) {
+    let (canvas, witness) = present(nav, width);
+    let (column, row) = canvas.cursor().expect("the cursor is painted");
+    (column - witness.body.x, row - witness.body.y + witness.top)
+}
+
+/// Apply `command` from the painted cursor, as the key does.
+fn key(nav: &mut Navigation, width: usize, command: CursorCommand) {
+    let (canvas, witness) = present(nav, width);
+    let state = CursorState {
+        target: canvas
+            .cursor()
+            .and_then(|(column, row)| canvas.positions.pointer_cell(&witness, row, column))
+            .expect("the cursor has a cell"),
+        goal_column: None,
+    };
+    let next = step(&canvas, &witness, state, command);
+    crate::tui::cursor_dispatch::install_stop(
+        &mut nav.app,
+        VisualPoint {
+            witness,
+            target: next.target,
+            goal_column: next.goal_column,
+        },
+        true,
+    );
+}
+
+#[test]
+fn motion_walks_every_raw_row_and_both_copies_stay_across_reflow() {
+    for (width, other) in [(100, 54), (54, 100)] {
+        let mut nav = card(width);
+        // Down from the top passes every row, raw drawer lines included.
+        install(&mut nav, width, 0, 0);
+        let last = row_with(&nav.app, 0, "Body mentions");
+        let mut seen = vec![nav.app.cursor];
+        while nav.app.cursor < last {
+            let before = nav.app.cursor;
+            key(&mut nav, width, CursorCommand::NextRow);
+            assert!(nav.app.cursor > before, "Down stuck on row {before}");
+            seen.push(nav.app.cursor);
+        }
+        for needle in [":GROUPS:", ":DEPENDS_ON:", ":END:", "#+title:"] {
+            assert!(
+                seen.contains(&raw_row(&nav.app, needle)),
+                "{needle} at {width}: {seen:?}"
+            );
+        }
+        // And Up back to the top.
+        while nav.app.cursor > 0 {
+            let before = nav.app.cursor;
+            key(&mut nav, width, CursorCommand::PreviousRow);
+            assert!(nav.app.cursor < before, "Up stuck on row {before}");
+        }
+
+        // The card ID on the raw line, then on the rendered row.
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        let id = nav.app.view.plain_row(groups).find("C1154").unwrap();
+        install(&mut nav, width, groups, id);
+        assert_eq!(point_copy(&nav.app), Copy::Raw);
+        for size in [other, width] {
+            nav.app.reflow(size, 30);
+            let row = painted_row(&mut nav, size);
+            assert_eq!(nav.app.cursor, row);
+            assert!(nav.app.view.plain_row(row).contains(":GROUPS:"));
+        }
+        let rendered = row_with(&nav.app, 0, "Groups:");
+        assert!(rendered < nav.app.view.meta_rows);
+        let id = nav.app.view.plain_row(rendered).find("C1154").unwrap();
+        install(&mut nav, width, rendered, id);
+        assert_eq!(point_copy(&nav.app), Copy::Rendered);
+        for size in [other, width] {
+            nav.app.reflow(size, 30);
+            let row = painted_row(&mut nav, size);
+            assert_eq!(nav.app.cursor, row);
+            assert!(nav.app.view.plain_row(row).starts_with("Groups:"));
+        }
+    }
+}
+
+#[test]
+fn a_click_on_either_copy_puts_point_on_that_copy() {
+    use crate::tui::window::MouseTarget;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    for width in [100, 54] {
+        let mut nav = card(width);
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        let depends = raw_row(&nav.app, ":DEPENDS_ON:");
+        let title = raw_row(&nav.app, "#+title:");
+        let rendered = row_with(&nav.app, 0, "Groups:");
+        let at = |row: usize, needle: &str| nav.app.view.plain_row(row).find(needle).unwrap();
+        for (row, column, copy) in [
+            (groups, at(groups, "C1154"), Copy::Raw),
+            (rendered, 1, Copy::Rendered),
+            (depends, at(depends, "C1155"), Copy::Raw),
+            (title, at(title, "title"), Copy::Raw),
+            (title, at(title, "Fixture"), Copy::Raw),
+        ] {
+            let (canvas, witness) = present(&mut nav, width);
+            let target = cell(&nav.app, &canvas, &witness, row, column);
+            let layout = nav.app.frame_layout();
+            nav.app.mouse_in_with_position(
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: target.column as u16,
+                    row: target.row as u16,
+                    modifiers: KeyModifiers::NONE,
+                },
+                layout,
+                MouseTarget::Window(layout.window),
+                Some(VisualPoint {
+                    witness,
+                    target,
+                    goal_column: None,
+                }),
+            );
+            assert_eq!(nav.app.cursor, row, "width {width} column {column}");
+            assert_eq!(point_copy(&nav.app), copy);
+            assert_eq!(painted_row(&mut nav, width), row);
+        }
+    }
+}
+
+#[test]
+fn search_counts_and_lands_on_both_copies() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "C1154".into();
+        nav.app.refresh_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        let rows: Vec<usize> = nav
+            .app
+            .search()
+            .unwrap()
+            .occurrences
+            .occurrences
+            .iter()
+            .map(|occurrence| occurrence.row)
+            .collect();
+        let meta = nav.app.view.meta_rows;
+        let expected = vec![
+            row_with(&nav.app, 0, "Groups:"),
+            row_with(&nav.app, 0, "Depends on:"),
+            raw_row(&nav.app, ":GROUPS:"),
+            raw_row(&nav.app, ":DEPENDS_ON:"),
+            raw_row(&nav.app, "Body mentions"),
+        ];
+        assert_eq!(rows, expected, "width {width}");
+        for (index, row) in expected.iter().copied().enumerate() {
+            if index > 0 {
+                nav.app.move_search_match(1, false);
+            }
+            assert_eq!(nav.app.cursor, row, "match {index} at width {width}");
+            let rendered = row < meta;
+            assert_eq!(
+                point_copy(&nav.app),
+                if rendered { Copy::Rendered } else { Copy::Raw },
+                "match {index}"
+            );
+            assert_eq!(painted_row(&mut nav, width), row, "match {index}");
+        }
+        // Accept on the raw :GROUPS: match; point stays there and moves.
+        nav.app.move_search_match(-2, false);
+        let groups = raw_row(&nav.app, ":GROUPS:");
+        assert_eq!(nav.app.cursor, groups);
+        assert!(nav.app.search_input_command(
+            Some(crate::tui::keymap::Command::MenuAccept),
+            None,
+            None
+        ));
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        assert!(nav.app.search().is_none());
+        assert_eq!(point_copy(&nav.app), Copy::Raw);
+        nav.app.reflow(if width == 100 { 54 } else { 100 }, 30);
+        nav.app.reflow(width, 30);
+        assert_eq!(nav.app.cursor, raw_row(&nav.app, ":GROUPS:"));
+        let before = painted(&mut nav, width);
+        key(&mut nav, width, CursorCommand::ForwardCell);
+        assert_ne!(painted(&mut nav, width), before, "Right moves");
+    }
+}
+
+/// Selecting the raw `#+title` match keeps a painted cursor that moves.
+#[test]
+fn a_raw_title_match_lands_with_a_working_cursor() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "rendered from".into();
+        nav.app.refresh_search();
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        let title = raw_row(&nav.app, "#+title:");
+        for _ in 0..6 {
+            if nav.app.cursor == title {
+                break;
+            }
+            nav.app.move_search_match(1, false);
+        }
+        assert_eq!(nav.app.cursor, title, "the raw title match is selected");
+        assert!(nav.app.search_input_command(
+            Some(crate::tui::keymap::Command::MenuAccept),
+            None,
+            None
+        ));
+        crate::tui::tests::support::settle_document_search(&mut nav.app);
+        assert_eq!(point_copy(&nav.app), Copy::Raw);
+        let (column, row) = painted(&mut nav, width);
+        assert_eq!(row, title, "width {width}");
+        key(&mut nav, width, CursorCommand::ForwardCell);
+        assert_eq!(painted(&mut nav, width), (column + 1, row));
+        key(&mut nav, width, CursorCommand::NextRow);
+        assert!(painted(&mut nav, width).1 > row);
+    }
+}
+
+/// `C-e` and Right reach the end of a rendered row with `d` on.
+#[test]
+fn row_end_and_right_reach_the_end_of_rendered_rows() {
+    for width in [100, 54] {
+        let mut nav = card(width);
+        // The title row wraps at phone width, where its end is a row break.
+        let needles: &[&str] = if width == 100 {
+            &["Title:", "Depends on:"]
+        } else {
+            &["Depends on:"]
+        };
+        for &needle in needles {
+            let row = row_with(&nav.app, 0, needle);
+            let shown = nav.app.view.plain_row(row).to_owned();
+            install(&mut nav, width, row, 3);
+            key(&mut nav, width, CursorCommand::RowEnd);
+            assert_eq!(
+                painted(&mut nav, width),
+                (shown.chars().count(), row),
+                "C-e on {needle:?} at {width}"
+            );
+            assert_eq!(point_copy(&nav.app), Copy::Rendered);
+            install(&mut nav, width, row, 3);
+            let mut columns = vec![painted(&mut nav, width).0];
+            loop {
+                key(&mut nav, width, CursorCommand::ForwardCell);
+                let (column, at) = painted(&mut nav, width);
+                if at != row {
+                    break;
+                }
+                columns.push(column);
+            }
+            let end = shown.chars().count();
+            assert_eq!(
+                columns,
+                (3..=end).collect::<Vec<_>>(),
+                "Right on {needle:?} at {width}"
+            );
+        }
+    }
+}

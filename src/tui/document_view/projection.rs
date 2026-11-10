@@ -235,7 +235,7 @@ impl App {
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
             Some(self.buffer.prepared_document().todo_keywords()),
-            self.meta_rows(starts, source.len()),
+            self.meta_rows(starts),
             theme,
         );
         let local_line = anchor_line - first_line + 1;
@@ -989,13 +989,14 @@ impl App {
         }
     }
 
-    /// The metadata rows of a render of `len` bytes from this buffer's first
-    /// byte, when `starts` says it begins there.
-    fn meta_rows(&self, starts: bool, len: usize) -> Option<crate::render::MetaRows> {
+    /// The metadata rows of a render from this buffer's first byte, when
+    /// `starts` says it begins there. They read the buffer's generated
+    /// text, so a slice of any length shows them.
+    fn meta_rows(&self, starts: bool) -> Option<crate::render::MetaRows<'_>> {
         if !starts {
             return None;
         }
-        crate::render::MetaRows::of(self.buffer.prepared_document(), len)
+        crate::render::MetaRows::of(self.buffer.prepared_document())
     }
 
     /// Render this window's source at `render_width`, in place: into the
@@ -1015,7 +1016,11 @@ impl App {
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
-        let meta = self.meta_rows(starts, self.source.len());
+        // Through the buffer field alone, so the rows may borrow it while
+        // the renderer and view are lent mutably.
+        let meta = starts
+            .then(|| crate::render::MetaRows::of(self.buffer.prepared_document()))
+            .flatten();
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.set_conversion_facts(
             self.buffer.prepared_document().conversion_facts(),

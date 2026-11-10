@@ -8,11 +8,19 @@ use crate::folds::Folds;
 /// A card whose title the first heading already holds: card rows only.
 const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Body\n\n* Body\ntext\n";
 
-fn card_rows(source: &str) -> Option<MetaRows> {
+/// The document of `source` as a card file, kept for the test's life so
+/// its rows can borrow it.
+fn card_document(source: &str) -> &'static crate::document::OutlineDocument {
     let path = std::path::Path::new("notes/C1/index.org");
-    let document =
-        crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-    MetaRows::of(&document, source.len())
+    Box::leak(Box::new(crate::document::OutlineDocument::from_source(
+        crate::mode::mode_for(path),
+        source,
+        path,
+    )))
+}
+
+fn card_rows(source: &str) -> Option<MetaRows<'static>> {
+    MetaRows::of(card_document(source))
 }
 
 fn input<'a>(
@@ -58,6 +66,28 @@ fn render(input: &RenderInput<'_>) -> RenderOutput {
     };
     assert_eq!(sourced(&fused), sourced(&reference));
     fused
+}
+
+/// `output` with each source range on the metadata rows, which name the
+/// buffer's generated copy of the lines after `source`, moved onto the raw
+/// bytes of `source` that the copy repeats, so assertions name file bytes.
+fn on_raw(source: &str, mut output: RenderOutput) -> RenderOutput {
+    let document = card_document(source);
+    let raw = |range: std::ops::Range<usize>| {
+        if range.start < source.len() {
+            return range;
+        }
+        let start = document.body_byte(range.start);
+        start..start + range.len()
+    };
+    for run in &mut output.provenance {
+        run.source = raw(run.source.clone());
+    }
+    for drawn in &mut output.drawn {
+        let target = raw(drawn.target.0..drawn.target.1);
+        drawn.target = (target.start, target.end);
+    }
+    output
 }
 
 fn rows(output: &mut RenderOutput) -> Vec<String> {
@@ -110,7 +140,10 @@ fn card_rows_render_from_the_drawer_in_both_renderers() {
 #[test]
 fn every_card_row_glyph_names_its_drawer_byte() {
     let folds = Folds::new();
-    let output = render(&input(CARD, &folds, 100, false, Decorations::Terminal));
+    let output = on_raw(
+        CARD,
+        render(&input(CARD, &folds, 100, false, Decorations::Terminal)),
+    );
     let groups = CARD.find("GROUPS").unwrap();
     let depends = CARD.find("DEPENDS_ON").unwrap();
     let row = &output.text[..output.text.find('\n').unwrap()];
@@ -154,7 +187,10 @@ fn every_card_row_glyph_names_its_drawer_byte() {
 #[test]
 fn card_ids_are_links_to_their_own_bytes() {
     let folds = Folds::new();
-    let output = render(&input(CARD, &folds, 100, true, Decorations::Terminal));
+    let output = on_raw(
+        CARD,
+        render(&input(CARD, &folds, 100, true, Decorations::Terminal)),
+    );
     let groups = CARD.find(":GROUPS: ").unwrap() + ":GROUPS: ".len();
     let depends = CARD.find(":DEPENDS_ON: ").unwrap() + ":DEPENDS_ON: ".len();
     let expected = [
@@ -219,7 +255,10 @@ fn wide_card_rows_wrap_without_cutting_ids() {
 fn values_that_are_not_card_ids_show_as_typed() {
     let folds = Folds::new();
     let source = CARD.replace(":GROUPS: C2, C3", ":GROUPS:  C999,,not-an-id C1/../x");
-    let mut output = render(&input(&source, &folds, 100, true, Decorations::Terminal));
+    let mut output = on_raw(
+        &source,
+        render(&input(&source, &folds, 100, true, Decorations::Terminal)),
+    );
     assert_eq!(rows(&mut output)[0], "Groups: C999,,not-an-id C1/../x");
     let links = output.links_on(0);
     assert_eq!(links.len(), 1, "only the card ID is a link");
@@ -236,38 +275,54 @@ fn card_rows_respect_the_row_limit() {
     assert_eq!(fused.text, "Groups: C2, C3\n");
 }
 
-/// With drawers shown, the drawer's bytes paint twice: in the card rows and
-/// in the raw drawer, where IDs show as typed. A byte alone resolves to the
-/// card row's copy.
+/// With drawers shown, the drawer's lines paint twice: as the card rows,
+/// from the buffer's generated copy, and as the raw drawer, where IDs show
+/// as typed. The two are distinct text: a raw byte resolves to the raw row
+/// and its copy to the card row, before and after a character.
 #[test]
-fn shown_drawer_bytes_resolve_to_the_card_row_copy() {
-    let path = std::path::Path::new("notes/C1/index.org");
-    let document =
-        crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), CARD, path);
+fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
+    let document = card_document(CARD);
     let folds = Folds::new();
     let input = RenderInput {
         show_drawers: true,
         ..input(CARD, &folds, 100, true, Decorations::Terminal)
     };
     let mut output = render(&input);
-    output.bind_positions(&document, 0);
+    output.bind_positions(document, 0);
     output.index_rows();
     let rows: Vec<_> = output.plain_rows().map(str::to_owned).collect();
-    let raw = rows
-        .iter()
-        .position(|row| row.contains(":GROUPS:"))
-        .unwrap_or_else(|| panic!("{rows:?}"));
-    assert!(raw > 1, "{rows:?}");
-    assert!(output.links_on(raw).is_empty(), "raw IDs are not links");
-    for id in ["C2", "C3", "C4", "C5"] {
-        let at = CARD.find(':').unwrap() + CARD[CARD.find(':').unwrap()..].find(id).unwrap();
-        for affinity in [
-            crate::document::Affinity::Before,
-            crate::document::Affinity::After,
-        ] {
-            let position = document.position(at + 1, affinity).unwrap();
-            let row = output.row_for_position(&document, 0, &position);
-            assert!(matches!(row, Some(0 | 1)), "{id} {affinity:?}: {row:?}");
+    let row_of = |needle: &str| {
+        rows.iter()
+            .position(|row| row.contains(needle))
+            .unwrap_or_else(|| panic!("{rows:?}"))
+    };
+    let groups = row_of(":GROUPS:");
+    let depends = row_of(":DEPENDS_ON:");
+    assert!(groups > 1, "{rows:?}");
+    assert!(output.links_on(groups).is_empty(), "raw IDs are not links");
+    let text = document.prepared_text();
+    for (id, raw_row, card_row) in [
+        ("C2", groups, 0),
+        ("C3", groups, 0),
+        ("C4", depends, 1),
+        ("C5", depends, 1),
+    ] {
+        let drawer = CARD.find(":PROPERTIES:").unwrap();
+        let raw = drawer + CARD[drawer..].find(id).unwrap();
+        let copy = CARD.len() + text[CARD.len()..].find(id).unwrap();
+        for (at, row) in [(raw, raw_row), (copy, card_row)] {
+            for (byte, affinity) in [
+                (at, crate::document::Affinity::Before),
+                (at + 1, crate::document::Affinity::Before),
+                (at + 2, crate::document::Affinity::After),
+            ] {
+                let position = document.position(byte, affinity).unwrap();
+                assert_eq!(
+                    output.row_for_position(document, 0, &position),
+                    Some(row),
+                    "{id} {byte} {affinity:?}"
+                );
+            }
         }
     }
 }
@@ -299,7 +354,10 @@ const TITLED: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:TODO_STATE: D
 #[test]
 fn the_title_row_renders_from_the_title_line_and_state() {
     let folds = Folds::new();
-    let mut output = render(&input(TITLED, &folds, 100, true, Decorations::Terminal));
+    let mut output = on_raw(
+        TITLED,
+        render(&input(TITLED, &folds, 100, true, Decorations::Terminal)),
+    );
     let rows = rows(&mut output);
     assert_eq!(
         rows[..2],
@@ -393,7 +451,7 @@ fn title_markup_renders_as_body_text_does() {
                 path,
             );
             let input = RenderInput {
-                meta: MetaRows::of(&document, source.len()),
+                meta: MetaRows::of(&document),
                 ..input(&source, &folds, 200, color, decorations)
             };
             let mut output = render(&input);
@@ -448,7 +506,7 @@ fn the_title_row_shows_only_a_distinct_title() {
             source,
             path,
         );
-        MetaRows::of(&document, source.len()).is_some_and(|rows| rows.title.is_some())
+        MetaRows::of(&document).is_some_and(|rows| rows.title.is_some())
     };
     assert!(!rows("#+title: Alpha\n* Alpha\n"));
     assert!(!rows("#+TITLE: alpha plan\n* ALPHA PLAN\n"));
@@ -499,10 +557,10 @@ fn every_title_glyph_names_its_own_bytes() {
             for width in [12, 30, 200] {
                 let case = format!("{title:?} {color} {decorations:?} {width}");
                 let input = RenderInput {
-                    meta: MetaRows::of(&document, source.len()),
+                    meta: MetaRows::of(&document),
                     ..input(&source, &folds, width, color, decorations)
                 };
-                let output = render(&input);
+                let output = on_raw(&source, render(&input));
                 let title_rows = output
                     .source_lines
                     .iter()

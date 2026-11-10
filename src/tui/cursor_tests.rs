@@ -935,7 +935,13 @@ fn new_window_point_starts_on_the_title_row_so_the_cursor_shows_and_moves() {
         assert_eq!(nav.app.cursor, 0);
         let (column, row) = canvas.cursor().expect("cursor shows on the title row");
         let hit = canvas.cursor_point().expect("cursor has a source point");
-        assert!(hit.byte <= text.find(':').unwrap(), "{hit:?}");
+        // A byte of the buffer's generated copy of the title line.
+        let document = nav.app.buffer.prepared_document();
+        assert!(hit.byte > text.len(), "{hit:?}");
+        assert!(
+            document.body_byte(hit.byte) <= text.find(':').unwrap(),
+            "{hit:?}"
+        );
         let state = CursorState {
             target: canvas.positions.cell_for_hit(&witness, hit).unwrap(),
             goal_column: None,
@@ -967,7 +973,13 @@ fn motion_reaches_every_letter_of_the_title_row() {
     let expected: Vec<_> = (columns[0]..columns[0] + "Title: Two words".len()).collect();
     assert_eq!(columns, expected, "every glyph is a stop");
     let words = text.find("words").unwrap();
-    assert_eq!(state.target.hit.byte, words + "words".len() - 1);
+    assert_eq!(
+        nav.app
+            .buffer
+            .prepared_document()
+            .body_byte(state.target.hit.byte),
+        words + "words".len() - 1
+    );
     // A point with source authority takes no nearest-cell start.
     assert!(nearest_start(
         &nav.app,

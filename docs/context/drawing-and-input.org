@@ -761,7 +761,7 @@ Tree-only views and viewport previews answer with their selected position.
   its captured screen offset when an anchor disappears. Leading metadata rows
   (the =Title:= and card rows) retain their row without inventing a source
   location. A new window's point starts on the first row
-  (=App::start_on_first_row=): those rows are rendered from the file's bytes,
+  (=App::start_on_first_row=): those rows are the buffer's generated text,
   so point there is an ordinary position. A point that is unset on such a row
   still starts its first character or row command from the nearest proven cell
   (=cursor_dispatch::nearest_start=: first cell at or after the row, last at or

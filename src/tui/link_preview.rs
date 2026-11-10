@@ -121,10 +121,13 @@ impl RetainedLink {
     fn fact<'a>(&'a self, app: &'a App) -> Option<PreviewLink<'a>> {
         let target = match &self.owned {
             Some(target) => &**target,
-            None => {
-                let start = self.offset.checked_sub(app.source_byte_base)?;
-                app.source.get(start..start.checked_add(self.len)?)?
-            }
+            // The prepared text, so a card ID in the buffer's generated
+            // text (past the window's section) reads as one in the file's.
+            None => app
+                .buffer
+                .prepared_document()
+                .prepared_text()
+                .get(self.offset..self.offset.checked_add(self.len)?)?,
         };
         Some(PreviewLink {
             target,

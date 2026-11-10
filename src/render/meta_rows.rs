@@ -1,12 +1,15 @@
-//! A document's metadata rows, presented from the file's own bytes: the
-//! `Title:` row of an Org file's `#+title:` line with its card state, then a
-//! card's `Groups:` and `Depends on:` rows from the meta drawer. A label is
-//! its keyword shown with changed case and punctuation, one replacement run
-//! per changed character; values are copied, and the title's markup renders
-//! as body text does, so every glyph on the rows is a stop with an exact
-//! source byte. Only real card IDs and the title's own links are links. Both
-//! renderers write the rows first, through [`write`], so plain output, the
-//! viewer and the reference renderer share them.
+//! A document's metadata rows, presented from its generated text
+//! ([`crate::document::generated::Region`]): the `Title:` row of an Org
+//! file's `#+title:` line with its card state, then a card's `Groups:` and
+//! `Depends on:` rows from the meta drawer. The region copies those lines
+//! after the file's text, so the rows are buffer text of their own, apart
+//! from the raw lines `d` shows. A label is its keyword shown with changed
+//! case and punctuation, one replacement run per changed character; values
+//! are copied, and the title's markup renders as body text does, so every
+//! glyph on the rows is a stop with an exact prepared byte. Only real card
+//! IDs and the title's own links are links. Both renderers write the rows
+//! first, through [`write`], so plain output, the viewer and the reference
+//! renderer share them.
 
 use super::faces;
 use super::provenance::{self, Kind, Run};
@@ -24,57 +27,34 @@ struct TitleRow {
 
 /// The rows a render presents above the document's own rows, in row order:
 /// the title row, then the meta drawer's `GROUPS` and `DEPENDS_ON`. Byte
-/// ranges are in the rendered source.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct MetaRows {
+/// ranges are in `text`, the document's whole prepared text, whose offsets
+/// are the rendered source's: the rows lead only a render that starts at
+/// the document's first byte.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct MetaRows<'a> {
+    text: &'a str,
     title: Option<TitleRow>,
+    /// Where the title value's raw copy starts, for its literal spans.
+    title_literals: usize,
     fields: [Option<PropertySpan>; 2],
 }
 
-impl MetaRows {
-    /// The rows of `document` for a render of its first `source_len` bytes,
-    /// or `None` when it shows none. An Org file's title shows unless the
-    /// first heading already holds it (ignoring case), so the title is not
-    /// read twice.
-    pub(crate) fn of(document: &OutlineDocument, source_len: usize) -> Option<Self> {
-        let card = document.card_metadata();
-        let inside = |span: &PropertySpan| span.key.0 > 0 && span.value.1 <= source_len;
-        let title = document
-            .mode()
-            .org_source()
-            .then(|| document.structure().title_span())
-            .flatten()
-            .filter(|span| span.value.1 <= source_len && distinct(document))
-            .map(|span| TitleRow {
-                span,
-                state: card
-                    .and_then(|card| card.state_span)
-                    .filter(inside)
-                    .map(|state| state.value),
-            });
-        let rows = Self {
+impl<'a> MetaRows<'a> {
+    /// The rows of `document`'s generated region, or `None` when it has
+    /// none.
+    pub(crate) fn of(document: &'a OutlineDocument) -> Option<Self> {
+        let region = document.generated()?;
+        let title = region.title().map(|span| TitleRow {
+            span,
+            state: region.state(),
+        });
+        Some(Self {
+            text: document.prepared_text(),
+            title_literals: title.map_or(0, |title| document.body_byte(title.span.value.0)),
             title,
-            fields: [
-                card.and_then(|card| card.groups_span).filter(inside),
-                card.and_then(|card| card.depends_on_span).filter(inside),
-            ],
-        };
-        (rows.title.is_some() || rows.fields.iter().any(Option::is_some)).then_some(rows)
+            fields: [region.groups(), region.depends_on()],
+        })
     }
-}
-
-/// Whether the document's title says something its first heading does not:
-/// both in their display form, prepared once with the document's structure.
-fn distinct(document: &OutlineDocument) -> bool {
-    let structure = document.structure();
-    let Some(title) = structure.title_label().filter(|title| !title.is_empty()) else {
-        return false;
-    };
-    structure
-        .headings
-        .iter()
-        .find(|heading| !heading.metadata)
-        .is_none_or(|first| !first.title.to_lowercase().contains(&title.to_lowercase()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,7 +356,7 @@ impl Iterator for PieceWords<'_> {
 fn title_glyphs(
     source: &str,
     (start, end): (usize, usize),
-    literals: crate::document::LiteralView<'_>,
+    literals: (crate::document::LiteralView<'_>, usize),
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,
@@ -399,8 +379,8 @@ fn title_glyphs(
     }
     let out = super::title_render::<true>(
         title,
-        start,
-        literals,
+        literals.1,
+        literals.0,
         color,
         layout.decorations,
         &mut || Ok(()),
@@ -678,8 +658,8 @@ impl<const MAPPED: bool> Rows<'_, MAPPED> {
     }
 }
 
-/// Writes the metadata rows of `rows` at the start of a render of `source`,
-/// wrapped to `width` columns, and returns how many rows it wrote, at most
+/// Writes the metadata rows of `rows` at the start of a render, wrapped to
+/// `width` columns, and returns how many rows it wrote, at most
 /// `row_limit`. Coloured rows draw labels in the document keyword face, the
 /// state in its keyword's face, the title in the document title face and
 /// each card ID or title link as a link, pushing its [`Drawn`] entry. Card
@@ -687,8 +667,7 @@ impl<const MAPPED: bool> Rows<'_, MAPPED> {
 /// renders it once.
 #[allow(clippy::too_many_arguments)] // The rows' input and the three output arenas.
 pub(super) fn write<const MAPPED: bool>(
-    rows: Option<MetaRows>,
-    source: &str,
+    rows: Option<MetaRows<'_>>,
     literals: crate::document::LiteralView<'_>,
     theme: &'static faces::ResolvedTheme,
     color: bool,
@@ -702,6 +681,7 @@ pub(super) fn write<const MAPPED: bool>(
     let Some(rows) = rows else {
         return 0;
     };
+    let source = rows.text;
     let mut out = Rows::<MAPPED> {
         text,
         runs,
@@ -718,7 +698,14 @@ pub(super) fn write<const MAPPED: bool>(
     };
     let mut stopped = false;
     if let Some(title) = rows.title.filter(|_| !out.full(0, row_limit)) {
-        let pieces = title_glyphs(source, title.span.value, literals, theme, color, layout);
+        let pieces = title_glyphs(
+            source,
+            title.span.value,
+            (literals, rows.title_literals),
+            theme,
+            color,
+            layout,
+        );
         let text = Text {
             source,
             pieces: &pieces,

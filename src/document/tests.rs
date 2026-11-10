@@ -75,14 +75,21 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /base\n:END:\n[[file:child.org]]\n";
     let path = std::path::Path::new("/project/index.org");
     let resource = crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
-    let prepared = super::OutlineDocument::prepare_resource_with_structure(
-        &crate::mode::ORG_MODE,
-        resource,
-        path,
-        super::Escapes::Dropped,
-        false,
-    )
-    .unwrap();
+    // Org preparation always publishes its structure (its generated rows
+    // need it), so an unprepared document comes from the test constructor.
+    let text = crate::resource::SharedText::prepared(
+        std::borrow::Cow::Borrowed(resource.text().unwrap()),
+        resource.clone(),
+    );
+    let prepared = super::Prepared {
+        document: super::OutlineDocument::from_prepared(
+            &crate::mode::ORG_MODE,
+            resource,
+            text,
+            super::Literals::default(),
+        ),
+        runtime: crate::mode::ORG_MODE.create_runtime(path),
+    };
     assert!(prepared.document.published_structure().is_none());
     assert!(prepared
         .document
@@ -379,11 +386,13 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
 
 #[test]
 fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
-    let path = Path::new("deferred.org");
+    // A mode without generated text; Org prepares its structure for its
+    // generated rows.
+    let path = Path::new("deferred.md");
     let resource =
-        crate::resource::ResourceData::from_file(b"* Heading\nBody\n".to_vec(), None, path);
+        crate::resource::ResourceData::from_file(b"# Heading\nBody\n".to_vec(), None, path);
     let printed = OutlineDocument::prepare_resource_with_structure(
-        &crate::mode::ORG_MODE,
+        crate::mode::mode_for(path),
         resource.clone(),
         path,
         Escapes::Dropped,
@@ -391,7 +400,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
     )
     .unwrap();
     let viewed = OutlineDocument::prepare_resource_with_structure(
-        &crate::mode::ORG_MODE,
+        crate::mode::mode_for(path),
         resource,
         path,
         Escapes::Dropped,
