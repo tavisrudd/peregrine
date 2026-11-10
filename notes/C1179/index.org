@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1179
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1177 sub's loaded runs, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 20:16]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 22:12]
+  Note: Landed 01de6e78a; test-only, hook is cfg(test)
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: C1177's loaded runs, 2026-11-09.
 
 Allowed paths: the two test files, the key-input hangup task's pipe creation if it lacks close-on-exec (report first if production), =src/test_fixtures.rs=. Gate: causes named; about 30 loaded runs at 32 threads without either failing.
 
-* TODO Two listener tests assume a 5 ms sleep or a closed pipe end under load
+* DONE Two listener tests assume a 5 ms sleep or a closed pipe end under load
 :PROPERTIES:
 :ID: org:01a1c373-c83e-72f2-bce6-d6c275aa236b
 :ADDED: [2026-11-09 Mon 20:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 22:12] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Fix the inherited pipe end and replace the 5 ms sleep with an observed wait.

@@ -987,6 +987,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-09 Mon 20:21] [[file:../C1164/index.org][C1164]] — Landed through c4f67ef1b; one session quit-wait owner
 - [2026-11-09 Mon 20:21] [[file:../C1177/index.org][C1177]] — Landed through 61bf6535b; test builds withhold the fallback SIGWINCH
 - [2026-11-09 Mon 22:09] [[file:../C1138/index.org][C1138]] — Landed 9906b11ca
+- [2026-11-09 Mon 22:12] [[file:../C1179/index.org][C1179]] — Landed 01de6e78a; test-only, hook is cfg(test)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
