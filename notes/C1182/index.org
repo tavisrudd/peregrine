@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1182
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1179 loaded runs, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 22:12]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 23:08]
+  Note: Landed 568169d0f
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: C1179's loaded runs, 2026-11-09.
 
 Allowed paths: =src/tui/tests/loop_harness.rs= and the test fixtures it uses; production only if a real race is found (report first). Gate: cause named; about 30 loaded runs at 32 threads without a failure.
 
-* TODO Flaky loop-harness test: hosted discovery after a symlinked launch
+* DONE Flaky loop-harness test: hosted discovery after a symlinked launch
 :PROPERTIES:
 :ID: org:01a1c3de-e076-77be-908a-40508ea5a02e
 :ADDED: [2026-11-09 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 23:08] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Reproduce under load, name the cause, fix the test's wait.
