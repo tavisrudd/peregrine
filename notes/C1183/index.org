@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1183
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1179 loaded runs, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-09 Mon 23:06]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-10 Tue 00:06]
+  Note: Landed fc8d8c7e9; source allocation flake split to C1188
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -37,10 +41,15 @@ Origin: C1179's loaded runs, 2026-11-09.
 
 Allowed paths: the loop-harness tests, the allocation regression tests and their fixtures (including =test_fixtures= state-directory setup); production only if a real race is found (report first). Gate: causes named; about 30 loaded runs at 32 threads without a failure of either test.
 
-* TODO Flaky loop-harness test: document palette cursor matches binding
+* DONE Flaky loop-harness test: document palette cursor matches binding
 :PROPERTIES:
 :ID: org:01a1c3de-e0bd-72a4-af98-c66add014416
 :ADDED: [2026-11-09 Mon 22:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 00:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Reproduce under load, name the causes, fix the tests.
@@ -76,10 +85,15 @@ in 2 of them, each with six allocations on one counted pass (=Up= once,
 candidate is a background source job from warm-up completing inside a
 counted pass. Left open.
 
-* TODO Isolated loop-harness tests write the user's real state directory
+* DONE Isolated loop-harness tests write the user's real state directory
 :PROPERTIES:
 :ID: org:01a1c410-ef41-73fc-a496-a71f21623ef2
 :ADDED: [2026-11-09 Mon 23:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 00:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 =document_palette_cursor_matches_binding= runs isolated with no fixture
