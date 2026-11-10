@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1178
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1156 re-review finding 1, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c334-5460-7501-bb8a-c4ecdf9c405a
+:ADDED: [2026-11-09 Mon 19:05]
+:DEPENDS_ON: C1156
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1156 [2026-11-09 Mon 19:05]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:END:
+#+title: C1178 — Title row show-or-hide decision goes stale on a theme change
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c334-5460-7501-bb8a-c4ebb2b4ed4d
+:ADDED: [2026-11-09 Mon 19:05]
+:END:
+
+Org documents with a =#+title:= line, in the viewer. Whether the =Title:= row shows is decided once, in the structure scan, from the title's display form (=SourceFacts::title_label= in =src/document/structure.rs=, C1156), which depends on the theme's hide-emphasis-markers setting through =faces::current()=. Switching theme in the theme picker does not rescan the document, so for a title such as =*Alpha*= over a heading =* Alpha= the row stays hidden after switching to a theme that shows markers, until the file is reopened; the row itself renders with the live theme. Two nits from the same review: the =x = prefix of the nested title render (=render.rs=, =title_render=) is written separately from =TITLE_LEAD=, and the =title_render= doc comment and =docs/context/render.org= claim every caller passes its literal spans while =title_label= and =plain_title_text_in= pass none; a =card_rows= local keeps the old name. Target: the decision follows the live theme (invalidate the prepared structure, or the title facts, when the hides-markers generation changes), the prefix derives from one constant, and the docs state the literal-span callers exactly.
+
+Origin: C1156 re-review, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c334-5460-7501-bb8a-c4eaf0d7f8cf
+:ADDED: [2026-11-09 Mon 19:05]
+:END:
+
+Allowed paths: =src/document/structure.rs=, =src/render.rs= (=title_render= and its callers), the theme activation path that would invalidate, their tests, =docs/context/render.org=. Gate: a test that switching hide-emphasis-markers shows or hides the row without reopening; the byte-mapping test still passes.
+
+* TODO Title row show-or-hide decision goes stale on a theme change
+:PROPERTIES:
+:ID: org:01a1c334-5460-7501-bb8a-c4e95ec3635b
+:ADDED: [2026-11-09 Mon 19:05]
+:END:
+
+Make the title-row decision follow the live theme and tidy the two nits.
