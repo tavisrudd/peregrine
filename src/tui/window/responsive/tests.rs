@@ -445,3 +445,25 @@ fn a_grown_minibuffer_takes_the_rows_above_its_prompt_or_echo() {
         }
     }
 }
+
+/// `M-x` at phone width: names in full beside a short key column, which
+/// disappears when not even three cells fit.
+#[test]
+fn command_palette_key_column_at_phone_width() {
+    let columns = ResponsivePolicy::key_name_columns(54, 50, 20, 30);
+    assert_eq!(
+        columns,
+        presentation::KeyNameColumns {
+            key: 18,
+            detail: false
+        }
+    );
+    let columns = ResponsivePolicy::key_name_columns(54, 50, 20, 47);
+    assert_eq!(
+        columns,
+        presentation::KeyNameColumns {
+            key: 0,
+            detail: false
+        }
+    );
+}

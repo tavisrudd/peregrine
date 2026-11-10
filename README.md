@@ -817,6 +817,13 @@ their own viewport-based layout. When a table cannot fit even its borders and
 one cell per column, its rows are clipped at the right edge instead of wrapping
 into invisible columns. This also applies to printed tables at `--width`.
 
+An Org table under `#+attr_pere: :key-column t` lists keys in its first column,
+as the tables of `*help*` do. On a narrow frame that column yields to the last
+one: the last column keeps a readable width, and the first column narrows to a
+minimum within which its long entries wrap. On a wide frame the table lays out
+as any other. Other properties may share the line, and `:key-column nil` turns
+it off.
+
 Framed Org block content wraps inside its frame. The `↪` continuation sigil
 has one separating space; if a source space falls at the wrap boundary, that
 space supplies the gap instead of adding a second one.
@@ -1048,6 +1055,10 @@ table under each, and the mouse and the few keys the views read directly.
 header like any other, and `q`, `ESC` or `C-g` goes back to the buffer it was
 opened from; `?` on `*help*` stays there. `M-x describe-bindings` opens
 `*help*` as `?` does.
+
+On a narrow frame, such as a phone, the key column of each table yields to the
+descriptions as the key column of `M-x` does: the descriptions keep a readable
+width, and long keys such as mouse bindings wrap within a narrower key column.
 
 Its section links navigate within the same help buffer with Enter or a click.
 Find-file from help starts in the directory where the viewer was launched,

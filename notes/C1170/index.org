@@ -44,3 +44,34 @@ Allowed paths: =src/tui/help.rs=, the shared key-column rule, their tests, =READ
 :END:
 
 Cap or wrap the help key column at narrow widths through the rule M-x already uses.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c3da-80bf-725e-80a9-7e52719d8de7
+:ADDED: [2026-11-09 Mon 22:07]
+:END:
+
+The key-column rule of =M-x= is now one function, =key_column_cells= in the neutral module
+=src/key_column.rs= (the renderer may not import from the TUI), which
+[[file-rev:0e5ab217:src/tui/window/responsive/presentation.rs][ResponsivePolicy::key_name_columns]]
+now calls:
+the text beside the keys keeps a reserve, the key column shrinks to the cells
+left, and below its minimum a =KeyColumnFloor= option decides. =M-x= drops the
+column (=Drop=, unchanged behaviour); =*help*= keeps it at its minimum and lets
+long keys wrap (=Keep=), because help must list every key.
+
+=*help*= is Org rendered by the generic table layout, and its text does not
+depend on the frame width, so the rule applies at render time.
+=OrgBlock::KeyTable= writes the affiliated keyword =#+attr_pere: :key-column t=
+above each binding table. Both table emitters read the =#+attr_pere:= lines
+above a table as Org attribute lists (other properties and several lines are
+fine; =nil= turns it off) and, after the ordinary fit, narrow the first column
+so the description keeps 28 cells, with a 16-cell key minimum that holds keys
+such as =<document-link>,= and =<down-mouse-1>,= whole. Tables without the
+property, and every table on a desktop frame, keep the generic fit. Users may
+put the keyword on their own tables (README, Reflow).
+
+At 54 columns the descriptions now take about 28 cells instead of 24, and the
+long mouse keys such as =<modeline-filename> <down-mouse-1>= wrap inside the
+key column; =<modeline-filename>= itself breaks across two rows, which is the
+cost of the description reserve.

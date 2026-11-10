@@ -19,6 +19,7 @@ pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeH
 pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
 use table::table_layouts;
+pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};

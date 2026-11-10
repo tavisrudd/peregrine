@@ -2,6 +2,7 @@
 //! Callers measure text and retain formatting, caches and feature state.
 
 use super::ResponsivePolicy;
+use crate::key_column::{key_column_cells, KeyColumnFloor, KeyColumnRule};
 
 /// [`ResponsivePolicy::key_name_columns`]: the key column's cells (zero
 /// drops it with its separator) and whether the detail column shows.
@@ -121,7 +122,9 @@ impl ResponsivePolicy {
     /// keeps priority: the detail shows only on frames at least 56 columns
     /// wide and keeps a minimum of its own there, the key column shrinks to
     /// the space left (its long keys then elide), and it disappears when
-    /// even a short key no longer fits beside the widest name.
+    /// even a short key no longer fits beside the widest name
+    /// ([`crate::key_column::key_column_cells`] with
+    /// [`KeyColumnFloor::Drop`]).
     pub(in crate::tui) fn key_name_columns(
         frame_columns: usize,
         row_cells: usize,
@@ -133,15 +136,13 @@ impl ResponsivePolicy {
         /// The narrowest key column worth showing: `x b`, `M-r`.
         const KEY_CELLS: usize = 3;
         let detail = frame_columns >= 56;
-        let reserved = name_cells + 2 + if detail { 2 + DETAIL_CELLS } else { 0 };
-        let budget = row_cells.saturating_sub(reserved);
-        let key = key_cells.min(budget);
+        let rule = KeyColumnRule {
+            reserved: name_cells + 2 + if detail { 2 + DETAIL_CELLS } else { 0 },
+            min_cells: KEY_CELLS,
+            floor: KeyColumnFloor::Drop,
+        };
         KeyNameColumns {
-            key: if key < key_cells.min(KEY_CELLS) {
-                0
-            } else {
-                key
-            },
+            key: key_column_cells(row_cells, key_cells, rule),
             detail,
         }
     }

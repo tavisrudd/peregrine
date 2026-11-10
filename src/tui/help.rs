@@ -434,10 +434,11 @@ fn area_order(command: Command) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// A table of `rows` with its header row.
+/// A table of `rows` with its header row. Its key column yields to the
+/// descriptions on narrow frames, by the rule `M-x` uses for its keys.
 fn table(rows: impl IntoIterator<Item = Vec<OrgText>>) -> OrgBlock {
     let header = vec![OrgText::from("Keys"), OrgText::from("Command")];
-    OrgBlock::Table(std::iter::once(header).chain(rows).collect())
+    OrgBlock::KeyTable(std::iter::once(header).chain(rows).collect())
 }
 
 /// A link to the `*help*` heading `title`.

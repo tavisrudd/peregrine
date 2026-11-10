@@ -624,3 +624,61 @@ fn escaped_pipes_keep_columns_source_rows_and_wrapped_link_ownership() {
         }
     }
 }
+
+#[test]
+fn key_column_yields_to_the_described_text_on_narrow_frames() {
+    // Phone width: the fitted key column shrinks so the text keeps 28 cells.
+    let mut widths = [19, 24];
+    yield_key_column(&mut widths, 200, 51);
+    assert_eq!(widths, [16, 28]);
+    // A desktop frame leaves a fitted layout alone.
+    let mut widths = [25, 65];
+    yield_key_column(&mut widths, 200, 97);
+    assert_eq!(widths, [25, 65]);
+    // Too narrow even for that: the keys keep their minimum and wrap.
+    let mut widths = [20, 10];
+    yield_key_column(&mut widths, 200, 37);
+    assert_eq!(widths, [16, 14]);
+    // Short text never takes more than its longest cell.
+    let mut widths = [30, 10];
+    yield_key_column(&mut widths, 10, 51);
+    assert_eq!(widths, [30, 10]);
+}
+
+#[test]
+fn key_column_attribute_marks_only_the_table_below_it() {
+    let source = format!("* H\n{KEY_COLUMN_ATTRIBUTE}\n#+name: keys\n| a | b |\n\n| c | d |\n");
+    let first = source.find("| a").unwrap();
+    let second = source.find("| c").unwrap();
+    assert!(table_has_key_column(&source, first));
+    assert!(!table_has_key_column(&source, second));
+    assert!(!table_has_key_column("| a | b |\n", 0));
+}
+
+/// The keyword's value is an Org attribute list: other properties, spacing,
+/// case and several attribute lines do not hide the property.
+#[test]
+fn key_column_attribute_is_read_as_an_attribute_list() {
+    let marked = |above: &str| {
+        let source = format!("{above}| a | b |\n");
+        table_has_key_column(&source, source.find("| a").unwrap())
+    };
+    assert!(marked("#+attr_pere: :key-column t :foo bar\n"));
+    assert!(marked("#+ATTR_PERE:   :foo bar   :key-column   yes\n"));
+    assert!(marked(
+        "#+attr_pere: :key-column t\n#+attr_pere: :foo bar\n"
+    ));
+    assert!(marked(
+        "#+attr_pere: :foo bar\n#+caption: Keys\n#+attr_pere: :key-column t\n"
+    ));
+    assert!(!marked("#+attr_pere: :key-column nil\n"));
+    assert!(!marked("#+attr_pere: :key-column :foo bar\n"));
+    assert!(!marked("#+attr_pere: :key-column\n"));
+    assert!(!marked("#+attr_html: :key-column t\n"));
+    // The line nearest the table wins.
+    assert!(!marked(
+        "#+attr_pere: :key-column t\n#+attr_pere: :key-column nil\n"
+    ));
+    // A blank line ends the affiliated keywords.
+    assert!(!marked("#+attr_pere: :key-column t\n\n"));
+}

@@ -127,6 +127,10 @@ pub(crate) enum OrgBlock {
     List(Vec<OrgText>),
     /// A table; the first row is the header.
     Table(Vec<Vec<OrgText>>),
+    /// A table whose first column lists keys: written after
+    /// [`crate::render::KEY_COLUMN_ATTRIBUTE`], so on narrow frames the
+    /// keys yield their width to the text they describe.
+    KeyTable(Vec<Vec<OrgText>>),
 }
 
 impl OrgNode {
@@ -376,19 +380,27 @@ fn write_block(writer: &mut Writer, block: &OrgBlock) {
                 writer.out.push('\n');
             }
         }
-        OrgBlock::Table(rows) => {
-            for (index, row) in rows.iter().enumerate() {
-                writer.out.push('|');
-                for cell in row {
-                    writer.out.push(' ');
-                    write_text(writer, cell, false, true);
-                    writer.out.push_str(" |");
-                }
-                writer.out.push('\n');
-                if index == 0 && rows.len() > 1 {
-                    writer.out.push_str("|-\n");
-                }
-            }
+        OrgBlock::KeyTable(rows) => {
+            writer.out.push_str(crate::render::KEY_COLUMN_ATTRIBUTE);
+            writer.out.push('\n');
+            write_table(writer, rows);
+        }
+        OrgBlock::Table(rows) => write_table(writer, rows),
+    }
+}
+
+/// `rows` as an Org table; the first row is the header.
+fn write_table(writer: &mut Writer, rows: &[Vec<OrgText>]) {
+    for (index, row) in rows.iter().enumerate() {
+        writer.out.push('|');
+        for cell in row {
+            writer.out.push(' ');
+            write_text(writer, cell, false, true);
+            writer.out.push_str(" |");
+        }
+        writer.out.push('\n');
+        if index == 0 && rows.len() > 1 {
+            writer.out.push_str("|-\n");
         }
     }
 }

@@ -19,6 +19,7 @@ mod headless;
 #[cfg(test)]
 mod import_guard;
 mod input_safety;
+mod key_column;
 mod latex;
 mod loading;
 mod mode;

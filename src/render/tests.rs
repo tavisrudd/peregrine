@@ -5505,3 +5505,37 @@ fn outline_rows_keep_link_cells_and_original_targets() {
     assert!(plain.contains("Link"));
     assert!(link.end > link.start);
 }
+
+/// A table under the key-column attribute keeps a readable description at
+/// phone width in the fused pass, coloured and plain, and in the reference
+/// renderer.
+#[test]
+fn key_column_tables_keep_a_readable_description_at_phone_width() {
+    let long = "a description long enough to wrap over several rows of a narrow table";
+    let source = format!(
+        "* Keys\n\n{}\n| Keys | Command |\n|-\n\
+         | <modeline-filename> <down-mouse-1>, <modeline-filename> <mouse-1> \
+         | core/mouse-drag-vertical-line — {long} |\n",
+        super::KEY_COLUMN_ATTRIBUTE
+    );
+    let description_cells = |text: &str| {
+        let row = text
+            .lines()
+            .find(|line| line.contains("Command"))
+            .unwrap_or_else(|| panic!("{text}"));
+        let parts: Vec<_> = row.split('│').collect();
+        assert_eq!(parts.len(), 4, "{text}");
+        unicode_width::UnicodeWidthStr::width(parts[2])
+    };
+    for text in [
+        pere_text::strip_ansi(&render(&source, 54, true)),
+        render(&source, 54, false),
+        reference_text(&source, 54),
+    ] {
+        assert!(description_cells(&text) >= 30, "{text}");
+        assert!(!text.contains("attr_pere"), "{text}");
+    }
+    // Without the attribute the same table keeps the generic fit.
+    let plain_table = source.replace(super::KEY_COLUMN_ATTRIBUTE, "");
+    assert!(description_cells(&render(&plain_table, 54, false)) < 30);
+}

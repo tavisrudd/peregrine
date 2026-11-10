@@ -129,13 +129,87 @@ pub(super) fn table_needs_clipping(columns: usize, available: usize) -> bool {
     columns.saturating_mul(4).saturating_add(1) > available
 }
 
+/// The affiliated keyword `OrgBlock::KeyTable` writes to mark the next
+/// table's first column as keys, which yield their width to the text beside
+/// them on narrow frames ([`yield_key_column`]). Any `#+attr_pere:` line
+/// above a table may carry the property ([`table_has_key_column`]).
+pub(crate) const KEY_COLUMN_ATTRIBUTE: &str = "#+attr_pere: :key-column t";
+
+/// Whether the affiliated `#+attr_pere:` keywords right above the table
+/// that starts at `table_start` set `:key-column` to a value other than
+/// `nil`. Each line's value is an Org attribute list; when several lines
+/// set the property, the one nearest the table wins.
+pub(super) fn table_has_key_column(source: &str, table_start: usize) -> bool {
+    const KEYWORD: &str = "#+attr_pere:";
+    for line in source
+        .get(..table_start)
+        .unwrap_or_default()
+        .lines()
+        .rev()
+        .take_while(|line| line.trim_start().starts_with("#+"))
+    {
+        let line = line.trim_start();
+        let Some(keyword) = line.get(..KEYWORD.len()) else {
+            continue;
+        };
+        if !keyword.eq_ignore_ascii_case(KEYWORD) {
+            continue;
+        }
+        let mut words = line[KEYWORD.len()..].split_whitespace();
+        let mut setting = None;
+        while let Some(word) = words.next() {
+            if word.eq_ignore_ascii_case(":key-column") {
+                let value = words.next();
+                setting = Some(value.is_some_and(|value| {
+                    !value.starts_with(':') && !value.eq_ignore_ascii_case("nil")
+                }));
+            }
+        }
+        if let Some(on) = setting {
+            return on;
+        }
+    }
+    false
+}
+
+/// Narrow a fitted key column so the last column (the text the keys
+/// describe) keeps a readable width, through the key-column rule `M-x`
+/// uses. Unlike `M-x`, the column never disappears: it keeps a minimum
+/// width and its long keys wrap, so every key stays listed. `natural_last`
+/// is the last column's longest cell.
+fn yield_key_column(widths: &mut [usize], natural_last: usize, available: usize) {
+    /// Cells the described text keeps before the key column shrinks.
+    const TEXT_CELLS: usize = 28;
+    /// The narrowest key column: `<document-link>,` and `<down-mouse-1>,`
+    /// fit whole.
+    const KEY_CELLS: usize = 16;
+    let [key, middle @ .., last] = widths else {
+        return;
+    };
+    let budget = available.saturating_sub(3 * (middle.len() + 2) + 1);
+    let middle_cells = middle.iter().sum::<usize>();
+    let rule = crate::key_column::KeyColumnRule {
+        reserved: middle_cells + natural_last.min(TEXT_CELLS),
+        min_cells: KEY_CELLS,
+        floor: crate::key_column::KeyColumnFloor::Keep,
+    };
+    let narrowed = crate::key_column::key_column_cells(budget, *key, rule).max(1);
+    if narrowed < *key {
+        *key = narrowed;
+        let room = budget.saturating_sub(middle_cells + narrowed);
+        *last = (*last).max(room.min(natural_last)).max(1);
+    }
+}
+
 /// Choose one fallback for both table emitters, preserving ordinary fitting.
+/// A `key_column` table's first column yields to its last ([`yield_key_column`]).
 pub(super) fn layout_table_widths(
     widths: &mut [usize],
     mins: &[usize],
     available: usize,
     clip_available: usize,
     centered: bool,
+    key_column: bool,
 ) -> bool {
     let clipped = table_needs_clipping(widths.len(), clip_available);
     if clipped {
@@ -143,7 +217,11 @@ pub(super) fn layout_table_widths(
             *width = (*width).max(1);
         }
     } else {
+        let natural_last = widths.last().copied().unwrap_or(0);
         fit_table_widths(widths, mins, available);
+        if key_column {
+            yield_key_column(widths, natural_last, available);
+        }
         if centered {
             expand_centered_table(widths, available);
         }
@@ -371,6 +449,7 @@ pub(super) fn table_layouts(
             available.saturating_sub(indent),
             clip_width.saturating_sub(if plain { 0 } else { indent }),
             centered,
+            table_has_key_column(source, first),
         );
         let width_start = layouts.widths.len();
         let width_len = widths.len();

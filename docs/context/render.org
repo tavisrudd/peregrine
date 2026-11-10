@@ -602,7 +602,16 @@ inputs count toward the query byte budget.
   and rows. Both emitters use the shared structural-floor decision and row
   clipping. The fallback keeps natural column widths and clips complete
   displayed cells and their source and link authority at the requested edge;
-  ordinary fitting and wrapping remain in use above the floor. Its shared
+  ordinary fitting and wrapping remain in use above the floor. A table whose
+  affiliated =#+attr_pere:= attribute lists set =:key-column= to a non-=nil= value
+  (=OrgBlock::KeyTable= writes =KEY_COLUMN_ATTRIBUTE=, =#+attr_pere: :key-column t=,
+  for =*help*='s binding tables) lists keys
+  in its first column: after the ordinary fit, =yield_key_column= narrows that
+  column through the key-column rule =M-x= uses (=key_column_cells= in the
+  neutral =src/key_column.rs=, which the import guard keeps out of the TUI), so the last column keeps a readable width on narrow frames while long
+  keys wrap (28 description cells, a 16-cell key minimum); on wide frames the
+  fit is unchanged. Both emitters read the keyword
+  through =table_has_key_column=. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
   in both width measurement and row painting; it allocates nothing and searches
   only the current row's markup. It also skips =LiteralKind::Protected= spans (kind

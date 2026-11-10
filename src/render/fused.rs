@@ -3442,6 +3442,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     indent
                 }),
             ctx.centered && !ctx.layout.decorations.is_plain(),
+            super::table::table_has_key_column(source, start),
         );
         if self.last_visible_was_table && !self.text.ends_with("\n\n") {
             super::push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(

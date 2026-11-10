@@ -264,8 +264,13 @@ fn help_renders_as_an_org_buffer_at_phone_width() {
             );
         }
         if width >= 54 {
-            let plain = app.plain_rows().join(" ");
-            assert!(plain.contains("Move point down a"), "{width}");
+            // The description reads on across its wrapped rows.
+            let plain = app.plain_rows().join(" ").replace(['│', '↪'], " ");
+            let words: Vec<_> = plain.split_whitespace().collect();
+            assert!(
+                words.join(" ").contains("Move point down a line"),
+                "{width}"
+            );
         }
     }
 }
@@ -484,4 +489,49 @@ fn unbound_rows_of_org_rust_and_directory_help() {
             "recenter-or-reload",
         ])
     );
+}
+
+/// At phone width the long mouse keys of the binding tables yield to the
+/// descriptions, which keep a readable width; on a desktop frame the key
+/// column is as wide as before.
+#[test]
+fn help_descriptions_keep_a_minimum_width_at_phone_width() {
+    let text = help_for("a.org");
+    assert!(text.contains(&format!(
+        "{}\n| Keys | Command |",
+        crate::render::KEY_COLUMN_ATTRIBUTE
+    )));
+    let path = Path::new(crate::mode::HELP_PATH);
+    let cells = |width| {
+        let app = crate::tui::App::new(&text, path, width, 30);
+        app.plain_rows()
+            .iter()
+            .filter(|line| line.matches('│').count() == 3)
+            .map(|line| {
+                let parts: Vec<_> = line.split('│').collect();
+                (
+                    unicode_width::UnicodeWidthStr::width(parts[1]),
+                    unicode_width::UnicodeWidthStr::width(parts[2]),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let phone = cells(54);
+    assert!(!phone.is_empty());
+    for (key, description) in &phone {
+        // The cells hold one space of padding on each side; a table under a
+        // second-level heading has one cell less.
+        assert!(*description >= 27 + 2, "{key} {description}");
+    }
+    // The minimum key column holds a mouse event whole.
+    let app = crate::tui::App::new(&text, path, 54, 30);
+    assert!(
+        app.plain_rows()
+            .iter()
+            .any(|line| line.contains("<down-mouse-1>")),
+        "{:?}",
+        app.plain_rows()
+    );
+    let desktop = cells(100);
+    assert!(desktop.iter().any(|(key, _)| *key > 16 + 2), "{desktop:?}");
 }
