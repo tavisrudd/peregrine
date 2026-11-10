@@ -1351,7 +1351,11 @@ and colour follow the source-view wrap sigil under card C895).
   doorbell wait on mains power and the kernel socket wait on battery or in
   Low Power Mode. The power source and Low Power Mode are read once, off the
   UI thread, at startup; until that answer arrives the kernel wait is used.
-  The activity window on macOS is one second, not three. Where the CPU has
+  The activity window on macOS is one second, not three. Amended by Tavis
+  the same day after the Mac check (keys on battery took about twenty times
+  longer on the kernel wait): plain battery also uses the doorbell wait, with
+  a 500 ms window (the length is the supervisor's call); only Low Power Mode
+  keeps the kernel wait. Where the CPU has
   =FEAT_WFxT=, the wait uses =WFET= with the slice deadline as its timeout;
   otherwise =WFE= with the deadline read from =CNTVCT_EL0=. Evidence: the
   C1142 probe, where the kernel wake's p99 was 5 to 9 ms and =WFE='s under

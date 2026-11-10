@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1142
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,13 @@
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state STARTED → WAITING [2026-11-10 Tue 15:37]
   Note: Backend landed through 5ce8de403; waiting on Tavis's Mac check on mains and battery
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state WAITING → TODO [2026-11-10 Tue 16:00]
+  Note: Tavis: WFE on battery with a shorter window
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state TODO → STARTED [2026-11-10 Tue 16:00]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -176,10 +183,15 @@ by other load. Conclusion (supervisor): QoS demotion does not lower the cost,
 so battery and Low Power Mode keep the kernel wait as decided, and the
 backend gets no QoS step.
 
-* TODO Darwin WFE backend on mains power
+* DONE Darwin WFE backend on mains power
 :PROPERTIES:
 :ID: org:01a1c777-e7ec-75f1-913f-16736f090f6b
 :ADDED: [2026-11-10 Tue 14:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 16:00] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 Build the =WFE= doorbell wait from the C1139 design behind the existing
 =WaitBackend= trait, gated on Apple aarch64, and select it per the decision.
@@ -443,4 +455,58 @@ Coverage and limits:
   =pmset= child run only on the Mac. =WFET= is compile-checked only.
 - The fast-build guard passed for commit 1: instruction ratio 0.99984
   (A/A null within 0.0005), verdict pass.
+
+
+** Mac check
+:PROPERTIES:
+:ID: org:01a1c7a9-960b-7510-b1e3-bd78ba2a5b6e
+:ADDED: [2026-11-10 Tue 15:52]
+:END:
+On the M1 Pro, mains power, 2026-11-10, in WezTerm, viewing =README.md= while
+holding an arrow key; key interactions from =*interaction-stats*=, in
+microseconds:
+
+| Wait                          | Keys |  p50 |  p75 |  p95 |  p99 |  max |
+|-------------------------------+------+------+------+------+------+------|
+| Active wait (=WFE=)           |  726 |   63 |   79 |   95 |  105 | 3000 |
+| =PERE_UI_ACTIVE_WAIT=off=     |  331 |  192 |  340 |  441 |  592 |  753 |
+
+A record with the active wait shows the monitored path ending on a doorbell
+store, 292 ns from doorbell to wake and 1 microsecond from read to
+admission. With the wait off the key is read after a kernel wake whose own
+time is not in these figures (the probe put it near 110 microseconds at p50),
+so the gain the user sees is larger than the table. The rest of the gap comes
+from processing: dispatch and composite take two to three times longer after
+a kernel sleep, as the core wakes cold and at a low clock. The record shows
+the UI core as unavailable on macOS; reading it through
+=pthread_cpu_number_np= is a follow-up. The same run with the active wait in kitty gave 358 keys at p50 23, p75 28,
+p95 62, p99 94 and max 742 microseconds: the terminal sets much of the cost,
+so on and off are compared within one terminal.
+
+On battery the power rule keeps the kernel wait, as decided. In kitty,
+=core/forward-char= took p50 468, p75 572, p95 751, p99 1300 and max 1700
+microseconds (357 keys) with Low Power Mode off, and p50 491, p95 818, p99
+1200, max 3300 (345 keys) with it on: about twenty times the mains figure
+with the active wait (p50 23), from the kernel wake and a core that wakes
+cold and slow.
+
+* TODO WFE on battery with a shorter window
+:PROPERTIES:
+:ID: org:01a1c7b1-22fd-77cd-a8f1-ed0402eac6e1
+:ADDED: [2026-11-10 Tue 16:00]
+:END:
+Tavis's amendment (2026-11-10, =decision-darwin-wait=): on battery with Low
+Power Mode off, use the doorbell wait with a 500 ms activity window (the
+length is the supervisor's call); mains keeps one second; Low Power Mode and
+an unread power state keep the kernel wait.
+
+Done when:
+- [ ] The power rule selects the doorbell wait on battery without Low Power
+  Mode, and the window length follows the power state: 1 s on mains, 500 ms
+  on battery; selection and window tests cover mains, battery, Low Power
+  Mode and no answer, using the =pmset= fixtures.
+- [ ] Linux unchanged; =scripts/darwin-check.sh= passes; README, ADR 0002
+  and the context docs state the rule.
+- [ ] Mac check by Tavis: on battery the wait reads as the monitored path,
+  and key interactions in kitty compare with the battery figures above.
 
