@@ -5,11 +5,15 @@
 //   wfe    - ldaxr on the doorbell word + WFE loop (the C1139 design)
 //   ulock  - os_sync_wait_on_address / os_sync_wake_by_address_any (macOS 14.4+)
 //   socket - poll() on an AF_UNIX socketpair (peregrine's kernel path today)
-// plus "wfe-aa", a second WFE arm used as the A/A null.
+// plus "wfe-aa", a second WFE arm used as the A/A null,
+//   wfe-qos - the WFE loop with the thread's QoS lowered (--demote) while it
+//             waits and restored before the wake is timed
+//   wfet    - WFET with a 250 us slice deadline (only where FEAT_WFxT is 1)
 //
 // Build:  rustc (on the Mac) -O --edition 2021 darwin_wait_probe.rs
 // Run:    ./darwin_wait_probe latency [--gap-us N] [--samples N] [--rounds N] [--qos default|interactive]
-//         ./darwin_wait_probe idle wfe|sleep SECONDS     (for powermetrics)
+//         ./darwin_wait_probe idle wfe|wfe-qos|wfet|sleep SECONDS [utility|background]
+//         (for powermetrics; the last argument is the class wfe-qos lowers to)
 
 use std::arch::asm;
 use std::ffi::{c_char, c_int, c_void};
@@ -44,6 +48,8 @@ struct PollFd {
 
 const QOS_DEFAULT: u32 = 0x15;
 const QOS_INTERACTIVE: u32 = 0x21;
+const QOS_UTILITY: u32 = 0x11;
+const QOS_BACKGROUND: u32 = 0x09;
 const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
 const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
 
@@ -69,6 +75,33 @@ fn cpu_number() -> usize {
     c
 }
 
+/// WFET (FEAT_WFxT) until the event, the event stream or `deadline` ticks.
+/// Encoded directly so older assemblers accept it; Rt is x0. Never run it
+/// on a core without FEAT_WFxT: it is undefined there.
+#[inline(always)]
+fn wfet(deadline: u64) {
+    unsafe { asm!(".inst 0xd5031000", in("x0") deadline, options(nomem, nostack)) };
+}
+
+fn has_wfxt() -> bool {
+    sysctl_str("hw.optional.arm.FEAT_WFxT") == "1"
+}
+
+/// The WFET form of `wfe_wait`: each sleep is bounded by a 250 us slice.
+#[inline(always)]
+fn wfet_wait(word: &AtomicU32, seen: u32, slice_ticks: u64) {
+    let p = word.as_ptr();
+    loop {
+        let v: u32;
+        unsafe { asm!("ldaxr {v:w}, [{p}]", p = in(reg) p, v = out(reg) v, options(nostack)) };
+        if v != seen {
+            unsafe { asm!("clrex", options(nomem, nostack)) };
+            return;
+        }
+        wfet(ticks() + slice_ticks);
+    }
+}
+
 /// Parks until `word` differs from `seen`: exclusive load arms the monitor,
 /// WFE sleeps until a store from another core clears it (or the event stream
 /// ticks, about every 1.3 us), then recheck.
@@ -90,6 +123,8 @@ fn wfe_wait(word: &AtomicU32, seen: u32) {
 enum Path {
     Wfe,
     WfeAa,
+    WfeQos,
+    Wfet,
     Ulock,
     Socket,
 }
@@ -99,6 +134,8 @@ impl Path {
         match self {
             Path::Wfe => "wfe",
             Path::WfeAa => "wfe-aa",
+            Path::WfeQos => "wfe-qos",
+            Path::Wfet => "wfet",
             Path::Ulock => "ulock",
             Path::Socket => "socket",
         }
@@ -136,7 +173,7 @@ fn spin_until(target: u64) {
     }
 }
 
-fn run(path: Path, gap_us: u64, samples: usize, qos: u32, hz: u64) -> Run {
+fn run(path: Path, gap_us: u64, samples: usize, qos: u32, demote: u32, hz: u64) -> Run {
     let word = Arc::new(AtomicU32::new(0));
     let ack = Arc::new(AtomicUsize::new(0));
     let mut sv = [0 as c_int; 2];
@@ -159,6 +196,12 @@ fn run(path: Path, gap_us: u64, samples: usize, qos: u32, hz: u64) -> Run {
         for i in 0..samples as u32 {
             match path {
                 Path::Wfe | Path::WfeAa => wfe_wait(&rword, i),
+                Path::WfeQos => {
+                    unsafe { pthread_set_qos_class_self_np(demote, 0) };
+                    wfe_wait(&rword, i);
+                    unsafe { pthread_set_qos_class_self_np(qos, 0) };
+                }
+                Path::Wfet => wfet_wait(&rword, i, hz / 4000),
                 Path::Ulock => {
                     let l = lock.as_ref().unwrap();
                     while rword.load(Ordering::Acquire) == i {
@@ -246,6 +289,7 @@ fn latency(args: &[String]) {
     let mut samples = 300usize;
     let mut rounds = 3usize;
     let mut qos = QOS_DEFAULT;
+    let mut demote = QOS_UTILITY;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -258,18 +302,24 @@ fn latency(args: &[String]) {
                     _ => QOS_DEFAULT,
                 }
             }
+            "--demote" => demote = parse_demote(it.next().unwrap()),
             other => panic!("unknown argument {other}"),
         }
     }
     let hz = tick_hz();
-    let mut paths = vec![Path::Wfe, Path::WfeAa, Path::Socket];
+    let mut paths = vec![Path::Wfe, Path::WfeAa, Path::WfeQos, Path::Socket];
+    if has_wfxt() {
+        paths.insert(1, Path::Wfet);
+    } else {
+        println!("# FEAT_WFxT absent; wfet skipped");
+    }
     if ulock().is_some() {
         paths.insert(2, Path::Ulock);
     } else {
         println!("# os_sync_wait_on_address not available (needs macOS 14.4+); ulock skipped");
     }
     println!(
-        "# model={} macos={} FEAT_WFxT={} tick_hz={} gap_us={} samples={} rounds={} qos={}",
+        "# model={} macos={} FEAT_WFxT={} tick_hz={} gap_us={} samples={} rounds={} qos={} demote={}",
         sysctl_str("hw.model"),
         sysctl_str("kern.osproductversion"),
         sysctl_str("hw.optional.arm.FEAT_WFxT"),
@@ -277,7 +327,8 @@ fn latency(args: &[String]) {
         gap_us,
         samples,
         rounds,
-        if qos == QOS_INTERACTIVE { "interactive" } else { "default" }
+        if qos == QOS_INTERACTIVE { "interactive" } else { "default" },
+        if demote == QOS_BACKGROUND { "background" } else { "utility" }
     );
     println!("round path     p50_us   p99_us   max_us  rx_cpu%  rx_cpus");
     let mut p99s: Vec<(Path, Vec<f64>)> = paths.iter().map(|p| (*p, Vec::new())).collect();
@@ -286,7 +337,7 @@ fn latency(args: &[String]) {
         let mut order = paths.clone();
         order.rotate_left(r % paths.len());
         for path in order {
-            let mut run = run(path, gap_us, samples, qos, hz);
+            let mut run = run(path, gap_us, samples, qos, demote, hz);
             run.lat_us.sort_by(|a, b| a.partial_cmp(b).unwrap());
             let mut cpus = run.rx_cpus.clone();
             cpus.sort();
@@ -315,14 +366,35 @@ fn latency(args: &[String]) {
 fn idle(args: &[String]) {
     let mode = args.first().map(String::as_str).unwrap_or("wfe");
     let secs: u64 = args.get(1).map(|s| s.parse().unwrap()).unwrap_or(30);
+    let demote = args.get(2).map(|s| parse_demote(s)).unwrap_or(QOS_UTILITY);
     unsafe { pthread_set_qos_class_self_np(QOS_DEFAULT, 0) };
+    if mode == "wfe-qos" {
+        unsafe { pthread_set_qos_class_self_np(demote, 0) };
+    }
+    if mode == "wfet" && !has_wfxt() {
+        eprintln!("FEAT_WFxT absent: wfet would trap");
+        std::process::exit(2);
+    }
     println!("# idle {mode} for {secs} s, pid {}", std::process::id());
     let word = AtomicU32::new(0);
     let hz = tick_hz();
     let end = ticks() + secs * hz;
     let mut loops = 0u64;
     match mode {
-        "wfe" => {
+        "wfet" => {
+            let p = word.as_ptr();
+            let slice = hz / 4000;
+            while ticks() < end {
+                let v: u32;
+                unsafe { asm!("ldaxr {v:w}, [{p}]", p = in(reg) p, v = out(reg) v, options(nostack)) };
+                if v != 0 {
+                    break;
+                }
+                wfet(ticks() + slice);
+                loops += 1;
+            }
+        }
+        "wfe" | "wfe-qos" => {
             // The production slice loop: WFE until the word changes or the
             // deadline passes; here nothing ever publishes.
             let p = word.as_ptr();
@@ -341,14 +413,22 @@ fn idle(args: &[String]) {
     println!("# done; wfe wakes per second: {:.0}", loops as f64 / secs as f64);
 }
 
+fn parse_demote(s: &str) -> u32 {
+    match s {
+        "background" => QOS_BACKGROUND,
+        "utility" => QOS_UTILITY,
+        other => panic!("--demote takes utility or background, not {other}"),
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("latency") => latency(&args[1..]),
         Some("idle") => idle(&args[1..]),
         _ => {
-            eprintln!("usage: darwin_wait_probe latency [--gap-us N] [--samples N] [--rounds N] [--qos default|interactive]");
-            eprintln!("       darwin_wait_probe idle wfe|sleep SECONDS");
+            eprintln!("usage: darwin_wait_probe latency [--gap-us N] [--samples N] [--rounds N] [--qos default|interactive] [--demote utility|background]");
+            eprintln!("       darwin_wait_probe idle wfe|wfe-qos|wfet|sleep SECONDS [utility|background]");
             std::process::exit(2);
         }
     }
