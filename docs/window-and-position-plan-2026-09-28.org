@@ -1301,7 +1301,51 @@ and colour follow the source-view wrap sigil under card C895).
   =--plain= relabels card rows as default plain output does. Link selection
   on generated rows needs no special code once those rows are ordinary
   text, so C901 is cancelled.
-  Design: [[file:../notes/C1077/index.org][C1077]].
+  Design: [[file:../notes/C1077/index.org][C1077]]. Two clauses are superseded
+  by =decision-buffer-text= (Tavis, 2026-11-10): rows that show file facts
+  no longer render from the file's own bytes, and no copy of a byte is
+  canonical, because the two copies are distinct buffer text.
+- <<decision-buffer-text>> User direction, 2026-11-10: peregrine shows
+  buffers, not files, as Emacs does, and every rule about reachable text is
+  about the buffer's text, never the file's bytes.
+  - Text the renderer adds that the file does not hold at that place is the
+    buffer's own text. A card's =Title:=, =Groups:= and =Depends on:= rows
+    are the current case, and the rule covers any future generated text.
+    Where such text came from in the file (its origin) is metadata, used for
+    editor handoff; it is never the text's identity.
+  - File text shown in another form stays file text, with hidden parts, as
+    in Emacs: hidden emphasis markers, link descriptions shown in place of
+    their targets, relabelled keywords outside generated rows.
+  - With =d= on, the rendered rows stay visible and the raw =#+title:= line,
+    drawers and =COMMENT= headings show as well, so the same file text
+    appears at two distinct buffer positions. Motion, isearch, clicks, marks
+    and every other position consumer treat the two as unrelated text; no
+    copy is canonical and there is no copy selector.
+  - Turning =d= off hides drawers and =COMMENT= headings. A point inside
+    them moves out: from raw text that a rendered row repeats, to the same
+    place in the rendered copy; otherwise to the nearest sensible visible
+    place, as before. Turning =d= straight back on with no motion in between
+    returns point to where it was in the hidden text. This is the only
+    special handling the metadata rows get.
+  - A position named by file line or file byte (a link such as
+    =FILE::LINE=, a line jump, a mark saved by file position) lands on the
+    visible raw text when there is any, and otherwise on the rendered copy.
+    A mark saved by buffer position keeps its copy.
+  - A reload or relayout keeps a point on a regenerated row on that row at
+    its column, clamped to the row's new length.
+  - Card IDs in the raw drawer are plain text, as typed; the rendered rows
+    make them links.
+  - Invariants, everywhere: cursor motion never gets stuck, and all text
+    except sigils and decoration (table borders, fold marks, anchor flags,
+    gutters) is searchable and reachable by motion and clicks.
+  - Plain output (=--plain=, =--pretty=, piped output) prints the rendered
+    buffer and nothing else: no path line and no title header above it. The
+    body's =Title:= row is the title.
+  - How generated text and edits written back to the file interact (survey
+    mode today, other Org edits later) is open:
+    [[file:../notes/C1192/index.org][C1192]].
+  Work: [[file:../notes/C1190/index.org][C1190]] (generated rows),
+  [[file:../notes/C1191/index.org][C1191]] (plain output).
 
 - <<decision-resource-alias-identity>> User direction, 2026-11-01: one
   resource identity is the canonical logical path, resolved off the UI thread

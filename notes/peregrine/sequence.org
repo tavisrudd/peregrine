@@ -38,6 +38,12 @@ Live status is in =c=. Remove a card's line when it starts or closes.
 :END:
 
 
+The user selected the buffer-text rework (2026-11-10, window plan
+=decision-buffer-text=) to go first: the generated metadata rows, then
+printed output without a header. C1190's editor-handoff item may pull C1159
+forward.
+
+
 The user selected C909 (2026-10-23) to follow C894, and the cursor-motion
 pilot group (2026-10-21) to follow the cards in flight. C778 comes first:
 every other member depends on it.
@@ -123,11 +129,11 @@ comes first in this group, in slice order.
 
 - [[file:../C1172/index.org][C1172]] — Source views share the document link-at-point rule.
 - [[file:../C1178/index.org][C1178]] — Title row show-or-hide decision goes stale on a theme change (after C1156).
-- [[file:../C1181/index.org][C1181]] — Header and TAB under d answer for the meta heading instead of the rendered rows (after C1157).
 - [[file:../C1158/index.org][C1158]] — Leading-row special cases retire.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
+- [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).
 - [[file:../C1021/index.org][C1021]] — Mode-owned commands leave the executor table.
 - [[file:../C1103/index.org][C1103]] — Route keymap-bypassing input through named commands (after C1021 and C424).
 - [[file:../C1082/index.org][C1082]] — Viewport preview becomes a minor mode on the window stack (after C424).

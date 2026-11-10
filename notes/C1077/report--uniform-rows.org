@@ -1,6 +1,10 @@
 #+title: C1077 — Uniform buffer rows
 #+date: 2026-11-04
 
+Superseded in part on 2026-11-10 by the window plan's =decision-buffer-text=:
+the rendered metadata rows become generated buffer text, so the copy selector
+(migration slice 4) and the canonical rendered copy no longer apply.
+
 * Summary and recommendation
 :PROPERTIES:
 :ID: org:01a1a7fa-29c8-7115-9746-08672282c52b

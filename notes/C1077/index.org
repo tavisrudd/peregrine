@@ -152,3 +152,9 @@ C901 is cancelled: once generated rows are ordinary text, link selection on
 them needs no special code. Recorded in the window plan's
 =decision-uniform-buffer-rows=. The design is approved; the report's
 migration slices become implementation cards.
+
+Superseded in part on 2026-11-10 by the window plan's =decision-buffer-text=:
+the rendered metadata rows are the buffer's own generated text rather than
+the file's bytes relabelled, and answer 4 no longer applies because the two
+copies under =d= are distinct buffer text. Slice 4, the copy selector
+(C1157), is cancelled; [[file:../C1190/index.org][C1190]] replaces it.

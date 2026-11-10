@@ -1,0 +1,184 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1190
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-10, reviewing C1156 (decision-buffer-text)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c6b2-8381-73e1-bd6a-f7d0e7c8a682
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-10 Tue 11:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1190 — Generated metadata rows as their own buffer text
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c6b2-8381-73e1-bd6a-f7cf3bcbfeb2
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Org card files in the document view, with the metadata toggle =d= on and
+off, and plain output. A card file shows rendered =Title:=, =Groups:= and
+=Depends on:= rows at the top. Today those rows are the file's own bytes,
+relabelled: the =#+title:= line and the drawer's =:GROUPS:= and
+=:DEPENDS_ON:= values are painted again at the top through per-character
+replacement runs
+([[file-rev:05373da27:src/render/meta_rows.rs][src/render/meta_rows.rs]]).
+With =d= on, the raw line and drawer are painted too, so one file byte is
+painted twice and a position names a byte, not a copy.
+
+On main this makes the raw copy partly unreachable (all reproduced by the
+diagnosis below). A position before a character resolves to the rendered
+row, but a position just after the end of a value resolves to the raw row,
+because the renderer's source-order index breaks the tie on source end by
+the copy painted lower down. So:
+- motion stops at the raw =:ADDED:= and =:END:= lines and clicks on the raw
+  =#+title= and =:DEPENDS_ON:= lines do nothing;
+- choosing the raw =#+title= isearch match puts the line highlight on the
+  raw row while point names the rendered row, so the cursor hides and the
+  arrow keys stop working until a click;
+- toggling =d= can leave point stuck the same way;
+- =C-e= on a rendered =Title:= or =Depends on:= row does nothing, because
+  end of line resolves to the raw row; Right skips a column on the same rows.
+
+Tavis's direction (window plan, =decision-buffer-text=, 2026-11-10) is that
+the viewer shows a buffer, not the file: the rendered rows are the buffer's
+own text, distinct from the raw drawer, and every rule about reachable text
+is about buffer text. With =d= on the two copies are unrelated text for
+motion, isearch, clicks and marks; no copy is canonical. The only special
+handling is that turning =d= off moves a point on raw text that a rendered
+row repeats to the same place in the rendered copy, and turning =d= straight
+back on returns it. Cursor motion never gets stuck.
+
+Target: the buffer's prepared text gains a generated region holding copies
+of the =#+title:= line and the =:GROUPS:= and =:DEPENDS_ON:= lines, each
+mapped to its file bytes with =Mapping::Copied= origins
+([[file-rev:05373da27:src/document/origins.rs][src/document/origins.rs]];
+its validation already accepts two prepared ranges copying the same file
+bytes, as included files do). The metadata row writer keeps its label runs
+but reads the generated region, so every painted glyph has a unique buffer
+position and an exact file origin for editor handoff, and the four bugs
+cannot occur by construction.
+
+Pieces to reuse: the metadata row writer and its label runs
+(=meta_rows::write=, =MetaRows=); the projection and origins types that
+generated buffers already use (=from_projection_with_navigation= and
+=Origins= in =src/document.rs=); the renderer's source-order index for rows
+out of prepared order, which tables use; the hidden-point proxy that moves
+point out of hidden text and restores it, as folds do; the shared card-ID
+link resolver in =src/tui/link_resolution.rs=; the document outline's
+front-matter membership in =src/tui/document_outline.rs=.
+
+What this deletes: the copy selector branch (C1157, cancelled; kept as
+=archive/C1157-copy-selector=) never lands, so its per-key cost on every
+document (about 0.1% instructions) and its rule that every position
+consumer must carry a copy never arrive.
+
+Origin: Tavis, 2026-11-10, reviewing C1156; diagnosis by an Opus sub-agent
+of the four bugs, recorded under the first task.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c6b2-8381-73e1-bd6a-f7ce9c97d5c6
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Allowed paths: =src/document.rs= and =src/document/= (prepared text, origins,
+structure facts), =src/render.rs= and =src/render/= (metadata row input, section
+and preview inputs), =src/tui/document_view/= (position, projection, reload,
+search, viewport preview), =src/tui/cursor_visibility.rs=, =src/tui/motion.rs=,
+=src/tui/document_outline.rs=, =src/tui/link_resolution.rs=,
+=src/tui/survey.rs= (its whole-file copy check), =src/tui/state_transfer.rs=,
+=src/tui/mark_ring.rs=, =src/cli.rs= and =src/cli/= (plain output), their
+tests, =tests/=, =README.md=, =docs/context/render.org=,
+=docs/context/drawing-and-input.org=,
+=docs/context/navigation-and-pickers.org=.
+
+Out of scope: retiring =Point::Leading= and the other leading-row cases
+(C1158), the header and =TAB= answers under =d= (C1181), removing the plain
+output header (C1191), and edits written back to files (C1192).
+
+Stop and record if: the plan needs content rows added after rendering, a
+change falls outside the allowed paths, a case =decision-buffer-text= does
+not settle comes up, or the motion guard regresses beyond the noise floor.
+
+* TODO Metadata rows from a generated buffer region
+:PROPERTIES:
+:ID: org:01a1c6b2-8381-73e1-bd6a-f7cd7d9dacc4
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Plan first, then implement in reviewed commits.
+
+Plan (written under this task before any code, reviewed by the supervisor):
+- where the generated region lives in the prepared text and how the Org
+  scan and line facts stop at the file's end;
+- how a section, the viewport preview and narrowing get the region as a
+  second render input;
+- how the outline treats the region as front matter, card-ID links resolve
+  from it, and survey mode's whole-file copy check changes;
+- the =d=-off move from a raw byte to its twin in the region and the
+  restore on =d= on, through the hidden-point proxy;
+- how a position named by file line or byte picks the copy (visible raw
+  text first, else the rendered copy) and where that lookup lives;
+- the expected memory and preparation cost for titled Org files.
+
+Done when:
+- [ ] Regression tests reproduce each of the four bugs on main and pass:
+  motion and clicks through the raw =#+title= and drawer lines, isearch
+  landing on the chosen copy with a working cursor, =d= toggles never leave
+  point stuck, =C-e= and Right on rendered rows.
+- [ ] With =d= on, isearch counts and highlights both copies, and each
+  landing stays on its copy across reflow and reload.
+- [ ] =d= off moves a point on a repeated raw value to the same place in the
+  rendered row; =d= straight back on returns it.
+- [ ] A =FILE::LINE= link or line jump to the =#+title:= line lands on the
+  raw line with =d= on and on the rendered row with =d= off.
+- [ ] Editor handoff from a rendered label letter or value opens the file's
+  line and column.
+- [ ] With point on a rendered row, the header line and =TAB= answer for the
+  front matter with =d= on and off; only the raw drawer under =d= belongs to
+  the meta heading (the gate of the cancelled C1181).
+- [ ] Viewport preview, narrowing, plain output and survey mode still show
+  and behave as before on a card file.
+- [ ] Fast-build motion guard: no regression against main; record the
+  memory and preparation cost for a titled card file.
+- [ ] Terminal check at 100 and 54 columns, =d= on and off, with
+  screenshots opened.
+
+** Diagnosis on main
+:PROPERTIES:
+:ID: org:01a1c6b3-d473-70f5-9a08-3068aa3f3fd5
+:ADDED: [2026-11-10 Tue 11:23]
+:END:
+All four bugs were reproduced on =05373da27= with =d= on in a card file, and
+all four were fixed on the cancelled copy selector branch, which confirms the
+shared cause. The renderer's source-order index sorts by source end, then
+rendered end
+([[file-rev:05373da27:src/render.rs][the source-order index sort]]), and
+=positioned_boundary= resolves a byte painted twice through it
+([[file-rev:05373da27:src/render.rs][positioned_boundary]]). A position
+before a character resolves to the rendered copy, because the label runs are
+one character long and end first; a position after a value's end resolves to
+the raw copy. The validity checks then refuse a cell whose byte resolves to
+the other copy's row, without any message: motion in =put_cell_point=
+([[file-rev:05373da27:src/tui/document_view/position.rs][put_cell_point]]),
+clicks
+([[file-rev:05373da27:src/tui.rs][the click handler in src/tui.rs]]) and
+the search
+landing in =install_search_point=
+([[file-rev:05373da27:src/tui/document_view/search.rs][install_search_point]]).
+=C-e= asks for the value's end byte, which resolves to the raw row, so it is
+never installed; =C-a= works because a row start resolves to the rendered
+copy. Turning =d= on with point at the end of a rendered row moves point
+onto the raw copy
+([[file-rev:05373da27:src/tui/document_view/projection.rs][reflow capture]]),
+where Left and =C-a= are refused.

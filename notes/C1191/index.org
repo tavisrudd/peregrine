@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1191
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-10, reviewing C1156
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c6b2-83be-75e8-8ee2-090a017229c8
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-10 Tue 11:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1191 — Plain output prints the rendered buffer without a header
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c6b2-83be-75e8-8ee2-0909870effc3
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Global: printed output of a document, meaning =--plain=, =--pretty= and the
+output written when stdout is not a terminal (=pere FILE | head=, =pere peek=).
+Today =render_document_with_meta=
+([[file-rev:05373da27:src/render.rs][render_document_with_meta]]) prints a
+header above the rendered body: the =#+title:= value on its own line when the
+body shows no =Title:= row, then the file's path, then a blank line. Standard
+input already gets neither line, and printed output takes one file at a time,
+so the path separates nothing.
+
+Tavis does not want the path printed, and the window plan's
+=decision-buffer-text= (2026-11-10) says printed output is the rendered
+buffer and nothing else: the body's =Title:= row is the title. The title
+header line only appears today for an Org file whose first heading repeats
+its title, where the first heading already shows it.
+
+Target: printed output is exactly the rendered body in every style, with no
+title line, path line or leading blank line. The faces that only the header
+used (=document-header-title=, =document-header-file= in
+=src/tui/faces.rs=) go away if nothing else uses them.
+
+Origin: Tavis, 2026-11-10, reviewing C1156.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c6b2-83be-75e8-8ee2-0908eed29567
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Allowed paths: =src/render.rs= (=render_document_with_meta= and its callers),
+=src/tui/faces.rs= and its tests, =src/cli.rs= and =src/cli/=, =tests/=,
+=README.md=, =docs/context/render.org=,
+=docs/context/file-info-and-external.org=, and any theme or face file that
+lists the removed faces.
+
+Stop and record if: a caller relies on the path line (a script under
+=scripts/= or a test harness that parses it), or removing a face changes a
+user's theme file format.
+
+* TODO Printed output without a header
+:PROPERTIES:
+:ID: org:01a1c6b2-83be-75e8-8ee2-090731934d6c
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Print the rendered body only.
+
+Done when:
+- [ ] =pere FILE --plain=, =--pretty= and piped output of an Org card, an Org
+  file whose first heading repeats its title, a Markdown file and a source
+  file print no path line, no title header and no leading blank line.
+- [ ] Tests that asserted the header are updated; a test fails if a path line
+  comes back.
+- [ ] The unused header faces are removed, or kept with the reason recorded.
+- [ ] =scripts/= and checkers that read printed output still pass.
+- [ ] README and the context docs describe printed output without the header.

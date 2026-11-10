@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1192
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-10, reviewing C1156
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c6b2-8403-7768-924a-ffe311aaef4a
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+#+title: C1192 — Org round-tripping when the viewer writes back to files
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c6b2-8403-7768-924a-ffe21c8bab3c
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Global: any feature that writes back to the viewed Org file. Survey mode is
+the one today: it writes answers into the surveyed file (window plan,
+=decision-survey-writes=). Other Org edits may follow.
+
+The window plan's =decision-buffer-text= (2026-11-10) makes the viewer show a
+buffer whose text is not the file's: generated rows (a card's =Title:=,
+=Groups:= and =Depends on:= rows) are buffer text copied from the file with
+their origins recorded, and with =d= on the same file text appears twice.
+Writing back then needs rules that a viewer of file bytes never needed: which
+buffer text may be edited, how an edit to a generated row maps to the file
+(or is refused), how both copies refresh after a write, how point and marks
+move across the rewrite, and what happens when the file changed on disk
+since it was read.
+
+Target: a short design that settles round-tripping between buffer text and
+the file, for survey mode now and for later Org edits, with the decisions
+listed for Tavis and recommendations. Reuse the origins model
+(=src/document/origins.rs=), survey mode's write path (=src/tui/survey.rs=)
+and the reload transfer of point and marks.
+
+Origin: Tavis, 2026-11-10, reviewing C1156; to think through later, after
+C1190.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c6b2-8403-7768-924a-ffe14128a113
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Research and design only: no source edits. Output is a report under this
+card listing the decisions with recommendations. Stop after the report.
+
+* TODO Round-tripping design
+:PROPERTIES:
+:ID: org:01a1c6b2-8403-7768-924a-ffe077ca955b
+:ADDED: [2026-11-10 Tue 11:22]
+:END:
+
+Write the round-tripping design: what buffer text is editable, how edits map
+through origins to the file, refresh of generated rows and both copies,
+point and mark transfer, and conflicts with on-disk changes. List the
+decisions for Tavis with recommendations.
