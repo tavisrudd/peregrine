@@ -8642,7 +8642,8 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
     let due = Instant::now() + Duration::from_secs(10);
     let exit = loop {
         assert!(runtime.frame.command_history.poll().is_none());
-        if let Some(exit) = runtime.poll_survey(&mut pending, Instant::now()) {
+        runtime.poll_survey(&mut pending);
+        if let Some(exit) = runtime.poll_quit_wait(Instant::now()) {
             break exit;
         }
         assert!(Instant::now() < due, "the history write never landed");
@@ -8656,6 +8657,56 @@ fn pick_exit_waits_for_the_history_write_and_keeps_its_outcome() {
         fs::read_to_string(state.join("command-history")).unwrap(),
         "core/beginning-of-buffer\n"
     );
+}
+
+/// C1164: a survey failure collected after the turn's quit-wait poll (a
+/// reload failing at visit settlement) reaches the next turn's controller
+/// shutdown, which runs before that poll: the viewer stays open with the
+/// failure. A new user quit then starts afresh and exits.
+#[test]
+fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
+    use crate::resource::ResourceData;
+    use crate::tui::survey::tests::{block_first, THREE};
+    let fixture = Fixture::new("survey-late-failure");
+    let path = fixture.path("survey.org");
+    fs::write(&path, THREE).unwrap();
+    let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
+    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let mut runtime = session(&fixture, 100);
+    runtime.navigation = Navigation::new(
+        App::from_document(&document, &path, 100, 30),
+        None,
+        false,
+        path.clone(),
+    );
+    let release = block_first(&mut runtime.navigation, false);
+    let now = Instant::now();
+    assert!(matches!(runtime.request_user_quit(now), Turn::Redraw));
+    release.send(()).unwrap();
+    // Turns run until the written answer's reload is in flight.
+    let mut pending = None;
+    let due = Instant::now() + Duration::from_secs(10);
+    while pending.is_none() {
+        runtime.poll_survey(&mut pending);
+        assert!(runtime.poll_quit_wait(now).is_none());
+        assert!(Instant::now() < due, "the survey write never landed");
+        std::thread::yield_now();
+    }
+    // Visit settlement, after this turn's quit-wait poll.
+    survey::reload_failed(&mut runtime.navigation, "injected reload failure");
+    // The next turn's controller shutdown runs before its poll.
+    assert!(!matches!(
+        runtime.request_external_quit(now),
+        QuitDecision::Turn(Turn::Exit(_))
+    ));
+    assert!(runtime.quit_wait.failed());
+    let echo = runtime.navigation.app.echo_message.as_deref().unwrap();
+    assert!(echo.starts_with("Saved; reload failed"), "{echo}");
+    assert!(matches!(
+        runtime.request_external_quit(now),
+        QuitDecision::FallThrough
+    ));
+    assert!(matches!(runtime.request_user_quit(now), Turn::Exit(_)));
 }
 
 #[test]

@@ -777,13 +777,16 @@ whether a save still running at the deadline keeps the viewer open, and
 whether a save failed since asked. The survey's =SurveyState= and the M-x
 =CommandHistory= implement it. A user quit, a standalone pick's result and a
 controller shutdown all ask it; with nothing pending it exits at once. Otherwise
-it holds one two-second deadline, polled each turn after the owners collected
-their results, echoes the first pending saver's notice whenever that changes,
+it holds one two-second deadline, polled each turn (=SessionRuntime::poll_quit_wait=)
+after the owners collected their results, echoes the first pending saver's notice whenever that changes,
 and exits with the requested outcome once nothing is pending, including at
 the deadline. A survey failure (reported through =take_failure=) or a survey
 save still running at the deadline fails the wait and leaves the viewer open;
-a late history write is abandoned. A repeated controller shutdown cannot rearm
-a failed wait; a new user quit can. Its deadline is the loop's
+a late history write is abandoned. A failure collected after the turn's poll,
+such as a survey reload failing at visit settlement, is seen by the next
+request: a controller shutdown fails the wait, and a user quit discards it and
+starts a fresh wait. A repeated controller shutdown cannot rearm a failed wait;
+a new user quit can. Its deadline is the loop's
 =quit-save-wait= readiness reason.
 
 The native process allocator is mimalloc (=Allocator= and the global allocator in

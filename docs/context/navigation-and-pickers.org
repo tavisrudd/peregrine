@@ -1043,9 +1043,10 @@ without completing the request. A retry must stage the exact target again.
   The file monitor's own-write notice remains suppressed during the pipeline
   (=file_change_is_news=). =SessionRuntime::poll_survey= runs the survey's
   collection at the loop's early owner phase: it logs diagnostics, applies the
-  redraw, polls the session's quit wait (=src/tui/quit_wait.rs=, where the
-  survey is a =PendingSave=) and returns the outcome of a quit that may now
-  exit, and asks again for a cancelled reload. Visit completion still calls =after_reload= and =reload_failed=
+  redraw and asks again for a cancelled reload. =SessionRuntime::poll_quit_wait=
+  follows it and checks the session's quit wait (=src/tui/quit_wait.rs=, where
+  the survey is a =PendingSave=), returning the outcome of a quit that may now
+  exit. Visit completion still calls =after_reload= and =reload_failed=
   directly after fitting the reloaded document.
   Quit waits asynchronously for the pipeline through that quit wait, with its
   two-second deadline; failure or timeout abandons the quit intent and keeps

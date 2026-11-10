@@ -76,11 +76,16 @@ go through it.
   a late or failed survey save keeps it open with an error.
 - A survey save collected before the deadline exits when polled exactly at
   it, without failing the wait.
+- A survey failure collected after the turn's quit-wait poll (a reload
+  failing at visit settlement) reaches the next request: a controller
+  shutdown keeps the viewer open, a user quit starts a fresh wait.
 - The loop's readiness reason for the deadline is =quit-save-wait=.
 
 Coverage: the loop-harness test =quit_waits_for_the_m_x_history_write= holds
 the history write, quits right after an accepted M-x command, sees =Saving…=,
 releases the write and finds the command in the file the child session left;
-it fails without the wait. A frame-state test exits a pick's accepted
-outcome through the wait; quit-wait unit tests cover notice changes, the
+it fails without the wait. Two loop-harness tests accept a standalone pick
+(a validated match, and =RET= with no match) while the history write is held,
+covering both pick exit sites; a frame-state test runs a late survey failure
+through the real turn order; quit-wait unit tests cover notice changes, the
 deadline per saver and failures; a survey test covers the deadline edge.

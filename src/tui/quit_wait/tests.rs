@@ -140,3 +140,35 @@ fn a_failure_during_the_wait_fails_it() {
     assert!(step.exit.is_none() && step.notice.is_none());
     assert!(wait.failed() && wait.waiting_or_failed());
 }
+
+/// A failure collected after the last poll (a survey reload failing at visit
+/// settlement) is seen by the next controller shutdown, which keeps the
+/// viewer open; a new user quit instead discards it and starts afresh.
+#[test]
+fn a_failure_collected_after_the_poll_reaches_the_next_request() {
+    let now = Instant::now();
+    let mut survey = Fake::new("Saving survey answers…", true);
+    survey.saving = true;
+    let mut wait = QuitWait::default();
+    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    survey.saving = false;
+    survey.failure = true;
+    let step = wait.external(&mut [&mut survey], now);
+    assert!(step.exit.is_none() && step.notice.is_none());
+    assert!(wait.failed() && wait.deadline().is_none());
+
+    survey.saving = true;
+    let mut wait = QuitWait::default();
+    wait.request(&mut [&mut survey], now, Outcome::Cancelled);
+    survey.failure = true;
+    let later = now + Duration::from_secs(1);
+    let step = wait.request(&mut [&mut survey], later, Outcome::Cancelled);
+    assert!(step.exit.is_none());
+    assert_eq!(wait.deadline(), Some(later + BOUND), "a fresh wait");
+    assert!(!wait.failed());
+    // The discarded failure does not fail the fresh wait.
+    assert!(wait.poll(&mut [&mut survey], later).exit.is_none());
+    assert!(!wait.failed());
+    survey.saving = false;
+    assert!(wait.poll(&mut [&mut survey], later).exit.is_some());
+}

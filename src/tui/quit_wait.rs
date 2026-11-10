@@ -63,6 +63,12 @@ impl QuitWait {
         now: Instant,
         outcome: Outcome,
     ) -> Step {
+        // A failure since the last poll ended the waiting quit; this request
+        // starts a fresh one.
+        if self.take_failures(savers) {
+            self.due = None;
+            self.shown = None;
+        }
         for saver in savers.iter_mut() {
             saver.quit_requested();
         }
@@ -70,13 +76,27 @@ impl QuitWait {
         self.proceed(savers, now, Some(outcome))
     }
 
-    /// A controller shutdown. A repeated one cannot rearm a failed or
-    /// expired wait, and it keeps the outcome of a quit already waiting.
+    /// A controller shutdown. A failure collected since the last poll fails
+    /// the waiting quit, and a repeated shutdown cannot rearm a failed or
+    /// expired wait; it keeps the outcome of a quit already waiting.
     pub(super) fn external(&mut self, savers: &mut [&mut dyn PendingSave], now: Instant) -> Step {
+        if self.take_failures(savers) {
+            self.fail();
+        }
         if self.failed {
             return Step::default();
         }
         self.proceed(savers, now, None)
+    }
+
+    /// Collect every saver's failures: true when one arrived while a quit
+    /// waited. Failures from before a wait do not end it.
+    fn take_failures(&mut self, savers: &mut [&mut dyn PendingSave]) -> bool {
+        let mut failed = false;
+        for saver in savers.iter_mut() {
+            failed |= saver.take_failure();
+        }
+        failed && self.due.is_some()
     }
 
     fn proceed(
@@ -85,12 +105,6 @@ impl QuitWait {
         now: Instant,
         outcome: Option<Outcome>,
     ) -> Step {
-        if self.due.is_none() {
-            // Failures from before this wait do not end it.
-            for saver in savers.iter_mut() {
-                saver.take_failure();
-            }
-        }
         if let Some(outcome) = outcome {
             self.outcome = Some(outcome);
         }
@@ -110,11 +124,7 @@ impl QuitWait {
         let Some(due) = self.due else {
             return Step::default();
         };
-        let mut failed = false;
-        for saver in savers.iter_mut() {
-            failed |= saver.take_failure();
-        }
-        if failed {
+        if self.take_failures(savers) {
             self.fail();
             return Step::default();
         }

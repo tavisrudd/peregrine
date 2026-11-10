@@ -1124,17 +1124,11 @@ impl SessionRuntime {
         exit
     }
     /// Collect survey write and replay progress at the early owner phase,
-    /// then the quit wait's (the `M-x` history was collected earlier in the
-    /// turn), then ask again for a written answer's cancelled reload. Returns
-    /// the outcome when a quit that waited for pending saves may now exit.
-    /// Inlined like the readiness observations: it runs on every turn, at its
-    /// old loop site.
+    /// then ask again for a written answer's cancelled reload. Inlined like
+    /// the readiness observations: it runs on every turn, at its old loop
+    /// site.
     #[inline(always)]
-    pub(super) fn poll_survey(
-        &mut self,
-        pending_visit: &mut Option<PendingVisit>,
-        now: Instant,
-    ) -> Option<crate::pick::Outcome> {
+    pub(super) fn poll_survey(&mut self, pending_visit: &mut Option<PendingVisit>) {
         let size = self.frame.display.requested;
         if survey::pending(&self.navigation) {
             if let Some(detail) = survey::take_diagnostic(&mut self.navigation) {
@@ -1154,16 +1148,18 @@ impl SessionRuntime {
                 self.frame.echo.clear_notice();
             }
         }
-        if self.quit_wait.deadline().is_some() {
-            if let Some(outcome) = self.quit_step(|wait, savers| wait.poll(savers, now)) {
-                return Some(outcome);
-            }
-        }
         if pending_visit.is_none() && survey::reload_again(&mut self.navigation) {
             survey::reload(&mut self.navigation, size, pending_visit);
         }
         survey::refresh_lighter(&mut self.navigation);
-        None
+    }
+    /// Check a waiting quit after the savers collected their results this
+    /// turn (the `M-x` history and the survey, just before): the outcome to
+    /// exit with once no save is pending. One check when no quit waits.
+    #[inline(always)]
+    pub(super) fn poll_quit_wait(&mut self, now: Instant) -> Option<crate::pick::Outcome> {
+        self.quit_wait.deadline()?;
+        self.quit_step(|wait, savers| wait.poll(savers, now))
     }
 
     /// The launcher's accepted target is still opening, so input waits.

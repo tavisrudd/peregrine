@@ -770,9 +770,8 @@ pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state:
     }
     assert_eq!(runtime.quit_wait.deadline(), deadline);
     let mut pending = None;
-    assert!(runtime
-        .poll_survey(&mut pending, now + quit_wait::BOUND)
-        .is_none());
+    runtime.poll_survey(&mut pending);
+    assert!(runtime.poll_quit_wait(now + quit_wait::BOUND).is_none());
     assert!(runtime.quit_wait.failed());
     assert!(runtime.quit_wait.deadline().is_none());
     assert!(matches!(

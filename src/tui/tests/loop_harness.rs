@@ -2482,6 +2482,103 @@ fn standalone_picker_accepts() {
 fn standalone_picker_cancels() {
     standalone_picker_case(false, "tui::tests::loop_harness::standalone_picker_cancels");
 }
+/// C1164: a standalone pick's result exits through the quit wait. After an
+/// `M-x` command whose history write is held, accepting a match (the
+/// validated result's exit) or `RET` with no match (the synchronous
+/// cancelled exit) shows `Saving…`, and the session exits with its outcome
+/// once the write lands.
+#[test]
+fn standalone_pick_accept_waits_for_the_history_write() {
+    standalone_pick_history_case(
+        true,
+        "tui::tests::loop_harness::standalone_pick_accept_waits_for_the_history_write",
+    );
+}
+#[test]
+fn standalone_pick_empty_accept_waits_for_the_history_write() {
+    standalone_pick_history_case(
+        false,
+        "tui::tests::loop_harness::standalone_pick_empty_accept_waits_for_the_history_write",
+    );
+}
+fn standalone_pick_history_case(matching: bool, name: &str) {
+    let state =
+        crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);
+    let history = state.path().join("state/peregrine/command-history");
+    if !crate::test_fixtures::run_isolated(name, |command| {
+        command.env("XDG_CONFIG_HOME", state.path().join("config"));
+        command.env("XDG_STATE_HOME", state.path().join("state"));
+    }) {
+        assert_eq!(
+            std::fs::read_to_string(&history).unwrap(),
+            "core/directory-refresh\n"
+        );
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
+    let root = fixture.path().to_owned();
+    let source = crate::document::OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .unwrap();
+    let launch = tui::entry_view::EntryLaunch {
+        mode: &crate::mode::DIRECTORY_MODE,
+        invocation_directory: root.clone(),
+        root: tui::entry_view::EntryRootStart::Explicit(root.clone()),
+        pick_startup: None,
+    };
+    let query = if matching { "sample.org" } else { "zzqq" };
+    let options = crate::pick::Options {
+        single: true,
+        format: crate::pick::Format::Text,
+        types: crate::pick::Types::DEFAULT,
+        invocation_cwd: root.clone(),
+        initial_query: query.into(),
+        resume: None,
+    };
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let checkpoints = Rc::new(RefCell::new(Vec::new()));
+    let release = tui::command_history::tests::hold_next_write();
+    let mut steps = vec![Step::Frame(query)];
+    steps.extend(named_command_steps("directory-refresh"));
+    steps.extend([
+        Step::Frame(query),
+        Step::Input(
+            Duration::from_millis(1),
+            key(KeyCode::Enter, KeyModifiers::NONE),
+        ),
+        Step::Frame("Saving…"),
+        Step::Release(release),
+        Step::AwaitExit,
+    ]);
+    let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
+    let _session = key_input::ScriptSession::start(script).unwrap();
+    let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
+    let (result, report) = tui::run_core_with_setup(
+        &source,
+        &root.join(crate::mode::LAUNCHER_NAME),
+        &mut transport,
+        tui::bootstrap::scripted_pick_startup(launch, options),
+        false,
+        |runtime| install_shutdown_probe(runtime, fixture.path()),
+    );
+    assert_shutdown(report, false);
+    match (matching, result.unwrap()) {
+        (false, crate::pick::Outcome::Cancelled) => {}
+        (true, crate::pick::Outcome::Accepted(result)) => {
+            assert_eq!(
+                result.results,
+                vec![crate::pick::PickResult::File {
+                    path: root.join("sample.org"),
+                }]
+            );
+        }
+        (_, result) => panic!("unexpected picker outcome: {result:?}"),
+    }
+    assert_eq!(checkpoints.borrow().len(), 4);
+}
+
 fn standalone_picker_case(accept: bool, name: &str) {
     let state =
         crate::test_fixtures::FixtureDir::new(&[("config/empty", b""), ("state/empty", b"")]);

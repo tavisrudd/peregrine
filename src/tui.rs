@@ -5870,7 +5870,8 @@ fn run_core_loop(
                 break 'turn Ok(Continue);
             }
             // Forced signals retain their existing termination behavior. A normal
-            // controller shutdown shares the survey owner's bounded quit wait.
+            // controller shutdown shares the session's quit wait for pending
+            // saves (`quit_wait`), which a user quit and a pick's result use too.
             if exiting {
                 if fatal_signal::received().is_some() {
                     break 'turn Ok(Exit(crate::pick::Outcome::Cancelled));
@@ -5943,7 +5944,8 @@ fn run_core_loop(
                 runtime.frame.echo.notice(notice, Duration::from_secs(5));
                 runtime.frame.display.redraw.request();
             }
-            if let Some(outcome) = runtime.poll_survey(&mut pending_visit, Instant::now()) {
+            runtime.poll_survey(&mut pending_visit);
+            if let Some(outcome) = runtime.poll_quit_wait(Instant::now()) {
                 break 'turn Ok(Exit(outcome));
             }
             if entry_view::Opening::poll_or_cancel(
