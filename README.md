@@ -1495,7 +1495,7 @@ focus. From contents, the first `t` opens the tree. When the tree and
 contents fit side by side, focus stays in contents; another `t` focuses the
 open tree. When only one pane fits, the first `t` focuses the tree immediately.
 A heading or symbol row wider than the tree ends with `…`, never a silent cut; a
-click on the `…` selects the row.
+click on the `…` selects the row but never follows a link that the `…` hides.
 `q` or `-` (`core/tree-hide`) in the tree hides it and returns to contents,
 keeping the previewed position. `T` (`core/tree-hide`) hides a visible tree
 from either pane; from contents it keeps the current point and viewport. It

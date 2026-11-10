@@ -259,7 +259,6 @@ fn prepared_path_tree_drawing_allocates_nothing() {
                     focused: true,
                     active: true,
                     selection: TreeSelection::Marker,
-                    elision: crate::tui::outline_tree::TreeElision::EveryRow,
                 },
             )
         };

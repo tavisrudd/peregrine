@@ -627,20 +627,6 @@ pub(super) struct TreeDrawing {
     pub focused: bool,
     pub active: bool,
     pub selection: TreeSelection,
-    /// Which cut rows end with `…` instead of a hard cut.
-    pub elision: TreeElision,
-}
-
-/// The tree painter's policy for rows wider than the tree.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum TreeElision {
-    /// Every row that does not fit ends with `…`; the `…` cell belongs to
-    /// the row's painted extent, so a click on it selects the row.
-    EveryRow,
-    /// As `EveryRow`, and the given row (a directory listing's root path)
-    /// keeps its `…` out of the recorded painted extent, so the `…` is
-    /// never a path-segment pointer target.
-    EveryRowInertRoot(usize),
 }
 
 pub(super) struct OutlineTree {
@@ -777,7 +763,6 @@ impl OutlineTree {
                 focused,
                 active,
                 selection: TreeSelection::CurrentLine,
-                elision: TreeElision::EveryRow,
             },
         );
     }
@@ -793,7 +778,8 @@ impl OutlineTree {
         self.draw_recording(entries, canvas, viewport, search, drawing, |_, _| {})
     }
 
-    /// Report each row's painted extent from the same clipped text operation.
+    /// Report each row's painted text extent, which stops before a cut
+    /// row's `…`, from the same clipped text operation.
     pub fn draw_recording<E: TreeEntries>(
         &self,
         entries: &E,
@@ -807,7 +793,6 @@ impl OutlineTree {
             focused,
             active,
             selection,
-            elision,
         } = drawing;
         let TreeViewport {
             body_start,
@@ -826,16 +811,12 @@ impl OutlineTree {
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
-            // `painted` covers every drawn cell; the inert root row's
-            // `extent` stops before its ellipsis.
-            let painted = canvas.text_mapped_elided(y, 0, text, width);
-            let extent = if elision == TreeElision::EveryRowInertRoot(row)
-                && crate::render::visible_width(text) > width
-            {
-                painted.saturating_sub(1)
-            } else {
-                painted
-            };
+            // A row that does not fit ends with `…`. `painted` covers every
+            // drawn cell for faces; the recorded `extent`, which bounds
+            // pointer targets, stops before the `…`, so it never targets
+            // text the `…` hides.
+            let ends = canvas.text_mapped_elided_ends(y, 0, text, width);
+            let (painted, extent) = (ends.painted, ends.text);
             record(row, extent);
             if first_painted.is_none() {
                 first_painted = Some((row, extent));

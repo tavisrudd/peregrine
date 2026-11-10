@@ -58,3 +58,17 @@ stops before it; a terminal check at 100 and 54 columns.
 
 Make the elided drawing the tree's default and remove the hard-cut path if
 nothing else needs it; keep one drawing path.
+
+Result (opus-5.5-medium, 2026-11-09): the ellipsis was already the default
+for every tree row since C1078, through one drawing path, so no hard-cut
+path was left to remove. What remained was the pointer rule. C1078 put
+the =…= cell inside the recorded painted extent. A cut heading link then
+counted the =…= as part of the link, so a click on the =…= followed a link
+whose text was hidden. A directory preview row whose last glyph was
+clipped also took a click on its =…=. The canvas's
+=text_mapped_elided_ends= now reports where the text stops, and the shared
+tree painter records that end for every row. The =…= is therefore never a
+link, path-segment or preview-row target. Faces still cover the =…=, and a
+click on it still selects an outline tree row, whose row hit does not use
+the extent. This removes C1078's =TreeElision= option, because the
+directory root row's inert =…= is now the rule for every row.

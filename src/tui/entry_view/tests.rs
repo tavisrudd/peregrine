@@ -1739,10 +1739,11 @@ fn preview_targets_follow_painted_cells_and_scroll_clears_hover() {
     assert!(entries
         .preview_row_target(rect.y + 1, rect.x + 52, layout)
         .is_some());
-    // The clipped wide glyph's cell carries the row's `…`, which selects it.
+    // The clipped wide glyph's cell carries the row's `…`, which hides the
+    // rest of the name and is not a target.
     assert!(entries
         .preview_row_target(rect.y + 1, rect.x + 53, layout)
-        .is_some());
+        .is_none());
     assert!(entries.preview_row_hover(rect.y + 1, rect.x + 1, layout));
     assert!(entries.preview_hover_row.is_some());
     let top = entries.tree.top;
@@ -1774,7 +1775,6 @@ fn prepared_tree_draw_has_zero_warm_allocations() {
                     focused: true,
                     active: true,
                     selection: TreeSelection::Marker,
-                    elision: crate::tui::outline_tree::TreeElision::EveryRow,
                 },
             );
         };

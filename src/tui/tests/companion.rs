@@ -109,6 +109,50 @@ fn painted_tree_link_hover_and_follow_share_the_witness_without_allocating_on_re
 }
 
 #[test]
+fn a_cut_tree_link_ends_in_an_ellipsis_that_is_not_its_target() {
+    use crate::tui::buffer::PresentedLinks;
+    use crate::tui::window::{self, WindowPaint};
+    let long = "a link label far too long to fit any tree pane at all";
+    for width in [54, 100] {
+        for (name, source) in [
+            ("cut.org", format!("* Prefix [[file:target.org][{long}]]\n")),
+            ("cut.md", format!("# Prefix [{long}](target.org)\n")),
+        ] {
+            let mut app = App::new(&source, Path::new(name), width, 30);
+            app.enter_tree();
+            let mut canvas = Canvas::new(width, 30);
+            app.draw(&mut canvas).unwrap();
+            app.commit_tree_paint(true);
+            let layout = app.frame_layout();
+            let target = window::MouseTarget::Companion(layout.window);
+            let body = layout.body_input(target).unwrap();
+            let tree = app.tree_cache.as_ref().unwrap();
+            let (row, _) = tree.links[0];
+            let y = body.origin.1 + row - tree.top;
+            let text = pere_text::strip_ansi(&canvas.row_text(y));
+            let ellipsis = text
+                .chars()
+                .position(|c| c == '…')
+                .unwrap_or_else(|| panic!("{name} at {width}: {text:?}"));
+            assert!(text.contains("Prefix a link"), "{text:?}");
+            let at = |column: usize| MouseEvent {
+                kind: MouseEventKind::Moved,
+                column: column as u16,
+                row: y as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            assert!(app
+                .presented_link(at(ellipsis - 1), layout, target)
+                .is_some_and(|link| link.target.ends_with("target.org")));
+            assert!(
+                app.presented_link(at(ellipsis), layout, target).is_none(),
+                "{name} at {width}: the `…` targets the hidden rest of the link"
+            );
+        }
+    }
+}
+
+#[test]
 fn accepted_companion_selection_is_visible_after_layout_restores_preview() {
     use crate::tui::window::{self, LinkPreviewSpace};
     for width in [54, 100] {

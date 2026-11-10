@@ -383,12 +383,37 @@ impl PulseCanvas for CanvasRegion<'_> {
     }
 }
 
+/// The columns one elided text write ends at: `painted` covers every drawn
+/// cell, `…` included; `text` stops before the `…` of a cut text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ElidedEnds {
+    pub text: usize,
+    pub painted: usize,
+}
+impl ElidedEnds {
+    fn fitted(end: usize) -> Self {
+        Self {
+            text: end,
+            painted: end,
+        }
+    }
+    /// `painted` ends just after the `…` written by `elide_text`.
+    fn elided(painted: usize) -> Self {
+        Self {
+            text: painted.saturating_sub(1),
+            painted,
+        }
+    }
+}
+
 /// The row operations shared window behaviours need. Full-frame callers and
 /// clipped windows use the same highlight and tree implementations.
 pub(super) trait RowCanvas {
     fn clear_row(&mut self, y: usize);
     fn text_face(&mut self, y: usize, x: usize, text: &str, max: usize, face: &FaceSpec) -> usize;
     fn text_mapped_elided(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
+    fn text_mapped_elided_ends(&mut self, y: usize, x: usize, text: &str, max: usize)
+        -> ElidedEnds;
     fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16;
     fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style);
     fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
@@ -417,6 +442,15 @@ macro_rules! row_canvas {
             }
             fn text_mapped_elided(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
                 self.text_mapped_elided(y, x, text, max)
+            }
+            fn text_mapped_elided_ends(
+                &mut self,
+                y: usize,
+                x: usize,
+                text: &str,
+                max: usize,
+            ) -> ElidedEnds {
+                self.text_mapped_elided_ends(y, x, text, max)
             }
             fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16 {
                 self.palette_rgb(rgb)
@@ -579,17 +613,29 @@ impl CanvasRegion<'_> {
         text: &str,
         max: usize,
     ) -> usize {
+        self.text_mapped_elided_ends(y, x, text, max).painted
+    }
+
+    pub(super) fn text_mapped_elided_ends(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+    ) -> ElidedEnds {
         let (column, cut) = self.write_text(y, x, text, max, true);
         if !cut || column == x {
-            return column;
+            return ElidedEnds::fitted(column);
         }
         let origin = self.rect.x;
-        self.canvas.elide_text(
-            self.rect.y + y,
-            origin + x,
-            origin + column,
-            origin + x.saturating_add(max).min(self.width()),
-        ) - origin
+        ElidedEnds::elided(
+            self.canvas.elide_text(
+                self.rect.y + y,
+                origin + x,
+                origin + column,
+                origin + x.saturating_add(max).min(self.width()),
+            ) - origin,
+        )
     }
 
     pub(super) fn style_of(&mut self, face: &FaceSpec) -> Style {
@@ -2022,12 +2068,24 @@ impl Canvas {
         styled: &str,
         max: usize,
     ) -> usize {
+        self.text_mapped_elided_ends(y, x, styled, max).painted
+    }
+
+    /// `text_mapped_elided`, also reporting where the text stops: before
+    /// the `…` when the text was cut, so pointer targets end there.
+    pub(super) fn text_mapped_elided_ends(
+        &mut self,
+        y: usize,
+        x: usize,
+        styled: &str,
+        max: usize,
+    ) -> ElidedEnds {
         let (column, cut) = self.write_text(y, x, styled, max, true);
         if !cut || column == x {
-            return column;
+            return ElidedEnds::fitted(column);
         }
         let limit = x.saturating_add(max).min(self.width());
-        self.elide_text(y, x, column, limit)
+        ElidedEnds::elided(self.elide_text(y, x, column, limit))
     }
 
     fn elide_text(&mut self, y: usize, x: usize, column: usize, limit: usize) -> usize {

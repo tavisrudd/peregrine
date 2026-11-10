@@ -1003,3 +1003,34 @@ fn optional_source_search_uses_shared_faces_and_resource_proof_without_pointer_h
     });
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn elided_text_reports_its_text_end_before_the_ellipsis() {
+    let mut canvas = canvas(10);
+    let fitted = canvas.text_mapped_elided_ends(0, 1, "abc", 4);
+    assert_eq!(
+        fitted,
+        ElidedEnds {
+            text: 4,
+            painted: 4
+        }
+    );
+    let cut = canvas.text_mapped_elided_ends(0, 1, "abcdef", 4);
+    assert_eq!(
+        cut,
+        ElidedEnds {
+            text: 4,
+            painted: 5
+        }
+    );
+    assert_eq!(canvas.row_text(0).trim_end(), " abc…");
+    let wide = canvas.text_mapped_elided_ends(0, 1, "ab漢cd", 4);
+    assert_eq!(
+        wide,
+        ElidedEnds {
+            text: 3,
+            painted: 4
+        }
+    );
+    assert_eq!(canvas.row_text(0).trim_end(), " ab…");
+}
