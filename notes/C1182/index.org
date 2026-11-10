@@ -44,3 +44,37 @@ Allowed paths: =src/tui/tests/loop_harness.rs= and the test fixtures it uses; pr
 :END:
 
 Reproduce under load, name the cause, fix the test's wait.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1c40c-a4b8-75d8-84e9-4bd329bbbf1a
+:ADDED: [2026-11-09 Mon 23:02]
+:END:
+
+The test raced the quit's wait for the =M-x= history write. Production was
+correct; the script ended too early.
+
+- Cause. The test runs four commands through the =M-x= palette with a
+  fixture =XDG_STATE_HOME=, so the session saves its =M-x= history on a
+  worker. Its last step is =M--= (quit). Quit waits up to two seconds for
+  pending saves ([[file-rev:a6a0812a0:src/tui/quit_wait.rs][quit wait]]):
+  when the write has not finished, the quit returns a redraw and the loop
+  polls again for the write's wake. The script had no step left for that
+  poll and failed with "script exhausted before quit". Unloaded, the write
+  almost always finished before =M--= arrived. A diagnostic copy of the
+  script that dumped its frames at that point showed every checkpoint
+  reached and the final =M--= read, with the picker still on screen.
+- Fix. The script ends with =Step::AwaitExit= after =M--=, which waits on
+  worker wakes until the loop exits, so the write's own wake ends the run.
+  No timeout changed.
+
+Evidence, the test alone beside a loop of full application test runs at 32
+threads: the base binary failed in 11 of 120 runs, every failure "script
+exhausted before quit"; the fixed binary failed in none of 300.
+In 30 full application test runs at 32 threads beside that load, the fixed
+test never failed.
+
+The same race fails =document_palette_cursor_matches_binding= (3 of those
+30 full runs, also "script exhausted before quit"): it also ends with =M--=
+after =M-x= commands. It runs isolated without a fixture =XDG_STATE_HOME=,
+so it also writes the user's own =M-x= history file. Not fixed here.

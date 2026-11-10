@@ -1212,9 +1212,12 @@ fn hosted_discovery_steps() -> Vec<Step> {
         Step::Frame("Zoxide: alpha"),
     ]);
     steps.extend(named_command_steps("directory-refresh"));
+    // The quit waits for the `M-x` history write the palette commands
+    // started; the write's worker wake ends that wait.
     steps.extend([
         Step::Frame("Zoxide: alpha"),
         Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+        Step::AwaitExit,
     ]);
     steps
 }
