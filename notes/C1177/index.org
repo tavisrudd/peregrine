@@ -44,3 +44,51 @@ Allowed paths: the wake and ui channel modules in =src/worker/= (test-only seams
 :END:
 
 Stop process-wide SIGWINCH crosstalk between tests at its source, then recheck the two named flakes.
+
+Mechanism: test builds withhold the process-wide SIGWINCH
+([[file-rev:81d83c619:src/wake.rs][wake::test_signals]]). When a publication has no live notifier
+in its session, or a caller uses =signal_only=, the fallback still sets the request flags
+exactly as in production. Outside a child process that runs one test alone, it then counts
+the signal on the sending thread instead of calling =kill=. =test_fixtures::run_isolated=
+children opt in to real delivery, as do the PTY contract probe and the source-view direct
+publication child, which assert on real signals. The one test that raised SIGWINCH
+in-process, =tui::resize_events::tests::a_sigwinch_raises_the_flag=, now runs isolated.
+This option closes the whole class with the smallest change. Fallback publications are
+spread across every test that runs a waking worker without a UI wake, so giving each such
+test its own notifier would have to touch each of them and would miss new ones, and
+isolating them all would be far larger. Production builds compile the same code with no
+seam. =wake::tests::a_fallback_publish_in_one_test_never_reaches_another_tests_wake= proves
+it: another thread's fallback publications and =signal_only= leave this test's =UiWake=
+unrung, and with delivery forced back on that assertion fails.
+
+The two named flakes:
+- =worker_wake_survives_probe_and_blocking_read_while_reader_is_paused= had two causes. The
+  read that returned input at line 596 is the stray SIGWINCH: another test's fallback reached
+  this listener's resize pipe. With the seam in place, a second failure showed at the
+  readiness check after collection, from a test timing assumption. A waking job rings the
+  doorbell on publish, from its notifier and again when its result sender drops, and
+  =wait_result= returns before the later rings. The test now publishes through a
+  =ui_channel= sender on a thread it joins before collecting.
+- =directory_search_grows_the_echo_rows_and_shrinks_back= already runs isolated, so it was
+  never SIGWINCH crosstalk. The match count appears only once directory discovery completes,
+  which under load can be after the first frame that shows the whole query. The loop harness
+  gained a =FrameWithAll= step, and the checkpoint waits for both the query and the count.
+- The loaded runs also exposed the same kind of late-record race in the isolated
+  =resize_and_signal_wakes_never_enter_the_monitored_wait=: the listener's same-size
+  transport record from =signal_only= could land after the test changed the size, and read
+  as a second resize. The test now waits for that record first.
+
+Evidence, at 32 test threads beside a loop of full application test runs at 32 threads:
+before the test fixes, the minibuffer test failed 12 times in about 900 subset runs and once
+in 16 full runs, and the resize wake test failed twice. With the seam alone, the paused-reader
+test failed once in about 1,700 subset runs. On the final tip, 30 of 30 full runs passed, and
+both named tests passed all 1,706 subset runs of the listener, minibuffer growth, wake and
+ui channel tests.
+
+Not fixed, for new cards. Both are pre-existing test timing assumptions with no signal involved:
+- =tui::key_input::tests::hangup_task_closes_pipe_when_thread_spawn_fails= (line 481) read
+  EAGAIN instead of EOF in 2 of 30 full runs. A concurrently forked child of another test
+  probably holds the pipe's write end until its exec.
+- =tui::key_input::listener::tests::raw_bytes_resume_monitored_and_kernel_waits_without_a_timer=
+  (isolated, line 741) failed twice in the subset loop with =path: Queued=. Its writer
+  thread sleeps 5 ms and assumes the UI has entered its kernel wait by then.
