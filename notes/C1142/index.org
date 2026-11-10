@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1142
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1139 research (2026-11-09): the LDAXP+WFE design needs a Mac run before adoption
 :CREATED_BY: opus-5.5-medium
@@ -20,6 +20,10 @@
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-10 Tue 14:58]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → WAITING [2026-11-10 Tue 15:37]
+  Note: Backend landed through 5ce8de403; waiting on Tavis's Mac check on mains and battery
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -106,7 +110,7 @@ Run the C1139 plan on a Mac, decide, and land only on a pass.
 The full plan's harness port, =hop_profile.py= darwin mode and the =WFE=
 backend were never built, so a standalone probe answered the go or no-go
 question first:
-[[file-rev:df71e0da9:scripts/darwin_wait_probe.rs][scripts/darwin_wait_probe.rs]].
+[[file-rev:df71e0da:scripts/darwin_wait_probe.rs][scripts/darwin_wait_probe.rs]].
 It times one thread's publication to another thread's wake for four waits,
 rotating their order each round: =ldaxr= plus a =WFE= loop (twice, the second
 as the A/A null), =os_sync_wait_on_address=, and =poll= on a Unix socket pair,
@@ -160,7 +164,7 @@ gap on mains power, =WFE= p99 was 0.08 against 34 for the socket.
 
 A QoS-demoted =WFE= wait was probed on the same Mac on battery, the same day,
 with the probe modes added in
-[[file-rev:be15d2aa0:scripts/darwin_wait_probe.rs][the probe]]. Lowering the
+[[file-rev:be15d2aa:scripts/darwin_wait_probe.rs][the probe]]. Lowering the
 waiting thread to utility QoS during the wait and restoring it on wake costs
 about 1.2 microseconds at p50, with a p99 of 7 to 14; at background QoS the
 wake degrades to a p50 of 0.17 to 1.9 ms and a p99 of 18 to 25 ms, worse than
@@ -215,7 +219,7 @@ The backend adds one hardware kind to the existing monitored wait. The
 listener, the activity window, the slice loop, the socket fallback and the
 diagnostics stay as they are; the listener gains one gate that the power
 answer opens, and asks the backend for its window length. Only
-[[file-rev:c33bbf8f0:src/wake.rs][wake]] and a new Darwin module under it
+[[file-rev:c33bbf8f:src/wake.rs][wake]] and a new Darwin module under it
 branch on the platform.
 
 *** Power state read
@@ -312,7 +316,7 @@ In a new =src/wake/darwin.rs=, behind the existing =WaitBackend= trait:
 :ADDED: [2026-11-10 Tue 15:05]
 :END:
 The window length moves from the =ACTIVE_WINDOW= constant in
-[[file-rev:c33bbf8f0:src/tui/input_listener.rs][input_listener]] to the
+[[file-rev:c33bbf8f:src/tui/input_listener.rs][input_listener]] to the
 backend kind: =MonitoredWait::window()= is three seconds for =MWAITX= and
 one second for =WFE=. The kinds are a plain enum compiled on every platform
 (only their instructions are platform-gated), so both lengths and the
