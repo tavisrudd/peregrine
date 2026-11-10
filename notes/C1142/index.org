@@ -115,3 +115,19 @@ because the probe has no window.
 The run was on battery, so both the kernel wake's tail and the power figures
 may differ on mains power; a rerun on mains power is needed before choosing a
 power-dependent policy.
+
+Reruns on mains power and on battery with Low Power Mode, same Mac, same
+day. Latency is median of per-round p99 at the 30 ms gap, in microseconds;
+power is the median of 120 =powermetrics= CPU samples over 30 seconds idle.
+
+| Power state           | WFE p99 | socket p50 | socket p99 | CPU mW, sleep | CPU mW, WFE | P0 clock in WFE |
+|-----------------------+---------+------------+------------+---------------+-------------+-----------------|
+| Battery               |    0.46 |        110 |       5268 |            64 |         164 | 3.2 GHz         |
+| Mains                 |    0.25 |        110 |       9418 |            91 |         183 | 3.2 GHz         |
+| Battery, Low Power    |    0.25 |        110 |       7242 |            57 |         136 | 2.7 GHz         |
+
+The power state changes neither result: the kernel wake's p50 stays near
+110 microseconds with a tail of 5 to 9 milliseconds, and the =WFE= wait costs
+about 80 to 100 mW more and holds the P0 cluster fully active at its top
+clock in every state (2.7 GHz is Low Power Mode's cap). At the 50-microsecond
+gap on mains power, =WFE= p99 was 0.08 against 34 for the socket.
