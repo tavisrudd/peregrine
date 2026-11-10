@@ -235,7 +235,7 @@ impl App {
             self.paragraph_layout,
             self.literals.view(first_byte..last_byte),
             Some(self.buffer.prepared_document().todo_keywords()),
-            self.meta_rows(starts, source.len(), theme),
+            self.meta_rows(starts, source.len()),
             theme,
         );
         let local_line = anchor_line - first_line + 1;
@@ -991,16 +991,11 @@ impl App {
 
     /// The metadata rows of a render of `len` bytes from this buffer's first
     /// byte, when `starts` says it begins there.
-    fn meta_rows(
-        &self,
-        starts: bool,
-        len: usize,
-        theme: &'static faces::ResolvedTheme,
-    ) -> Option<crate::render::MetaRows> {
+    fn meta_rows(&self, starts: bool, len: usize) -> Option<crate::render::MetaRows> {
         if !starts {
             return None;
         }
-        crate::render::MetaRows::of(self.buffer.prepared_document(), len, theme)
+        crate::render::MetaRows::of(self.buffer.prepared_document(), len)
     }
 
     /// Render this window's source at `render_width`, in place: into the
@@ -1020,7 +1015,7 @@ impl App {
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
-        let card = self.meta_rows(starts, self.source.len(), theme);
+        let card = self.meta_rows(starts, self.source.len());
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.set_conversion_facts(
             self.buffer.prepared_document().conversion_facts(),

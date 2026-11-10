@@ -130,16 +130,21 @@ is spliced after rendering.
 The first of them is an Org file's =Title:= row, from the first =#+title:= line
 with a value (=SourceFacts::title_span=, found in the structural scan) and the
 card's =TODO_STATE= value. =MetaRows::of= leaves it out when the first heading
-that is not the meta heading already contains the title's plain text
-(=plain_title_text_in=), ignoring case. =#+= is hidden syntax and the keyword's
-letters are relabelled as the card keys are. The state is copied in its
-keyword's face, and the space after it is a replacement over the state. The
-title value renders its markup as the body does: the same nested render of
-=x TITLE= that =plain_title_text_in= uses, with the output's colour and
-decorations, its runs and its drawn links moved onto the value's own bytes
-(=title_glyphs=), so hidden markers are hidden runs and a link in the title is
-an ordinary =Drawn::link=. A title without markup characters copies its bytes
-without the nested render. Plain output's header prints the title line above
+that is not the meta heading already contains the title's display form
+(=SourceFacts::title_label=, prepared once with the headings' titles), ignoring
+case. =#+= is hidden syntax and the keyword's letters are relabelled as the
+card keys are. The state is copied in its keyword's face, and the space after
+it is a replacement over the state. The title value renders its markup as the
+body does, through =title_render=, the one nested render of =x TITLE= that the
+display form (=title_label_with_links=) also uses: both pass their document's
+literal spans over the title, and each passes the decorations of where the
+title shows (the display form the terminal's, the row its output's, so plain
+output keeps markers as its body does). =title_glyphs= moves the nested runs
+and the row index's link hits onto the value's own bytes, so hidden markers are
+hidden runs and a link in the title is an ordinary =Drawn::link=. The text
+matches the body's, but inline faces other than links are not kept: the row
+shows the title in the title face. A title without markup characters copies its
+bytes without the nested render, and a relayout renders a title at most once. Plain output's header prints the title line above
 the path only when the rows show no =Title:= row (=MetaRows::shows_title=).
 The title row needs its bytes inside the render's source, so a viewport preview
 slice that ends before a far-down =#+title:= line shows no title row until the

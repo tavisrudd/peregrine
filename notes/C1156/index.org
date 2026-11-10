@@ -85,11 +85,15 @@ shared metadata row writer that slice 2 added for the card rows,
 valued =#+title:= line (=SourceFacts::title_span=); =#+= is hidden syntax, the
 keyword's letters are relabelled one replacement per changed letter, the card
 state is copied from the drawer in its keyword face, and the title value renders
-its markup through the one nested render =plain_title_text_in= already used,
-its runs and drawn links moved onto the value's bytes. So hidden emphasis
-markers are hidden runs, a link in the title is an ordinary =Drawn::link=, and
-every letter of the label, state and title is a stop that motion, search and
-clicks reach. The row wraps under its value instead of being cut with =…=. A
+its markup through =title_render=, the one nested title render the display
+form also uses, its runs and link hits moved onto the value's bytes. So hidden
+emphasis markers are hidden runs, a link in the title is an ordinary
+=Drawn::link=, and every letter of the label, state and title is a stop that
+motion, search and clicks reach. The title's text matches the body's; its
+inline faces do not, since the row keeps the title face for inline markup and
+only links take the body's link face. Whether the row shows is decided from the
+title's display form, prepared once with the structure, so a relayout renders
+a title at most once. The row wraps under its value instead of being cut with =…=. A
 new window's point starts on the first row (=App::start_on_first_row=).
 =org_title_row_in=, =prepend_org_leading_rows=, =distinct_org_title= and the
 guard's =SplicedTitleRow= entry are gone; the allowlist holds only the

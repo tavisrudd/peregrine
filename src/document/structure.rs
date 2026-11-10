@@ -70,6 +70,8 @@ pub(crate) struct SourceFacts {
     len: usize,
     card: Option<CardProperties>,
     title: Option<TitleSpan>,
+    /// The title's display form ([`crate::render::title_label_checked`]).
+    title_label: Option<String>,
     base_directories: Vec<BaseDirectory>,
 }
 struct Property {
@@ -723,6 +725,15 @@ impl SourceFacts {
             &mut check,
         )?;
         check()?;
+        let title_label = match title {
+            Some(span) => {
+                let raw = &source[span.value.0..span.value.1];
+                let (label, _) =
+                    crate::render::title_label_checked(raw, span.value.0, literals, &mut check)?;
+                Some(copy_text(&label, &mut check)?)
+            }
+            None => None,
+        };
         let mut card = None;
         for (index, property) in properties.iter().enumerate() {
             check()?;
@@ -768,12 +779,18 @@ impl SourceFacts {
             len: source.len(),
             card,
             title,
+            title_label,
         })
     }
 
     /// The document's `#+title:` line, when it has one.
     pub(crate) fn title_span(&self) -> Option<TitleSpan> {
         self.title
+    }
+
+    /// The display form of the `#+title:` value, as a heading title's.
+    pub(crate) fn title_label(&self) -> Option<&str> {
+        self.title_label.as_deref()
     }
 
     /// Canonical heading facts in a section; visibility does not delete facts.

@@ -1526,6 +1526,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let card_rows = super::meta_rows::write::<MAPPED>(
             card,
             source,
+            literals,
             theme,
             color,
             layout,

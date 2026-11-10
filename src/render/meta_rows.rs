@@ -36,11 +36,7 @@ impl MetaRows {
     /// or `None` when it shows none. An Org file's title shows unless the
     /// first heading already holds it (ignoring case), so the title is not
     /// read twice.
-    pub(crate) fn of(
-        document: &OutlineDocument,
-        source_len: usize,
-        theme: &'static faces::ResolvedTheme,
-    ) -> Option<Self> {
+    pub(crate) fn of(document: &OutlineDocument, source_len: usize) -> Option<Self> {
         let card = document.card_metadata();
         let inside = |span: &PropertySpan| span.key.0 > 0 && span.value.1 <= source_len;
         let title = document
@@ -48,7 +44,7 @@ impl MetaRows {
             .org_source()
             .then(|| document.structure().title_span())
             .flatten()
-            .filter(|span| span.value.1 <= source_len && distinct(document, span, theme))
+            .filter(|span| span.value.1 <= source_len && distinct(document))
             .map(|span| TitleRow {
                 span,
                 state: card
@@ -72,18 +68,14 @@ impl MetaRows {
     }
 }
 
-/// Whether the title at `span` says something the first heading does not.
-fn distinct(
-    document: &OutlineDocument,
-    span: &TitleSpan,
-    theme: &'static faces::ResolvedTheme,
-) -> bool {
-    let title = super::plain_title_text_in(&document[span.value.0..span.value.1], theme);
-    if title.is_empty() {
+/// Whether the document's title says something its first heading does not:
+/// both in their display form, prepared once with the document's structure.
+fn distinct(document: &OutlineDocument) -> bool {
+    let structure = document.structure();
+    let Some(title) = structure.title_label().filter(|title| !title.is_empty()) else {
         return false;
-    }
-    document
-        .structure()
+    };
+    structure
         .headings
         .iter()
         .find(|heading| !heading.metadata)
@@ -381,150 +373,120 @@ impl Iterator for PieceWords<'_> {
 }
 
 /// The title value at `start..end` of `source` as glyphs, its markup
-/// rendered as body text renders it: the one nested render the title's
-/// display form uses ([`super::plain_title_text_in`]), its runs and links
-/// moved onto the value's own bytes. Hidden markup becomes [`Map::Hide`]
-/// glyphs, and a drawn link marks its first glyph.
+/// rendered as body text renders it, through the one nested title render
+/// ([`super::title_render`]), its runs and link hits moved onto the value's
+/// own bytes. Hidden markup becomes [`Map::Hide`] glyphs, and a link hit
+/// marks its first glyph with its drawn link. Inline faces other than links
+/// are not kept: the row shows the title in the title face.
 fn title_glyphs(
     source: &str,
     (start, end): (usize, usize),
+    literals: crate::document::LiteralView<'_>,
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,
 ) -> Vec<Glyph> {
+    use super::TITLE_LEAD;
     let title = &source[start..end];
     let mut glyphs = Vec::with_capacity(title.len());
-    if !title.contains(super::TITLE_MARKUP) && !title.contains("://") {
+    let typed = |glyphs: &mut Vec<Glyph>| {
         copied(
             source,
             (start, end),
             Style::Title,
             usize::MAX,
             &mut |glyph| glyphs.push(glyph),
-        );
+        )
+    };
+    if !title.contains(super::TITLE_MARKUP) && !title.contains("://") {
+        typed(&mut glyphs);
         return glyphs;
     }
-    // A leading word keeps a title such as `* x` from reading as a heading.
-    const LEAD: usize = 2;
-    let input = format!("x {title}");
-    let width = input.len() + 80;
-    let mut out = super::RenderOutput::default();
-    super::PositionRenderer::default().render(
-        &super::RenderInput {
-            theme,
-            source: &input,
-            width,
-            color,
-            folded: &crate::folds::Folds::new(),
-            show_drawers: false,
-            highlight_source_blocks: false,
-            layout: ParagraphLayout {
-                fill_column: width,
-                markdown: false,
-                keywords: None,
-                headings: super::HeadingDisplay::default(),
-                decorations: layout.decorations,
+    let out = super::title_render::<true>(
+        title,
+        start,
+        literals,
+        color,
+        layout.decorations,
+        &mut || Ok(()),
+        theme,
+    )
+    .expect("uncancelled title");
+    let at = |byte: usize| start + byte - TITLE_LEAD;
+    let index = &out.index;
+    // Each link hit as a range of the whole plain text, with its link moved
+    // onto the title's bytes.
+    let links: Vec<_> = index
+        .links
+        .iter()
+        .filter(|hit| hit.drawn.target.0 >= TITLE_LEAD)
+        .map(|hit| {
+            let row = index.plain_rows[hit.row].0;
+            let drawn = Drawn {
+                target: (at(hit.drawn.target.0), at(hit.drawn.target.1)),
+                ..hit.drawn
+            };
+            (row + hit.plain.0..row + hit.plain.1, drawn)
+        })
+        .collect();
+    // The plain offset of a rendered byte, through the index's segments.
+    let plain = |rendered: usize| {
+        let segment = index
+            .plain_segments
+            .partition_point(|(from, _, _)| *from <= rendered)
+            .checked_sub(1)?;
+        let (from, to, plain) = index.plain_segments[segment];
+        (rendered < to).then_some(plain + rendered - from)
+    };
+    let mut current: Option<usize> = None;
+    let mut push = |glyphs: &mut Vec<Glyph>, ch: char, map: Map, rendered: usize| {
+        let link = plain(rendered)
+            .and_then(|offset| links.iter().position(|(range, _)| range.contains(&offset)));
+        let starts = link.filter(|link| current != Some(*link));
+        current = link;
+        glyphs.push(Glyph {
+            ch: shown(ch),
+            style: if link.is_some() {
+                Style::Link
+            } else {
+                Style::Title
             },
-            literals: crate::document::LiteralView::NONE,
-            todo: None,
-            card: None,
-        },
-        &mut out,
-    );
-    let at = |byte: usize| start + byte - LEAD;
-    let link_face = theme.face(faces::LINK).ansi;
-    let mut drawn = out.drawn.iter().filter(|drawn| !drawn.anchor);
-    let mut link = false;
-    let mut starts: Option<Drawn> = None;
-    let push =
-        |glyphs: &mut Vec<Glyph>, ch: char, map: Map, link: bool, starts: &mut Option<Drawn>| {
-            glyphs.push(Glyph {
-                ch,
-                style: if link { Style::Link } else { Style::Title },
-                map,
-                link: if link { starts.take() } else { None },
-                trailing: false,
-            });
-        };
-    // Mapped renders record no runs for their escapes: they are the text
-    // between runs.
-    let mut escapes_from = 0;
+            map,
+            link: starts.map(|link| links[link].1),
+            trailing: false,
+        });
+    };
     for run in &out.provenance {
-        let gap = out.text.get(escapes_from..run.rendered.start).unwrap_or("");
-        escapes_from = escapes_from.max(run.rendered.end);
-        let bytes = gap.as_bytes();
-        let mut from = bytes
-            .iter()
-            .position(|byte| *byte == 0x1b)
-            .unwrap_or(bytes.len());
-        while from < bytes.len() {
-            let to = pere_text::escape_end(bytes, from);
-            let sequence = &gap[from..to];
-            if sequence == link_face {
-                link = true;
-                starts = drawn
-                    .next()
-                    .copied()
-                    .filter(|drawn| drawn.target.0 >= LEAD)
-                    .map(|drawn| Drawn {
-                        target: (at(drawn.target.0), at(drawn.target.1)),
-                        ..drawn
-                    });
-            } else if sequence == "\x1b[0m" {
-                link = false;
-                starts = None;
-            }
-            from = to
-                + bytes[to..]
-                    .iter()
-                    .position(|byte| *byte == 0x1b)
-                    .unwrap_or(bytes.len() - to);
-        }
         let rendered = &out.text[run.rendered.clone()];
         match run.kind {
-            Kind::Appearance => {}
-            Kind::Decoration => {}
-            Kind::Hidden if run.source.start >= LEAD => push(
-                &mut glyphs,
-                ' ',
-                Map::Hide(at(run.source.start), at(run.source.end)),
-                false,
-                &mut starts,
-            ),
-            Kind::Hidden => {}
+            Kind::Hidden if run.source.start >= TITLE_LEAD => glyphs.push(Glyph {
+                ch: ' ',
+                style: Style::Title,
+                map: Map::Hide(at(run.source.start), at(run.source.end)),
+                link: None,
+                trailing: false,
+            }),
             Kind::Copied => {
                 for (offset, ch) in rendered.char_indices() {
                     let byte = run.source.start + offset;
-                    if byte < LEAD || ch == '\n' {
-                        continue;
+                    if byte >= TITLE_LEAD && ch != '\n' {
+                        let rendered = run.rendered.start + offset;
+                        push(&mut glyphs, ch, copy_map(ch, at(byte)), rendered);
                     }
-                    push(
-                        &mut glyphs,
-                        shown(ch),
-                        copy_map(ch, at(byte)),
-                        link,
-                        &mut starts,
-                    );
                 }
             }
-            Kind::Replacement if run.source.start >= LEAD => {
+            Kind::Replacement if run.source.start >= TITLE_LEAD => {
                 let map = Map::Replace(at(run.source.start), at(run.source.end));
-                for ch in rendered.chars().filter(|ch| *ch != '\n') {
-                    push(&mut glyphs, shown(ch), map, link, &mut starts);
+                for (offset, ch) in rendered.char_indices().filter(|(_, ch)| *ch != '\n') {
+                    push(&mut glyphs, ch, map, run.rendered.start + offset);
                 }
             }
-            Kind::Replacement => {}
+            _ => {}
         }
     }
     if !glyphs.iter().any(|glyph| glyph.width() > 0) {
         glyphs.clear();
-        copied(
-            source,
-            (start, end),
-            Style::Title,
-            usize::MAX,
-            &mut |glyph| glyphs.push(glyph),
-        );
+        typed(&mut glyphs);
     }
     glyphs
 }
@@ -732,6 +694,7 @@ impl<const MAPPED: bool> Rows<'_, MAPPED> {
 pub(super) fn write<const MAPPED: bool>(
     rows: Option<MetaRows>,
     source: &str,
+    literals: crate::document::LiteralView<'_>,
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,
@@ -760,7 +723,7 @@ pub(super) fn write<const MAPPED: bool>(
     };
     let mut stopped = false;
     if let Some(title) = rows.title.filter(|_| !out.full(0, row_limit)) {
-        let pieces = title_glyphs(source, title.span.value, theme, color, layout);
+        let pieces = title_glyphs(source, title.span.value, literals, theme, color, layout);
         let text = Text {
             source,
             pieces: &pieces,

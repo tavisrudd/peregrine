@@ -8070,6 +8070,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     let card_rows = meta_rows::write::<MAPPED>(
         card,
         source,
+        literals,
         theme,
         color,
         layout,
@@ -9630,6 +9631,74 @@ const TITLE_MARKUP: &[char] = &[
     '[', '<', '*', '/', '_', '=', '~', '+', '\\', '$', '^', '@', '{',
 ];
 
+/// The bytes [`title_render`] writes before a title: a leading word keeps a
+/// title such as `* x` or `- x` from reading as a heading or list item.
+pub(super) const TITLE_LEAD: usize = 2;
+
+/// The one nested render of a title's inline markup, shared by the display
+/// form ([`plain_title_text_in`]) and the `Title:` row ([`MetaRows`]):
+/// `x TITLE` on one unwrapped row, indexed, so its link hits are in the row
+/// index. Input byte `TITLE_LEAD + n` is title byte `n`.
+///
+/// `literals` are the literal spans of the text the title sits in, with the
+/// title at `base`: both callers pass their document's, so a span that keeps
+/// its text literal in the body keeps it literal in the title. `decorations`
+/// are those of where the title shows: the display form labels terminal
+/// chrome and passes the terminal's, the row passes its output's, so plain
+/// output keeps markers in the title as its body does.
+#[allow(clippy::too_many_arguments)] // The title, where it sits, and how it shows.
+pub(super) fn title_render<const MAPPED: bool>(
+    title: &str,
+    base: usize,
+    literals: LiteralView<'_>,
+    color: bool,
+    decorations: Decorations,
+    check: &mut impl FnMut() -> Result<(), String>,
+    theme: &'static faces::ResolvedTheme,
+) -> Result<RenderOutput, String> {
+    let input = format!("x {title}");
+    let width = title.len() + 80;
+    let mapped_literals = crate::document::Literals::new(
+        literals
+            .intersecting(base..base + title.len())
+            .map(|span| {
+                check()?;
+                Ok(crate::document::LiteralSpan {
+                    start: span.start - base + TITLE_LEAD,
+                    end: span.end - base + TITLE_LEAD,
+                    kind: span.kind,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+    );
+    let mut rendered = RenderOutput::default();
+    RendererImpl::<MAPPED>::default().render(
+        &RenderInput {
+            theme,
+            source: &input,
+            width,
+            color,
+            folded: &Folds::new(),
+            show_drawers: false,
+            highlight_source_blocks: true,
+            layout: ParagraphLayout {
+                fill_column: width,
+                markdown: false,
+                keywords: None,
+                headings: HeadingDisplay::default(),
+                decorations,
+            },
+            literals: mapped_literals.view(0..input.len()),
+            todo: None,
+            card: None,
+        },
+        &mut rendered,
+    );
+    check()?;
+    rendered.index_rows_in(theme);
+    Ok(rendered)
+}
+
 fn title_label_with_links<'a>(
     title: &'a str,
     base: usize,
@@ -9643,42 +9712,15 @@ fn title_label_with_links<'a>(
     if !title.contains(TITLE_MARKUP) && !linked {
         return Ok((Cow::Borrowed(title), None));
     }
-    let input = format!("x {title}");
-    let width = title.len() + 80;
-    let mapped_literals = crate::document::Literals::new(
-        literals
-            .intersecting(base..base + title.len())
-            .map(|span| {
-                check()?;
-                Ok(crate::document::LiteralSpan {
-                    start: span.start - base + 2,
-                    end: span.end - base + 2,
-                    kind: span.kind,
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?,
-    );
-    let mut rendered = render_view_with_source_highlighting_in(
-        &input,
-        width,
+    let rendered = title_render::<false>(
+        title,
+        base,
+        literals,
         linked,
-        &Folds::new(),
-        false,
-        true,
-        ParagraphLayout {
-            fill_column: width,
-            markdown: false,
-            keywords: None,
-            headings: HeadingDisplay::default(),
-            decorations: Default::default(),
-        },
-        mapped_literals.view(0..input.len()),
-        None,
-        None,
+        Decorations::default(),
+        check,
         theme,
-    );
-    check()?;
-    rendered.index_rows_in(theme);
+    )?;
     let mut text = String::new();
     let mut links = Vec::new();
     for row in 0..rendered.row_count() {
@@ -9698,11 +9740,19 @@ fn title_label_with_links<'a>(
             check()?;
             let start = hit.plain.0.max(leading);
             let end = hit.plain.1.min(leading + trimmed.len());
-            if start < end && hit.drawn.target.0 >= 2 {
+            if start < end && hit.drawn.target.0 >= TITLE_LEAD {
+                let target = (
+                    hit.drawn.target.0 - TITLE_LEAD,
+                    hit.drawn.target.1 - TITLE_LEAD,
+                );
                 links.push(TitleLink {
                     plain: shift + start - leading..shift + end - leading,
-                    target: hit.drawn.target_text(&input),
-                    offset: base + hit.drawn.target.0 - 2,
+                    target: Drawn {
+                        target,
+                        ..hit.drawn
+                    }
+                    .target_text(title),
+                    offset: base + target.0,
                 });
             }
         }
@@ -9747,7 +9797,7 @@ pub(crate) fn render_document_named(
     width: usize,
     color: bool,
 ) -> String {
-    let rows = MetaRows::of(document, document.len(), faces::current());
+    let rows = MetaRows::of(document, document.len());
     render_document_with_card(document, rows, literals, path, name, layout, width, color)
 }
 

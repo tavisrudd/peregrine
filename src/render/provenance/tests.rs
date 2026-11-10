@@ -1797,7 +1797,7 @@ fn readable_glyph_window_rows(
         layout,
         literals: document.literals().view(0..source.len()),
         todo: Some(document.todo_keywords()),
-        card: MetaRows::of(document, source.len(), crate::tui::faces::current()),
+        card: MetaRows::of(document, source.len()),
     };
     let mut production = RenderOutput::default();
     let mut renderer = PositionRenderer::default();

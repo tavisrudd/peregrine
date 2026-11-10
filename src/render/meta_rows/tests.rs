@@ -12,7 +12,7 @@ fn card_rows(source: &str) -> Option<MetaRows> {
     let path = std::path::Path::new("notes/C1/index.org");
     let document =
         crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-    MetaRows::of(&document, source.len(), crate::tui::faces::current())
+    MetaRows::of(&document, source.len())
 }
 
 fn input<'a>(
@@ -386,7 +386,7 @@ fn title_markup_renders_as_body_text_does() {
                 path,
             );
             let input = RenderInput {
-                card: MetaRows::of(&document, source.len(), crate::tui::faces::current()),
+                card: MetaRows::of(&document, source.len()),
                 ..input(&source, &folds, 200, color, decorations)
             };
             let mut output = render(&input);
@@ -441,8 +441,7 @@ fn the_title_row_shows_only_a_distinct_title() {
             source,
             path,
         );
-        MetaRows::of(&document, source.len(), crate::tui::faces::current())
-            .is_some_and(MetaRows::shows_title)
+        MetaRows::of(&document, source.len()).is_some_and(MetaRows::shows_title)
     };
     assert!(!rows("#+title: Alpha\n* Alpha\n"));
     assert!(!rows("#+TITLE: alpha plan\n* ALPHA PLAN\n"));

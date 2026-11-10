@@ -2450,10 +2450,9 @@ the background pass's attachment. No authority is cached across passes.
     table cells out again at 54 and 100 columns in turn: the fused render
     into the window's arenas and the row index (rows, plain rows, link
     hits) allocate nothing. Debt, held to a ceiling of 40 allocations over
-    four relayouts: a document with a title row and source blocks decides
-    whether the title shows (its plain text against the first heading's),
-    renders a title with markup once, and builds the list of highlighted
-    blocks again on every relayout.
+    four relayouts: a document with a title row and source blocks renders a
+    title with markup once, and builds the list of highlighted blocks again,
+    on every relayout.
   Paths the regressions do not enter are not held to zero: a frame with an
   active search or tree search formats its label and compiles its matcher;
   uncached transformed rows also collect match ranges. Picker panels are not measured.
