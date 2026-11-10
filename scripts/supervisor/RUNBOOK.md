@@ -200,6 +200,15 @@ guarded-cargo, private-tmux, screenshot and commit rules, and a stop rule
 for design questions. Keep at most two subs. Review its diff, then land,
 close and integrate like a worker branch and remove the worktree.
 
+Mechanics learned running Opus subs as the workers:
+- A sub that says it is waiting on background work can stop for good; if
+  no process for its worktree is left, SendMessage it to finish and report.
+- `c worktree complete ID` and `c worktree integrate ID --commit SHA` take
+  the card ID and need the branch to exist; point the branch at the closing
+  commit and delete it only after both.
+- Profilers (valgrind, perf) run with their working directory outside the
+  primary checkout and core dumps off (`ulimit -c 0`).
+
 ## Previews
 
 To let Tavis try a committed unmerged branch: from a clean checkout run
