@@ -207,7 +207,8 @@ Done when:
 - [X] Viewport preview, narrowing, plain output (parity on card and large
   files) and survey (=copies_whole_resource= holds) unchanged.
 - [X] Fast-build motion guard against main: pass on all six cases, every
-  ratio within 0.03 per cent, nulls within 0.06 per cent.
+  ratio within 0.03 per cent, nulls within 0.06 per cent; again after the
+  review round, every ratio within 0.02 per cent.
 - [X] Terminal check at 100 and 54 columns, =d= on and off, screenshots
   opened: all four bugs gone, isearch shows six matches for a phrase on the
   title (both copies).
@@ -222,15 +223,16 @@ Review fix round:
   row: a row end is its own twin with either affinity.
 - A reload that removes the row under point keeps =d= as it was and point on
   a rendered row: the same row if it still exists, otherwise the nearest
-  remaining one, otherwise the buffer's first row; the copy's file origin
-  never decides the landing (the supervisor's call, 2026-11-10).
+  remaining one, otherwise the buffer's first row with point at its start;
+  the copy's file origin never decides the landing (the supervisor's call,
+  2026-11-10).
 - The row writer reads the =Region= itself, which keeps one row list;
   =Origins= shares one copied-run lookup; the region attaches through
   =Arc::get_mut=; one =OutlineDocument::line_column= serves marks and
   reload; both drawn-target reads share one fallback. README describes the
   two copies under =d=.
-- Net production change against main, tests excluded: +472 lines, of which
-  +334 are code and +138 doc comments and blank lines. The plan's estimate
+- Net production change against main, tests excluded: +476 lines, of which
+  +337 are code and +139 doc comments and blank lines. The plan's estimate
   of +200 to +260 did not count the reload landing rules, the shared
   =line_column= and the doc comments.
 
