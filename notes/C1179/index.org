@@ -46,6 +46,10 @@ Allowed paths: the two test files, the key-input hangup task's pipe creation if 
 Fix the inherited pipe end and replace the 5 ms sleep with an observed wait.
 
 ** Result
+:PROPERTIES:
+:ID: org:01a1c3d9-7f2d-73d0-abf7-1d21ba033011
+:ADDED: [2026-11-09 Mon 22:06]
+:END:
 
 Both failures were test timing assumptions. The production code was
 already correct: the hangup pipe is close-on-exec (=std::io::pipe= creates
