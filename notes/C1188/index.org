@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1188
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1183 loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c445-0b16-7535-bb8f-7a3f0fe3749d
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+#+title: C1188 — Flaky allocation test: warmed source horizontal and vertical event loop
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c445-0b16-7535-bb8f-7a3eb9dbb2d1
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Source views, the allocation regression tests (=count_allocations=) in the loop harness. =warmed_source_horizontal_and_vertical_event_loop_does_not_allocate= failed in 2 of 30 loaded full workspace runs at 32 test threads on 2026-11-09 (C1183's runs), each time with 6 allocations on one counted pass (once on =Up=, once on =Down=); its sibling =warmed_left_right_event_loop_does_not_allocate= did not fail in the same runs. The likely cause, unconfirmed, is a background source job left over from warm-up (a highlight or outline publication) finishing inside a counted pass, so the allocations belong to the job's install rather than to the motion. A flaky allocation test costs a full rerun and, worse, teaches agents to discount real per-key allocations. Target: name the allocating call (record a backtrace for each allocation in the counted pass when the count is nonzero), then make warm-up wait until the source view has no pending work before counting, or count only the motion's own work.
+
+Origin: C1183's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c445-0b16-7535-bb8f-7a3d196bd5da
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Allowed paths: the loop-harness allocation tests and their fixtures; production only if the motion itself allocates (report first). Gate: cause named; about 30 loaded runs at 32 threads without a failure.
+
+* TODO Flaky allocation test: warmed source horizontal and vertical event loop
+:PROPERTIES:
+:ID: org:01a1c445-0b16-7535-bb8f-7a3c4b432979
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Name the allocation in the counted pass and make warm-up settle before counting.

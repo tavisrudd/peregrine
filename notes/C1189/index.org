@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1189
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1183 loaded runs, 2026-11-09
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c445-0b69-7721-8aec-9821d98bf916
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+#+title: C1189 — Flaky test: tree-sitter preview parses whole only once accepted
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c445-0b69-7721-8aec-982065ed0a9d
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Link and file previews of source files, the tree-sitter whole-file parse. =a_tree_sitter_preview_parses_whole_only_once_accepted= failed once in 30 loaded full workspace runs at 32 test threads on 2026-11-09 (C1183's runs), on the assertion =!view.waiting_with_provisional(true)=: the preview view still reported a pending provisional state when the test expected the accepted whole parse to have replaced it. It passes alone. The test likely checks the view after a fixed number of polls or a timed wait instead of after the parse publication it depends on, so a slow worker leaves the provisional state in place. Flaky tests cost every agent a full rerun behind the build lock. Target: reproduce under load, name the event the assertion depends on, and make the test wait for that publication.
+
+Origin: C1183's loaded runs, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c445-0b69-7721-8aec-981fc8cb7a8c
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Allowed paths: the test and the source-view test seams it uses; production only if a real race is found (report first). Gate: cause named; about 30 loaded runs at 32 threads without a failure.
+
+* TODO Flaky test: tree-sitter preview parses whole only once accepted
+:PROPERTIES:
+:ID: org:01a1c445-0b69-7721-8aec-981e214ee0fd
+:ADDED: [2026-11-10 Tue 00:03]
+:END:
+
+Reproduce, name the awaited event, and make the test wait on it.

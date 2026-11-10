@@ -184,6 +184,8 @@ comes first in this group, in slice order.
 - [[file:../C1137/index.org][C1137]] — Move test_fixtures inline tests to their own file.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1184/index.org][C1184]] — Listener and key-input tests that sleep before publishing.
+- [[file:../C1188/index.org][C1188]] — Flaky allocation test: warmed source horizontal and vertical event loop.
+- [[file:../C1189/index.org][C1189]] — Flaky test: tree-sitter preview parses whole only once accepted.
 - [[file:../C1185/index.org][C1185]] — Terminal checkers wait for any frame after a scroll and fall out of step.
 - [[file:../C1186/index.org][C1186]] — Table attribute scan follows Org affiliated-keyword rules.
 - [[file:../C1187/index.org][C1187]] — Grammar identity guard and mismatched-grammar hand-off test.
