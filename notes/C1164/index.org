@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1164
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C424 rebase report, 2026-11-09
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 - Card state TODO → STARTED [2026-11-09 Mon 19:05]
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+- Card state STARTED → DONE [2026-11-09 Mon 20:21]
+  Note: Landed through c4f67ef1b; one session quit-wait owner
   Agent: opus-5.5-medium
   Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
@@ -50,10 +54,15 @@ Allowed paths: the history writer, the quit path, their tests. Gate: a test
 that quits right after an accepted command and finds it in the file; quit
 with nothing pending is not slower.
 
-* TODO M-x history write can be lost on quit
+* DONE M-x history write can be lost on quit
 :PROPERTIES:
 :ID: org:01a1c22b-bd6b-7403-a049-2ba8730b3b42
 :ADDED: [2026-11-09 Mon 14:16]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-09 Mon 20:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
 :END:
 
 Make quit wait for a pending history write through the existing pending-save wait.

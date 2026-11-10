@@ -1,0 +1,41 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1180
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Full workspace run on main, 2026-11-09 20:15; passed alone and in the next full run
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: adbc0943-8d65-4f3e-8d2e-c85ca7bf7a10
+:ID: org:01a1c379-c5e0-763e-b2c1-6be660aaaf18
+:ADDED: [2026-11-09 Mon 20:21]
+:END:
+#+title: C1180 — Flaky source-view test: provisional partial rows beside exact peer rows
+#+date: 2026-11-09
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c379-c5e0-763e-b2c1-6be5d331dcde
+:ADDED: [2026-11-09 Mon 20:21]
+:END:
+
+Source views, the highlight service tests. =tui::source_view::wake_tests::provisional_partial_rows_remain_available_beside_exact_peer_rows= (=src/tui/source_view/wake_tests.rs:303=) failed once in a full parallel run on 2026-11-09 with =visible= = =None= where =Some([0, 3])= was expected for the exact partial publication; it passed three of three alone and in the next full run. The test drives =prepare_publication= directly, so a shared global (a visible-row set, a cache or a generation counter shared across tests in the process) is the likely cause rather than timing. Flaky tests cost every agent a full rerun behind the build lock. Target: name the shared state and make the test own it (or isolate it), as C1177 did for process-wide signals.
+
+Origin: full workspace run on main, 2026-11-09.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c379-c5e0-763e-b2c1-6be46b9effee
+:ADDED: [2026-11-09 Mon 20:21]
+:END:
+
+Allowed paths: =src/tui/source_view/wake_tests.rs= and the highlight service test seams; production only if a real cross-request leak is found (report first). Gate: cause named; about 30 loaded runs at 32 threads without a failure.
+
+* TODO Flaky source-view test: provisional partial rows beside exact peer rows
+:PROPERTIES:
+:ID: org:01a1c379-c5e0-763e-b2c1-6be335f7920a
+:ADDED: [2026-11-09 Mon 20:21]
+:END:
+
+Find the shared state behind the None and make the test independent of other tests.
