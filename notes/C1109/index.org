@@ -163,3 +163,73 @@ Lift the C1107 cache and settings into the leaf crate with the changes in
 Context, add the main-crate feature and the worker wrapper, and write the
 context doc. Stop at the gate; the engine and instance pool are
 [[file:../C1110/index.org][C1110]].
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1c7db-8cf8-716d-8971-5474b50cc8fd
+:ADDED: [2026-11-10 Tue 16:46]
+:END:
+
+Owner: one card agent (opus-5.5-medium) in the =claude/C1109= worktree.
+
+Layout, as the card recommends and pending the user's confirmation:
+=crates/pere-ext= joins the workspace members and the default members, but
+its Wasmtime dependency is optional. With no features the crate builds only
+the Wasmtime-free parts (settings and their key, the cache directory layout,
+the checksum, the verified read and the atomic store), so the default
+=--workspace= gate tests those without compiling Wasmtime. The crate's
+=wasmtime= feature adds artifact loading and the cache lookup; =cranelift=
+adds the in-process compiler. The main crate's =ext= feature, off by
+default, depends on the crate with =cranelift=. A new =make test-ext= target
+runs clippy and the tests for both with their features.
+
+What is lifted from =claude/C1107= and what changes:
+- =Settings=, =Mode=, =Kind=: lifted; Winch and the pool configuration are
+  dropped (the pool is C1110), so =Compiler= has the one Cranelift variant
+  and the key keeps the =deadline-cranelift-component= form.
+- =Compile= and =InProcess=: lifted unchanged in shape. The helper process,
+  the measurement code and the incremental cache stay on the branch.
+- The cache key: =<engine12>= hashes the full pinned Wasmtime version, the
+  target and the settings only, never Wasmtime's compatibility hash. The
+  pinned version is a constant that a test compares with =Cargo.lock=.
+- The lookup reads the artifact once through an open file, verifies the
+  =.sum= on those bytes, and deserializes from the same bytes. A missing
+  file (or one that vanishes mid-lookup) is absent; a damaged one, or one
+  Wasmtime refuses, is removed (only if it is still the file that was read)
+  and recompiled. A refusal from the instance pool's limits (Wasmtime's
+  "does not fit in pooling allocator requirements") is a separate
+  "declined" outcome that keeps the file.
+- The store writes =.sum= then the artifact, each through a unique
+  temporary name (process id and a per-process counter) renamed into place.
+  After a compile the artifact loads from the compiled bytes in memory, and
+  a failed store reports "not cached" instead of failing (C1132's race
+  fixes). The content hash is an argument, as C1111 supplies it.
+- =ensure_all= takes every request of one preparation, looks each up, and
+  compiles the misses one after another in the one call, checking a
+  cancellation predicate between components. The main crate's =src/ext.rs=
+  runs it as one =WorkerJob::spawn_low_priority= job and returns the job.
+- Checksum: measure SHA-256 against CRC32 (=crc32fast=, already in
+  =Cargo.lock=) on an artifact of the Steel guest's size, and use CRC32 if it
+  is clearly cheaper; corruption, not an attacker, is the threat (anyone who
+  can write the cache directory can write a valid artifact).
+
+Not in this slice: C1132's private two-thread rayon compile pool (Wasmtime's
+=parallel-compilation= feature and =rayon= are not dependencies this card
+allows; compiles are single-threaded until then) and eviction. Both go on a
+follow-up card.
+
+Dependencies: =wasmtime = "=50.0.1"= (default features off; =runtime=,
+=std=, =component-model=, =pooling-allocator=, plus =cranelift= behind the
+feature) and =sha2 0.10=, as on C1107; =crc32fast 1.5= if chosen. Cargo.lock
+pins them; the browser build's =browser-demo/viewer.lock= will need
+refreshing for the new optional path dependency (outside this card's paths).
+
+Commits: one for this plan; one for the crate, the feature, the wrapper,
+the =Makefile= target and the context doc with its routing rows; one for the
+delivered note. Expected size: about 500 lines of crate code, 400 of tests,
+80 in =src/ext.rs= with its tests, and 120 lines of docs.
+
+Proof that the default build is Wasmtime-free: =cargo tree -p peregrine -e
+normal,build= and =cargo tree --workspace= without features show no
+=wasmtime=, and a release build of =pere= at the branch tip has the same
+size as one of =main= (retained through =scripts/retain-bin.sh=).
