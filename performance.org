@@ -265,4 +265,5 @@ measured figures and its recorded debt are in the doc for the area.
 | Startup, first frame, =x i=, CLI        | docs/context/file-info-and-external.org | 7          |
 | Git resources, controller socket service | docs/context/resource-providers.org     | 2, 4, 7    |
 | Browser build and platform adapters     | docs/context/browser-demo.org           | 1, 2, 4, 7 |
+| Extension host, compile, artifact cache | docs/context/extensions.org             | 2, 4, 7    |
 | Any comparison or new benchmark         | docs/context/measurement.org            | all        |

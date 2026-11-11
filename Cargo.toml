@@ -14,10 +14,10 @@ path = "src/main.rs"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_vendor, values("wasmer"))'] }
 
 [workspace]
-members = ["crates/pere-render", "crates/pere-text", "crates/pere-input"]
+members = ["crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext"]
 exclude = ["vendor/crossterm", "vendor/tree-sitter-lean4", "vendor/tree-sitter-nu"]
 # Plain `cargo test`, `cargo clippy` and the Nix check phase cover every crate.
-default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input"]
+default-members = [".", "crates/pere-render", "crates/pere-text", "crates/pere-input", "crates/pere-ext"]
 resolver = "2"
 
 [workspace.package]
@@ -45,11 +45,18 @@ lto = "thin"
 inherits = "release"
 debug = "line-tables-only"
 
+[features]
+default = []
+# The WebAssembly extension host (crates/pere-ext and src/ext). Off until the
+# default-on decision (C1114): a default build has no Wasmtime in its graph.
+ext = ["dep:pere-ext", "pere-ext/cranelift"]
+
 # Cargo.lock pins every version. bat and syntect are also pinned here because
 # the typed syntax path must colour rows exactly as bat does (see
 # rust_foregrounds_match_bats_ansi_reference); upgrade them together.
 # orgize is an alpha, whose API changes between prereleases.
 [dependencies]
+pere-ext = { path = "crates/pere-ext", optional = true }
 base64 = "0.23"
 tempfile = "3.27"
 bat = { version = "=0.26.1", default-features = false, features = ["regex-onig"] }

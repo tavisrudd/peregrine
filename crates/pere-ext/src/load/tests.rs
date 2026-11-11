@@ -1,0 +1,312 @@
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+use crate::cache::{content_hash, Entry};
+use crate::compile::InProcess;
+use crate::fixture;
+use crate::settings::{Compiler, Mode};
+
+const COMPONENT: Settings = Settings::new(Mode::Deadline, Compiler::Cranelift, Kind::Component);
+const MODULE: Settings = Settings::new(Mode::Deadline, Compiler::Cranelift, Kind::Module);
+
+/// Counts compiles, so tests can tell a hit from a recompile.
+#[derive(Default)]
+struct Counting {
+    inner: InProcess,
+    compiles: AtomicUsize,
+}
+
+impl Compile for Counting {
+    fn compile(&self, wasm: &[u8], settings: Settings) -> Result<Vec<u8>, String> {
+        self.compiles.fetch_add(1, Ordering::SeqCst);
+        self.inner.compile(wasm, settings)
+    }
+}
+
+fn engine(settings: Settings) -> Engine {
+    Engine::new(&settings.config()).unwrap()
+}
+
+/// An engine with an instance pool whose memories hold one page.
+fn pooled_engine(settings: Settings) -> Engine {
+    let mut pool = wasmtime::PoolingAllocationConfig::new();
+    pool.total_component_instances(2)
+        .total_core_instances(2)
+        .total_memories(2)
+        .total_tables(2)
+        .max_memory_size(1 << 16);
+    let mut config = settings.config();
+    config.allocation_strategy(wasmtime::InstanceAllocationStrategy::Pooling(pool));
+    Engine::new(&config).unwrap()
+}
+
+fn request(settings: Settings, wasm: Vec<u8>) -> Request {
+    Request {
+        settings,
+        content: content_hash(&wasm),
+        wasm: wasm.into(),
+    }
+}
+
+fn ensure(
+    cache: &ArtifactCache,
+    compiler: &dyn Compile,
+    engine: &Engine,
+    request: &Request,
+) -> Outcome {
+    match cache
+        .ensure_all(compiler, engine, std::slice::from_ref(request), &|| false)
+        .pop()
+        .unwrap()
+    {
+        Prepared::Ready { outcome, .. } => outcome,
+        Prepared::Declined(reason) => panic!("declined: {reason}"),
+        Prepared::Failed(reason) => panic!("failed: {reason}"),
+        Prepared::Cancelled => panic!("cancelled"),
+    }
+}
+
+fn compiled_after(outcome: Outcome) -> Miss {
+    match outcome {
+        Outcome::Compiled { miss, stored } => {
+            stored.unwrap();
+            miss
+        }
+        Outcome::Hit => panic!("expected a recompile, got a hit"),
+    }
+}
+
+fn entry_of(cache: &ArtifactCache, request: &Request) -> Entry {
+    cache.entry(request.settings, &request.content).unwrap()
+}
+
+#[test]
+fn compiled_artifact_loads_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let compiler = Counting::default();
+    for (settings, wasm) in [
+        (COMPONENT, fixture::component(b"restart", None)),
+        (MODULE, fixture::module(b"restart", None)),
+    ] {
+        let engine = engine(settings);
+        let request = request(settings, wasm);
+        let cache = ArtifactCache::new(dir.path().join("wasm"));
+        assert_eq!(
+            compiled_after(ensure(&cache, &compiler, &engine, &request)),
+            Miss::Absent
+        );
+        // A new cache value over the same directory stands in for a restart.
+        let reopened = ArtifactCache::new(dir.path().join("wasm"));
+        assert_eq!(
+            ensure(&reopened, &compiler, &engine, &request),
+            Outcome::Hit
+        );
+    }
+    assert_eq!(compiler.compiles.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn damaged_entries_are_refused_and_recompiled() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = InProcess::default();
+    let engine = engine(COMPONENT);
+    let request = request(COMPONENT, fixture::component(b"damage", Some(1)));
+    ensure(&cache, &compiler, &engine, &request);
+    let entry = entry_of(&cache, &request);
+    type Damage = fn(&Entry);
+    let cases: [(&str, Damage); 4] = [
+        ("byte flipped a third in", |entry| {
+            let mut bytes = std::fs::read(&entry.artifact).unwrap();
+            let third = bytes.len() / 3;
+            bytes[third] ^= 0x40;
+            std::fs::write(&entry.artifact, bytes).unwrap();
+        }),
+        ("truncated", |entry| {
+            let bytes = std::fs::read(&entry.artifact).unwrap();
+            std::fs::write(&entry.artifact, &bytes[..bytes.len() / 2]).unwrap();
+        }),
+        ("missing sum", |entry| {
+            std::fs::remove_file(&entry.sum).unwrap()
+        }),
+        ("wrong sum", |entry| {
+            std::fs::write(&entry.sum, "crc32:00000000").unwrap()
+        }),
+    ];
+    for (name, damage) in cases {
+        damage(&entry);
+        match compiled_after(ensure(&cache, &compiler, &engine, &request)) {
+            Miss::Damaged(_) => {}
+            other => panic!("{name}: {other:?}"),
+        }
+        assert_eq!(
+            ensure(&cache, &compiler, &engine, &request),
+            Outcome::Hit,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn artifact_for_another_execution_mode_is_refused_and_recompiled() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = InProcess::default();
+    let engine = engine(COMPONENT);
+    let request = request(COMPONENT, fixture::component(b"mode", None));
+    // The deadline entry holds a free-mode artifact with a valid checksum:
+    // only Wasmtime's own check can see the difference.
+    let free = Settings {
+        mode: Mode::Free,
+        ..COMPONENT
+    };
+    let other = compiler.compile(&request.wasm, free).unwrap();
+    cache.store(&entry_of(&cache, &request), &other).unwrap();
+    match compiled_after(ensure(&cache, &compiler, &engine, &request)) {
+        Miss::Refused(reason) => assert!(reason.contains("epoch"), "{reason}"),
+        other => panic!("other mode accepted or misread: {other:?}"),
+    }
+    assert_eq!(ensure(&cache, &compiler, &engine, &request), Outcome::Hit);
+}
+
+#[test]
+fn pool_limits_decline_and_keep_the_artifact() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = Counting::default();
+    let engine = pooled_engine(MODULE);
+    // Two pages of initial memory against a one-page pool.
+    let oversized = request(MODULE, fixture::module(b"limits", Some(2)));
+    for _ in 0..2 {
+        match cache.ensure_all(
+            &compiler,
+            &engine,
+            std::slice::from_ref(&oversized),
+            &|| false,
+        )[0]
+        {
+            Prepared::Declined(ref reason) => {
+                assert!(reason.contains("exceeds the limit"), "{reason}")
+            }
+            _ => panic!("pool limits not declined"),
+        }
+        assert!(entry_of(&cache, &oversized).artifact.exists());
+    }
+    assert_eq!(
+        compiler.compiles.load(Ordering::SeqCst),
+        1,
+        "declined entry recompiled"
+    );
+    // One page fits.
+    let fits = request(MODULE, fixture::module(b"limits", Some(1)));
+    assert_eq!(
+        compiled_after(ensure(&cache, &compiler, &engine, &fits)),
+        Miss::Absent
+    );
+}
+
+#[test]
+fn concurrent_compiles_of_one_entry_leave_one_loadable_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(COMPONENT);
+    let compiler = InProcess::default();
+    for round in 0..4u8 {
+        let request = request(COMPONENT, fixture::component(&[b'r', round], None));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    // Separate cache values, as two viewer processes.
+                    let cache = ArtifactCache::new(dir.path().join("wasm"));
+                    barrier.wait();
+                    ensure(&cache, &compiler, &engine, &request)
+                });
+            }
+        });
+        let cache = ArtifactCache::new(dir.path().join("wasm"));
+        assert_eq!(ensure(&cache, &compiler, &engine, &request), Outcome::Hit);
+        let entry = entry_of(&cache, &request);
+        let names = dir_names(entry.artifact.parent().unwrap());
+        assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
+    }
+}
+
+fn dir_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+#[test]
+fn one_preparation_compiles_its_misses_and_stops_when_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = Counting::default();
+    let engine = engine(COMPONENT);
+    let hit = request(COMPONENT, fixture::component(b"hit", None));
+    ensure(&cache, &compiler, &engine, &hit);
+    let misses = [
+        request(COMPONENT, fixture::component(b"one", None)),
+        request(COMPONENT, fixture::component(b"two", None)),
+    ];
+    let all = [misses[0].clone(), hit.clone(), misses[1].clone()];
+    let calls = AtomicUsize::new(0);
+    // Cancelled after the first compile.
+    let prepared = cache.ensure_all(&compiler, &engine, &all, &|| {
+        calls.fetch_add(1, Ordering::SeqCst) > 0
+    });
+    assert!(matches!(
+        prepared[0],
+        Prepared::Ready {
+            outcome: Outcome::Compiled { .. },
+            ..
+        }
+    ));
+    assert!(matches!(
+        prepared[1],
+        Prepared::Ready {
+            outcome: Outcome::Hit,
+            ..
+        }
+    ));
+    assert!(matches!(prepared[2], Prepared::Cancelled));
+    assert_eq!(compiler.compiles.load(Ordering::SeqCst), 2);
+    assert!(!entry_of(&cache, &misses[1]).artifact.exists());
+}
+
+#[test]
+fn failures_are_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(COMPONENT);
+    let compiler = InProcess::default();
+    // Not Wasm: a compile error.
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let bad = request(COMPONENT, b"not wasm".to_vec());
+    assert!(matches!(
+        cache.ensure_all(&compiler, &engine, &[bad], &|| false)[0],
+        Prepared::Failed(_)
+    ));
+    // A malformed content hash never names a file.
+    let mut malformed = request(COMPONENT, fixture::component(b"x", None));
+    malformed.content = "../x".into();
+    assert!(matches!(
+        cache.ensure_all(&compiler, &engine, &[malformed], &|| false)[0],
+        Prepared::Failed(_)
+    ));
+    // An unwritable cache: the artifact still runs, uncached.
+    let file = dir.path().join("file");
+    std::fs::write(&file, b"").unwrap();
+    let unwritable = ArtifactCache::new(file.join("wasm"));
+    let good = request(COMPONENT, fixture::component(b"y", None));
+    for _ in 0..2 {
+        match ensure(&unwritable, &compiler, &engine, &good) {
+            Outcome::Compiled {
+                miss: Miss::Absent,
+                stored: Err(_),
+            } => {}
+            other => panic!("{other:?}"),
+        }
+    }
+}

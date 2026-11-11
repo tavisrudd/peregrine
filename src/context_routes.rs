@@ -18,6 +18,7 @@ const CONTEXT_DOCS: &[(&str, &[u8])] = &[
     fixture!("docs/context/background-work.org"),
     fixture!("docs/context/cards.org"),
     fixture!("docs/context/drawing-and-input.org"),
+    fixture!("docs/context/extensions.org"),
     fixture!("docs/context/file-info-and-external.org"),
     fixture!("docs/context/measurement.org"),
     fixture!("docs/context/navigation-and-pickers.org"),

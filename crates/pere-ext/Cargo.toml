@@ -1,0 +1,29 @@
+[package]
+name = "pere-ext"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+description = "WebAssembly extension host pieces for peregrine that need only Wasmtime"
+
+# Without features the crate holds only the Wasmtime-free parts (settings and
+# their cache key, the directory layout, the checksum, the verified read and
+# the atomic store), so the default workspace gate never compiles Wasmtime.
+# `make test-ext` turns the features on; the viewer's `ext` feature enables
+# `cranelift`.
+[features]
+default = []
+# Artifact loading and the cache lookup: the Wasmtime runtime only.
+wasmtime = ["dep:wasmtime"]
+# The in-process compiler (`InProcess`), which links Cranelift.
+cranelift = ["wasmtime", "wasmtime/cranelift"]
+
+[dependencies]
+# Pinned exactly: the cache key carries `WASMTIME_VERSION`, which a test
+# compares with Cargo.lock. Upgrade both together.
+wasmtime = { version = "=50.0.1", optional = true, default-features = false, features = ["runtime", "std", "component-model", "pooling-allocator"] }
+sha2 = "0.10"
+crc32fast = "1.5"
+
+[dev-dependencies]
+tempfile = "3.27"

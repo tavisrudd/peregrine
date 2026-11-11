@@ -1,0 +1,141 @@
+#+title: Extensions
+#+routes: crates/pere-ext/* src/ext.rs src/ext/*
+
+This document covers the WebAssembly extension host in the native viewer: the
+engine settings an artifact depends on, the compile interface, the cache of
+compiled artifacts and the viewer's worker wrapper around it. Read it before
+any change to =crates/pere-ext= or =src/ext*=. The user's decisions that
+shape the host are =decision-extensions= and =decision-extension-contract= in
+the window plan (=docs/window-and-position-plan-2026-09-28.org=).
+
+* Build layout
+
+The host is off by default. A default build, and the default
+=--workspace= gate, have no Wasmtime in their dependency graph.
+
+| Piece                             | Where                              | Built when                             |
+|-----------------------------------+------------------------------------+----------------------------------------|
+| Settings, layout, checksum, store | =crates/pere-ext=, no feature      | always (a default workspace member)    |
+| Artifact loading and lookup       | =pere-ext= feature =wasmtime=      | =make test-ext=, or the viewer's =ext= |
+| =InProcess= (Cranelift)           | =pere-ext= feature =cranelift=     | =make test-ext=, or the viewer's =ext= |
+| Worker wrapper                    | =src/ext.rs=, viewer feature =ext= | =make test-ext=                        |
+
+The split keeps the code that needs only Wasmtime in the leaf crate, so a
+later compile helper binary can depend on that crate alone instead of the
+whole viewer. Host adapters that need viewer types (worker jobs, and later
+symbols and effects) live in =src/ext.rs= and =src/ext/=.
+
+=make test-ext= runs clippy with =-D warnings= over the crate with
+=cranelift= and over the viewer with =ext=, then their tests. A Wasmtime
+build is large: run it through the target, which goes through
+=scripts/guarded-cargo=, never beside another build.
+
+Wasmtime is pinned exactly (===50.0.1=) in =crates/pere-ext/Cargo.toml=, and
+=WASMTIME_VERSION= repeats it for the cache key; the test
+=pinned_wasmtime_version_matches_the_lockfile= fails when they disagree.
+Cargo.lock lists Wasmtime's crates even though a default build never
+compiles them, so the Nix build vendors them too.
+
+* Compile interface
+
+=Compile= is the one way to make an artifact: Wasm bytes and =Settings= in,
+a serialized artifact out. =InProcess= compiles with Cranelift, one compile
+engine per settings value; those engines never run guest code. The runtime
+only ever loads artifacts, so a compile helper process can later replace
+=InProcess= without touching the runtime.
+
+=Settings= is the execution mode (=Deadline= compiles epoch checks into
+every loop back edge and function entry; =Free= does not), the compiler
+(only Cranelift; Winch is not linked) and the kind (component or core
+module). =Settings::config= is the Wasmtime configuration that decides the
+compiled code. The runtime engine (C1110) must start from it and add only
+settings that do not change code, such as the instance pool, or its loads
+are refused.
+
+Compiles are single-threaded: Wasmtime's =parallel-compilation= feature is
+off. Turning it on without a private bounded pool would run compiles on
+rayon's global pool, one normal-priority thread per CPU (finding on C1132).
+
+* Artifact cache
+
+#+begin_example
+$XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.cwasm
+$XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.sum
+#+end_example
+
+- =<settings>= is =Settings::encode=, such as =deadline-cranelift-component=.
+- =<engine12>= is 12 hex digits of a SHA-256 over the full pinned Wasmtime
+  version, the target and the settings. Wasmtime records only its major
+  version in an artifact, so the full version must be in the key. Wasmtime's
+  own compatibility hash is not used: only a build with a compiler can
+  compute it.
+- The content hash is an input. The manifest (C1111) computes it at install
+  time, so a warm lookup never hashes the Wasm; =content_hash= is the helper
+  for that, and the cache refuses anything that is not 64 lowercase hex
+  digits before it becomes part of a path.
+- =ArtifactCache::default_root= takes the startup capture of
+  =XDG_CACHE_HOME= and =HOME=; nothing here reads the environment.
+
+Lookup (=ArtifactCache::lookup=, built on =read_verified=):
+
+1. Open the artifact and read it whole. A missing file is a plain miss.
+2. Read the =.sum= and compare it with the checksum of the bytes read. A
+   missing =.sum= whose artifact also vanished meanwhile is a plain miss
+   (another process removed the entry); otherwise a missing or wrong =.sum=,
+   a short read or a mismatch is damage.
+3. Deserialize from those same bytes, never from the file again, so a file
+   replaced after the check cannot slip through. Deserializing from memory
+   also copies the code, so nothing done to the file later can reach a
+   running viewer.
+4. Wasmtime may refuse intact bytes. A refusal from the instance pool's
+   limits (its error carries "does not fit in pooling allocator
+   requirements") declines the extension and keeps the artifact, so the
+   next lookup declines without compiling again. Any other refusal (another
+   execution mode, a stale engine) is a miss.
+
+Damaged and refused entries are removed and recompiled. Removal only ever
+unlinks, and only if the artifact is still the file that was read (same
+device and inode), so it never takes a fresh entry another process stored
+meanwhile. Truncating or rewriting a cache file in place would kill a
+process that has it mapped (SIGBUS, seen on C1132).
+
+Store: the =.sum= first, then the artifact, each written to a temporary file
+in the same directory, named with the process id and a per-process counter,
+and renamed into place. A crash between the renames leaves an artifact
+without a matching =.sum=, which fails its check and is recompiled, never one
+that loads unchecked. Two concurrent stores of one entry write the same
+bytes (Cranelift is deterministic), so either order leaves a loadable entry.
+
+The checksum is CRC-32 (=crc32fast=), written as =crc32:<8 hex digits>=.
+Wasmtime's own check covers the artifact header and engine metadata but not
+the code: in the C1107 spike, 6 of 2000 single-bit flips crashed or panicked
+inside =deserialize=. CRC-32 detects every single-bit flip and burst of up to
+32 bits; the threat is a damaged disk, not an attacker, who could write a
+valid artifact as easily. On an 11.6 MB artifact (the size of the Steel
+interpreter guest) it costs about 0.2 ms against about 4.7 ms for SHA-256;
+the ignored test =checksum_cost= measures both.
+
+=ArtifactCache::ensure_all= prepares every request of one preparation: it
+looks each up, then compiles the misses one after another in the same call,
+stores each, and loads each from the bytes just compiled rather than from the
+file (a concurrent removal cannot fail it). A failed store still returns the
+loaded artifact, marked as not cached. A cancellation predicate is checked
+before each compile; Wasmtime cannot stop a compile already running. Every
+failure is a value (=Prepared::Failed=, =Declined=, =Cancelled=); missing
+=HOME=, an unwritable directory and a compile error never panic.
+
+* Worker wrapper
+
+=ext::prepare= in =src/ext.rs= runs =ensure_all= as one
+=WorkerJob::spawn_low_priority= job and returns the job, so neither a lookup
+nor a compile runs on the calling thread; the job's permit is the
+cancellation predicate. A hit therefore also waits for the low-priority
+lane; if the engine card needs hits sooner it can split the lookups into a
+normal-priority job.
+
+* Not built yet
+
+- The engine, instance pool, epoch ticker and guest calls (C1110).
+- The private two-thread compile pool and Wasmtime's parallel compilation,
+  and cache eviction, both recommended by C1132.
+- The compile helper process measured on C1107.

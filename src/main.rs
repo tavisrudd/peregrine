@@ -10,6 +10,8 @@ mod context_routes;
 mod directory;
 mod document;
 mod event_trace;
+#[cfg(feature = "ext")]
+mod ext;
 mod file_link;
 mod fix_org_links;
 mod folds;
