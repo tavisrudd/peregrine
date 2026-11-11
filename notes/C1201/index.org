@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1201
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1097 prototype, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c7f0-7766-74dd-9071-ae88e5cdc139
+:ADDED: [2026-11-10 Tue 17:09]
+:DEPENDS_ON: C1200
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1200 [2026-11-10 Tue 17:10]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1201 — Registered minor modes and contexts with a per-window active set
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c7f0-7766-74dd-9071-ae87a44f9047
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Global: minor modes and command contexts. Minor modes and contexts are
+closed enums today; the =Mode::Custom(u32)= and =Context::Custom(u32)=
+placeholders are unused, and a window's active minor modes come from fixed
+flags in the command context. The field that records which mode owns a
+command accepts only built-in minor modes, so the C1097 prototype had to
+join a registered mode's =<mode>-<cmd>= names into one string instead of
+storing the owner as data. Command availability is a hard-coded exhaustive
+match.
+
+Why it matters: extensions need their own minor modes (keymaps that switch
+on and off per window) and their commands need declared availability; the
+fixed flags also block the planned one-rule active minor mode set (C1086).
+
+Target: a minor-mode record and a per-window active set that replaces the
+fixed flags, registered contexts, owner stored as data, and availability
+from declared capabilities. Reuse the C1200 registry and the parent-chain
+lookup derived modes use.
+
+Origin: C1097 prototype, 2026-11-10 (its largest proposed slice, about +350
+/ −150 lines).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c7f0-7766-74dd-9071-ae8658700474
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Allowed paths: =src/tui/keymap.rs=, =src/tui/commands.rs=, the command
+context and minor-mode owners, their tests, =docs/context/drawing-and-input.org=.
+
+Depends on C1200. Coordinate with C1086 (one rule for a window's active minor
+modes): this card may subsume it; record the overlap before starting.
+
+Gate: as C1200's (built-in help and =M-x= unchanged, no dispatch regression,
+zero warm allocation), plus a test that registers a minor mode, toggles it in
+one window only, and invokes its binding there.
+
+* TODO Minor-mode records and per-window active set
+:PROPERTIES:
+:ID: org:01a1c7f0-7766-74dd-9071-ae85f38ed093
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Replace the fixed minor-mode flags with registered records and a per-window
+active set.
+
+Done when:
+- [ ] Built-in minor modes run through the new records with unchanged
+  behaviour, and the gate holds.
+- [ ] The C1086 overlap is resolved (subsumed, or split with a reason).

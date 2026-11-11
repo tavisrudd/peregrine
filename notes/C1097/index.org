@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1097
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1094 extension API design (2026-11-06)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-10 Tue 16:43]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-10 Tue 17:10]
+  Note: Prototype answered yes; branch archive/C1097-dynamic-registry; slices filed as C1200 and C1201
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
@@ -69,13 +73,163 @@ A/A null; the warm key-dispatch allocation regression stays at zero; a test
 registers a command, a binding and a derived mode at runtime and invokes them
 by key and by =M-x=.
 
-* TODO Dynamic registry prototype
+* DONE Dynamic registry prototype
 :PROPERTIES:
 :ID: org:01a1b1b9-1d96-7597-8893-d1b0473da8f8
 :ADDED: [2026-11-06 Fri 09:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-10 Tue 17:10] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 
 Measurable question: can names, commands and modes be registered at
 runtime with no change to key-dispatch cost or allocation, and no change to
 built-in help and =M-x= output? Record which static assumptions resisted the
 change and what the full migration would touch.
+** Result
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8acda87eeac4
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+Yes, for commands and major modes. A command, its global key and a major
+mode derived from Org mode with its own command and key were registered at
+load time and ran through the one dispatcher by key and by =M-x=. Key
+dispatch cost and allocation did not change, and every built-in's =*help*=
+text and =M-x= candidates stayed byte-identical. Minor modes and contexts
+were not prototyped: their closed enum and the boolean activation in the
+command context are the main static assumption left (see below).
+
+The prototype is on branch =claude/C1097=, which does not merge. It adds:
+
+- An =Interner= in [[file-rev:81ddbbc98:src/command_name.rs][command_name.rs]]: the session's table of non-built-in
+  names. Each text and namespace path is stored once for the session's
+  lifetime, so a registered name is the same =Namespace= / =&'static str= as a
+  built-in one and compares, hashes and renders at the same cost. Built-ins
+  never pass through it. The root segment =core= is refused.
+- =Command::Registered(&'static CommandDescriptor)= in
+  [[file-rev:81ddbbc98:src/tui/keymap.rs][keymap.rs]]: one variant whose descriptor holds the name, the doc and a
+  body (=CommandBody::Native= with the existing route signature; a guest
+  export would be its second kind). It follows the =SetMajorMode= precedent:
+  a pointer to a session-lifetime record, compared by identity, so =Command=
+  stays sixteen bytes and =Copy=. Name, doc and availability get one arm each.
+- =Registrations= inside the shared =KeyBindings=, filled through
+  =Keymap::register_command= and =Keymap::register_mode= while the bindings are
+  still unshared, then immutable with them. A taken name is refused.
+- =MajorMode::derived= in [[file-rev:81ddbbc98:src/mode.rs][mode.rs]]: a record with a parent, its own keys
+  and commands, and one overridden slot (=symbol_chars=); every other
+  capability is inherited through the existing parent chain. The registered
+  record is leaked to get the =&'static MajorMode= the rest of the code expects.
+- Consumers: the route lookup in [[file-rev:81ddbbc98:src/tui/keymap/registry.rs][registry.rs]] runs a descriptor's body;
+  =CommandStack::with_registered= adds registered global commands to =M-x= and
+  =*help*=; the palette offers registered modes; the scripting name lookup in
+  [[file-rev:81ddbbc98:src/tui.rs][tui.rs]] reads =Keymap::named_commands=.
+
+** Gate results
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8acc8e1bb578
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+| Gate                                         | Result                                                                                                                                                                                                                                                                                          |
+|----------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Built-in =*help*= and =M-x= output identical | Identical: the ignored =dump_builtin_help_and_palette= test writes help and five =M-x= contexts for every built-in mode; both revisions' dumps hash the same                                                                                                                                    |
+| Key dispatch instructions, fast tier         | Pass in all six quick cases (Org, Rust source and =*interaction-stats*= at 170x48 and 54x30, Rust 1.99.0, kernel waits): median per-key instruction ratios 1.0001 to 1.0004, every case equivalent within its detectable bound (largest 0.9 per cent), A/A null deviations at most 0.2 per cent |
+| Warm key-dispatch allocation                 | Zero: =warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing= unchanged; new =registered_keys_resolve_warm_without_allocating= resolves registered keys in the global and derived maps with zero allocations                                                                      |
+| Register and invoke by key and =M-x=         | =registered_command_binding_and_derived_mode_run_by_key_and_by_name= drives the real loop: =C-c h=, =M-x ext/hello=, =M-x ext/notes-mode=, =C-c n=, =M-x ext/notes-stamp=, then =C-c h= again in the derived mode                                                                               |
+
+Fermi estimate: key resolution is untouched (same trie, same scope hashing,
+same sixteen-byte command), and =execute= gains one discriminant test before
+the existing route table scan, a few instructions per executed command. The
+name tables cost one allocation per registered text at load time and nothing
+after.
+
+** Approaches
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8acb01c7c6b5
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+- Pointer descriptors (built): =Command::Registered= holds a
+  =&'static CommandDescriptor=, names are leaked interned texts. Every
+  existing caller of =identity()= and =doc()= keeps working with no registry
+  in reach, which is why this approach needed no plumbing.
+- Integer identities (assessed, not built): =Command::Registered(CommandId)=
+  indexing a session table is what the dispatch decision's "interned
+  identities" reads most literally and serializes trivially. It needs the
+  table at every place that names or documents a command: about twenty call
+  sites in twelve files (help, =M-x=, which-key, survey, choice list,
+  diagnostics, interaction context, prepared buttons, the source view
+  service), several of which have no session in reach. The pointer form
+  serializes by name instead, as =SetMajorMode= already must; a record format
+  can map descriptor pointers to indices at the serialization boundary
+  without touching dispatch.
+
+** Static assumptions that resisted
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8acacf97ea28
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+- Minor modes and contexts: =Mode= and =Context= are closed enums;
+  =Mode::Custom(u32)= and =Context::Custom(u32)= are unused placeholders. The
+  =minor_modes!= table is exhaustive, and =CommandStack::new= turns command
+  context booleans (=tree_focused=, =survey_active=…) into the active minor
+  modes. A registered minor mode needs a descriptor variant and a per-window
+  set of active minor modes in place of those booleans. Largest remaining slice.
+- =CommandName.mode= is the minor =Mode= enum, so a command owned by a
+  registered major mode is named by pre-joining =<stem>-<cmd>= into its short
+  name. The rendered name is the same; the owner is not recorded as data.
+- Availability is an exhaustive match of hard-coded facts. A registered
+  command runs wherever the window takes input; real extensions need an
+  interactive spec declaring the capabilities they require, and the same for
+  the other per-command classifiers (standalone pick, statistics command).
+- =MODES= is a static slice. File-type detection, =entered_as= (the modes that
+  stand for a doc-less base), =registry::owner= (the "works in" message) and
+  =every_command= (prepared buttons, read from =App= with no keymap in reach)
+  still see only built-ins.
+- Lifetimes: descriptors, modes and names are leaked for the session, so an
+  extension cannot be unloaded or reloaded in place. That fits
+  content-pinned extensions loaded at startup; reload would need a new
+  bindings generation and an arena that outlives every command referencing it.
+- =KeyBindings= is built once and shared through =Arc=; registration works
+  only before sharing. Registering after startup needs copy-and-swap of the
+  bindings with a generation bump.
+- Collision checks render every command's name at registration, which is
+  quadratic; a set of qualified names belongs in the session registry.
+
+** User decision: nested extension namespaces
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8ac90da2f064
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+The prototype accepts any namespace path whose root is not =core=
+(=ext/sub/hello=). Recommendation: an extension declares one root segment in
+its manifest, unique in the session; it may nest beneath that root, and
+=core= stays reserved. Continued with this option.
+
+** Migration slices
+:PROPERTIES:
+:ID: org:01a1c7ea-9635-7462-9884-8ac8274a8026
+:ADDED: [2026-11-10 Tue 17:03]
+:END:
+Ordered; line deltas are rough estimates for production code plus tests.
+
+1. Session registry: move =Registrations= out of =KeyBindings= into a
+   session-owned registry with a qualified-name set, reached by help, =M-x=,
+   scripting and prepared buttons (=App=). About +150 / −30.
+2. Command descriptors with interactive specs: the =Registered= variant, a
+   capability declaration that availability and the classifiers read, and
+   a guest-export body kind. About +250.
+3. Registered major modes in the loader: file-type rules from the
+   registry, =entered_as= and =owner= over built-ins plus registrations,
+   descriptor-based derived modes with the slots an extension may override.
+   About +200 / −40.
+4. Registered minor modes and contexts: a minor-mode descriptor replacing
+   =Mode::Custom=, a per-window active set replacing the command context
+   booleans in =CommandStack=, key activation from that set. About +350 / −150.
+5. Serialization at the dispatch boundary: name or index encoding of
+   =Command= for scripted and recorded commands. About +100.
+6. Help groups for registered commands (today they fall into the last
+   area). About +60.
+7. Optional, later: built-in commands as a static descriptor table instead of
+   enum arms. Mechanical and large (several hundred lines moved each way); not
+   needed for extensions to register.

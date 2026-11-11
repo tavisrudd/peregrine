@@ -1001,6 +1001,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-10 Tue 13:03] [[file:../C1190/index.org][C1190]] — Landed through 7ee43dde8; supervisor accepted +476 production lines (no per-key cost)
 - [2026-11-10 Tue 14:21] [[file:../C1158/index.org][C1158]] — Landed through 77934b3d5; nearest_start and unproven_content_row kept for decoration rows (follow-up card)
 - [2026-11-10 Tue 16:41] [[file:../C1142/index.org][C1142]] — Landed through bdfbe0823; checked on an M1 Pro on mains and battery
+- [2026-11-10 Tue 17:10] [[file:../C1097/index.org][C1097]] — Prototype answered yes; branch archive/C1097-dynamic-registry; slices filed as C1200 and C1201
 * meta
 :PROPERTIES:
 :LANE:     peregrine

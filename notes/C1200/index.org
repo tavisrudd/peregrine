@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1200
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1097 prototype, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c7f0-76f4-7518-bab6-9617c70a62e1
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+#+title: C1200 — Session registry for runtime commands and major modes
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c7f0-76f4-7518-bab6-96163649bd9e
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Global: the registries of command names, commands and major modes. Today
+every name is static and =Command= is a closed enum, so an extension cannot
+add a command or mode without a change to the core. The C1097 prototype
+(branch =archive/C1097-dynamic-registry=, result on
+[[file:../C1097/index.org][C1097]]) showed that commands and derived major
+modes can be registered at load time with no change to key-dispatch
+instructions or allocation, and with built-in =*help*= and =M-x= output
+unchanged: a session-lifetime name table interns extension names into the
+same name type built-ins use; =Command= gains one variant pointing at a
+registered record (name, doc, body), as major-mode switching already does;
+a derived mode names a built-in parent and overrides single capability
+slots through the existing parent chain.
+
+Why it matters: the extension host slices (C1113 command effects, C1115
+registry entries for extensions) need a real registry to put guest commands
+and modes in, reachable from =M-x=, =*help*=, scripting and the dispatcher.
+
+Target: the prototype's shape as production code, in the slices below.
+Minor modes and contexts are a separate card (C1201). Turning the built-in
+commands into the same records is not part of this card.
+
+Origin: C1097 prototype, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c7f0-76f4-7518-bab6-9615c88e9814
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Allowed paths: =src/command_name.rs=, =src/tui/keymap.rs=,
+=src/tui/commands.rs=, =src/tui/help.rs=, =src/mode.rs= (the mode loader),
+the =M-x= and scripting name lookups, their tests, =README.md=,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/drawing-and-input.org=.
+
+Gate: built-in =*help*= and =M-x= output identical (the prototype's dump test);
+=scripts/bench_fast.py= key dispatch with no regression against an A/A null;
+warm key-dispatch allocation stays zero; the prototype's end-to-end test
+(register a command, binding and derived mode; invoke by key and =M-x=) passes.
+
+Stop and record if: a slice needs minor-mode or context changes (C1201), or
+the namespace rule (pending Tavis's answer on C1097) is not yet decided.
+
+* TODO Registry slices
+:PROPERTIES:
+:ID: org:01a1c7f0-76f3-713e-b1e8-aba9f864bc33
+:ADDED: [2026-11-10 Tue 17:09]
+:END:
+
+Slices, one or more commits each, from the C1097 result:
+1. A session-owned registry with a set of qualified names, reachable from
+   help, =M-x=, scripting and prepared buttons (about +150 / −30 lines).
+2. Command records that declare the capabilities they need (an interactive
+   spec), plus a body kind for guest extension functions (about +250).
+3. Registered major modes in the mode loader: file-type rules, the "works
+   in" message, and which modes stand for a base mode (about +200 / −40).
+4. Commands serialized by name for scripted and recorded commands (about
+   +100).
+5. Help groups for registered commands (about +60).
+
+Done when:
+- [ ] Each slice lands with its tests and the gate holds on the tip.
+- [ ] The registration API has a production caller or a recorded reason
+  why its first caller is C1115.

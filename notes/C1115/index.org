@@ -9,6 +9,12 @@
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
 :ID: org:01a1b855-de35-737b-98b1-7ee33fcdb274
 :ADDED: [2026-11-07 Sat 16:26]
+:DEPENDS_ON: C1200
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1200 [2026-11-10 Tue 17:10]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :END:
 #+title: C1115 — Extension commands and derived modes in the registry
 #+date: 2026-11-07
