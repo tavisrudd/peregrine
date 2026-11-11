@@ -148,12 +148,30 @@ pub(in crate::tui) struct PreviewGeometry {
 }
 
 impl PreviewGeometry {
-    /// The window's layout over the preview with `top` as its top, built
-    /// as the window builds its own. A first drawn row and its logical top
-    /// sit on the same side of the header boundary, so either serves.
-    pub(in crate::tui) fn at(self, top: usize) -> window::FrameLayout {
+    /// The window's own layout with logical top `top` over the preview's
+    /// rows: past the header boundary the header covers a row. Motion
+    /// places the preview's top through it, as the window places its own.
+    /// A first drawn row and its logical top sit on the same side of the
+    /// boundary, so either chooses the header state.
+    pub(in crate::tui) fn boundary(self, top: usize) -> window::FrameLayout {
         self.base
             .with_initial_header(self.header_end, top)
+            .with_preview_chrome(self.headerless)
+    }
+
+    /// The layout the preview is drawn, clicked and hovered through with
+    /// `top` as its first drawn row: the header state of
+    /// [`Self::boundary`], with no covered row, since the preview's top is
+    /// already the row below the header.
+    pub(in crate::tui) fn frame(self, top: usize) -> window::FrameLayout {
+        // Above the boundary the header never shows; from it on, ordinary
+        // chrome shows it without covering a row.
+        let header_end = match self.header_end {
+            Some(end) if top < end => Some(usize::MAX),
+            _ => None,
+        };
+        self.base
+            .with_initial_header(header_end, top)
             .with_preview_chrome(self.headerless)
     }
 }
@@ -190,9 +208,9 @@ impl PointMotion for PreviewWindow<'_> {
             Ok(top) => {
                 let current = self
                     .geometry
-                    .at(usize::try_from(self.preview.top).unwrap_or_default());
+                    .boundary(usize::try_from(self.preview.top).unwrap_or_default());
                 let logical = current.logical_top(top, rows.point, moved);
-                self.geometry.at(logical).content_top(logical) as isize
+                self.geometry.boundary(logical).content_top(logical) as isize
             }
             Err(_) => rows.top,
         };
@@ -207,6 +225,7 @@ impl PointMotion for PreviewWindow<'_> {
 impl App {
     /// The quick preview in this window, for movement, while it stands in.
     pub(in crate::tui) fn preview_window(&mut self) -> Option<PreviewWindow<'_>> {
+        self.viewport_preview.as_ref()?;
         let height = self.viewport_height();
         let geometry = self.preview_geometry();
         Some(PreviewWindow {

@@ -907,9 +907,14 @@ Tree-only views and viewport previews answer with their selected position.
   the top of a titled file the preview shows the title rows in place, not
   shifted under an empty header row. While a preview stands in, the
   window's layout is built uncached from that boundary and the preview's top
-  (=PreviewGeometry=), and preview motion places its top through the
-  window's own =FrameLayout::logical_top=, so crossing the boundary keeps
-  point on a drawn row as the window's motion does.
+  (=PreviewGeometry=). The preview's top is its first drawn row, so its frame
+  layout (=PreviewGeometry::frame=) shows or hides the header as the landed
+  window would but covers no row; painting, clicks and the cursor's screen
+  row all read that one layout. Preview motion chooses its top through the
+  window's own =FrameLayout::logical_top= on the boundary layout
+  (=PreviewGeometry::boundary=), so crossing the boundary keeps point on a
+  drawn row as the window's motion does. Link hover is off while a preview
+  stands in.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.

@@ -758,7 +758,7 @@ impl App {
         preview: &ViewportPreview,
     ) -> window::FrameLayout {
         self.preview_geometry_for(request)
-            .at(usize::try_from(preview.top).unwrap_or_default())
+            .frame(usize::try_from(preview.top).unwrap_or_default())
     }
 
     /// [`PreviewGeometry`] for this window at its current size.

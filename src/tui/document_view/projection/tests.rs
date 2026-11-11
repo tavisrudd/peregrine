@@ -1061,3 +1061,64 @@ fn preview_cost_at_a_titled_file_start() {
         );
     }
 }
+
+/// A click in a preview scrolled past the contents-header boundary puts the
+/// cursor on the row drawn under the pointer: drawing and the click mapping
+/// read one layout.
+#[test]
+fn a_click_in_a_preview_past_the_header_boundary_selects_the_drawn_row() {
+    let text = large_card();
+    let path = Path::new("notes/C9001/index.org");
+    for width in [100, 54] {
+        let mut nav = crate::tui::Navigation::new(
+            App::new(&text, path, width, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let document = nav.app.buffer.prepared_document().clone();
+        let size = ScreenSize {
+            width: nav.app.width,
+            height: nav.app.height,
+        };
+        crate::tui::visibility_dispatch::run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            Command::ToggleDrawers,
+            size,
+            None,
+        );
+        for _ in 0..35 {
+            assert!(nav.app.preview_command(Command::LineDown));
+        }
+        let body = nav.app.frame_layout().rects.body;
+        assert!(
+            nav.app.frame_layout().rects.header.height > 0,
+            "past the boundary"
+        );
+        let mut clicked = 0;
+        for offset in 0..body.height {
+            let drawn = screen(&mut nav, width)[body.y + offset].trim().to_owned();
+            if drawn.is_empty() {
+                continue;
+            }
+            assert!(nav.app.preview_mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: (body.x + 4) as u16,
+                row: (body.y + offset) as u16,
+                modifiers: KeyModifiers::NONE,
+            }));
+            let preview = nav.app.viewport_preview.as_ref().unwrap();
+            assert_eq!(
+                pere_text::strip_ansi(&preview.lines[preview.cursor]).trim(),
+                drawn,
+                "width {width}, body row {offset}"
+            );
+            // The landing keeps point on the screen row it was clicked on.
+            assert_eq!(preview.screen_offset(), offset, "width {width}");
+            clicked += 1;
+        }
+        assert!(clicked > 10);
+    }
+}

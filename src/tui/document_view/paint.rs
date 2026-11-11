@@ -160,6 +160,12 @@ impl App {
                             .is_some_and(|provider| selection.matches(provider))
                     })
                     .cloned();
+                // A stand-in's first drawn row, through the same layout that
+                // maps its clicks and its cursor.
+                let preview_top = self
+                    .viewport_preview
+                    .as_ref()
+                    .map_or(0, |preview| preview.top + layout.content_top(0) as isize);
                 for screen_row in 0..viewport {
                     let row = content_top + screen_row;
                     if self.viewport_preview.is_none() && row >= self.content_range().1 {
@@ -173,7 +179,7 @@ impl App {
                     // The source line of this screen row, from the preview while
                     // one is shown: the main view's rows are stale then.
                     let row_source_line = match &self.viewport_preview {
-                        Some(preview) => usize::try_from(preview.top + screen_row as isize)
+                        Some(preview) => usize::try_from(preview_top + screen_row as isize)
                             .ok()
                             .and_then(|index| preview.source_lines.get(index).copied().flatten()),
                         None => self.view.source_lines.get(row).copied().flatten(),
@@ -182,12 +188,12 @@ impl App {
                         .viewport_preview
                         .as_ref()
                         .map_or(row == self.cursor, |preview| {
-                            preview.top + screen_row as isize == preview.cursor as isize
+                            preview_top + screen_row as isize == preview.cursor as isize
                         });
                     let pulsing = pulse_line.is_some()
                         && row_source_line.map(|line| line + self.source_line_base) == pulse_line;
                     let matches = if let Some(preview) = self.viewport_preview.as_mut() {
-                        let index = preview.top + screen_row as isize;
+                        let index = preview_top + screen_row as isize;
                         if let Ok(index) = usize::try_from(index) {
                             let text =
                                 if preview.highlighted_code_line(&self.source, index).is_some() {
