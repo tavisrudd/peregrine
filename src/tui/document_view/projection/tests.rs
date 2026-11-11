@@ -975,3 +975,86 @@ fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
         }
     }
 }
+
+/// Preview motion across the contents-header boundary keeps point on a
+/// drawn row, as the window's own motion does: the header that appears
+/// covers the top row instead of pushing the bottom one off the body.
+#[test]
+fn preview_motion_across_the_header_boundary_keeps_point_drawn() {
+    let text = large_card();
+    let path = Path::new("notes/C9001/index.org");
+    for width in [100, 54] {
+        let mut nav = crate::tui::Navigation::new(
+            App::new(&text, path, width, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let document = nav.app.buffer.prepared_document().clone();
+        let size = ScreenSize {
+            width: nav.app.width,
+            height: nav.app.height,
+        };
+        crate::tui::visibility_dispatch::run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            Command::ToggleDrawers,
+            size,
+            None,
+        );
+        assert!(nav.app.viewport_preview.is_some());
+        let mut crossed = false;
+        for step in 0..40 {
+            assert!(nav.app.preview_command(Command::LineDown));
+            let preview = nav.app.viewport_preview.as_ref().unwrap();
+            let header = nav.app.frame_layout().rects.header.height;
+            crossed |= header > 0;
+            assert!(
+                preview.screen_offset() < nav.app.viewport_height(),
+                "width {width}, step {step}: cursor {} top {} height {}",
+                preview.cursor,
+                preview.top,
+                nav.app.viewport_height()
+            );
+        }
+        assert!(crossed, "the motion reaches the header boundary");
+        let screen = screen(&mut nav, width);
+        assert!(screen.iter().any(|row| !row.trim().is_empty()));
+    }
+}
+
+/// Attribution only: the time to build a viewport preview at the start of a
+/// titled card (`PERE_PREVIEW_FILE`), which renders with positions for its
+/// generated rows, against the same file with its metadata heading renamed,
+/// which renders without them.
+#[test]
+#[ignore = "manual viewport preview cost at a titled file's start"]
+fn preview_cost_at_a_titled_file_start() {
+    let path = std::path::PathBuf::from(std::env::var_os("PERE_PREVIEW_FILE").unwrap());
+    let card = std::fs::read_to_string(&path).unwrap();
+    let plain = card.replacen("* COMMENT meta", "* Plain meta", 1);
+    for (label, text) in [("positioned", &card), ("plain", &plain)] {
+        let app = App::new(text, &path, 100, 30);
+        let mut times = (0..41)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let preview = app.prepare_viewport_preview(!app.show_drawers, &app.folded, None);
+                let elapsed = start.elapsed();
+                assert!(preview.is_some());
+                elapsed
+            })
+            .collect::<Vec<_>>();
+        times.sort();
+        println!(
+            "preview {label}: median {:?} min {:?} max {:?} meta_points {}",
+            times[20],
+            times[0],
+            times[40],
+            app.prepare_viewport_preview(!app.show_drawers, &app.folded, None)
+                .unwrap()
+                .meta_points
+                .len()
+        );
+    }
+}

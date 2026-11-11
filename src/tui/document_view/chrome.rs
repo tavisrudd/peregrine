@@ -244,7 +244,7 @@ impl HeaderOutline for App {
     fn initial_headerless_end(&self, body_width: usize) -> Option<usize> {
         if let Some(preview) = &self.viewport_preview {
             // The stand-in's rows place the boundary, as the landed rows will.
-            return preview.headerless().then_some(usize::MAX);
+            return preview.header_end;
         }
         if self.rendered_width != body_width {
             return Some(usize::MAX);

@@ -902,9 +902,14 @@ Tree-only views and viewport previews answer with their selected position.
   moved to. The preview also records where its rows end the
   opening rows of the first heading the landed window shows
   (=ViewportPreview::header_end=, from the same =opening_rows_end= rule the
-  window uses), so its frame hides the contents header exactly where the
-  landed frame will: at the top of a titled file the preview shows the title
-  rows in place, not shifted under an empty header row.
+  window uses, on the first rendered heading as the window takes it), so its
+  frame hides the contents header exactly where the landed frame will: at
+  the top of a titled file the preview shows the title rows in place, not
+  shifted under an empty header row. While a preview stands in, the
+  window's layout is built uncached from that boundary and the preview's top
+  (=PreviewGeometry=), and preview motion places its top through the
+  window's own =FrameLayout::logical_top=, so crossing the boundary keeps
+  point on a drawn row as the window's motion does.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.

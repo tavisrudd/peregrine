@@ -2,6 +2,7 @@
 //! This is distinct from the auxiliary picker preview.
 
 use super::App;
+use crate::tui::window;
 use crate::tui::{
     CodeHighlightCache, MotionOptions, Moved, PointMotion, RecenterCycle, WindowRows,
 };
@@ -120,13 +121,6 @@ impl ViewportPreview {
         self.cursor = row;
     }
 
-    /// Whether the window shows no contents header over the preview, as
-    /// the landed window will not at the same top (decision-header-bof).
-    pub(in crate::tui) fn headerless(&self) -> bool {
-        self.header_end
-            .is_some_and(|end| usize::try_from(self.top).is_ok_and(|top| top < end))
-    }
-
     pub(in crate::tui) fn screen_offset(&self) -> usize {
         (self.cursor as isize - self.top).max(0) as usize
     }
@@ -142,10 +136,33 @@ impl ViewportPreview {
     }
 }
 
+/// What the window's layout over a preview depends on apart from the
+/// preview's top: the resolved frame, the preview's header boundary
+/// ([`ViewportPreview::header_end`], the window's
+/// `initial_headerless_end` while it stands in) and preview chrome.
+#[derive(Clone, Copy)]
+pub(in crate::tui) struct PreviewGeometry {
+    pub(in crate::tui) base: window::FrameLayout,
+    pub(in crate::tui) header_end: Option<usize>,
+    pub(in crate::tui) headerless: bool,
+}
+
+impl PreviewGeometry {
+    /// The window's layout over the preview with `top` as its top, built
+    /// as the window builds its own. A first drawn row and its logical top
+    /// sit on the same side of the header boundary, so either serves.
+    pub(in crate::tui) fn at(self, top: usize) -> window::FrameLayout {
+        self.base
+            .with_initial_header(self.header_end, top)
+            .with_preview_chrome(self.headerless)
+    }
+}
+
 /// The quick preview in its window, `height` rows tall, for movement.
 pub(in crate::tui) struct PreviewWindow<'a> {
     pub(in crate::tui) preview: &'a mut ViewportPreview,
     pub(in crate::tui) height: usize,
+    pub(in crate::tui) geometry: PreviewGeometry,
     pub(in crate::tui) recenter: &'a mut RecenterCycle,
 }
 
@@ -166,7 +183,19 @@ impl PointMotion for PreviewWindow<'_> {
 
     fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
         self.preview.set_cursor(rows.point);
-        self.preview.top = rows.top;
+        self.preview.top = match usize::try_from(rows.top) {
+            // The window's own rule ([`window::FrameLayout::logical_top`]):
+            // across the header boundary the covering header keeps the
+            // bottom drawn row, so point stays on a drawn row.
+            Ok(top) => {
+                let current = self
+                    .geometry
+                    .at(usize::try_from(self.preview.top).unwrap_or_default());
+                let logical = current.logical_top(top, rows.point, moved);
+                self.geometry.at(logical).content_top(logical) as isize
+            }
+            Err(_) => rows.top,
+        };
         self.preview.wheel_scrolled = moved == Moved::Wheel;
     }
 
@@ -179,9 +208,11 @@ impl App {
     /// The quick preview in this window, for movement, while it stands in.
     pub(in crate::tui) fn preview_window(&mut self) -> Option<PreviewWindow<'_>> {
         let height = self.viewport_height();
+        let geometry = self.preview_geometry();
         Some(PreviewWindow {
             preview: self.viewport_preview.as_mut()?,
             height,
+            geometry,
             recenter: &mut self.recenter,
         })
     }

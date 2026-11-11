@@ -3,6 +3,7 @@
 
 use super::super::keymap::Command;
 use super::position::line_at_or_above;
+use super::viewport_preview::PreviewGeometry;
 use super::*;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
@@ -348,8 +349,11 @@ impl App {
     /// [`ViewportPreview::header_end`] for a preview of the source `slice`,
     /// whose bounded render drew `headings` and `rows` (as source lines of
     /// the whole file): the end of the opening rows of the first heading the
-    /// landed window shows, found as that window finds it: the narrowed
-    /// heading, or the narrowing's first heading under `show_drawers`.
+    /// landed window shows, found by the window's own rule
+    /// (`initial_headerless_end`): the narrowed heading, or the first
+    /// rendered heading. The buffer's headings under `show_drawers` only
+    /// say whether one the landed window shows lies above the slice, which
+    /// the bounded render cannot see.
     fn preview_header_end(
         &self,
         show_drawers: bool,
@@ -359,34 +363,36 @@ impl App {
         rows: &[Option<usize>],
     ) -> Option<usize> {
         let base = self.source_byte_base;
-        let first = self.narrowed_to.or_else(|| {
-            self.buffer
+        let above = match self.narrowed_to {
+            Some(offset) => offset < slice.start,
+            None => self
+                .buffer
                 .prepared_document()
                 .structure()
-                .headings_in_range(base + narrowing.start..base + narrowing.end, show_drawers)
+                .headings_in_range(base + narrowing.start..base + slice.start, show_drawers)
                 .next()
-                .map(|heading| heading.offset - base)
-        });
-        let Some(first) = first.filter(|first| *first < slice.end) else {
-            // Every row of the preview is above the first heading.
-            return Some(usize::MAX);
+                .is_some(),
         };
-        if first < slice.start {
+        if above {
             return None;
         }
-        let Some(heading) = headings
-            .iter()
-            .find(|heading| heading.offset + slice.start == first)
-        else {
+        let first = match self.narrowed_to {
+            Some(offset) => headings
+                .iter()
+                .find(|heading| heading.offset + slice.start == offset),
+            None => headings.first(),
+        };
+        let Some(first) = first else {
+            // Every row of the preview is above the first heading.
             return Some(usize::MAX);
         };
         let line = self
             .facts
             .source_line_offsets
-            .partition_point(|&start| start <= first);
+            .partition_point(|&start| start <= first.offset + slice.start);
         Some(super::chrome::opening_rows_end(
             rows,
-            heading.row,
+            first.row,
             line,
             slice.end != narrowing.end,
         ))
@@ -724,12 +730,10 @@ impl App {
     /// [`Self::layout_for_size`] with the tree summoned (`tree_shown`) or not.
     fn layout_with_tree(&self, size: ScreenSize, tree_shown: bool) -> window::FrameLayout {
         let request = self.layout_request(size, tree_shown);
-        let mut inputs = self.layout_inputs(request);
         if let Some(preview) = &self.viewport_preview {
-            // A stand-in's layout depends on its top only through whether
-            // its rows show the contents header, which is all the key needs.
-            inputs.top = usize::from(preview.headerless());
+            return self.preview_layout(request, preview);
         }
+        let inputs = self.layout_inputs(request);
         self.layout_cache.get(inputs.into(), || {
             let layout = window::ResponsivePolicy::resolve(request);
             layout
@@ -739,6 +743,46 @@ impl App {
                 )
                 .with_preview_chrome(inputs.headerless)
         })
+    }
+
+    /// The window's layout while `preview` stands in, uncached: built as
+    /// [`Self::layout_with_tree`] builds the window's own, with the
+    /// preview's top and header boundary.
+    // Cold and out of line, so the common path above stays small enough to
+    // inline into every motion primitive (fast-build guard, C1195).
+    #[cold]
+    #[inline(never)]
+    fn preview_layout(
+        &self,
+        request: window::LayoutRequest,
+        preview: &ViewportPreview,
+    ) -> window::FrameLayout {
+        self.preview_geometry_for(request)
+            .at(usize::try_from(preview.top).unwrap_or_default())
+    }
+
+    /// [`PreviewGeometry`] for this window at its current size.
+    pub(in crate::tui) fn preview_geometry(&self) -> PreviewGeometry {
+        let tree_shown = self
+            .tree_cache
+            .as_ref()
+            .is_some_and(|tree| tree.state.shown);
+        self.preview_geometry_for(self.layout_request(
+            ScreenSize {
+                width: self.width,
+                height: self.height,
+            },
+            tree_shown,
+        ))
+    }
+
+    fn preview_geometry_for(&self, request: window::LayoutRequest) -> PreviewGeometry {
+        let base = window::ResponsivePolicy::resolve(request);
+        PreviewGeometry {
+            base,
+            header_end: self.initial_headerless_end(base.rects.body.width),
+            headerless: self.layout_inputs(request).headerless,
+        }
     }
 
     pub(in crate::tui) fn layout_request(
