@@ -113,13 +113,33 @@ the first heading (the first rendered heading, or the narrowed one); the
 buffer's headings only decide whether one the window shows lies above the
 bounded slice, which the bounded render cannot see.
 
+Second review round: with the boundary layout as the preview's frame, a
+click in a preview scrolled past the boundary selected the row below the
+pointer, since the layout counted a covered header row the preview does not
+draw. Three mismatches (header row, cursor, clicks) had one cause: the
+preview drew its rows by its own formula instead of through the layout the
+other consumers read. The preview's top is its first drawn row, and its
+frame layout (=PreviewGeometry::frame=) now shows or hides the header as
+the landed window would without covering a row; painting reads the
+preview's first row through that layout, so painting, clicks and the
+cursor's screen row share it. Motion alone uses the boundary layout
+(=PreviewGeometry::boundary=) to choose the top. Regression test:
+=a_click_in_a_preview_past_the_header_boundary_selects_the_drawn_row=
+(clicks every drawn body row past the boundary at both widths and checks
+the row and the cursor's screen row; fails on the first review round's
+code). Link hover is off while a preview stands in (the hovered link is
+filtered out of preview paint and the event loop skips hover dispatch), so
+it has no mapping to get wrong.
+
 Performance: the fast-build guard against main passes on all six cases
-(instruction ratios 0.9997 to 1.0000). An earlier tip regressed document
-motion by 0.1 to 0.6 per cent through two inlining changes, not added work:
-=layout_with_tree= fell out of line once it read the preview (now a cold,
-out-of-line =preview_layout= serves the stand-in), and the larger window
-state tipped =RenderOutput::row= out of line in the per-row paint loop of
-=paint_leaf= (now =#[inline]=).
+(instruction ratios 0.9999 to 1.0004). An earlier tip regressed document
+motion by 0.1 to 0.6 per cent through two inlining changes, not added work.
+=RenderOutput::row= fell out of line in the per-row paint loop of
+=paint_leaf= once the window state grew; it is =#[inline]= again.
+=layout_with_tree= also fell out of line once it read the preview; moving
+the stand-in's layout into the cold, out-of-line =preview_layout= did not
+bring it back inline, and the cost that remains is within the guard's
+noise.
 
 Open item: every stand-in frame hides the terminal cursor
 (=App::projected_cursor= in =src/tui.rs= returns none while a preview
