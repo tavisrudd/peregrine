@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1204
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1195 result, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c824-71de-753d-a182-625d6dd9d08c
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+#+title: C1204 — d toggle mid-document moves a point left on a blank row by PgDn one row down
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c824-71de-753d-a182-625cbd726644
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Org documents in the document view, with the metadata toggle =d=. After
+=PgDn= leaves point on a blank row in the middle of a document, toggling =d=
+lands point one row lower; at 54 columns it can also land at another column.
+The text on screen is unchanged. Main does the same (found during C1195).
+
+Why it matters: =d= should keep point where it was; a point that drifts on
+a toggle breaks the rule that motion is never lost (window plan,
+=decision-buffer-text=).
+
+Target: a toggle keeps a point on a blank row on that row and column. Reuse
+the reflow capture in =src/tui/document_view/projection.rs= that keeps other
+points across the toggle.
+
+Origin: C1195 result, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c824-71de-753d-a182-625b00240fcf
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Allowed paths: =src/tui/document_view/projection.rs=,
+=src/tui/document_view/position.rs=, their tests,
+=docs/context/drawing-and-input.org=.
+
+* TODO Blank-row point across d
+:PROPERTIES:
+:ID: org:01a1c824-71de-753d-a182-625a575f630e
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Keep a blank-row point across a d toggle.
+
+Done when:
+- [ ] A test reproduces the drift after =PgDn= at 100 and 54 columns and
+  passes after the fix.
+- [ ] Terminal check at both widths.

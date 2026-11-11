@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1205
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1195 result, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c824-7225-74bd-9412-434452f43737
+:ADDED: [2026-11-10 Tue 18:06]
+:DEPENDS_ON: C1195
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1195 [2026-11-10 Tue 18:06]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1205 — Cursor shows during a staged viewport preview frame
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c824-7225-74bd-9412-4343dfc1d3c8
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Org files over 64 KiB in the document view. A staged =d= toggle first shows
+a bounded viewport preview, then the full render lands (C1158, C1195). During
+the preview frame the terminal cursor is hidden: =App::projected_cursor= in
+=src/tui.rs= shows no cursor while any preview stands in, because preview
+rows have no cell projection for point.
+
+Why it matters: the cursor blinks off for one frame on every staged toggle,
+a small visible flicker against the no-blank-flash rule (window plan,
+=decision-no-loading-states=).
+
+Target: the preview frame shows the cursor where the landed frame will put
+it, through a cell projection for the preview's rows that reuses the
+window's own projection. Reuse the preview's held point and row positions
+(C1158, C1197).
+
+Origin: C1195 result, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c824-7225-74bd-9412-434258b3b285
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Allowed paths: =src/tui.rs= (=projected_cursor=),
+=src/tui/document_view/projection.rs=, the viewport preview owner, their
+tests, =docs/context/drawing-and-input.org=.
+
+Stop and record if: projecting the cursor needs per-key work on the
+non-preview path.
+
+* TODO Cursor in the preview frame
+:PROPERTIES:
+:ID: org:01a1c824-7225-74bd-9412-434141fb59d1
+:ADDED: [2026-11-10 Tue 18:06]
+:END:
+
+Show the cursor in the preview frame.
+
+Done when:
+- [ ] A test asserts the preview frame's cursor equals the landed frame's.
+- [ ] Fast-build guard shows no regression; terminal check at 100 and 54
+  columns.

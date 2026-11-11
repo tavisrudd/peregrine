@@ -82,6 +82,8 @@ C1105.
 
 - [[file:../C1193/index.org][C1193]] — Word motion stays word motion when a held C-right turns into C-left (likely upstream).
 - [[file:../C1196/index.org][C1196]] — Blank rows at the top after d with point on the first heading (may need a decision).
+- [[file:../C1204/index.org][C1204]] — d toggle mid-document moves a point left on a blank row by PgDn one row down.
+- [[file:../C1205/index.org][C1205]] — Cursor shows during a staged viewport preview frame (after C1195).
 
 
 
