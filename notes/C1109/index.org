@@ -233,3 +233,65 @@ Proof that the default build is Wasmtime-free: =cargo tree -p peregrine -e
 normal,build= and =cargo tree --workspace= without features show no
 =wasmtime=, and a release build of =pere= at the branch tip has the same
 size as one of =main= (retained through =scripts/retain-bin.sh=).
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1c7f9-00d2-75e1-89e5-3467e2663537
+:ADDED: [2026-11-10 Tue 17:19]
+:END:
+
+The leaf crate =crates/pere-ext=, the viewer's =ext= feature with its worker
+wrapper =ext::prepare=, the =make test-ext= target and the context doc
+[[file-rev:00fef9d15:docs/context/extensions.org][extensions.org]], in
+00fef9d15. The plan above held, with the layout the card recommends (pending
+the user's confirmation): the crate is a default workspace member whose
+Wasmtime dependency only its features enable.
+
+Gate:
+
+| Check                                          | Result                                                          |
+|------------------------------------------------+-----------------------------------------------------------------|
+| Default build has no Wasmtime                  | =cargo tree -p peregrine -i wasmtime= finds no such package     |
+| Default workspace has no Wasmtime              | =cargo tree --workspace= prints no Wasmtime line                |
+| Release =pere= size, =main= to tip             | 48,113,008 to 48,120,856 bytes; see below                       |
+| Restart through a new cache value              | =compiled_artifact_loads_after_a_restart=                       |
+| Flipped byte, truncation, =.sum= gone or wrong | =damaged_entries_are_refused_and_recompiled=                    |
+| Artifact for another execution mode            | =artifact_for_another_execution_mode_is_refused_and_recompiled= |
+| Compile never on the calling thread            | =prepare_compiles_misses_off_the_calling_thread=                |
+| Two concurrent compile-and-store calls         | =concurrent_compiles_of_one_entry_leave_one_loadable_entry=     |
+| fmt, clippy =-D warnings=, every feature set   | clean: =make test-ext= and the default workspace clippy         |
+
+The release binaries (=scripts/retain-bin.sh=, native CPU) differ only in
+the symbol string table, which grew by 7,913 bytes because the manifest's new
+feature changes the crate hash in every mangled symbol name, and in 64 bytes
+of =.text= alignment. Every other section is the same size and the tip
+contains no Wasmtime symbol, so the stripped viewer is the same size to within 64 bytes; the card's
+concern was the 12 MB Wasmtime and Cranelift add.
+
+Beyond the gate: a refusal by the instance pool's limits is its own
+"declined" outcome that keeps the artifact and does not recompile
+(=pool_limits_decline_and_keep_the_artifact=, the C1126 finding); a compiled
+artifact loads from the compiled bytes and a failed store leaves it running
+uncached, a file that vanishes mid-lookup is a plain miss, and removal spares
+a newer file stored under the same name (the C1132 race fixes); a malformed
+content hash never names a file.
+
+Checksum: CRC-32 replaces SHA-256 for the =.sum=. On an 11.6 MB buffer (the
+Steel guest's artifact size) a release build took a median 0.19 ms against
+4.7 ms for SHA-256 (=checksum_cost=, ignored by default). Corruption, not an
+attacker, is the threat.
+
+Open:
+- The private two-thread compile pool and cache eviction from C1132 are not
+  built: the pool needs =rayon= and Wasmtime's =parallel-compilation=
+  feature, which this card's dependencies do not include. Compiles are
+  single-threaded. Both want a follow-up card.
+- The browser build (=make browser-check=) resolves the main manifest
+  against =browser-demo/viewer.lock= with =--locked=; the new optional
+  =pere-ext= dependency is expected to need that lock refreshed
+  (=python3 browser-demo/build.py --mode check --refresh-lock=), which is
+  outside this card's paths. Not run here.
+- Cargo.lock now lists Wasmtime's crates, so the Nix build vendors (downloads)
+  them although a default build never compiles them.
+- =src/context_routes.rs= gained the new doc in its embedded list, which its
+  routing test requires; the file is outside the card's listed paths.

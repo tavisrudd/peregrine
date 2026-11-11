@@ -36,6 +36,21 @@ Wasmtime is pinned exactly (===50.0.1=) in =crates/pere-ext/Cargo.toml=, and
 Cargo.lock lists Wasmtime's crates even though a default build never
 compiles them, so the Nix build vendors them too.
 
+* Modules
+
+- [[file-rev:00fef9d15:crates/pere-ext/src/settings.rs][Settings, Mode, Compiler and Kind]]:
+  the engine settings and their text form.
+- [[file-rev:00fef9d15:crates/pere-ext/src/compile.rs][Compile and InProcess]]: the
+  compile interface and the Cranelift implementation.
+- [[file-rev:00fef9d15:crates/pere-ext/src/cache.rs][ArtifactCache, Entry, Miss and Verified]]:
+  the layout, the checksum, the verified read, removal and the atomic store,
+  all without Wasmtime.
+- [[file-rev:00fef9d15:crates/pere-ext/src/load.rs][load_bytes, lookup and ensure_all]]:
+  loading, the pool-limit classification and compile-and-store.
+- [[file-rev:00fef9d15:crates/pere-ext/src/fixture.rs][fixture]] (tests only):
+  hand-assembled modules and components, so the tests need no guest build.
+- [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's worker wrapper.
+
 * Compile interface
 
 =Compile= is the one way to make an artifact: Wasm bytes and =Settings= in,
