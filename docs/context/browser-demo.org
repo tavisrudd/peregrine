@@ -35,7 +35,9 @@ WASIX uses aborting panics, so worker panic recovery is unavailable in this buil
 
 * Build and transport
 The browser build generates an isolated manifest from the main manifest and
-reuses the original source paths. Its lockfile and checksum-verified WASIX
+reuses the original source paths. The generated manifest has no extension
+host: it drops the optional =pere-ext= dependency, which the WASIX registry
+cannot resolve, and leaves the =ext= feature empty. Its lockfile and checksum-verified WASIX
 dependency overrides are separate from native resolution. Builds require the
 committed browser lockfile to match the generated manifest. =make browser-check=
 (=build.py --mode check=) type-checks the viewer for the WASIX target against

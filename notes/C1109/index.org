@@ -282,8 +282,17 @@ hand-bumped =CACHE_REVISION= in the key separates artifacts across changes
 to =Settings::config=; a malformed content hash never names a file.
 
 Allowed paths, extended during review: =src/context_routes.rs= (its routing
-test embeds every context doc, so the new doc needs a line there)  and
-=browser-demo/viewer.lock= (see the browser build under Open).
+test embeds every context doc, so the new doc needs a line there) ,
+=browser-demo/build.py= and =browser-demo/viewer.lock=. The browser build
+reuses the main manifest, and Cargo resolves optional dependencies even
+when no feature enables them; against the WASIX registry that replaces
+crates.io there, Wasmtime 50.0.1 cannot resolve (it needs =target-lexicon
+^0.13.5=, the registry has =0.13.2+wasix.1=). The manifest generator
+=viewer_manifest= now drops the =pere-ext= dependency and empties the =ext=
+feature (kept so =cfg(feature = "ext")= stays a known cfg), beside its
+=[workspace]= rewrite. The browser build never runs extensions. With that,
+=--refresh-lock= leaves =viewer.lock= unchanged and =make browser-check=
+passes.
 
 Checksum: CRC-32 replaces SHA-256 for the =.sum=. On an 11.6 MB buffer (the
 Steel guest's artifact size) a release build took a median 0.19 ms against
@@ -295,16 +304,5 @@ Open:
   built: the pool needs =rayon= and Wasmtime's =parallel-compilation=
   feature, which this card's dependencies do not include. Compiles are
   single-threaded. Both want a follow-up card.
-- The browser build breaks: =browser-demo/build.py= reuses the main
-  manifest, which now names the optional =pere-ext= dependency, and Cargo
-  resolves optional dependencies even when no feature enables them. Against
-  the WASIX registry that replaces crates.io there, Wasmtime 50.0.1 cannot
-  resolve: it needs =target-lexicon ^0.13.5= and the registry has only
-  =0.13.2+wasix.1=. So =--refresh-lock= fails before any lock is written, and
-  =make browser-check= fails on the stale lock. Recommended fix: the browser
-  manifest generator in =build.py= drops the =pere-ext= dependency and the
-  =ext= feature, as it already rewrites the =[workspace]= table; the browser
-  build never runs extensions. That needs =browser-demo/build.py= in this
-  card's paths, or its own card.
 - Cargo.lock now lists Wasmtime's crates, so the Nix build vendors (downloads)
   them although a default build never compiles them.

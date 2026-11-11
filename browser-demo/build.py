@@ -68,6 +68,17 @@ def viewer_manifest(cache):
     )
     if count != 1:
         raise RuntimeError("Main Cargo workspace layout changed; update manifest generation")
+    # The browser build never runs extensions. Cargo resolves optional
+    # dependencies even when no feature enables them, and the WASIX registry
+    # cannot resolve Wasmtime, so drop the extension host. The `ext` feature
+    # stays, empty, so `cfg(feature = "ext")` remains a known cfg.
+    for pattern, replacement in (
+        (r'(?m)^pere-ext = .*\n', ""),
+        (r'(?m)^ext = \["dep:pere-ext".*$', "ext = []"),
+    ):
+        source, count = re.subn(pattern, replacement, source)
+        if count != 1:
+            raise RuntimeError("Main Cargo extension layout changed; update manifest generation")
     source = source.replace('rust-version.workspace = true', 'rust-version = "1.95"')
     source = re.sub(r'path = "([^"]+)"', lambda match: f'path = "{REPO / match[1]}"', source)
     (destination / "Cargo.toml").write_text(source)
