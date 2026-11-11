@@ -5,7 +5,7 @@ use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::tests::support as appearance;
-use crate::tui::{App, Canvas, HEADER_ROWS};
+use crate::tui::{App, Canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -520,14 +520,18 @@ fn preview_rows_carry_the_link_pulse() {
     app.hovered_link = Some((app.top + screen_row as usize, 0, 4));
     let mut frame = Canvas::new(app.width, app.height);
     app.draw(&mut frame).unwrap();
-    let row = frame.row_ansi(HEADER_ROWS + screen_row as usize);
+    // The preview's top is above the first heading's row, so, as in the
+    // landed view, no contents header shows above it.
+    let body = app.frame_layout().rects.body.y;
+    assert_eq!(body, 0);
+    let row = frame.row_ansi(body + screen_row as usize);
     assert!(pere_text::strip_ansi(&row).contains("A berry."));
     // The pulse paints its background on the previewed line; the stale
     // hover does not.
     assert!(
         appearance::row_has_other_background(
             &frame,
-            HEADER_ROWS + screen_row as usize,
+            body + screen_row as usize,
             crate::tui::faces::LINK_HOVER.bg.unwrap(),
         ),
         "{row:?}"
