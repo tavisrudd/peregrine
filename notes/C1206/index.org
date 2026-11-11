@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1206
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1195 fix round, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c83c-265b-71b0-8cc3-93b21aeb399f
+:ADDED: [2026-11-10 Tue 18:32]
+:DEPENDS_ON: C1195
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1195 [2026-11-10 Tue 18:32]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1206 — Header line blank in staged preview frames after crossing into the meta heading
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c83c-265b-71b0-8cc3-93b194eaf983
+:ADDED: [2026-11-10 Tue 18:32]
+:END:
+
+Org card files over 64 KiB in the document view. When =d= is toggled on,
+a bounded viewport preview shows until the full render lands (C1158,
+C1195). If the user moves down past the header boundary during the stage,
+the header line in the preview frames has no text; the landed frame shows
+=COMMENT meta= there. During a preview the header still reads the window's
+previous outline, built with =d= off, which leaves out the =COMMENT meta=
+heading, so the header finds no entry.
+
+Why it matters: a header row drawn empty for a frame breaks the
+no-loading-states rule (window plan, =decision-no-loading-states=). It needs
+motion during the stage, so it is narrow.
+
+Target: during a preview the header answers from an outline that matches
+the preview's drawer state, the same answer the landed frame gives. Reuse
+the header owner in =src/tui/document_view/chrome.rs= and the buffer's
+heading list, which already knows the drawer state.
+
+Origin: C1195 fix round, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c83c-265b-71b0-8cc3-93b067f60921
+:ADDED: [2026-11-10 Tue 18:32]
+:END:
+
+Allowed paths: =src/tui/document_view/chrome.rs=, the viewport preview
+owner, =src/tui/document_outline.rs=, their tests,
+=docs/context/drawing-and-input.org=.
+
+Stop and record if: the fix needs per-key work on the non-preview path.
+
+* TODO Preview header text
+:PROPERTIES:
+:ID: org:01a1c83c-265b-71b0-8cc3-93af04612454
+:ADDED: [2026-11-10 Tue 18:32]
+:END:
+
+Header text during preview frames matches the landed frame.
+
+Done when:
+- [ ] A test moves past the header boundary during a staged =d= toggle and
+  asserts the preview's header text equals the landed frame's.
+- [ ] Fast-build guard shows no regression.
