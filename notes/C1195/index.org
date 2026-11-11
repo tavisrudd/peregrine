@@ -100,16 +100,26 @@ at 100 and 54 columns, d on and off. The regression test
 preview and landed frames at both widths, at the file's start and further
 down, and fails without the fix.
 
-Performance: the fast-build guard (main against the card tip) first
-flagged document motion 0.4 to 0.6 per cent slower in instructions per key,
-from reading the preview while building the layout key, which the header
-and frame paths do many times a key. The preview's term now joins the key
-only in the window's own layout lookup. The remaining difference on the
-document cases is about 0.1 per cent (source-view cases pass); a variant
-without any layout-key change shows the same 0.06 to 0.1 per cent, and an
-inlining hint on the shared helper changed nothing, so it is not attributed
-to added per-key work. The gate still reports it as a regression at its
-sensitivity.
+Review round: preview motion across the header boundary left point one
+row below the body for a frame (the header appeared and the body lost a
+row under a top the motion had placed). While a preview stands in, the
+window's layout is now built uncached from the preview's boundary and top
+(=PreviewGeometry=), and preview motion places its top through the window's
+own =FrameLayout::logical_top=, so the covering header keeps the bottom
+drawn row as it does for the window. Regression test:
+=preview_motion_across_the_header_boundary_keeps_point_drawn= (fails at the
+29th line down without it). The preview also takes the window's rule for
+the first heading (the first rendered heading, or the narrowed one); the
+buffer's headings only decide whether one the window shows lies above the
+bounded slice, which the bounded render cannot see.
+
+Performance: the fast-build guard against main passes on all six cases
+(instruction ratios 0.9997 to 1.0000). An earlier tip regressed document
+motion by 0.1 to 0.6 per cent through two inlining changes, not added work:
+=layout_with_tree= fell out of line once it read the preview (now a cold,
+out-of-line =preview_layout= serves the stand-in), and the larger window
+state tipped =RenderOutput::row= out of line in the per-row paint loop of
+=paint_leaf= (now =#[inline]=).
 
 Open item: every stand-in frame hides the terminal cursor
 (=App::projected_cursor= in =src/tui.rs= returns none while a preview

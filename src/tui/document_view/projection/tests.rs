@@ -1026,14 +1026,17 @@ fn preview_motion_across_the_header_boundary_keeps_point_drawn() {
 
 /// Attribution only: the time to build a viewport preview at the start of a
 /// titled card (`PERE_PREVIEW_FILE`), which renders with positions for its
-/// generated rows, against the same file with its metadata heading renamed,
-/// which renders without them.
+/// generated rows, against the same file with its metadata heading and
+/// title keyword renamed, which has no generated rows and renders without
+/// positions (`meta_points` 0).
 #[test]
 #[ignore = "manual viewport preview cost at a titled file's start"]
 fn preview_cost_at_a_titled_file_start() {
     let path = std::path::PathBuf::from(std::env::var_os("PERE_PREVIEW_FILE").unwrap());
     let card = std::fs::read_to_string(&path).unwrap();
-    let plain = card.replacen("* COMMENT meta", "* Plain meta", 1);
+    let plain =
+        card.replacen("* COMMENT meta", "* Plain meta", 1)
+            .replacen("#+title:", "#+subtitle:", 1);
     for (label, text) in [("positioned", &card), ("plain", &plain)] {
         let app = App::new(text, &path, 100, 30);
         let mut times = (0..41)

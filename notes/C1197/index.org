@@ -82,6 +82,14 @@ preview clicks: on a generated row point becomes that row's start,
 elsewhere it is cleared for the row's line to place. Scope extension: the
 four test fixtures that build a preview by hand gained the new field.
 
+Cost: a preview that reaches the file's start with point on a body row now
+renders with positions; with point on a generated row it already did. On
+an 85 KB titled card at 100 columns (release test build,
+=preview_cost_at_a_titled_file_start=, ignored, run with
+=PERE_PREVIEW_FILE=), the positioned preview takes about 0.9 ms against
+0.13 ms for the same file with its generated rows renamed away, on the UI
+thread, once per staged change at the top of a titled file.
+
 Test: =motion_in_a_staged_preview_keeps_the_header_row_it_reaches= toggles
 =d= with point on the title row and moves down, and with point on the
 first heading and moves up, at 100 and 54 columns; the landing is on the
