@@ -169,6 +169,31 @@ impl WithHeader for App {
     }
 }
 
+/// The row just past the opening rows of the first heading a window shows,
+/// which draws from `row` the source line `line`, in `rows`: the window
+/// shows no contents header while its top is above it
+/// (decision-header-bof). `usize::MAX`, a header that never shows, when
+/// `rows` does not start that heading there, or when the rows end inside it
+/// and are `partial`.
+pub(super) fn opening_rows_end(
+    rows: &[Option<usize>],
+    row: usize,
+    line: usize,
+    partial: bool,
+) -> usize {
+    let Some(opening) = rows
+        .get(row..)
+        .filter(|rows| rows.first() == Some(&Some(line)))
+    else {
+        return usize::MAX;
+    };
+    let end = row + opening.partition_point(|row| *row == Some(line));
+    if partial && end == rows.len() {
+        return usize::MAX;
+    }
+    end
+}
+
 /// A document's outline for its header: the heading the cursor (or the
 /// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
@@ -217,8 +242,9 @@ impl HeaderOutline for App {
     }
 
     fn initial_headerless_end(&self, body_width: usize) -> Option<usize> {
-        if self.viewport_preview.is_some() {
-            return None;
+        if let Some(preview) = &self.viewport_preview {
+            // The stand-in's rows place the boundary, as the landed rows will.
+            return preview.headerless().then_some(usize::MAX);
         }
         if self.rendered_width != body_width {
             return Some(usize::MAX);
@@ -241,17 +267,12 @@ impl HeaderOutline for App {
             .facts
             .source_line_offsets
             .partition_point(|&start| start <= first.offset);
-        let Some(rows) = self.view.source_lines.get(first.row..) else {
-            return Some(usize::MAX);
-        };
-        if rows.first() != Some(&Some(line)) {
-            return Some(usize::MAX);
-        }
-        let end = first.row + rows.partition_point(|row| *row == Some(line));
-        if self.partial_render && end == self.view.source_lines.len() {
-            return Some(usize::MAX);
-        }
-        Some(end)
+        Some(opening_rows_end(
+            &self.view.source_lines,
+            first.row,
+            line,
+            self.partial_render,
+        ))
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {

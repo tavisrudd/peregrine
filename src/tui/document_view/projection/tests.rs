@@ -828,3 +828,82 @@ fn retained_render_bytes() {
         );
     }
 }
+
+/// A titled card over 64 KiB, with drawers and the title line to toggle.
+fn large_card() -> String {
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:  C9001\n:TODO_STATE: STARTED\n\
+                :GROUPS:   C1154\n:END:\n#+title: Fixture card\n\n* Context\nBody text.\n";
+    let mut text = card.to_owned();
+    for section in 0..1000 {
+        text.push_str(&format!(
+            "\n* Section {section}\nA body paragraph of plain words that wraps at the \
+             narrow width.\n\nAnother paragraph.\n"
+        ));
+    }
+    assert!(text.len() > STAGED_FOLD_BYTES);
+    text
+}
+
+/// Every row of `nav`'s window as presented, without styles.
+fn screen(nav: &mut crate::tui::Navigation, width: usize) -> Vec<String> {
+    crate::tui::cursor_tests::present(nav, width).0.text_rows()
+}
+
+/// A staged `d` toggle on a large titled file: the viewport preview's frame
+/// shows the rows the landed frame shows, in the same place, whether the
+/// window's top shows the contents header or not (C1195: the preview drew
+/// the header over the title rows as an empty row and shifted them down).
+#[test]
+fn a_staged_toggle_preview_frame_is_the_landed_frame() {
+    let text = large_card();
+    let path = Path::new("notes/C9001/index.org");
+    for width in [100, 54] {
+        // At the file's start (no header) and further down (header shown).
+        for rows_down in [0, 120] {
+            let mut nav = crate::tui::Navigation::new(
+                App::new(&text, path, width, 30),
+                None,
+                false,
+                path.to_owned(),
+            );
+            for _ in 0..rows_down {
+                nav.app.apply_move(Move::Lines(1));
+            }
+            for drawers in [true, false] {
+                let before = screen(&mut nav, width);
+                let document = nav.app.buffer.prepared_document().clone();
+                let size = ScreenSize {
+                    width: nav.app.width,
+                    height: nav.app.height,
+                };
+                crate::tui::visibility_dispatch::run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    Command::ToggleDrawers,
+                    size,
+                    None,
+                );
+                assert!(
+                    nav.app.viewport_preview.is_some(),
+                    "a preview stands in: width {width}, {rows_down} rows down, d {drawers}, \
+                     cursor {} top {}",
+                    nav.app.cursor,
+                    nav.app.top
+                );
+                let preview = screen(&mut nav, width);
+                let stage = nav.stage_rx.take().expect("the toggle is staged");
+                nav.app.adopt_stage(stage.recv().unwrap());
+                assert_eq!(nav.app.show_drawers, drawers);
+                let landed = screen(&mut nav, width);
+                assert_eq!(
+                    preview, landed,
+                    "width {width}, {rows_down} rows down, d {drawers}"
+                );
+                if rows_down == 0 {
+                    assert!(before[0].starts_with("Title:"), "{before:?}");
+                }
+            }
+        }
+    }
+}

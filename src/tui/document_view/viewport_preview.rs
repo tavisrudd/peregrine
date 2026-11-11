@@ -24,6 +24,12 @@ pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) point: Option<crate::document::PreparedPosition>,
     pub(in crate::tui) top: isize,
     pub(in crate::tui) wheel_scrolled: bool,
+    /// The row just past the opening rows of the first heading the landed
+    /// window will show ([`super::chrome::opening_rows_end`]), when that
+    /// heading is in the preview's rows or below them; `None` when it is
+    /// above them, so the contents header shows wherever the preview's top
+    /// is.
+    pub(in crate::tui) header_end: Option<usize>,
 }
 
 impl ViewportPreview {
@@ -98,6 +104,13 @@ impl ViewportPreview {
                     .flatten()
                     .next()
             })
+    }
+
+    /// Whether the window shows no contents header over the preview, as
+    /// the landed window will not at the same top (decision-header-bof).
+    pub(in crate::tui) fn headerless(&self) -> bool {
+        self.header_end
+            .is_some_and(|end| usize::try_from(self.top).is_ok_and(|top| top < end))
     }
 
     pub(in crate::tui) fn screen_offset(&self) -> usize {

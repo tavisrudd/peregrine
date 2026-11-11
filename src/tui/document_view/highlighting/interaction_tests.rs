@@ -19,6 +19,7 @@ fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> Viewpo
         cursor: 0,
         top: 0,
         wheel_scrolled: false,
+        header_end: None,
     }
 }
 

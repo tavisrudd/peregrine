@@ -894,7 +894,12 @@ Tree-only views and viewport previews answer with their selected position.
   renders its slice with positions to find the point's row, and refuses when
   the slice lacks it. Geometry capture and marks read the held point, so the
   stage that replaces the preview lands on the same position; preview motion
-  off that row drops it.
+  off that row drops it. The preview also records where its rows end the
+  opening rows of the first heading the landed window shows
+  (=ViewportPreview::header_end=, from the same =opening_rows_end= rule the
+  window uses), so its frame hides the contents header exactly where the
+  landed frame will: at the top of a titled file the preview shows the title
+  rows in place, not shifted under an empty header row.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.

@@ -303,13 +303,22 @@ impl App {
             // rows are unknown, not blank viewport padding.
             return None;
         }
+        let source_lines: Vec<Option<usize>> = rendered
+            .source_lines
+            .into_iter()
+            .map(|line| line.map(|line| line + first_line - 1))
+            .collect();
+        let header_end = self.preview_header_end(
+            show_drawers,
+            &narrowing,
+            first_byte..last_byte,
+            &rendered.headings,
+            &source_lines,
+        );
         Some(ViewportPreview {
             lines: rendered.text.lines().map(str::to_owned).collect(),
-            source_lines: rendered
-                .source_lines
-                .into_iter()
-                .map(|line| line.map(|line| line + first_line - 1))
-                .collect(),
+            source_lines,
+            header_end,
             code_work: super::highlighting::CodeWorkset::with_theme(theme),
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(rendered.code_blocks.len())
@@ -324,6 +333,53 @@ impl App {
             top,
             wheel_scrolled: false,
         })
+    }
+
+    /// [`ViewportPreview::header_end`] for a preview of the source `slice`,
+    /// whose bounded render drew `headings` and `rows` (as source lines of
+    /// the whole file): the end of the opening rows of the first heading the
+    /// landed window shows, found as that window finds it: the narrowed
+    /// heading, or the narrowing's first heading under `show_drawers`.
+    fn preview_header_end(
+        &self,
+        show_drawers: bool,
+        narrowing: &std::ops::Range<usize>,
+        slice: std::ops::Range<usize>,
+        headings: &[crate::render::HeadingRow],
+        rows: &[Option<usize>],
+    ) -> Option<usize> {
+        let base = self.source_byte_base;
+        let first = self.narrowed_to.or_else(|| {
+            self.buffer
+                .prepared_document()
+                .structure()
+                .headings_in_range(base + narrowing.start..base + narrowing.end, show_drawers)
+                .next()
+                .map(|heading| heading.offset - base)
+        });
+        let Some(first) = first.filter(|first| *first < slice.end) else {
+            // Every row of the preview is above the first heading.
+            return Some(usize::MAX);
+        };
+        if first < slice.start {
+            return None;
+        }
+        let Some(heading) = headings
+            .iter()
+            .find(|heading| heading.offset + slice.start == first)
+        else {
+            return Some(usize::MAX);
+        };
+        let line = self
+            .facts
+            .source_line_offsets
+            .partition_point(|&start| start <= first);
+        Some(super::chrome::opening_rows_end(
+            rows,
+            heading.row,
+            line,
+            slice.end != narrowing.end,
+        ))
     }
 
     /// Where a viewport preview ending at `last_byte` ends so that no block
@@ -706,7 +762,12 @@ impl App {
     ) -> super::super::header_line::HeaderInputs {
         super::super::header_line::HeaderInputs {
             offset: self.cursor,
-            top: self.top,
+            // A stand-in's layout depends on its top only through whether
+            // its rows show the contents header, which is all the key needs.
+            top: self
+                .viewport_preview
+                .as_ref()
+                .map_or(self.top, |preview| usize::from(preview.headerless())),
             projection: self.view.position_layout(),
             outline: self.outline_generation,
             folds: self.fold_generation,

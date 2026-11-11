@@ -66,7 +66,41 @@ these paths.
 Reproduce on a release build, find which frame is presented, and fix it.
 
 Done when:
-- [ ] A test or terminal capture reproduces the shifted frame on main.
-- [ ] After the fix, every frame during a staged =d= toggle on a titled file
+- [X] A test or terminal capture reproduces the shifted frame on main.
+- [X] After the fix, every frame during a staged =d= toggle on a titled file
   over 64 KiB is either the previous frame or a complete frame in the
   landed position, at 100 and 54 columns, with screenshots opened.
+
+Delivered: the preview frame now shows the landed rows in their landed
+place; the terminal cursor is still hidden for that one frame (open item
+below).
+
+Cause: the frame is the viewport preview's own frame. While a preview
+stands in, the window's contents-header boundary
+(=initial_headerless_end= in [[file-rev:9b9c46e89:src/tui/document_view/chrome.rs][chrome.rs]]) answered "ordinary chrome", so
+the layout gave the header its row even at the top of the file, where the
+landed window hides it (=decision-header-bof=). The header row drew empty,
+the preview's rows started one row lower and its last row fell off.
+
+Fix: the preview records where its rows end the opening rows of the first
+heading the landed window will show (=ViewportPreview::header_end=, found
+through the buffer's headings under the new drawer state, the narrowed
+heading when narrowed). The header boundary asks the preview, and the
+layout cache key carries whether the preview's top shows the header. The
+rule that measures a heading's opening rows (=opening_rows_end=) is now one
+function shared by the window and its preview. Scope extension: the
+boundary query lives in =chrome.rs=, and four test fixtures that build a
+preview by hand gained the new field.
+
+Evidence: a pseudo-terminal capture of every synchronized frame on main
+showed the preview frame with an empty first row and the title rows one
+row down; after the fix the preview frame's text equals the landed frame's
+at 100 and 54 columns, d on and off. The regression test
+=a_staged_toggle_preview_frame_is_the_landed_frame= compares the presented
+preview and landed frames at both widths, at the file's start and further
+down, and fails without the fix.
+
+Open item: every stand-in frame hides the terminal cursor
+(=App::projected_cursor= in =src/tui.rs= returns none while a preview
+stands in), so the cursor blinks off for the one preview frame. Showing it
+needs a cell projection for preview rows, outside this card's paths.

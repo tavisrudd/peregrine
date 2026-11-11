@@ -314,6 +314,7 @@ fn preview_keys_and_wheel_move_its_own_rows() {
         cursor: 3,
         top: -2,
         wheel_scrolled: false,
+        header_end: None,
     });
     let height = app.viewport_height();
     let at = |app: &App| {
