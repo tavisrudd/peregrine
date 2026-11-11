@@ -315,6 +315,7 @@ fn preview_keys_and_wheel_move_its_own_rows() {
         top: -2,
         wheel_scrolled: false,
         header_end: None,
+        meta_points: Vec::new(),
     });
     let height = app.viewport_height();
     let at = |app: &App| {

@@ -20,6 +20,7 @@ fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> Viewpo
         top: 0,
         wheel_scrolled: false,
         header_end: None,
+        meta_points: Vec::new(),
     }
 }
 

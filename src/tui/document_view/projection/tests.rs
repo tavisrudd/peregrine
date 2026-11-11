@@ -907,3 +907,71 @@ fn a_staged_toggle_preview_frame_is_the_landed_frame() {
         }
     }
 }
+
+/// Motion in a staged toggle's preview onto a generated header row carries
+/// that row's position into the landing (C1197): from the title row down,
+/// and from the body up, at both widths.
+#[test]
+fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
+    let text = large_card();
+    let path = Path::new("notes/C9001/index.org");
+    for width in [100, 54] {
+        // Point starts on the title row or on the first heading's row.
+        for (start, command) in [(0, Command::LineDown), (2, Command::LineUp)] {
+            let mut nav = crate::tui::Navigation::new(
+                App::new(&text, path, width, 30),
+                None,
+                false,
+                path.to_owned(),
+            );
+            for _ in 0..start {
+                nav.app.apply_move(Move::Lines(1));
+            }
+            assert_eq!(nav.app.cursor, start);
+            assert!(nav.app.view.plain_row(1).starts_with("Groups:"));
+            let document = nav.app.buffer.prepared_document().clone();
+            let groups = nav
+                .app
+                .view
+                .row_boundary_position(&document, nav.app.source_byte_base, 1, false)
+                .expect("the Groups row has a position");
+            let size = ScreenSize {
+                width: nav.app.width,
+                height: nav.app.height,
+            };
+            crate::tui::visibility_dispatch::run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                Command::ToggleDrawers,
+                size,
+                None,
+            );
+            let preview = nav.app.viewport_preview.as_ref().expect("a preview");
+            assert_eq!(
+                preview.point.is_some(),
+                start == 0,
+                "a title-row point is held"
+            );
+            while nav.app.viewport_preview.as_ref().unwrap().cursor != 1 {
+                assert!(nav.app.preview_command(command));
+            }
+            let stage = nav.stage_rx.take().expect("the toggle is staged");
+            nav.app.adopt_stage(stage.recv().unwrap());
+            assert!(nav.app.show_drawers);
+            assert_eq!(
+                nav.app.source_point().map(|point| point.byte()),
+                Some(groups.byte()),
+                "width {width}, from row {start}"
+            );
+            assert!(
+                nav.app
+                    .view
+                    .plain_row(nav.app.cursor)
+                    .starts_with("Groups:"),
+                "width {width}, from row {start}: {:?}",
+                nav.app.view.plain_row(nav.app.cursor)
+            );
+        }
+    }
+}

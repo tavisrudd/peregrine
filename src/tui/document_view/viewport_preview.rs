@@ -18,10 +18,14 @@ pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) source_end: usize,
     pub(in crate::tui) render_width: usize,
     pub(in crate::tui) cursor: usize,
-    /// The window's point, while the preview's cursor stays on the row
-    /// found for it: kept when that row has no source line (a generated
-    /// metadata row), whose position no line names.
+    /// Point's exact position while the preview's cursor is on a row no
+    /// source line names (a generated metadata row): the window's point
+    /// the preview was found for, or the start of the row motion in the
+    /// preview moved to ([`Self::set_cursor`]).
     pub(in crate::tui) point: Option<crate::document::PreparedPosition>,
+    /// The start positions of the generated metadata rows at the top of
+    /// the preview, one per row; empty when the preview has none.
+    pub(in crate::tui) meta_points: Vec<crate::document::PreparedPosition>,
     pub(in crate::tui) top: isize,
     pub(in crate::tui) wheel_scrolled: bool,
     /// The row just past the opening rows of the first heading the landed
@@ -106,6 +110,16 @@ impl ViewportPreview {
             })
     }
 
+    /// Put the preview's cursor on `row`, as motion or a click does. On a
+    /// generated metadata row point becomes that row's start, so the
+    /// landing keeps it; elsewhere the row's source line places it.
+    pub(in crate::tui) fn set_cursor(&mut self, row: usize) {
+        if self.cursor != row {
+            self.point = self.meta_points.get(row).cloned();
+        }
+        self.cursor = row;
+    }
+
     /// Whether the window shows no contents header over the preview, as
     /// the landed window will not at the same top (decision-header-bof).
     pub(in crate::tui) fn headerless(&self) -> bool {
@@ -151,10 +165,7 @@ impl PointMotion for PreviewWindow<'_> {
     }
 
     fn set_window_rows(&mut self, rows: WindowRows, moved: Moved) {
-        if self.preview.cursor != rows.point {
-            self.preview.point = None;
-        }
-        self.preview.cursor = rows.point;
+        self.preview.set_cursor(rows.point);
         self.preview.top = rows.top;
         self.preview.wheel_scrolled = moved == Moved::Wheel;
     }

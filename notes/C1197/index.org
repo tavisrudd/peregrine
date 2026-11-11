@@ -60,6 +60,30 @@ Allowed paths: =src/tui/document_view/projection.rs=,
 Keep the moved position across the stage.
 
 Done when:
-- [ ] A test moves the cursor in a staged preview from a header row and
+- [X] A test moves the cursor in a staged preview from a header row and
   asserts the landing keeps the moved position.
-- [ ] Terminal check on a titled file over 64 KiB.
+- [X] Terminal check on a titled file over 64 KiB.
+
+Delivered: motion or a click in a staged preview that ends on a generated
+header row lands on that row's start; motion that ends on a body row lands
+by that row's source line, as before.
+
+Cause: preview motion dropped the held point whenever the cursor changed
+row, and a row without a source line then had nothing to place it, so the
+landing fell back to the next source line (the raw =COMMENT meta= heading
+with =d= on, the first body row with =d= off). A click in the preview kept
+a stale held point instead.
+
+Fix: a preview that reaches the file's start renders its slice with
+positions (before, only a held point paid for that) and keeps the start
+position of each generated row (=ViewportPreview::meta_points=). One
+cursor setter, =ViewportPreview::set_cursor=, serves preview motion and
+preview clicks: on a generated row point becomes that row's start,
+elsewhere it is cleared for the row's line to place. Scope extension: the
+four test fixtures that build a preview by hand gained the new field.
+
+Test: =motion_in_a_staged_preview_keeps_the_header_row_it_reaches= toggles
+=d= with point on the title row and moves down, and with point on the
+first heading and moves up, at 100 and 54 columns; the landing is on the
+=Groups:= row's position. Without the fix it lands on the raw drawer's
+first byte.

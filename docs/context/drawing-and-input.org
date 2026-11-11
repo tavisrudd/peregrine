@@ -893,8 +893,13 @@ Tree-only views and viewport previews answer with their selected position.
   one (a generated metadata row), the preview holds that point instead,
   renders its slice with positions to find the point's row, and refuses when
   the slice lacks it. Geometry capture and marks read the held point, so the
-  stage that replaces the preview lands on the same position; preview motion
-  off that row drops it. The preview also records where its rows end the
+  stage that replaces the preview lands on the same position. A preview
+  that reaches the file's start also renders with positions and keeps the
+  start position of each generated row (=ViewportPreview::meta_points=):
+  motion or a click in the preview (=ViewportPreview::set_cursor=) onto such
+  a row makes point that row's start, and onto any other row leaves the
+  row's source line to place it, so the landing keeps the row the cursor
+  moved to. The preview also records where its rows end the
   opening rows of the first heading the landed window shows
   (=ViewportPreview::header_end=, from the same =opening_rows_end= rule the
   window uses), so its frame hides the contents header exactly where the

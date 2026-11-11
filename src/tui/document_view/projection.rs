@@ -254,8 +254,10 @@ impl App {
             meta: self.meta_rows(starts),
         };
         let mut rendered = crate::render::RenderOutput::default();
-        let selected = if let Some(point) = &held {
-            // Only a held point pays for positions in the bounded render.
+        // Only a held point or generated rows (which no line names) pay for
+        // positions in the bounded render.
+        let mut meta_points = Vec::new();
+        if held.is_some() || input.meta.is_some() {
             let document = self.buffer.prepared_document();
             let base = self.source_byte_base + first_byte;
             crate::render::PositionRenderer::default().render_positioned(
@@ -266,10 +268,17 @@ impl App {
                 None,
                 false,
             );
-            // Without the point's row the preview proves no landing.
-            rendered.row_for_position(document, base, point)?
+            meta_points = (0..rendered.meta_rows)
+                .map_while(|row| rendered.row_boundary_position(document, base, row, false))
+                .collect();
         } else {
             crate::render::Renderer::default().render(&input, &mut rendered);
+        }
+        let selected = if let Some(point) = &held {
+            // Without the point's row the preview proves no landing.
+            let document = self.buffer.prepared_document();
+            rendered.row_for_position(document, self.source_byte_base + first_byte, point)?
+        } else {
             let local_line = anchor_line - first_line + 1;
             rendered
                 .first_row_at_or_after(local_line)
@@ -330,6 +339,7 @@ impl App {
             render_width: window::render_width(self.rendered_width),
             cursor: selected,
             point: held,
+            meta_points,
             top,
             wheel_scrolled: false,
         })
@@ -578,7 +588,7 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) if offset.is_some() => {
                 let index = preview.top + offset.unwrap().1 as isize;
                 if index >= 0 && (index as usize) < preview.lines.len() {
-                    preview.cursor = index as usize;
+                    preview.set_cursor(index as usize);
                     preview.wheel_scrolled = false;
                 }
             }
