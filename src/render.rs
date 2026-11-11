@@ -2437,6 +2437,9 @@ impl RenderOutput {
     }
 
     /// Row `row` as drawn, with its escapes; empty past the end.
+    // Inline: the per-row paint loop calls it, and a larger window state
+    // once tipped it out of line there (fast-build guard, C1195).
+    #[inline]
     pub(crate) fn row(&self, row: usize) -> &str {
         self.index
             .rows
