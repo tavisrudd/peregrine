@@ -80,10 +80,14 @@ $XDG_CACHE_HOME/peregrine/wasm/<settings>-<engine12>/<sha256 of the wasm>.sum
 
 - =<settings>= is =Settings::encode=, such as =deadline-cranelift-component=.
 - =<engine12>= is 12 hex digits of a SHA-256 over the full pinned Wasmtime
-  version, the target and the settings. Wasmtime records only its major
-  version in an artifact, so the full version must be in the key. Wasmtime's
-  own compatibility hash is not used: only a build with a compiler can
-  compute it.
+  version, =CACHE_REVISION=, the target and the settings. Wasmtime records
+  only its major version in an artifact, so the full version must be in the
+  key. Wasmtime's own compatibility hash is not used: only a build with a
+  compiler can compute it.
+- =CACHE_REVISION= in =crates/pere-ext/src/cache.rs= is bumped by hand
+  whenever =Settings::config= changes the compiled code without a Wasmtime
+  upgrade. Without the bump, viewers before and after the change that share
+  the cache would refuse and delete each other's artifacts in turn.
 - The content hash is an input. The manifest (C1111) computes it at install
   time, so a warm lookup never hashes the Wasm; =content_hash= is the helper
   for that, and the cache refuses anything that is not 64 lowercase hex
@@ -103,10 +107,14 @@ Lookup (=ArtifactCache::lookup=, built on =read_verified=):
    also copies the code, so nothing done to the file later can reach a
    running viewer.
 4. Wasmtime may refuse intact bytes. A refusal from the instance pool's
-   limits (its error carries "does not fit in pooling allocator
-   requirements") declines the extension and keeps the artifact, so the
-   next lookup declines without compiling again. Any other refusal (another
-   execution mode, a stale engine) is a miss.
+   limits declines the extension and keeps the artifact, so the next lookup
+   declines without compiling again. Wasmtime 50.0.1 words these two ways:
+   per-module limits (memory size, table size, instance size) carry the
+   context "does not fit in pooling allocator requirements", and
+   per-component counts (core instances, memories, tables) end "exceeds the
+   configured maximum of N in the pooling allocator". Each wording has its
+   own test, so an upgrade that rewords one fails =make test-ext=. Any other
+   refusal (another execution mode, a stale engine) is a miss.
 
 Damaged and refused entries are removed and recompiled. Removal only ever
 unlinks, and only if the artifact is still the file that was read (same
@@ -135,7 +143,7 @@ looks each up, then compiles the misses one after another in the same call,
 stores each, and loads each from the bytes just compiled rather than from the
 file (a concurrent removal cannot fail it). A failed store still returns the
 loaded artifact, marked as not cached. A cancellation predicate is checked
-before each compile; Wasmtime cannot stop a compile already running. Every
+before each lookup and each compile; Wasmtime cannot stop a compile already running. Every
 failure is a value (=Prepared::Failed=, =Declined=, =Cancelled=); missing
 =HOME=, an unwritable directory and a compile error never panic.
 

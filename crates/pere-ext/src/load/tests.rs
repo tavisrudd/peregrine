@@ -28,13 +28,15 @@ fn engine(settings: Settings) -> Engine {
     Engine::new(&settings.config()).unwrap()
 }
 
-/// An engine with an instance pool whose memories hold one page.
+/// An engine with an instance pool whose memories hold one page, and whose
+/// components may hold one memory each.
 fn pooled_engine(settings: Settings) -> Engine {
     let mut pool = wasmtime::PoolingAllocationConfig::new();
     pool.total_component_instances(2)
-        .total_core_instances(2)
-        .total_memories(2)
-        .total_tables(2)
+        .total_core_instances(4)
+        .total_memories(4)
+        .total_tables(4)
+        .max_memories_per_component(1)
         .max_memory_size(1 << 16);
     let mut config = settings.config();
     config.allocation_strategy(wasmtime::InstanceAllocationStrategy::Pooling(pool));
@@ -171,7 +173,7 @@ fn artifact_for_another_execution_mode_is_refused_and_recompiled() {
 }
 
 #[test]
-fn pool_limits_decline_and_keep_the_artifact() {
+fn module_pool_limits_decline_and_keep_the_artifact() {
     let dir = tempfile::tempdir().unwrap();
     let cache = ArtifactCache::new(dir.path().join("wasm"));
     let compiler = Counting::default();
@@ -204,6 +206,56 @@ fn pool_limits_decline_and_keep_the_artifact() {
         compiled_after(ensure(&cache, &compiler, &engine, &fits)),
         Miss::Absent
     );
+}
+
+#[test]
+fn component_pool_limits_decline_and_keep_the_artifact() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = Counting::default();
+    let engine = pooled_engine(COMPONENT);
+    // Two instances of a one-memory module: two memories in one component,
+    // over the per-component cap of one.
+    let twice = request(
+        COMPONENT,
+        fixture::component_instantiating_twice(b"twice", Some(1)),
+    );
+    for _ in 0..2 {
+        match cache.ensure_all(&compiler, &engine, std::slice::from_ref(&twice), &|| false)[0] {
+            Prepared::Declined(ref reason) => {
+                assert!(reason.contains("in the pooling allocator"), "{reason}")
+            }
+            Prepared::Failed(ref reason) => panic!("failed, not declined: {reason}"),
+            _ => panic!("component pool limits not declined"),
+        }
+        assert!(entry_of(&cache, &twice).artifact.exists());
+    }
+    assert_eq!(
+        compiler.compiles.load(Ordering::SeqCst),
+        1,
+        "declined entry recompiled"
+    );
+    // One instance fits.
+    let once = request(COMPONENT, fixture::component(b"twice", Some(1)));
+    assert_eq!(
+        compiled_after(ensure(&cache, &compiler, &engine, &once)),
+        Miss::Absent
+    );
+}
+
+#[test]
+fn cancelled_before_the_lookups_reads_and_compiles_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArtifactCache::new(dir.path().join("wasm"));
+    let compiler = Counting::default();
+    let engine = engine(COMPONENT);
+    let hit = request(COMPONENT, fixture::component(b"hit", None));
+    ensure(&cache, &compiler, &engine, &hit);
+    let miss = request(COMPONENT, fixture::component(b"miss", None));
+    let prepared = cache.ensure_all(&compiler, &engine, &[hit, miss], &|| true);
+    assert!(prepared.iter().all(|p| matches!(p, Prepared::Cancelled)));
+    assert_eq!(prepared.len(), 2);
+    assert_eq!(compiler.compiles.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -252,10 +304,10 @@ fn one_preparation_compiles_its_misses_and_stops_when_cancelled() {
         request(COMPONENT, fixture::component(b"two", None)),
     ];
     let all = [misses[0].clone(), hit.clone(), misses[1].clone()];
-    let calls = AtomicUsize::new(0);
-    // Cancelled after the first compile.
+    // Cancelled once this call's first compile has run (the hit's own
+    // compile above is the first count).
     let prepared = cache.ensure_all(&compiler, &engine, &all, &|| {
-        calls.fetch_add(1, Ordering::SeqCst) > 0
+        compiler.compiles.load(Ordering::SeqCst) >= 2
     });
     assert!(matches!(
         prepared[0],

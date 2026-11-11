@@ -28,8 +28,14 @@ pub enum Refusal {
     Artifact(String),
 }
 
-/// Wasmtime wraps every pool-limit check in a context with this text.
-const POOL_LIMITS: &str = "does not fit in pooling allocator requirements";
+/// The texts of Wasmtime 50.0.1's pool-limit refusals at load: per-module
+/// checks (memory, table and instance size) carry the first as context;
+/// per-component counts (core instances, memories, tables) end with the
+/// second. Each has a test, so an upgrade that rewords one fails it.
+const POOL_LIMITS: [&str; 2] = [
+    "does not fit in pooling allocator requirements",
+    "in the pooling allocator",
+];
 
 /// Deserialize an artifact held in memory.
 ///
@@ -49,7 +55,7 @@ pub fn load_bytes(engine: &Engine, kind: Kind, bytes: &[u8]) -> Result<Loaded, R
     };
     loaded.map_err(|e| {
         let reason = format!("{e:#}");
-        if reason.contains(POOL_LIMITS) {
+        if POOL_LIMITS.iter().any(|text| reason.contains(text)) {
             Refusal::Limits(reason)
         } else {
             Refusal::Artifact(reason)
@@ -121,8 +127,8 @@ impl ArtifactCache {
 
     /// Prepare every request of one preparation: look each up, then compile
     /// the misses one after another, store each and load it from the bytes
-    /// just compiled. `cancelled` is checked before each compile; Wasmtime
-    /// cannot stop one already running.
+    /// just compiled. `cancelled` is checked before each lookup and each
+    /// compile; Wasmtime cannot stop a compile already running.
     ///
     /// Blocks for as long as the compiles take; the viewer runs it as one
     /// low-priority worker job.
@@ -136,6 +142,10 @@ impl ArtifactCache {
         let mut prepared = Vec::with_capacity(requests.len());
         let mut misses = Vec::new();
         for (index, request) in requests.iter().enumerate() {
+            if cancelled() {
+                prepared.resize_with(requests.len(), || Prepared::Cancelled);
+                return prepared;
+            }
             match self.lookup(engine, request.settings, &request.content) {
                 Found::Hit(artifact) => prepared.push(Prepared::Ready {
                     artifact,

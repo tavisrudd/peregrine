@@ -38,3 +38,12 @@ pub(crate) fn component(salt: &[u8], memory_pages: Option<u8>) -> Vec<u8> {
     wasm.extend_from_slice(&inner);
     wasm
 }
+
+/// A component that embeds [`module`] and instantiates it twice, so it
+/// holds two of each of the module's memories.
+pub(crate) fn component_instantiating_twice(salt: &[u8], memory_pages: Option<u8>) -> Vec<u8> {
+    let mut wasm = component(salt, memory_pages);
+    // Core instance section: two instances of core module 0, no arguments.
+    wasm.extend_from_slice(&[0x02, 0x07, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    wasm
+}

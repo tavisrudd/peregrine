@@ -149,6 +149,26 @@ fn damaged_entries_are_refused_and_removed() {
 }
 
 #[test]
+fn entry_removed_between_open_and_checksum_read_is_absent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cache, entry, bytes) = stored(dir.path());
+    // Another process removes the entry after this one opened the artifact.
+    let file = File::open(&entry.artifact).unwrap();
+    std::fs::remove_file(&entry.artifact).unwrap();
+    std::fs::remove_file(&entry.sum).unwrap();
+    assert_eq!(cache.verify_open(&entry, file).unwrap_err(), Miss::Absent);
+    // Removed and stored again, and the new `.sum` not yet written: the name
+    // now holds another file, so the read is a miss and removes nothing.
+    cache.store(&entry, &bytes).unwrap();
+    let file = File::open(&entry.artifact).unwrap();
+    std::fs::remove_file(&entry.artifact).unwrap();
+    std::fs::remove_file(&entry.sum).unwrap();
+    std::fs::write(&entry.artifact, &bytes).unwrap();
+    assert_eq!(cache.verify_open(&entry, file).unwrap_err(), Miss::Absent);
+    assert!(entry.artifact.exists(), "removed the newer artifact");
+}
+
+#[test]
 fn removal_spares_a_newer_entry_stored_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
     let (cache, entry, bytes) = stored(dir.path());

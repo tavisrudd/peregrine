@@ -269,12 +269,21 @@ contains no Wasmtime symbol, so the stripped viewer is the same size to within 6
 concern was the 12 MB Wasmtime and Cranelift add.
 
 Beyond the gate: a refusal by the instance pool's limits is its own
-"declined" outcome that keeps the artifact and does not recompile
-(=pool_limits_decline_and_keep_the_artifact=, the C1126 finding); a compiled
-artifact loads from the compiled bytes and a failed store leaves it running
-uncached, a file that vanishes mid-lookup is a plain miss, and removal spares
-a newer file stored under the same name (the C1132 race fixes); a malformed
-content hash never names a file.
+"declined" outcome that keeps the artifact and does not recompile, for
+per-module limits and for per-component counts, which Wasmtime words
+differently (=module_pool_limits_decline_and_keep_the_artifact= and
+=component_pool_limits_decline_and_keep_the_artifact=, the C1126 finding); a
+compiled artifact loads from the compiled bytes and a failed store leaves it
+running uncached, a file that vanishes mid-lookup is a plain miss
+(=entry_removed_between_open_and_checksum_read_is_absent=), and removal
+spares a newer file stored under the same name (the C1132 race fixes);
+cancellation is checked before each lookup as well as each compile; a
+hand-bumped =CACHE_REVISION= in the key separates artifacts across changes
+to =Settings::config=; a malformed content hash never names a file.
+
+Allowed paths, extended during review: =src/context_routes.rs= (its routing
+test embeds every context doc, so the new doc needs a line there)  and
+=browser-demo/viewer.lock= (see the browser build under Open).
 
 Checksum: CRC-32 replaces SHA-256 for the =.sum=. On an 11.6 MB buffer (the
 Steel guest's artifact size) a release build took a median 0.19 ms against
@@ -286,12 +295,16 @@ Open:
   built: the pool needs =rayon= and Wasmtime's =parallel-compilation=
   feature, which this card's dependencies do not include. Compiles are
   single-threaded. Both want a follow-up card.
-- The browser build (=make browser-check=) resolves the main manifest
-  against =browser-demo/viewer.lock= with =--locked=; the new optional
-  =pere-ext= dependency is expected to need that lock refreshed
-  (=python3 browser-demo/build.py --mode check --refresh-lock=), which is
-  outside this card's paths. Not run here.
+- The browser build breaks: =browser-demo/build.py= reuses the main
+  manifest, which now names the optional =pere-ext= dependency, and Cargo
+  resolves optional dependencies even when no feature enables them. Against
+  the WASIX registry that replaces crates.io there, Wasmtime 50.0.1 cannot
+  resolve: it needs =target-lexicon ^0.13.5= and the registry has only
+  =0.13.2+wasix.1=. So =--refresh-lock= fails before any lock is written, and
+  =make browser-check= fails on the stale lock. Recommended fix: the browser
+  manifest generator in =build.py= drops the =pere-ext= dependency and the
+  =ext= feature, as it already rewrites the =[workspace]= table; the browser
+  build never runs extensions. That needs =browser-demo/build.py= in this
+  card's paths, or its own card.
 - Cargo.lock now lists Wasmtime's crates, so the Nix build vendors (downloads)
   them although a default build never compiles them.
-- =src/context_routes.rs= gained the new doc in its embedded list, which its
-  routing test requires; the file is outside the card's listed paths.

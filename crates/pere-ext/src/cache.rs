@@ -8,7 +8,8 @@
 //!
 //! `<settings>` is [`Settings::encode`]. `<engine12>` is the first 12 hex
 //! digits of a SHA-256 over the full pinned Wasmtime version, the target and
-//! the settings, so an upgrade or a settings change starts a new directory.
+//! the settings and a hand-bumped revision of the engine configuration, so an
+//! upgrade or a settings change starts a new directory.
 //! The `.sum` holds a checksum of the artifact: Wasmtime's own load check
 //! covers the header and engine metadata but not the code, and a damaged
 //! code byte can crash the process inside `deserialize`.
@@ -44,7 +45,9 @@ pub enum Miss {
     /// removed or replaced it).
     Absent,
     /// The artifact is unreadable, its `.sum` is missing or wrong, or the
-    /// checksum does not match the bytes read. The entry was removed.
+    /// checksum does not match the bytes read. The entry was removed, except
+    /// when the artifact could not even be opened or examined (such as
+    /// permission denied), where nothing identifies the file to remove.
     Damaged(String),
     /// The checksum matched, but Wasmtime refused the artifact for this
     /// engine (another execution mode, a stale engine, a CPU feature it
@@ -110,6 +113,12 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Bump when [`Settings::config`] changes the compiled code without a
+/// Wasmtime upgrade, so artifacts from before and after the change land in
+/// different directories instead of being refused and deleted in turn by
+/// viewers of either version that share the cache.
+const CACHE_REVISION: &str = "1";
+
 /// Distinguishes temporary files of concurrent stores in one process.
 static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 
@@ -141,6 +150,7 @@ impl ArtifactCache {
         let mut hasher = Sha256::new();
         for part in [
             WASMTIME_VERSION,
+            CACHE_REVISION,
             std::env::consts::ARCH,
             std::env::consts::OS,
             settings.encode(),
@@ -168,13 +178,20 @@ impl ArtifactCache {
     /// entry is removed; a missing one, or one that vanishes while it is
     /// read, is [`Miss::Absent`] and left alone.
     pub fn read_verified(&self, entry: &Entry) -> Result<Verified, Miss> {
-        let mut file = match File::open(&entry.artifact) {
+        let file = match File::open(&entry.artifact) {
             Ok(file) => file,
             Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
                 return Err(Miss::Absent)
             }
             Err(e) => return Err(Miss::Damaged(format!("open: {e}"))),
         };
+        self.verify_open(entry, file)
+    }
+
+    /// The rest of [`Self::read_verified`], from an artifact already open.
+    /// Separate so a test can remove the entry between the open and the
+    /// `.sum` read, as another process would.
+    fn verify_open(&self, entry: &Entry, mut file: File) -> Result<Verified, Miss> {
         let identity = match file.metadata() {
             Ok(metadata) => Identity::of(&metadata),
             Err(e) => return Err(Miss::Damaged(format!("stat: {e}"))),
