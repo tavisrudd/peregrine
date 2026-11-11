@@ -724,7 +724,12 @@ impl App {
     /// [`Self::layout_for_size`] with the tree summoned (`tree_shown`) or not.
     fn layout_with_tree(&self, size: ScreenSize, tree_shown: bool) -> window::FrameLayout {
         let request = self.layout_request(size, tree_shown);
-        let inputs = self.layout_inputs(request);
+        let mut inputs = self.layout_inputs(request);
+        if let Some(preview) = &self.viewport_preview {
+            // A stand-in's layout depends on its top only through whether
+            // its rows show the contents header, which is all the key needs.
+            inputs.top = usize::from(preview.headerless());
+        }
         self.layout_cache.get(inputs.into(), || {
             let layout = window::ResponsivePolicy::resolve(request);
             layout
@@ -772,12 +777,7 @@ impl App {
     ) -> super::super::header_line::HeaderInputs {
         super::super::header_line::HeaderInputs {
             offset: self.cursor,
-            // A stand-in's layout depends on its top only through whether
-            // its rows show the contents header, which is all the key needs.
-            top: self
-                .viewport_preview
-                .as_ref()
-                .map_or(self.top, |preview| usize::from(preview.headerless())),
+            top: self.top,
             projection: self.view.position_layout(),
             outline: self.outline_generation,
             folds: self.fold_generation,

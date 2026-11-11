@@ -100,6 +100,17 @@ at 100 and 54 columns, d on and off. The regression test
 preview and landed frames at both widths, at the file's start and further
 down, and fails without the fix.
 
+Performance: the fast-build guard (main against the card tip) first
+flagged document motion 0.4 to 0.6 per cent slower in instructions per key,
+from reading the preview while building the layout key, which the header
+and frame paths do many times a key. The preview's term now joins the key
+only in the window's own layout lookup. The remaining difference on the
+document cases is about 0.1 per cent (source-view cases pass); a variant
+without any layout-key change shows the same 0.06 to 0.1 per cent, and an
+inlining hint on the shared helper changed nothing, so it is not attributed
+to added per-key work. The gate still reports it as a regression at its
+sensitivity.
+
 Open item: every stand-in frame hides the terminal cursor
 (=App::projected_cursor= in =src/tui.rs= returns none while a preview
 stands in), so the cursor blinks off for the one preview frame. Showing it
