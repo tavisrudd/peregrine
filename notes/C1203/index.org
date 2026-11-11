@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1203
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1109 review, 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c80b-3ea4-770e-ba11-9388564f68cc
+:ADDED: [2026-11-10 Tue 17:39]
+:DEPENDS_ON: C1109
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1109 [2026-11-10 Tue 17:39]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1203 — One atomic file write and cache-directory helper shared by the viewer and its leaf crates
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c80b-3ea4-770e-ba11-9387bad5ab4a
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+Global: writing a file atomically and finding the cache directory. The
+viewer has =paths::replace_file= for atomic writes and a cache-directory
+fallback in =src/bootstrap.rs=; the =pere-ext= leaf crate (C1109) carries
+its own copies (=write_atomic= and =default_root= in its =cache.rs=), because
+a leaf crate cannot call the main crate. The viewer's =replace_file= also
+names its temporary file with the process id only, so two threads writing
+the same path would share one temporary file; today's callers appear
+single-threaded, so this is latent.
+
+Why it matters: two copies of the same file-system rules drift, and the
+viewer's copy has the shared-temp-file weakness the leaf crate's copy fixed
+(process id plus a counter).
+
+Target: one implementation in a leaf crate both use (for example
+=crates/pere-text= or a small new leaf), with the leaf crate's safer
+temporary naming; the viewer and =pere-ext= call it and their copies go.
+
+Origin: C1109 review, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c80b-3ea4-770e-ba11-9386c6490ba4
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+Allowed paths: =src/paths.rs=, =src/bootstrap.rs=, =crates/pere-ext/src/cache.rs=,
+the chosen leaf crate, =Cargo.toml=, their tests, the context docs that name
+these helpers.
+
+Gate: both callers use the one helper; a test writes the same path from two
+threads and both writes are whole; production code shrinks.
+
+* TODO Shared file helpers
+:PROPERTIES:
+:ID: org:01a1c80b-3ea4-770e-ba11-9385ba1f1864
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+Merge the atomic write and cache-directory helpers into one leaf owner.
+
+Done when:
+- [ ] The gate items hold and the old copies are gone.

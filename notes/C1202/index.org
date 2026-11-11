@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1202
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1109 result (C1132 recommendation), 2026-11-10
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:ID: org:01a1c80b-3e64-7067-9555-8716444b855e
+:ADDED: [2026-11-10 Tue 17:39]
+:DEPENDS_ON: C1109
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1109 [2026-11-10 Tue 17:39]
+  Agent: opus-5.5-medium
+  Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+:END:
+#+title: C1202 — Extension compile pool and artifact cache eviction
+#+date: 2026-11-10
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1c80b-3e64-7067-9555-871512300fa0
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+The WebAssembly extension host's compile step, in the =pere-ext= leaf crate
+(C1109). Extension compiles run one after another on a single low-priority
+worker job, and the on-disk artifact cache in the user's cache directory
+grows without bound: nothing removes artifacts for old Wasmtime versions,
+old engine settings or extensions no longer installed.
+
+Why it matters: a first start with several extensions waits for each
+compile in turn, and the cache keeps every artifact ever compiled.
+
+Target: the C1132 recommendation: a private two-thread compile pool (needs
+=rayon= and Wasmtime's =parallel-compilation= feature, both behind the =ext=
+feature so default builds are unchanged) and an eviction pass that removes
+engine directories whose key no longer matches and entries unused for a
+set time, run off the UI thread. Reuse the cache's keyed directory layout
+and its same-file removal guard from C1109.
+
+Origin: C1109 result, from the C1132 compile-cache spike, 2026-11-10.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1c80b-3e64-7067-9555-871485d28bb3
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+Allowed paths: =crates/pere-ext/=, =Cargo.toml= and =Cargo.lock= (the two
+dependencies, behind features), =src/ext.rs=, =docs/context/extensions.org=.
+
+Gate: default build still has no Wasmtime or =rayon= in its graph; a test
+compiles several extensions in parallel with bounded threads; eviction tests
+for a stale engine key and an old entry, never removing a file another
+process just stored. =make test-ext= and the workspace gate pass.
+
+* TODO Compile pool and eviction
+:PROPERTIES:
+:ID: org:01a1c80b-3e64-7067-9555-8713b95b4c79
+:ADDED: [2026-11-10 Tue 17:39]
+:END:
+
+Add the compile pool and cache eviction.
+
+Done when:
+- [ ] The gate items hold.
+- [ ] The context doc describes the pool size, eviction rule and when it runs.

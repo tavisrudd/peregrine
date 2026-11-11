@@ -63,6 +63,7 @@ C1105.
 
 - [[file:../C1200/index.org][C1200]] — Session registry for runtime commands and major modes (from the C1097 prototype).
 - [[file:../C1110/index.org][C1110]] — Extension engine, pooled instances and deadlines on workers.
+- [[file:../C1202/index.org][C1202]] — Extension compile pool and artifact cache eviction (after C1109).
 - [[file:../C1111/index.org][C1111]] — Extension manifest, namespace and grants.
 - [[file:../C1112/index.org][C1112]] — Guest outline through the host adapter.
 - [[file:../C1113/index.org][C1113]] — Guest command effects through the dispatcher.
@@ -111,6 +112,7 @@ lowest risk to highest.
 
 
 
+- [[file:../C1203/index.org][C1203]] — One atomic file write and cache-directory helper (after C1109).
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1084/index.org][C1084]] — Included-member link checks canonicalize on the UI thread.
