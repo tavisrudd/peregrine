@@ -332,13 +332,79 @@ fn warm_named_worker_subtasks_allocate_nothing() {
     let context = crate::event_trace::Context::root(crate::event_trace::new_event_id());
     let _context = crate::event_trace::context_guard(context);
     let permit = WorkerPermit::for_test();
+    let extension = ExtensionTask {
+        namespace: "demo",
+        call: "outline",
+    };
     permit.trace_task("Trace phase", || Ok(())).unwrap();
+    permit
+        .trace_extension_task("Trace guest", extension, || Ok(()))
+        .unwrap();
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..128 {
             permit.trace_task("Trace phase", || Ok(())).unwrap();
+            permit
+                .trace_extension_task("Trace guest", extension, || Ok(()))
+                .unwrap();
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn extension_tasks_carry_their_extension_and_call() {
+    use crate::event_trace::{self as trace, AttributeValue, Context, Record};
+    if !crate::test_fixtures::run_isolated(
+        "worker::tests::extension_tasks_carry_their_extension_and_call",
+        |_| {},
+    ) {
+        return;
+    }
+    let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
+    let context = Context::root(trace::new_event_id());
+    let _context = trace::context_guard(context);
+    let permit = WorkerPermit::for_test();
+    let extension = ExtensionTask {
+        namespace: "demo",
+        call: "outline",
+    };
+    let guest = permit
+        .trace_extension_task(
+            "Extension call",
+            extension,
+            || Ok(trace::current().unwrap()),
+        )
+        .unwrap();
+    let plain = permit
+        .trace_task("Plain task", || Ok(trace::current().unwrap()))
+        .unwrap();
+    trace::flush();
+    let mut records = Vec::new();
+    while let Ok(batch) = reader.try_recv() {
+        records.extend(batch.records[..batch.len].iter().flatten().copied());
+    }
+    let attributes = |span: Context| -> Vec<(&'static str, &'static str)> {
+        records
+            .iter()
+            .filter_map(|record| match *record {
+                Record::Attribute {
+                    context,
+                    key,
+                    value: AttributeValue::Text(value),
+                } if context.span_id == span.span_id => Some((key, value)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        attributes(guest),
+        [
+            ("pere.task.name", "Extension call"),
+            (TASK_EXTENSION, "demo"),
+            (TASK_CALL, "outline"),
+        ]
+    );
+    assert_eq!(attributes(plain), [("pere.task.name", "Plain task")]);
 }
 
 #[test]

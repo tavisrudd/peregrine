@@ -1421,3 +1421,51 @@ fn cpu_labels_report_known_frequency() {
     assert_eq!(cpu_label(&uniform, 1), "1 (max 4.00 GHz)");
     assert_eq!(cpu_label(&[], 1), "1");
 }
+
+#[test]
+fn guest_code_tasks_are_attributed_to_their_extension() {
+    let epoch = Instant::now();
+    let root = Context::root(EventId(1));
+    let named = |number, key, name| {
+        attribute(
+            Context {
+                span_id: SpanId(number),
+                ..root
+            },
+            key,
+            AttributeValue::Text(name),
+        )
+    };
+    let text = render_event(
+        vec![
+            end(1, epoch),
+            span(1, 101, Phase::Task, epoch, 0, 100),
+            span(1, 200, Phase::WorkerTask, epoch, 10, 60),
+            named(200, "pere.task.name", "Extension call"),
+            named(200, crate::worker::TASK_EXTENSION, "demo"),
+            named(200, crate::worker::TASK_CALL, "outline"),
+            span(1, 201, Phase::WorkerTask, epoch, 10, 20),
+            named(201, "pere.task.name", "Read source"),
+        ],
+        sample(1, 1, 100_000),
+    );
+    assert!(
+        text.contains("Worker task: Extension call · demo/outline; 50.00 ms."),
+        "{text}"
+    );
+    assert!(text.contains("Worker task: Read source; 10.00 ms."));
+    let longest = render(
+        vec![
+            end(1, epoch),
+            span(1, 200, Phase::WorkerTask, epoch, 10, 60),
+            named(200, "pere.task.name", "Extension call"),
+            named(200, crate::worker::TASK_EXTENSION, "demo"),
+            named(200, crate::worker::TASK_CALL, "outline"),
+        ],
+        &[sample(1, 1, 100_000)],
+    );
+    assert!(
+        longest.contains("Worker task · Extension call · demo/outline;"),
+        "{longest}"
+    );
+}

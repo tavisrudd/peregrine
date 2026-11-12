@@ -204,6 +204,22 @@ impl WorkerTrace {
     }
 }
 
+/// The worker-task attribute naming the extension whose guest code a task
+/// runs: its one top-level namespace.
+pub(crate) const TASK_EXTENSION: &str = "pere.task.extension";
+/// The worker-task attribute naming the capability or command called.
+pub(crate) const TASK_CALL: &str = "pere.task.call";
+
+/// What a guest-code worker task is attributed to in the interaction
+/// statistics. Both names are static: a namespace is static like the
+/// segments of a [`crate::command_name::Namespace`], and capability and
+/// command names are interned where they are registered.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ExtensionTask {
+    pub(crate) namespace: &'static str,
+    pub(crate) call: &'static str,
+}
+
 /// Only worker closures receive this capability. Blocking loaders can require
 /// it, so the event loop cannot call them by accident. It also carries the
 /// job's cancellation token and deadline, which child processes started
@@ -265,8 +281,41 @@ impl WorkerPermit {
         label: &'static str,
         work: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
+        self.trace_task_for(label, None, work)
+    }
+
+    /// [`Self::trace_task`] for guest code: the task also carries the
+    /// extension and the capability or command it calls, as attributes
+    /// rather than a formatted label, so nothing allocates per call.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the extension host calls it; its first caller in the viewer is C1112"
+        )
+    )]
+    pub(crate) fn trace_extension_task<T>(
+        &self,
+        label: &'static str,
+        extension: ExtensionTask,
+        work: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.trace_task_for(label, Some(extension), work)
+    }
+
+    fn trace_task_for<T>(
+        &self,
+        label: &'static str,
+        extension: Option<ExtensionTask>,
+        work: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
         self.check()?;
         let mut scope = TraceCapture::capture().install(true, label);
+        if let (Some(extension), Some(_)) = (extension, &scope.span) {
+            use crate::event_trace::{attribute, AttributeValue::Text};
+            attribute(TASK_EXTENSION, Text(extension.namespace));
+            attribute(TASK_CALL, Text(extension.call));
+        }
         let result = work();
         scope.result(&result);
         result

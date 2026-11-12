@@ -1148,6 +1148,49 @@ fn stages(
     Ok(lines)
 }
 
+/// A worker task's retained name and, when it ran guest code, the
+/// extension and the capability or command it called
+/// ([`crate::worker::ExtensionTask`]).
+#[derive(Clone, Copy, Default)]
+struct TaskName {
+    name: Option<&'static str>,
+    extension: Option<&'static str>,
+    call: Option<&'static str>,
+}
+
+impl TaskName {
+    const KEYS: [&'static str; 3] = [
+        "pere.task.name",
+        crate::worker::TASK_EXTENSION,
+        crate::worker::TASK_CALL,
+    ];
+
+    fn observe(&mut self, key: &str, value: &'static str) {
+        match key {
+            "pere.task.name" => self.name = Some(value),
+            crate::worker::TASK_EXTENSION => self.extension = Some(value),
+            crate::worker::TASK_CALL => self.call = Some(value),
+            _ => {}
+        }
+    }
+
+    /// Whether nothing more can be learnt: an extension task has all three
+    /// attributes; an ordinary one only its name.
+    fn complete(&self) -> bool {
+        self.name.is_some() && self.extension.is_some() && self.call.is_some()
+    }
+
+    /// `name`, or `name · extension/call` for guest code.
+    fn render(self, missing: &str) -> String {
+        let name = self.name.unwrap_or(missing);
+        match (self.extension, self.call) {
+            (Some(extension), Some(call)) => format!("{name} · {extension}/{call}"),
+            (Some(extension), None) => format!("{name} · {extension}"),
+            _ => name.to_owned(),
+        }
+    }
+}
+
 fn tasks(
     records: &[&Record],
     bounds: Option<Interval>,
@@ -1155,18 +1198,23 @@ fn tasks(
     include_identity: bool,
     permit: &WorkerPermit,
 ) -> Result<Vec<String>, String> {
-    let mut labels = HashMap::new();
+    let mut labels: HashMap<_, TaskName> = HashMap::new();
     for (position, record) in records.iter().enumerate() {
         if position % 256 == 0 {
             permit.check()?;
         }
         if let Record::Attribute {
             context,
-            key: "pere.task.name",
-            value: AttributeValue::Text(label),
+            key,
+            value: AttributeValue::Text(value),
         } = **record
         {
-            labels.insert(context.span_id, label);
+            if TaskName::KEYS.contains(&key) {
+                labels
+                    .entry(context.span_id)
+                    .or_default()
+                    .observe(key, value);
+            }
         }
     }
     let mut spans = Vec::new();
@@ -1205,7 +1253,8 @@ fn tasks(
             let label = labels
                 .get(&span)
                 .copied()
-                .unwrap_or("task name not retained");
+                .unwrap_or_default()
+                .render("task name not retained");
             let duration = retained_duration(duration, interval, bounds);
             if include_identity {
                 format!(
@@ -1894,7 +1943,7 @@ fn longest_phases(
             _ => None,
         };
         let description = if let Some(name_key) = name_key {
-            let mut label = None;
+            let mut label = TaskName::default();
             for (position, record) in records.iter().enumerate() {
                 if position % 256 == 0 {
                     permit.check()?;
@@ -1902,16 +1951,23 @@ fn longest_phases(
                 if let Record::Attribute {
                     context,
                     key,
-                    value: AttributeValue::Text(name),
+                    value: AttributeValue::Text(value),
                 } = **record
                 {
-                    if key == name_key && context.span_id == span {
-                        label = Some(name);
+                    if context.span_id != span {
+                        continue;
+                    }
+                    if key == name_key {
+                        label.name = Some(value);
+                    } else if phase == Phase::WorkerTask {
+                        label.observe(key, value);
+                    }
+                    if label.complete() || (phase != Phase::WorkerTask && label.name.is_some()) {
                         break;
                     }
                 }
             }
-            label.unwrap_or("name not retained").to_owned()
+            label.render("name not retained")
         } else {
             command(records, permit)?
                 .unwrap_or_else(|| "command not retained or not recorded".to_owned())
