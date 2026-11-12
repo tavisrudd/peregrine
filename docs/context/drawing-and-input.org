@@ -1130,8 +1130,12 @@ Tree-only views and viewport previews answer with their selected position.
   the registry encodes only references it owns and decodes through its shared
   name index. Controller execution and M-x history use this boundary. Independent
   sessions resolve names to their own descriptors, never a stored pointer.
-  Help groups remain a later slice of [[file:../../notes/C1200/index.org][C1200]];
-  minor modes and contexts remain
+  Optional =HelpGroup= metadata places registered commands in the existing help
+  area compositor. A matching area title joins that area; new titles append one
+  table and section link. Effective bindings, unbound M-x rows, ordering and
+  hosted eligibility keep their shared owners. Empty-registry output is unchanged.
+  Registration rejects conflicting introductions for the same registered group.
+  Minor modes and contexts remain
   [[file:../../notes/C1201/index.org][C1201]].
   The built-in global registrar, each major mode (its descriptor's =commands= in
   =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a

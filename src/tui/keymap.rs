@@ -1795,6 +1795,13 @@ impl Command {
         self.identity() == other.identity()
     }
 
+    pub(in crate::tui) fn help_group(self) -> Option<&'static registry::HelpGroup<'static>> {
+        match self {
+            Self::Registered(record) => record.help_group.as_ref(),
+            _ => None,
+        }
+    }
+
     /// The command's user-facing documentation sentence.
     pub(super) fn doc(self) -> &'static str {
         match self {

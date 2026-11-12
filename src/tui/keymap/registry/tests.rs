@@ -277,6 +277,7 @@ pub(in crate::tui) fn spec(local: &str) -> CommandSpec<'_> {
         local,
         doc: "Run the registered test command.",
         interactive: InteractiveSpec::default(),
+        help_group: None,
         body: CommandBody::Native(native_echo),
         binding: None,
     }
@@ -651,4 +652,28 @@ fn recorded_commands_round_trip_names_and_arguments_without_session_addresses() 
             argument: Some(1)
         })
         .is_err());
+}
+
+#[test]
+fn conflicting_help_groups_reject_the_whole_batch() {
+    let (mut keymap, _) = registered_keymap(spec("hello"));
+    let owner = keymap.claim_namespace("other").unwrap();
+    let mut first = spec("first");
+    first.namespace = &["other"];
+    first.binding = Some("C-c h");
+    first.help_group = Some(HelpGroup {
+        title: "Example commands",
+        intro: "One introduction.",
+    });
+    let mut second = spec("second");
+    second.namespace = &["other"];
+    second.help_group = Some(HelpGroup {
+        title: "Example commands",
+        intro: "Another introduction.",
+    });
+    let bindings = keymap.bindings(Scope::Global);
+    assert!(keymap.register_commands(&owner, &[first, second]).is_err());
+    assert_eq!(keymap.bindings(Scope::Global), bindings);
+    assert!(keymap.registry().lookup("other/first").is_none());
+    assert!(keymap.registry().lookup("other/second").is_none());
 }

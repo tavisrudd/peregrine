@@ -46,6 +46,7 @@ impl Generator for HelpBuffer {
 }
 
 /// One heading of `*help*`: a group of related commands.
+#[derive(Clone, Copy)]
 struct Area {
     title: &'static str,
     intro: &'static str,
@@ -591,16 +592,37 @@ pub(super) fn help_source_for(
     if hosted.is_some() {
         rows.retain(|row| row.command.available_binding(&context));
     }
-    let mut areas: Vec<(&Area, Vec<Row>)> = AREAS.iter().map(|area| (area, Vec::new())).collect();
+    let mut areas: Vec<(Area, Vec<Row>)> = AREAS.iter().map(|area| (*area, Vec::new())).collect();
+    let mut registered_sections = Vec::new();
     for row in rows {
-        let slot = AREAS
-            .iter()
-            .position(|area| {
-                area.listed()
-                    .iter()
-                    .any(|listed| listed.is_same_command(row.command))
-            })
-            .unwrap_or(AREAS.len() - 1);
+        let group = row.command.help_group();
+        let slot = if let Some(group) = group {
+            areas
+                .iter()
+                .position(|(area, _)| area.title == group.title)
+                .unwrap_or_else(|| {
+                    registered_sections.push(group.title);
+                    areas.push((
+                        Area {
+                            title: group.title,
+                            intro: group.intro,
+                            commands: &[],
+                            mode: None,
+                        },
+                        Vec::new(),
+                    ));
+                    areas.len() - 1
+                })
+        } else {
+            AREAS
+                .iter()
+                .position(|area| {
+                    area.listed()
+                        .iter()
+                        .any(|listed| listed.is_same_command(row.command))
+                })
+                .unwrap_or(AREAS.len() - 1)
+        };
         areas[slot].1.push(row);
     }
     for (area, mut rows) in areas {
@@ -630,13 +652,23 @@ pub(super) fn help_source_for(
     nodes.push(other);
     nodes.insert(
         0,
-        about(keymap, mode, hosted.map(|_| section_names.as_slice())),
+        about(
+            keymap,
+            mode,
+            hosted.map(|_| section_names.as_slice()),
+            &registered_sections,
+        ),
     );
     write_document("#+title: Help\n", nodes, 16 * 1024, Spacing::Blank)
 }
 
 /// The first heading: what the buffer is and how to move around it.
-fn about(keymap: &Keymap, mode: &'static MajorMode, hosted_sections: Option<&[&str]>) -> OrgNode {
+fn about(
+    keymap: &Keymap,
+    mode: &'static MajorMode,
+    hosted_sections: Option<&[&str]>,
+    registered_sections: &[&str],
+) -> OrgNode {
     let help_mode = crate::mode::mode_for(Path::new(crate::mode::HELP_PATH));
     let key = |command| keys_of(keymap, help_mode, command);
     let mut node = OrgNode::new(None, "About this buffer");
@@ -669,6 +701,7 @@ fn about(keymap: &Keymap, mode: &'static MajorMode, hosted_sections: Option<&[&s
         sections.extend(hosted_sections.iter().map(|title| section_link(title)));
     } else {
         sections.extend(AREAS.iter().map(|area| section_link(area.title)));
+        sections.extend(registered_sections.iter().map(|title| section_link(title)));
     }
     sections.push(section_link("Mouse input"));
     node.body.push(OrgBlock::List(sections));

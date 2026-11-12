@@ -1064,6 +1064,10 @@ header like any other, and `q`, `ESC` or `C-g` goes back to the buffer it was
 opened from; `?` on `*help*` stays there. `M-x describe-bindings` opens
 `*help*` as `?` does.
 
+Registered commands can supply a help group. They use the same binding tables
+and section links as built-in commands; commands without a key show their `M-x`
+invocation.
+
 On a narrow frame, such as a phone, the key column of each table yields to the
 descriptions as the key column of `M-x` does: the descriptions keep a readable
 width, and long keys such as mouse bindings wrap within a narrower key column.

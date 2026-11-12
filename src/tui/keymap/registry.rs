@@ -116,11 +116,19 @@ pub(in crate::tui) enum CommandBody {
     GuestExport(GuestExport),
 }
 
+/// Presentation metadata shared by commands in one help area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tui) struct HelpGroup<'a> {
+    pub title: &'a str,
+    pub intro: &'a str,
+}
+
 pub(crate) struct CommandDescriptor {
     session: Arc<()>,
     pub(in crate::tui) name: CommandName,
     pub(in crate::tui) doc: &'static str,
     pub(in crate::tui) interactive: InteractiveSpec,
+    pub(in crate::tui) help_group: Option<HelpGroup<'static>>,
     pub(in crate::tui) body: CommandBody,
 }
 
@@ -153,6 +161,7 @@ pub(in crate::tui) struct CommandSpec<'a> {
     pub local: &'a str,
     pub doc: &'a str,
     pub interactive: InteractiveSpec,
+    pub help_group: Option<HelpGroup<'a>>,
     pub body: CommandBody,
     pub binding: Option<&'a str>,
 }
@@ -321,6 +330,27 @@ impl Registry {
             if spec.doc.trim().is_empty() {
                 return Err("a registered command needs documentation".into());
             }
+            if let Some(group) = spec.help_group {
+                if group.title.trim().is_empty()
+                    || group.intro.trim().is_empty()
+                    || group.title.chars().any(char::is_control)
+                {
+                    return Err("a help group needs a title and introduction".into());
+                }
+                let groups = self
+                    .globals
+                    .iter()
+                    .filter_map(|command| command.help_group())
+                    .copied()
+                    .chain(specs.iter().filter_map(|spec| spec.help_group));
+                if groups
+                    .into_iter()
+                    .any(|other| other.title == group.title && other.intro != group.intro)
+                {
+                    return Err("one help group cannot have conflicting introductions".into());
+                }
+            }
+
             if spec.namespace[0] != owner.root {
                 return Err("namespace is outside the extension's root".into());
             }
@@ -356,6 +386,10 @@ impl Registry {
                 name,
                 doc: self.names.text(spec.doc),
                 interactive: spec.interactive.clone(),
+                help_group: spec.help_group.map(|group| HelpGroup {
+                    title: self.names.text(group.title),
+                    intro: self.names.text(group.intro),
+                }),
                 body: spec.body,
             })));
             self.by_name.insert(qualified, command);

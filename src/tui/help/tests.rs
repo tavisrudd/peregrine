@@ -535,3 +535,37 @@ fn help_descriptions_keep_a_minimum_width_at_phone_width() {
     let desktop = cells(100);
     assert!(desktop.iter().any(|(key, _)| *key > 16 + 2), "{desktop:?}");
 }
+
+#[test]
+fn registered_help_groups_share_rows_bindings_and_section_links() {
+    use crate::tui::keymap::registry::{registered_keymap, spec, HelpGroup};
+    let group = HelpGroup {
+        title: "Example commands",
+        intro: "Commands supplied by the example extension.",
+    };
+    let mut bound = spec("bound");
+    bound.help_group = Some(group);
+    bound.binding = Some("C-c h");
+    let (mut keymap, command) = registered_keymap(bound);
+    let owner = keymap.claim_namespace("other").unwrap();
+    let mut unbound = spec("unbound");
+    unbound.namespace = &["other"];
+    unbound.help_group = Some(group);
+    keymap.register_commands(&owner, &[unbound]).unwrap();
+    keymap.bind_kbd("C-c h", Command::Help).unwrap();
+    keymap.bind_kbd("C-c j", command).unwrap();
+    let help = help_source(&keymap, &crate::mode::ORG_MODE).text;
+    let group_text = help
+        .split("* Example commands\n")
+        .nth(1)
+        .unwrap()
+        .split("\n* ")
+        .next()
+        .unwrap();
+    assert!(group_text.contains(group.intro));
+    assert!(group_text.contains("ext/bound") && group_text.contains("C-c j"));
+    assert!(!group_text.contains("C-c h"));
+    assert!(group_text.contains("other/unbound") && group_text.contains("M-x"));
+    assert_eq!(help.matches("* Example commands\n").count(), 1);
+    assert!(help.contains("[[*Example commands][Example commands]]"));
+}
