@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1109
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -14,6 +14,10 @@
 - Card state TODO → STARTED [2026-11-10 Tue 16:43]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
+- Card state STARTED → DONE [2026-11-12 Thu 14:01]
+  Note: Landed 6213c98dc..789532de7
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1109 — Extension host crate, compile interface and artifact cache
 #+date: 2026-11-07
@@ -153,10 +157,15 @@ Gate:
 - =cargo fmt --check=, clippy with =-D warnings= over the crate with its
   features, and the tests covering the change; the workspace gate on the tip.
 
-* TODO Leaf crate, compile interface and cache
+* DONE Leaf crate, compile interface and cache
 :PROPERTIES:
 :ID: org:01a1b855-dc8a-7779-90fd-8d5d38c69d2c
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 14:01] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Lift the C1107 cache and settings into the leaf crate with the changes in
@@ -172,7 +181,7 @@ context doc. Stop at the gate; the engine and instance pool are
 
 Owner: one card agent (opus-5.5-medium) in the =claude/C1109= worktree.
 
-Layout, as the card recommends and pending the user's confirmation:
+Layout, as the card recommends (confirmed by Tavis, 2026-11-12):
 =crates/pere-ext= joins the workspace members and the default members, but
 its Wasmtime dependency is optional. With no features the crate builds only
 the Wasmtime-free parts (settings and their key, the cache directory layout,
@@ -242,10 +251,11 @@ size as one of =main= (retained through =scripts/retain-bin.sh=).
 
 The leaf crate =crates/pere-ext=, the viewer's =ext= feature with its worker
 wrapper =ext::prepare=, the =make test-ext= target and the context doc
-[[file-rev:00fef9d15:docs/context/extensions.org][extensions.org]], in
-00fef9d15. The plan above held, with the layout the card recommends (pending
-the user's confirmation): the crate is a default workspace member whose
-Wasmtime dependency only its features enable.
+[[file-rev:741fb8563:docs/context/extensions.org][extensions.org]], in
+741fb8563. The plan above held, with the layout the card recommends, which
+Tavis confirmed on 2026-11-12 (window plan, =decision-extension-contract=):
+the crate is a default workspace member whose Wasmtime dependency only its
+features enable.
 
 Gate:
 

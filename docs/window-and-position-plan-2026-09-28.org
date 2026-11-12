@@ -1433,6 +1433,15 @@ and colour follow the source-view wrap sigil under card C895).
     host operations for now, without ruling out raw execution later.
     Extensions may invoke every built-in command by name through the
     dispatcher, quit and suspend included, with no extra grant.
+  - Build layout (Tavis, 2026-11-12, on
+    [[file:../notes/C1109/index.org][C1109]]): the extension host crate is a
+    default workspace member, but Wasmtime compiles only under its own
+    features, which =make test-ext= turns on. Default builds, =make test= and
+    deploys never compile Wasmtime until the default-on decision on
+    [[file:../notes/C1114/index.org][C1114]].
+  - Namespaces (Tavis, 2026-11-12): each extension owns one unique top-level
+    namespace and may nest freely beneath it; =core= is reserved for
+    built-ins. The rule may be revisited later.
 
 
 ** Compiled startup image
