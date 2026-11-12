@@ -2405,29 +2405,12 @@ fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> Ses
     view.wait_until("first source viewport", SourceView::first_viewport_ready);
     navigation.install_initial_source(view);
 
-    let mut frame = frame_with_minimum(0, width, TEST_MINIMUM);
-    frame
+    let mut session = session_around(navigation, fixture.path(""), width, TEST_MINIMUM);
+    session
+        .frame
         .input
         .keymap
         .set_modes(&crate::mode::RUST_MODE, &[], &[]);
-    frame.display.requested.height = 30;
-    frame.display.surface = ScreenSize { width, height: 30 };
-    let mut session = SessionRuntime {
-        registry: frame.input.keymap.registry().clone(),
-        editor: Default::default(),
-        openers: Default::default(),
-        navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
-            directory: fixture.path(""),
-            project_root: None,
-        }),
-        navigation,
-        frontend: None,
-        messages: MessageLog::default(),
-        file_monitor: file_monitor::FileMonitor::default(),
-        quit_wait: Default::default(),
-        frame,
-    };
-    session.lay_out_windows(ScreenSize { width, height: 30 });
     session
 }
 
