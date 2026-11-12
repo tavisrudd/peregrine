@@ -347,9 +347,15 @@ fn selection_survives_same_snapshot_reflow_and_theme_but_not_replacement() {
                 current_line: false,
             },
         };
-        let Buffer::Document(mut detail) = Preparation(action).prepare(permit, &request)? else {
+        let Buffer::Document(mut detail) =
+            super::super::navigation::load_preview(permit, &request)?
+        else {
             panic!("document inspection");
         };
+        assert!(Arc::ptr_eq(
+            detail.app.load_context.as_ref().unwrap(),
+            &request.registry
+        ));
         let path = std::path::Path::new("*linked-detail*");
         for width in [54, 100, 54] {
             let mut stage = App::from_document_with_runtime(

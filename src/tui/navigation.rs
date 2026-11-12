@@ -4367,16 +4367,19 @@ const PREVIEW_BYTES: usize = 64 * 1024;
 /// The one place a preview picks a view for a file: a source view, whose
 /// rows are styled by the generic preview controller, or a document view.
 pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
-    if let Some(preparation) = &request.target.preparation {
-        return preparation.prepare(permit, request);
-    }
-    request.registry.load_buffer(
-        permit,
-        &request.target,
-        request.width,
-        request.height,
-        Some(request.picker),
-    )
+    let mut buffer = if let Some(preparation) = &request.target.preparation {
+        preparation.prepare(permit, request)
+    } else {
+        request.registry.load_buffer(
+            permit,
+            &request.target,
+            request.width,
+            request.height,
+            Some(request.picker),
+        )
+    }?;
+    buffer.configure_registry(request.registry.clone());
+    Ok(buffer)
 }
 
 /// The shared loader for picker previews and offscreen startup buffers.

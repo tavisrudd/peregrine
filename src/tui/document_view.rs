@@ -548,18 +548,7 @@ impl App {
                 .is_ok_and(|text| survey.enabled_on_open(text))
         });
         Self {
-            load_context: {
-                #[cfg(test)]
-                {
-                    Some(std::sync::Arc::new(
-                        super::keymap::registry::Registry::default(),
-                    ))
-                }
-                #[cfg(not(test))]
-                {
-                    None
-                }
-            },
+            load_context: None,
             source_layout: super::line_wrap::Defaults::default(),
             entries: None,
             link_preview: None,
