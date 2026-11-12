@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1196
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1158 result and review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :ID: org:01a1c756-dd14-73b6-96d7-eaeb770c92dc
 :ADDED: [2026-11-10 Tue 14:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1196 — Blank rows at the top after d with point on the first heading
 #+date: 2026-11-10

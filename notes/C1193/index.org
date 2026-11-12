@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1193
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-10: C-right repeats then C-left gives backward-char; also seen in Emacs
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :ID: org:01a1c6bd-8fec-73c5-97c6-8c7af7388964
 :ADDED: [2026-11-10 Tue 11:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1193 — Word motion stays word motion when a held C-right turns into C-left
 #+date: 2026-11-10
