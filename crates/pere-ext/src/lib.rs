@@ -40,5 +40,6 @@ pub use wasmtime;
 /// reusing artifacts from the old one. A test checks it against Cargo.lock.
 pub const WASMTIME_VERSION: &str = "50.0.1";
 
-#[cfg(all(test, feature = "cranelift"))]
-mod fixture;
+#[cfg(feature = "cranelift")]
+#[doc(hidden)]
+pub mod fixture;

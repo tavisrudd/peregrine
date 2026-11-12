@@ -49,8 +49,11 @@ compiles them, so the Nix build vendors them too.
   loading, the pool-limit classification and compile-and-store.
 - =crates/pere-ext/src/runtime.rs= (=runtime_engine=, =Pool=, =Allocator=):
   the engine that runs guest code.
-- [[file-rev:00fef9d15:crates/pere-ext/src/fixture.rs][fixture]] (tests only):
-  hand-assembled modules and components, so the tests need no guest build.
+- [[file-rev:00fef9d15:crates/pere-ext/src/fixture.rs][fixture]]: hand-assembled
+  modules and components, so the tests need no guest build and Git holds no
+  binaries. It is public but hidden under the =cranelift= feature, because
+  the viewer's extension tests use it too; =calls= is the guest-call
+  component (=noop=, =spin=, =recurse=, =grow=, =grow-ignoring=, =panic=).
 - [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's worker wrapper.
 
 * Compile interface

@@ -49,3 +49,33 @@ fn the_runtime_refuses_settings_it_cannot_interrupt() {
         assert!(error.contains(settings.encode()), "{error}");
     }
 }
+
+#[test]
+fn the_call_fixture_runs_on_the_runtime_engine() {
+    let (engine, _) = runtime_engine(COMPONENT, Pool::DEFAULT).unwrap();
+    let artifact = InProcess::default()
+        .compile(&fixture::calls(), COMPONENT)
+        .unwrap();
+    let Ok(Loaded::Component(component)) = load_bytes(&engine, Kind::Component, &artifact) else {
+        panic!("the fixture did not load");
+    };
+    let linker = wasmtime::component::Linker::<()>::new(&engine);
+    let mut store = wasmtime::Store::new(&engine, ());
+    store.set_epoch_deadline(u64::MAX / 2);
+    let instance = linker.instantiate(&mut store, &component).unwrap();
+    let noop = instance
+        .get_typed_func::<(), (u32,)>(&mut store, "noop")
+        .unwrap();
+    assert_eq!(noop.call(&mut store, ()).unwrap(), (7,));
+    for name in &fixture::CALLS[1..] {
+        assert!(instance.get_func(&mut store, name).is_some(), "{name}");
+    }
+    let panic = instance
+        .get_typed_func::<(), ()>(&mut store, "panic")
+        .unwrap();
+    let error = panic.call(&mut store, ()).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<wasmtime::Trap>(),
+        Some(&wasmtime::Trap::UnreachableCodeReached)
+    );
+}
