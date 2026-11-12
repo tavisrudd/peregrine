@@ -7,7 +7,7 @@
 //! through [`CommandStack`]. Registration only says whether a command
 //! belongs to the window's modes; whether it can run now is
 //! [`Command::available`]'s question, asked separately. The bodies some
-//! commands run in place of the executor's shared match are [`ROUTES`],
+//! commands run in place of the executor's shared match are selected by [`route`],
 //! independent of registration.
 
 use super::super::commands::{self as routes, Executed};
@@ -238,17 +238,6 @@ impl Registry {
 /// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
 
-/// The routed commands and their bodies. Each routed command has one body,
-/// which runs wherever the executor admits the command, whichever
-/// registrar owns it.
-static ROUTES: &[(Command, Route)] = &[
-    (Command::OrgAnchorBacklinks, routes::anchor_backlinks),
-    (Command::InspectAction, routes::inspect_action),
-    (Command::ClosePreview, routes::close_preview),
-    (Command::OrgLinkPreviewMode, routes::link_preview_mode),
-    (Command::SurveyMode, routes::survey),
-];
-
 /// Minor modes whose every command runs one body: a command in the mode's
 /// rows is routed there, so the list of its commands is not repeated.
 static MODE_ROUTES: &[(Mode, Route)] = &[(Mode::Survey, routes::survey)];
@@ -365,21 +354,19 @@ pub(in crate::tui) fn builtin_commands() -> impl Iterator<Item = Command> {
 
 /// The body that runs `command` in place of the executor's shared match.
 /// It does not depend on the window.
-pub(in crate::tui) fn route(command: Command) -> Option<CommandBody> {
-    if let Command::Registered(descriptor) = command {
-        return Some(descriptor.body);
+pub(in crate::tui) fn route(command: Command) -> Option<Route> {
+    match command {
+        Command::Registered(_) => Some(routes::registered),
+        Command::OrgAnchorBacklinks => Some(routes::anchor_backlinks),
+        Command::InspectAction => Some(routes::inspect_action),
+        Command::ClosePreview => Some(routes::close_preview),
+        Command::OrgLinkPreviewMode => Some(routes::link_preview_mode),
+        Command::SurveyMode => Some(routes::survey),
+        _ => MODE_ROUTES
+            .iter()
+            .find(|(mode, _)| mode.rows().contains(&command))
+            .map(|(_, run)| *run),
     }
-    let routed = |(owned, run): &(Command, Route)| (*owned == command).then_some(*run);
-    ROUTES
-        .iter()
-        .find_map(routed)
-        .or_else(|| {
-            MODE_ROUTES
-                .iter()
-                .find(|(mode, _)| mode.rows().contains(&command))
-                .map(|(_, run)| *run)
-        })
-        .map(CommandBody::Native)
 }
 
 /// Where `command` works when it is not global, for a message that names

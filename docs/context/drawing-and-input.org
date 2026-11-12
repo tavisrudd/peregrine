@@ -1135,8 +1135,8 @@ Tree-only views and viewport previews answer with their selected position.
   keymap wins. M-x lists the stack's commands filtered by
   =Command::available=; =*help*= lists the lineage's and the global ones;
   scripting and prepared buttons look a name up among every registrar's
-  commands. A few commands have a body of their own (a route) in the static
-  =ROUTES= table, or through =MODE_ROUTES= for every command of a minor
+  commands. A few commands have a body of their own, selected by the
+  registry's =route= match, or through =MODE_ROUTES= for every command of a minor
   mode that runs one body (the survey answers), independent of
   registration and of the window: =commands::execute= runs it in place of
   its match. The executor's "works

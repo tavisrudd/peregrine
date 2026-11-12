@@ -56,45 +56,8 @@ pub(super) fn execute(
     if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
         return Ok(Some(turn));
     }
-    if let Registered(descriptor) = command {
-        use interaction_diagnostics::CommandRefusal;
-        let refusal = if !ex.runtime.registry.owns(descriptor) {
-            Some(CommandRefusal::CrossSessionReference)
-        } else if !command.available(&command_context(ex.runtime)) {
-            Some(CommandRefusal::UnmetInteractiveRequirement)
-        } else {
-            None
-        };
-        if let Some(reason) = refusal {
-            interaction_diagnostics::reject(
-                ex.runtime,
-                command,
-                interaction_diagnostics::Reason::Command(reason),
-                "Command is unavailable here",
-                None,
-            );
-            return Ok(Some(Redraw));
-        }
-    }
-    // All routed bodies, built-in or registered, have one execution boundary.
-    if let Some(body) = keymap::registry::route(command) {
-        return match body {
-            keymap::registry::CommandBody::Native(run) => run(ex.runtime, command),
-            keymap::registry::CommandBody::GuestExport(export) => {
-                interaction_diagnostics::reject(
-                    ex.runtime,
-                    command,
-                    interaction_diagnostics::Reason::Command(
-                        interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
-                    ),
-                    "Guest command unavailable",
-                    Some(
-                        serde_json::json!({"component": export.component, "function": export.function}),
-                    ),
-                );
-                Ok(Some(Redraw))
-            }
-        };
+    if let Some(route) = keymap::registry::route(command) {
+        return route(ex.runtime, command);
     }
     let runtime = &mut *ex.runtime;
     match command {
@@ -184,6 +147,48 @@ pub(super) fn execute(
             Ok(Some(Redraw))
         }
         command => view::named(command, inv, ex),
+    }
+}
+
+/// The registered record uses the same route signature and admission owner.
+pub(in crate::tui) fn registered(runtime: &mut SessionRuntime, command: ViewCommand) -> Executed {
+    let ViewCommand::Registered(descriptor) = command else {
+        unreachable!("registered route requires a descriptor");
+    };
+    use interaction_diagnostics::CommandRefusal;
+    let refusal = if !runtime.registry.owns(descriptor) {
+        Some(CommandRefusal::CrossSessionReference)
+    } else if !command.available(&command_context(runtime)) {
+        Some(CommandRefusal::UnmetInteractiveRequirement)
+    } else {
+        None
+    };
+    if let Some(reason) = refusal {
+        interaction_diagnostics::reject(
+            runtime,
+            command,
+            interaction_diagnostics::Reason::Command(reason),
+            "Command is unavailable here",
+            None,
+        );
+        return Ok(Some(Redraw));
+    }
+    match descriptor.body {
+        keymap::registry::CommandBody::Native(run) => run(runtime, command),
+        keymap::registry::CommandBody::GuestExport(export) => {
+            interaction_diagnostics::reject(
+                runtime,
+                command,
+                interaction_diagnostics::Reason::Command(
+                    interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
+                ),
+                "Guest command unavailable",
+                Some(
+                    serde_json::json!({"component": export.component, "function": export.function}),
+                ),
+            );
+            Ok(Some(Redraw))
+        }
     }
 }
 
