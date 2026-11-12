@@ -228,3 +228,19 @@ presenter fixture and the production command mapping. No second decoder,
 modifier-state tracker, cursor mapping or motion implementation was added.
 The test proves decoded names and shared cursor-engine behavior; it does not
 simulate the physical terminal stack or a real held-key capture.
+
+*** Validation
+:PROPERTIES:
+:ADDED: [2026-11-12 Thu 15:10]
+:ID: org:01a1d1c3-afb9-73fb-bee3-908fc5622a1c
+:END:
+On the code tip (the later commits change only notes): =cargo fmt --check=,
+clippy with =-D warnings= and the full workspace tests all passed.
+
+The fast instruction guard (=scripts/bench_fast.py=, pinned to core 20,
+control is main =87609c13f=) passed all six motion workloads. Instruction
+ratios per workload ranged from 0.99994 to 1.00022 (geometric ratio
+1.0000 within 0.03 percent). Its A/A null, the same source built twice,
+ranged from 0.99982 to 1.00006 and also passed. Conclusion: the added
+per-byte predicate costs nothing measurable; no regression. Latency output
+was ignored.
