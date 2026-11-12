@@ -4256,7 +4256,7 @@ fn registered_command_runs_by_key_and_by_m_x() {
         return;
     }
     use crate::tui::frame_state::{session, Fixture};
-    use crate::tui::keymap::registry::tests::{native_runs, registered_keymap};
+    use crate::tui::keymap::registry::{native_runs, registered_keymap};
     let fixture = Fixture::new("registered-command-loop");
     let path = fixture.path("a.org");
     std::fs::write(&path, "* Alpha\nBody text.\n").unwrap();

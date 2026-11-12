@@ -457,4 +457,7 @@ impl<'a> CommandStack<'a> {
 }
 
 #[cfg(test)]
-pub(in crate::tui) mod tests;
+mod tests;
+
+#[cfg(test)]
+pub(in crate::tui) use tests::{native_runs, registered_keymap, spec};

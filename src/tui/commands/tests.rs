@@ -566,10 +566,7 @@ fn assert_command_refusal(
 
 #[test]
 fn registered_commands_share_native_routing_and_capability_refusal() {
-    use crate::tui::keymap::registry::{
-        tests::{native_runs, spec},
-        Requirement,
-    };
+    use crate::tui::keymap::registry::{native_runs, spec, Requirement};
     for source in [false, true] {
         let fixture = Fixture::new("registered-execution");
         let mut runtime = if source {
@@ -601,7 +598,7 @@ fn registered_commands_share_native_routing_and_capability_refusal() {
                 );
             }
         }
-        let (_, command) = crate::tui::keymap::registry::tests::registered_keymap();
+        let (_, command) = crate::tui::keymap::registry::registered_keymap();
         let before = native_runs(&runtime);
         locals.run(&mut runtime, command, named()).unwrap();
         assert_eq!(native_runs(&runtime), before); // A different session grants no authority.
@@ -614,10 +611,7 @@ fn registered_commands_share_native_routing_and_capability_refusal() {
 
 #[test]
 fn guest_records_remain_explicitly_unsupported() {
-    use crate::tui::keymap::registry::{
-        tests::{native_runs, spec},
-        CommandBody, GuestExport,
-    };
+    use crate::tui::keymap::registry::{native_runs, spec, CommandBody, GuestExport};
     let fixture = Fixture::new("guest-record");
     let mut runtime = session(&fixture, 100);
     let mut guest = spec("guest");
@@ -645,7 +639,7 @@ fn guest_records_remain_explicitly_unsupported() {
 
 #[test]
 fn registered_execution_has_no_warm_allocations() {
-    use crate::tui::keymap::registry::{tests::spec, CommandBody};
+    use crate::tui::keymap::registry::{spec, CommandBody};
     fn no_op(_: &mut SessionRuntime, _: Command) -> Executed {
         Ok(Some(Turn::Continue))
     }

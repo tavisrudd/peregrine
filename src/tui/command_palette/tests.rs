@@ -1225,10 +1225,7 @@ fn dump_builtin_help_and_palette() {
 
 #[test]
 fn registry_snapshot_supplies_help_palette_and_eligibility() {
-    use crate::tui::keymap::registry::{
-        tests::{registered_keymap, spec},
-        Requirement,
-    };
+    use crate::tui::keymap::registry::{registered_keymap, spec, Requirement};
     let (keymap, hello) = registered_keymap();
     let context = super::CommandContext::for_mode(&ORG_MODE);
     let palette = CommandPalette::for_context(&keymap, &context, &[]);
