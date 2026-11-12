@@ -684,8 +684,8 @@ impl ActionProvider for Button {
 
 #[test]
 fn prepared_buttons_borrow_the_session_registry_without_formatting() {
-    use crate::tui::keymap::registry::{registered_keymap, Registry};
-    let (keymap, command) = registered_keymap();
+    use crate::tui::keymap::registry::{registered_keymap, spec, Registry};
+    let (keymap, command) = registered_keymap(spec("hello"));
     let mut host = action_host(100, Arc::new(Button));
     point_at_action(&mut host, 0, 0);
     assert_eq!(

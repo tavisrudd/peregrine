@@ -535,9 +535,7 @@ fn install_registered(
     runtime: &mut SessionRuntime,
     spec: crate::tui::keymap::registry::CommandSpec<'_>,
 ) -> Command {
-    let mut keymap = crate::tui::keymap::Keymap::document_defaults();
-    let owner = keymap.claim_namespace("ext").unwrap();
-    let command = keymap.register_commands(&owner, &[spec]).unwrap()[0];
+    let (keymap, command) = crate::tui::keymap::registry::registered_keymap(spec);
     runtime.registry = keymap.registry().clone();
     runtime.frame.input.keymap = keymap;
     command
@@ -598,7 +596,7 @@ fn registered_commands_share_native_routing_and_capability_refusal() {
                 );
             }
         }
-        let (_, command) = crate::tui::keymap::registry::registered_keymap();
+        let (_, command) = crate::tui::keymap::registry::registered_keymap(spec("hello"));
         let before = native_runs(&runtime);
         locals.run(&mut runtime, command, named()).unwrap();
         assert_eq!(native_runs(&runtime), before); // A different session grants no authority.

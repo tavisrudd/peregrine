@@ -282,12 +282,10 @@ pub(in crate::tui) fn spec(local: &str) -> CommandSpec<'_> {
     }
 }
 
-pub(in crate::tui) fn registered_keymap() -> (Keymap, Command) {
+pub(in crate::tui) fn registered_keymap(spec: CommandSpec<'_>) -> (Keymap, Command) {
     let mut keymap = Keymap::document_defaults();
     let owner = keymap.claim_namespace("ext").unwrap();
-    let mut hello = spec("hello");
-    hello.binding = Some("C-c h");
-    let command = keymap.register_commands(&owner, &[hello]).unwrap()[0];
+    let command = keymap.register_commands(&owner, &[spec]).unwrap()[0];
     (keymap, command)
 }
 
@@ -359,7 +357,9 @@ fn namespace_handles_enforce_unique_roots_and_session_ownership() {
 fn registered_keys_and_declared_requirements_allocate_nothing_warm() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     assert_eq!(std::mem::size_of::<Command>(), 16);
-    let (mut keymap, hello) = registered_keymap();
+    let mut hello = spec("hello");
+    hello.binding = Some("C-c h");
+    let (mut keymap, hello) = registered_keymap(hello);
     let context = CommandContext::for_mode(&ORG_MODE);
     keymap.set_modes(&ORG_MODE, &[], &[]);
     let mut press = || {

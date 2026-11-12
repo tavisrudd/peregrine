@@ -4256,12 +4256,14 @@ fn registered_command_runs_by_key_and_by_m_x() {
         return;
     }
     use crate::tui::frame_state::{session, Fixture};
-    use crate::tui::keymap::registry::{native_runs, registered_keymap};
+    use crate::tui::keymap::registry::{native_runs, registered_keymap, spec};
     let fixture = Fixture::new("registered-command-loop");
     let path = fixture.path("a.org");
     std::fs::write(&path, "* Alpha\nBody text.\n").unwrap();
     let mut runtime = session(&fixture, 100);
-    let (keymap, _) = registered_keymap();
+    let mut hello = spec("hello");
+    hello.binding = Some("C-c h");
+    let (keymap, _) = registered_keymap(hello);
     runtime.registry = keymap.registry().clone();
     runtime.frame.input.keymap = keymap;
     let mut steps = vec![
