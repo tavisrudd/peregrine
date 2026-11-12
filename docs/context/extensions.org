@@ -182,7 +182,9 @@ from zero unparks the thread.
 
 The protocol: the thread publishes its handle before =Ticker::start=
 returns; a guard publishes the count before it unparks; the thread decides
-on predicates (stop flag, count), never on having been woken, and after each
+on predicates (stop flag, count), never on having been woken, reads them
+again just before parking (a guard armed after that read leaves the park
+token set), and after each
 one-tick wait it rechecks both before ticking, so a call that ended during
 the wait gets no further tick. Dropping the ticker sets the stop flag and
 unparks; nothing joins the thread or waits for it. The thread's state holds

@@ -9,9 +9,10 @@
 //!   from zero, unparks the thread; the count is published before the
 //!   unpark. Its drop lowers the count.
 //! - The thread decides on predicates, never on having been woken: stopped
-//!   means return; a zero count means park, then decide again (a spurious
-//!   wakeup costs one recheck); otherwise it waits one tick, rechecks both,
-//!   and only then advances the epoch.
+//!   means return; a zero count, read again just before parking, means
+//!   park, then decide again (a spurious wakeup costs one recheck);
+//!   otherwise it waits one tick, rechecks both, and only then advances the
+//!   epoch.
 //! - Dropping the ticker sets the stop flag, then unparks. Nothing ever joins
 //!   the thread or waits for it.
 //!
@@ -75,7 +76,14 @@ impl Shared {
             if self.in_flight.load(Ordering::SeqCst) == 0 {
                 self.parked.store(true, Ordering::SeqCst);
                 self.step(Step::BeforePark);
-                std::thread::park();
+                // Read the predicates again just before parking: a guard
+                // armed after this read leaves the park token set, so the
+                // park returns at once. Re-reading also keeps the protocol
+                // correct if anything else on this thread consumed the token
+                // since the first read (the test hook blocks on a channel).
+                if !self.stop.load(Ordering::SeqCst) && self.in_flight.load(Ordering::SeqCst) == 0 {
+                    std::thread::park();
+                }
                 self.parked.store(false, Ordering::SeqCst);
                 continue;
             }
