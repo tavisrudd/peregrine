@@ -18,7 +18,8 @@ The host is off by default. A default build, and the default
 | Settings, layout, checksum, store | =crates/pere-ext=, no feature      | always (a default workspace member)    |
 | Artifact loading and lookup       | =pere-ext= feature =wasmtime=      | =make test-ext=, or the viewer's =ext= |
 | =InProcess= (Cranelift)           | =pere-ext= feature =cranelift=     | =make test-ext=, or the viewer's =ext= |
-| Worker wrapper                    | =src/ext.rs=, viewer feature =ext= | =make test-ext=                        |
+| Runtime engine                    | =pere-ext= feature =wasmtime=      | =make test-ext=, or the viewer's =ext= |
+| Host, ticker and guest calls      | =src/ext/=, viewer feature =ext=   | =make test-ext=                        |
 
 The split keeps the code that needs only Wasmtime in the leaf crate, so a
 later compile helper binary can depend on that crate alone instead of the
@@ -54,7 +55,12 @@ compiles them, so the Nix build vendors them too.
   binaries. It is public but hidden under the =cranelift= feature, because
   the viewer's extension tests use it too; =calls= is the guest-call
   component (=noop=, =spin=, =recurse=, =grow=, =grow-ignoring=, =panic=).
-- [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's worker wrapper.
+- [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's compile and lookup job.
+- =src/ext/host.rs= (=Host=, =Extension=, =FaultState=, =Report=): the
+  session's host, its engine, installed extensions and fault state.
+- =src/ext/call.rs= (=Host::call=, =Policy=, =GuestError=, =ErrorKind=): the
+  guest-call wrapper.
+- [[file-rev:aa26dac89:src/ext/ticker.rs][Ticker and Ticking]]: the parked epoch ticker.
 
 * Compile interface
 
@@ -68,7 +74,7 @@ only ever loads artifacts, so a compile helper process can later replace
 every loop back edge and function entry; =Free= does not), the compiler
 (only Cranelift; Winch is not linked) and the kind (component or core
 module). =Settings::config= is the Wasmtime configuration that decides the
-compiled code. The runtime engine (C1110) must start from it and add only
+compiled code. The runtime engine (=runtime_engine=) starts from it and adds only
 settings that do not change code, such as the instance pool, or its loads
 are refused.
 
@@ -193,18 +199,87 @@ each decision point through a test-only hook to cover a call armed between
 reading zero and parking, overlapping calls, a last drop racing a new first
 call, and a stop while parked.
 
-* Worker wrapper
+* Session host
 
-=ext::prepare= in =src/ext.rs= runs =ensure_all= as one
-=WorkerJob::spawn_low_priority= job and returns the job, so neither a lookup
-nor a compile runs on the calling thread; the job's permit is the
-cancellation predicate. A hit therefore also waits for the low-priority
-lane; if the engine card needs hits sooner it can split the lookups into a
-normal-priority job.
+=ext::Host= (=src/ext/host.rs=) is one per session. =Host::new= allocates
+the report channel and nothing else; it returns the shared host and the
+=UiReceiver<Report>= as two values, since the receiver is not =Sync= and
+belongs to whoever drains it. The engine is created on first use by
+=Host::engine=, which needs a =WorkerPermit=, so only a worker job can
+create it, and with it the ticker thread. A failed pool reservation
+publishes one =Report::OnDemandAllocator=.
+
+=Host::install= prepares a loaded component as the extension owning a
+namespace: one =InstancePre= per extension, cached by namespace, replacing an
+earlier installation. Only =host::SETTINGS= artifacts (interruptible
+components) are installed; anything else is =ErrorKind::Refused= before
+linking. A component loaded into another engine is a host error rather than
+Wasmtime's cross-engine panic. The linker is empty until capabilities add
+imports.
+
+=ext::prepare= runs =ensure_all= as one =WorkerJob::spawn_low_priority= job
+on the host's engine (creating it if this is the first use) and returns the
+job, so neither a lookup nor a compile runs on the calling thread; the job's
+permit is the cancellation predicate. A hit therefore also waits for the
+low-priority lane; a caller that needs hits sooner can split the lookups
+into a normal-priority job.
+
+* Guest calls
+
+=Host::call= (=src/ext/call.rs=) is the one way guest code runs. Each call
+gets a fresh store and instance from the extension's =InstancePre=, and a
+=body= closure makes the typed export call.
+
+1. Admission, before anything is instantiated: a quarantined namespace is
+   refused (=Quarantined=), then a cancelled job (=Cancelled=), then an
+   effective deadline already passed (=Deadline=). Admission refusals are
+   not faults.
+2. The ticker is armed from before instantiation until the call returns.
+3. The store gets the memory limiter and the epoch callback, then the
+   instance is made and =body= runs inside
+   =WorkerPermit::trace_extension_task=, so the call is a worker task
+   attributed to the extension's namespace and the call's name.
+
+The effective deadline is the job's deadline under =Policy::Permit= and the
+earlier of that and the call's budget under =Policy::Budget=. The epoch
+callback runs once per tick on the calling worker thread and asks
+=WorkerPermit::current()=: cancellation (or no current job) stops the call,
+then the effective deadline; otherwise it extends the deadline by one tick.
+Call =Host::call= only from inside the job whose permit it is given.
+
+The callback and the limiter stop the guest by returning a typed host error
+(=Stop=) from the operation where it stops, and Wasmtime unwinds the guest
+with that value. The limiter returns that error from =memory_growing= when a
+growth would pass the memory limit, never =Ok(false)=, which would only make
+=memory.grow= fail and let the guest run on. Nothing is remembered in store
+flags, so an earlier refusal cannot relabel a later trap. Tables stay within
+the pool's per-table limit. The outcome maps to =ErrorKind=: =Deadline=,
+=Cancelled=, =MemoryLimit=, =Trap= (a panic is =UnreachableCodeReached=,
+runaway recursion =StackOverflow=), or =Host= for a failure that is not a
+trap, such as an exhausted pool.
+
+* Faults and quarantine
+
+A fault is a =Deadline=, =MemoryLimit= or =Trap= outcome. Each publishes
+exactly one =Report::Fault= naming the namespace, the call and the reason, and
+counts against the namespace's =FaultState=. =QUARANTINE_AFTER= consecutive
+faults set its latch and publish one more report, =Report::Quarantined=;
+from then on admission refuses the namespace for the rest of the session.
+The fault state belongs to the namespace, not to an installation, so
+reinstalling a quarantined namespace does not lift it. A success resets the
+count only while the latch is unset, so a call admitted before the
+quarantine and finishing after it never lifts it. Cancellation (superseded
+work), admission refusals and host errors neither report nor count. The
+caller keeps its previous complete result; the wrapper only returns an
+error.
+
+Nothing drains the reports into =*log*= yet: the session field holding the
+host, that drain and the regression proving an unrelated input turn does not
+enter the host land with the first caller, the outline capability (C1112).
 
 * Not built yet
 
-- The engine, instance pool, epoch ticker and guest calls (C1110).
+- The session's host field and the report drain into =*log*= (C1112).
 - The private two-thread compile pool and Wasmtime's parallel compilation,
   and cache eviction, both recommended by C1132.
 - The compile helper process measured on C1107.

@@ -12,32 +12,33 @@
     )
 )]
 
+pub(crate) mod call;
+pub(crate) mod host;
 mod ticker;
 
 use std::sync::Arc;
 
-use pere_ext::wasmtime::Engine;
 use pere_ext::{ArtifactCache, Compile, Prepared, Request};
 
-use crate::worker::WorkerJob;
+use host::Host;
+
+use crate::worker::{WorkerJob, WorkerPermit};
 
 /// Prepare every artifact one preparation needs, in one low-priority worker
-/// job: look each up in the cache, then compile the misses one after another
+/// job, on the host's runtime engine (created by this job if it is the
+/// first use): look each up in the cache, then compile the misses one after another
 /// and store them. Nothing runs on the calling thread. Dropping or cancelling
 /// the job skips the compiles not yet started; one already running finishes
 /// and its result is dropped.
 pub(crate) fn prepare(
+    host: Arc<Host>,
     cache: Arc<ArtifactCache>,
     compiler: Arc<dyn Compile>,
-    engine: Engine,
     requests: Vec<Request>,
 ) -> WorkerJob<Vec<Prepared>> {
-    WorkerJob::spawn_low_priority("Extension compile", move |permit| {
-        Ok(
-            cache.ensure_all(compiler.as_ref(), &engine, &requests, &|| {
-                permit.cancelled()
-            }),
-        )
+    WorkerJob::spawn_low_priority("Extension compile", move |permit: &WorkerPermit| {
+        let engine = host.engine(permit)?;
+        Ok(cache.ensure_all(compiler.as_ref(), engine, &requests, &|| permit.cancelled()))
     })
 }
 
