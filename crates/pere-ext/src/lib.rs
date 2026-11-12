@@ -18,6 +18,8 @@ mod cache;
 mod compile;
 #[cfg(feature = "wasmtime")]
 mod load;
+#[cfg(feature = "wasmtime")]
+mod runtime;
 mod settings;
 
 pub use cache::{content_hash, valid_content_hash, ArtifactCache, Entry, Miss, Verified};
@@ -26,6 +28,8 @@ pub use compile::Compile;
 pub use compile::InProcess;
 #[cfg(feature = "wasmtime")]
 pub use load::{load_bytes, Found, Loaded, Outcome, Prepared, Refusal, Request};
+#[cfg(feature = "wasmtime")]
+pub use runtime::{runtime_engine, Allocator, Pool};
 pub use settings::{Compiler, Kind, Mode, Settings};
 #[cfg(feature = "wasmtime")]
 pub use wasmtime;

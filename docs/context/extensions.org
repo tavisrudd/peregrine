@@ -47,6 +47,8 @@ compiles them, so the Nix build vendors them too.
   all without Wasmtime.
 - [[file-rev:00fef9d15:crates/pere-ext/src/load.rs][load_bytes, lookup and ensure_all]]:
   loading, the pool-limit classification and compile-and-store.
+- =crates/pere-ext/src/runtime.rs= (=runtime_engine=, =Pool=, =Allocator=):
+  the engine that runs guest code.
 - [[file-rev:00fef9d15:crates/pere-ext/src/fixture.rs][fixture]] (tests only):
   hand-assembled modules and components, so the tests need no guest build.
 - [[file-rev:00fef9d15:src/ext.rs][prepare]]: the viewer's worker wrapper.
@@ -146,6 +148,24 @@ loaded artifact, marked as not cached. A cancellation predicate is checked
 before each lookup and each compile; Wasmtime cannot stop a compile already running. Every
 failure is a value (=Prepared::Failed=, =Declined=, =Cancelled=); missing
 =HOME=, an unwritable directory and a compile error never panic.
+
+* Runtime engine
+
+=runtime_engine= makes the engine that runs guest code. It starts from
+=Settings::config= and adds only the instance allocator, which does not
+change compiled code, so every artifact compiled for the same settings loads
+into it. The pool (=Pool::DEFAULT=) is small: sixteen slots each of
+component instances, core instances, memories and tables, with a 1 GiB
+memory limit per instance. Wasmtime's default reservation and guard regions
+per memory stay, so Cranelift elides bounds checks on 32-bit memories (the
+C1106 tuning spike measured that at 1.7 to 1.9 times); the pool therefore
+reserves about 68 GB of address space and commits none of it up front. When
+the reservation fails, as under a low =ulimit -v=, the engine is built again
+with the on-demand allocator and =Allocator::OnDemand= carries the reason.
+
+The runtime accepts only interruptible component settings
+(=Settings::interruptible=, the =Deadline= mode): the epoch is the one way to
+end a runaway call, and =Free= code never checks it.
 
 * Worker wrapper
 

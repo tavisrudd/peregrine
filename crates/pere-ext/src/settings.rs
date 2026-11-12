@@ -90,6 +90,14 @@ impl Settings {
         });
         config
     }
+
+    /// Whether guest code compiled with these settings can be stopped: only
+    /// `Deadline` code checks the epoch, so only it may run on the viewer's
+    /// runtime engine, where the epoch ticker is the one way to end a
+    /// runaway call.
+    pub fn interruptible(&self) -> bool {
+        self.mode == Mode::Deadline
+    }
 }
 
 #[cfg(test)]
