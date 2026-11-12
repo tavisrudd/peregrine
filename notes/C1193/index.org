@@ -132,3 +132,99 @@ peregrine does) is handed to Tavis to run directly in kitty, then inside tmux in
 Control; peregrine decodes every Control-carrying byte stream above to word
 motion, so if the bytes arrive with =;5= peregrine is not at fault, and if
 they do not the bug is upstream and needs no peregrine change.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d1b4-a2d8-7169-83a6-424ba94a5fd7
+:ADDED: [2026-11-12 Thu 14:40]
+:END:
+Commit =fc9c1f2ae=: fix first for the two landing requirements below.
+No introduced functional defect or duplicated implementation found. The
+parser fix is correct, and its regression fails with that fix reverted.
+The human raw-byte capture remains outside this review.
+
+1. Medium, validation evidence: the Result heading at line 83 contains no
+   exact-tip fmt, clippy, full-workspace or fast instruction-guard result.
+   This changes the shared per-byte input path, so the standing input guard
+   applies even though the added predicate is small. Record those check
+   outcomes and the prescribed bench_fast comparison against =87609c13f=,
+   including its A/A null and conclusion, before landing. The focused
+   reviewer tests below do not replace the workspace gate or instruction
+   comparison. No additional benchmark workload is requested.
+2. Low, commit metadata: =fc9c1f2ae='s message omits the net line change
+   required by the supervisor's binding duplication rule. It has 228 added
+   and 27 removed lines, net +201. Have its owner supply that delta in the
+   message before landing; the reviewer has not rewritten the commit.
+
+*** Escape timing
+:PROPERTIES:
+:ID: org:01a1d1b4-a2d8-7169-83a6-424a27e11880
+:ADDED: [2026-11-12 Thu 14:40]
+:END:
+An escape window is configured at startup, not hard-coded to 10 ms:
+[[file-rev:fc9c1f2ae:src/tui/config.rs][resolve_escape_time]] defaults to 1 ms when TMUX is present and 10 ms otherwise.
+CLI and saved configuration override it; zero requests no waiting.
+
+| Input reaching the viewer   | Parser behavior                                       | UI behavior for a lone Esc                                                   |
+|-----------------------------+-------------------------------------------------------+------------------------------------------------------------------------------|
+| Kitty encoded Esc, CSI 27 u | Complete encoding parses immediately                  | Existing Meta lookahead may wait until first byte plus the configured window |
+| tmux 3.6a lone Esc, byte 1b | New parser finalization waits until that deadline     | The same deadline is already spent; no second full window                    |
+| Legacy lone Esc, byte 1b    | Same parser finalization, normally 10 ms outside tmux | Same shared deadline, normally 10 ms total rather than 20 ms                 |
+
+[[file-rev:fc9c1f2ae:src/tui/external.rs][Terminal activation]] pushes Kitty flags 15, including disambiguation and
+all-key reporting; [[https://sw.kovidgoyal.net/kitty/keyboard-protocol/][the protocol]] encodes Escape as CSI 27 u. This bypasses only the raw
+parser ambiguity. [[file-rev:fc9c1f2ae:src/tui/key_input.rs][read_observed and fold_alt]] still treat any unmodified Esc event as a
+Meta prefix, including an encoded one. A queued release or other deciding
+lookahead can end the wait sooner; a timely following plain key folds into
+Meta. This UI policy predates the commit. A late UI drain pays only the
+remaining window, possibly zero.
+
+A private tmux 3.6a byte probe received byte 1b after the same flag push,
+including with extended keys enabled and csi-u output selected. This agrees
+with [[https://raw.githubusercontent.com/tmux/tmux/3.6a/input-keys.c][tmux's unmodified-Esc output path]]. Tavis's configured tmux escape-time is 10 ms at the outer
+decoder, separate from Peregrine's default 1 ms; this review does not measure
+that upstream delay or claim to reproduce the physical kitty/keyd gesture.
+
+*** Wait and Meta paths
+:PROPERTIES:
+:ID: org:01a1d1b4-a2d8-7169-83a6-42492b205e03
+:ADDED: [2026-11-12 Thu 14:40]
+:END:
+[[file-rev:fc9c1f2ae:src/tui/input_ingress.rs][Reader::poll_matching]] clamps RawSource's wait to bare_esc_deadline and
+calls finalize_bare_esc on timeout. Listener::chunk uses that duration for
+its bounded monitored waits while activity is armed, otherwise kernel poll;
+worker wakes retain the partial sequence for the next collection turn.
+The direct reader's BatchParser likewise finalizes and caps its kernel poll.
+There is no new busy loop or periodic deadline worker. Recognized partial
+CSI/SS3 sequences are not expired as bare Esc.
+
+Temporary probes reused Chunks and commands_for_reads: legacy Esc-x,
+doubled-Esc arrow prefixes, modified CSI arrows and encoded Alt-x resolved
+correctly in one read, byte reads and every two-read split within the window.
+Encoded Esc followed by encoded x also retained the existing Meta behavior.
+Completions after the window remain separate, as the existing timing tests
+require. Probe source was removed afterward.
+
+*** Validation and duplication
+:PROPERTIES:
+:ID: org:01a1d1b4-a2d8-7169-83a6-4248b811c673
+:ADDED: [2026-11-12 Thu 14:40]
+:END:
+The held-arrow test passes on the commit. Reverting only the parser fix
+makes its byte-read Control-arrow case fail at an unbound typed 1. Restoring
+the fix passes the decoder tests and temporary Meta probes, including the
+existing warm allocation checks. The real-terminal listener-on/off contract
+and monitored-wait classification regression also pass.
+
+Private tmux checks at 100 and 54 columns exercised four forward-word then
+four backward-word commands, mixed plain/Control arrows, legacy and encoded
+Alt-x, bare and encoded Esc cancellation, and resize. Both screenshots were
+opened: contents, wrapping and modeline remained intact. The viewer and
+private server exited; review source changes were restored.
+
+Moving Chunks to module scope extends the existing fixture. Widening
+cursor_tests::document and cursor_dispatch::cursor_command reuses the
+presenter fixture and the production command mapping. No second decoder,
+modifier-state tracker, cursor mapping or motion implementation was added.
+The test proves decoded names and shared cursor-engine behavior; it does not
+simulate the physical terminal stack or a real held-key capture.
