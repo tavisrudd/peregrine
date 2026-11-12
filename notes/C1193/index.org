@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1193
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-10: C-right repeats then C-left gives backward-char; also seen in Emacs
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1c6bd-8fec-73c5-97c6-8c7af7388964
 :ADDED: [2026-11-10 Tue 11:34]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 14:26]--[2026-11-12 Thu 14:41] => 0:15
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 14:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-out [2026-11-12 Thu 14:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Card state STARTED → WAITING [2026-11-12 Thu 14:57]
+  Note: Decoder fix landed in d0b7fc8ef; needs Tavis's raw-byte captures
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -138,7 +151,7 @@ they do not the bug is upstream and needs no peregrine change.
 :ID: org:01a1d1b4-a2d8-7169-83a6-424ba94a5fd7
 :ADDED: [2026-11-12 Thu 14:40]
 :END:
-Commit =fc9c1f2ae=: fix first for the two landing requirements below.
+Commit =d0b7fc8ef=: fix first for the two landing requirements below.
 No introduced functional defect or duplicated implementation found. The
 parser fix is correct, and its regression fails with that fix reverted.
 The human raw-byte capture remains outside this review.
@@ -151,7 +164,7 @@ The human raw-byte capture remains outside this review.
    including its A/A null and conclusion, before landing. The focused
    reviewer tests below do not replace the workspace gate or instruction
    comparison. No additional benchmark workload is requested.
-2. Low, commit metadata: =fc9c1f2ae='s message omits the net line change
+2. Low, commit metadata: =d0b7fc8ef='s message omits the net line change
    required by the supervisor's binding duplication rule. It has 228 added
    and 27 removed lines, net +201. Have its owner supply that delta in the
    message before landing; the reviewer has not rewritten the commit.
@@ -162,7 +175,7 @@ The human raw-byte capture remains outside this review.
 :ADDED: [2026-11-12 Thu 14:40]
 :END:
 An escape window is configured at startup, not hard-coded to 10 ms:
-[[file-rev:fc9c1f2ae:src/tui/config.rs][resolve_escape_time]] defaults to 1 ms when TMUX is present and 10 ms otherwise.
+[[file-rev:d0b7fc8ef:src/tui/config.rs][resolve_escape_time]] defaults to 1 ms when TMUX is present and 10 ms otherwise.
 CLI and saved configuration override it; zero requests no waiting.
 
 | Input reaching the viewer   | Parser behavior                                       | UI behavior for a lone Esc                                                   |
@@ -171,9 +184,9 @@ CLI and saved configuration override it; zero requests no waiting.
 | tmux 3.6a lone Esc, byte 1b | New parser finalization waits until that deadline     | The same deadline is already spent; no second full window                    |
 | Legacy lone Esc, byte 1b    | Same parser finalization, normally 10 ms outside tmux | Same shared deadline, normally 10 ms total rather than 20 ms                 |
 
-[[file-rev:fc9c1f2ae:src/tui/external.rs][Terminal activation]] pushes Kitty flags 15, including disambiguation and
+[[file-rev:d0b7fc8ef:src/tui/external.rs][Terminal activation]] pushes Kitty flags 15, including disambiguation and
 all-key reporting; [[https://sw.kovidgoyal.net/kitty/keyboard-protocol/][the protocol]] encodes Escape as CSI 27 u. This bypasses only the raw
-parser ambiguity. [[file-rev:fc9c1f2ae:src/tui/key_input.rs][read_observed and fold_alt]] still treat any unmodified Esc event as a
+parser ambiguity. [[file-rev:d0b7fc8ef:src/tui/key_input.rs][read_observed and fold_alt]] still treat any unmodified Esc event as a
 Meta prefix, including an encoded one. A queued release or other deciding
 lookahead can end the wait sooner; a timely following plain key folds into
 Meta. This UI policy predates the commit. A late UI drain pays only the
@@ -190,7 +203,7 @@ that upstream delay or claim to reproduce the physical kitty/keyd gesture.
 :ID: org:01a1d1b4-a2d8-7169-83a6-42492b205e03
 :ADDED: [2026-11-12 Thu 14:40]
 :END:
-[[file-rev:fc9c1f2ae:src/tui/input_ingress.rs][Reader::poll_matching]] clamps RawSource's wait to bare_esc_deadline and
+[[file-rev:d0b7fc8ef:src/tui/input_ingress.rs][Reader::poll_matching]] clamps RawSource's wait to bare_esc_deadline and
 calls finalize_bare_esc on timeout. Listener::chunk uses that duration for
 its bounded monitored waits while activity is armed, otherwise kernel poll;
 worker wakes retain the partial sequence for the next collection turn.
