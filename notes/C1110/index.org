@@ -151,3 +151,147 @@ Gate:
 Build the lazy engine, the instance cache, the parked epoch ticker and the
 guest-call wrapper with its two policies, trap reporting and telemetry, with
 the fixtures that prove them. Stop at the gate.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d19e-6034-74d3-95c7-429df76d03be
+:ADDED: [2026-11-12 Thu 14:16]
+:END:
+Code lives where the extensions context doc puts it: what needs only
+Wasmtime (engine configuration, fixtures) in =crates/pere-ext=, everything
+that needs viewer types (worker permits, threads, telemetry) in =src/ext/=.
+Nothing below adds a second copy of an existing mechanism; each piece names
+the one owner it extends. Default builds stay free of Wasmtime: every new
+item in the leaf crate sits behind its =wasmtime= or =cranelift= feature, and
+=src/ext/= stays behind the viewer's =ext= feature.
+
+| Piece                           | Owner it extends                                           | Files                                               | Lines (code + tests) |
+|---------------------------------+------------------------------------------------------------+-----------------------------------------------------+----------------------|
+| Runtime engine and fallback     | =Settings::config= (the one code-deciding configuration)   | =crates/pere-ext/src/settings.rs=, new =runtime.rs= | +70, +70             |
+| Call fixtures                   | the hand-assembled =fixture= module                        | =crates/pere-ext/src/fixture.rs=                    | +90                  |
+| Session host and instance cache | =ext::prepare= (now takes the host for its engine)         | =src/ext.rs=, new =src/ext/host.rs=                 | +170, +120           |
+| Parked epoch ticker             | =worker::spawn_dedicated= (session-lived threads)          | new =src/ext/ticker.rs=                             | +80, +60             |
+| Call wrapper and two policies   | =WorkerPermit= (=current=, =cancelled=, =deadline=)        | new =src/ext/call.rs=                               | +180, +200           |
+| Trap reports and quarantine     | =ui_channel= (publish before wake) for the reports         | =src/ext/host.rs=, =src/ext/call.rs=                | +60, +80             |
+| Telemetry attribution           | =WorkerPermit::trace_task= and the =pere.task.name= reader | =src/worker.rs=, =src/tui/interaction_details.rs=   | +35, +55             |
+| Measurements (ignored tests)    | the C1095 =ui_ping= and =warm= harnesses, moved, not kept  | =src/ext/tests.rs=                                  | +120                 |
+| Docs                            | extensions and background-work context docs                | =docs/context/=                                     | +80                  |
+
+Expected net change about +1,500 lines, about half of it tests.
+
+- Runtime engine. =Settings::runtime_config(pool)= starts from
+  =Settings::config= and adds only settings that do not change compiled
+  code: the pooling allocator with a small pool (16 component instances,
+  core instances, memories and tables), =max_memory_size= at the per-instance
+  limit (1 GiB by default), and Wasmtime's default 4 GiB reservation and
+  guard regions left alone, so Cranelift keeps eliding bounds checks
+  (C1106). =pere_ext::runtime_engine(settings, pool)= tries the pooled
+  engine and, if =Engine::new= fails (the 68 GB reservation under a low
+  =ulimit -v=, C1107), builds the same configuration with the on-demand
+  allocator and returns =Allocator::OnDemand { reason }= beside the engine.
+  Proved by crate tests: an artifact from =InProcess= loads into both the
+  pooled and the fallback engine; a pool too large for the address space
+  (65,536 slots, about 264 TB) falls back with a reason instead of failing.
+- Session host. =ext::Host= is one per session and allocation-free to
+  construct: no engine, no thread. =Host::engine(&WorkerPermit)= creates the
+  engine on first use through a =OnceLock=; requiring the permit makes the
+  UI thread unable to call it, as blocking loaders already do. The
+  on-demand fallback publishes one report (below). =ext::prepare= now takes
+  the host and asks it for the engine inside its job.
+- Instance cache. =Host::install(&WorkerPermit, namespace, Component)=
+  links the component (an empty =Linker= until capabilities add imports),
+  builds one =InstancePre= and caches it in a map keyed by the extension's
+  top-level namespace; reinstalling a namespace replaces its entry. The
+  entry (=Extension=) also carries the quarantine state. Each call creates a
+  fresh =Store= and instance from the =InstancePre=. Components only;
+  =Kind::Module= stays for the REPL card.
+- Parked epoch ticker. =Ticker= owns one thread started with
+  =spawn_dedicated= (=pere-ext-epoch=) when the engine is created. A call
+  holds a =Ticking= guard; the guard that raises the in-flight count from
+  zero unparks the thread, which increments the engine's epoch every
+  millisecond while the count is above zero and parks with no timeout once
+  it reaches zero. It counts its ticks and whether it is parked, for the
+  tests. Dropping the host stops and unparks it so the thread exits. No
+  existing ticker or periodic thread exists to extend (searched for
+  tickers, =park=, =Condvar= users); the pool's I/O lane is for finite
+  waits, so the dedicated-thread helper is the owner.
+- Call wrapper. =Host::call(&WorkerPermit, &Extension, call, Policy, body)=
+  is the only way to run guest code. It refuses a quarantined extension,
+  holds a =Ticking= guard across instantiation and the call, creates the
+  store with a =ResourceLimiter= at the memory limit, sets the deadline
+  policy, instantiates, runs =body= (the typed export call the capability or
+  command makes) and maps the outcome. Policies, set per store, no
+  recompile:
+  - =Permit= (default): =set_epoch_deadline(1)= and an epoch callback that
+    asks =WorkerPermit::current()= each tick; it extends by one tick while
+    the job is neither cancelled nor past its deadline, else records why in
+    the store data and traps.
+  - =Budget(Duration)=: the same callback against a fixed instant (call start
+    plus the budget) instead of the job's deadline.
+  Both trap on cancellation: dropping a job always stops its guest.
+- Trap mapping. =GuestError { namespace, call, kind }= with =kind= one of
+  =Deadline=, =Cancelled=, =MemoryLimit=, =Trap(wasmtime::Trap)= (a guest
+  panic is =UnreachableCodeReached=, deep recursion =StackOverflow=),
+  =Quarantined= and =Host(String)= (pool exhausted, link or instantiation
+  failure that is not a trap). The kind comes from typed state, not error
+  text: the epoch callback and the limiter record what stopped the call in
+  the store data, and the rest from =downcast_ref::<Trap>=. Its =Display=
+  names the namespace, the call and the reason.
+- Trap reports and quarantine. The host owns a =ui_channel= of =Report=
+  values (on-demand fallback, guest failure, quarantined). A guest fault
+  (=Deadline=, =MemoryLimit=, =Trap=) publishes exactly one report and
+  counts against the extension; =Cancelled= (superseded work) and =Host=
+  errors do neither. Three consecutive faults quarantine the extension for
+  the session and publish one more report; any success resets the count.
+  The caller keeps its previous complete result, since the wrapper only
+  returns an error.
+- Telemetry. =WorkerPermit::trace_extension_task(label, ExtensionTask {
+  namespace, call }, work)= shares =trace_task='s body and adds two
+  attributes, =pere.task.extension= and =pere.task.call=, as =&'static str=
+  beside =pere.task.name=, so no label is formatted and nothing allocates
+  per call. The namespace is the extension's one top-level namespace,
+  already static like =Namespace= segments; interning names read from a
+  manifest belongs to the manifest card (C1111). The statistics report's
+  worker-task line (longest retained phases) reads the two attributes in the
+  same pass that finds the task name and shows =Extension call · ns/call=.
+  The disk dump already exports every attribute.
+
+Gate proofs, all under =make test-ext= unless noted:
+
+| Gate item                                         | Proof                                                                                                                                                                                                                                |
+|---------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Runaway guest trapped by deadline plus two ticks  | Spin fixture in a job with a 50 ms deadline: the error is =Deadline=; an ignored measurement pinned to core 19 records the trap-after-deadline spread; the always-run test bounds it at two ticks plus a stated scheduling allowance |
+| Dropping the job traps within two ticks           | Same fixture, job dropped once the call is in flight; time until the in-flight count returns to zero, same split between measurement and bound                                                                                       |
+| UI lag within the native-spin control             | The C1095 =ui_ping= harness as an ignored test, guest and native arms interleaved on the same cores; medians and p90 recorded in Delivered                                                                                           |
+| No ticks while idle                               | After calls finish and the ticker reports parked, its tick count is unchanged over an idle window                                                                                                                                    |
+| Unrelated input turn does not enter the host      | See the question below; at minimum a host entry counter that an engine, install or call increments                                                                                                                                   |
+| UI thread never creates the engine or an instance | API: both need =&WorkerPermit=; test: the creating thread recorded under test is a pool thread, never the test's own thread                                                                                                          |
+| Memory-limit trap and guest panic                 | Grow and =unreachable= fixtures: one typed error each (=MemoryLimit=, =Trap(UnreachableCodeReached)=) and one report naming the namespace                                                                                            |
+| Quarantined extension is not called again         | Three faults, then a call: =Quarantined= with no instantiation (instance counter unchanged)                                                                                                                                          |
+| Statistics show the call attributed               | Producer test: the span carries the two attributes; report test (default gate): the longest-phases line names namespace and call                                                                                                     |
+| Warm instantiate plus trivial call                | Ignored measurement through the full wrapper; recorded as evidence beside C1095's 2.7 to 2.9 µs                                                                                                                                      |
+
+Commits, one piece each, each with its tests and doc lines: runtime engine;
+call fixtures; telemetry attribution; ticker; host, instance cache and call
+wrapper with policies and trap mapping; reports and quarantine;
+measurements and the Delivered notes.
+
+Questions for review:
+- Fixtures. The card asks for Rust guest sources under
+  =crates/pere-ext/guests/= with committed binaries, a choice to confirm
+  with the user. The plan instead extends the existing hand-assembled
+  =fixture= module with one component exporting =noop=, =spin=, =recurse=,
+  =grow= and =panic=: no toolchain, no binaries in Git, and the same traps at
+  the host boundary (a Rust panic on =wasm32-unknown-unknown= is
+  =unreachable=). The viewer's tests need it, so it is a =#[doc(hidden)]=
+  module under the =cranelift= feature rather than =cfg(test)=, because
+  =Cargo.toml= and the =Makefile= (where a test-only feature would be
+  added) are outside the allowed paths. Confirm, or approve the binaries.
+- =*log*= entries and the input-turn test need the host in the session.
+  =MessageLog= and =SessionRuntime= are outside the allowed paths, and no
+  session code calls the host before C1112. Either widen the paths to a
+  session field holding the host and a drain of its report channel into
+  =MessageLog::push_error= and =push_warning= (existing methods), which makes
+  both gate items provable on a real input turn; or keep C1110 to the report
+  channel (one report per fault, tested) and move the drain and the
+  input-turn test to C1112. The plan recommends widening.
