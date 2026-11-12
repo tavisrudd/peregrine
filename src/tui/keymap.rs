@@ -1984,8 +1984,7 @@ impl Command {
     /// The commands that only their keys run: `M-x` cannot start them
     /// (they need a key sequence, a picker or a prompt), so it does not
     /// list them, but each has a name all the same.
-    #[cfg(test)]
-    const KEYED: &'static [Command] = &[
+    pub(in crate::tui) const KEYED: &'static [Command] = &[
         Self::Quit,
         Self::ShowFileMarks,
         Self::Execute,

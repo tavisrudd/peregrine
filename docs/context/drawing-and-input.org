@@ -1126,8 +1126,12 @@ Tree-only views and viewport previews answer with their selected position.
   Registered major modes use the mode owner's immutable catalog and the same
   qualified-name index for mode commands. Their keys join the existing major
   maps; owner messages consult that catalog for invocable derived modes.
-  Name serialization and help groups remain later slices of
-  [[file:../../notes/C1200/index.org][C1200]]; minor modes and contexts remain
+  =RecordedCommand= serializes a qualified name and an optional numeric argument;
+  the registry encodes only references it owns and decodes through its shared
+  name index. Controller execution and M-x history use this boundary. Independent
+  sessions resolve names to their own descriptors, never a stored pointer.
+  Help groups remain a later slice of [[file:../../notes/C1200/index.org][C1200]];
+  minor modes and contexts remain
   [[file:../../notes/C1201/index.org][C1201]].
   The built-in global registrar, each major mode (its descriptor's =commands= in
   =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a

@@ -33,6 +33,7 @@ pub(crate) struct Registry {
 impl Default for Registry {
     fn default() -> Self {
         let commands: Vec<_> = builtin_commands()
+            .chain(Command::KEYED.iter().copied())
             .chain(crate::mode::commands().map(Command::SetMajorMode))
             .collect();
         let by_name = commands
@@ -156,6 +157,23 @@ pub(in crate::tui) struct CommandSpec<'a> {
     pub binding: Option<&'a str>,
 }
 
+/// Durable identity; numeric key arguments are data, never descriptor addresses.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::tui) struct RecordedCommand {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument: Option<u8>,
+}
+impl RecordedCommand {
+    pub(in crate::tui) fn named(name: String) -> Self {
+        Self {
+            name,
+            argument: None,
+        }
+    }
+}
+
 impl Registry {
     #[allow(dead_code)] // C1115 consumes the complete session catalog.
     pub(in crate::tui) fn commands(&self) -> impl Iterator<Item = Command> + '_ {
@@ -168,6 +186,34 @@ impl Registry {
 
     pub(in crate::tui) fn lookup(&self, qualified: &str) -> Option<Command> {
         self.by_name.get(qualified).copied()
+    }
+
+    /// Encode only references owned by this snapshot. A different session
+    /// resolves the stored name to its own command record during decoding.
+    pub(in crate::tui) fn encode(&self, command: Command) -> Result<RecordedCommand, String> {
+        let name = command.identity().render(NameDisplay::Qualified);
+        let canonical = self
+            .lookup(&name)
+            .ok_or_else(|| format!("unknown command {name}"))?;
+        let argument = match (command, canonical) {
+            (Command::FoldLevel(n), Command::FoldLevel(_))
+            | (Command::FindFileChildDirectory(n), Command::FindFileChildDirectory(_)) => Some(n),
+            _ if command == canonical => None,
+            _ => return Err("command belongs to another session".into()),
+        };
+        Ok(RecordedCommand { name, argument })
+    }
+
+    pub(in crate::tui) fn decode(&self, recorded: &RecordedCommand) -> Result<Command, String> {
+        let command = self
+            .lookup(&recorded.name)
+            .ok_or_else(|| format!("unknown command {}", recorded.name))?;
+        match (command, recorded.argument) {
+            (Command::FoldLevel(_), Some(n)) => Ok(Command::FoldLevel(n)),
+            (Command::FindFileChildDirectory(_), Some(n)) => Ok(Command::FindFileChildDirectory(n)),
+            (_, None) => Ok(command),
+            (_, Some(_)) => Err("this command takes no numeric argument".into()),
+        }
     }
 
     /// Claim once per extension before the snapshot is shared. C1115 supplies

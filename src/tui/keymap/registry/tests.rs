@@ -607,3 +607,48 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
         .is_err());
     assert!(other.registry().lookup("derived/foreign-parent").is_none());
 }
+
+#[test]
+fn recorded_commands_round_trip_names_and_arguments_without_session_addresses() {
+    let (first, hello, mode) = registered_mode_keymap();
+    let (second, second_hello, second_mode) = registered_mode_keymap();
+    for command in Command::all().chain([
+        hello,
+        Command::SetMajorMode(mode),
+        Command::FoldLevel(4),
+        Command::FindFileChildDirectory(3),
+    ]) {
+        let record = first.registry().encode(command).unwrap();
+        let json = serde_json::to_string(&record).unwrap();
+        assert!(json.contains(&record.name));
+        let record: RecordedCommand = serde_json::from_str(&json).unwrap();
+        assert_eq!(first.registry().decode(&record).unwrap(), command);
+        let expected = match command {
+            Command::Registered(_) => second_hello,
+            Command::SetMajorMode(candidate) if candidate == mode => {
+                Command::SetMajorMode(second_mode)
+            }
+            other => other,
+        };
+        assert_eq!(second.registry().decode(&record).unwrap(), expected);
+    }
+    assert!(first.registry().encode(second_hello).is_err());
+    assert!(first
+        .registry()
+        .encode(Command::SetMajorMode(second_mode))
+        .is_err());
+    assert!(Registry::default()
+        .decode(&RecordedCommand::named("ext/hello".into()))
+        .is_err());
+    assert!(first
+        .registry()
+        .decode(&RecordedCommand::named("missing/command".into()))
+        .is_err());
+    assert!(first
+        .registry()
+        .decode(&RecordedCommand {
+            name: "ext/hello".into(),
+            argument: Some(1)
+        })
+        .is_err());
+}

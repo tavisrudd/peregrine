@@ -5414,7 +5414,10 @@ fn poll_frontend_requests(
                     {
                         completed = Some(InteractionOutcome::Failed);
                         service.reply(&request.id, Err("viewer is busy".into()));
-                    } else if let Some(command) = runtime.registry.lookup(&command) {
+                    } else if let Ok(command) = runtime
+                        .registry
+                        .decode(&keymap::registry::RecordedCommand::named(command))
+                    {
                         completed = None;
                         if let Some(context) = queued.context {
                             runtime
@@ -8031,10 +8034,13 @@ fn run_core_loop(
                                     break 'turn Ok(Redraw);
                                 }
                                 interaction_context::trigger(ViewCommand::MenuAccept);
-                                runtime
-                                    .frame
-                                    .command_history
-                                    .record(command.identity().render(NameDisplay::Qualified));
+                                runtime.frame.command_history.record(
+                                    runtime
+                                        .registry
+                                        .encode(command)
+                                        .expect("palette command belongs to its session")
+                                        .name,
+                                );
                                 // The palette is gone: settle the windows it
                                 // shrank and the link preview it covered, so the
                                 // command sees what its key would (C1162).
