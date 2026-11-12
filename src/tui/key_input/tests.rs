@@ -52,48 +52,51 @@ fn streaming_input_is_lazy_and_allocation_free_for_a_full_read() {
     assert_eq!(allocations, 0);
 }
 
+/// Physical reads handed to the UI decoder in order: each is one read's bytes,
+/// its completing time and whether more is queued behind it.
+struct Chunks(VecDeque<(Vec<u8>, Instant, bool)>);
+
+impl ingress::RawSource for Chunks {
+    fn read(
+        &mut self,
+        out: &mut [u8; 1024],
+        _: Option<Duration>,
+        _: bool,
+    ) -> io::Result<Option<ingress::Chunk>> {
+        Ok(self.0.pop_front().map(|(bytes, at, more)| {
+            out[..bytes.len()].copy_from_slice(&bytes);
+            ingress::Chunk::Data {
+                len: bytes.len(),
+                at,
+                more,
+            }
+        }))
+    }
+}
+
 #[test]
 fn delayed_ui_drain_reads_queued_chunks_before_expiring_escape() {
-    use ingress::{self, Chunk, RawSource};
-    struct Chunks(VecDeque<(&'static [u8], Instant, bool)>);
-    impl RawSource for Chunks {
-        fn read(
-            &mut self,
-            out: &mut [u8; 1024],
-            _: Option<Duration>,
-            _: bool,
-        ) -> io::Result<Option<Chunk>> {
-            Ok(self.0.pop_front().map(|(bytes, at, more)| {
-                out[..bytes.len()].copy_from_slice(bytes);
-                Chunk::Data {
-                    len: bytes.len(),
-                    at,
-                    more,
-                }
-            }))
-        }
-    }
     let at = Instant::now() - Duration::from_secs(1);
     let window = Duration::from_millis(13);
     for (chunks, key, ready_at) in [
         (
             vec![
-                (b"\x1b".as_slice(), at, true),
-                (b"[A", at + Duration::from_millis(5), false),
+                (b"\x1b".to_vec(), at, true),
+                (b"[A".to_vec(), at + Duration::from_millis(5), false),
             ],
             KeyCode::Up,
             at + Duration::from_millis(5),
         ),
         (
             vec![
-                (b"\x1b[".as_slice(), at, true),
-                (b"A", at + Duration::from_millis(15), false),
+                (b"\x1b[".to_vec(), at, true),
+                (b"A".to_vec(), at + Duration::from_millis(15), false),
             ],
             KeyCode::Up,
             at + Duration::from_millis(15),
         ),
         (
-            vec![(b"\x1b".as_slice(), at, true)],
+            vec![(b"\x1b".to_vec(), at, true)],
             KeyCode::Esc,
             at + window,
         ),
@@ -1077,5 +1080,135 @@ fn only_keyboard_and_mouse_kinds_arm_the_monitored_wait() {
         Kind::AsyncPreview,
     ] {
         assert!(!arms_monitored_wait(kind), "{kind:?}");
+    }
+}
+
+use crate::tui::keymap::Command;
+
+/// The commands the event loop would run for `reads`, each one physical
+/// terminal read: bytes through the UI decoder, then the document keymap.
+/// Kitty releases and bare modifier presses are dropped as the loop drops them.
+fn commands_for_reads(reads: &[&[u8]]) -> Vec<Command> {
+    use crate::mode::ORG_MODE;
+    use crate::tui::keymap::{Keymap, Resolution};
+    let at = Instant::now() - Duration::from_secs(1);
+    let chunks = reads
+        .iter()
+        .enumerate()
+        .map(|(index, bytes)| {
+            let ms = Duration::from_millis(index as u64);
+            (bytes.to_vec(), at + ms, false)
+        })
+        .collect();
+    let _reader = ingress::install(Box::new(Chunks(chunks)), ESC_WINDOW, false);
+    let mut keymap = Keymap::document_defaults();
+    keymap.set_modes(&ORG_MODE, &[], &[]);
+    let mut decoder = Decoder::default();
+    let mut commands = Vec::new();
+    while decoder.poll(&mut Terminal, Duration::ZERO).unwrap() {
+        let event = decoder.read(&mut Terminal).unwrap();
+        if crate::tui::input_orchestration::ignored_input(&event) {
+            continue;
+        }
+        let Event::Key(key) = event else {
+            panic!("expected only keys, got {event:?}");
+        };
+        match keymap.feed(key) {
+            Resolution::Command(command) => commands.push(command),
+            other => panic!("{key:?} resolved to {other:?} for reads {reads:?}"),
+        }
+    }
+    commands
+}
+
+/// Every way the terminal can deliver `stream`: one coalesced read, one read
+/// per byte, and each two-read split.
+fn deliveries(stream: &[u8]) -> Vec<Vec<&[u8]>> {
+    let mut all = vec![vec![stream], stream.chunks(1).collect()];
+    all.extend((1..stream.len()).map(|cut| vec![&stream[..cut], &stream[cut..]]));
+    all
+}
+
+/// C1193: a held `C-<right>` turning into `C-<left>` (and plain arrows turning
+/// into Control arrows and back) stays word motion for every encoding the
+/// terminal stack can send and every way its bytes can be split across reads,
+/// and the commands move by words and cells through the real cursor engine.
+#[test]
+fn held_arrow_runs_that_change_direction_or_modifier_keep_their_unit() {
+    use crate::tui::cursor_tests::{at, document, present, step};
+    use Command::{BackwardChar, BackwardWord, ForwardChar, ForwardWord};
+    let repeat = |unit: &[u8], times: usize| unit.repeat(times);
+    // Legacy xterm modifier encoding, as tmux and most terminals send it.
+    let legacy_words = [repeat(b"\x1b[1;5C", 4), repeat(b"\x1b[1;5D", 4)].concat();
+    // Kitty keyboard protocol with event types: Control press, key press,
+    // repeats, the key release, the next key press while Control stays down.
+    let kitty_words = [
+        b"\x1b[57442;5u".to_vec(),
+        b"\x1b[1;5:1C".to_vec(),
+        repeat(b"\x1b[1;5:2C", 2),
+        b"\x1b[1;5:3C".to_vec(),
+        b"\x1b[1;5:1D".to_vec(),
+        repeat(b"\x1b[1;5:2D", 2),
+        b"\x1b[1;5:3D".to_vec(),
+        b"\x1b[57442;1:3u".to_vec(),
+    ]
+    .concat();
+    let mixed = [
+        repeat(b"\x1b[C", 2),
+        repeat(b"\x1b[1;5C", 3),
+        repeat(b"\x1b[C", 1),
+        repeat(b"\x1b[1;5D", 2),
+        repeat(b"\x1b[D", 2),
+        repeat(b"\x1bOC", 1),
+    ]
+    .concat();
+    let words = |n: usize, m: usize| [vec![ForwardWord; n], vec![BackwardWord; m]].concat();
+    let cases = [
+        (legacy_words, words(4, 4)),
+        (kitty_words, words(3, 3)),
+        (
+            mixed,
+            [
+                vec![ForwardChar; 2],
+                vec![ForwardWord; 3],
+                vec![ForwardChar],
+                vec![BackwardWord; 2],
+                vec![BackwardChar; 2],
+                vec![ForwardChar],
+            ]
+            .concat(),
+        ),
+    ];
+    for (stream, expected) in &cases {
+        for reads in deliveries(stream) {
+            assert_eq!(
+                &commands_for_reads(&reads),
+                expected,
+                "reads {:?}",
+                reads
+                    .iter()
+                    .map(|read| String::from_utf8_lossy(read))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+    // The commands reach the one cursor engine as word and cell motion.
+    let text = "* Heading\nalpha beta gamma delta epsilon zeta\n";
+    let mut nav = document(text, "cursor.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let start = text.find("alpha").unwrap();
+    let mut state = at(&canvas, &witness, start);
+    for (_, commands) in &cases {
+        for command in commands {
+            let operation = crate::tui::cursor_dispatch::cursor_command(*command).unwrap();
+            let next = step(&canvas, &witness, state, operation);
+            let moved = next.target.hit.byte.abs_diff(state.target.hit.byte);
+            match command {
+                ForwardChar | BackwardChar => assert!(moved <= 1, "{command:?} moved {moved}"),
+                _ => assert!(moved > 1, "{command:?} moved {moved} bytes: not a word"),
+            }
+            state = next;
+        }
+        state = at(&canvas, &witness, start);
     }
 }

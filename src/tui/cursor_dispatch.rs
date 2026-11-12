@@ -33,7 +33,7 @@ impl Pending {
     }
 }
 
-fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
+pub(super) fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
     Some(match command {
         ViewCommand::ForwardChar => CursorCommand::ForwardCell,
         ViewCommand::BackwardChar => CursorCommand::BackwardCell,

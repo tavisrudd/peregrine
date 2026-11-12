@@ -12,7 +12,7 @@ use super::{
 use crate::document::Affinity;
 use std::{io, path::Path};
 
-fn document(text: &str, path: &str, width: usize) -> Navigation {
+pub(super) fn document(text: &str, path: &str, width: usize) -> Navigation {
     let path = Path::new(path);
     Navigation::new(
         App::new(text, path, width, 30),

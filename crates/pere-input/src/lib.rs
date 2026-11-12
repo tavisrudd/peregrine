@@ -150,7 +150,14 @@ impl<E: Grammar> Parser<E> {
                 self.len = 0;
                 continue;
             }
-            match E::parse(&self.sequence[..self.len], index + 1 < bytes.len() || more) {
+            // An Esc that ends a read may begin a sequence the next read
+            // completes, so it waits for the escape window like any Esc that
+            // fills a read; `finalize_bare_esc` releases a lone one.
+            let escape_ends_read = self.len == 1 && byte == 0x1b;
+            match E::parse(
+                &self.sequence[..self.len],
+                index + 1 < bytes.len() || more || escape_ends_read,
+            ) {
                 Ok(Some(event)) => {
                     self.len = 0;
                     return (

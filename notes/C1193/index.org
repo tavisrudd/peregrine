@@ -79,3 +79,56 @@ Done when:
   Control named, or a note that the bytes are correct and peregrine misread
   them.
 - [ ] Any peregrine defect found is fixed with its regression test.
+
+** Result
+:PROPERTIES:
+:ADDED: [2026-11-12 Thu 14:30]
+:ID: org:01a1d1a7-0ff9-7216-af68-8223b66df144
+:END:
+
+*** Decoder and motion test
+:PROPERTIES:
+:ID: org:01a1d1a6-fb6f-768e-8ca3-b08bf4907713
+:ADDED: [2026-11-12 Thu 14:25]
+:END:
+Test =held_arrow_runs_that_change_direction_or_modifier_keep_their_unit= in
+=src/tui/key_input/tests.rs= feeds raw terminal bytes through the UI decoder
+and the document keymap, then drives the resolved commands through the cursor
+engine. Streams: four legacy =C-<right>= then four =C-<left>=; a kitty
+protocol run (Control press, press, repeats, release, the opposite arrow
+while Control stays down, Control release); and plain arrows turning into
+Control arrows and back, including an SS3 arrow. Each stream is delivered as
+one coalesced read, one read per byte, and every two-read split. Result:
+forward-word then backward-word, and char commands only for plain arrows.
+Release events and bare modifier presses are dropped by the same filter the
+event loop uses.
+
+*** Defect found and fixed
+:PROPERTIES:
+:ID: org:01a1d1a6-fb6f-768e-8ca3-b08acb4c917e
+:ADDED: [2026-11-12 Thu 14:25]
+:END:
+A read that ended exactly after the Esc byte of a sequence (the rest arriving
+in the next read) was decoded as a bare Esc plus typed characters, and
+=ESC | [ 1 ; 5 D= became Esc, =[=, =1=, =;=, =5=, =D=; a plain =ESC | [ D= became
+Alt-Left through the =ESC [ letter= folding. The parser asked the terminal
+grammar to resolve the Esc immediately because only a read that filled the
+buffer counted as "more input follows". The parser in =crates/pere-input=
+now holds an Esc that ends a read for the escape window. The cause is not a
+modifier drop and cannot turn =C-<left>= into =<left>=, so it does not by
+itself explain the reported symptom, but it is a real mis-decode under split
+reads (SSH, partial writes).
+
+*** Raw bytes from the real stack
+:PROPERTIES:
+:ID: org:01a1d1a6-fb6f-768e-8ca3-b0896489e042
+:ADDED: [2026-11-12 Thu 14:25]
+:END:
+Not captured yet: the gesture needs a human. A small raw-mode logger (hex
+bytes with timestamps, optionally pushing the same keyboard-protocol flags
+peregrine does) is handed to Tavis to run directly in kitty, then inside tmux inside kitty, with and without keyd, while holding
+=C-<right>= and switching to =C-<left>=. The layer that first shows
+=ESC [ 1 ; 5 D= missing its =5= (a plain =ESC [ D=) is the one dropping
+Control; peregrine decodes every Control-carrying byte stream above to word
+motion, so if the bytes arrive with =;5= peregrine is not at fault, and if
+they do not the bug is upstream and needs no peregrine change.

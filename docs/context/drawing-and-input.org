@@ -84,6 +84,14 @@ sources reserve physical-read burst storage at startup. Filtered cursor reads
 retain at most 128 events; exhaustion returns the existing timeout fallback
 before consuming excess input. Unrelated retained input remains ordered ahead
 of unread bytes.
+An Esc that ends a physical read waits in the parser for the escape window,
+as one that fills a read does, so a sequence split right after its Esc (an
+SSH packet boundary, a partial tty write) still decodes as the one key it
+spells instead of an Esc followed by typed characters or an Alt arrow. Test
+=held_arrow_runs_that_change_direction_or_modifier_keep_their_unit= feeds
+legacy, kitty-protocol and mixed plain/Control arrow runs through the
+decoder, the document keymap and the cursor engine, each as one coalesced
+read, one read per byte and every two-read split.
 The UI Alt decoder has a four-entry fixed lookahead container and accepts a
 lookahead only when its completing read fits the raw-clock window. Explicit
 bare-Esc finalization never expires a recognized partial sequence. The startup
