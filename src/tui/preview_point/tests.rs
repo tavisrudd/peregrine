@@ -270,6 +270,7 @@ fn loaded_org_picker_click_after_wheel_retains_exact_point() {
     let key = (path.clone(), None);
     let permit = crate::worker::WorkerPermit::for_test();
     let request = super::super::preview::Request {
+        registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         target: super::super::preview::Target {
             key: key.clone(),
             landing: super::super::preview::Landing::Start,

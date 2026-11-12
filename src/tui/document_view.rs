@@ -111,6 +111,7 @@ impl App {
 }
 
 pub(super) struct App {
+    pub(super) load_context: Option<std::sync::Arc<super::keymap::registry::Registry>>,
     /// Session defaults used by lazily created auxiliary source previews.
     pub(super) source_layout: super::line_wrap::Defaults,
     pub(super) buffer: DocumentInterpretation,
@@ -547,6 +548,18 @@ impl App {
                 .is_ok_and(|text| survey.enabled_on_open(text))
         });
         Self {
+            load_context: {
+                #[cfg(test)]
+                {
+                    Some(std::sync::Arc::new(
+                        super::keymap::registry::Registry::default(),
+                    ))
+                }
+                #[cfg(not(test))]
+                {
+                    None
+                }
+            },
             source_layout: super::line_wrap::Defaults::default(),
             entries: None,
             link_preview: None,

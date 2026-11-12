@@ -644,6 +644,36 @@ impl Keymap {
         Ok(registered.into_iter().map(|(command, _)| command).collect())
     }
 
+    #[allow(dead_code)] // C1115 registers extension modes before sharing bindings.
+    pub(in crate::tui) fn register_mode(
+        &mut self,
+        owner: &registry::ExtensionNamespace,
+        spec: registry::ModeSpec<'_>,
+    ) -> Result<&'static MajorMode, String> {
+        if Arc::strong_count(&self.bindings) != 1 {
+            return Err("bindings are already shared".into());
+        }
+        let keys = spec
+            .descriptor
+            .keys
+            .iter()
+            .map(|(keys, command)| {
+                let parsed = kbd(keys)?;
+                if parsed.is_empty() {
+                    return Err("empty mode binding".to_owned());
+                }
+                Ok((parsed, *command))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mode = Arc::get_mut(&mut self.registry)
+            .ok_or("registration is complete before sharing the session")?
+            .register_mode(owner, spec)?;
+        for (keys, command) in keys {
+            self.bind_in(Scope::Major(mode.name), &keys, command);
+        }
+        Ok(mode)
+    }
+
     /// The explicit owner mode installed with this window's active scope stack.
     pub(super) fn active_major_mode(&self) -> Option<Name> {
         self.state.active.iter().find_map(|scope| match scope {

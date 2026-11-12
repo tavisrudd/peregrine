@@ -25,12 +25,12 @@ use super::file_link_bytes;
 use super::keymap::Command;
 use super::{
     async_open::{
-        prepared_source, resume_buried_source, OpenJob, ResumeTarget, SourceJob, SourceReceipt,
-        WorkerJob, WorkerPermit,
+        resume_buried_source, OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob,
+        WorkerPermit,
     },
     buffer::{PickerPanel, PreviewView},
     display_home_path, file_location,
-    mark_picker::{file_mark_source, spawn_full_mark_view_with_runtime},
+    mark_picker::spawn_full_mark_view_with_runtime,
     motion::PointMotion,
     preview::{Landing, Request},
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
@@ -314,6 +314,12 @@ impl Buffer {
                 document.app.buffer.resource().revision.clone(),
             ),
             Self::Source(source) => source.mark_key(),
+        }
+    }
+
+    pub(super) fn configure_registry(&mut self, registry: Arc<super::keymap::registry::Registry>) {
+        if let Self::Document(document) = self {
+            document.app.configure_registry(registry);
         }
     }
 
@@ -973,6 +979,7 @@ struct DetachedBuffers {
 type DeferredDisposal = super::entry_view::Retirement<DetachedBuffers>;
 
 pub(super) struct Navigation {
+    pub(super) registry: Arc<super::keymap::registry::Registry>,
     /// Mutations awaiting the frame-owned ordered collectors.
     pub(super) optional_dirty: u32,
     pub(super) opening_witness: Option<super::file_monitor::Opening>,
@@ -1181,10 +1188,11 @@ impl StartupBuffers {
                 preparation: None,
                 search: None,
             };
+            let context = nav.registry.clone();
             self.active = Some((
                 path,
                 WorkerJob::spawn("startup-buffer", move |permit| {
-                    let mut buffer = load_buffer(
+                    let mut buffer = context.load_buffer(
                         permit,
                         &target,
                         width,
@@ -1404,10 +1412,18 @@ impl Navigation {
         partial_zoom: bool,
         current_path: PathBuf,
     ) -> Self {
-        Self::new_initial(app, stage_rx, partial_zoom, current_path, false)
+        Self::new_initial(
+            Arc::new(super::keymap::registry::Registry::default()),
+            app,
+            stage_rx,
+            partial_zoom,
+            current_path,
+            false,
+        )
     }
 
     pub(super) fn new_initial(
+        registry: Arc<super::keymap::registry::Registry>,
         app: App,
         stage_rx: Option<super::preparation::StageSlot>,
         partial_zoom: bool,
@@ -1415,6 +1431,7 @@ impl Navigation {
         source_pending: bool,
     ) -> Self {
         Self::new_resource(
+            registry,
             app,
             stage_rx,
             partial_zoom,
@@ -1424,6 +1441,7 @@ impl Navigation {
     }
 
     pub(super) fn new_resource(
+        registry: Arc<super::keymap::registry::Registry>,
         app: App,
         stage_rx: Option<super::preparation::StageSlot>,
         partial_zoom: bool,
@@ -1462,7 +1480,10 @@ impl Navigation {
                 .expect("initial registration is live");
             (Some(id), ProviderIdentity::Registered(initial.lease))
         };
+        let mut app = app;
+        app.configure_registry(registry.clone());
         let mut nav = Self {
+            registry: registry.clone(),
             optional_dirty: super::frame_state::MODE_UPDATE_DIRTY
                 | super::frame_state::FILE_SUBSCRIPTION_DIRTY
                 | super::frame_state::DISK_CONTEXT_DIRTY,
@@ -1689,6 +1710,9 @@ impl Navigation {
     }
 
     pub(super) fn selected_view_mut(&mut self) -> &mut dyn super::buffer::SelectedView {
+        if self.app.load_context.is_none() {
+            self.app.configure_registry(self.registry.clone());
+        }
         match &mut self.source_view {
             Some(view) => view,
             None => &mut self.app,
@@ -2152,6 +2176,9 @@ impl Navigation {
             Provider::Provisional(mut provisional) => {
                 provisional
                     .payload
+                    .configure_registry(self.registry.clone());
+                provisional
+                    .payload
                     .configure_source_layout(self.source_layout);
                 let mode = provisional.payload.major_mode();
                 Provider::Registered(
@@ -2324,6 +2351,7 @@ impl Navigation {
     pub(super) fn toggle_fundamental_mode(&mut self, width: usize, height: usize) -> Visit {
         let resource = self.resource_snapshot().map(|(resource, _)| resource);
         let mode = match crate::mode::toggled_mode_for_resource(
+            &self.registry.modes,
             self.major_mode(),
             &self.current_path,
             resource.as_deref(),
@@ -2540,25 +2568,6 @@ impl Navigation {
         Ok(Provider::provisional(view.mark_key().into(), view))
     }
 
-    /// Resource validation happens on the mode preparation worker.
-    fn resource_for_mode_worker(
-        permit: &WorkerPermit,
-        link: &FileLink,
-        captured: Option<(
-            Arc<crate::resource::ResourceData>,
-            Option<std::time::SystemTime>,
-        )>,
-    ) -> Result<Arc<crate::resource::ResourceData>, String> {
-        if let Some((resource, _)) = captured {
-            if super::async_open::captured_resource_is_usable(link, &resource, permit) {
-                return Ok(resource);
-            }
-        }
-        super::load_buffer_resource(link, mode_for(&link.path), 120)
-            .map(|(resource, _)| resource)
-            .map_err(|error| error.to_string())
-    }
-
     fn prepare_major_mode(
         &mut self,
         mode: &'static MajorMode,
@@ -2604,7 +2613,7 @@ impl Navigation {
         )));
         if mode.document().is_none() {
             let resource = self.resource_snapshot();
-            let job = prepared_source(
+            let job = self.registry.prepared_source(
                 link,
                 mode,
                 saved.source_mark(),
@@ -2624,9 +2633,10 @@ impl Navigation {
         let captured = self.resource_snapshot();
         let key = self.key();
         let landing = saved.clone();
+        let context = self.registry.clone();
         let job = WorkerJob::spawn_waking("Prepare major mode", move |permit| {
             permit.check()?;
-            let resource = Self::resource_for_mode_worker(permit, &link, captured)?;
+            let resource = context.resource_for_mode_worker(permit, &link, captured)?;
             let prepared = OutlineDocument::prepare_resource(
                 mode,
                 resource,
@@ -2993,7 +3003,13 @@ impl Navigation {
         }
         // A buried generated buffer comes back like a file, and
         // `refresh_generated` rebuilds it only if its data changed.
-        if mode_for(&saved.path).generator().is_some() && !self.buffers.contains(&mark_key(&saved))
+        if self
+            .registry
+            .modes
+            .mode_for(&saved.path)
+            .generator()
+            .is_some()
+            && !self.buffers.contains(&mark_key(&saved))
         {
             self.show_generated(
                 &saved.path,
@@ -3144,7 +3160,12 @@ impl Navigation {
             },
             |origin| origin.active,
         );
-        let receipt = SourceReceipt::new(view, self.buffers.returns_pending.clone(), active);
+        let receipt = SourceReceipt::new(
+            self.registry.clone(),
+            view,
+            self.buffers.returns_pending.clone(),
+            active,
+        );
         self.buffers.recovering.push(receipt.clone());
         while self.buffers.buried.len() + self.buffers.recovering.len() > MAX_BURIED {
             self.buffers.buried.remove(0);
@@ -3305,6 +3326,7 @@ impl Navigation {
                         let mark = saved.clone();
                         #[cfg(test)]
                         let gate = take_worker_hold(HeldWorker::DocumentReturn);
+                        let context = self.registry.clone();
                         let job = WorkerJob::spawn_waking("Document return", move |permit| {
                             #[cfg(test)]
                             if let Some(gate) = gate {
@@ -3328,6 +3350,7 @@ impl Navigation {
                                 }
                                 let (identity, _) = provider.split();
                                 return open_return_document(
+                                    &context,
                                     mark,
                                     Some(identity),
                                     width,
@@ -3337,8 +3360,9 @@ impl Navigation {
                                 );
                             }
                             // Keep the old envelope until fresh preparation succeeds or fails.
-                            let result =
-                                open_return_document(mark, None, width, height, to_mark, permit);
+                            let result = open_return_document(
+                                &context, mark, None, width, height, to_mark, permit,
+                            );
                             drop(provider);
                             result
                         });
@@ -3375,7 +3399,13 @@ impl Navigation {
             self.switch_buffer(key, fresh, route.leave());
             return Visit::Shown;
         }
-        if mode_for(&saved.path).document().is_none() {
+        if self
+            .registry
+            .modes
+            .mode_for(&saved.path)
+            .document()
+            .is_none()
+        {
             let link = FileLink {
                 path: saved.path.clone(),
                 revision: saved.revision.clone(),
@@ -3383,8 +3413,16 @@ impl Navigation {
                 search: None,
                 column: None,
             };
-            let mode = mode_for(&link.path);
-            let job = prepared_source(link, mode, saved.source_mark(), width, height, None, None);
+            let mode = self.registry.modes.mode_for(&link.path);
+            let job = self.registry.prepared_source(
+                link,
+                mode,
+                saved.source_mark(),
+                width,
+                height,
+                None,
+                None,
+            );
             return Visit::Pending(PendingVisit {
                 origin: None,
                 saved,
@@ -3403,8 +3441,17 @@ impl Navigation {
                 .split()
                 .0
         });
+        let context = self.registry.clone();
         let job = WorkerJob::spawn_waking("Document open", move |permit| {
-            open_return_document(mark, rebuild_identity, width, height, to_mark, permit)
+            open_return_document(
+                &context,
+                mark,
+                rebuild_identity,
+                width,
+                height,
+                to_mark,
+                permit,
+            )
         });
         Visit::Pending(PendingVisit {
             origin: None,
@@ -3553,8 +3600,14 @@ impl Navigation {
             // The caller restores the terminal and exits. Keep all payloads
             // unreachable without running their destructors on the exit path.
             let placeholder = App::placeholder(&self.current_path, width, height);
-            let mut empty =
-                Self::new_initial(placeholder, None, false, self.current_path.clone(), false);
+            let mut empty = Self::new_initial(
+                self.registry.clone(),
+                placeholder,
+                None,
+                false,
+                self.current_path.clone(),
+                false,
+            );
             empty.window_buffers = Default::default();
             std::mem::forget(std::mem::replace(self, empty));
             return None;
@@ -3711,6 +3764,7 @@ impl Navigation {
         line: Option<usize>,
         width: usize,
     ) -> OpenJob {
+        let context = self.registry.clone();
         OpenJob::spawn(uri.clone(), "Resource resolution", move |permit| {
             let client = crate::frontend::active().ok_or("controller disconnected")?;
             let target = target
@@ -3726,7 +3780,8 @@ impl Navigation {
                 search,
                 line,
             )?;
-            let envelope = super::load_resource_envelope(&link, None, width)
+            let envelope = context
+                .load_resource_envelope(&link, None, width)
                 .map_err(|error| error.to_string())?;
             let link = FileLink {
                 path: envelope.path.clone(),
@@ -3783,9 +3838,11 @@ impl Navigation {
             search: Some(pulse),
             column: None,
         };
+        let context = self.registry.clone();
         OpenJob::spawn_file(link, "Document snapshot open", move |permit, link| {
             prepare_document(
                 permit,
+                &context,
                 link,
                 None,
                 DocumentFrom::Snapshot(snapshot.resource.clone(), target),
@@ -3844,8 +3901,9 @@ impl Navigation {
             (DocumentFrom::Disk, Some(envelope)) => DocumentFrom::Loaded(envelope),
             (from, _) => from,
         };
+        let context = self.registry.clone();
         OpenJob::spawn_file(link, "Document open", move |permit, link| {
-            prepare_document(permit, link, id, from, width, height)
+            prepare_document(permit, &context, link, id, from, width, height)
         })
     }
 
@@ -4030,7 +4088,12 @@ impl Navigation {
             let (identity, payload) = buffer.split();
             let Buffer::Source(view) = payload else {
                 self.buffers.bury(key, Provider::join(identity, payload));
-                return Ok(Follow::Open(OpenJob::start(link, width, height)));
+                return Ok(Follow::Open(OpenJob::start(
+                    link,
+                    width,
+                    height,
+                    self.registry.clone(),
+                )));
             };
             if let Some(job) = self.resume_source(
                 Provider::join(identity, view),
@@ -4039,7 +4102,12 @@ impl Navigation {
                 return Ok(Follow::Open(OpenJob::resume(&link, job)));
             }
         }
-        Ok(Follow::Open(OpenJob::start(link, width, height)))
+        Ok(Follow::Open(OpenJob::start(
+            link,
+            width,
+            height,
+            self.registry.clone(),
+        )))
     }
 
     /// Show a source file an [`OpenJob`] opened for a followed link.
@@ -4302,7 +4370,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
     if let Some(preparation) = &request.target.preparation {
         return preparation.prepare(permit, request);
     }
-    load_buffer(
+    request.registry.load_buffer(
         permit,
         &request.target,
         request.width,
@@ -4312,49 +4380,55 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
 }
 
 /// The shared loader for picker previews and offscreen startup buffers.
-fn load_buffer(
-    permit: &WorkerPermit,
-    target: &super::preview::Target,
-    width: usize,
-    height: usize,
-    picker: Option<super::buffer::PickerRows>,
-) -> Result<Buffer, String> {
-    if target.text.is_none()
-        && matches!(
-            &target.landing,
-            Landing::Mark(FileMark {
-                target: super::mark_ring::ReturnTarget::Retained(_),
-                ..
-            })
+impl super::keymap::registry::Registry {
+    fn load_buffer(
+        self: &Arc<Self>,
+        permit: &WorkerPermit,
+        target: &super::preview::Target,
+        width: usize,
+        height: usize,
+        picker: Option<super::buffer::PickerRows>,
+    ) -> Result<Buffer, String> {
+        if target.text.is_none()
+            && matches!(
+                &target.landing,
+                Landing::Mark(FileMark {
+                    target: super::mark_ring::ReturnTarget::Retained(_),
+                    ..
+                })
+            )
+        {
+            return Err("Retained buffer is no longer available".to_owned());
+        }
+        let path = &target.key.0;
+        let link = FileLink {
+            path: path.clone(),
+            revision: target.key.1.clone(),
+            line: None,
+            search: None,
+            column: None,
+        };
+        let envelope = if target.text.is_none() {
+            Some(
+                self.load_resource_envelope(&link, None, width)
+                    .map_err(|error| error.to_string())?,
+            )
+        } else {
+            None
+        };
+        self.load_buffer_from_input(
+            permit,
+            target,
+            width,
+            height,
+            picker,
+            PreviewInput {
+                link,
+                envelope,
+                initial: None,
+            },
         )
-    {
-        return Err("Retained buffer is no longer available".to_owned());
     }
-    let path = &target.key.0;
-    let link = FileLink {
-        path: path.clone(),
-        revision: target.key.1.clone(),
-        line: None,
-        search: None,
-        column: None,
-    };
-    let envelope = if target.text.is_none() {
-        Some(super::load_resource_envelope(&link, None, width).map_err(|error| error.to_string())?)
-    } else {
-        None
-    };
-    load_buffer_from_input(
-        permit,
-        target,
-        width,
-        height,
-        picker,
-        PreviewInput {
-            link,
-            envelope,
-            initial: None,
-        },
-    )
 }
 
 struct PreviewInput {
@@ -4380,7 +4454,9 @@ pub(super) fn load_link_preview(
             path: link.path.clone(),
             styled: None,
         },
-        None => super::load_resource_envelope(&link, None, request.width)
+        None => request
+            .registry
+            .load_resource_envelope(&link, None, request.width)
             .map_err(|error| error.to_string())?,
     };
     let target = super::preview::Target {
@@ -4390,7 +4466,7 @@ pub(super) fn load_link_preview(
         preparation: None,
         search: None,
     };
-    load_buffer_from_input(
+    request.registry.load_buffer_from_input(
         permit,
         &target,
         request.width,
@@ -4404,161 +4480,165 @@ pub(super) fn load_link_preview(
     )
 }
 
-fn load_buffer_from_input(
-    permit: &WorkerPermit,
-    target: &super::preview::Target,
-    width: usize,
-    height: usize,
-    picker: Option<super::buffer::PickerRows>,
-    input: PreviewInput,
-) -> Result<Buffer, String> {
-    let path = &target.key.0;
-    let PreviewInput {
-        link,
-        mut envelope,
-        initial,
-    } = input;
-    let mode = envelope
-        .as_ref()
-        .map_or_else(|| mode_for(path), |envelope| envelope.mode);
-    let landing = if let Some(loaded) = &envelope {
-        target.landing.resolve(path, &loaded.resource)?
-    } else {
-        target.landing.clone()
-    };
-    if target.text.is_none() && mode.document().is_none() {
-        let mut link = link;
-        if let Some(initial) = &initial {
-            match initial {
-                InitialTarget::Jump(JumpTarget::Line(line)) => link.line = Some(*line),
-                InitialTarget::Jump(JumpTarget::Heading(heading)) => {
-                    link.search = Some(format!("*{heading}"));
-                }
-                InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
-                    link.search = Some(format!("#{anchor}"));
-                }
-                InitialTarget::Search(search) => link.search = Some(search.clone()),
-                InitialTarget::Source { .. } => {
-                    return Err("source positions require startup resource proof".to_owned());
-                }
-                InitialTarget::Jump(JumpTarget::Id(_)) => {
-                    return Err("Org ID landing requires a document mode".to_owned());
+impl super::keymap::registry::Registry {
+    fn load_buffer_from_input(
+        self: &Arc<Self>,
+        permit: &WorkerPermit,
+        target: &super::preview::Target,
+        width: usize,
+        height: usize,
+        picker: Option<super::buffer::PickerRows>,
+        input: PreviewInput,
+    ) -> Result<Buffer, String> {
+        let path = &target.key.0;
+        let PreviewInput {
+            link,
+            mut envelope,
+            initial,
+        } = input;
+        let mode = envelope
+            .as_ref()
+            .map_or_else(|| self.modes.mode_for(path), |envelope| envelope.mode);
+        let landing = if let Some(loaded) = &envelope {
+            target.landing.resolve(path, &loaded.resource)?
+        } else {
+            target.landing.clone()
+        };
+        if target.text.is_none() && mode.document().is_none() {
+            let mut link = link;
+            if let Some(initial) = &initial {
+                match initial {
+                    InitialTarget::Jump(JumpTarget::Line(line)) => link.line = Some(*line),
+                    InitialTarget::Jump(JumpTarget::Heading(heading)) => {
+                        link.search = Some(format!("*{heading}"));
+                    }
+                    InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
+                        link.search = Some(format!("#{anchor}"));
+                    }
+                    InitialTarget::Search(search) => link.search = Some(search.clone()),
+                    InitialTarget::Source { .. } => {
+                        return Err("source positions require startup resource proof".to_owned());
+                    }
+                    InitialTarget::Jump(JumpTarget::Id(_)) => {
+                        return Err("Org ID landing requires a document mode".to_owned());
+                    }
                 }
             }
-        }
-        let loaded = envelope.take().expect("loaded source envelope");
-        let mut view =
-            SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
-                .map_err(|error| error.to_string())?;
-        if let Landing::Mark(mark) = &landing {
-            super::buffer::LandOnMark::land_on_mark(&mut view, mark);
-        }
-        permit.check()?;
-        return Ok(Buffer::Source(Box::new(view)));
-    }
-    // A newer selection cancels this request; stop between stages.
-    let contents = match &target.text {
-        // A generated buffer's text is already its mode's projection.
-        Some(text) => crate::document::Prepared {
-            runtime: mode_for(path).create_runtime(path),
-            document: OutlineDocument::from_generated(mode_for(path), (**text).clone())?,
-        },
-        None => {
-            let loaded = envelope.take().expect("loaded document envelope");
+            let loaded = envelope.take().expect("loaded source envelope");
+            let mut view =
+                SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
+                    .map_err(|error| error.to_string())?;
+            if let Landing::Mark(mark) = &landing {
+                super::buffer::LandOnMark::land_on_mark(&mut view, mark);
+            }
             permit.check()?;
-            OutlineDocument::prepare_resource(
-                mode,
-                loaded.resource,
-                path,
-                crate::document::Escapes::Dropped,
-            )
-            .map_err(|error| error.to_string())?
+            return Ok(Buffer::Source(Box::new(view)));
         }
-    };
-    permit.check()?;
-    let initial = match initial {
-        Some(initial) => Some(initial),
-        None if link.search.is_some() => link_target(
-            &link,
-            contents
-                .document
-                .resource()
-                .text()
-                .map_err(|error| error.to_string())?,
-            &contents,
-        )
-        .map_err(|error| error.to_string())?,
-        None => None,
-    };
-    let mut app = if let Some(initial) = initial {
-        let mut app = App::from_prepared(&contents, path, width, height);
-        land_on_link(&mut app, Some((&initial, true)), "").map_err(|error| error.to_string())?;
-        app
-    } else {
-        match &landing {
-            Landing::Mark(mark) => {
-                let mut mark = mark.clone();
-                if target.text.is_none() {
-                    mark.mark = super::document_view::reload::rebase_saved_mark(
-                        mark.mark,
-                        &mark.path,
-                        &contents.document,
-                        permit,
-                    )?;
-                }
-                super::mark_picker::preview_mark_with_runtime(
-                    &mark,
-                    &contents,
-                    width,
-                    height,
-                    picker.map_or(0, |picker| picker.rows),
-                    contents.runtime.clone(),
+        // A newer selection cancels this request; stop between stages.
+        let contents = match &target.text {
+            // A generated buffer's text is already its mode's projection.
+            Some(text) => crate::document::Prepared {
+                runtime: mode.create_runtime(path),
+                document: OutlineDocument::from_generated(mode, (**text).clone())?,
+            },
+            None => {
+                let loaded = envelope.take().expect("loaded document envelope");
+                permit.check()?;
+                OutlineDocument::prepare_resource(
+                    mode,
+                    loaded.resource,
+                    path,
+                    crate::document::Escapes::Dropped,
                 )
+                .map_err(|error| error.to_string())?
             }
-            Landing::Start => {
-                if let Some(picker) = picker {
-                    App::from_document_with_preview(
-                        &contents.document,
-                        path,
+        };
+        permit.check()?;
+        let initial = match initial {
+            Some(initial) => Some(initial),
+            None if link.search.is_some() => link_target(
+                &link,
+                contents
+                    .document
+                    .resource()
+                    .text()
+                    .map_err(|error| error.to_string())?,
+                &contents,
+            )
+            .map_err(|error| error.to_string())?,
+            None => None,
+        };
+        let mut app = if let Some(initial) = initial {
+            let mut app = App::from_prepared(&contents, path, width, height);
+            land_on_link(&mut app, Some((&initial, true)), "")
+                .map_err(|error| error.to_string())?;
+            app
+        } else {
+            match &landing {
+                Landing::Mark(mark) => {
+                    let mut mark = mark.clone();
+                    if target.text.is_none() {
+                        mark.mark = super::document_view::reload::rebase_saved_mark(
+                            mark.mark,
+                            &mark.path,
+                            &contents.document,
+                            permit,
+                        )?;
+                    }
+                    super::mark_picker::preview_mark_with_runtime(
+                        &mark,
+                        &contents,
                         width,
                         height,
-                        contents.runtime.clone(),
-                        Some(picker),
-                    )
-                } else {
-                    let end = preview_end(&contents);
-                    App::from_document_with_runtime(
-                        &contents.section(0..end),
-                        path,
-                        width,
-                        height,
+                        picker.map_or(0, |picker| picker.rows),
                         contents.runtime.clone(),
                     )
                 }
+                Landing::Start => {
+                    if let Some(picker) = picker {
+                        App::from_document_with_preview(
+                            &contents.document,
+                            path,
+                            width,
+                            height,
+                            contents.runtime.clone(),
+                            Some(picker),
+                        )
+                    } else {
+                        let end = preview_end(&contents);
+                        App::from_document_with_runtime(
+                            &contents.section(0..end),
+                            path,
+                            width,
+                            height,
+                            contents.runtime.clone(),
+                        )
+                    }
+                }
+                Landing::End => {
+                    let mut app = App::from_prepared(&contents, path, width, height);
+                    app.set_picker(picker);
+                    app.set_point_row(app.content_range().1.saturating_sub(1));
+                    app.top = app
+                        .cursor
+                        .saturating_sub(app.viewport_height().saturating_sub(1));
+                    app
+                }
+                Landing::Source(_) => {
+                    return Err("Source landing requires a loaded resource".to_owned())
+                }
             }
-            Landing::End => {
-                let mut app = App::from_prepared(&contents, path, width, height);
-                app.set_picker(picker);
-                app.set_point_row(app.content_range().1.saturating_sub(1));
-                app.top = app
-                    .cursor
-                    .saturating_sub(app.viewport_height().saturating_sub(1));
-                app
-            }
-            Landing::Source(_) => {
-                return Err("Source landing requires a loaded resource".to_owned())
-            }
-        }
-    };
-    app.set_picker(picker);
-    Ok(Buffer::Document(Box::new(DocumentBuffer {
-        app,
-        source: Some(contents.document),
-        stage_rx: None,
-        partial_zoom: false,
-        fold_return: None,
-        theme_stage_generation: None,
-    })))
+        };
+        app.set_picker(picker);
+        Ok(Buffer::Document(Box::new(DocumentBuffer {
+            app,
+            source: Some(contents.document),
+            stage_rx: None,
+            partial_zoom: false,
+            fold_return: None,
+            theme_stage_generation: None,
+        })))
+    }
 }
 
 fn preview_end(contents: &str) -> usize {
@@ -4604,6 +4684,7 @@ fn land_on_link(
 /// buffer lands on the target without reading the file, unless a search
 /// target needs its text.
 fn open_return_document(
+    context: &Arc<super::keymap::registry::Registry>,
     mark: FileMark,
     rebuild_identity: Option<ProviderIdentity>,
     width: usize,
@@ -4611,7 +4692,9 @@ fn open_return_document(
     to_mark: bool,
     permit: &WorkerPermit,
 ) -> Result<Opened, String> {
-    let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
+    let contents = context
+        .file_mark_source(&mark)
+        .map_err(|error| error.to_string())?;
     permit.check()?;
     // The buffer the mark was saved in is gone: carry it to this read.
     let landing = super::document_view::reload::rebase_saved_mark(
@@ -4644,6 +4727,7 @@ fn open_return_document(
 
 fn prepare_document(
     permit: &WorkerPermit,
+    context: &Arc<super::keymap::registry::Registry>,
     link: FileLink,
     id: Option<IdGoal>,
     from: DocumentFrom,
@@ -4671,7 +4755,7 @@ fn prepare_document(
             None
         }
         DocumentFrom::Shown(expected) => {
-            let loaded = load_document_goal(&link, wanted);
+            let loaded = context.load_document_goal(&link, wanted);
             permit.check()?;
             return Ok(match loaded {
                 Ok((contents, target)) => Opened::Text(Box::new(LinkText {
@@ -4706,7 +4790,7 @@ fn prepare_document(
         ) || (document.app.buffer.resource().backing_path.is_none()
             && document.app.buffer.major_mode().is_special());
         if !reusable {
-            return prepare_document(permit, link, id, DocumentFrom::Disk, width, height);
+            return prepare_document(permit, context, link, id, DocumentFrom::Disk, width, height);
         }
         match land_buried(&mut document, &link, wanted, &pulse) {
             Ok(true) => {
@@ -4727,7 +4811,10 @@ fn prepare_document(
     let (contents, target) = match snapshot {
         Some((resource, target)) => (
             OutlineDocument::prepare_resource(
-                mode_for(&link.path),
+                context
+                    .modes
+                    .mode_for_resource(&link.path, &resource)
+                    .map_err(|error| error.to_string())?,
                 resource,
                 &link.path,
                 crate::document::Escapes::Dropped,
@@ -4735,7 +4822,7 @@ fn prepare_document(
             Some(target),
         ),
         None => match loaded.map_or_else(
-            || load_document_goal(&link, wanted),
+            || context.load_document_goal(&link, wanted),
             |envelope| document_goal_from_envelope(&link, wanted, envelope),
         ) {
             Ok(loaded) => loaded,
@@ -4802,11 +4889,21 @@ fn land_buried(
 
 /// The Org or Markdown file a link names, as its mode's document, and where
 /// the link lands in it: the Org ID `id`, else the link's search target.
+impl super::keymap::registry::Registry {
+    pub(super) fn load_document_goal(
+        self: &Arc<Self>,
+        link: &FileLink,
+        id: Option<&str>,
+    ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
+        document_goal_from_envelope(link, id, self.load_resource_envelope(link, None, 120)?)
+    }
+}
+#[cfg(test)]
 pub(super) fn load_document_goal(
     link: &FileLink,
     id: Option<&str>,
 ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
-    document_goal_from_envelope(link, id, super::load_resource_envelope(link, None, 120)?)
+    Arc::new(super::keymap::registry::Registry::default()).load_document_goal(link, id)
 }
 
 fn document_goal_from_envelope(
@@ -4913,3 +5010,25 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 
 #[cfg(test)]
 mod tests;
+
+impl super::keymap::registry::Registry {
+    /// Resource validation happens on the mode preparation worker.
+    fn resource_for_mode_worker(
+        self: &Arc<Self>,
+        permit: &WorkerPermit,
+        link: &FileLink,
+        captured: Option<(
+            Arc<crate::resource::ResourceData>,
+            Option<std::time::SystemTime>,
+        )>,
+    ) -> Result<Arc<crate::resource::ResourceData>, String> {
+        if let Some((resource, _)) = captured {
+            if super::async_open::captured_resource_is_usable(link, &resource, permit) {
+                return Ok(resource);
+            }
+        }
+        self.load_buffer_resource(link, self.modes.mode_for(&link.path), 120)
+            .map(|(resource, _)| resource)
+            .map_err(|error| error.to_string())
+    }
+}

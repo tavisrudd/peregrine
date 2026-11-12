@@ -1,16 +1,16 @@
 //! Bounded, data-only automatic mode selection over an already loaded snapshot.
-use super::{MajorMode, MODES};
+use super::{Catalog, MajorMode};
 use std::path::Path;
 
 const PROBE_BYTES: usize = 4096;
 
 #[cfg(test)]
 fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
-    mode_for_bytes(path, content.as_bytes())
+    mode_for_bytes(&Catalog::BUILTIN, path, content.as_bytes())
 }
 
-pub(super) fn mode_for_bytes(path: &Path, content: &[u8]) -> &'static MajorMode {
-    let filename = super::mode_for(path);
+pub(super) fn mode_for_bytes(catalog: &Catalog, path: &Path, content: &[u8]) -> &'static MajorMode {
+    let filename = catalog.mode_for(path);
     if filename.is_special() || filename.is_generated() {
         return filename;
     }
@@ -27,38 +27,52 @@ pub(super) fn mode_for_bytes(path: &Path, content: &[u8]) -> &'static MajorMode 
         start += 1;
     }
     let tail = std::str::from_utf8(&content[start..]).unwrap_or_default();
-    cookie(head)
-        .or_else(|| local_variables(tail))
+    cookie(catalog, head)
+        .or_else(|| local_variables(catalog, tail))
         .or_else(|| shebang(head))
         .or_else(|| magic(head, filename))
         .unwrap_or(filename)
 }
 
-fn named(name: &str) -> Option<&'static MajorMode> {
+fn named(catalog: &Catalog, name: &str) -> Option<&'static MajorMode> {
     let name = name.trim().strip_prefix("core/").unwrap_or(name.trim());
     if matches!(name, "sh" | "sh-mode" | "shell" | "shell-mode") {
         return Some(&super::BASH_MODE);
     }
-    MODES.iter().copied().find(|mode| {
-        !mode.is_special()
-            && !mode.is_generated()
+    catalog.modes().find(|mode| {
+        let mut parts = name.split('/');
+        let qualified = mode
+            .name
+            .namespace
+            .segments()
+            .iter()
+            .copied()
+            .chain(std::iter::once(mode.name.local))
+            .all(|part| {
+                parts
+                    .next()
+                    .is_some_and(|text| part.eq_ignore_ascii_case(text))
+            })
+            && parts.next().is_none();
+        let builtin_alias = mode.name.namespace == crate::command_name::Namespace::CORE
             && (mode.name.local.eq_ignore_ascii_case(name)
                 || mode
                     .name
                     .local
                     .strip_suffix("-mode")
-                    .is_some_and(|short| short.eq_ignore_ascii_case(name)))
+                    .is_some_and(|short| short.eq_ignore_ascii_case(name)));
+        !mode.is_special() && !mode.is_generated() && (qualified || builtin_alias)
     })
 }
 
-fn declaration(text: &str) -> Option<&'static MajorMode> {
+fn declaration(catalog: &Catalog, text: &str) -> Option<&'static MajorMode> {
     let mut found: Option<&'static MajorMode> = None;
     for item in text.split(';') {
         let Some((key, value)) = item.split_once(':') else {
             continue;
         };
         if key.trim().eq_ignore_ascii_case("mode") {
-            let mode = named(value)?;
+            let mode = named(catalog, value)?;
             if found.is_some_and(|previous| !std::ptr::eq(previous, mode)) {
                 return None;
             }
@@ -68,7 +82,7 @@ fn declaration(text: &str) -> Option<&'static MajorMode> {
     found
 }
 
-fn cookie(head: &str) -> Option<&'static MajorMode> {
+fn cookie(catalog: &Catalog, head: &str) -> Option<&'static MajorMode> {
     let mut lines = head.lines();
     let first = lines.next()?.trim_start_matches('\u{feff}');
     let line = if first.starts_with("#!") {
@@ -79,13 +93,13 @@ fn cookie(head: &str) -> Option<&'static MajorMode> {
     let (_, remaining) = line.split_once("-*-")?;
     let (body, _) = remaining.split_once("-*-")?;
     if body.contains(':') {
-        declaration(body)
+        declaration(catalog, body)
     } else {
-        named(body)
+        named(catalog, body)
     }
 }
 
-fn local_variables(tail: &str) -> Option<&'static MajorMode> {
+fn local_variables(catalog: &Catalog, tail: &str) -> Option<&'static MajorMode> {
     // Require the same comment prefix and suffix on every line, including End.
     let (before, remaining) = tail.rsplit_once("Local Variables:")?;
     let prefix = before.rsplit_once('\n').map_or(before, |(_, line)| line);
@@ -99,7 +113,7 @@ fn local_variables(tail: &str) -> Option<&'static MajorMode> {
         }
         if let Some((key, name)) = value.split_once(':') {
             if key.trim().eq_ignore_ascii_case("mode") {
-                let selected = named(name)?;
+                let selected = named(catalog, name)?;
                 if mode.is_some_and(|previous| !std::ptr::eq(previous, selected)) {
                     return None;
                 }

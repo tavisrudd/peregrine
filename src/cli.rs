@@ -968,24 +968,25 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
         crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
             let _stage = crate::event_trace::startup_stage("initial resource load");
-            crate::loading::load(
-                &load_path,
-                None,
-                preferred,
-                width,
-                Some(permit),
-                |path, _, loaded_mode, width| {
-                    if let Some(loaded) = loaded_mode.load_special(path, width) {
-                        loaded
-                    } else {
-                        input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
-                            plain,
-                            styled: None,
-                        })
-                    }
-                },
-            )
-            .map_err(|error| error.to_string())
+            mode::Catalog::default()
+                .load(
+                    &load_path,
+                    None,
+                    preferred,
+                    width,
+                    Some(permit),
+                    |path, _, loaded_mode, width| {
+                        if let Some(loaded) = loaded_mode.load_special(path, width) {
+                            loaded
+                        } else {
+                            input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                                plain,
+                                styled: None,
+                            })
+                        }
+                    },
+                )
+                .map_err(|error| error.to_string())
         })
     };
     let envelope = load.wait_result().unwrap_or_else(|error| {

@@ -258,6 +258,7 @@ pub(super) trait TargetPreparation: Send + Sync {
 
 /// A load for the worker.
 pub(super) struct Request {
+    pub(super) registry: Arc<super::keymap::registry::Registry>,
     pub(super) target: Target,
     pub(super) width: usize,
     pub(super) height: usize,
@@ -862,6 +863,10 @@ impl AuxiliaryPreview {
 
     pub(super) fn new(options: PreviewOptions) -> Self {
         let mut engine = Preview::new(options, (Default::default(), None));
+        #[cfg(test)]
+        {
+            engine.registry = Some(Arc::new(super::keymap::registry::Registry::default()));
+        }
         engine.placement = Placement::Auxiliary {
             size: (0, 0),
             shown: None,
@@ -1098,6 +1103,10 @@ impl AuxiliaryPreview {
         {
             shown.suspend();
         }
+    }
+
+    pub(super) fn set_registry(&mut self, registry: Arc<super::keymap::registry::Registry>) {
+        self.engine.registry = Some(registry);
     }
 
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
@@ -1614,6 +1623,7 @@ struct Interaction {
 
 pub(super) struct Preview {
     source_layout: super::line_wrap::Defaults,
+    registry: Option<Arc<super::keymap::registry::Registry>>,
     clock: PreviewClock,
     frame_interval: Duration,
     placement: Placement,
@@ -1772,6 +1782,7 @@ impl Preview {
         let work = self.prefetch.as_mut().unwrap();
         work.loading_target = Some(target.clone());
         let defaults = self.source_layout;
+        let registry = self.registry.clone().expect("preview belongs to a session");
         let interval = self.frame_interval;
         let clock = self.clock.clone();
         #[cfg(test)]
@@ -1785,6 +1796,7 @@ impl Preview {
                 let loaded = load_request(
                     permit,
                     Request {
+                        registry,
                         target,
                         width: size.0,
                         height: size.1,
@@ -1901,6 +1913,7 @@ impl Preview {
         super::source_view::prefetch_syntax_theme();
         Self {
             source_layout: super::line_wrap::Defaults::default(),
+            registry: None,
             clock: PreviewClock::default(),
             frame_interval: super::frame_rate::FrameRate::Fps60.interval(),
             placement: Placement::Window,
@@ -2334,6 +2347,7 @@ impl Preview {
     /// Preview `target`, the picker's new selection.
     pub(super) fn select(&mut self, target: Target, nav: &mut Navigation) {
         self.source_layout = nav.source_layout;
+        self.registry = Some(nav.registry.clone());
         self.timing_owner = Some(nav.selected_window_ref());
         self.select_inner(target, Some(nav));
     }
@@ -2559,6 +2573,7 @@ impl Preview {
                 }
             })
             .request(Request {
+                registry: self.registry.clone().expect("preview belongs to a session"),
                 target: target.clone(),
                 width,
                 height,
@@ -3217,6 +3232,7 @@ fn load_without_preparation(
     load_preview(
         permit,
         &Request {
+            registry: request.registry.clone(),
             target,
             width: request.width,
             height: request.height,

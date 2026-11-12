@@ -63,38 +63,38 @@ pub(crate) struct MajorMode {
     /// The commands this mode registers besides the ones it inherits, as
     /// `keys` adds keys (see [`crate::tui::keymap::registry`]).
     pub(crate) commands: &'static [Command],
-    icon: Option<Icon>,
+    pub(crate) icon: Option<Icon>,
     /// Permit weak content signatures to override an ambiguous filename.
-    weak_content_detection: bool,
-    document: Option<&'static dyn Document>,
-    actions: Option<&'static dyn PreparedActionFacts>,
-    elements: Option<&'static dyn Elements>,
+    pub(crate) weak_content_detection: bool,
+    pub(crate) document: Option<&'static dyn Document>,
+    pub(crate) actions: Option<&'static dyn PreparedActionFacts>,
+    pub(crate) elements: Option<&'static dyn Elements>,
     /// The tree-sitter grammar the mode's text parses with, apart from
     /// how its outline is made: the tags and locals definition lookups use
     /// it, and `xref-ctags` applies only without it.
-    grammar: Option<&'static Grammar>,
-    symbols: Option<&'static dyn Symbols>,
-    outline_presentation: Option<&'static dyn OutlinePresentation>,
-    row_projection: Option<&'static dyn RowProjection>,
-    comment_links: Option<&'static dyn CommentLinks>,
-    highlight: Option<&'static dyn Highlight>,
-    definition_rules: Option<&'static DefinitionRules>,
-    xref_backends: Option<&'static [&'static dyn XrefBackend]>,
-    locals: Option<&'static LocalsGrammar>,
-    tags: Option<&'static TagsGrammar>,
+    pub(crate) grammar: Option<&'static Grammar>,
+    pub(crate) symbols: Option<&'static dyn Symbols>,
+    pub(crate) outline_presentation: Option<&'static dyn OutlinePresentation>,
+    pub(crate) row_projection: Option<&'static dyn RowProjection>,
+    pub(crate) comment_links: Option<&'static dyn CommentLinks>,
+    pub(crate) highlight: Option<&'static dyn Highlight>,
+    pub(crate) definition_rules: Option<&'static DefinitionRules>,
+    pub(crate) xref_backends: Option<&'static [&'static dyn XrefBackend]>,
+    pub(crate) locals: Option<&'static LocalsGrammar>,
+    pub(crate) tags: Option<&'static TagsGrammar>,
     /// Loader modes that share project-search files use one explicit family.
-    xref_family: Option<&'static MajorMode>,
-    language_server: Option<&'static LanguageServer>,
+    pub(crate) xref_family: Option<&'static MajorMode>,
+    pub(crate) language_server: Option<&'static LanguageServer>,
     /// Characters besides letters, digits and `_` that a symbol of this
     /// mode's text may contain, as in Emacs's syntax table: `-` in Lisp.
-    symbol_chars: Option<&'static str>,
-    keyword_faces: Option<&'static dyn KeywordFaces>,
-    special: Option<&'static dyn Special>,
-    preparation: Option<&'static dyn runtime::Preparation>,
-    query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
-    query_entries: Option<&'static dyn crate::query::QueryEntries>,
-    survey: Option<&'static dyn Survey>,
-    entries: Option<&'static dyn crate::tui::entry_view::EntrySource>,
+    pub(crate) symbol_chars: Option<&'static str>,
+    pub(crate) keyword_faces: Option<&'static dyn KeywordFaces>,
+    pub(crate) special: Option<&'static dyn Special>,
+    pub(crate) preparation: Option<&'static dyn runtime::Preparation>,
+    pub(crate) query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
+    pub(crate) query_entries: Option<&'static dyn crate::query::QueryEntries>,
+    pub(crate) survey: Option<&'static dyn Survey>,
+    pub(crate) entries: Option<&'static dyn crate::tui::entry_view::EntrySource>,
 }
 
 /// A mode's icon in the modeline and the file pickers.
@@ -108,6 +108,21 @@ pub(crate) struct Icon {
 }
 
 impl MajorMode {
+    /// A derived descriptor inherits every unfilled capability slot.
+    #[allow(dead_code)] // C1115 builds descriptors from extension manifests.
+    pub(crate) fn derived(
+        parent: &'static MajorMode,
+        label: &'static str,
+        doc: Option<&'static str>,
+    ) -> Self {
+        Self {
+            parent: Some(parent),
+            label,
+            doc,
+            ..Self::BASE
+        }
+    }
+
     /// A mode with no capabilities of its own, for struct update syntax.
     const BASE: Self = Self {
         name: Name::core(""),
@@ -197,8 +212,11 @@ impl MajorMode {
 
     /// The modes a user enters that stand for this one: itself, or for a
     /// base that is no command (`outline-mode`), the commands derived from it.
-    pub(crate) fn entered_as(&'static self) -> impl Iterator<Item = Name> {
-        let children = MODES.iter().filter(move |mode| {
+    pub(crate) fn entered_as<'a>(
+        &'static self,
+        catalog: &'a Catalog,
+    ) -> impl Iterator<Item = Name> + 'a {
+        let children = catalog.modes().filter(move |mode| {
             self.doc.is_none() && mode.doc.is_some() && mode.parent.is_some_and(|p| p == self)
         });
         let own = (self.doc.is_some() || children.clone().next().is_none()).then_some(self.name);
@@ -216,6 +234,10 @@ impl MajorMode {
                 .filter(|mode| !mode.keys.is_empty())
                 .map(|mode| mode.name),
         )
+    }
+
+    pub(crate) fn parent(&self) -> Option<&'static MajorMode> {
+        self.parent
     }
 
     /// Whether this mode is `ancestor` or derives from it.
@@ -2203,20 +2225,21 @@ pub(crate) const INTERACTION_STATS_PATH: &str = "*interaction-stats*.org";
 pub(crate) const LAUNCHER_NAME: &str = "*files*.org";
 
 /// What a file type rule matches.
-enum Pattern {
+#[derive(Clone, Copy)]
+pub(crate) enum Pattern<'a> {
     /// The whole path, for a virtual buffer.
-    Path(&'static str),
+    Path(&'a str),
     /// The file name.
-    Name(&'static str),
+    Name(&'a str),
     /// The extension, ignoring case.
-    Extension(&'static str),
+    Extension(&'a str),
     /// A commit's virtual path (see [`git_show_location`]).
     Commit,
 }
 
 /// The file type rules, like Emacs's `auto-mode-alist`: the first match
 /// picks the mode, and a path no rule matches gets `fundamental-mode`.
-static RULES: &[(Pattern, &MajorMode)] = &[
+static RULES: &[(Pattern<'static>, &MajorMode)] = &[
     (Pattern::Path(LOG_PATH), &LOG_MODE),
     (Pattern::Path(HELP_PATH), &HELP_MODE),
     (
@@ -2333,7 +2356,7 @@ impl<'a> PathMatch<'a> {
     }
 }
 
-impl Pattern {
+impl Pattern<'_> {
     fn matches(&self, facts: &PathMatch<'_>) -> bool {
         match self {
             Self::Path(virtual_path) => facts.path == Path::new(virtual_path),
@@ -2416,16 +2439,87 @@ pub(crate) fn listing_icon(path: &Path, directory: bool) -> Icon {
 
 /// The major mode a buffer visiting `path` starts in.
 pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
-    let facts = PathMatch::new(path);
-    RULES
-        .iter()
-        .find(|(pattern, _)| pattern.matches(&facts))
-        .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
+    Catalog::BUILTIN.mode_for(path)
 }
 
 /// Content declarations and signatures are interpreted only by the loader.
 pub(crate) fn mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
-    detection::mode_for_bytes(path, content)
+    Catalog::BUILTIN.mode_for_content(path, content)
+}
+
+/// Immutable after registration; the mode owner supplies every loader query.
+#[derive(Clone, Default)]
+pub(crate) struct Catalog {
+    modes: Vec<&'static MajorMode>,
+    rules: Vec<(Pattern<'static>, &'static MajorMode)>,
+}
+
+impl Catalog {
+    pub(crate) const BUILTIN: Self = Self {
+        modes: Vec::new(),
+        rules: Vec::new(),
+    };
+
+    pub(crate) fn modes(&self) -> impl Iterator<Item = &'static MajorMode> + Clone + '_ {
+        MODES.iter().copied().chain(self.modes.iter().copied())
+    }
+
+    pub(crate) fn contains(&self, mode: &'static MajorMode) -> bool {
+        self.modes().any(|known| known == mode)
+    }
+
+    /// The registry validates names and parent ownership before publishing.
+    pub(crate) fn install(
+        &mut self,
+        mode: &'static MajorMode,
+        rules: &[Pattern<'_>],
+        names: &mut crate::command_name::Interner,
+    ) {
+        self.modes.push(mode);
+        self.rules.extend(rules.iter().map(|rule| {
+            (
+                match rule {
+                    Pattern::Path(text) => Pattern::Path(names.text(text)),
+                    Pattern::Name(text) => Pattern::Name(names.text(text)),
+                    Pattern::Extension(text) => Pattern::Extension(names.text(text)),
+                    Pattern::Commit => Pattern::Commit,
+                },
+                mode,
+            )
+        }));
+    }
+
+    pub(crate) fn mode_for(&self, path: &Path) -> &'static MajorMode {
+        let facts = PathMatch::new(path);
+        let builtin = RULES
+            .iter()
+            .find(|(pattern, _)| pattern.matches(&facts))
+            .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode);
+        if builtin.is_special() || builtin.is_generated() {
+            return builtin;
+        }
+        self.rules
+            .iter()
+            .rev()
+            .find(|(pattern, _)| pattern.matches(&facts))
+            .map_or(builtin, |(_, mode)| *mode)
+    }
+
+    pub(crate) fn mode_for_content(&self, path: &Path, content: &[u8]) -> &'static MajorMode {
+        detection::mode_for_bytes(self, path, content)
+    }
+
+    pub(crate) fn mode_for_resource(
+        &self,
+        path: &Path,
+        resource: &crate::resource::ResourceData,
+    ) -> io::Result<&'static MajorMode> {
+        if let Some(mime) = &resource.mime {
+            mode_for_type(mime).map_err(io::Error::other)
+        } else {
+            Ok(self.mode_for_content(path, &resource.bytes))
+        }
+    }
 }
 
 /// Inert empty storage used while a real buffer provider is moved. It never
@@ -2442,14 +2536,15 @@ pub(crate) fn launcher_mode() -> &'static MajorMode {
 /// Restore the loader's interpretation of the accepted bytes and metadata.
 /// No filesystem read is needed when toggling a retained resource.
 pub(crate) fn toggled_mode_for_resource(
+    catalog: &Catalog,
     current: &'static MajorMode,
     path: &Path,
     resource: Option<&crate::resource::ResourceData>,
 ) -> io::Result<&'static MajorMode> {
     if current == &FUNDAMENTAL_MODE {
         resource.map_or_else(
-            || Ok(mode_for(path)),
-            |resource| mode_for_resource(path, resource),
+            || Ok(catalog.mode_for(path)),
+            |resource| catalog.mode_for_resource(path, resource),
         )
     } else {
         Ok(&FUNDAMENTAL_MODE)
@@ -2645,11 +2740,7 @@ pub(crate) fn mode_for_resource(
     path: &std::path::Path,
     resource: &crate::resource::ResourceData,
 ) -> std::io::Result<&'static MajorMode> {
-    if let Some(mime) = &resource.mime {
-        mode_for_type(mime).map_err(std::io::Error::other)
-    } else {
-        Ok(mode_for_content(path, &resource.bytes))
-    }
+    Catalog::BUILTIN.mode_for_resource(path, resource)
 }
 
 #[cfg(test)]

@@ -337,6 +337,7 @@ fn selection_survives_same_snapshot_reflow_and_theme_but_not_replacement() {
             id: ActionId(0),
         };
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target: action.target(),
             width: 100,
             height: 30,
@@ -583,6 +584,7 @@ fn accepted_inspection_uses_its_loaded_identity_instead_of_the_cache_key() {
             id: ActionId(1534),
         };
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target: action.target(),
             width: 100,
             height: 20,
@@ -647,6 +649,7 @@ fn nested_explicit_action_provider_keeps_its_authority() {
         };
         let target = action.target();
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width: 54,
             height: 15,

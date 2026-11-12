@@ -428,6 +428,16 @@ enum ViewMode {
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
 impl App {
+    fn configure_registry(&mut self, registry: Arc<keymap::registry::Registry>) {
+        if let Some(entries) = &mut self.entries {
+            entries.set_registry(registry.clone());
+        }
+        if let Some(companion) = &mut self.link_preview {
+            companion.set_registry(registry.clone());
+        }
+        self.load_context = Some(registry);
+    }
+
     fn preview_link_fact(&self, hit: &crate::render::RowLink) -> Option<buffer::PreviewLink<'_>> {
         Some(buffer::PreviewLink {
             target: self.view.drawn_target_str(hit.drawn, &self.source)?,
@@ -3601,72 +3611,117 @@ fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
         .map(|(resource, _)| resource.bytes.to_vec())
 }
 
-/// Shared immutable resource envelope; styled special text remains mode-owned.
+/// All TUI resource reads require the session's immutable registry snapshot.
+impl keymap::registry::Registry {
+    fn load_resource_envelope(
+        self: &Arc<Self>,
+        link: &FileLink,
+        preferred: Option<&'static MajorMode>,
+        width: usize,
+    ) -> io::Result<crate::loading::Envelope> {
+        #[cfg(test)]
+        if crate::worker::WorkerPermit::current().is_none()
+            && !crate::frontend::is_virtual(&link.path)
+        {
+            let link = link.clone();
+            let context = self.clone();
+            return WorkerJob::spawn("Test resource load", move |permit| {
+                context
+                    .load_resource_envelope_with_permit(
+                        &link,
+                        preferred,
+                        width,
+                        Some(permit),
+                        || {},
+                    )
+                    .map_err(|error| error.to_string())
+            })
+            .wait_result()
+            .map_err(io::Error::other);
+        }
+        self.load_resource_envelope_after(link, preferred, width, || {})
+    }
+
+    fn load_resource_envelope_after(
+        &self,
+        link: &FileLink,
+        preferred: Option<&'static MajorMode>,
+        width: usize,
+        after_read: impl FnOnce(),
+    ) -> io::Result<crate::loading::Envelope> {
+        let permit = WorkerPermit::current();
+        self.load_resource_envelope_with_permit(link, preferred, width, permit.as_ref(), after_read)
+    }
+
+    fn load_resource_envelope_with_permit(
+        &self,
+        link: &FileLink,
+        preferred: Option<&'static MajorMode>,
+        width: usize,
+        permit: Option<&WorkerPermit>,
+        after_read: impl FnOnce(),
+    ) -> io::Result<crate::loading::Envelope> {
+        self.modes.load_after_snapshot(
+            &link.path,
+            link.revision.as_deref(),
+            preferred,
+            width,
+            permit,
+            after_read,
+            |path, pin, mode, width| {
+                load_buffer_text(
+                    &FileLink {
+                        path: path.to_owned(),
+                        revision: pin.map(str::to_owned),
+                        line: None,
+                        search: None,
+                        column: None,
+                    },
+                    mode,
+                    width,
+                )
+            },
+        )
+    }
+
+    fn load_buffer_resource(
+        self: &Arc<Self>,
+        link: &FileLink,
+        mode: &'static MajorMode,
+        width: usize,
+    ) -> io::Result<(Arc<crate::resource::ResourceData>, Option<Vec<String>>)> {
+        let envelope = self.load_resource_envelope(link, Some(mode), width)?;
+        Ok((envelope.resource, envelope.styled))
+    }
+}
+
+// Existing test fixtures delegate to the snapshot methods; production has no
+// default loading context. New session regressions call the snapshot methods directly.
+#[cfg(test)]
 fn load_resource_envelope(
     link: &FileLink,
     preferred: Option<&'static MajorMode>,
     width: usize,
 ) -> io::Result<crate::loading::Envelope> {
-    #[cfg(test)]
-    if crate::worker::WorkerPermit::current().is_none() && !crate::frontend::is_virtual(&link.path)
-    {
-        let link = link.clone();
-        return crate::worker::WorkerJob::spawn("Test resource load", move |permit| {
-            load_resource_envelope_with_permit(&link, preferred, width, Some(permit), || {})
-                .map_err(|error| error.to_string())
-        })
-        .wait_result()
-        .map_err(io::Error::other);
-    }
-    load_resource_envelope_after(link, preferred, width, || {})
+    Arc::new(keymap::registry::Registry::default()).load_resource_envelope(link, preferred, width)
 }
-
+#[cfg(test)]
 fn load_resource_envelope_after(
     link: &FileLink,
     preferred: Option<&'static MajorMode>,
     width: usize,
-    after_read: impl FnOnce(),
+    after: impl FnOnce(),
 ) -> io::Result<crate::loading::Envelope> {
-    let permit = crate::worker::WorkerPermit::current();
-    load_resource_envelope_with_permit(link, preferred, width, permit.as_ref(), after_read)
+    keymap::registry::Registry::default()
+        .load_resource_envelope_after(link, preferred, width, after)
 }
-
-fn load_resource_envelope_with_permit(
-    link: &FileLink,
-    preferred: Option<&'static MajorMode>,
-    width: usize,
-    permit: Option<&crate::worker::WorkerPermit>,
-    after_read: impl FnOnce(),
-) -> io::Result<crate::loading::Envelope> {
-    crate::loading::load_after_snapshot(
-        &link.path,
-        link.revision.as_deref(),
-        preferred,
-        width,
-        permit,
-        after_read,
-        |path, pin, mode, width| {
-            load_buffer_text(
-                &FileLink {
-                    path: path.to_owned(),
-                    revision: pin.map(str::to_owned),
-                    line: None,
-                    search: None,
-                    column: None,
-                },
-                mode,
-                width,
-            )
-        },
-    )
-}
+#[cfg(test)]
 fn load_buffer_resource(
     link: &FileLink,
     mode: &'static MajorMode,
     width: usize,
 ) -> io::Result<(Arc<crate::resource::ResourceData>, Option<Vec<String>>)> {
-    let envelope = load_resource_envelope(link, Some(mode), width)?;
-    Ok((envelope.resource, envelope.styled))
+    Arc::new(keymap::registry::Registry::default()).load_buffer_resource(link, mode, width)
 }
 
 /// The text of the buffer `link` names in `mode`, `width` columns wide:

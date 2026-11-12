@@ -131,6 +131,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert_eq!(
             super::super::toggled_mode_for_resource(
+                &crate::mode::Catalog::BUILTIN,
                 &super::super::FUNDAMENTAL_MODE,
                 path,
                 Some(&resource)
@@ -144,6 +145,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert_eq!(
             super::super::toggled_mode_for_resource(
+                &crate::mode::Catalog::BUILTIN,
                 &super::super::FUNDAMENTAL_MODE,
                 path,
                 Some(&resource)
@@ -161,7 +163,7 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
     bytes.extend(std::iter::repeat_n(b'x', PROBE_BYTES * 3));
     bytes[PROBE_BYTES + 1] = 0xff;
     assert_eq!(
-        mode_for_bytes(Path::new("script"), &bytes),
+        mode_for_bytes(&crate::mode::Catalog::BUILTIN, Path::new("script"), &bytes),
         &super::super::PYTHON_MODE
     );
     let text = format!(
@@ -169,7 +171,11 @@ fn byte_probes_do_not_decode_the_middle_and_keep_utf8_edges() {
         "界".repeat(PROBE_BYTES)
     );
     assert_eq!(
-        mode_for_bytes(Path::new("script"), text.as_bytes()),
+        mode_for_bytes(
+            &crate::mode::Catalog::BUILTIN,
+            Path::new("script"),
+            text.as_bytes()
+        ),
         &super::super::RUST_MODE
     );
 }

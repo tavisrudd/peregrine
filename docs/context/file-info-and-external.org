@@ -104,6 +104,12 @@ argument definitions and enables zoom after successful typed conversion.
   metadata, but must preserve the loaded source text byte for byte. Terminal
   sanitization remains a separate display step.
 
+The initial CLI resource transaction takes an explicit immutable mode snapshot.
+Interactive resource reads are methods on the session registry snapshot, whose
+catalog supplies the one filename/content selector. Ordinary disk, historical,
+provider and explicit-mode resources retain their existing admission rules.
+There is no production TUI loader that silently supplies built-in-only modes.
+
 =cli::run= passes the process argument vector to the one =run_arguments=
 implementation. Isolated CLI regressions exercise that same path with redirected
 output, explicit print styles, noninteractive peek, query output, dry-run link

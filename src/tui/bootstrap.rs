@@ -957,7 +957,9 @@ pub(super) fn initialize<'a>(
     );
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
+    let keymap = Keymap::document_defaults();
     let mut nav = Navigation::new_initial(
+        keymap.registry().clone(),
         app,
         stage_rx,
         zoom,
@@ -991,7 +993,6 @@ pub(super) fn initialize<'a>(
     } else {
         vec![root_path.clone()]
     };
-    let keymap = Keymap::document_defaults();
     let mut messages = MessageLog::default();
     if let Some(disk_log) = startup_disk_log {
         messages.enable_disk_log(disk_log);

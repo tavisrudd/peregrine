@@ -22,6 +22,7 @@ use std::sync::Arc;
 /// Binding trees borrow this same immutable snapshot; they do not own records.
 pub(crate) struct Registry {
     names: Interner,
+    pub(in crate::tui) modes: Arc<crate::mode::Catalog>,
     identity: Arc<()>,
     roots: HashSet<&'static str>,
     by_name: HashMap<String, Command>,
@@ -40,6 +41,7 @@ impl Default for Registry {
             .collect();
         Self {
             names: Interner::default(),
+            modes: Arc::new(crate::mode::Catalog::default()),
             identity: Arc::new(()),
             roots: HashSet::new(),
             by_name,
@@ -133,6 +135,17 @@ impl std::fmt::Debug for CommandDescriptor {
     }
 }
 
+/// A derived mode and its loader rules, registered before the snapshot is shared.
+#[allow(dead_code)] // C1115 supplies manifest mode descriptors.
+pub(in crate::tui) struct ModeSpec<'a> {
+    pub namespace: &'a [&'a str],
+    pub local: &'a str,
+    pub descriptor: MajorMode,
+    pub label: &'a str,
+    pub doc: Option<&'a str>,
+    pub rules: &'a [crate::mode::Pattern<'a>],
+}
+
 /// One load-time record and optional global binding, validated as a batch.
 pub(in crate::tui) struct CommandSpec<'a> {
     pub namespace: &'a [&'a str],
@@ -176,6 +189,73 @@ impl Registry {
         })
     }
 
+    #[allow(dead_code)] // C1115 is the first production registrar.
+    pub(in crate::tui) fn register_mode(
+        &mut self,
+        owner: &ExtensionNamespace,
+        spec: ModeSpec<'_>,
+    ) -> Result<&'static MajorMode, String> {
+        if !Arc::ptr_eq(&self.identity, &owner.identity) {
+            return Err("namespace belongs to another session".into());
+        }
+        Interner::validate_namespace(spec.namespace)?;
+        Interner::validate_local(spec.local)?;
+        if spec.namespace[0] != owner.root {
+            return Err("namespace is outside the extension's root".into());
+        }
+        let qualified = NameDisplay::Qualified.render_path(spec.namespace, spec.local);
+        if self.by_name.contains_key(&qualified)
+            || self
+                .modes
+                .modes()
+                .any(|mode| mode.name.render(NameDisplay::Qualified) == qualified)
+        {
+            return Err(format!("{qualified} is already registered"));
+        }
+        if !spec
+            .descriptor
+            .parent()
+            .is_some_and(|parent| self.modes.contains(parent))
+        {
+            return Err("derived mode parent belongs to another catalog".into());
+        }
+        if spec.label.trim().is_empty() || spec.doc.is_some_and(|doc| doc.trim().is_empty()) {
+            return Err("a mode needs a label and nonempty documentation when invocable".into());
+        }
+        for command in spec
+            .descriptor
+            .commands
+            .iter()
+            .chain(spec.descriptor.keys.iter().map(|(_, command)| command))
+        {
+            let valid = match command {
+                Command::Registered(descriptor) => self.owns(descriptor),
+                Command::SetMajorMode(mode) => self.modes.contains(mode),
+                _ => true,
+            };
+            if !valid {
+                return Err("mode command belongs to another session".into());
+            }
+        }
+        let catalog = Arc::get_mut(&mut self.modes).ok_or("mode catalog is already shared")?;
+        let mut descriptor = spec.descriptor;
+        descriptor.name = crate::command_name::Name::new(
+            self.names.namespace(spec.namespace),
+            self.names.text(spec.local),
+        );
+        descriptor.label = self.names.text(spec.label);
+        descriptor.doc = spec.doc.map(|doc| self.names.text(doc));
+        let mode = Box::leak(Box::new(descriptor));
+        catalog.install(mode, spec.rules, &mut self.names);
+        if mode.doc.is_some() {
+            let command = Command::SetMajorMode(mode);
+            self.by_name.insert(qualified, command);
+            self.commands.push(command);
+            self.globals.push(command);
+        }
+        Ok(mode)
+    }
+
     /// Validate every name and binding before interning or publishing anything.
     #[allow(dead_code)] // First production registrar is C1115.
     pub(in crate::tui) fn register_commands(
@@ -199,7 +279,13 @@ impl Registry {
                 return Err("namespace is outside the extension's root".into());
             }
             let qualified = NameDisplay::Qualified.render_path(spec.namespace, spec.local);
-            if self.by_name.contains_key(&qualified) || !names.insert(qualified.clone()) {
+            if self.by_name.contains_key(&qualified)
+                || self
+                    .modes
+                    .modes()
+                    .any(|mode| mode.name.render(NameDisplay::Qualified) == qualified)
+                || !names.insert(qualified.clone())
+            {
                 return Err(format!("{qualified} is already registered"));
             }
             let keys = spec
@@ -372,14 +458,14 @@ pub(in crate::tui) fn route(command: Command) -> Option<Route> {
 /// Where `command` works when it is not global, for a message that names
 /// it: the major mode that owns it, else the minor mode. A base mode that is
 /// no command (`outline-mode`) is named by the modes derived from it.
-pub(in crate::tui) fn owner(command: Command) -> Option<String> {
+pub(in crate::tui) fn owner(command: Command, catalog: &crate::mode::Catalog) -> Option<String> {
     let owns = |rows: &[Command]| rows.iter().any(|owned| owned.is_same_command(command));
     if owns(GLOBAL) {
         return None;
     }
-    if let Some(mode) = crate::mode::MODES.iter().find(|mode| owns(mode.commands)) {
+    if let Some(mode) = catalog.modes().find(|mode| owns(mode.commands)) {
         let names: Vec<_> = mode
-            .entered_as()
+            .entered_as(catalog)
             .map(|name| name.render(NameDisplay::Qualified))
             .collect();
         return Some(names.join(" or "));
@@ -447,4 +533,4 @@ impl<'a> CommandStack<'a> {
 mod tests;
 
 #[cfg(test)]
-pub(in crate::tui) use tests::{native_runs, registered_keymap, spec};
+pub(in crate::tui) use tests::{native_runs, registered_keymap, registered_mode_keymap, spec};

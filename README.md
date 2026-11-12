@@ -2694,6 +2694,10 @@ again. A file opens in the mode its type picks; `*log*`, `*help*`,
 `*interaction-stats*`, `*files*` and commit views keep theirs. The modeline shows
 the buffer's mode at its right end, as `(Org)`.
 
+Additional major modes registered for a session appear under their qualified
+names in `M-x`. File opens, previews and buffer returns use that session's mode
+rules, and derived modes inherit the capabilities they do not override.
+
 #### File information
 
 `x i` opens temporary file information with the path, permissions, modified time

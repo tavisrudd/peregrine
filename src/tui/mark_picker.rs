@@ -17,7 +17,7 @@ use super::window::{
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
-    load_resource_envelope, modeline_file_label,
+    modeline_file_label,
     motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
@@ -265,15 +265,24 @@ impl MarkLabel {
     }
 }
 
+impl super::keymap::registry::Registry {
+    pub(super) fn file_mark_source(
+        self: &Arc<Self>,
+        mark: &FileMark,
+    ) -> io::Result<crate::document::Prepared> {
+        let link = FileLink {
+            path: mark.path.clone(),
+            revision: mark.revision.clone(),
+            line: None,
+            search: None,
+            column: None,
+        };
+        prepare_file_mark_envelope(self.load_resource_envelope(&link, None, 120)?)
+    }
+}
+#[cfg(test)]
 pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::Prepared> {
-    let link = FileLink {
-        path: mark.path.clone(),
-        revision: mark.revision.clone(),
-        line: None,
-        search: None,
-        column: None,
-    };
-    prepare_file_mark_envelope(load_resource_envelope(&link, None, 120)?)
+    Arc::new(super::keymap::registry::Registry::default()).file_mark_source(mark)
 }
 
 fn prepare_file_mark_envelope(
@@ -369,6 +378,7 @@ pub(super) fn colored_mark_line(source: &MarkSource, line: usize, width: usize) 
 
 /// Read the files of marks outside the document on screen and label them.
 fn load_mark_sources(
+    context: &Arc<super::keymap::registry::Registry>,
     permit: &WorkerPermit,
     pending: PendingMarkFiles,
     width: usize,
@@ -388,7 +398,7 @@ fn load_mark_sources(
                 search: None,
                 column: None,
             };
-            let envelope = match load_resource_envelope(&link, None, width) {
+            let envelope = match context.load_resource_envelope(&link, None, width) {
                 Ok(envelope) => envelope,
                 Err(_) => {
                     check()?;
@@ -1054,9 +1064,10 @@ impl MarkPicker {
             .filter(|visible| **visible == Some(true))
             .count();
         let width = nav.app.width;
+        let context = nav.registry.clone();
         let label_job = (!pending.is_empty()).then(|| {
             WorkerJob::spawn_waking("Mark labels", move |permit| {
-                load_mark_sources(permit, pending, width, || permit.check())
+                load_mark_sources(&context, permit, pending, width, || permit.check())
             })
         });
         let mut picker = Self {

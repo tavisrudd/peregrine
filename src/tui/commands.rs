@@ -382,6 +382,18 @@ mod buffers {
     }
 
     pub(super) fn set_major_mode(mode: &'static MajorMode, ex: &mut Executor<'_>) -> Executed {
+        if !ex.runtime.registry.modes.contains(mode) {
+            interaction_diagnostics::reject(
+                ex.runtime,
+                ViewCommand::SetMajorMode(mode),
+                interaction_diagnostics::Reason::Command(
+                    interaction_diagnostics::CommandRefusal::CrossSessionReference,
+                ),
+                "Command is unavailable here",
+                None,
+            );
+            return Ok(Some(Redraw));
+        }
         if mode.entries().is_some() {
             ex.runtime.cancel_entry_acceptance();
         }
@@ -903,7 +915,7 @@ mod view {
         if inv.key.is_some() {
             return Ok(None);
         }
-        if let Some(owner) = keymap::registry::owner(command) {
+        if let Some(owner) = keymap::registry::owner(command, &runtime.registry.modes) {
             let name = command.identity().render(NameDisplay::Qualified);
             runtime
                 .navigation

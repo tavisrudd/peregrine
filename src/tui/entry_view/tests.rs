@@ -4642,6 +4642,7 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             })),
         };
         let mut buffer = super::super::preview::candidate_for_test(Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width,
             height,
@@ -6658,6 +6659,7 @@ fn entry_preview_uses_retained_subtree_and_falls_back_for_other_sources() {
         .unwrap();
     let root = fixture.0.join("child");
     let request = Request {
+        registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         target: fixture.target(),
         width: 54,
         height: 3,

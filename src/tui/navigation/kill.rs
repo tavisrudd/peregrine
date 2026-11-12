@@ -740,6 +740,7 @@ impl Navigation {
             } else {
                 None
             };
+            let context = self.registry.clone();
             jobs.push(Group::new(
                 indices,
                 &armed,
@@ -795,7 +796,7 @@ impl Navigation {
                             search: None,
                         };
                         let (width, height) = requests[0].1;
-                        match load_buffer(permit, &target, width, height, None) {
+                        match context.load_buffer(permit, &target, width, height, None) {
                             Ok(view) => Some(view),
                             Err(error) => {
                                 return Ok(Retired::new(

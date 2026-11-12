@@ -486,7 +486,13 @@ fn external_label_uses_provider_mime() {
         .marks
         .push((0, mark));
     let loaded = crate::worker::WorkerJob::spawn("MIME mark label", move |permit| {
-        super::load_mark_sources(permit, pending, 80, || permit.check())
+        super::load_mark_sources(
+            &std::sync::Arc::new(super::super::keymap::registry::Registry::default()),
+            permit,
+            pending,
+            80,
+            || permit.check(),
+        )
     })
     .wait_result()
     .unwrap();
@@ -1130,14 +1136,20 @@ fn label_worker_stops_at_cancelled_boundaries() {
         let (reached_tx, reached_rx) = mpsc::channel();
         let (resume_tx, resume_rx) = mpsc::channel();
         let job = crate::worker::WorkerJob::spawn("cancel mark labels", move |permit| {
-            super::load_mark_sources(permit, pending, 80, || {
-                let n = worker_calls.fetch_add(1, Ordering::SeqCst) + 1;
-                if n == boundary {
-                    reached_tx.send(()).unwrap();
-                    resume_rx.recv().unwrap();
-                }
-                permit.check()
-            })
+            super::load_mark_sources(
+                &std::sync::Arc::new(super::super::keymap::registry::Registry::default()),
+                permit,
+                pending,
+                80,
+                || {
+                    let n = worker_calls.fetch_add(1, Ordering::SeqCst) + 1;
+                    if n == boundary {
+                        reached_tx.send(()).unwrap();
+                        resume_rx.recv().unwrap();
+                    }
+                    permit.check()
+                },
+            )
         });
         reached_rx
             .recv_timeout(std::time::Duration::from_secs(5))
@@ -1186,10 +1198,16 @@ fn cancelled_historical_read_returns_cancellation() {
     let checks = Arc::new(AtomicUsize::new(0));
     let worker_checks = Arc::clone(&checks);
     let job = crate::worker::WorkerJob::spawn("cancel historical mark", move |permit| {
-        super::load_mark_sources(permit, pending, 80, || {
-            worker_checks.fetch_add(1, Ordering::SeqCst);
-            permit.check()
-        })
+        super::load_mark_sources(
+            &std::sync::Arc::new(super::super::keymap::registry::Registry::default()),
+            permit,
+            pending,
+            80,
+            || {
+                worker_checks.fetch_add(1, Ordering::SeqCst);
+                permit.check()
+            },
+        )
     });
     crate::test_fixtures::poll_until(|| marker.exists().then_some(()), "git show start");
     job.cancel();

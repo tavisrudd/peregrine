@@ -24,6 +24,12 @@ be selected on any displayed row they cross; clipped modes bound fallback to
 the body width. Ordinary wheel remains unrestricted; only native-picker body
 fallback is bounded.
 
+Source loading entry points are methods on the session's immutable registry
+snapshot. Automatic mode selection uses its mode catalog; explicit-mode loading
+uses the same resource transaction. Source return receipts retain the snapshot
+with their provider, so a changed-file reopen cannot select another session's
+mode rules. Default-context source constructors exist only in test fixtures.
+
 Source return workers validate the retained full FileStamp before resuming.
 A changed generation loads fresh content through the existing source loader;
 failed loading leaves the displayed origin usable. Complete missing source

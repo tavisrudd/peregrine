@@ -204,7 +204,7 @@ fn route_lookup_finds_each_body_without_allocating() {
 
 #[test]
 fn owner_names_where_a_mode_command_works() {
-    let name = |command| owner(command);
+    let name = |command| owner(command, &crate::mode::Catalog::BUILTIN);
     assert_eq!(
         name(Command::IsearchCompleteWord).as_deref(),
         Some("core/isearch-mode")
@@ -423,4 +423,187 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         standalone_pick: false
     }
     .available(&context));
+}
+
+fn mode_spec<'a>(
+    local: &'a str,
+    parent: &'static MajorMode,
+    rules: &'a [crate::mode::Pattern<'a>],
+) -> ModeSpec<'a> {
+    ModeSpec {
+        namespace: &["derived"],
+        local,
+        descriptor: MajorMode::derived(parent, "", None),
+        label: "Derived Org",
+        doc: Some("Use the derived Org interpretation."),
+        rules,
+    }
+}
+
+pub(in crate::tui) fn registered_mode_keymap() -> (Keymap, Command, &'static MajorMode) {
+    let (mut keymap, command) = registered_keymap(spec("hello"));
+    let owner = keymap.claim_namespace("derived").unwrap();
+    let mut mode = mode_spec(
+        "org-mode",
+        &ORG_MODE,
+        &[crate::mode::Pattern::Extension("derived")],
+    );
+    mode.descriptor.keys = Box::leak(vec![("C-c h", command)].into_boxed_slice());
+    let mode = keymap.register_mode(&owner, mode).unwrap();
+    (keymap, command, mode)
+}
+
+#[test]
+fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
+    use crate::tui::{frame_state::Fixture, FileLink};
+    let (keymap, command, mode) = registered_mode_keymap();
+    let context = keymap.registry().clone();
+    let fixture = Fixture::new("registered-mode-loader");
+    let path = fixture.path("sample.derived");
+    std::fs::write(&path, "* Heading\nText.\n").unwrap();
+    let link = FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let envelope = context.load_resource_envelope(&link, None, 100).unwrap();
+    assert_eq!(envelope.mode, mode);
+    let request = crate::tui::preview::Request {
+        registry: context.clone(),
+        target: crate::tui::preview::Target {
+            key: (path.clone(), None),
+            landing: crate::tui::preview::Landing::Start,
+            text: None,
+            preparation: None,
+            search: None,
+        },
+        width: 100,
+        height: 30,
+        picker: crate::tui::buffer::PickerRows {
+            rows: 0,
+            contents_only: true,
+            current_line: true,
+        },
+    };
+    let preview =
+        crate::tui::navigation::load_preview(&crate::worker::WorkerPermit::for_test(), &request)
+            .unwrap();
+    assert_eq!(preview.major_mode(), mode);
+
+    assert!(std::ptr::eq(
+        mode.document().unwrap(),
+        ORG_MODE.document().unwrap()
+    ));
+    assert!(mode.survey().is_some());
+    assert_eq!(
+        context.lookup("derived/org-mode"),
+        Some(Command::SetMajorMode(mode))
+    );
+    assert!(
+        context
+            .modes
+            .mode_for_content(&path, b"# -*- core/python-mode -*-\n")
+            == &crate::mode::PYTHON_MODE
+    );
+    assert_eq!(
+        context.modes.mode_for_content(
+            std::path::Path::new("plain"),
+            b"# -*- derived/org-mode -*-\n"
+        ),
+        mode
+    );
+    let mut map = keymap;
+    map.set_modes(mode, &[], &[]);
+    assert_eq!(
+        map.feed(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('c'),
+            crossterm::event::KeyModifiers::CONTROL
+        )),
+        super::super::Resolution::Prefix
+    );
+    assert_eq!(
+        map.feed(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('h'),
+            crossterm::event::KeyModifiers::NONE
+        )),
+        super::super::Resolution::Command(command)
+    );
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(
+                context.modes.mode_for_content(
+                    std::path::Path::new("plain"),
+                    b"# -*- derived/org-mode -*-\n"
+                ),
+                mode
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(
+        crate::mode::Catalog::BUILTIN.mode_for(&path),
+        &crate::mode::FUNDAMENTAL_MODE
+    );
+}
+
+#[test]
+fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
+    struct Preamble;
+    impl crate::mode::OutlinePresentation for Preamble {
+        fn front_matter_label(&self) -> &'static str {
+            "Introduction"
+        }
+    }
+    static PREAMBLE: Preamble = Preamble;
+    let (mut keymap, _) = registered_keymap(spec("hello"));
+    let owner = keymap.claim_namespace("derived").unwrap();
+    let mut invalid = mode_spec("bad", &ORG_MODE, &[]);
+    invalid.descriptor.keys = &[("C-", Command::Help)];
+    assert!(keymap.register_mode(&owner, invalid).is_err());
+    assert!(keymap.registry().lookup("derived/bad").is_none());
+    let mut base = mode_spec("base-mode", &crate::mode::OUTLINE_MODE, &[]);
+    base.doc = None;
+    base.descriptor.commands = &[Command::ConfirmYes];
+    let base = keymap.register_mode(&owner, base).unwrap();
+    let mut derived = mode_spec(
+        "custom-mode",
+        base,
+        &[crate::mode::Pattern::Extension("org")],
+    );
+    derived.descriptor.outline_presentation = Some(&PREAMBLE);
+    let derived = keymap.register_mode(&owner, derived).unwrap();
+    assert_eq!(
+        derived.outline_presentation().front_matter_label(),
+        "Introduction"
+    );
+    assert!(derived.document().is_none()); // The outline base supplies facts, not Org parsing.
+    assert!(keymap
+        .register_mode(&owner, mode_spec("custom-mode", base, &[]))
+        .is_err());
+    let context = keymap.registry();
+    assert_eq!(
+        context.modes.mode_for(std::path::Path::new("a.org")),
+        derived
+    );
+    assert_eq!(
+        context
+            .modes
+            .mode_for(std::path::Path::new(crate::mode::HELP_PATH)),
+        &crate::mode::HELP_MODE
+    );
+    assert_eq!(
+        super::owner(Command::ConfirmYes, &context.modes),
+        Some("derived/custom-mode".to_owned())
+    );
+    let mut other = Keymap::document_defaults();
+    let other_owner = other.claim_namespace("derived").unwrap();
+    assert!(other
+        .register_mode(&owner, mode_spec("foreign-owner", &ORG_MODE, &[]))
+        .is_err());
+    assert!(other
+        .register_mode(&other_owner, mode_spec("foreign-parent", base, &[]))
+        .is_err());
+    assert!(other.registry().lookup("derived/foreign-parent").is_none());
 }

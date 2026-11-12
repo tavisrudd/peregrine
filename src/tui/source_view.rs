@@ -2697,12 +2697,6 @@ impl SourceView {
         }
     }
 
-    /// Open `link` in the major mode the loader picks for it.
-    pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
-        let envelope = super::load_resource_envelope(link, None, width)?;
-        Self::from_envelope(link, envelope, width, height)
-    }
-
     pub(super) fn from_envelope(
         link: &FileLink,
         envelope: crate::loading::Envelope,
@@ -2717,38 +2711,6 @@ impl SourceView {
             None,
             envelope.resource,
             envelope.styled.map(Arc::new),
-            None,
-        )
-    }
-
-    /// Open `link` as a buffer in `major_mode`.
-    pub(super) fn open_in_mode(
-        link: &FileLink,
-        major_mode: &'static MajorMode,
-        width: usize,
-        height: usize,
-    ) -> io::Result<Self> {
-        Self::open_in_window(link, major_mode, width, height, None)
-    }
-
-    /// Open a provider for a window's geometry and optional picker panel.
-    /// Configure the initial demand before any highlight worker starts.
-    pub(super) fn open_in_window(
-        link: &FileLink,
-        major_mode: &'static MajorMode,
-        width: usize,
-        height: usize,
-        picker: Option<buffer::PickerRows>,
-    ) -> io::Result<Self> {
-        let (resource, styled) = super::load_buffer_resource(link, major_mode, width)?;
-        Self::from_loaded_resource(
-            link,
-            major_mode,
-            width,
-            height,
-            picker,
-            resource,
-            styled.map(Arc::new),
             None,
         )
     }
@@ -9503,3 +9465,77 @@ mod tests;
 
 #[cfg(test)]
 mod preparation_diagnostic_tests;
+
+impl super::keymap::registry::Registry {
+    /// Open `link` in the major mode the loader picks for it.
+    #[cfg(test)]
+    pub(super) fn open_source(
+        self: &Arc<Self>,
+        link: &FileLink,
+        width: usize,
+        height: usize,
+    ) -> io::Result<SourceView> {
+        let envelope = self.load_resource_envelope(link, None, width)?;
+        SourceView::from_envelope(link, envelope, width, height)
+    }
+
+    /// Open `link` as a buffer in `major_mode`.
+    pub(super) fn open_source_in_mode(
+        self: &Arc<Self>,
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> io::Result<SourceView> {
+        self.open_source_in_window(link, major_mode, width, height, None)
+    }
+
+    /// Open a provider for a window's geometry and optional picker panel.
+    /// Configure the initial demand before any highlight worker starts.
+    pub(super) fn open_source_in_window(
+        self: &Arc<Self>,
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+    ) -> io::Result<SourceView> {
+        let (resource, styled) = self.load_buffer_resource(link, major_mode, width)?;
+        SourceView::from_loaded_resource(
+            link,
+            major_mode,
+            width,
+            height,
+            picker,
+            resource,
+            styled.map(Arc::new),
+            None,
+        )
+    }
+}
+
+#[cfg(test)]
+impl SourceView {
+    pub(super) fn open(link: &FileLink, width: usize, height: usize) -> io::Result<Self> {
+        Arc::new(super::keymap::registry::Registry::default()).open_source(link, width, height)
+    }
+    pub(super) fn open_in_mode(
+        link: &FileLink,
+        mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Self> {
+        Arc::new(super::keymap::registry::Registry::default())
+            .open_source_in_mode(link, mode, width, height)
+    }
+    pub(super) fn open_in_window(
+        link: &FileLink,
+        mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+    ) -> io::Result<Self> {
+        Arc::new(super::keymap::registry::Registry::default())
+            .open_source_in_window(link, mode, width, height, picker)
+    }
+}

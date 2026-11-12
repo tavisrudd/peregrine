@@ -228,6 +228,13 @@ impl Companion {
         true
     }
 
+    pub(super) fn set_registry(
+        &mut self,
+        registry: std::sync::Arc<super::keymap::registry::Registry>,
+    ) {
+        self.preview.set_registry(registry);
+    }
+
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         self.preview.set_source_layout(defaults);
     }
@@ -621,6 +628,9 @@ impl App {
             self.link_preview_space = LinkPreviewSpace::Disabled;
         } else {
             let mut companion = Companion::new();
+            if let Some(context) = &self.load_context {
+                companion.set_registry(context.clone());
+            }
             companion.set_source_layout(self.source_layout);
             // The enabling command owns the first load; earlier movement does not.
             companion.motion_epochs = self.cursor_visibility.motion_epochs();
@@ -634,6 +644,9 @@ impl App {
     /// requests the replacement (`decision-no-loading-states`). Inspection
     /// companions describe one prepared document and stay with it.
     pub(super) fn adopt_link_preview_from(&mut self, previous: &mut App) {
+        if let Some(context) = &previous.load_context {
+            self.configure_registry(context.clone());
+        }
         let Some(mut companion) = previous
             .link_preview
             .take_if(|companion| !companion.explicit)
@@ -645,6 +658,9 @@ impl App {
             .as_ref()
             .is_some_and(|companion| !companion.explicit)
         {
+            if let Some(context) = &self.load_context {
+                companion.set_registry(context.clone());
+            }
             companion.set_source_layout(self.source_layout);
             self.link_preview = Some(companion);
         }
@@ -687,6 +703,9 @@ impl App {
             companion
                 .preview
                 .set_readiness(PreviewReadiness::Asynchronous);
+        }
+        if let Some(context) = &self.load_context {
+            companion.set_registry(context.clone());
         }
         companion.explicit = true;
         companion.revision = Some(self.buffer.prepared_document().revision());

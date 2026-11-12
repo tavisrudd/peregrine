@@ -1047,21 +1047,22 @@ fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
 #[test]
 fn resource_indirect_interpretations_share_facts_without_window_or_fold_state() {
     let files = Files::new("resource-indirect");
-    let document = file_mark_source(&FileMark {
-        target: crate::tui::mark_ring::ReturnTarget::Resource,
-        path: files.a.clone(),
-        revision: None,
-        mark: Mark {
-            exact: None,
-            heading_offset: None,
-            line_in_heading: 0,
-            source_line: 1,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
-        },
-    })
-    .unwrap();
+    let document = Arc::new(super::super::keymap::registry::Registry::default())
+        .file_mark_source(&FileMark {
+            target: crate::tui::mark_ring::ReturnTarget::Resource,
+            path: files.a.clone(),
+            revision: None,
+            mark: Mark {
+                exact: None,
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: 1,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        })
+        .unwrap();
     let untouched_clone = document.clone();
     let first = App::from_document(&document, &files.a, WIDTH, HEIGHT);
     let mut second = App::from_document(&untouched_clone, &files.a, 54, 12);
@@ -1292,6 +1293,7 @@ fn readiness_consumes_initial_source_and_empty_startup_once() {
         height: HEIGHT,
     };
     let mut initial = Navigation::new_initial(
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         App::new("", &files.rust, WIDTH, HEIGHT),
         None,
         false,
@@ -1497,7 +1499,9 @@ fn startup_partial_document_finishes_rendering_only_when_selected() {
         preparation: None,
         search: None,
     };
-    let buffer = load_buffer(&WorkerPermit::for_test(), &target, WIDTH, HEIGHT, None).unwrap();
+    let buffer = Arc::new(super::super::keymap::registry::Registry::default())
+        .load_buffer(&WorkerPermit::for_test(), &target, WIDTH, HEIGHT, None)
+        .unwrap();
     let Buffer::Document(document) = &buffer else {
         panic!("expected document");
     };
@@ -1833,7 +1837,12 @@ fn checked_out_receipt(nav: &mut Navigation, key: &BufferKey) -> Arc<SourceRecei
     let active = provider
         .runtime()
         .and_then(|runtime| nav.store.active_runtime(runtime.buffer));
-    let receipt = SourceReceipt::new(provider, nav.buffers.returns_pending.clone(), active);
+    let receipt = SourceReceipt::new(
+        nav.registry.clone(),
+        provider,
+        nav.buffers.returns_pending.clone(),
+        active,
+    );
     nav.buffers.recovering.push(receipt.clone());
     receipt
 }
@@ -3793,6 +3802,7 @@ fn retained_mark_preview_cannot_fall_back_to_a_readable_file() {
     let mut saved = nav.location();
     saved.path = files.b.clone();
     let request = Request {
+        registry: Arc::new(crate::tui::keymap::registry::Registry::default()),
         target: super::super::preview::Target {
             key: (files.b.clone(), None),
             landing: Landing::Mark(saved),
@@ -4567,6 +4577,7 @@ fn returns_keep_the_revision_of_a_historical_file() {
     );
     // A file-rev view of a file that also exists in the working tree.
     let mut nav = Navigation::new_resource(
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         document.app,
         None,
         false,
@@ -6159,6 +6170,7 @@ fn killing_a_buffer_drops_its_survey_toggle() {
 fn identity_initial_source_placeholder_is_not_a_registered_buffer() {
     let files = Files::new("identity-source-placeholder");
     let mut nav = Navigation::new_initial(
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         App::new("", &files.rust, WIDTH, HEIGHT),
         None,
         false,

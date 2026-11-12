@@ -1641,6 +1641,7 @@ fn cancelled_validation_cannot_publish_old_selection() {
 
 fn buried_fixture(target: &Target) -> OwnedBuffer {
     let request = Request {
+        registry: Arc::new(crate::tui::keymap::registry::Registry::default()),
         target: target.clone(),
         width: 80,
         height: 20,

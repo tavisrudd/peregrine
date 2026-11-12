@@ -287,94 +287,99 @@ pub(crate) struct Envelope {
     pub path: PathBuf,
     pub styled: Option<Vec<String>>,
 }
-pub(crate) fn load(
-    path: &Path,
-    pin: Option<&str>,
-    preferred: Option<&'static MajorMode>,
-    width: usize,
-    permit: Option<&WorkerPermit>,
-    raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
-) -> io::Result<Envelope> {
-    load_after_snapshot(path, pin, preferred, width, permit, || {}, raw)
-}
-
-pub(crate) fn load_after_snapshot(
-    path: &Path,
-    pin: Option<&str>,
-    preferred: Option<&'static MajorMode>,
-    width: usize,
-    permit: Option<&WorkerPermit>,
-    after_read: impl FnOnce(),
-    raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
-) -> io::Result<Envelope> {
-    let mode = preferred.unwrap_or_else(|| mode::mode_for(path));
-    let disk_snapshot = !crate::frontend::is_virtual(path)
-        && pin.is_none()
-        && !mode.is_special()
-        && !crate::paths::is_stdin_buffer(path);
-    let (mut resource, styled) = if crate::frontend::is_virtual(path) {
-        let permit =
-            permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
-        (
-            crate::frontend::read(permit, path, pin, false).expect("registered resource")?,
-            None,
-        )
-    } else if disk_snapshot {
-        let permit =
-            permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
-        let resource =
-            read_text_file_snapshot_after(path, permit, after_read).map_err(|error| {
-                let message = error.to_string();
-                let message = if message.starts_with("target is a directory: ") {
-                    message
-                } else {
-                    format!("{}: {message}", path.display())
-                };
-                io::Error::new(error.kind(), message)
-            })?;
-        (resource, None)
-    } else {
-        let _ = after_read;
-        let loaded = raw(path, pin, mode, width)?;
-        (
-            ResourceData::from_file(loaded.plain, pin.map(str::to_owned), path),
-            loaded.styled,
-        )
-    };
-    if resource.authority.is_none() && !disk_snapshot && !crate::paths::is_stdin_buffer(path) {
-        attach_origin(&mut resource, path, permit)?;
+impl mode::Catalog {
+    pub(crate) fn load(
+        &self,
+        path: &Path,
+        pin: Option<&str>,
+        preferred: Option<&'static MajorMode>,
+        width: usize,
+        permit: Option<&WorkerPermit>,
+        raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
+    ) -> io::Result<Envelope> {
+        self.load_after_snapshot(path, pin, preferred, width, permit, || {}, raw)
     }
-    let presented = if resource.origin.is_some() && resource.authority.is_none() {
-        let canonical = if disk_snapshot {
-            resource
-                .identity
-                .as_ref()
-                .expect("disk snapshot proves its identity")
-                .path()
-                .to_owned()
+
+    #[allow(clippy::too_many_arguments)] // Snapshot receiver plus the existing read transaction and test hook.
+    pub(crate) fn load_after_snapshot(
+        &self,
+        path: &Path,
+        pin: Option<&str>,
+        preferred: Option<&'static MajorMode>,
+        width: usize,
+        permit: Option<&WorkerPermit>,
+        after_read: impl FnOnce(),
+        raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
+    ) -> io::Result<Envelope> {
+        let mode = preferred.unwrap_or_else(|| self.mode_for(path));
+        let disk_snapshot = !crate::frontend::is_virtual(path)
+            && pin.is_none()
+            && !mode.is_special()
+            && !crate::paths::is_stdin_buffer(path);
+        let (mut resource, styled) = if crate::frontend::is_virtual(path) {
+            let permit =
+                permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
+            (
+                crate::frontend::read(permit, path, pin, false).expect("registered resource")?,
+                None,
+            )
+        } else if disk_snapshot {
+            let permit =
+                permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
+            let resource =
+                read_text_file_snapshot_after(path, permit, after_read).map_err(|error| {
+                    let message = error.to_string();
+                    let message = if message.starts_with("target is a directory: ") {
+                        message
+                    } else {
+                        format!("{}: {message}", path.display())
+                    };
+                    io::Error::new(error.kind(), message)
+                })?;
+            (resource, None)
         } else {
-            fs::canonicalize(path)?
+            let _ = after_read;
+            let loaded = raw(path, pin, mode, width)?;
+            (
+                ResourceData::from_file(loaded.plain, pin.map(str::to_owned), path),
+                loaded.styled,
+            )
         };
-        Arc::get_mut(&mut resource)
-            .ok_or_else(|| {
-                io::Error::other("mounted namespace admission requires a private snapshot")
-            })?
-            .backing_path = Some(canonical.clone());
-        canonical
-    } else {
-        path.to_owned()
-    };
-    let path = resource
-        .authority
-        .as_ref()
-        .map_or_else(|| presented, |authority| authority.path().to_owned());
-    let mode = preferred.map_or_else(|| mode::mode_for_resource(&path, &resource), Ok)?;
-    Ok(Envelope {
-        resource,
-        mode,
-        path,
-        styled,
-    })
+        if resource.authority.is_none() && !disk_snapshot && !crate::paths::is_stdin_buffer(path) {
+            attach_origin(&mut resource, path, permit)?;
+        }
+        let presented = if resource.origin.is_some() && resource.authority.is_none() {
+            let canonical = if disk_snapshot {
+                resource
+                    .identity
+                    .as_ref()
+                    .expect("disk snapshot proves its identity")
+                    .path()
+                    .to_owned()
+            } else {
+                fs::canonicalize(path)?
+            };
+            Arc::get_mut(&mut resource)
+                .ok_or_else(|| {
+                    io::Error::other("mounted namespace admission requires a private snapshot")
+                })?
+                .backing_path = Some(canonical.clone());
+            canonical
+        } else {
+            path.to_owned()
+        };
+        let path = resource
+            .authority
+            .as_ref()
+            .map_or_else(|| presented, |authority| authority.path().to_owned());
+        let mode = preferred.map_or_else(|| self.mode_for_resource(&path, &resource), Ok)?;
+        Ok(Envelope {
+            resource,
+            mode,
+            path,
+            styled,
+        })
+    }
 }
 
 /// Non-disk envelopes keep their existing optional mounted-origin policy.

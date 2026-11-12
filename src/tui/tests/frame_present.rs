@@ -2876,6 +2876,7 @@ fn start_document_preview_bounds_rows_and_matches_full_prefix() {
                 }
             }
             let request = Request {
+                registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
                 target: Target {
                     key: (path.clone(), None),
                     landing: Landing::Start,

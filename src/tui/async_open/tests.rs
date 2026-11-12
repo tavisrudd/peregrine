@@ -15,7 +15,12 @@ fn failed_open_returns_an_error_without_blocking_the_caller() {
         search: None,
         column: None,
     };
-    let job = OpenJob::start(link, 80, 24);
+    let job = OpenJob::start(
+        link,
+        80,
+        24,
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+    );
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         if let Some(result) = job.poll() {
@@ -40,17 +45,27 @@ fn automatic_source_open_detects_shebang_and_routes_document_cookie() {
         search: None,
         column: None,
     };
-    let source = OpenJob::start(link("script"), 80, 24)
-        .inner
-        .wait_result()
-        .unwrap()
-        .into_source();
+    let source = OpenJob::start(
+        link("script"),
+        80,
+        24,
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+    )
+    .inner
+    .wait_result()
+    .unwrap()
+    .into_source();
     assert!(source.first_viewport_has_syntax_color());
     assert!(matches!(
-        OpenJob::start(link("notes"), 80, 24)
-            .inner
-            .wait_result()
-            .unwrap(),
+        OpenJob::start(
+            link("notes"),
+            80,
+            24,
+            std::sync::Arc::new(crate::tui::keymap::registry::Registry::default())
+        )
+        .inner
+        .wait_result()
+        .unwrap(),
         Opened::Resolved(_)
     ));
 }
@@ -66,7 +81,12 @@ fn opened_source_has_its_first_syntax_viewport_ready() {
         search: None,
         column: None,
     };
-    let job = OpenJob::start(link, 80, 24);
+    let job = OpenJob::start(
+        link,
+        80,
+        24,
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+    );
     let deadline = Instant::now() + Duration::from_secs(5);
     let view = loop {
         if let Some(result) = job.poll() {

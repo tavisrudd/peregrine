@@ -2193,7 +2193,7 @@ pub(in crate::tui) fn split_and_select(
 /// A session whose frame shows `navigation` at `width` by 30, for tests
 /// that build their navigation elsewhere.
 pub(in crate::tui) fn session_around(
-    navigation: Navigation,
+    mut navigation: Navigation,
     directory: PathBuf,
     width: usize,
     minimum: usize,
@@ -2201,6 +2201,10 @@ pub(in crate::tui) fn session_around(
     let mut frame = frame_with_minimum(0, width, minimum);
     frame.display.requested.height = 30;
     frame.display.surface = ScreenSize { width, height: 30 };
+    navigation.registry = frame.input.keymap.registry().clone();
+    navigation
+        .app
+        .configure_registry(navigation.registry.clone());
     let mut session = SessionRuntime {
         registry: frame.input.keymap.registry().clone(),
         editor: Default::default(),
@@ -2383,6 +2387,7 @@ pub(in crate::tui) fn rust_session(fixture: &Fixture, width: usize) -> SessionRu
 
 fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> SessionRuntime {
     let mut navigation = Navigation::new_initial(
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
         App::new("", &path, width, 30),
         None,
         false,

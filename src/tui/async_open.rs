@@ -16,6 +16,7 @@ type SourceProvider = super::buffer_store::Provider<Box<SourceView>>;
 /// Navigation retains the sole recovery route independently of a job's result
 /// channel. The mutex only moves an envelope; preparation never holds it.
 pub(super) struct SourceReceipt {
+    registry: Arc<super::keymap::registry::Registry>,
     pub key: super::navigation::BufferKey,
     pub runtime: Option<super::buffer_store::RuntimeId>,
     pub active: Option<super::buffer_store::RuntimeId>,
@@ -33,11 +34,13 @@ pub(super) struct SourceReceipt {
 
 impl SourceReceipt {
     pub(super) fn new(
+        registry: Arc<super::keymap::registry::Registry>,
         view: SourceProvider,
         pending: Arc<AtomicBool>,
         active: Option<super::buffer_store::RuntimeId>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            registry,
             key: view.mark_key(),
             runtime: view.runtime(),
             active,
@@ -361,9 +364,15 @@ impl OpenJob {
         }
     }
 
-    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+    pub(super) fn start(
+        link: FileLink,
+        width: usize,
+        height: usize,
+        context: Arc<super::keymap::registry::Registry>,
+    ) -> Self {
         Self::spawn_file(link, "Source preview", move |permit, link| {
-            let envelope = super::load_resource_envelope(&link, None, width)
+            let envelope = context
+                .load_resource_envelope(&link, None, width)
                 .map_err(|error| error.to_string())?;
             if envelope.mode.document().is_some() {
                 return Ok(Opened::resolved(link, envelope));
@@ -431,34 +440,39 @@ fn resolved_file(link: &FileLink) -> Option<(PathBuf, Option<usize>)> {
 
 /// Prepare a source view at its final viewport before the UI may display it.
 /// History and mark previews use the same boundary as file opens.
-pub(super) fn prepared_source(
-    link: FileLink,
-    mode: &'static MajorMode,
-    mark: SourceMark,
-    width: usize,
-    height: usize,
-    picker_rows: Option<usize>,
-    resource: Option<(
-        Arc<crate::resource::ResourceData>,
-        Option<std::time::SystemTime>,
-    )>,
-) -> WorkerJob<Opened> {
-    WorkerJob::spawn_waking("Source preview", move |permit| {
-        permit.check()?;
-        let resource =
-            resource.filter(|(data, _)| captured_resource_is_usable(&link, data, permit));
-        let mut view = match resource {
-            Some((resource, _)) => {
-                SourceView::from_resource(&link, mode, width, height, None, resource)
+impl super::keymap::registry::Registry {
+    #[allow(clippy::too_many_arguments)] // Snapshot receiver plus existing source geometry and retained-resource facts.
+    pub(super) fn prepared_source(
+        self: &Arc<Self>,
+        link: FileLink,
+        mode: &'static MajorMode,
+        mark: SourceMark,
+        width: usize,
+        height: usize,
+        picker_rows: Option<usize>,
+        resource: Option<(
+            Arc<crate::resource::ResourceData>,
+            Option<std::time::SystemTime>,
+        )>,
+    ) -> WorkerJob<Opened> {
+        let context = self.clone();
+        WorkerJob::spawn_waking("Source preview", move |permit| {
+            permit.check()?;
+            let resource =
+                resource.filter(|(data, _)| captured_resource_is_usable(&link, data, permit));
+            let mut view = match resource {
+                Some((resource, _)) => {
+                    SourceView::from_resource(&link, mode, width, height, None, resource)
+                }
+                None => context.open_source_in_mode(&link, mode, width, height),
             }
-            None => SourceView::open_in_mode(&link, mode, width, height),
-        }
-        .map_err(|error| error.to_string())?;
-        view.set_external_picker_rows(picker_rows);
-        view.restore_external_mark(mark);
-        view.wait_for_first_viewport(permit)?;
-        Ok(Opened::source(view))
-    })
+            .map_err(|error| error.to_string())?;
+            view.set_external_picker_rows(picker_rows);
+            view.restore_external_mark(mark);
+            view.wait_for_first_viewport(permit)?;
+            Ok(Opened::source(view))
+        })
+    }
 }
 
 /// Resume the receipt's one provider. A repeated visit waits for its previous
@@ -517,9 +531,11 @@ pub(super) fn resume_source_with(
         let mut replacement = if !captured_resource_is_usable(&link, previous.resource(), permit) {
             let (width, height, _, _) = previous.panel_geometry();
             let mark = previous.mark();
-            let mut view =
-                SourceView::open_in_mode(&link, previous.buffer.major_mode(), width, height)
-                    .map_err(|error| error.to_string())?;
+            let mut view = returned
+                .receipt
+                .registry
+                .open_source_in_mode(&link, previous.buffer.major_mode(), width, height)
+                .map_err(|error| error.to_string())?;
             view.restore_external_mark(mark);
             Some(view)
         } else {
@@ -576,6 +592,7 @@ pub(super) fn resume_source_with(
 
 /// Open the startup source view, narrowed to the `zoom` target if given.
 #[cfg(test)]
+#[cfg(test)]
 pub(super) fn prepare_initial_source(
     link: FileLink,
     zoom: Option<crate::navigation_target::JumpTarget>,
@@ -608,7 +625,17 @@ fn prepare_initial_source_with_input(
     WorkerJob::spawn_waking("Source open", move |permit| {
         let mut view = match envelope {
             Some(envelope) => SourceView::from_envelope(&link, envelope, width, height),
-            None => SourceView::open(&link, width, height),
+            None => {
+                #[cfg(test)]
+                {
+                    Arc::new(super::keymap::registry::Registry::default())
+                        .open_source(&link, width, height)
+                }
+                #[cfg(not(test))]
+                {
+                    return Err("initial source requires its loaded envelope".to_owned());
+                }
+            }
         }
         .map_err(|error| error.to_string())?;
         if let Some(target) = &zoom {
@@ -717,3 +744,27 @@ fn resized_source(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(super) fn prepared_source(
+    link: FileLink,
+    mode: &'static MajorMode,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+    picker_rows: Option<usize>,
+    resource: Option<(
+        Arc<crate::resource::ResourceData>,
+        Option<std::time::SystemTime>,
+    )>,
+) -> WorkerJob<Opened> {
+    Arc::new(super::keymap::registry::Registry::default()).prepared_source(
+        link,
+        mode,
+        mark,
+        width,
+        height,
+        picker_rows,
+        resource,
+    )
+}

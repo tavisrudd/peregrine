@@ -767,7 +767,12 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         search: None,
         column: None,
     };
-    runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::start(link, 100, 30));
+    runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::start(
+        link,
+        100,
+        30,
+        std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+    ));
     let trace_capture = TraceCapture::start();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let script = Script::new(
@@ -933,8 +938,12 @@ fn controller_open_failure_replies_once_with_the_shown_error() {
                 search: None,
                 column: None,
             };
-            runtime.navigation.pending_source_open =
-                Some(tui::async_open::OpenJob::start(link, 100, 30));
+            runtime.navigation.pending_source_open = Some(tui::async_open::OpenJob::start(
+                link,
+                100,
+                30,
+                std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+            ));
         },
         vec![Step::Frame("Could not open"), quit_key()],
     ) else {
@@ -4246,7 +4255,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
 }
 
 /// Runtime command registration uses the existing real-loop fixture. Major
-/// mode registration extends this case in slice 3; no global invocation state.
+/// mode registration follows the ordinary loading and command paths.
 #[test]
 fn registered_command_runs_by_key_and_by_m_x() {
     if !crate::test_fixtures::run_isolated(
@@ -4256,27 +4265,33 @@ fn registered_command_runs_by_key_and_by_m_x() {
         return;
     }
     use crate::tui::frame_state::{session, Fixture};
-    use crate::tui::keymap::registry::{native_runs, registered_keymap, spec};
+    use crate::tui::keymap::registry::{native_runs, registered_mode_keymap};
     let fixture = Fixture::new("registered-command-loop");
     let path = fixture.path("a.org");
     std::fs::write(&path, "* Alpha\nBody text.\n").unwrap();
     let mut runtime = session(&fixture, 100);
-    let mut hello = spec("hello");
-    hello.binding = Some("C-c h");
-    let (keymap, _) = registered_keymap(hello);
+    let (keymap, _, mode) = registered_mode_keymap();
     runtime.registry = keymap.registry().clone();
+    runtime.navigation.registry = runtime.registry.clone();
+    runtime
+        .navigation
+        .app
+        .configure_registry(runtime.registry.clone());
     runtime.frame.input.keymap = keymap;
-    let mut steps = vec![
-        Step::Frame("Alpha"),
+    let mut steps = vec![Step::Frame("Alpha")];
+    steps.extend(named_command_steps("derived/org-mode"));
+    steps.extend([
+        Step::Frame("Derived Org"),
         Step::Input(
             Duration::ZERO,
             key(KeyCode::Char('c'), KeyModifiers::CONTROL),
         ),
         Step::Input(Duration::ZERO, key(KeyCode::Char('h'), KeyModifiers::NONE)),
         Step::Frame("Registered run 1"),
-    ];
+    ]);
     steps.extend(named_command_steps("ext/hello"));
     steps.extend([Step::Frame("Registered run 2"), quit_key()]);
     let (initialized, _) = run_session_steps(runtime, &path, steps);
     assert_eq!(native_runs(&initialized.runtime), 2);
+    assert_eq!(initialized.runtime.navigation.major_mode(), mode);
 }

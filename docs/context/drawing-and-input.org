@@ -1123,9 +1123,12 @@ Tree-only views and viewport previews answer with their selected position.
   existing rejection capture and log. Ownership checks compare the session
   token without a catalog scan. Warm registered binding resolution,
   capability checks and prepared-button name lookup allocate nothing.
-  Registered major-mode loading, name serialization and help groups remain
-  later slices of [[file:../../notes/C1200/index.org][C1200]]; minor modes and
-  contexts remain [[file:../../notes/C1201/index.org][C1201]].
+  Registered major modes use the mode owner's immutable catalog and the same
+  qualified-name index for mode commands. Their keys join the existing major
+  maps; owner messages consult that catalog for invocable derived modes.
+  Name serialization and help groups remain later slices of
+  [[file:../../notes/C1200/index.org][C1200]]; minor modes and contexts remain
+  [[file:../../notes/C1201/index.org][C1201]].
   The built-in global registrar, each major mode (its descriptor's =commands= in
   =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a
   static slice of commands. A window's registrars (=CommandStack=) are its

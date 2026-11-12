@@ -15,6 +15,7 @@ use std::{borrow::Cow, path::Path, sync::Arc};
 fn load(target: Target) -> Result<(Buffer, BufferKey), String> {
     WorkerJob::spawn("link-preview-test", move |permit| {
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width: 80,
             height: 12,
@@ -95,6 +96,7 @@ fn provider_delimiter_path_fails_before_issuing_a_corrupt_wire_request() {
             Some(client),
         );
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width: 80,
             height: 12,
@@ -331,6 +333,7 @@ fn base_directory_provider_preview_receives_absolute_target_with_revision_and_se
             Some(client),
         );
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width: 80,
             height: 12,
@@ -410,6 +413,7 @@ fn generated_id_uses_provider_resolution_and_lands_on_resolved_selector() {
             Some(client),
         );
         let request = Request {
+            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
             target,
             width: 80,
             height: 12,

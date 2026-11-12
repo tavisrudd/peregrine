@@ -636,9 +636,25 @@ window owners.
   without consuming the remaining window's ring. Frame
   interaction ownership is explicit. [[file:../../notes/C306/index.org][The ownership card]] records lifecycle, reload
   and runtime acceptance, including the separate Markdown observer limit.
-- =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
+- =src/mode.rs=: =MajorMode=, the session-lifetime major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =HIDDEN_EXTENSIONS=, the one extension list (images, media, archives, objects, compiled artefacts; case-insensitive) behind the =rg= globs of =file_listing_command=, the picker's =known_junk= and =is_binary=, the one rule every file listing uses to hide binary files.
+  The command registry owns one immutable =mode::Catalog= snapshot. Registered
+  descriptors inherit the same parent-chain capabilities and may replace slots;
+  no view has a mode-specific dispatch path. Registered file rules precede ordinary
+  built-in rules, newest first; generated and special resources keep their identity.
+  Explicit content declarations and provider MIME retain their loader precedence.
+  Names, labels, documentation and rule text are interned before publication.
+  Parents and bound registered commands must belong to the same session.
+  Registry snapshot methods own TUI loading, including source construction,
+  mark labels, return workers, startup buffers and auxiliary preview requests.
+  Request carriers retain that exact snapshot; production has no default TUI
+  loading adapter. CLI loading supplies its initial immutable mode snapshot.
+  The existing buffer admission passes the snapshot to entry and link companions;
+  selected-facade borrowing restores it after projection replacement. App retains
+  the companion construction context without owning another catalog. Source return
+  receipts retain it with their exclusive provider. Existing publication guards,
+  worker deadlines, buffer identity and loading policy are unchanged.
   Each lookup borrows the filename and extension once for the ordered rules;
   commit-path recognition reuses that filename. No path cache or allocation is
   introduced, and virtual-path and filename rules keep their precedence.
@@ -912,7 +928,8 @@ without completing the request. A retry must stage the exact target again.
   one generic filename hit query; row-divider gestures preserve filename chrome
   priority without a provider-specific branch. Its inherited motion capabilities
   also supply =WindowRows= to the shared shrink-to-buffer command, independently
-  of major mode. The shared loader that picks a view for a file is =navigation::load_buffer=;
+  of major mode. The shared loader that picks a view for a file is the snapshot method
+  =Registry::load_buffer= in =navigation.rs=;
   =load_preview= adapts a picker request to it.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview

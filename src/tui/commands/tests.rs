@@ -537,6 +537,11 @@ fn install_registered(
 ) -> Command {
     let (keymap, command) = crate::tui::keymap::registry::registered_keymap(spec);
     runtime.registry = keymap.registry().clone();
+    runtime.navigation.registry = runtime.registry.clone();
+    runtime
+        .navigation
+        .app
+        .configure_registry(runtime.registry.clone());
     runtime.frame.input.keymap = keymap;
     command
 }

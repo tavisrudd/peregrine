@@ -2287,6 +2287,10 @@ impl EntryWindow {
         self.query = query;
         self
     }
+    pub(super) fn set_registry(&mut self, registry: Arc<super::keymap::registry::Registry>) {
+        self.preview.set_registry(registry);
+    }
+
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         if self.preview.source_layout() != defaults {
             self.dirty |= ENTRY_PREVIEW;
