@@ -14,6 +14,8 @@ use super::host::{Extension, Report, QUARANTINE_AFTER};
 use super::*;
 use crate::worker::UiReceiver;
 
+mod evidence;
+
 /// Test-only observation and coordination of a host: where the engine was
 /// created, how many instances were made, and calls held at a [`Point`].
 #[derive(Default)]

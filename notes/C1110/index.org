@@ -402,3 +402,87 @@ must each have real callers in their tests. The remaining gates are provable
 with the proposed fixtures and harnesses once the failure and race cases
 above are made explicit. No build or measurement was needed for this plan
 review.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d223-93ae-74cf-8ae5-4b16c024cec2
+:ADDED: [2026-11-12 Thu 16:41]
+:END:
+The extension host can now run guest code. The session host creates the
+runtime engine (pooled, falling back to on-demand allocation) on first use
+inside a worker job, caches one prepared instance per extension namespace,
+and runs every guest call through one wrapper: admission, a parked epoch
+ticker armed only while calls run, a deadline policy, a memory limiter, typed
+stops, one fault report per fault, quarantine after three consecutive faults,
+and worker-task telemetry attributed to the extension and the call. Nothing
+in the session calls the host yet: the session field, the drain of reports
+into =*log*= and the unrelated-input-turn regression belong to C1112
+(supervisor's decision).
+
+Commits: 9e06ee6ea runtime engine; b03c196ae call fixture; 394052f0b
+telemetry; aa26dac89 ticker; 840d8353f ticker recheck before parking;
+2dbdeba73 host, instance cache, call wrapper, reports and quarantine; the
+commit holding this note adds the wall-time evidence harness.
+
+| Gate item                                         | Result | Evidence                                                                                                                                                   |
+|---------------------------------------------------+--------+------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Runaway guest trapped by deadline plus two ticks  | Met    | Logical: =a_runaway_guest_ends_at_its_job_deadline=, =the_earlier_of_budget_and_job_deadline_ends_the_call=; wall time below: max 739 µs past the deadline |
+| Dropping its job traps it within two ticks        | Met    | Logical: =cancelling_or_dropping_the_job_stops_a_running_guest=; wall time below: max 751 µs after the drop                                                |
+| UI channel lag within the native-spin control     | Met    | Two-core run below: guest medians 3.1 to 5.2 µs, native 2.4 to 2.9 µs (0.5 to 2.5 µs apart), no load 4.7 to 20 µs                                          |
+| No ticks while idle                               | Met    | Ticker race tests; 0 ticks over a 2 s idle window after calls                                                                                              |
+| Unrelated input turn does not enter the host      | Moved  | To C1112 with the session field (supervisor's decision): the session does not hold the host yet                                                            |
+| UI thread never creates the engine or an instance | Met    | Both need =&WorkerPermit=; =the_engine_and_instances_are_made_on_workers_only=                                                                             |
+| Memory-limit trap and guest panic, typed, logged  | Met    | =memory_limit_and_traps_are_typed_and_reported_once= (one report each naming the namespace); the =*log*= drain is C1112's                                  |
+| Quarantined extension not called again            | Met    | =repeated_faults_quarantine_the_namespace_for_the_session=, =a_late_success_keeps_the_latch_and_held_admission_is_refused=                                 |
+| Interruptible settings only (review point 1)      | Met    | =only_interruptible_components_are_installed=, =the_runtime_refuses_settings_it_cannot_interrupt=                                                          |
+| Statistics show the call attributed               | Met    | =a_guest_call_is_a_worker_task_attributed_to_its_extension=, =guest_code_tasks_are_attributed_to_their_extension=                                          |
+| Warm instantiation plus a trivial call            | Shown  | p50 2.0 µs, p90 2.1 µs through the full wrapper (C1095: 2.7 to 2.9 µs without the wrapper); evidence, not a floor                                          |
+| Checks, including the =ext= feature build         | Met    | fmt, clippy with =-D warnings= default and with =ext= and =cranelift=, extension tests, workspace tests on the rebased tip                                 |
+
+Wall-time evidence, release build, run with the =ext::tests::evidence=
+ignored tests (command in their module comment), load average 0.8 to 0.9.
+The gate evidence is the run pinned to two cores (=taskset -c 19,20=), so the
+test thread, the worker and the ticker do not share one core:
+
+| Measurement (two cores)                    | p10      | p50      | p90      | Max      |
+|--------------------------------------------+----------+----------+----------+----------|
+| Deadline to return, runaway guest, 50 runs | 34.8 µs  | 310.2 µs | 625.0 µs | 738.6 µs |
+| Job drop to return, runaway guest, 50 runs | 508.5 µs | 548.5 µs | 718.1 µs | 750.5 µs |
+
+| UI lag per round (two cores, six rounds) | Medians        | Highest p90 |
+|------------------------------------------+----------------+-------------|
+| Runaway guest on a worker                | 3.1 to 5.2 µs  | 20.9 µs     |
+| Native spin on a worker                  | 2.4 to 2.9 µs  | 5.3 µs      |
+| No worker                                | 4.7 to 20.0 µs | 21.1 µs     |
+
+Both overshoots fall within one 1 ms tick, as the ticker's design predicts
+(the next epoch check after the deadline or the cancellation). Under a
+runaway guest the UI lag median sits 0.5 to 2.5 µs above the native spin and
+at or below the no-load arm, whose idle cores sleep more deeply (the same
+pattern as C1095).
+
+The earlier run pinned to one core is not gate evidence. There the test
+thread, the worker and the ticker share core 19, so their wakeups correlate:
+the job drop nearly always landed just before a tick, giving a misleading
+drop-to-return median of 2.9 µs. Its deadline-to-return maximum was 1,062 µs
+and its warm-call figure is the one in the gate table. Both runs also
+reported a low tick count during the idle test's calls (12 and 14 for ten
+5 ms calls): that was a harness flaw, not ticker starvation. Each runaway call
+is a fault, so the third quarantined the shared namespace and the remaining
+seven were refused at admission. The harness now installs a namespace per
+call; the idle figure, zero ticks over 2 s, is unaffected.
+
+Deviations from the revised plan:
+- Fault reports and quarantine landed with the host and call wrapper in one
+  commit; the code is one unit.
+- The memory limiter limits memory only; tables stay within the pool's
+  per-table limit rather than gaining a new limit.
+- The ticker-only commit was staged from a hand-built =src/ext.rs=; its
+  code matches the tip, which passed every check.
+- The ticker rereads its predicates just before parking (a separate fix):
+  the test hook's channel wait consumed the park token in one test run.
+
+Open for C1112: the session field holding the host, draining =Report= into
+=*log*= with the existing =push_error= and =push_warning=, the
+unrelated-input-turn regression, and removing the module-level
+=expect(dead_code)= in =src/ext.rs= and on =trace_extension_task=.
