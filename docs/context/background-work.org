@@ -182,7 +182,7 @@ pool job under its own =pere-…= name. A
 running submits one pool job, which takes the waiting requests until none is
 left and returns its thread. Threads that live as long as something the
 session keeps stay dedicated: service jobs (=spawn_service=, including the
-awaited external editor, tmux picker and each source interpretation's syntax actor), the LSP connection reader (=spawn_dedicated=), the terminal watch
+awaited external editor, tmux picker and each source interpretation's syntax actor), the LSP connection reader and the extension host's epoch ticker (=spawn_dedicated=; the ticker parks while no guest call runs), the terminal watch
 and the disk log writer. The external opener shares the editor controller's
 running =Handoff= lifecycle, using a finite normal-pool job retained by
 session-owned =OpenerRequests= until notification-driven collection. The UI

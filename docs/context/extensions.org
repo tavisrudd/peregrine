@@ -170,6 +170,27 @@ The runtime accepts only interruptible component settings
 (=Settings::interruptible=, the =Deadline= mode): the epoch is the one way to
 end a runaway call, and =Free= code never checks it.
 
+* Epoch ticker
+
+=src/ext/ticker.rs= advances the runtime engine's epoch every millisecond
+(=TICK=) while a guest call is in flight, and parks with no timeout while
+none is, so an idle session never wakes for it. It is one thread
+(=pere-ext-epoch=, started with =spawn_dedicated= when the engine is
+created, inside that worker job). A call holds a =Ticking= guard from before
+instantiation until it returns; the guard that raises the in-flight count
+from zero unparks the thread.
+
+The protocol: the thread publishes its handle before =Ticker::start=
+returns; a guard publishes the count before it unparks; the thread decides
+on predicates (stop flag, count), never on having been woken, and after each
+one-tick wait it rechecks both before ticking, so a call that ended during
+the wait gets no further tick. Dropping the ticker sets the stop flag and
+unparks; nothing joins the thread or waits for it. The thread's state holds
+a clone of the engine and nothing of the host. Its tests hold the thread at
+each decision point through a test-only hook to cover a call armed between
+reading zero and parking, overlapping calls, a last drop racing a new first
+call, and a stop while parked.
+
 * Worker wrapper
 
 =ext::prepare= in =src/ext.rs= runs =ensure_all= as one

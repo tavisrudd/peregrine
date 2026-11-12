@@ -3,6 +3,16 @@
 //! interface, artifact loading and the artifact cache) live in the
 //! `pere-ext` crate; this module adapts them to viewer types such as
 //! [`WorkerJob`].
+// Nothing in the viewer calls the host until the outline capability (C1112).
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the first caller is the outline capability (C1112)"
+    )
+)]
+
+mod ticker;
 
 use std::sync::Arc;
 
@@ -16,10 +26,6 @@ use crate::worker::WorkerJob;
 /// and store them. Nothing runs on the calling thread. Dropping or cancelling
 /// the job skips the compiles not yet started; one already running finishes
 /// and its result is dropped.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the engine card (C1110) is the first caller")
-)]
 pub(crate) fn prepare(
     cache: Arc<ArtifactCache>,
     compiler: Arc<dyn Compile>,
