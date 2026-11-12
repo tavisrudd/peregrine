@@ -3146,8 +3146,12 @@ impl buffer::SelectedView for App {
     fn prepared_action_id(&self, byte: usize) -> Option<u32> {
         self.prepared_action(byte).map(|action| action.id.0)
     }
-    fn prepared_button(&self, byte: usize) -> Option<keymap::Command> {
-        App::prepared_button(self, byte)
+    fn prepared_button(
+        &self,
+        byte: usize,
+        registry: &keymap::registry::Registry,
+    ) -> Option<keymap::Command> {
+        App::prepared_button(self, byte, registry)
     }
     fn inspect_action_at(&mut self, byte: usize) -> bool {
         App::inspect_action_at(self, byte)
@@ -4228,7 +4232,7 @@ fn selected_body_mouse(
                 == Some(ViewCommand::InspectAction)
         }) {
             // A button runs its named command as a key bound to that command would.
-            if let Some(command) = view.prepared_button(byte) {
+            if let Some(command) = view.prepared_button(byte, &runtime.registry) {
                 runtime.frame.input.deferred_command = Some(command);
                 runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                     KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
@@ -5355,12 +5359,7 @@ fn poll_frontend_requests(
                     {
                         completed = Some(InteractionOutcome::Failed);
                         service.reply(&request.id, Err("viewer is busy".into()));
-                    } else if let Some(command) = keymap::Command::named()
-                        .chain(crate::mode::commands().map(keymap::Command::SetMajorMode))
-                        .find(|candidate| {
-                            candidate.identity().render(NameDisplay::Qualified) == command
-                        })
-                    {
+                    } else if let Some(command) = runtime.registry.lookup(&command) {
                         completed = None;
                         if let Some(context) = queued.context {
                             runtime

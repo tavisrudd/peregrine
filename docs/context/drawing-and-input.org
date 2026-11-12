@@ -1099,7 +1099,34 @@ Tree-only views and viewport previews answer with their selected position.
   =search_ui::insert_query= consumes typed or pasted insertion input once;
   adapters retain refresh and acceptance effects. Missing input inserts nothing.
 - =src/tui/keymap/registry.rs=: who registers each named command. The
-  global registry, each major mode (its descriptor's =commands= in
+  session owns one immutable =Registry= snapshot, separate from the binding
+  trees. Its qualified-name index serves scripting and prepared buttons;
+  help and M-x borrow the same snapshot through the keymap. Built-in rows
+  seed that index once through =builtin_commands=; runtime name lookup uses
+  =Registry::lookup=.
+  An =ExtensionNamespace= handle claims one unique non-core root in one
+  session. =Keymap::register_commands= validates every name and binding in
+  a batch, including internal collisions, before publishing records or
+  changing bindings. Names and descriptors live until process exit; there
+  is no unloading or registration after sharing the snapshot.
+  [[file:../../notes/C1115/index.org][C1115]] supplies the first production
+  registrar through its manifest loader.
+  =Command::Registered= retains a copyable descriptor reference. Its
+  =InteractiveSpec= declares requirements over existing =CommandContext=
+  facts and standalone-pick eligibility. Keys and named invocation recheck
+  those requirements at the shared executor. Native bodies use the existing
+  route signature; typed guest exports are explicitly unsupported until
+  [[file:../../notes/C1113/index.org][C1113]] and
+  [[file:../../notes/C1115/index.org][C1115]] connect execution and effects.
+  Cross-session references, unmet
+  requirements and unsupported guests use =CommandRefusal= through the
+  existing rejection capture and log. Ownership checks compare the session
+  token without a catalog scan. Warm registered binding resolution,
+  capability checks and prepared-button name lookup allocate nothing.
+  Registered major-mode loading, name serialization and help groups remain
+  later slices of [[file:../../notes/C1200/index.org][C1200]]; minor modes and
+  contexts remain [[file:../../notes/C1201/index.org][C1201]].
+  The built-in global registrar, each major mode (its descriptor's =commands= in
   =src/mode.rs=, beside =keys=) and each minor mode (=Mode::rows=) own a
   static slice of commands. A window's registrars (=CommandStack=) are its
   active minor modes, innermost first, then its major mode's lineage, then

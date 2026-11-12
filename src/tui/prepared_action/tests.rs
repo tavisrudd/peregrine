@@ -92,6 +92,9 @@ impl ActionProvider for Automatic {
     }
 }
 fn automatic_host(width: usize) -> App {
+    action_host(width, Arc::new(Automatic))
+}
+fn action_host(width: usize, provider: Arc<dyn ActionProvider>) -> App {
     let mut projection = crate::org_node::write_blocks(
         &[crate::org_node::OrgBlock::StyledLiteral(vec![
             crate::org_node::StyledLine {
@@ -109,7 +112,7 @@ fn automatic_host(width: usize) -> App {
         ])],
         100,
     );
-    projection.actions.provider = Some(Arc::new(Automatic));
+    projection.actions.provider = Some(provider);
     let document = crate::mode::inspection_document(projection).unwrap();
     App::from_document(
         &document,
@@ -667,4 +670,36 @@ fn nested_explicit_action_provider_keeps_its_authority() {
     })
     .wait_result()
     .unwrap();
+}
+
+struct Button;
+impl ActionProvider for Button {
+    fn button(&self, _: ActionId) -> Option<&str> {
+        Some("ext/hello")
+    }
+    fn prepare(&self, action: ActionId, permit: &WorkerPermit) -> Result<ActionDocument, String> {
+        Nested.prepare(action, permit)
+    }
+}
+
+#[test]
+fn prepared_buttons_borrow_the_session_registry_without_formatting() {
+    use crate::tui::keymap::registry::{tests::registered_keymap, Registry};
+    let (keymap, command) = registered_keymap();
+    let mut host = action_host(100, Arc::new(Button));
+    point_at_action(&mut host, 0, 0);
+    assert_eq!(
+        host.prepared_button_at_point(keymap.registry()),
+        Some(command)
+    );
+    assert_eq!(host.prepared_button_at_point(&Registry::default()), None);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(
+                host.prepared_button_at_point(keymap.registry()),
+                Some(command)
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
 }

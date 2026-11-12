@@ -26,16 +26,6 @@ impl Namespace {
     pub(crate) const fn new(path: &'static [&'static str]) -> Self {
         Self(path)
     }
-
-    /// The path without its leading `core` segment: what a place that
-    /// drops `core/` shows. Only `core` is dropped, only at the root:
-    /// `core/org` becomes `org`, and `ext/core` stays.
-    fn without_core(self) -> &'static [&'static str] {
-        match self.0.split_first() {
-            Some((&"core", rest)) => rest,
-            _ => self.0,
-        }
-    }
 }
 
 /// How a place that shows names writes them. Every stored, compared and
@@ -54,9 +44,14 @@ impl NameDisplay {
     /// The one function that writes a name: the namespace's segments, then
     /// `local`, joined by `/`.
     pub(crate) fn render(self, namespace: Namespace, local: &str) -> String {
-        let path = match self {
-            Self::Qualified => namespace.0,
-            Self::DropCore => namespace.without_core(),
+        self.render_path(namespace.0, local)
+    }
+
+    /// The same rendering before a registration's namespace is interned.
+    pub(crate) fn render_path(self, path: &[&str], local: &str) -> String {
+        let path = match (self, path.split_first()) {
+            (Self::DropCore, Some((&"core", rest))) => rest,
+            _ => path,
         };
         let mut name = String::new();
         for segment in path {
@@ -65,6 +60,57 @@ impl NameDisplay {
         }
         name.push_str(local);
         name
+    }
+}
+
+/// Session-lifetime storage for non-built-in names. Records are never unloaded;
+/// command references may outlive a registry snapshot, just like static modes.
+#[derive(Default)]
+pub(crate) struct Interner {
+    texts: std::collections::HashSet<&'static str>,
+    paths: std::collections::HashSet<&'static [&'static str]>,
+}
+
+impl Interner {
+    pub(crate) fn text(&mut self, text: &str) -> &'static str {
+        if let Some(stored) = self.texts.get(text) {
+            return stored;
+        }
+        let stored = Box::leak(text.to_owned().into_boxed_str());
+        self.texts.insert(stored);
+        stored
+    }
+
+    pub(crate) fn validate_namespace(path: &[&str]) -> Result<(), String> {
+        if path.is_empty() || path[0] == "core" {
+            return Err("an extension needs its own non-core namespace".into());
+        }
+        for segment in path {
+            Self::validate_local(segment)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_local(text: &str) -> Result<(), String> {
+        if text.is_empty()
+            || text
+                .chars()
+                .any(|ch| ch == '/' || ch.is_whitespace() || ch.is_control())
+        {
+            return Err(format!("invalid name segment {text:?}"));
+        }
+        Ok(())
+    }
+
+    /// Call only after validating the complete registration.
+    pub(crate) fn namespace(&mut self, path: &[&str]) -> Namespace {
+        let segments: Vec<_> = path.iter().map(|segment| self.text(segment)).collect();
+        if let Some(stored) = self.paths.get(segments.as_slice()) {
+            return Namespace(stored);
+        }
+        let stored = Box::leak(segments.into_boxed_slice());
+        self.paths.insert(stored);
+        Namespace(stored)
     }
 }
 

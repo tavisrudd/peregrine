@@ -46,7 +46,7 @@ fn entries(keymap: &Keymap, context: &CommandContext, history: &[String]) -> Vec
         context.hosted_mode,
         BindingInputs::Keyboard,
     );
-    let stack = super::keymap::registry::CommandStack::new(context);
+    let stack = super::keymap::registry::CommandStack::new(context, keymap.registry());
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
     let mut entries: Vec<Entry> = Vec::new();
     for command in stack.commands().chain(modes) {

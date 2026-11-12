@@ -1,5 +1,6 @@
 //! Who registers each named command: the global registry, a major mode or
-//! a minor mode. Each registrar owns one static slice of commands; a major
+//! a minor mode. Built-in registrars own static slices; the session snapshot
+//! adds registered command records. A major
 //! mode's is its descriptor's `commands`, beside its `keys`. A window's
 //! registered commands are its active minor modes', then its major mode's
 //! lineage innermost first, then [`GLOBAL`]; `M-x` and `*help*` read them
@@ -11,9 +12,228 @@
 
 use super::super::commands::{self as routes, Executed};
 use super::super::frame_state::SessionRuntime;
-use super::{Command, CommandContext, Mode};
-use crate::command_name::NameDisplay;
+use super::{Command, CommandContext, CommandName, KeyChord, Mode};
+use crate::command_name::{Interner, NameDisplay};
 use crate::mode::MajorMode;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// The session's command records and the index of their qualified names.
+/// Binding trees borrow this same immutable snapshot; they do not own records.
+pub(crate) struct Registry {
+    names: Interner,
+    identity: Arc<()>,
+    roots: HashSet<&'static str>,
+    by_name: HashMap<String, Command>,
+    commands: Vec<Command>,
+    globals: Vec<Command>,
+}
+
+impl Default for Registry {
+    fn default() -> Self {
+        let commands: Vec<_> = builtin_commands()
+            .chain(crate::mode::commands().map(Command::SetMajorMode))
+            .collect();
+        let by_name = commands
+            .iter()
+            .map(|command| (command.identity().render(NameDisplay::Qualified), *command))
+            .collect();
+        Self {
+            names: Interner::default(),
+            identity: Arc::new(()),
+            roots: HashSet::new(),
+            by_name,
+            commands,
+            globals: Vec::new(),
+        }
+    }
+}
+
+/// A registrar's authority over one unique top-level namespace in one session.
+/// The first production issuer is C1115's manifest loader.
+pub(in crate::tui) struct ExtensionNamespace {
+    identity: Arc<()>,
+    root: &'static str,
+}
+
+/// Requirements use the same immutable facts as built-in availability.
+#[derive(Clone, Copy, Debug)]
+#[allow(dead_code)] // C1115 maps manifest requirements to these existing facts.
+pub(in crate::tui) enum Requirement {
+    WindowInput,
+    Document,
+    Outline,
+    Links,
+    SurveyWrite,
+    Reload,
+    ModeUpdate,
+    Editor,
+    FileInfo,
+    MultipleWindows,
+    CanSplit,
+    Narrowed,
+    TreeVisible,
+}
+
+/// A registered command's capability declaration and invocation policy.
+#[derive(Clone, Debug)]
+pub(in crate::tui) struct InteractiveSpec {
+    pub requires: Vec<Requirement>,
+    pub standalone_pick: bool,
+}
+
+impl Default for InteractiveSpec {
+    fn default() -> Self {
+        Self {
+            requires: vec![Requirement::WindowInput],
+            standalone_pick: false,
+        }
+    }
+}
+
+impl InteractiveSpec {
+    pub(in crate::tui) fn available(&self, context: &CommandContext) -> bool {
+        self.requires
+            .iter()
+            .all(|requirement| context.supports(*requirement))
+    }
+}
+
+/// Opaque guest function identity. Execution/effects belong to C1113/C1115.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) struct GuestExport {
+    pub component: u32,
+    pub function: u32,
+}
+
+#[derive(Clone, Copy)]
+#[allow(dead_code)] // Native/guest registrars first arrive on C1115.
+pub(in crate::tui) enum CommandBody {
+    Native(Route),
+    GuestExport(GuestExport),
+}
+
+pub(crate) struct CommandDescriptor {
+    session: Arc<()>,
+    pub(in crate::tui) name: CommandName,
+    pub(in crate::tui) doc: &'static str,
+    pub(in crate::tui) interactive: InteractiveSpec,
+    pub(in crate::tui) body: CommandBody,
+}
+
+impl PartialEq for CommandDescriptor {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+impl Eq for CommandDescriptor {}
+impl std::fmt::Debug for CommandDescriptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name.render(NameDisplay::Qualified))
+    }
+}
+
+/// One load-time record and optional global binding, validated as a batch.
+pub(in crate::tui) struct CommandSpec<'a> {
+    pub namespace: &'a [&'a str],
+    pub local: &'a str,
+    pub doc: &'a str,
+    pub interactive: InteractiveSpec,
+    pub body: CommandBody,
+    pub binding: Option<&'a str>,
+}
+
+impl Registry {
+    #[allow(dead_code)] // C1115 consumes the complete session catalog.
+    pub(in crate::tui) fn commands(&self) -> impl Iterator<Item = Command> + '_ {
+        self.commands.iter().copied()
+    }
+
+    pub(in crate::tui) fn owns(&self, descriptor: &CommandDescriptor) -> bool {
+        Arc::ptr_eq(&self.identity, &descriptor.session)
+    }
+
+    pub(in crate::tui) fn lookup(&self, qualified: &str) -> Option<Command> {
+        self.by_name.get(qualified).copied()
+    }
+
+    /// Claim once per extension before the snapshot is shared. C1115 supplies
+    /// the manifest's root; a handle cannot register in another session.
+    #[allow(dead_code)] // First production registrar is C1115.
+    pub(in crate::tui) fn claim_namespace(
+        &mut self,
+        root: &str,
+    ) -> Result<ExtensionNamespace, String> {
+        Interner::validate_namespace(&[root])?;
+        if self.roots.contains(root) {
+            return Err(format!("namespace {root} is already owned"));
+        }
+        let root = self.names.text(root);
+        self.roots.insert(root);
+        Ok(ExtensionNamespace {
+            identity: self.identity.clone(),
+            root,
+        })
+    }
+
+    /// Validate every name and binding before interning or publishing anything.
+    #[allow(dead_code)] // First production registrar is C1115.
+    pub(in crate::tui) fn register_commands(
+        &mut self,
+        owner: &ExtensionNamespace,
+        specs: &[CommandSpec<'_>],
+    ) -> Result<Vec<(Command, Vec<KeyChord>)>, String> {
+        if !Arc::ptr_eq(&self.identity, &owner.identity) {
+            return Err("namespace belongs to another session".into());
+        }
+        let mut names = HashSet::new();
+        let mut bindings = HashSet::new();
+        let mut validated = Vec::with_capacity(specs.len());
+        for spec in specs {
+            Interner::validate_namespace(spec.namespace)?;
+            Interner::validate_local(spec.local)?;
+            if spec.doc.trim().is_empty() {
+                return Err("a registered command needs documentation".into());
+            }
+            if spec.namespace[0] != owner.root {
+                return Err("namespace is outside the extension's root".into());
+            }
+            let qualified = NameDisplay::Qualified.render_path(spec.namespace, spec.local);
+            if self.by_name.contains_key(&qualified) || !names.insert(qualified.clone()) {
+                return Err(format!("{qualified} is already registered"));
+            }
+            let keys = spec
+                .binding
+                .map(super::kbd)
+                .transpose()?
+                .unwrap_or_default();
+            if spec.binding.is_some() && (keys.is_empty() || !bindings.insert(keys.clone())) {
+                return Err("empty or repeated binding in registration".into());
+            }
+            validated.push((qualified, keys));
+        }
+        let mut registered = Vec::with_capacity(specs.len());
+        for (spec, (qualified, keys)) in specs.iter().zip(validated) {
+            let name = CommandName {
+                namespace: self.names.namespace(spec.namespace),
+                mode: None,
+                short: self.names.text(spec.local),
+            };
+            let command = Command::Registered(Box::leak(Box::new(CommandDescriptor {
+                session: self.identity.clone(),
+                name,
+                doc: self.names.text(spec.doc),
+                interactive: spec.interactive.clone(),
+                body: spec.body,
+            })));
+            self.by_name.insert(qualified, command);
+            self.commands.push(command);
+            self.globals.push(command);
+            registered.push((command, keys));
+        }
+        Ok(registered)
+    }
+}
 
 /// A body that runs a command in place of the executor's shared match.
 pub(in crate::tui) type Route = fn(&mut SessionRuntime, Command) -> Executed;
@@ -133,10 +353,9 @@ impl Mode {
     }
 }
 
-/// Every registered command, for lookup by name (scripting and prepared
-/// buttons): [`GLOBAL`], each major mode's own (not inherited) commands,
-/// then each minor mode's; a command several registrars own repeats.
-pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
+/// Built-in seed inventory: global, major and minor registrar rows, retaining
+/// repetitions. Runtime name consumers use the session's qualified-name index.
+pub(in crate::tui) fn builtin_commands() -> impl Iterator<Item = Command> {
     GLOBAL
         .iter()
         .chain(crate::mode::MODES.iter().flat_map(|mode| mode.commands))
@@ -146,14 +365,21 @@ pub(in crate::tui) fn every_command() -> impl Iterator<Item = Command> {
 
 /// The body that runs `command` in place of the executor's shared match.
 /// It does not depend on the window.
-pub(in crate::tui) fn route(command: Command) -> Option<Route> {
+pub(in crate::tui) fn route(command: Command) -> Option<CommandBody> {
+    if let Command::Registered(descriptor) = command {
+        return Some(descriptor.body);
+    }
     let routed = |(owned, run): &(Command, Route)| (*owned == command).then_some(*run);
-    ROUTES.iter().find_map(routed).or_else(|| {
-        MODE_ROUTES
-            .iter()
-            .find(|(mode, _)| mode.rows().contains(&command))
-            .map(|(_, run)| *run)
-    })
+    ROUTES
+        .iter()
+        .find_map(routed)
+        .or_else(|| {
+            MODE_ROUTES
+                .iter()
+                .find(|(mode, _)| mode.rows().contains(&command))
+                .map(|(_, run)| *run)
+        })
+        .map(CommandBody::Native)
 }
 
 /// Where `command` works when it is not global, for a message that names
@@ -182,13 +408,14 @@ pub(in crate::tui) fn owner(command: Command) -> Option<String> {
 /// [`GLOBAL`]. Buffer-local minor modes count whenever they are on, not only
 /// when their keymap wins: the tree's focus does not hide the survey's
 /// commands from `M-x`.
-pub(in crate::tui) struct CommandStack {
+pub(in crate::tui) struct CommandStack<'a> {
     major: &'static MajorMode,
     minors: Vec<Mode>,
+    registered: &'a [Command],
 }
 
-impl CommandStack {
-    pub(in crate::tui) fn new(context: &CommandContext) -> Self {
+impl<'a> CommandStack<'a> {
+    pub(in crate::tui) fn new(context: &CommandContext, registry: &'a Registry) -> Self {
         let minibuffer = context.hosted_mode.is_some()
             || context.native_search.is_some()
             || context.entries_live;
@@ -205,6 +432,7 @@ impl CommandStack {
         Self {
             major: context.mode,
             minors: minors.into_iter().flatten().collect(),
+            registered: &registry.globals,
         }
     }
 
@@ -218,6 +446,7 @@ impl CommandStack {
             .chain(self.major.registered())
             .chain(std::iter::once(GLOBAL))
             .flat_map(|rows| rows.iter().copied())
+            .chain(self.registered.iter().copied())
     }
 
     /// Whether a registrar of this window owns `command`.
@@ -228,4 +457,4 @@ impl CommandStack {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::tui) mod tests;

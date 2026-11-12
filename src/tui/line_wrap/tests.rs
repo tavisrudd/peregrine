@@ -9,7 +9,9 @@ fn commands_are_named_and_follow_the_mode_projection_capability() {
         (Command::ToggleLineWrap, "core/toggle-line-wrap"),
         (Command::LineWrapReset, "core/line-wrap-reset"),
     ] {
-        assert!(Command::named().any(|candidate| candidate == command));
+        assert!(
+            crate::tui::keymap::registry::builtin_commands().any(|candidate| candidate == command)
+        );
         assert_eq!(command.identity().render(NameDisplay::Qualified), name);
         for mode in [&FUNDAMENTAL_MODE, &RUST_MODE, &YAML_MODE] {
             let mut context = CommandContext::for_mode(mode);

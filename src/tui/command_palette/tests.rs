@@ -364,7 +364,7 @@ fn availability_inventory_checks_allocate_nothing() {
     use crate::alloc_count::count_allocations;
     let context = super::CommandContext::for_mode(&ORG_MODE);
     let check = || {
-        ViewCommand::named()
+        crate::tui::keymap::registry::builtin_commands()
             .chain(crate::mode::commands().map(ViewCommand::SetMajorMode))
             .filter(|command| command.available(&context))
             .count()
@@ -773,10 +773,11 @@ fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
     let keymap = Keymap::document_defaults();
     let palette = palette_for(&ORG_MODE);
     let context = super::CommandContext::for_mode(&ORG_MODE);
-    let listed: Vec<_> = crate::tui::keymap::registry::CommandStack::new(&context)
-        .commands()
-        .filter(|command| command.available(&context))
-        .collect();
+    let listed: Vec<_> =
+        crate::tui::keymap::registry::CommandStack::new(&context, keymap.registry())
+            .commands()
+            .filter(|command| command.available(&context))
+            .collect();
     assert!(listed.contains(&ViewCommand::OrgCycle));
     for command in &listed {
         let name = command.identity().render(NameDisplay::DropCore);
@@ -1170,4 +1171,91 @@ fn key_column_omits_mouse_bindings_that_help_keeps() {
     assert!(help.contains(pointer), "{help}");
     assert!(help.contains("<modeline-filename> <mouse-motion>"));
     assert!(help.contains("C-c C-x m"));
+}
+
+/// C1097: every built-in's `*help*` text and `M-x` candidates, written to
+/// the file `PERE_NAME_DUMP` names, so two revisions' output can be diffed
+/// byte for byte. Ignored: it is a comparison aid, not a check.
+#[test]
+#[ignore]
+fn dump_builtin_help_and_palette() {
+    use std::fmt::Write as _;
+    let Some(path) = std::env::var_os("PERE_NAME_DUMP") else {
+        return;
+    };
+    let keymap = Keymap::document_defaults();
+    let mut out = String::new();
+    for &mode in crate::mode::MODES {
+        let qualified = mode.name.render(NameDisplay::Qualified);
+        let help = crate::tui::help::help_source(&keymap, mode).text;
+        writeln!(out, "=== help {qualified}\n{help}").unwrap();
+        type Adjust = fn(&mut crate::tui::keymap::CommandContext);
+        let variants: [(&str, Adjust); 5] = [
+            ("plain", |_| {}),
+            ("tree", |context| context.tree_focused = true),
+            ("survey", |context| context.survey_active = true),
+            ("picker", |context| context.picker_active = true),
+            ("windows", |context| {
+                context.multiple_windows = true;
+                context.can_split = true;
+                context.narrowed = true;
+                context.link_preview_supported = true;
+                context.anchor_supported = true;
+            }),
+        ];
+        for (label, adjust) in variants {
+            let mut context = crate::tui::keymap::CommandContext::for_mode(mode);
+            adjust(&mut context);
+            writeln!(out, "=== M-x {qualified} {label}").unwrap();
+            for entry in super::entries(&keymap, &context, &[]) {
+                writeln!(
+                    out,
+                    "{}\t{}\t{}\t{}",
+                    entry.name,
+                    entry.qualified(),
+                    entry.binding,
+                    entry.detail
+                )
+                .unwrap();
+            }
+        }
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+#[test]
+fn registry_snapshot_supplies_help_palette_and_eligibility() {
+    use crate::tui::keymap::registry::{
+        tests::{registered_keymap, spec},
+        Requirement,
+    };
+    let (keymap, hello) = registered_keymap();
+    let context = super::CommandContext::for_mode(&ORG_MODE);
+    let palette = CommandPalette::for_context(&keymap, &context, &[]);
+    let entry = palette
+        .entries
+        .iter()
+        .find(|entry| entry.command == hello)
+        .unwrap();
+    assert_eq!(entry.name, "ext/hello");
+    assert_eq!(entry.binding, "C-c h");
+    let help = crate::tui::help::help_source(&keymap, &ORG_MODE).text;
+    assert!(help.contains("ext/hello") && help.contains(hello.doc()));
+    assert_eq!(
+        keymap.registry().lookup("core/org-mode"),
+        Some(ViewCommand::SetMajorMode(&ORG_MODE))
+    );
+    let mut keymap = Keymap::document_defaults();
+    let owner = keymap.claim_namespace("ext").unwrap();
+    let mut needs_link = spec("needs-link");
+    needs_link.interactive.requires.push(Requirement::Links);
+    let command = keymap.register_commands(&owner, &[needs_link]).unwrap()[0];
+    let mut context = context;
+    context.link_supported = false;
+    let palette = CommandPalette::for_context(&keymap, &context, &[]);
+    assert!(!palette.entries.iter().any(|entry| entry.command == command));
+    assert!(!palette.accepts(command, &context));
+    context.link_supported = true;
+    let palette = CommandPalette::for_context(&keymap, &context, &[]);
+    assert!(palette.accepts(command, &context));
 }

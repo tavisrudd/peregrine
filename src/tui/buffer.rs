@@ -596,7 +596,11 @@ pub(super) trait SelectedView:
         None
     }
     /// The named command a button action at `byte` runs.
-    fn prepared_button(&self, _byte: usize) -> Option<super::keymap::Command> {
+    fn prepared_button(
+        &self,
+        _byte: usize,
+        _registry: &super::keymap::registry::Registry,
+    ) -> Option<super::keymap::Command> {
         None
     }
     /// Open the inspection of the action at `byte`; true when it shows.

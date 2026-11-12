@@ -17,6 +17,15 @@ pub(super) enum Reason {
     Cursor(Unavailable),
     PointUnprovedAfterRefresh,
     StoreLink(&'static str),
+    Command(CommandRefusal),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum CommandRefusal {
+    UnmetInteractiveRequirement,
+    CrossSessionReference,
+    UnsupportedGuestBody,
 }
 
 #[derive(Debug, PartialEq, Serialize)]

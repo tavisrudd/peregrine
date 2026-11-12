@@ -106,7 +106,9 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
             let mut nav = Navigation::new(app, None, false, path.to_owned());
             let screen = ScreenSize { width, height: 24 };
             for command in [ViewCommand::FoldEntry, ViewCommand::UnfoldEntry] {
-                assert!(ViewCommand::named().any(|named| named == command));
+                assert!(
+                    crate::tui::keymap::registry::builtin_commands().any(|named| named == command)
+                );
             }
             assert!(run_visibility_command(
                 &mut nav,

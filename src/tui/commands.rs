@@ -56,9 +56,45 @@ pub(super) fn execute(
     if let Some(turn) = view::viewport_preview(command, inv, ex.runtime) {
         return Ok(Some(turn));
     }
-    // A body a registrar supplies runs in place of the shared match below.
-    if let Some(route) = keymap::registry::route(command) {
-        return route(ex.runtime, command);
+    if let Registered(descriptor) = command {
+        use interaction_diagnostics::CommandRefusal;
+        let refusal = if !ex.runtime.registry.owns(descriptor) {
+            Some(CommandRefusal::CrossSessionReference)
+        } else if !command.available(&command_context(ex.runtime)) {
+            Some(CommandRefusal::UnmetInteractiveRequirement)
+        } else {
+            None
+        };
+        if let Some(reason) = refusal {
+            interaction_diagnostics::reject(
+                ex.runtime,
+                command,
+                interaction_diagnostics::Reason::Command(reason),
+                "Command is unavailable here",
+                None,
+            );
+            return Ok(Some(Redraw));
+        }
+    }
+    // All routed bodies, built-in or registered, have one execution boundary.
+    if let Some(body) = keymap::registry::route(command) {
+        return match body {
+            keymap::registry::CommandBody::Native(run) => run(ex.runtime, command),
+            keymap::registry::CommandBody::GuestExport(export) => {
+                interaction_diagnostics::reject(
+                    ex.runtime,
+                    command,
+                    interaction_diagnostics::Reason::Command(
+                        interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
+                    ),
+                    "Guest command unavailable",
+                    Some(
+                        serde_json::json!({"component": export.component, "function": export.function}),
+                    ),
+                );
+                Ok(Some(Redraw))
+            }
+        };
     }
     let runtime = &mut *ex.runtime;
     match command {
@@ -741,7 +777,11 @@ mod view {
     }
 
     pub(in crate::tui) fn inspect_action(runtime: &mut SessionRuntime, _: ViewCommand) -> Executed {
-        if let Some(command) = runtime.navigation.app.prepared_button_at_point() {
+        if let Some(command) = runtime
+            .navigation
+            .app
+            .prepared_button_at_point(&runtime.registry)
+        {
             runtime.frame.input.deferred_command = Some(command);
             runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                 KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),

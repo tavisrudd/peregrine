@@ -132,11 +132,12 @@ fn contexts(mode: &'static MajorMode) -> Vec<(&'static str, CommandContext)> {
 /// command `M-x` may run is registered by the window's stack.
 #[test]
 fn registration_hides_no_command_m_x_can_run() {
+    let registry = Registry::default();
     let mut lost = Vec::new();
     let mut checked = 0;
     for &mode in MODES {
         for (state, context) in contexts(mode) {
-            let stack = CommandStack::new(&context);
+            let stack = CommandStack::new(&context, &registry);
             for command in Command::all() {
                 if command.available(&context) && !unregistered_by_design(command) {
                     checked += 1;
@@ -153,7 +154,8 @@ fn registration_hides_no_command_m_x_can_run() {
 
 #[test]
 fn foreign_major_mode_commands_are_not_registered() {
-    let stack = |mode| CommandStack::new(&CommandContext::for_mode(mode));
+    let registry = Registry::default();
+    let stack = |mode| CommandStack::new(&CommandContext::for_mode(mode), &registry);
     let (rust, org) = (stack(&RUST_MODE), stack(&ORG_MODE));
     let (markdown, directory) = (stack(&MARKDOWN_MODE), stack(&DIRECTORY_MODE));
     for command in [
@@ -182,7 +184,7 @@ fn foreign_major_mode_commands_are_not_registered() {
     let mut survey = CommandContext::for_mode(&ORG_MODE);
     survey.survey_active = true;
     survey.tree_focused = true;
-    let survey = CommandStack::new(&survey);
+    let survey = CommandStack::new(&survey, &registry);
     assert!(survey.registers(Command::SurveyYes) && survey.registers(Command::CancelTree));
 }
 
@@ -249,4 +251,176 @@ fn every_row_of_a_routed_minor_mode_has_a_route() {
     for command in [Command::SurveyYes, Command::SurveyPreviousUnanswered] {
         assert!(route(command).is_some(), "{command:?}");
     }
+}
+
+pub(in crate::tui) fn native_runs(runtime: &SessionRuntime) -> usize {
+    runtime
+        .messages
+        .entries()
+        .filter(|entry| {
+            matches!(&entry.kind, crate::tui::message_log::EntryKind::Notice { text }
+            if text.starts_with("Registered run "))
+        })
+        .count()
+}
+
+fn native_echo(runtime: &mut SessionRuntime, _: Command) -> routes::Executed {
+    let text = format!("Registered run {}", native_runs(runtime) + 1);
+    runtime.messages.push(text.clone());
+    runtime.navigation.echo(text);
+    Ok(Some(crate::tui::frame_state::Turn::Redraw))
+}
+
+pub(in crate::tui) fn spec(local: &str) -> CommandSpec<'_> {
+    CommandSpec {
+        namespace: &["ext"],
+        local,
+        doc: "Run the registered test command.",
+        interactive: InteractiveSpec::default(),
+        body: CommandBody::Native(native_echo),
+        binding: None,
+    }
+}
+
+pub(in crate::tui) fn registered_keymap() -> (Keymap, Command) {
+    let mut keymap = Keymap::document_defaults();
+    let owner = keymap.claim_namespace("ext").unwrap();
+    let mut hello = spec("hello");
+    hello.binding = Some("C-c h");
+    let command = keymap.register_commands(&owner, &[hello]).unwrap()[0];
+    (keymap, command)
+}
+
+#[test]
+fn whole_registration_is_atomic_for_names_and_bindings() {
+    let mut keymap = Keymap::document_defaults();
+    let owner = keymap.claim_namespace("ext").unwrap();
+    let original = keymap.bindings(Scope::Global);
+    let initial = keymap.registry().commands().count();
+    for (local, binding) in [
+        ("ok", "C-"),
+        ("hello", "C-c n"),
+        ("bad/name", "C-c n"),
+        ("bad name", "C-c n"),
+        ("ok", ""),
+        ("ok", "C-c h"),
+    ] {
+        let mut first = spec("hello");
+        first.binding = Some("C-c h");
+        let mut bad = spec(local);
+        bad.binding = Some(binding);
+        assert!(keymap.register_commands(&owner, &[first, bad]).is_err());
+        assert!(keymap.registry().lookup("ext/hello").is_none());
+        assert_eq!(keymap.registry().commands().count(), initial);
+        assert_eq!(keymap.bindings(Scope::Global), original);
+    }
+    let mut first = spec("hello");
+    first.binding = Some("C-c h");
+    let hello = keymap.register_commands(&owner, &[first]).unwrap()[0];
+    assert_eq!(keymap.registry().lookup("ext/hello"), Some(hello));
+    assert!(keymap.register_commands(&owner, &[spec("hello")]).is_err());
+    assert_eq!(keymap.registry().lookup("ext/hello"), Some(hello));
+}
+
+#[test]
+fn namespace_handles_enforce_unique_roots_and_session_ownership() {
+    let mut keymap = Keymap::document_defaults();
+    for root in ["core", "", "ext/sub", "ext name", "ext\x1b"] {
+        assert!(keymap.claim_namespace(root).is_err());
+    }
+    let owner = keymap.claim_namespace("ext").unwrap();
+    assert!(keymap.claim_namespace("ext").is_err());
+    for path in [&["core"][..], &["other"][..], &["ext", ""][..]] {
+        let mut bad = spec("hello");
+        bad.namespace = path;
+        assert!(keymap.register_commands(&owner, &[bad]).is_err());
+    }
+    let mut nested = spec("hello");
+    nested.namespace = &["ext", "sub", "core"];
+    let command = keymap.register_commands(&owner, &[nested]).unwrap()[0];
+    assert_eq!(
+        command.identity().render(NameDisplay::Qualified),
+        "ext/sub/core/hello"
+    );
+    let mut other = Keymap::document_defaults();
+    assert!(other.register_commands(&owner, &[spec("hello")]).is_err());
+    let other_owner = other.claim_namespace("ext").unwrap();
+    let other_command = other
+        .register_commands(&other_owner, &[spec("hello")])
+        .unwrap()[0];
+    assert_ne!(command, other_command);
+    let snapshot = keymap.registry().clone();
+    assert!(keymap.register_commands(&owner, &[spec("later")]).is_err());
+    assert!(snapshot.lookup("ext/later").is_none());
+    assert!(other.registry().lookup("ext/sub/core/hello").is_none());
+}
+
+#[test]
+fn registered_keys_and_declared_requirements_allocate_nothing_warm() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    assert_eq!(std::mem::size_of::<Command>(), 16);
+    let (mut keymap, hello) = registered_keymap();
+    let context = CommandContext::for_mode(&ORG_MODE);
+    keymap.set_modes(&ORG_MODE, &[], &[]);
+    let mut press = || {
+        assert_eq!(
+            keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+            super::super::Resolution::Prefix
+        );
+        assert_eq!(
+            keymap.feed(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE)),
+            super::super::Resolution::Command(hello)
+        );
+        assert!(hello.available(&context));
+        assert!(route(hello).is_some());
+    };
+    press();
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..100 {
+            press();
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn interactive_specs_evaluate_existing_capability_facts() {
+    let mut context = CommandContext::for_mode(&ORG_MODE);
+    for requirement in [
+        Requirement::WindowInput,
+        Requirement::Document,
+        Requirement::Outline,
+        Requirement::Links,
+        Requirement::SurveyWrite,
+        Requirement::Reload,
+        Requirement::Editor,
+        Requirement::FileInfo,
+    ] {
+        assert!(InteractiveSpec {
+            requires: vec![requirement],
+            standalone_pick: false
+        }
+        .available(&context));
+    }
+    for requirement in [
+        Requirement::ModeUpdate,
+        Requirement::MultipleWindows,
+        Requirement::CanSplit,
+        Requirement::Narrowed,
+        Requirement::TreeVisible,
+    ] {
+        assert!(!InteractiveSpec {
+            requires: vec![requirement],
+            standalone_pick: false
+        }
+        .available(&context));
+    }
+    context.window_input = false;
+    assert!(!InteractiveSpec::default().available(&context));
+    context = CommandContext::for_mode(&RUST_MODE);
+    assert!(!InteractiveSpec {
+        requires: vec![Requirement::Document],
+        standalone_pick: false
+    }
+    .available(&context));
 }

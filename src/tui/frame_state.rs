@@ -36,6 +36,7 @@ pub(super) enum QuitDecision {
 }
 
 pub(super) struct SessionRuntime {
+    pub registry: std::sync::Arc<keymap::registry::Registry>,
     pub editor: super::external::editor::Controller,
     pub openers: super::external::OpenerRequests,
     pub navigation_defaults: std::sync::Arc<crate::resource::NavigationContext>,

@@ -318,7 +318,18 @@ window owners.
 - [[file-rev:a62d1bc2:src/command_name.rs][src/command_name.rs]]: immutable namespace and qualified name values, with
   the explicit qualified or leading-core-dropping display policy. Major modes,
   xref providers, help and M-x share that rendering contract. Command enumeration
-  and dispatch remain in the TUI keymap.
+  and dispatch remain in the TUI keymap. Its session-lifetime =Interner= stores
+  registered text and namespace paths once; registration validation uses the
+  same name renderer before interning. Each extension owns one unique top-level
+  namespace and may nest beneath it; =core= is reserved for built-ins.
+  The session's immutable =keymap::registry::Registry= snapshot is shared by
+  help, M-x, scripting and prepared buttons. Buttons borrow it at activation
+  rather than retaining another registry on the buffer. Registered command
+  requirements use the same immutable owner facts as built-in availability,
+  and the executor rejects stale session references or unavailable capabilities
+  through the shared typed diagnostic log.
+  [[file:../../notes/C1115/index.org][C1115]] is the first production
+  registrar; guest execution remains unsupported here.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same
   syntax; resource origin and repository selection remain with their callers.

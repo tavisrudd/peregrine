@@ -2202,6 +2202,7 @@ pub(in crate::tui) fn session_around(
     frame.display.requested.height = 30;
     frame.display.surface = ScreenSize { width, height: 30 };
     let mut session = SessionRuntime {
+        registry: frame.input.keymap.registry().clone(),
         editor: Default::default(),
         openers: Default::default(),
         navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {
@@ -2412,6 +2413,7 @@ fn rust_session_from_path(fixture: &Fixture, width: usize, path: PathBuf) -> Ses
     frame.display.requested.height = 30;
     frame.display.surface = ScreenSize { width, height: 30 };
     let mut session = SessionRuntime {
+        registry: frame.input.keymap.registry().clone(),
         editor: Default::default(),
         openers: Default::default(),
         navigation_defaults: std::sync::Arc::new(crate::resource::NavigationContext {

@@ -4244,3 +4244,37 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
         }
     }
 }
+
+/// Runtime command registration uses the existing real-loop fixture. Major
+/// mode registration extends this case in slice 3; no global invocation state.
+#[test]
+fn registered_command_runs_by_key_and_by_m_x() {
+    if !crate::test_fixtures::run_isolated(
+        "tui::tests::loop_harness::registered_command_runs_by_key_and_by_m_x",
+        |_| {},
+    ) {
+        return;
+    }
+    use crate::tui::frame_state::{session, Fixture};
+    use crate::tui::keymap::registry::tests::{native_runs, registered_keymap};
+    let fixture = Fixture::new("registered-command-loop");
+    let path = fixture.path("a.org");
+    std::fs::write(&path, "* Alpha\nBody text.\n").unwrap();
+    let mut runtime = session(&fixture, 100);
+    let (keymap, _) = registered_keymap();
+    runtime.registry = keymap.registry().clone();
+    runtime.frame.input.keymap = keymap;
+    let mut steps = vec![
+        Step::Frame("Alpha"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('c'), KeyModifiers::CONTROL),
+        ),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('h'), KeyModifiers::NONE)),
+        Step::Frame("Registered run 1"),
+    ];
+    steps.extend(named_command_steps("ext/hello"));
+    steps.extend([Step::Frame("Registered run 2"), quit_key()]);
+    let (initialized, _) = run_session_steps(runtime, &path, steps);
+    assert_eq!(native_runs(&initialized.runtime), 2);
+}

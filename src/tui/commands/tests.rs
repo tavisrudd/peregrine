@@ -530,3 +530,142 @@ fn the_hosted_menu_runs_before_the_route() {
     assert!(locals.pending_entries.is_none());
     assert!(!hosted_refuses(&runtime, Command::EnlargeWindow));
 }
+
+fn install_registered(
+    runtime: &mut SessionRuntime,
+    spec: crate::tui::keymap::registry::CommandSpec<'_>,
+) -> Command {
+    let mut keymap = crate::tui::keymap::Keymap::document_defaults();
+    let owner = keymap.claim_namespace("ext").unwrap();
+    let command = keymap.register_commands(&owner, &[spec]).unwrap()[0];
+    runtime.registry = keymap.registry().clone();
+    runtime.frame.input.keymap = keymap;
+    command
+}
+
+fn assert_command_refusal(
+    runtime: &SessionRuntime,
+    expected: crate::tui::interaction_diagnostics::CommandRefusal,
+) {
+    use crate::tui::{interaction_diagnostics::Reason, message_log::EntryKind};
+    let report = runtime
+        .messages
+        .entries()
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::InteractionRejected(report) => Some(report),
+            _ => None,
+        })
+        .last()
+        .expect("typed rejection evidence");
+    assert_eq!(report.reason, Reason::Command(expected));
+    assert!(report.command.starts_with("ext/"));
+    assert!(!report.context["selected_window"].is_null());
+    assert!(!report.context["view"].is_null());
+    assert_eq!(report.file, runtime.navigation.current_path);
+}
+
+#[test]
+fn registered_commands_share_native_routing_and_capability_refusal() {
+    use crate::tui::keymap::registry::{
+        tests::{native_runs, spec},
+        Requirement,
+    };
+    for source in [false, true] {
+        let fixture = Fixture::new("registered-execution");
+        let mut runtime = if source {
+            rust_session(&fixture, 100)
+        } else {
+            session(&fixture, 100)
+        };
+        let mut needs_document = spec("document");
+        needs_document
+            .interactive
+            .requires
+            .push(Requirement::Document);
+        let command = install_registered(&mut runtime, needs_document);
+        let mut locals = Locals::new(&runtime);
+        for invocation in [named(), keyed(KeyCode::Char('h'))] {
+            let before = native_runs(&runtime);
+            locals.run(&mut runtime, command, invocation).unwrap();
+            assert_eq!(native_runs(&runtime), before + usize::from(!source));
+            if source {
+                assert_command_refusal(&runtime, crate::tui::interaction_diagnostics::CommandRefusal::UnmetInteractiveRequirement);
+                assert_eq!(
+                    runtime
+                        .navigation
+                        .source_view
+                        .as_ref()
+                        .unwrap()
+                        .echo_message(),
+                    Some("Command is unavailable here")
+                );
+            }
+        }
+        let (_, command) = crate::tui::keymap::registry::tests::registered_keymap();
+        let before = native_runs(&runtime);
+        locals.run(&mut runtime, command, named()).unwrap();
+        assert_eq!(native_runs(&runtime), before); // A different session grants no authority.
+        assert_command_refusal(
+            &runtime,
+            crate::tui::interaction_diagnostics::CommandRefusal::CrossSessionReference,
+        );
+    }
+}
+
+#[test]
+fn guest_records_remain_explicitly_unsupported() {
+    use crate::tui::keymap::registry::{
+        tests::{native_runs, spec},
+        CommandBody, GuestExport,
+    };
+    let fixture = Fixture::new("guest-record");
+    let mut runtime = session(&fixture, 100);
+    let mut guest = spec("guest");
+    guest.body = CommandBody::GuestExport(GuestExport {
+        component: 7,
+        function: 3,
+    });
+    guest.interactive.standalone_pick = true;
+    let command = install_registered(&mut runtime, guest);
+    assert!(command.standalone_pick_allowed());
+    let mut locals = Locals::new(&runtime);
+    assert_eq!(
+        turn(locals.run(&mut runtime, command, named())),
+        Some("redraw")
+    );
+    assert_eq!(native_runs(&runtime), 0);
+    assert_command_refusal(
+        &runtime,
+        crate::tui::interaction_diagnostics::CommandRefusal::UnsupportedGuestBody,
+    );
+    assert!(echo(&runtime)
+        .unwrap()
+        .contains("Guest command unavailable"));
+}
+
+#[test]
+fn registered_execution_has_no_warm_allocations() {
+    use crate::tui::keymap::registry::{tests::spec, CommandBody};
+    fn no_op(_: &mut SessionRuntime, _: Command) -> Executed {
+        Ok(Some(Turn::Continue))
+    }
+    let fixture = Fixture::new("registered-allocation");
+    let mut runtime = session(&fixture, 100);
+    let mut command = spec("no-op");
+    command.body = CommandBody::Native(no_op);
+    let command = install_registered(&mut runtime, command);
+    let mut locals = Locals::new(&runtime);
+    assert_eq!(
+        turn(locals.run(&mut runtime, command, named())),
+        Some("continue")
+    );
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(
+                turn(locals.run(&mut runtime, command, named())),
+                Some("continue")
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+}

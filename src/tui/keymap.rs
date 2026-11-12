@@ -330,6 +330,8 @@ pub(crate) enum Command {
     HalfPageUp,
     /// Show the buffer on screen again in this major mode (`M-x org-mode`).
     SetMajorMode(&'static MajorMode),
+    /// A session-lifetime command record registered before input begins.
+    Registered(&'static registry::CommandDescriptor),
     LoadTheme,
     EnableTheme,
     DisableTheme,
@@ -586,6 +588,7 @@ pub(crate) struct KeyState {
 #[derive(Default)]
 pub(crate) struct Keymap {
     bindings: Arc<KeyBindings>,
+    registry: Arc<registry::Registry>,
     state: KeyState,
     parked: Vec<(WindowId, KeyState)>,
     generation: u64,
@@ -605,6 +608,42 @@ pub(super) struct WhichKeyChoices {
 }
 
 impl Keymap {
+    /// The same immutable snapshot the session lends to named consumers.
+    pub(in crate::tui) fn registry(&self) -> &Arc<registry::Registry> {
+        &self.registry
+    }
+
+    #[allow(dead_code)] // C1115 claims manifest namespaces before session construction.
+    pub(in crate::tui) fn claim_namespace(
+        &mut self,
+        root: &str,
+    ) -> Result<registry::ExtensionNamespace, String> {
+        Arc::get_mut(&mut self.registry)
+            .ok_or_else(|| "registration is complete before sharing the session".to_owned())?
+            .claim_namespace(root)
+    }
+
+    /// Publish a complete batch and its bindings together, before sharing.
+    #[allow(dead_code)] // C1115 is the first production registrar.
+    pub(in crate::tui) fn register_commands(
+        &mut self,
+        owner: &registry::ExtensionNamespace,
+        specs: &[registry::CommandSpec<'_>],
+    ) -> Result<Vec<Command>, String> {
+        if Arc::strong_count(&self.bindings) != 1 {
+            return Err("bindings are already shared".into());
+        }
+        let registered = Arc::get_mut(&mut self.registry)
+            .ok_or_else(|| "registration is complete before sharing the session".to_owned())?
+            .register_commands(owner, specs)?;
+        for (command, keys) in &registered {
+            if !keys.is_empty() {
+                self.bind(keys, *command);
+            }
+        }
+        Ok(registered.into_iter().map(|(command, _)| command).collect())
+    }
+
     /// The explicit owner mode installed with this window's active scope stack.
     pub(super) fn active_major_mode(&self) -> Option<Name> {
         self.state.active.iter().find_map(|scope| match scope {
@@ -1888,6 +1927,7 @@ impl Command {
             Self::HalfPageDown => "Move point down half a page.",
             Self::HalfPageUp => "Move point up half a page.",
             Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
+            Self::Registered(command) => command.doc,
             Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
             Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
             Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
@@ -1934,7 +1974,7 @@ impl Command {
     #[cfg(test)]
     pub(super) fn all() -> impl Iterator<Item = Self> {
         let mut all: Vec<Self> = Vec::new();
-        for command in Self::named()
+        for command in registry::builtin_commands()
             .chain(Self::KEYED.iter().copied())
             .chain(crate::mode::commands().map(Self::SetMajorMode))
         {
@@ -1943,12 +1983,6 @@ impl Command {
             }
         }
         all.into_iter()
-    }
-
-    /// Every command a registrar owns ([`registry`]), which run by name:
-    /// from `M-x`, scripting and prepared buttons. Several owners repeat.
-    pub(super) fn named() -> impl Iterator<Item = Self> {
-        registry::every_command()
     }
 
     /// The command's identity, as Emacs names a command (Emacs's own name
@@ -2069,6 +2103,7 @@ impl Command {
             Self::WhichKeyNextPage => Id::in_mode(Mode::WhichKey, "next-page"),
             Self::WhichKeyHelp => Id::in_mode(Mode::WhichKey, "help"),
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
+            Self::Registered(command) => command.name,
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
             Self::SelectAndHideTree => Id::in_mode(Mode::Tree, "select-and-hide"),
@@ -2272,6 +2307,25 @@ pub(super) struct CommandContext {
 }
 
 impl CommandContext {
+    fn supports(&self, requirement: registry::Requirement) -> bool {
+        use registry::Requirement::*;
+        match requirement {
+            WindowInput => self.window_input,
+            Document => self.mode.document().is_some(),
+            Outline => self.mode.document().is_some() || self.mode.symbols().is_some(),
+            Links => self.link_supported,
+            SurveyWrite => self.survey_writable,
+            Reload => self.reload_supported,
+            ModeUpdate => self.update_supported,
+            Editor => self.editor_supported,
+            FileInfo => self.info_supported,
+            MultipleWindows => self.multiple_windows,
+            CanSplit => self.can_split,
+            Narrowed => self.narrowed,
+            TreeVisible => self.tree_visible,
+        }
+    }
+
     pub(super) fn for_mode(mode: &'static MajorMode) -> Self {
         Self {
             mode,
@@ -2308,6 +2362,9 @@ impl Command {
     /// Raw key/pointer dispatch and named-command eligibility share this policy;
     /// this question does not require the key payload or an overlay origin.
     pub(super) fn standalone_pick_allowed(self) -> bool {
+        if let Self::Registered(descriptor) = self {
+            return descriptor.interactive.standalone_pick;
+        }
         matches!(
             self,
             Self::Quit
@@ -2404,8 +2461,8 @@ impl Command {
         let entries = context.entries_live && mode.entries().is_some();
         let search = context.native_search.is_some();
         let ordinary = context.window_input && !entries;
-        let document = ordinary && mode.document().is_some();
-        let outline = ordinary && (mode.document().is_some() || mode.symbols().is_some());
+        let document = ordinary && context.supports(registry::Requirement::Document);
+        let outline = ordinary && context.supports(registry::Requirement::Outline);
         match self {
             Self::MouseFollowLink
             | Self::MouseDragVerticalLine
@@ -2436,6 +2493,7 @@ impl Command {
                         .is_some_and(|entries| entries.supports_hosted(self))
             }
             Self::ModelineOpenPath | Self::ModelineHoverPath => context.window_input,
+            Self::Registered(descriptor) => descriptor.interactive.available(context),
             Self::SetMajorMode(target) => {
                 context.window_input && (target.entries().is_some() || !mode.is_special())
             }

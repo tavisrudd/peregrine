@@ -1060,6 +1060,7 @@ pub(super) fn initialize<'a>(
         project_root: None,
     });
     let mut runtime = frame_state::SessionRuntime {
+        registry: keymap.registry().clone(),
         editor: external::editor::Controller::new(editor_provider),
         openers: Default::default(),
         navigation_defaults,
