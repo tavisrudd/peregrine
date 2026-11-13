@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1212
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1084, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1d428-c058-7486-b2d1-e80c487cf6f8
 :ADDED: [2026-11-13 Fri 02:06]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 04:11]--[2026-11-13 Fri 04:12] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 04:10]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 04:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 04:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → WAITING [2026-11-13 Fri 04:12]
+  Note: Landing policy for included-member links: options on the card; needs Tavis
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -59,7 +72,7 @@ Allowed paths: =src/tui/link_activation.rs=, =src/tui/link_transaction.rs=,
 their tests, =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] The cause of the difference is recorded under the task.
+- [X] The cause of the difference is recorded under the task.
 - [ ] A test through the real activation path and a terminal check at 100
   and 54 columns agree on where the link lands.
 
@@ -73,3 +86,40 @@ choice the link rules do not settle; bring the options.
 :END:
 
 Explain and resolve the difference between the test and the terminal.
+
+** Investigation
+:PROPERTIES:
+:ID: org:01a1d49c-0444-71c6-9f6f-632ae013b9b0
+:ADDED: [2026-11-13 Fri 04:12]
+:END:
+At 100 columns, clicking the alias in the included member opened the
+member view at Content; the modeline named =member.org=. The opener stubs
+were not invoked.
+
+The C1084 test stops when =link_transaction::admit= returns
+=PreparedHere=. The actual continuation calls =finish_prepared=, whose
+=execute_prepared_here= explicitly calls =follow_snapshot_link= when the
+member path differs from the host key. That prepares the member snapshot
+as a separate view. The test does not exercise that continuation or assert
+the resulting window and point.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d49c-0444-71c6-9f6f-6329e436ed8d
+:ADDED: [2026-11-13 Fri 04:12]
+:END:
+The link rules in [[file-rev:b60f3b744:docs/context/navigation-and-pickers.org][navigation and pickers]] require the captured member
+snapshot and its identity, but do not specify whether an included target
+should land in the host occurrence or in a separate member view. Which
+policy should apply?
+
+- Stay in the host when the target has a proved occurrence there, using
+  the member view when it does not. This preserves the reading context.
+- Always open the member snapshot, as the existing continuation does.
+
+Recommend the first option, consistent with this card's stated target.
+The shared owner to examine is =execute_prepared_here= in
+[[file-rev:b60f3b744:src/tui/link_activation.rs][link activation]]; =link_transaction= owns worker admission,
+=follow_snapshot_link= owns separate snapshot opening, and the existing
+prepared landing owns in-document movement. A change must reuse those
+owners and prove the member-to-host occurrence without duplicating mapping.
