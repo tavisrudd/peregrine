@@ -619,7 +619,11 @@ impl Statistics {
             false,
             Vec::new(),
             &HashMap::new(),
-            None,
+            std::sync::Arc::new(super::interaction_chart_selection::FrozenDetails {
+                trace: VecDeque::new(),
+                samples: self.recent_events(),
+                catalog: Default::default(),
+            }),
             &crate::worker::WorkerPermit::for_test(),
             None,
         )
@@ -635,17 +639,11 @@ impl Statistics {
         memory_sampling: bool,
         details: Vec<OrgNode>,
         commands: &HashMap<crate::event_trace::EventId, String>,
-        frozen: Option<std::sync::Arc<super::interaction_chart_selection::FrozenDetails>>,
+        frozen: std::sync::Arc<super::interaction_chart_selection::FrozenDetails>,
         permit: &crate::worker::WorkerPermit,
         #[cfg(test)] observer: Option<&SnapshotObserver>,
     ) -> Result<Snapshot, String> {
         permit.check()?;
-        let frozen = frozen.unwrap_or_else(|| {
-            std::sync::Arc::new(super::interaction_chart_selection::FrozenDetails {
-                trace: VecDeque::new(),
-                samples: self.recent_events(),
-            })
-        });
         let mut actions = super::interaction_chart_selection::Builder::new(frozen);
         let groups = distribution_groups(&self.recent, commands, permit)?;
         let mut overview = OrgNode::new(None, "Interaction latency");

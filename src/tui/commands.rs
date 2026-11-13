@@ -462,11 +462,10 @@ mod buffers {
                 // focus sees the requested snapshot.
                 runtime.frame.input.snapshot_refresh_pending = true;
             }
-            let accepted = runtime
-                .frame
-                .input
-                .interaction_timing
-                .capture(runtime.frame.display.requested.width);
+            let accepted = runtime.frame.input.interaction_timing.capture(
+                runtime.frame.display.requested.width,
+                runtime.registry.modes.clone(),
+            );
             runtime.frame.input.snapshot_refresh_pending &= accepted;
             return Ok(Some(Continue));
         }
@@ -748,7 +747,7 @@ mod diagnostics {
             .input
             .interaction_timing
             .collector
-            .dump_sender()
+            .dump_sender(runtime.registry.modes.clone())
         {
             if let Err(error) = runtime.frame.interaction_dump.request(sender) {
                 runtime.navigation.echo(error);

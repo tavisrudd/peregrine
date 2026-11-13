@@ -120,10 +120,13 @@ fn resource_capture_preserves_non_utf8_path_bytes_without_conversion() {
     };
     assert_eq!(&bytes[..original_len as usize], b"/root/file-\xff.rs");
     assert!(!truncated);
-    assert!(
-        super::super::interaction_details::resource_label(original_len, &bytes, truncated)
-            .contains("\\xff")
-    );
+    assert!(super::super::interaction_details::resource_label(
+        &crate::mode::Catalog::default(),
+        original_len,
+        &bytes,
+        truncated,
+    )
+    .contains("\\xff"));
 }
 
 #[test]

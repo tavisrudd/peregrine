@@ -959,9 +959,13 @@ impl Tracker {
         trace::flush();
     }
 
-    pub(super) fn capture(&mut self, width: usize) -> bool {
+    pub(super) fn capture(
+        &mut self,
+        width: usize,
+        catalog: std::sync::Arc<crate::mode::Catalog>,
+    ) -> bool {
         trace::flush();
-        let accepted = self.collector.capture(width);
+        let accepted = self.collector.capture(width, catalog);
         if accepted {
             self.snapshot_request = self.current_context().map(|context| context.event_id.0);
         }

@@ -33,6 +33,9 @@ enum RequestKind {
 
 struct Request {
     kind: RequestKind,
+    /// The requesting session's mode catalog, which names resources in the
+    /// details and dumps this request formats.
+    catalog: Arc<crate::mode::Catalog>,
     context: Option<Context>,
     notification: crate::wake::NotificationContext,
     #[cfg(test)]
@@ -147,22 +150,23 @@ impl Collector {
         )
     }
 
-    pub(super) fn capture(&mut self, width: usize) -> bool {
-        self.request(RequestKind::Snapshot(width))
+    pub(super) fn capture(&mut self, width: usize, catalog: Arc<crate::mode::Catalog>) -> bool {
+        self.request(RequestKind::Snapshot(width), catalog)
     }
 
-    pub(super) fn dump_sender(&self) -> Option<DumpSender> {
+    pub(super) fn dump_sender(&self, catalog: Arc<crate::mode::Catalog>) -> Option<DumpSender> {
         if self.pending {
             return None;
         }
         Some(DumpSender {
+            catalog,
             sender: self.service.as_ref()?.request.clone(),
             context: event_trace::current(),
             notification: crate::wake::NotificationContext::capture(),
         })
     }
 
-    fn request(&mut self, kind: RequestKind) -> bool {
+    fn request(&mut self, kind: RequestKind, catalog: Arc<crate::mode::Catalog>) -> bool {
         if self.pending {
             return false;
         }
@@ -171,6 +175,7 @@ impl Collector {
         };
         let request = Request {
             kind,
+            catalog,
             context: event_trace::current(),
             notification: crate::wake::NotificationContext::capture(),
             #[cfg(test)]
@@ -225,6 +230,7 @@ impl Collector {
 }
 
 pub(super) struct DumpSender {
+    catalog: Arc<crate::mode::Catalog>,
     sender: SyncSender<Request>,
     context: Option<Context>,
     notification: crate::wake::NotificationContext,
@@ -238,6 +244,7 @@ impl DumpSender {
         self.sender
             .try_send(Request {
                 kind: RequestKind::Dump(transaction),
+                catalog: self.catalog,
                 context: self.context,
                 notification: self.notification,
                 #[cfg(test)]
@@ -254,6 +261,8 @@ impl DumpSender {
 struct DumpCheck<'a> {
     permit: &'a WorkerPermit,
     cancelled: &'a super::interaction_dump::RequestCancellation,
+    /// The requesting session's catalog, which names dumped resources.
+    catalog: &'a crate::mode::Catalog,
 }
 impl DumpCheck<'_> {
     fn check(&self) -> Result<(), String> {
@@ -695,9 +704,11 @@ impl Aggregate {
     ) -> Result<String, String> {
         let mut out = Vec::with_capacity(DUMP_INITIAL_BYTES);
         let cancelled = super::interaction_dump::RequestCancellation::default();
+        let catalog = crate::mode::Catalog::default();
         let check = DumpCheck {
             permit,
             cancelled: &cancelled,
+            catalog: &catalog,
         };
         let result = self.write_dump(&mut out, epoch, unix_epoch, dropped, &check);
         // A cancelled permit surfaces as a serializer error; report its own message.
@@ -891,7 +902,7 @@ where
         let mut seq = serializer.serialize_seq(None)?;
         for (index, record) in self.records.into_iter().enumerate() {
             cancel_check(index, self.permit)?;
-            seq.serialize_element(&record_json(*record, self.epoch))?;
+            seq.serialize_element(&record_json(*record, self.epoch, self.permit.catalog))?;
         }
         seq.end()
     }
@@ -1037,7 +1048,12 @@ impl Serialize for Spans<'_> {
                 if owner != ordinal {
                     break;
                 }
-                apply_patch(&mut span, trace[at], self.epoch, self.unix_epoch);
+                apply_patch(
+                    &mut span,
+                    trace[at],
+                    (self.epoch, self.unix_epoch),
+                    self.permit.catalog,
+                );
                 cursor += 1;
             }
             seq.serialize_element(&span)?;
@@ -1137,7 +1153,12 @@ fn span_value(record: Record, epoch: Instant, unix_epoch: SystemTime) -> Option<
 /// Adds the attribute, event or link a record carries to its (already
 /// resolved) span value. A command record replaces any earlier command
 /// attribute and moves it to the end.
-fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: SystemTime) {
+fn apply_patch(
+    span: &mut Value,
+    record: Record,
+    (epoch, unix_epoch): (Instant, SystemTime),
+    catalog: &crate::mode::Catalog,
+) {
     let unix_ns = |at: Instant| unix_ns(epoch, unix_epoch, at);
     if let Record::Command {
         namespace,
@@ -1166,7 +1187,7 @@ fn apply_patch(span: &mut Value, record: Record, epoch: Instant, unix_epoch: Sys
             "events",
             json!({"name":"resource evidence", "attributes":[
                 {"key":"pere.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
-                {"key":"pere.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                {"key":"pere.resource.snapshot","value":{"stringValue":super::interaction_details::resource_label(catalog,original_len,&bytes,truncated)}},
                 {"key":"pere.resource.truncated","value":{"boolValue":truncated}},
             ]}),
         ),
@@ -1283,6 +1304,7 @@ fn collect(
                                 unmatched_starts_evicted: aggregate.starts_evicted,
                                 unmatched_ends_evicted: aggregate.ends_evicted,
                             },
+                            &request.catalog,
                             permit,
                         )?;
                         let mut transport = crate::org_node::OrgNode::new(None, "Trace transport");
@@ -1298,12 +1320,13 @@ fn collect(
                             memory_sampling.load(Ordering::Relaxed),
                             vec![transport, details],
                             &super::interaction_details::command_names(&report_trace, permit)?,
-                            Some(std::sync::Arc::new(
+                            std::sync::Arc::new(
                                 super::interaction_chart_selection::FrozenDetails {
                                     trace: report_trace,
                                     samples: aggregate.statistics.recent_events(),
+                                    catalog: request.catalog.clone(),
                                 },
-                            )),
+                            ),
                             permit,
                             #[cfg(test)]
                             request.observer.as_deref(),
@@ -1318,6 +1341,7 @@ fn collect(
                         let check = DumpCheck {
                             permit,
                             cancelled: &cancelled,
+                            catalog: &request.catalog,
                         };
                         let result = aggregate
                             .write_dump(
@@ -1402,7 +1426,7 @@ fn outcome_kind(outcome: event_trace::Outcome) -> Outcome {
     }
 }
 
-fn record_json(record: Record, epoch: Instant) -> Value {
+fn record_json(record: Record, epoch: Instant, catalog: &crate::mode::Catalog) -> Value {
     let ns = |at: Instant| {
         at.saturating_duration_since(epoch)
             .as_nanos()
@@ -1623,7 +1647,7 @@ fn record_json(record: Record, epoch: Instant) -> Value {
             "type":"resource", "event_id":id.0,"role":role,
             "original_byte_length":original_len,"path_bytes":&bytes[..original_len.min(64) as usize],
             "truncated":truncated,"retained":"suffix",
-            "display":super::interaction_details::resource_label(original_len,&bytes,truncated),
+            "display":super::interaction_details::resource_label(catalog,original_len,&bytes,truncated),
         }),
         Record::EventEnded {
             id,

@@ -486,7 +486,11 @@ cpufreq maxima, read once from =/sys=, and their frequency class when known.
 
 Resource snapshots keep raw path bytes; the cold =resource_label= shows a
 buffer that its major mode names (such as =*interaction-stats*=) by that name,
-the same =MajorMode::buffer_name= the modeline uses.
+the same =MajorMode::buffer_name= the modeline uses. The mode comes from the
+requesting session's catalog, which each statistics snapshot and dump request
+carries (and the frozen chart details keep); trace records and per-key capture
+hold no mode. A label therefore reflects the catalog at request time, not a
+mode the user chose for that buffer by hand.
 Dumps expose compact context separately from the unchanged raw trace and include
 its memory budget. The collector streams the report to a bounded file buffer,
 serializing raw trace, retained context records and spans one value at a time.

@@ -50,7 +50,7 @@ fn a_collector_started_before_input_publishes_to_the_requesting_session() {
             release: released,
             published,
         });
-        assert!(collector.capture(width));
+        assert!(collector.capture(width, Default::default()));
         // Hold this reply while clearing any notification from the prior one.
         waiting.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(collector.poll().is_none());
@@ -79,6 +79,7 @@ fn collect_reports(
     for kind in kinds {
         send.send(Request {
             kind,
+            catalog: Default::default(),
             context: None,
             notification: crate::wake::NotificationContext::capture(),
             observer: None,
@@ -313,7 +314,7 @@ fn usage_status_export_never_invents_zero_cpu_or_switch_counts() {
             cpu_start: 1,
             cpu_end: 2,
         };
-        let output = record_json(record, now);
+        let output = record_json(record, now, &crate::mode::Catalog::default());
         assert_eq!(output["capture"], serde_json::to_value(capture).unwrap());
         if capture == event_trace::UsageCapture::Full {
             assert_eq!(output["cpu_ns"], 123);
@@ -414,6 +415,7 @@ fn retained_worker_task_label_survives_raw_ring_eviction() {
     let detail = super::super::interaction_details::event_report(
         &report,
         aggregate.statistics.recent_events()[0],
+        &crate::mode::Catalog::default(),
         &permit,
     )
     .unwrap();
@@ -518,6 +520,7 @@ fn worker_attribution_survives_parent_eviction_without_following_generic_links()
         let detail = super::super::interaction_details::event_report(
             &report,
             aggregate.statistics.recent_events()[0],
+            &crate::mode::Catalog::default(),
             &permit,
         )
         .unwrap();
@@ -531,6 +534,7 @@ fn worker_attribution_survives_parent_eviction_without_following_generic_links()
             let missing = super::super::interaction_details::event_report(
                 &report,
                 aggregate.statistics.recent_events()[1],
+                &crate::mode::Catalog::default(),
                 &permit,
             )
             .unwrap();
@@ -614,7 +618,13 @@ fn sample_owned_identity_survives_complete_raw_trace_eviction() {
         assert_eq!(contributor.mode, "core/markdown-mode");
     }
     let sample = aggregate.statistics.recent_events()[0];
-    let detail = super::super::interaction_details::event_report(&report, sample, &permit).unwrap();
+    let detail = super::super::interaction_details::event_report(
+        &report,
+        sample,
+        &crate::mode::Catalog::default(),
+        &permit,
+    )
+    .unwrap();
     let text =
         crate::org_node::write_document("", [detail], 4096, crate::org_node::Spacing::Compact).text;
     for expected in [
@@ -1253,10 +1263,12 @@ fn export_correlates_roots_children_events_links_and_typed_attributes() {
 #[test]
 fn disabled_fixture_collector_is_idle_and_allocation_free() {
     let mut collector = Collector::default();
+    // The session's catalog is shared, so a request only clones its handle.
+    let catalog: Arc<crate::mode::Catalog> = Arc::default();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            assert!(!collector.capture(54));
-            assert!(collector.dump_sender().is_none());
+            assert!(!collector.capture(54, catalog.clone()));
+            assert!(collector.dump_sender(catalog.clone()).is_none());
             assert!(!collector.waiting());
             assert!(collector.poll().is_none());
             assert!(collector.set_memory_sampling(true).is_none());
@@ -1654,13 +1666,17 @@ impl Aggregate {
             if index.is_multiple_of(256) {
                 permit.check()?;
             }
-            records.push(record_json(*record, epoch));
+            records.push(record_json(
+                *record,
+                epoch,
+                &crate::mode::Catalog::default(),
+            ));
         }
         let contexts = self.statistics.context_records(permit)?;
         output["retained_event_contexts"] = json!({
             "scope": "latest semantic context owned by each retained interaction; independent of raw span retention",
             "event_capacity": self.settings.recent_capacity,
-            "records": contexts.into_iter().map(|record| record_json(record, epoch)).collect::<Vec<_>>(),
+            "records": contexts.into_iter().map(|record| record_json(record, epoch, &crate::mode::Catalog::default())).collect::<Vec<_>>(),
         });
         output["interaction_population"] = json!({
             "included_class": "interaction",
@@ -1820,7 +1836,7 @@ impl Aggregate {
                     "events",
                     json!({"name":"resource evidence", "attributes":[
                         {"key":"pere.resource.role","value":{"stringValue":serde_json::to_value(role).unwrap()}},
-                        {"key":"pere.resource.snapshot","value":{"stringValue":super::super::interaction_details::resource_label(original_len,&bytes,truncated)}},
+                        {"key":"pere.resource.snapshot","value":{"stringValue":super::super::interaction_details::resource_label(&crate::mode::Catalog::default(),original_len,&bytes,truncated)}},
                         {"key":"pere.resource.truncated","value":{"boolValue":truncated}},
                     ]}),
                 ),
@@ -2018,6 +2034,7 @@ fn dump_reaches_bounded_sink_before_preparing_the_trace() {
     let check = DumpCheck {
         permit: &permit,
         cancelled: &cancelled,
+        catalog: &crate::mode::Catalog::default(),
     };
     let (_, statistics_allocations) =
         crate::alloc_count::count_allocations(|| aggregate.statistics.dump_json());
@@ -2109,6 +2126,7 @@ fn dump_peak_heap_probe() {
             let check = DumpCheck {
                 permit: &permit,
                 cancelled: &cancelled,
+                catalog: &crate::mode::Catalog::default(),
             };
             aggregate
                 .write_dump(&mut out, epoch, UNIX_EPOCH, 0, &check)
@@ -2240,6 +2258,7 @@ fn detail_text(aggregate: &Aggregate, ordinal: usize) -> String {
     let detail = super::super::interaction_details::event_report(
         &report,
         aggregate.statistics.recent_events()[ordinal],
+        &crate::mode::Catalog::default(),
         &permit,
     )
     .unwrap();
@@ -2483,6 +2502,7 @@ fn cancelled_full_snapshot_stops_after_first_timeline_column() {
     request
         .send(Request {
             kind: RequestKind::Snapshot(100),
+            catalog: Default::default(),
             context: None,
             notification: crate::wake::NotificationContext::capture(),
             observer: Some(Arc::clone(&observer)),
@@ -2533,6 +2553,7 @@ pub(in crate::tui) fn test_dump_sender() -> (
     });
     (
         DumpSender {
+            catalog: Default::default(),
             sender,
             context: None,
             notification: crate::wake::NotificationContext::capture(),

@@ -115,6 +115,7 @@ fn render(trace: Vec<Record>, recent: &[RecentEvent]) -> String {
         &trace.into(),
         recent,
         Retention::default(),
+        &crate::mode::Catalog::default(),
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -124,7 +125,8 @@ fn render(trace: Vec<Record>, recent: &[RecentEvent]) -> String {
 fn render_event(trace: Vec<Record>, recent: RecentEvent) -> String {
     let trace = trace.into();
     let permit = WorkerPermit::for_test();
-    let index = TraceIndex::new(&trace, &permit).unwrap();
+    let catalog = crate::mode::Catalog::default();
+    let index = TraceIndex::new(&trace, &catalog, &permit).unwrap();
     let details = event_details(recent, &index, &permit).unwrap();
     write_document("", [details], 8192, Spacing::Blank).to_string()
 }
@@ -633,6 +635,7 @@ fn report_caps_events_links_and_tasks_and_names_retention_loss() {
             unmatched_starts_evicted: 3,
             unmatched_ends_evicted: 4,
         },
+        &crate::mode::Catalog::default(),
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -701,6 +704,7 @@ fn slow_event_ranking_uses_explainable_horizon_and_summarizes_missing_history() 
             records_evicted: 99,
             ..Default::default()
         },
+        &crate::mode::Catalog::default(),
         &WorkerPermit::for_test(),
     )
     .unwrap();
@@ -1394,11 +1398,13 @@ fn summary_appearance_preserves_long_unicode_text_without_phone_clipping_or_back
 
 #[test]
 fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
-    let label = |path: &str, truncated: bool| {
+    let builtin = crate::mode::Catalog::default();
+    let label_in = |catalog: &crate::mode::Catalog, path: &str, truncated: bool| {
         let mut bytes = [0; 64];
         bytes[..path.len()].copy_from_slice(path.as_bytes());
-        resource_label(path.len() as u64, &bytes, truncated)
+        resource_label(catalog, path.len() as u64, &bytes, truncated)
     };
+    let label = |path: &str, truncated: bool| label_in(&builtin, path, truncated);
     assert_eq!(
         label(crate::mode::INTERACTION_STATS_PATH, false),
         "*interaction-stats*"
@@ -1407,6 +1413,24 @@ fn resource_labels_use_the_buffer_name_a_mode_gives_its_path() {
     assert_eq!(label("/project/README.md", false), "/project/README.md");
     // A kept suffix is not the whole path, so no mode can name it.
     assert!(label("*log*.org", true).starts_with("…*log*.org"));
+    // The requesting session's registered special mode names its buffers.
+    struct Named;
+    impl crate::mode::Special for Named {
+        fn buffer_name(&self, _path: &std::path::Path) -> Option<String> {
+            Some("*registered*".to_owned())
+        }
+    }
+    fn named(mode: &mut crate::mode::MajorMode) {
+        mode.special = Some(&Named);
+    }
+    let (registered, _) = crate::tui::keymap::registry::registered_catalog(
+        crate::tui::keymap::registry::DerivedMode {
+            adjust: named,
+            ..crate::tui::keymap::registry::DerivedMode::of(&crate::mode::FUNDAMENTAL_MODE)
+        },
+    );
+    assert_eq!(label_in(&registered, "/x.derived", false), "*registered*");
+    assert_eq!(label("/x.derived", false), "/x.derived");
 }
 
 #[test]

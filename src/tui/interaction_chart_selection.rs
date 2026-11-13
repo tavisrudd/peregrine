@@ -14,6 +14,8 @@ use std::{collections::VecDeque, ops::Range, sync::Arc};
 pub(super) struct FrozenDetails {
     pub(super) trace: VecDeque<Record>,
     pub(super) samples: Vec<RecentEvent>,
+    /// The catalog of the session whose request froze these details.
+    pub(super) catalog: Arc<crate::mode::Catalog>,
 }
 struct Group {
     label: String,
@@ -286,8 +288,12 @@ impl ActionProvider for Provider {
         let event = sample
             .event_id
             .ok_or("EventId unavailable for this sample")?;
-        let mut node =
-            super::interaction_details::event_report(&data.frozen.trace, sample, permit)?;
+        let mut node = super::interaction_details::event_report(
+            &data.frozen.trace,
+            sample,
+            &data.frozen.catalog,
+            permit,
+        )?;
         let group_index = data
             .groups
             .partition_point(|group| group.members.end <= membership);

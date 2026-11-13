@@ -723,12 +723,18 @@ fn cpu_label(table: &[Option<u32>], cpu: u32) -> String {
 /// A retained resource as the user sees it: a buffer whose major mode names it
 /// (such as `*interaction-stats*`) shows that name, as its modeline does;
 /// any other resource shows its path.
-pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: bool) -> String {
+/// `catalog` is the requesting session's mode catalog.
+pub(super) fn resource_label(
+    catalog: &crate::mode::Catalog,
+    original_len: u64,
+    bytes: &[u8; 64],
+    truncated: bool,
+) -> String {
     let bytes = &bytes[..original_len.min(64) as usize];
     let display = match std::str::from_utf8(bytes) {
         Ok(text) if !truncated => {
             let path = std::path::Path::new(text);
-            let name = crate::mode::builtin_mode_for(path).buffer_name(path);
+            let name = catalog.mode_for(path).buffer_name(path);
             pere_text::sanitize_label(name.as_deref().unwrap_or(text)).into_owned()
         }
         Ok(text) => pere_text::sanitize_label(text).into_owned(),
@@ -748,7 +754,11 @@ pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: boo
     }
 }
 
-fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNode, String> {
+fn resource_context(
+    records: &[&Record],
+    catalog: &crate::mode::Catalog,
+    permit: &WorkerPermit,
+) -> Result<OrgNode, String> {
     let mut section = OrgNode::new(None, "Resource evidence");
     let mut retained = 0;
     for (position, record) in records.iter().enumerate() {
@@ -775,7 +785,7 @@ fn resource_context(records: &[&Record], permit: &WorkerPermit) -> Result<OrgNod
                 };
                 section.body.push(OrgBlock::Paragraph(vec![format!(
                     "{role}: {}",
-                    resource_label(original_len, &bytes, truncated)
+                    resource_label(catalog, original_len, &bytes, truncated)
                 )
                 .into()]));
             }
@@ -843,11 +853,18 @@ struct TraceIndex<'a> {
     excluded: HashSet<EventId>,
     first_ui: HashMap<EventId, (Instant, Phase)>,
     publications: HashMap<(u64, u64), Vec<&'a Record>>,
+    /// The requesting session's catalog, which names resources.
+    catalog: &'a crate::mode::Catalog,
 }
 
 impl<'a> TraceIndex<'a> {
-    fn new(trace: &'a VecDeque<Record>, permit: &WorkerPermit) -> Result<Self, String> {
+    fn new(
+        trace: &'a VecDeque<Record>,
+        catalog: &'a crate::mode::Catalog,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
         let mut index = Self {
+            catalog,
             events: HashMap::new(),
             links: HashMap::new(),
             bounds: HashMap::new(),
@@ -1302,9 +1319,10 @@ pub(super) fn startup_label(target: crate::event_trace::StartupTarget) -> String
 pub(super) fn event_report(
     trace: &VecDeque<Record>,
     sample: RecentEvent,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<OrgNode, String> {
-    let index = TraceIndex::new(trace, permit)?;
+    let index = TraceIndex::new(trace, catalog, permit)?;
     event_details(sample, &index, permit)
 }
 
@@ -1521,7 +1539,8 @@ fn event_details(
     }
     // Put the recorded location beside the action, before phase and timing details.
     // These are exact-event snapshots, never inferred from the current view.
-    node.body.extend(resource_context(records, permit)?.body);
+    node.body
+        .extend(resource_context(records, index.catalog, permit)?.body);
     let bounds = index.bounds.get(&id).copied();
     let mut phases: Vec<Vec<Interval>> = PHASES.iter().map(|_| Vec::new()).collect();
     if let Some(bounds) = bounds {
@@ -2002,10 +2021,11 @@ pub(super) fn slow_interactions(
     trace: &VecDeque<Record>,
     recent: &[RecentEvent],
     retention: Retention,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<OrgNode, String> {
     permit.check()?;
-    let index = TraceIndex::new(trace, permit)?;
+    let index = TraceIndex::new(trace, catalog, permit)?;
     let mut selected = Vec::with_capacity(MAX_EVENTS + 1);
     let mut presented = 0usize;
     let mut explained = 0usize;
