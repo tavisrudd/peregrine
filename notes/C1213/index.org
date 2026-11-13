@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1213
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1210, 2026-11-13
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,73 @@
 :ADDED: [2026-11-13 Fri 02:42]
 :DEPENDS_ON: C1113 C1210
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 06:24]--[2026-11-13 Fri 06:29] => 0:05
+CLOCK: [2026-11-13 Fri 06:31]--[2026-11-13 Fri 06:33] => 0:02
+CLOCK: [2026-11-13 Fri 06:33]--[2026-11-13 Fri 08:11] => 1:38
+CLOCK: [2026-11-13 Fri 08:11]--[2026-11-13 Fri 08:28] => 0:17
+CLOCK: [2026-11-13 Fri 08:29]--[2026-11-13 Fri 08:35] => 0:06
+CLOCK: [2026-11-13 Fri 08:47]--[2026-11-13 Fri 09:01] => 0:14
+CLOCK: [2026-11-13 Fri 09:05]--[2026-11-13 Fri 09:18] => 0:13
+CLOCK: [2026-11-13 Fri 09:25]--[2026-11-13 Fri 09:31] => 0:06
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1113 C1210 [2026-11-13 Fri 02:42]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - Card state TODO → STARTED [2026-11-13 Fri 06:23]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 06:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 06:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 06:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 06:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 06:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 08:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 08:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 08:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 08:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 08:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 08:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 09:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 09:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 09:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-in [2026-11-13 Fri 09:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Clock-out [2026-11-13 Fri 09:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+- Card state STARTED → DONE [2026-11-13 Fri 09:31]
+  Note: Landed 9a470066d..93b12b963
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -66,16 +128,778 @@ Allowed paths: the generator owners (=src/mode.rs= generated modes,
 tests, the routed context docs.
 
 Done when:
-- [ ] Opening and refreshing each generated buffer runs no formatting on the
+- [X] Opening and refreshing each generated buffer runs no formatting on the
   UI thread (an ownership assertion through the real path).
-- [ ] The UI-thread cost of opening the default =*help*= is recorded before
+- [X] The UI-thread cost of opening the default =*help*= is recorded before
   and after.
-- [ ] No loading state; terminal check at 100 and 54 columns.
+- [X] No loading state; terminal check at 100 and 54 columns.
 
-* TODO Generator input for generated buffers runs on a worker
+* DONE Generator input for generated buffers runs on a worker
 :PROPERTIES:
 :ID: org:01a1d449-370a-7690-9f51-885963fdf498
 :ADDED: [2026-11-13 Fri 02:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 08:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d514-7ae6-7e11-96ae-de46e3b8d78c
+:END:
 
 Snapshot each generator's input and format it on the worker.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d518-8a03-7134-b96c-add31438a119
+:ADDED: [2026-11-13 Fri 06:28]
+:END:
+The supervisor authorized implementation after the binding plan revision
+below and granted the collection hook under the scope question. The shared
+preview capability refinement and implementation evidence follow the review.
+
+The search found one generated opening/refresh owner,
+[[file-rev:df564efec:src/tui/navigation.rs][Navigation::start_generated]], which submits through =OpenJob= and
+already prepares complete views on its worker. The shared reload transaction
+owns refresh mapping, folds, peer preparation and guarded adoption. Extend
+this preparation path; retain its request/version guards and complete old
+frame until publication. Do not introduce another job or loading state.
+
+The generator search also found a synchronous caller in
+[[file-rev:df564efec:src/tui/file_picker.rs][FilePicker::show_selection]]: buffer-picker preview formats before its
+existing preview worker starts. The generic preview target carries prepared
+text, and =Registry::load_buffer= consumes it on that worker. Both callers
+must receive the same immutable generator request and invoke the same worker
+formatter. Preserve literal prepared-content callers through an explicit
+ready-input adapter, rather than retaining synchronous generator formatting.
+
+Replace the borrowed generation capability with a cheap snapshot operation
+and a Send immutable input capability that formats under =WorkerPermit=.
+Keep filesystem defaults in the generic request. Concrete generators own
+their input types; Navigation never branches on generated-buffer kind.
+
+- Help input: =HelpInput= retains the immutable binding/registry snapshot,
+  the static major-mode descriptor, optional copied hosted entry capabilities
+  and minor mode, and the pick-invocation flag. Capture is O(1): two Arc
+  references plus fixed context fields, without enumerating bindings or
+  borrowing the overlay. The existing registration snapshot already owns the
+  same two Arcs without window key state; expose/reuse that owner instead of
+  adding a second keymap snapshot. Its cold registration successor remains
+  separate from read-only help access. Keep all help formatting, scope
+  shadowing, key ordering and command enumeration in the existing help owner,
+  including C1214's fixes. Change help/keymap only at this snapshot boundary.
+- Log input: =LogSnapshot= retains one immutable bounded ring root. Capture
+  is O(1), independent of entry count and message bytes. The existing
+  =MessageLog= remains the sole entry/ring owner. Use shared immutable entry
+  handles and fixed-size shared ring chunks: a 32-slot root and 32-slot
+  chunks cover the existing 1000-entry limit. Copy-on-write mutation copies
+  at most the root and one chunk, never all message bytes or all ring slots.
+  The active range remains exactly bounded by the existing log limit.
+  Worker iteration uses the existing entry-to-Org conversion and document
+  writer; no preformatted second log or asynchronous log service is added.
+- Statistics input: =StatisticsInput= retains =Arc<Projection>= and its
+  version, or an absent marker. At accepted capture, move the already
+  worker-produced projection into this shared reference in the timing owner;
+  session data borrows that reference. Snapshot is O(1), with no text,
+  appearance or action copy on UI. Any required owned projection clone and
+  the absent-snapshot message belong to worker preparation. Keep this neutral
+  projection type at the mode boundary; add no import-guard exemption.
+- Test tally input: retain only the message count, O(1); format on the same
+  worker through the same capability.
+
+Input freshness belongs to each input owner, independently of the displayed
+buffer. Each request retains a captured revision and its shared atomic
+revision authority, through one generic request guard. Log authority advances
+on every append/eviction, using the existing generation rather than length:
+a full ring can change without changing length. Help authority advances when
+the binding/registry snapshot is published or its startup bindings change;
+window scope, prefix and focus changes do not advance it. Statistics authority
+advances on accepted frozen-snapshot replacement, including the transition
+from absent to present, not on live recording. Test tally uses the log
+generation so a wrapped ring cannot evade its guard. Literal ready inputs
+are intentionally fixed and have no mutable authority.
+
+Mode, hosted capabilities/minor mode, pick-invocation context and filesystem
+defaults are intentionally fixed at invocation. A help retry retains this
+context while capturing the latest binding/registry snapshot. A statistics
+request retains its captured revision even while the collector records new
+events. New accepted statistics invalidate it; new live samples do not.
+
+Validate the captured authority at actual complete-view adoption: first open,
+refresh and preview publication, including ready candidates and preview
+acceptance. A rejected result cannot alter the window or mark its version as
+shown. Target/cache applicability includes the captured generation so an old
+preview cannot re-enter through reuse. Use the existing request owners and
+publication paths; no generator owns publication or a second result channel.
+
+Fresh capture for an obsolete pending request needs current SessionData at
+the shared collection boundary. Add one SessionRuntime helper in the allowed
+frame-state owner, reached before generated-open/picker collection and at the
+existing preview frame boundary. It checks only pending generated ownership,
+resubmits through the existing OpenJob or Preview owner when the authority
+changed, and preserves the original invocation context. Actual adoption still
+checks the authority. There is no generator scan on unrelated input turns.
+This needs one narrow call site in the event-loop collection owner, whose
+path is requested below. No link, motion, canvas or point code changes.
+
+Extend held-worker tests with input mutation and no newer user request:
+append to an initially opening full log; publish new help bindings; replace
+present or absent statistics. Cover ordinary opens and buffer-picker previews,
+then release each worker and verify the old complete view remains until a
+fresh replacement publishes. Retain newer-request supersession coverage too.
+Assert actual formatter ownership through open, refresh and preview; snapshot
+and ready-input construction must not format. Compare frozen-input output
+byte for byte, including literal spans and navigation defaults: ordinary and
+hosted/picker help, empty/full/wrapped dated log rings, and present/absent
+statistics. Verify the bounded log handle-copy cost and retirement through
+wraparound/eviction while older snapshots remain held.
+
+Use the existing retirement wrapper for potentially final snapshot releases,
+including cancellation and registration replacement. Preserve captured data
+across later log mutation, statistics replacement and keymap publication.
+Extend the existing generated-buffer fixtures with ownership assertions at
+actual formatter entry for open and refresh of every generator, including
+held-publication cancellation/supersession. Reuse their peer, tail and fold
+checks rather than introducing another publication fixture. Add snapshot
+immutability and allocation checks at the new capture/mutation boundaries.
+
+Record the default help UI submission cost before and after on core 17,
+using the actual opening path and excluding worker execution. Retain the
+control before source edits. Reuse the C1210 measurement fixture where
+available; do not add a production benchmark executable. Request quiet-host
+permission through the mailbox before cycle or wall-time measurements.
+Run the required retained comparison with its interleaved A/A null and output
+parity, plus formatting, clippy, focused tests and the final full workspace
+gate. Check complete help/log/statistics opening and refresh at 100 and 54
+columns in a private terminal, opening each screenshot. Update routed context
+docs and record commit net line changes. Do not touch C1172's owners.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d518-8a03-7134-b96c-add246e69b24
+:ADDED: [2026-11-13 Fri 06:28]
+:END:
+The clean shared change needs additional allowed production paths:
+[[file-rev:df564efec:src/tui/file_picker.rs][src/tui/file_picker.rs]],
+[[file-rev:df564efec:src/tui/preview.rs][src/tui/preview.rs]] and
+[[file-rev:df564efec:src/tui/keymap/registry.rs][src/tui/keymap/registry.rs]],
+plus their tests. The first two carry immutable generator input into the
+existing preview worker; the third reuses the immutable binding/registry
+snapshot that registration already owns. These are boundary changes only.
+May those paths be added? Without them, deleting the synchronous generator
+API leaves its picker caller unmigrated, or duplicates an existing snapshot
+owner. Implementation remains paused pending plan review and scope decision.
+
+The supervisor granted the three requested production paths and their tests
+for the snapshot boundary only: carry immutable generator input into the
+existing preview worker and reuse the registry's immutable binding snapshot.
+Delete the synchronous generator API after migrating every caller. This is
+the supervisor's scope decision. Implementation remains paused for codex-3's
+plan review.
+
+** Plan review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d51a-7349-71b4-86c8-aaca70ff869a
+:ADDED: [2026-11-13 Fri 06:30]
+:END:
+
+Verdict: revise before implementation. One medium finding in the freshness
+proof; the proposed snapshot and worker ownership otherwise fit the card.
+
+1. Specify input-generation validation at adoption, including first open
+   and picker preview. The plan says to retain C1210's request/version
+   guards, but
+   [[file-rev:df564efec:src/tui/navigation.rs][finish_generated]]
+   validates origin and request identity without comparing the captured
+   generator version to its current authority. Reproduce conceptually by
+   holding the first log open while a file remains shown, appending a log
+   entry, then releasing the job without another generated request. The
+   original request and origin remain valid; old text can publish before
+   the subsequent refresh. Refresh deduplication is not an adoption guard.
+   The picker similarly captures a version before its preview worker runs.
+   Define which captured contexts are intentionally fixed, such as the
+   mode and hosted help context, and which input versions invalidate a
+   pending result. Carry the latter through the existing request owner and
+   validate before any complete-view publication. Reuse shared readiness
+   and collection boundaries; do not scan generators on unrelated turns.
+   Add held-worker regressions for input mutation without a newer request,
+   as well as the already planned newer-request supersession cases. Assert
+   that no intermediate frame publishes obsolete text and that the old
+   complete content remains until a valid replacement lands. If this needs
+   an additional collection owner, request its path rather than duplicating
+   publication logic in a generator.
+
+The duplication search identifies the right owners: Navigation's existing
+OpenJob preparation and the existing preview worker should consume the same
+immutable input capability. The synchronous Generator API should disappear
+once both migrate; the literal ready-input adapter must not become a second
+formatting route. Reuse registration's immutable binding/registry carrier
+for read-only help, retaining its worker retirement protection.
+
+The stated UI capture costs are bounded: help clones two Arcs and fixed
+context fields; log clones one root Arc; statistics clones one projection
+Arc with its version; test tally copies one count. Log mutation copies at
+most 32 root handles and 32 entry handles, not message bodies. Keep this
+cost bound and the 1000-entry retention limit explicit in its regressions,
+including wraparound and eviction while a worker retains an older root.
+Final entry/chunk releases and statistics replacement need the existing
+retirement owner too, so bounded handle copying cannot hide bulk UI drops.
+
+Complete the gate matrix with byte-for-byte generator parity on frozen
+inputs, including projection literal spans and navigation defaults: plain
+and hosted/picker help, empty/full/wrapped log rings with preserved dates,
+and present/absent statistics. The default print guard does not establish
+that parity. Assert WorkerPermit at the existing actual formatter entries
+through real open, refresh and buffer-picker preview, not only a test
+formatter or the outer preparation closure. This must catch formatting in
+the snapshot method or ready-input construction before worker submission.
+Retain the current peer, tail, fold and no-loading assertions when migrating
+fixtures. The proposed private-terminal checks and quiet-host-authorized
+before/after help submission comparison are appropriate once that matrix
+and the freshness boundary are explicit.
+
+The supervisor's additional path grants cover the identified snapshot
+boundary. No code, builds, tests or measurements were run for this plan
+review.
+
+** Collection boundary scope
+:PROPERTIES:
+:ID: org:01a1d51c-f342-77fd-8e00-de7c97bebed1
+:ADDED: [2026-11-13 Fri 06:33]
+:END:
+The binding review requires current-input validation at publication and asks
+for an additional collection owner's path when necessary. The current
+[[file-rev:df564efec:src/tui.rs][event-loop collection owner]] calls Navigation's open collector and the
+overlay preview collector without SessionData. An authority guard alone can
+reject an obsolete first open but cannot capture fresh session input and
+retry the user's request; the old ordinary buffer would remain shown.
+
+May =src/tui.rs= be added solely for calling the shared SessionRuntime
+fresh-input helper before generated-open/picker collection? The helper lives
+in the already allowed frame-state owner; the second call at the preview
+frame boundary is in the already granted preview owner. This leaves the
+C1172 point/link, motion, source and canvas work untouched. The snapshot
+owners and revision plan need no additional review. Implementation is paused
+at this explicit scope boundary, without production edits.
+
+The supervisor granted =src/tui.rs= for one collection-only hook at the
+existing open-result collection point. It may re-snapshot and resubmit an
+obsolete generated request with bounded retries while retaining the previous
+complete content. Keep the hunk small and away from C1172's =point_link_span=;
+whichever branch lands second rebases. This is the supervisor's scope
+decision. Implementation may continue without another plan review.
+
+** Preview boundary refinement
+:PROPERTIES:
+:ID: org:01a1d52a-9d08-77e1-90eb-20ae01a54d77
+:ADDED: [2026-11-13 Fri 06:48]
+:END:
+The existing =TargetPreparation= capability already carries immutable producer
+input into the preview worker and contributes its revision to target/cache
+identity. Generated snapshots now implement that capability. Literal prepared
+text keeps its existing carrier. This reuses the shared preview preparation
+owner without changing mark-picker or other ready-text callers. The generic
+capability's default current-input check accepts fixed producers; generated
+inputs supply their captured revision guard. Actual installation and preview
+acceptance check it, including superseded and retained candidates.
+
+** Implementation outcome
+:PROPERTIES:
+:ID: org:01a1d532-0807-77a6-b806-3351bb449f19
+:ADDED: [2026-11-13 Fri 06:56]
+:END:
+Generated opens, refreshes and buffer-picker previews now capture immutable
+input and format on their existing preparation workers. Help reuses the
+binding snapshot owner, log retains a bounded chunked ring, and accepted
+statistics retain their projection by Arc. The synchronous generator API is
+removed. Captured input authorities reject obsolete opens and previews,
+including absent-to-present statistics and a full log ring changing at the
+same length. Open recapture stops after eight retries and retains the old
+complete content. The single runner hook is away from C1172's point code.
+
+Focused generator, keymap, log, timing and preview checks pass. Frozen help
+(including hosted/pick context) and log comparisons preserve text and literal
+spans; snapshots retain their bytes after owner mutation. The log's retained
+root mutation allocates at most one root, one chunk and one entry. Retaining a log root and iterating it allocate nothing. Ordinary requests
+allocate one immutable formatter owner; hosted help adds one shared context
+owner, independent of binding count. Existing peer, tail, folds, tree identity and
+filesystem-default assertions remain in place.
+
+The debug viewer opened help, log and statistics, refreshed statistics to a
+new snapshot, returned to the original document, and previewed the retained
+log through the buffer picker at 100 and 54 columns. Every captured screenshot
+was opened. Content was complete at both widths; no loading state appeared.
+The private server and viewer have been stopped. These are functional checks,
+not latency evidence. The submission measurement is recorded below.
+
+Preview version bookkeeping now occurs at acceptance, not submission, so a
+cancelled preview cannot mark an older original buffer as current. Readiness
+and acceptance also reject a displayed older generation while its replacement
+is pending. Held-preview coverage includes an ordinary origin and the same
+generated buffer as origin, followed by cancellation and a required refresh
+of the retained original. The open retry hook additionally preserves an
+unrelated ordinary open even when an older generated input changes.
+
+The implementation is committed as =9a470066d= (net +960 lines), with
+=478812c42= sharing hosted context (net +14) and =6553a57db= moving the
+stale-input predicate before session capture (net +10).
+[[file-rev:9a470066d:src/mode.rs][The immutable request capability]] supplies both opening owners;
+[[file-rev:9a470066d:src/tui/navigation.rs][Navigation]] retains the existing OpenJob preparation and adoption path.
+A final debug-terminal check also opened the buffer picker from the log
+itself and accepted its generated preview at both widths. Both screenshots
+were opened; the accepted complete log remained visible. The private server
+and viewer were stopped.
+
+The hosted-help boundary captures the suspended context once and shares it
+between formatter input and retries. Its allocation regression observes one
+formatter owner for ordinary requests and one additional context owner for
+hosted help. The branch is rebased onto the landed C1172 work.
+Formatting, workspace clippy and the full default workspace tests pass on
+the final tip, with the full =ext= workspace run passing too. The source and help/keymap changes remain within their snapshot boundary;
+C1172's point/link changes are retained by the rebase.
+
+** Measurement model
+:PROPERTIES:
+:ID: org:01a1d571-21a1-739d-808d-ba6b277dbe63
+:ADDED: [2026-11-13 Fri 08:05]
+:END:
+Each default help open removes full help-document construction from UI:
+about 26 million instructions in the earlier generator measurement. The new
+UI path retains binding/registry references and an input clock, allocates one
+formatter owner, and submits the existing job. Hosted help adds one shared
+context owner. Expect the remaining warm UI submission to be below one
+millisecond, with job submission and origin capture larger than the snapshot
+itself. Formatting work still occurs on the worker; this predicts UI cost,
+not completed help-display latency.
+
+The steady-motion guard will compare the rebased production base with the
+candidate. The UI submission probe retains the original pre-card production
+control plus that same test-only probe. The rebase includes C1172's separate
+point/link work; it changes no help bindings or formatter. Frozen-input parity
+and the formatter ownership checks remain separate from the motion guard.
+
+** Motion guard decision
+:PROPERTIES:
+:ID: org:01a1d576-90ab-7308-a0a2-d668cc26c0cf
+:ADDED: [2026-11-13 Fri 08:11]
+:END:
+The retained instruction-only comparison on core 17 returned =regress=.
+It compared production base =b42f0c5af857= with candidate =3f31f6551172=,
+using the six standard response-gated motion cases and interleaved identical
+control null. The corrected regressions are statistics at 170 by 48
+(+0.0621%, corrected p = 0.0361) and Org at 54 by 30 (+0.0257%,
+corrected p = 0.00937). The other four cases pass; all six corrected
+candidate/control increases range from +0.0177% to +0.0621%. The largest
+absolute null deviation is 0.1654%, below the gate's 0.5% limit.
+
+The measurement contract gives corrected regression rejection precedence
+even below 1%, so this is not a passing guard. No additional rounds were
+run. The collection hook currently constructs SessionData before Navigation
+can reject an unrelated turn; avoiding that construction unless an owned
+input is obsolete is a possible next bounded change, not an established
+cause of the measured increase. That change would extend Navigation's
+existing predicate rather than duplicate the request guards.
+
+The implementation and functional gates are complete, but the guard and
+before/after help submission measurement remain outstanding. The prepared
+submission comparison has not run because cycle and wall observations need
+quiet-host permission. May the next bounded pass move the shared stale-input
+predicate before SessionData construction, then repeat the guard for that
+changed source? Alternatively, the supervisor can explicitly accept this
+small constant cost before the quiet help-submission comparison. The branch
+is not reported ready.
+
+The supervisor authorized one bounded shared-predicate change and one guard
+rerun, then acceptance under the recorded noise-floor rule: approximately
++0.05% on paths outside this change's target. Both runs and this limit must
+remain recorded; no further optimization is authorized. This is the
+supervisor's decision, not a passing statistical verdict for the first run.
+The predicate remains owned by Navigation. The collection hook now asks it
+before constructing SessionData; recapture itself uses that same predicate.
+The help probe records cycles and wall time, so execution still requires a
+=measure= report and an explicit GO. The final gates include both default
+and =ext= workspace runs.
+
+The single authorized predicate fix is committed as =6553a57dbd6d=
+(net +10 lines), following =9a470066d= (net +960) and =478812c42=
+(net +14), rebased onto =ae2734048=. Formatting, workspace clippy and
+focused generated-buffer tests pass. The held-input test now checks the
+shared predicate before opening, while current, and after input mutation.
+
+The second retained guard compared the same production base
+=b42f0c5af857= with =6553a57dbd6d= on core 17 and passed all six cases.
+The intervening main commit changes card bookkeeping only. Paired geometric
+instruction changes are Org +0.0214%, Rust +0.0104%, statistics +0.0122%
+at 170 by 48; Org +0.0225%, Rust +0.0399%, statistics -0.0174% at
+54 by 30. The largest absolute A/A deviation is 0.1704%. No corrected
+regression was detected. This second result passes the statistical gate;
+the supervisor's approximately +0.05% noise-floor acceptance for unrelated
+paths additionally bounds interpretation. The first run remains recorded
+above. These short response-gated motion runs do not establish generated
+opening latency, nor prove a causal instruction saving from the predicate
+change. No further optimization or guard rerun will be performed.
+
+The timed help-submission probe is ready using the retained original control
+plus the same committed test probe and the final =6553a57dbd6d= candidate.
+It runs six balanced control/candidate/identical-control cohorts on core 17,
+with sixty warm samples per cohort, excluding held worker preparation.
+It records instructions, cycles, thread CPU and wall time. Execution is
+paused for an explicit quiet-host GO, as required by the supervisor and
+protocol. Full default and =ext= workspace runs follow that measurement.
+
+** Help submission result
+:PROPERTIES:
+:ID: org:01a1d587-7c37-70dc-a419-d453b700de36
+:ADDED: [2026-11-13 Fri 08:29]
+:END:
+The supervisor granted the quiet-host GO. The one requested core-17 probe
+completed with six balanced control/candidate/identical-control cohorts,
+sixty warm samples per cohort. The measurement-finished mailbox report was
+sent immediately, releasing the quiet-host hold; the supervisor explicitly
+authorized the full test runs to follow that report.
+
+| UI submission measure | Control  | Candidate |
+|-----------------------+----------+-----------|
+| Instructions          | 28701849 | 13147     |
+| User cycles           | 13120644 | 10428     |
+| Thread CPU, us        | 3992.75  | 18.50     |
+| Wall time, us         | 4014.50  | 18.75     |
+| Allocations           | 19587    | 15        |
+
+Entries are medians of the six cohort medians. Paired candidate/control
+median ratios are 0.000458 instructions and 0.004638 wall time. The
+identical-control null ratios are 1.00114 instructions and 0.99509 wall
+time. The observed UI submission cost is below the predicted millisecond.
+This measures warm generated-help opening submission through Navigation,
+with preparation held until after sampling and then cancelled. It excludes
+worker formatting and complete help-display latency; cohort ratios are
+descriptive and do not claim a latency-distribution significance test.
+
+Reproduction uses original production =df564efec1cc= with only the committed
+=generated_help_submission_profile= test probe added, versus candidate
+=6553a57dbd6d=, retained with the same release/native recipe and Rust 1.99.0.
+The original control precedes C1172, which changes neither help bindings nor
+formatting. Launch the ignored exact probe under =setarch -R= and
+=taskset -c 17=, balancing all six permutations of control, candidate and
+the identical control null. Live host load averages were about 4.5, 3.0,
+and 2.6; quiet-host permission does not imply an otherwise idle machine.
+
+** Final gate
+:PROPERTIES:
+:ID: org:01a1d58c-bfe2-75dc-9120-80477709ee15
+:ADDED: [2026-11-13 Fri 08:35]
+:END:
+All Done-when items hold. The branch tip =6553a57dbd6d= includes current
+main =ae2734048= and passed both full workspace runs: default features and
+=--features ext=. The default run followed =touch build.rs= so the corpus
+used current committed notes. Formatting, workspace clippy, focused tests,
+docs search and card checks also pass. No source changed after these runs.
+The single authorized guard rerun passed; the earlier regression result and
+the supervisor's noise-floor decision remain recorded above. The timed help
+submission comparison completed under the explicit quiet-host GO.
+
+Generated formatting now runs on the existing workers, held changed-input
+results cannot publish, and complete prior content remains visible. Terminal
+checks covered help, log, statistics, refresh and picker preview/acceptance
+at both required widths. All private viewers and terminal servers were
+stopped, and task temporary directories were removed. The three source
+commits are =9a470066d=, =478812c42= and =6553a57db=; the supervisor owns
+card-state closeout and landing.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d597-07f6-72e5-bf97-8ddb4f019c8a
+:ADDED: [2026-11-13 Fri 08:46]
+:END:
+
+Verdict: fix first for =9a470066d= through =6553a57db=. Two medium findings.
+The hosted-context sharing and early shared-predicate refinements are sound,
+subject to correcting the underlying retry and disposal paths.
+
+1. Medium: the retry cap does not bound automatic refresh or picker recapture.
+   [[file-rev:6553a57db:src/tui/navigation.rs][refresh_generated, lines 1794-1803]]
+   replaces a stale refresh through start_generated, which resets retries to
+   zero at line 1700. The real loop invokes refresh_loop_generated before
+   recapture_generated, so the capped collection path need never see a stale
+   request while a shown log keeps growing. A temporary regression opened a
+   complete log, then appended once per turn and called those two production
+   boundaries in their real order. After twenty revisions it still had a
+   pending job with retry count zero and the original text displayed.
+   [[file-rev:6553a57db:src/tui/frame_state.rs][refresh_generated_preview, lines 1092-1103]]
+   similarly reselects every obsolete target without any attempt budget.
+   Keep retry ownership across automatic replacements and preview recapture,
+   with a defined terminal/quiescent outcome under continuous input changes
+   that retains complete content. An explicit new invocation may establish
+   a new budget; automatic resubmission must not silently reset it. Extend
+   the existing fixtures through the actual refresh/collection sequence and
+   preview frame hook. The current bounded test covers only an initial open
+   from an ordinary file, where automatic generated refresh cannot run.
+
+2. Medium: obsolete preview rejection frees the prepared document on UI.
+   [[file-rev:6553a57db:src/tui/preview.rs][poll, lines 2856-2865]]
+   drops Loaded and its OwnedBuffer directly when the input clock changed.
+   These are complete document/view payloads, not just small snapshot handles.
+   The new install rejection at lines 3051-3053 has the same ownership issue
+   for its pending candidate. A temporary regression used the existing full
+   log fixture, waited for the preview result to complete, mutated its input,
+   then collected it. Thread-local allocator instrumentation observed over
+   700 KiB freed on UI in allocations individually at least 4 KiB. No latency
+   measurement was made. Reuse the existing provider-aware retirement path
+   for rejected products, preserving immediate lease revocation and moving
+   bulk destruction to the shared worker drain. Add a final-destructor
+   ownership assertion for obsolete loaded and already-prepared candidates.
+
+The duplication and snapshot checks otherwise pass: both opening owners use
+one GeneratedRequest and existing preparation workers; the synchronous
+Generator API is gone. Help reuses BindingSnapshot and fixed context with
+one formatter allocation, plus one context allocation when hosted. Log keeps
+one immutable root, with mutation bounded to one root, chunk and entry and
+no message-body copy. Statistics capture clones its accepted projection Arc;
+tally captures one count. Formatting/projection copying occurs on workers.
+Frozen help/log comparisons retain bytes and literal spans, while statistics
+reuses its existing projection unchanged. The held-input tests cover log,
+help bindings and absent/present statistics without a newer user request.
+The existing focused generated checks pass; both temporary probes failed as
+described. All temporary source edits are restored.
+
+The rebuilt debug viewer opened and reopened help, opened log and displayed
+its automatically refreshed error entry, captured and refreshed statistics,
+and previewed/accepted log at 100 and 54 columns. Complete content and phone
+wrapping remained visible, with no loading state observed. Every screenshot
+was opened; the private server and viewers are stopped. Live help-binding
+changes are covered by the held-input fixture rather than an unwired UI
+registration command.
+
+The final clean retained motion receipt passes six cases against A/A; the
+prior failed run remains recorded. The authorized help submission comparison
+supports the reported reduction in UI submission work, excluding worker
+formatting and complete-display latency. I did not repeat these measurements
+or the completed full default/ext workspace suites.
+
+** Fix round one plan
+:PROPERTIES:
+:ID: org:01a1d598-b5f9-7134-be4d-de30a305e8e3
+:ADDED: [2026-11-13 Fri 08:48]
+:END:
+The binding review identifies refresh and picker selection as retry-cap
+bypasses, and direct loaded/prepared rejection as bulk UI destruction.
+The search found one existing request recapture operation in GeneratedRequest,
+one refresh/OpenJob owner in Navigation, and the preview TargetPreparation
+capability. Move the bounded retry count into GeneratedRequest::recapture;
+Navigation's generated-state metadata retains the latest request lineage
+alongside the published version, and preview recapture uses its selected
+request. Explicit selection/opening creates a fresh lineage. Automatic
+refresh and collection never reset it; exhaustion remains quiescent until
+an explicit invocation, retaining complete content. No new job or retry
+service is introduced.
+
+The disposal search found RetainedPreview::retain, which splits the provider
+lease before moving its bulk payload under Retired. Rejected loaded and
+prepared candidates use that same owner, revoking the lease on UI and
+retiring the data on the existing drain. Extend the existing changing-input
+and ownership fixtures with continuous-mutation and final-destructor checks.
+
+** Fix round one outcome
+:PROPERTIES:
+:ID: org:01a1d59f-ca7c-737f-8bc9-c068a40e6a55
+:ADDED: [2026-11-13 Fri 08:56]
+:END:
+The retry bypass is fixed in =cde60e4bb= (net +140 lines).
+GeneratedRequest::recapture is the sole eight-retry owner. Live refresh
+uses the shown request lineage, collection carries it forward, and the
+preview frame hook recaptures its selected request rather than creating a
+new invocation. Automatic successful publication preserves that lineage.
+At exhaustion, no further automatic snapshots/jobs are submitted; the last
+complete content remains until an explicit new opening or picker selection.
+The continuous-mutation regressions cover refresh followed by collection in
+production order and the actual preview frame hook. After exhaustion,
+repeated preview hooks allocate nothing and submit no replacement.
+
+The disposal fix is committed as =c3bf4baa2= (net +130 lines).
+Obsolete loaded results and prepared candidates now both use the existing
+provider-aware RetainedPreview::retain path. The lease is revoked immediately
+on UI, while the complete payload moves under Retired to the shared drain.
+The full-log ownership regression asserts both immediate lease invalidation
+and final destruction on another thread under WorkerPermit for both paths.
+
+Formatting, default and =ext= workspace clippy, the affected generated checks
+and the destructor regression pass. The full default and =ext= workspace
+suites have been launched detached, sequentially under the build lock, after
+rebasing onto current main and touching build.rs. No new measurement is
+needed: the unrelated steady collection predicate is unchanged; these fixes
+change generated resubmission and rejected-result ownership only.
+
+The detached full workspace runs both passed on the exact final tip
+=c3bf4baa2e96=: default and =--features ext=. Current main =ae2734048=
+is included, build.rs was touched before those runs, and no source changed
+afterward. Both binding findings are addressed by =cde60e4bb= and
+=c3bf4baa2=. Formatting, both clippy configurations, affected regressions,
+docs checks and card checks pass. The detached driver has exited, the
+worktree is clean, and no new temporary directory or measurement was needed.
+The prior final-gate note describes the pre-review revision; this outcome
+supersedes it for fix round one.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d5a7-c652-74dd-9fff-1f5eb266c390
+:ADDED: [2026-11-13 Fri 09:05]
+:END:
+
+Verdict: fix first for =cde60e4bb=; land =c3bf4baa2= with that correction.
+The original two probes now pass, but the retry correction introduces one
+medium regression within the reviewed retry owner.
+
+1. Medium: successful updates exhaust the stale-retry budget. In
+   [[file-rev:cde60e4bb:src/tui/navigation.rs][refresh_generated, lines 1790-1802]],
+   every new version recaptures from the last published input. Successful
+   adoption stores that incremented request again at lines 1879-1885.
+   [[file-rev:cde60e4bb:src/mode.rs][GeneratedRequest::recapture, lines 1354-1365]]
+   consequently refuses the ninth ordinary update, even when every previous
+   refresh completed with current input and no stale result or retry occurred.
+   A temporary regression opened log, appended one entry, finished its refresh,
+   then repeated: the ninth refresh returned false and omitted the new entry.
+   This is distinct from continuous invalidation while preparation remains
+   pending. The documented choice to preserve the counter after success
+   changes normal live-log behavior and is not required to close the bypass.
+   Reset retry exhaustion after accepting a current complete result, or
+   otherwise separate a settled update from retries of its unfinished request.
+   Preserve the shared bound across stale automatic replacements and preview
+   recapture. Add both the settled-update regression and an explicit-refresh
+   recovery case: open_generated currently returns immediately for the shown
+   path, so repeating its command alone cannot establish the advertised fresh
+   lineage after exhaustion. Normal statistics refreshes must remain usable
+   beyond eight captures too.
+
+The continuous-change probe now terminates through the single request-owned
+budget, and the actual preview frame-hook regression stops submitting after
+exhaustion. Fixed context and immutable snapshot ownership survive recapture;
+there is no second retry service. These close the original bypass, subject
+to retaining normal settled updates as above.
+
+The disposal finding is resolved. Loaded and already-prepared rejections
+both use the existing RetainedPreview::retain owner: provider leases revoke
+on UI, and complete payloads retire through the shared Retired drain. My
+original full-log probe, collecting a completed result after input mutation,
+now observes zero UI frees in allocations individually at least 4 KiB.
+The new two-path regression also passes its immediate lease-invalidity and
+worker-thread/WorkerPermit destruction assertions.
+
+I reran both original probes and the new bounded-refresh, preview-hook and
+rejection-ownership regressions on =c3bf4baa2=. All pass. The additional
+settled-update probe fails as described. Temporary test/allocator edits are
+removed and the review worktree is clean. No UI session, measurement or
+completed workspace suite was repeated for this narrow re-review.
+
+** Fix round two plan
+:PROPERTIES:
+:ID: org:01a1d5a9-7a25-7490-8dad-149eb766b4c0
+:ADDED: [2026-11-13 Fri 09:06]
+:END:
+The binding re-review distinguishes stale replacements of one unfinished
+request from a successful settled update. The duplication search found the
+single request retry counter, Navigation::note_generated as the publication
+metadata owner, Preview::install as the complete-preview installation owner,
+and open_generated's same-path early return. Add one request-owned fresh
+budget operation, used after current complete adoption and for an explicit
+same-path reopening. Keep recapture itself bounded and unchanged. Navigation
+publication uses note_generated for both opens and refreshes; preview
+installation resets its selected and shown lineage together. Exhausted
+unfinished work still remains quiescent until explicit recovery.
+
+Add settled log/statistics updates beyond twelve captures, explicit same-path
+recovery after continuous invalidation, and settled preview replacements.
+Keep the existing continuous-invalidation and retirement regressions. This
+supersedes the round-one decision to retain the counter after success.
+
+** Fix round two outcome
+:PROPERTIES:
+:ID: org:01a1d5af-e1af-71f4-82b2-072e22746abc
+:ADDED: [2026-11-13 Fri 09:13]
+:END:
+The lifetime-limit regression is fixed in =de82788a1= (net +71 lines).
+GeneratedRequest::fresh_budget resets the one shared retry counter after a
+current complete result is accepted. Navigation's complete open and refresh
+adoption both use note_generated, and Preview::install updates the settled
+selected/shown lineage together. Failed or obsolete results do not reset it.
+Stale replacements of one unfinished request remain bounded as before.
+
+An explicit opening command for the currently shown generated buffer now
+starts a fresh budget and refreshes through the existing owner. This restores
+an exhausted log without requiring a detour to another buffer. Ordinary
+settled updates and accepted previews can continue past eight generations;
+there is no lifetime update limit. The earlier round-one prose preserving
+the count after successful adoption is superseded by this correction.
+
+The affected tests pass: twelve completed log and frozen-statistics updates,
+twelve completed preview updates, explicit same-path recovery after continuous
+invalidation, and the retained continuous-invalidation bounds for initial
+opens, live refresh/collection, and preview frame recapture. The log assertions
+compare each completed view with its latest generator output, including every
+new entry. Default and =ext= clippy and formatting pass. The full default and
+=ext= suites are running detached on the rebased committed tip, sequentially
+under the build lock after touching build.rs. No measurement or temporary
+directory was added for this narrow correction.
+
+The detached full default and =--features ext= workspace suites both passed
+on exact tip =de82788a1=. Current main =ae2734048= is included. Formatting,
+both clippy configurations, affected regressions, docs checks and card checks
+pass; no source changed after the final runs. The detached driver has exited
+and the worktree is clean. The settled-update correction is ready for review.
+
+** Re-review 2 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d5b9-ff6f-768c-9e79-32f853fc1601
+:ADDED: [2026-11-13 Fri 09:24]
+:END:
+Verdict: land =de82788a1=. The settled-update finding is resolved; no
+remaining findings in this narrow re-review.
+
+[[file-rev:de82788a1:src/mode.rs][GeneratedRequest::fresh_budget]]
+resets the existing request counter without copying generator logic.
+[[file-rev:de82788a1:src/tui/navigation.rs][Navigation]]
+records a fresh budget only after current, origin-valid complete adoption;
+failed refresh adoption and resize re-preparation retain the unfinished
+lineage. Explicit reopening of the shown path separately resets its budget
+and uses the existing refresh owner. The automatic refresh and collection
+paths still share recapture and cannot reset each other's counter.
+[[file-rev:de82788a1:src/tui/preview.rs][Preview::install]]
+checks current input before resetting the installed and selected lineage;
+obsolete results do not obtain a new budget. Preview acceptance retains its
+freshness checks. These boundaries preserve the continuous-invalidation
+bound while allowing successive completed updates.
+
+With the previous production implementation restored temporarily, both new
+settled-update regressions fail: ordinary refresh refuses revision eight,
+and preview retains the preceding text. With the fix restored, twelve
+completed log and statistics updates and twelve preview updates pass. Each
+log update is compared with the latest generator output, including its new
+entry. Initial-open, combined automatic refresh/collection, and frame-driven
+preview invalidation bounds also pass. The combined test verifies explicit
+same-path recovery without leaving the exhausted log.
+
+The focused generated checks pass, with profiling and large-oracle tests
+remaining ignored. Temporary source reversions are restored and the reviewer
+worktree is clean. No terminal run, measurement or repeated full workspace
+gate was added for this narrow correction.
+
+** Rebased landing gate
+:PROPERTIES:
+:ID: org:01a1d5ba-cc6a-7453-9335-01afd06ebded
+:ADDED: [2026-11-13 Fri 09:25]
+:END:
+The supervisor accepted re-review two with zero findings and requested fresh
+checks after the C1089 code landing. Rebase onto main =e61dd1665= completed
+without conflicts. The branch tip is =93b12b963=; range-diff reports all six
+C1213 patches unchanged. C1089's resource/loading and retained-link changes
+remain present. The six current C1213 commits are =f35f7eb31=,
+=93719d3ce=, =dc3dec73f=, =0b430f86e=, =89a442811= and =93b12b963=.
+
+Cargo reports Rust 1.99.0 and formatting passes. After touching build.rs,
+default and =ext= clippy and both full workspace suites were launched in a
+detached sequential driver under the shared build lock. This landing gate
+supersedes the prior tip-specific check records; no new source edits or
+measurements were introduced by the rebase.
+
+The rebased landing gate passed on exact tip =93b12b963d62=: formatting,
+default and =ext= clippy with zero warnings, and detached full default and
+=ext= workspace suites. The driver has completed. Current main =e61dd1665=
+is included, no source changed after testing, and the worktree is clean.
+The supervisor can land this reviewed branch by fast-forward.
