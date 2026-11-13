@@ -22,7 +22,7 @@ struct Packed {
 
 pub(crate) struct GuestOutline {
     pub(crate) host: Arc<Host>,
-    pub(crate) extension: Arc<Extension>,
+    pub(crate) installed: Arc<Extension>,
     #[cfg(test)]
     pub(crate) calls: std::sync::atomic::AtomicUsize,
 }
@@ -30,7 +30,7 @@ impl GuestOutline {
     pub(crate) fn new(host: Arc<Host>, extension: Arc<Extension>) -> Self {
         Self {
             host,
-            extension,
+            installed: extension,
             #[cfg(test)]
             calls: Default::default(),
         }
@@ -45,7 +45,7 @@ impl Symbols for GuestOutline {
         self.host
             .call(
                 &permit,
-                &self.extension,
+                &self.installed,
                 "outline",
                 Policy::Permit,
                 |store, instance| {
