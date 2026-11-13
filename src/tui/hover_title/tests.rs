@@ -260,3 +260,30 @@ fn titles_come_from_the_mode_the_session_catalog_selects() {
         assert_eq!(controller.echo(Some(target), 100).unwrap().plain, expected);
     }
 }
+
+#[test]
+fn id_link_titles_resolve_through_the_session_catalog() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("origin.org", b"* Origin\n"),
+        (
+            "note.derived",
+            b"#+title: Found by ID\n:PROPERTIES:\n:ID: registered-id\n:END:\n* Note\n",
+        ),
+    ]);
+    let path = fixture.path().join("origin.org");
+    let resource = ResourceData::from_file(b"* Origin\n".to_vec(), None, &path);
+    let (registered, _) = crate::tui::keymap::registry::registered_catalog(
+        crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
+    );
+    let builtin = Arc::default();
+    // The shared link preparation's ID lookup and the title both use it.
+    for (catalog, expected) in [
+        (&registered, "id:registered-id — Found by ID"),
+        (&builtin, "id:registered-id"),
+    ] {
+        let target = source_in(&path, &resource, "id:registered-id", catalog);
+        let mut controller = Controller::default();
+        settle(&mut controller, target);
+        assert_eq!(controller.echo(Some(target), 100).unwrap().plain, expected);
+    }
+}

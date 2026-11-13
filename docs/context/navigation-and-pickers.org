@@ -670,6 +670,13 @@ window owners.
   File information selects the location's mode through the session catalog
   on the UI thread; its worker asks that mode whether the file's text is Org
   before reading a file-level ID.
+  Org ID lookup (=paths::resolve_input_path=) takes the caller's catalog: its
+  =rg= globs come from =Catalog::org_source_globs=, a conservative superset of
+  the extension and file-name rules of Org-source modes, and a found file counts
+  only when the catalog selects an Org-source mode for it. Following an =id:=
+  link captures the session catalog before its lookup job is scheduled; the
+  shared link preparation behind previews and hover titles receives the
+  requesting session's catalog; the CLI passes its startup catalog.
   The existing buffer admission passes the snapshot to entry and link companions;
   cold window-settings transfer retains it across projection replacement, and
   attached-window construction captures it with the shared interpretation.

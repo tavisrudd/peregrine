@@ -5054,9 +5054,14 @@ pub(super) fn resolve_resource_link(
 
 /// Find the file below `root` that holds the Org ID `id`, for the `id:`
 /// link being followed; the search runs under the job's deadline.
-pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<Opened, String> {
+pub(super) fn lookup_id(
+    permit: &WorkerPermit,
+    root: &Path,
+    id: &str,
+    catalog: &crate::mode::Catalog,
+) -> Result<Opened, String> {
     let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-    let found = resolve_input_path(root, Some(&target));
+    let found = resolve_input_path(root, Some(&target), catalog);
     permit.check()?;
     Ok(match found {
         Ok(resolved) => Opened::Found(Box::new(FoundId {

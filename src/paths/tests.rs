@@ -251,7 +251,9 @@ fn rg_available() -> bool {
 fn relative_input_paths_become_absolute() {
     use crate::test_fixtures::{fixture, FixtureDir};
     let cwd = std::env::current_dir().unwrap();
-    let bare = resolve_input_path(Path::new("x.org"), None).unwrap().path;
+    let bare = resolve_input_path(Path::new("x.org"), None, &crate::mode::Catalog::default())
+        .unwrap()
+        .path;
     assert_eq!(bare, cwd.join("x.org"));
     assert_eq!(bare.parent(), Some(cwd.as_path()));
     if !rg_available() {
@@ -266,9 +268,13 @@ fn relative_input_paths_become_absolute() {
     }
     let relative = relative.join(dir.path().strip_prefix("/").unwrap());
     let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
-    let found = resolve_input_path(&relative.join("tests/fixtures/lookup"), Some(&target))
-        .unwrap()
-        .path;
+    let found = resolve_input_path(
+        &relative.join("tests/fixtures/lookup"),
+        Some(&target),
+        &crate::mode::Catalog::default(),
+    )
+    .unwrap()
+    .path;
     assert!(found.is_absolute());
     assert!(found.ends_with("lookup/nested/match.org"));
 }
@@ -288,18 +294,37 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
     ]);
     let fixtures = dir.path().join("tests/fixtures");
     let target = InitialTarget::Jump(JumpTarget::Id("org:lookup-target".into()));
-    let found = resolve_input_path(&fixtures.join("lookup"), Some(&target)).unwrap();
+    let found = resolve_input_path(
+        &fixtures.join("lookup"),
+        Some(&target),
+        &crate::mode::Catalog::default(),
+    )
+    .unwrap();
     assert!(found.path.ends_with("lookup/nested/match.org"));
     assert!(found.duplicate.is_none());
     let archived = InitialTarget::Jump(JumpTarget::Id("org:archive-target".into()));
-    let found = resolve_input_path(&fixtures.join("lookup"), Some(&archived))
-        .unwrap()
-        .path;
+    let found = resolve_input_path(
+        &fixtures.join("lookup"),
+        Some(&archived),
+        &crate::mode::Catalog::default(),
+    )
+    .unwrap()
+    .path;
     assert!(found.ends_with("lookup/nested/archive.org_archive"));
     assert!(crate::mode::mode_for(&found).org_source());
-    assert!(resolve_input_path(&fixtures.join("lookup"), None).is_err());
+    assert!(resolve_input_path(
+        &fixtures.join("lookup"),
+        None,
+        &crate::mode::Catalog::default()
+    )
+    .is_err());
     let duplicate = InitialTarget::Jump(JumpTarget::Id("org:duplicate-target".into()));
-    let found = resolve_input_path(&fixtures.join("duplicates"), Some(&duplicate)).unwrap();
+    let found = resolve_input_path(
+        &fixtures.join("duplicates"),
+        Some(&duplicate),
+        &crate::mode::Catalog::default(),
+    )
+    .unwrap();
     assert!(found.path.ends_with("duplicates/one.org"));
     let warning = found.duplicate.expect("a duplicate warning");
     assert_eq!(warning.summary, "Duplicate ID in 2 files; opened one.org");
@@ -312,7 +337,12 @@ fn directory_lookup_verifies_exact_id_and_warns_on_duplicates() {
         warning.details
     );
     let missing = InitialTarget::Jump(JumpTarget::Id("org:missing".into()));
-    let error = resolve_input_path(&fixtures.join("lookup"), Some(&missing)).unwrap_err();
+    let error = resolve_input_path(
+        &fixtures.join("lookup"),
+        Some(&missing),
+        &crate::mode::Catalog::default(),
+    )
+    .unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }
 
@@ -334,8 +364,12 @@ fn directory_lookup_searches_hidden_ignored_and_uppercase_files() {
     fs::write(root.join("a.org"), entry("org:twice")).unwrap();
     fs::write(root.join(".hidden/b.org"), entry("org:twice")).unwrap();
     let lookup = |id: &str| {
-        resolve_input_path(&root, Some(&InitialTarget::Jump(JumpTarget::Id(id.into()))))
-            .map(|found| found.path)
+        resolve_input_path(
+            &root,
+            Some(&InitialTarget::Jump(JumpTarget::Id(id.into()))),
+            &crate::mode::Catalog::default(),
+        )
+        .map(|found| found.path)
     };
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(root.join("locked")).unwrap();
@@ -355,7 +389,7 @@ fn entry(id: &str) -> Vec<u8> {
 /// echo-area summary when it warns.
 fn open_duplicate(root: &Path, id: &str) -> (String, Option<String>) {
     let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
-    let found = resolve_input_path(root, Some(&target)).unwrap();
+    let found = resolve_input_path(root, Some(&target), &crate::mode::Catalog::default()).unwrap();
     let path = found.path.strip_prefix(root).unwrap().display().to_string();
     (path, found.duplicate.map(|warning| warning.summary))
 }
@@ -521,4 +555,42 @@ fn absolute_path_matches_the_standard_library_for_absolute_inputs() {
         );
     }
     assert!(super::absolute_path(Path::new("")).is_err());
+}
+
+#[test]
+fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
+    use crate::mode::Pattern;
+    use crate::navigation_target::{InitialTarget, JumpTarget};
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        (
+            "note.derived",
+            b":PROPERTIES:\n:ID: registered-id\n:END:\n* Note\n",
+        ),
+        (
+            "plain.org",
+            b":PROPERTIES:\n:ID: replaced-id\n:END:\n* Plain\n",
+        ),
+    ]);
+    let find = |id: &str, catalog: &crate::mode::Catalog| {
+        let target = InitialTarget::Jump(JumpTarget::Id(id.into()));
+        super::resolve_input_path(fixture.path(), Some(&target), catalog).map(|found| found.path)
+    };
+    let builtin = crate::mode::Catalog::default();
+    // A registered Org-derived suffix is searched and accepted.
+    let (derived, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
+    assert!(find("registered-id", &derived)
+        .unwrap()
+        .ends_with("note.derived"));
+    assert!(find("registered-id", &builtin).is_err());
+    // A registered non-Org mode replacing `.org` hides that file's literal ID,
+    // although the built-in `*.org` glob still finds it.
+    assert!(find("replaced-id", &builtin)
+        .unwrap()
+        .ends_with("plain.org"));
+    let (replaced, _) = registered_catalog(DerivedMode {
+        rules: &[Pattern::Extension("org")],
+        ..DerivedMode::of(&crate::mode::TEXT_MODE)
+    });
+    assert!(find("replaced-id", &replaced).is_err());
 }

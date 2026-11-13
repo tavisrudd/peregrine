@@ -119,7 +119,7 @@ impl TargetPreparation for LinkPreparation {
     }
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
-        let destination = self.resolve(permit)?;
+        let destination = self.resolve(permit, &request.registry.modes)?;
         let snapshot = destination
             .snapshot
             .map(|resource| {
@@ -195,7 +195,12 @@ impl LinkPreparation {
         }
     }
 
-    pub(in crate::tui) fn resolve(&self, permit: &WorkerPermit) -> Result<Destination, String> {
+    /// `catalog` is the requesting session's catalog, for Org ID lookup.
+    pub(in crate::tui) fn resolve(
+        &self,
+        permit: &WorkerPermit,
+        catalog: &crate::mode::Catalog,
+    ) -> Result<Destination, String> {
         permit.check()?;
         if let Some(error) = &self.target_error {
             return Err(error.clone());
@@ -287,7 +292,7 @@ impl LinkPreparation {
                 let initial = InitialTarget::Jump(JumpTarget::Id(id));
                 let root = crate::tui::link_resolution::search_root(permit, path)
                     .map_err(|error| error.to_string())?;
-                let resolved = crate::paths::resolve_input_path(&root, Some(&initial))
+                let resolved = crate::paths::resolve_input_path(&root, Some(&initial), catalog)
                     .map_err(|error| error.to_string())?;
                 permit.check()?;
                 if resolved.duplicate.is_some() {

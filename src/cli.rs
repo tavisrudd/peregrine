@@ -644,7 +644,7 @@ fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<
         (None, Some(mode)) => mode,
         (None, None) => mode::mode_for_type(DEFAULT_MIME).map_err(|error| error.to_string())?,
     };
-    let path = mode::stdin_path(&directory, mode);
+    let path = catalog.stdin_path(&directory, mode);
     let bytes = input_safety::read_text(io::stdin().lock())
         .map_err(|error| format!("standard input: {error}"))?;
     let mut buffer = crate::paths::StdinBuffer::new(path.clone(), bytes);
@@ -941,10 +941,12 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         diagnostic!("pere: {option} needs - or --stdin (standard input)");
         process::exit(2);
     } else {
-        resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
-            diagnostic!("pere: {error}");
-            process::exit(2);
-        })
+        resolve_input_path(input_file, initial_target.as_ref(), &initial_catalog).unwrap_or_else(
+            |error| {
+                diagnostic!("pere: {error}");
+                process::exit(2);
+            },
+        )
     };
     if interactive && input_file == Path::new("-") {
         // Standard input was the document; keys come from the terminal.

@@ -257,7 +257,7 @@ fn load_title(
     cache: &Mutex<VecDeque<Entry>>,
     permit: &WorkerPermit,
 ) -> Result<Option<Arc<str>>, String> {
-    let path = crate::file_link::normalize_path(&preparation.resolve(permit)?.link.path);
+    let path = crate::file_link::normalize_path(&preparation.resolve(permit, catalog)?.link.path);
     let cached = cache
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

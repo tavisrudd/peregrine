@@ -331,11 +331,13 @@ to [[file:../../notes/C458/index.org][the wrapper card]].
   =cli::read_stdin_buffer= reads it once
   through =input_safety::read_text= and keeps it as a =paths::StdinBuffer= (text,
   virtual path, name) in =paths::install_stdin_buffer=.
-  The buffer's virtual path is =<dir>/*stdin*.<ext>= from =mode::stdin_path=, which
-  takes the extension of the file type rule of the mode =mode::mode_for_type= gave
-  (a MIME type from =MIME_TYPES=, or a short name: a mode's name without =-mode= or
-  an extension of the rules), so =mode_for= and link resolution (the parent
-  directory) need no change. =--as PATH= takes the mode from =mode_for(PATH)=, the
+  The buffer's virtual path is =<dir>/*stdin*.<ext>= from the CLI startup
+  catalog's =Catalog::stdin_path=, which takes the extension of a file type rule
+  of the mode =mode::mode_for_type= gave (a MIME type from =MIME_TYPES=, or a
+  short name: a mode's name without =-mode= or an extension of the rules),
+  registered rules first, and keeps it only when that catalog selects the same
+  mode for the name, so =mode_for= and link resolution (the parent directory)
+  need no change. =--as PATH= takes the mode from =mode_for(PATH)=, the
   directory from PATH's parent and the name from its base name; it never uses PATH
   itself as the virtual path, so the real file stays readable from disk.
   =--name= is only the name: =paths::display_path=, =file_info= and its fetch show

@@ -2695,7 +2695,14 @@ fn an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id() {
     let job = OpenJob::spawn(
         "id:org:nowhere".to_owned(),
         "Org ID lookup",
-        move |permit| lookup_id(permit, &root, "org:nowhere"),
+        move |permit| {
+            lookup_id(
+                permit,
+                &root,
+                "org:nowhere",
+                &crate::mode::Catalog::default(),
+            )
+        },
     );
     let mut nav = navigation_at(&files.a);
     let opened = wait_for_opened(&job);
@@ -2705,6 +2712,27 @@ fn an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id() {
         .expect("the ID is nowhere");
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(nav.current_path, files.a);
+}
+
+#[test]
+fn an_org_id_lookup_searches_the_session_catalogs_org_modes() {
+    let fixture = crate::test_fixtures::FixtureDir::new(&[(
+        "note.derived",
+        b":PROPERTIES:\n:ID: registered-id\n:END:\n* Note\n",
+    )]);
+    let (keymap, _, _) =
+        super::super::keymap::registry::registered_mode_keymap_for(&crate::mode::ORG_MODE);
+    let catalog = keymap.registry().modes.clone();
+    let root = fixture.path().to_owned();
+    let job = OpenJob::spawn(
+        "id:registered-id".to_owned(),
+        "Org ID lookup",
+        move |permit| lookup_id(permit, &root, "registered-id", &catalog),
+    );
+    match wait_for_opened(&job) {
+        Opened::Found(found) => assert!(found.resolved.path.ends_with("note.derived")),
+        _ => panic!("the registered Org-derived file holds the ID"),
+    }
 }
 
 #[test]

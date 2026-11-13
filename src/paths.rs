@@ -467,10 +467,12 @@ impl DirectoryPathLabel {
 /// several do, a single one tracked by the Git repository holding the
 /// directory wins silently; otherwise the preferred one (see
 /// [`sort_preferred`]) among the tracked copies, or among all when none is
-/// tracked, wins with a [`DuplicateId`] warning.
+/// tracked, wins with a [`DuplicateId`] warning. `catalog` is the session's
+/// mode catalog: a file counts only when it selects an Org-source mode there.
 pub(crate) fn resolve_input_path(
     path: &Path,
     target: Option<&crate::navigation_target::InitialTarget>,
+    catalog: &crate::mode::Catalog,
 ) -> io::Result<Resolved> {
     let path = &absolute_path(path)?;
     if !path.is_dir() {
@@ -502,7 +504,8 @@ pub(crate) fn resolve_input_path(
             "--fixed-strings",
         ])
         .args(
-            crate::mode::org_source_globs()
+            catalog
+                .org_source_globs()
                 .iter()
                 .flat_map(|glob| ["--glob", glob]),
         )
@@ -552,6 +555,10 @@ pub(crate) fn resolve_input_path(
     {
         check()?;
         let candidate = PathBuf::from(OsString::from_vec(candidate.to_vec()));
+        // The globs only narrow discovery; the catalog's selected mode decides.
+        if !catalog.mode_for(&candidate).org_source() {
+            continue;
+        }
         let bytes = match &permit {
             Some(permit) => crate::loading::read_file_snapshot(&candidate, permit)
                 .map(|resource| resource.bytes.clone()),

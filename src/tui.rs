@@ -3357,13 +3357,14 @@ fn logs_open(
 /// like any followed document link, and a duplicate ID opens the preferred
 /// copy, with a short warning in the echo area and the full list in the
 /// message log.
-fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
+/// `catalog` is the session catalog, captured before the lookup is scheduled.
+fn follow_id_elsewhere(origin: &Path, id: &str, catalog: Arc<crate::mode::Catalog>) -> OpenJob {
     let origin = origin.to_owned();
     let wanted = id.to_owned();
     OpenJob::spawn(format!("id:{id}"), "Org ID lookup", move |permit| {
         let root =
             link_resolution::search_root(permit, &origin).map_err(|error| error.to_string())?;
-        navigation::lookup_id(permit, &root, &wanted)
+        navigation::lookup_id(permit, &root, &wanted, &catalog)
     })
 }
 

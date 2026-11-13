@@ -661,15 +661,24 @@ fn file_free_peek_uses_git_root_and_existing_id_resolution() {
         args.peek_input(directory).unwrap();
         assert_eq!(args.files, [fixture.path().to_owned()]);
         let target = InitialTarget::Jump(JumpTarget::Id("org:example".into()));
-        let resolved = resolve_input_path(&args.files[0], Some(&target)).unwrap();
+        let resolved = resolve_input_path(
+            &args.files[0],
+            Some(&target),
+            &crate::mode::Catalog::default(),
+        )
+        .unwrap();
         assert_eq!(resolved.path, fixture.path().join("notes/entry.org"));
         assert!(resolved.duplicate.is_none());
     }
     let absent = InitialTarget::Jump(JumpTarget::Id("org:missing".into()));
     assert_eq!(
-        resolve_input_path(fixture.path(), Some(&absent))
-            .unwrap_err()
-            .kind(),
+        resolve_input_path(
+            fixture.path(),
+            Some(&absent),
+            &crate::mode::Catalog::default()
+        )
+        .unwrap_err()
+        .kind(),
         std::io::ErrorKind::NotFound
     );
     assert_eq!(super::peek_search_root(&nested), fixture.path());

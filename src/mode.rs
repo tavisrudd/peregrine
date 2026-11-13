@@ -2414,30 +2414,15 @@ fn git_show_location_with_name<'a>(
     Some((path.parent()?.parent()?.parent()?, sha))
 }
 
-/// Globs for the files the loader gives `mode`, by extension, such as
-/// `*.rs`, for searches that stay within one file type.
+/// [`Catalog::file_globs`] over the built-in rules.
 pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
-    RULES
-        .iter()
-        .filter_map(|(pattern, rule_mode)| match pattern {
-            Pattern::Extension(extension) if rule_mode.xref_family() == mode.xref_family() => {
-                Some(format!("*.{extension}"))
-            }
-            _ => None,
-        })
-        .collect()
+    Catalog::BUILTIN.file_globs(mode)
 }
 
-/// Globs for the files whose mode's text is Org as written, such as
-/// `*.org`, for the Org ID lookup.
+/// [`Catalog::org_source_globs`] over the built-in rules, for tests.
+#[cfg(test)]
 pub(crate) fn org_source_globs() -> Vec<String> {
-    RULES
-        .iter()
-        .filter_map(|(pattern, mode)| match pattern {
-            Pattern::Extension(extension) if mode.org_source() => Some(format!("*.{extension}")),
-            _ => None,
-        })
-        .collect()
+    Catalog::BUILTIN.org_source_globs()
 }
 
 /// Listing presentation follows the same mode loader and icon descriptors;
@@ -2510,6 +2495,76 @@ impl Catalog {
                 mode,
             )
         }));
+    }
+
+    /// Every rule a discovery filter may name: registered rules newest
+    /// first, then the built-in ones.
+    fn all_rules(&self) -> impl Iterator<Item = &(Pattern<'static>, &'static MajorMode)> {
+        self.rules.iter().rev().chain(RULES.iter())
+    }
+
+    /// Conservative discovery globs for files whose mode `accepts`: each
+    /// extension and file-name rule naming an accepted mode. A glob only
+    /// narrows a search; callers keep a found file only when
+    /// [`Self::mode_for`] selects an accepted mode for it, so a rule another
+    /// one overrides cannot admit the wrong file type. Whole-path rules name
+    /// virtual buffers and get no glob.
+    /// A file-name rule whose extension already has a glob adds none.
+    fn discovery_globs(&self, accepts: impl Fn(&'static MajorMode) -> bool) -> Vec<String> {
+        let accepted = || self.all_rules().filter(|(_, mode)| accepts(mode));
+        let mut extensions: Vec<&str> = Vec::new();
+        for (pattern, _) in accepted() {
+            if let Pattern::Extension(extension) = pattern {
+                if !extensions.contains(extension) {
+                    extensions.push(extension);
+                }
+            }
+        }
+        let mut globs: Vec<String> = extensions.iter().map(|e| format!("*.{e}")).collect();
+        for (pattern, _) in accepted() {
+            if let Pattern::Name(name) = pattern {
+                let covered = Path::new(name).extension().is_some_and(|extension| {
+                    extensions
+                        .iter()
+                        .any(|known| extension.eq_ignore_ascii_case(known))
+                });
+                if !covered && !globs.iter().any(|glob| glob == name) {
+                    globs.push((*name).to_owned());
+                }
+            }
+        }
+        globs
+    }
+
+    /// Globs for the files of `mode`'s search family, such as `*.rs`, for
+    /// searches that stay within one file type; see [`Self::discovery_globs`].
+    pub(crate) fn file_globs(&self, mode: &'static MajorMode) -> Vec<String> {
+        self.discovery_globs(|rule| rule.xref_family() == mode.xref_family())
+    }
+
+    /// Globs for the files whose text is Org as written, such as `*.org`,
+    /// for the Org ID lookup; see [`Self::discovery_globs`].
+    pub(crate) fn org_source_globs(&self) -> Vec<String> {
+        self.discovery_globs(MajorMode::org_source)
+    }
+
+    /// The virtual path of the buffer standard input fills, in `directory`,
+    /// which links and other relative paths resolve against. The file name
+    /// carries the extension of a file type rule for `mode`, registered rules
+    /// first, kept only when this catalog then selects `mode` for it, so the
+    /// buffer gets that mode like any file's. The name is never a real
+    /// file's, so reading a real file of the same directory is never
+    /// answered from standard input.
+    pub(crate) fn stdin_path(&self, directory: &Path, mode: &'static MajorMode) -> PathBuf {
+        self.all_rules()
+            .filter_map(|(pattern, rule_mode)| match pattern {
+                Pattern::Extension(extension) if *rule_mode == mode => {
+                    Some(directory.join(format!("{STDIN_NAME}.{extension}")))
+                }
+                _ => None,
+            })
+            .find(|path| self.mode_for(path) == mode)
+            .unwrap_or_else(|| directory.join(STDIN_NAME))
     }
 
     pub(crate) fn mode_for(&self, path: &Path) -> &'static MajorMode {
@@ -2687,20 +2742,10 @@ pub(crate) fn mode_for_type(name: &str) -> Result<&'static MajorMode, UnknownMim
         .ok_or_else(|| UnknownMime(name.to_owned()))
 }
 
-/// The virtual path of the buffer standard input fills, in `directory`, which
-/// links and other relative paths resolve against. The file name carries the
-/// extension of a file type rule for `mode`, so [`mode_for`] gives the buffer
-/// that mode like any file's. The name is never a real file's, so reading a
-/// real file of the same directory is never answered from standard input.
-pub(crate) fn stdin_path(directory: &Path, mode: &MajorMode) -> PathBuf {
-    let extension = RULES.iter().find_map(|(pattern, rule_mode)| match pattern {
-        Pattern::Extension(extension) if std::ptr::eq(*rule_mode, mode) => Some(*extension),
-        _ => None,
-    });
-    directory.join(match extension {
-        Some(extension) => format!("{STDIN_NAME}.{extension}"),
-        None => STDIN_NAME.to_owned(),
-    })
+/// [`Catalog::stdin_path`] over the built-in rules, for tests.
+#[cfg(test)]
+pub(crate) fn stdin_path(directory: &Path, mode: &'static MajorMode) -> PathBuf {
+    Catalog::BUILTIN.stdin_path(directory, mode)
 }
 
 /// The one list of extensions a file listing hides, matched

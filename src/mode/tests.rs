@@ -897,3 +897,18 @@ fn grammar_names_match_the_parsers_own() {
     }
     assert!(seen.contains(&"rust"));
 }
+
+#[test]
+fn stdin_names_round_trip_through_a_registered_mode() {
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    let (catalog, registered) = registered_catalog(DerivedMode::of(&ORG_MODE));
+    let dir = Path::new("/stdin-directory");
+    let path = catalog.stdin_path(dir, registered);
+    assert_eq!(path, dir.join(format!("{STDIN_NAME}.derived")));
+    assert_eq!(catalog.mode_for(&path), registered);
+    // Built-in naming is unchanged under the session catalog.
+    assert_eq!(
+        catalog.mode_for(&catalog.stdin_path(dir, &ORG_MODE)),
+        &ORG_MODE
+    );
+}

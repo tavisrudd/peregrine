@@ -569,7 +569,11 @@ fn execute(
         }
         PreparedAction::IdElsewhere { origin, id } => {
             messages.push_link(&target, LinkEvent::Follow);
-            Some(follow_id_elsewhere(&origin, &id))
+            Some(follow_id_elsewhere(
+                &origin,
+                &id,
+                nav.registry.modes.clone(),
+            ))
         }
         PreparedAction::ResolveFile {
             target: authored_target,
