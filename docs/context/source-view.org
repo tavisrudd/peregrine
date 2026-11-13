@@ -261,7 +261,7 @@ document facade. Resize continues to retain source caches and native owners.
   Headless output, target selection and reload handle errors at their existing
   result boundaries. Structural source opening retains its text-search fallback.
   =source_outline::qualification= compiles the
-  [[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][shared bounded qualifier]], also used by the guest fixture.
+  [[file-rev:ec6e94f04:crates/pere-ext/src/outline/qualify.rs][shared bounded qualifier]], also used by the guest fixture.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation
   worker: syntect's =ChunkHighlighter=, a tree-sitter mode's =TreeHighlighter=,
   and =parse_whole=, the one whole parse of a tree-sitter source.
@@ -1249,7 +1249,7 @@ contents, filesystem reads or separate render updates are needed.
 
 * Guest outline linkage
 
-The test-only [[file-rev:f03bea3dc:src/ext/outline.rs][GuestOutline]] implements the same =Symbols= capability as
+The test-only [[file-rev:ec6e94f04:src/ext/outline.rs][GuestOutline]] implements the same =Symbols= capability as
 built-ins. Shared parse dispatch, sanitization and PreparedOutline publication
 serve both; the tree, =M-t= picker, breadcrumb and links consume the same
 retained facts. Grammar remains an independent inherited capability, preserving
@@ -1259,6 +1259,6 @@ There is no production mode override; live activation belongs to C1115.
 The JSON walk exposes =data::json_emit= as its shared emission boundary.
 Built-ins materialize symbols and the fixture packs generic ranges from that
 same traversal. Bounded qualification has one implementation in
-[[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]], compiled by both linkages; ordinary
+[[file-rev:ec6e94f04:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]], compiled by both linkages; ordinary
 callers retain the default separator. The extension context describes the
 packed contract, decoding budget and explicit fixture build/test commands.

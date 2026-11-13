@@ -72,10 +72,10 @@ turns on neither.
   guest-call wrapper.
 - [[file-rev:aa26dac89:src/ext/ticker.rs][Ticker and Ticking]]: the parked epoch ticker.
 
-- [[file-rev:f03bea3dc:src/ext/outline.rs][GuestOutline]]: the worker-only Symbols adapter.
-- [[file-rev:f03bea3dc:src/ext/outline/decode.rs][Outline decoder]]: generic range validation and charged materialization.
-- [[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][Shared qualifier]]: one source compiled by the viewer and fixture.
-- [[file-rev:f03bea3dc:crates/pere-ext/wit/outline.wit][Outline WIT]]: the packed capability contract.
+- [[file-rev:ec6e94f04:src/ext/outline.rs][GuestOutline]]: the worker-only Symbols adapter.
+- [[file-rev:ec6e94f04:src/ext/outline/decode.rs][Outline decoder]]: generic range validation and charged materialization.
+- [[file-rev:ec6e94f04:crates/pere-ext/src/outline/qualify.rs][Shared qualifier]]: one source compiled by the viewer and fixture.
+- [[file-rev:ec6e94f04:crates/pere-ext/wit/outline.wit][Outline WIT]]: the packed capability contract.
 
 * Compile interface
 
@@ -442,14 +442,14 @@ failed guest call or metadata disagreement leaves the candidate unpublished.
 
 * Outline contract and test linkage
 
-The [[file-rev:f03bea3dc:src/ext/outline.rs][GuestOutline]] adapter implements the ordinary =Symbols=
+The [[file-rev:ec6e94f04:src/ext/outline.rs][GuestOutline]] adapter implements the ordinary =Symbols=
 capability and requires its caller's worker permit. It calls =Host::call=
 with =Policy::Permit= and decodes the answer before the fresh instance drops.
 There is no live manifest override or session trigger yet: C1115 owns live
 activation, session host construction, report draining and dead-code cleanup.
 The existing host reports and quarantine remain the only fault authority.
 
-[[file-rev:f03bea3dc:crates/pere-ext/wit/outline.wit][The outline WIT]] defines =peregrine:ext@0.1.0= and its
+[[file-rev:ec6e94f04:crates/pere-ext/wit/outline.wit][The outline WIT]] defines =peregrine:ext@0.1.0= and its
 =outline= interface. The answer is two lists, words and heap, lifted through
 =WasmList= views rather than copied by generated bindings. Its six-word
 header and length-framed records encode generic ranges, labels, aliases,
@@ -458,7 +458,7 @@ JSON array names and labels are prepared by the guest; the host derives
 nothing specific to JSON. Returned buffers remain allocated until instance
 drop. There is no bounded-symbols export and no guest query compilation.
 
-The [[file-rev:f03bea3dc:src/ext/outline/decode.rs][decoder]] validates every record before materialization: known tags and
+The [[file-rev:ec6e94f04:src/ext/outline/decode.rs][decoder]] validates every record before materialization: known tags and
 flags, checked framing, ordered source lines and parent extents, preorder
 depth, UTF-8 range and span boundaries, at most source bytes plus one entries,
 1 KiB strings and a separator of at most 64 bytes. Reserved values must be
@@ -476,12 +476,12 @@ source/heap ranges until bounded materialization builds today's owned symbols.
 These cold worker allocations do not enter drawing.
 
 The shared qualifier is compiled directly from
-[[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]] by both linkages; the default wrapper
+[[file-rev:ec6e94f04:crates/pere-ext/src/outline/qualify.rs][the shared qualifier]] by both linkages; the default wrapper
 keeps the built-in separator. Nondefault separators use the same bounded
 ancestry and span rules. Empty separators elide the entire overlong parent
 rather than inventing component boundaries.
 
-The [[file-rev:f03bea3dc:crates/pere-ext/guests/outline/src/lib.rs][JSON fixture]] compiles the host's
+The [[file-rev:ec6e94f04:crates/pere-ext/guests/outline/src/lib.rs][JSON fixture]] compiles the host's
 =data::json_emit= traversal over tree-sitter 0.27, with the keep-buffers
 allocator. Its source-range optimization probes a bounded node prefix;
 otherwise identical strings use the heap. The host and guest share one walk,
