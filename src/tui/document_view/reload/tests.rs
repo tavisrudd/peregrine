@@ -289,7 +289,7 @@ fn changed_content_retains_preview_intent_and_can_disable_it() {
         previous.poll_link_preview(false, std::time::Duration::ZERO);
         let state = State::capture(&mut previous, false);
         let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
-        let mut refreshed = App::from_document(&target, path, width, 30);
+        let mut refreshed = App::from_test_document(&target, path, width, 30);
         let map = Map::new(&state, &target, &[], &permit).unwrap();
         state
             .restore_with_map(&mut refreshed, &map, &permit, true)

@@ -2059,12 +2059,21 @@ impl Navigation {
     /// such as `*log*` is buried and kept in the history like a file, so
     /// `q` from a file opened by its link goes back to it.
     pub(super) fn shows_transient(&self) -> bool {
-        // The buffer's mode, not the window's: a picker preview may be on
-        // screen in its place.
-        self.registry
-            .modes
-            .mode_for(&self.current_path)
-            .is_transient()
+        // Reuse the installed interpretation when the origin is displayed.
+        // A picker preview keeps the selected window's origin runtime parked.
+        if self.runtime.is_some_and(|runtime| {
+            self.displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                == Some(runtime)
+        }) {
+            self.major_mode().is_transient()
+        } else {
+            self.registry
+                .modes
+                .mode_for(&self.current_path)
+                .is_transient()
+        }
     }
 
     pub(super) fn permits_split(&self) -> bool {

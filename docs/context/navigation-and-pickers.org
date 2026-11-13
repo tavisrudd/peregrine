@@ -669,6 +669,9 @@ window owners.
   document's actual mode. Included-member local previews select their mode at
   the request-aware load boundary; Markdown anchor lookup keeps the prepared
   document's inherited capability through fresh and buried returns.
+  Transient classification reuses the displayed mode when its runtime is
+  the selected window's retained origin. A picker displaying another runtime
+  classifies that parked origin through the same session snapshot.
   Each lookup borrows the filename and extension once for the ordered rules;
   commit-path recognition reuses that filename. No path cache or allocation is
   introduced, and virtual-path and filename rules keep their precedence.

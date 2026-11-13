@@ -1172,6 +1172,7 @@ fn directory_after_a_kept_document_composes_once_and_matches_a_full_repaint() {
         ));
         let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
         let mut entries = session.navigation.app.entries.take().unwrap();
+        entries.set_registry(session.registry.clone());
         entries.fit(layout);
         while entries.wait_ready() {}
         publish_checked(&mut session, "initial document");
@@ -2249,6 +2250,7 @@ fn entry_host_flushes_before_a_gated_preview_and_failed_flush_keeps_it_unproved(
             &crate::mode::DIRECTORY_MODE,
             OwnedSnapshot::new(snapshot), policy, None);
         let layout = session.frame.place_selected_layout(session.navigation.app.frame_layout());
+        entries.set_registry(session.registry.clone());
         entries.fit(layout);
         while entries.wait_ready() {}
         entries.command_text(super::super::keymap::Command::InputSelfInsert, "a.org");
@@ -2747,6 +2749,7 @@ fn asynchronous_preview_surfaces_publish_hosts_before_the_gated_target() {
             } else if surface == "zoxide" {
                 let mut menu = zoxide::Menu::new(fixture.root.clone(), session.navigation.key(),
                     session.navigation.selected_window_ref(), None, session.frame.display.surface, String::new());
+                menu.capture_origin(&session.navigation);
                 let gate = menu.entries_mut().preview_for_test().gate_requests_for_test();
                 menu.paste("choices-two");
                 while !menu.entries_mut().acceptance_ready() {
@@ -3041,6 +3044,7 @@ fn opened_young_preview_after_disk_edit(entry: bool, same_buffer: Option<bool>) 
             policy,
             None,
         );
+        entries.set_registry(session.registry.clone());
         entries.fit(layout);
         while entries.wait_ready() {}
         entries.command_text(Command::InputSelfInsert, "b.org");
