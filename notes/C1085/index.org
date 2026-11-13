@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1085
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1046 review, 2026-11-04 (pre-existing)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1046 [2026-11-04 Wed 13:30]
   Agent: opus-5.5-medium
   Session-ID: 82f0c428-583d-424f-8c95-565f6eada67b
+- Card state TODO → STARTED [2026-11-13 Fri 05:14]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1085 — Window lookup by resource compares keys, not visits
 #+date: 2026-11-04

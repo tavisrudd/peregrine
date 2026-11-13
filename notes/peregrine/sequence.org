@@ -106,7 +106,6 @@ lowest risk to highest.
 
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C1213/index.org][C1213]] — Generator input for generated buffers runs on a worker (after C1210, C1113).
-- [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
 - [[file:../C1089/index.org][C1089]] — Link preview mode turns off after q back to a buried document.
 - [[file:../C1091/index.org][C1091]] — Source views hold about 1.3 KiB per line (research).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
