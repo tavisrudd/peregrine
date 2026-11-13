@@ -165,7 +165,8 @@ fn guest_outline_job_ratios() {
         synthetic(1_000_000).into_bytes(),
         synthetic(4_000_000).into_bytes(),
     ];
-    for input in inputs {
+    // C1096 cohorts, rounded up to whole six-order cycles for balanced arms.
+    for (input, rounds) in inputs.into_iter().zip([402, 66, 24, 12]) {
         let bytes = input.len();
         let source: Arc<[u8]> = input.into();
         let run = |which: &'static MajorMode| {
@@ -191,13 +192,13 @@ fn guest_outline_job_ratios() {
             [2, 1, 0],
             [1, 0, 2],
         ];
-        for order in orders {
-            for arm in order {
+        for round in 0..rounds {
+            for arm in orders[round % orders.len()] {
                 totals[arm] += run(if arm == 1 { mode } else { &JSON_MODE });
             }
         }
         println!(
-            "{bytes} bytes guest/native={} A/A={}",
+            "{bytes} bytes rounds={rounds} guest/native={} A/A={}",
             totals[1] / totals[0],
             totals[2] / totals[0]
         );

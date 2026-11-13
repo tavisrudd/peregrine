@@ -498,5 +498,8 @@ export PATH=$HOME/.cargo/bin:$PATH; PERE_OUTLINE_COMPONENT="${CARGO_TARGET_DIR:-
 
 The ignored =guest_outline_job_ratios= test uses the C1096 inputs and an
 interleaved native/guest/native A/A comparison. It requires a quiet-host GO;
-run it separately on the assigned core. Ordinary decoder and built-in failure
+run it separately on the assigned core. Cohorts complete whole six-order
+cycles from the C1096 sample sizes. Ratios compare mean complete WorkerJob
+times, including handoff and result disposal; they do not isolate boundary
+cost. Ordinary decoder and built-in failure
 regressions remain in the feature/default test gates without a component.
