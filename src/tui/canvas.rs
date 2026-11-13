@@ -2455,7 +2455,7 @@ impl Canvas {
                         .any(|ch| ch.is_alphanumeric() || ch == '_'),
                 );
                 if to == plain_len {
-                    self.positions.boundary(
+                    self.positions.boundary_with_affinities(
                         owner,
                         row,
                         end,
@@ -2463,6 +2463,7 @@ impl Canvas {
                             byte: run.boundary(to, true),
                             affinity: crate::document::Affinity::After,
                         },
+                        run.kind == crate::render::provenance::Kind::Copied,
                     );
                 }
                 cursor = cursor.or_else(|| {

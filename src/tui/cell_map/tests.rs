@@ -729,14 +729,15 @@ fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
     let owner = cells.owner(&witness);
     cells.glyph(owner, y, x..x + 2, 10, 13, true);
     cells.glyph(owner, y, x + 4..x + 8, 15, 16, true);
-    cells.boundary(
+    cells.boundary_with_affinities(
         owner,
         y,
         x + 8,
         Hit {
             byte: 16,
-            affinity: Affinity::Before,
+            affinity: Affinity::After,
         },
+        true,
     );
     cells.boundary(
         owner,
@@ -785,6 +786,24 @@ fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
     let eol = cells.next_cell(&witness, at, true).unwrap();
     assert_eq!((eol.column, eol.row, eol.hit.byte), (x + 8, y, 16));
     assert_eq!(cells.row_edge(&witness, y, true), Some(eol));
+    let before = Hit {
+        byte: 16,
+        affinity: Affinity::Before,
+    };
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        assert_eq!(cells.cell_for_hit(&witness, before), Some(eol));
+        assert_eq!(cells.cell_for_hit(&witness, eol.hit), Some(eol));
+        assert!(cells
+            .cell_for_hit(
+                &witness,
+                Hit {
+                    byte: 17,
+                    affinity: Affinity::After
+                }
+            )
+            .is_none());
+    });
+    assert_eq!(allocations, 0);
     assert_eq!(cells.row_edge(&witness, y, false).unwrap().column, x);
     let blank = cells
         .next_cell(&witness, (eol.column, eol.row), true)

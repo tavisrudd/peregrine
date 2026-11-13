@@ -380,6 +380,7 @@ const _: () = assert!(std::mem::size_of::<Option<Cell>>() == 4);
 const AFTER: u8 = 1;
 const WORD: u8 = 2;
 const BOUNDARY: u8 = 16;
+const BOTH_AFFINITIES: u8 = 32;
 #[cfg(test)]
 const MOUSE: u8 = 4;
 #[cfg(test)]
@@ -407,6 +408,7 @@ struct DecodedCell<'a> {
     motion_hit: Hit,
     word: bool,
     boundary: bool,
+    both_affinities: bool,
     #[cfg(test)]
     mouse_hit: Option<Hit>,
 }
@@ -473,6 +475,7 @@ impl Row {
             },
             word: cell.flags & WORD != 0,
             boundary: cell.flags & BOUNDARY != 0,
+            both_affinities: cell.flags & BOTH_AFFINITIES != 0,
             #[cfg(test)]
             mouse_hit: (cell.flags & MOUSE != 0).then(|| Hit {
                 byte: self.mouse_bytes[at],
@@ -892,6 +895,18 @@ impl PresentedCells {
     }
     /// A producer-proved empty line or end-of-row boundary; no mouse authority.
     pub fn boundary(&mut self, owner: usize, row: usize, column: usize, hit: Hit) {
+        self.boundary_with_affinities(owner, row, column, hit, false);
+    }
+
+    /// A copied end boundary may also prove the opposite affinity at that byte.
+    pub fn boundary_with_affinities(
+        &mut self,
+        owner: usize,
+        row: usize,
+        column: usize,
+        hit: Hit,
+        both_affinities: bool,
+    ) {
         self.prepare_row(row);
         let Some(witness) = self.pending.owners.get(owner) else {
             return;
@@ -917,7 +932,7 @@ impl PresentedCells {
             None,
         );
         if let Some(Some(cell)) = row.cells.get_mut(column) {
-            cell.flags |= BOUNDARY;
+            cell.flags |= BOUNDARY | (u8::from(both_affinities) * BOTH_AFFINITIES);
         }
     }
 
@@ -1458,10 +1473,20 @@ impl KeyboardCells<'_> {
         if !self.current(witness) || self.width() == 0 {
             return None;
         }
-        (0..self.len()).find_map(|index| {
-            self.motion_cell(witness, index / self.width(), index % self.width())
-                .filter(|target| target.hit == hit)
-        })
+        (0..self.len())
+            .find_map(|index| {
+                self.motion_cell(witness, index / self.width(), index % self.width())
+                    .filter(|target| target.hit == hit)
+            })
+            .or_else(|| {
+                (0..self.len()).find_map(|index| {
+                    let row = index / self.width();
+                    let column = index % self.width();
+                    let target = self.motion_cell(witness, row, column)?;
+                    (target.hit.byte == hit.byte && self.cell(row, column)?.both_affinities)
+                        .then_some(target)
+                })
+            })
     }
     pub fn current(&self, witness: &Witness) -> bool {
         self.known

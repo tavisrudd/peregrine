@@ -592,6 +592,36 @@ fn source_cells_use_the_same_row_and_column_commands() {
 }
 
 #[test]
+fn restored_before_affinity_at_source_line_end_keeps_a_proved_cell() {
+    for width in [100, 54] {
+        let text = "ordinary line\nnext line\n";
+        let (mut view, mut canvas, witness) = source(text, width);
+        let end = text.find('\n').unwrap();
+        view.put_character_point(end);
+        let mark = view.mark();
+        view.put_character_point(0);
+        view.restore_external_mark(mark);
+        let hit = view.character_hit().unwrap();
+        assert_eq!(
+            hit,
+            Hit {
+                byte: end,
+                affinity: Affinity::Before
+            }
+        );
+        canvas.begin_frame(width, 30);
+        canvas.positions.buffer = Some(witness.buffer);
+        view.draw(&mut canvas).unwrap();
+        ScreenPresenter::default()
+            .present(&mut io::sink(), &mut canvas)
+            .unwrap();
+        let witness = view.position_witness(witness.buffer, view.frame_layout());
+        let cell = canvas.positions.cell_for_hit(&witness, hit).unwrap();
+        assert_eq!(cell.hit.byte, end);
+    }
+}
+
+#[test]
 fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
     use super::{
         buffer_store::{BufferId, BufferStore, Provisional},
@@ -752,7 +782,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
         assert_eq!(same, start);
         assert_eq!(pans, 0, "repeated C-a is idle at BOL");
-        run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        view.put_character_point(eol);
         let (next_line, _) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(
             next_line.byte,
@@ -784,7 +814,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         let (start, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
         assert_eq!(start.byte, text.rfind('\n').unwrap() + 1);
         assert_eq!(pans, 1);
-        run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
+        view.put_character_point(text.len());
         let (eof, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(eof.byte, text.len());
         assert_eq!(pans, 0, "the final EOF must never cycle horizontal slices");
