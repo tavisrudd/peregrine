@@ -8,12 +8,15 @@ pub(in crate::tui) struct StageSlot {
     preparing: Option<WorkerJob<PreparedStage>>,
     disconnected: bool,
     invalidated: bool,
+    #[cfg(any(test, feature = "ext"))]
     transaction: Option<FoldTransaction>,
+    #[cfg(any(test, feature = "ext"))]
     transaction_origin: Option<Capture>,
 }
 
 /// Absolute visibility intent prepared privately before canonical publication.
 /// Ordinary geometry stages keep their existing eager-command semantics.
+#[cfg(any(test, feature = "ext"))]
 #[derive(Clone)]
 pub(super) struct FoldTransaction {
     pub(super) folded: Folds,
@@ -35,7 +38,9 @@ impl From<crate::worker::UiReceiver<App>> for StageSlot {
             preparing: None,
             disconnected: false,
             invalidated: false,
+            #[cfg(any(test, feature = "ext"))]
             transaction: None,
+            #[cfg(any(test, feature = "ext"))]
             transaction_origin: None,
         }
     }
@@ -54,6 +59,7 @@ struct Capture {
     companion_preview: bool,
     tree_share: Option<window::TreeShare>,
     landing: Option<Option<usize>>,
+    #[cfg(any(test, feature = "ext"))]
     transaction: Option<FoldTransaction>,
 }
 impl Capture {
@@ -80,6 +86,7 @@ impl Capture {
                     app.stage_landing
                         .map(|line| Some(line + app.source_line_base))
                 }),
+            #[cfg(any(test, feature = "ext"))]
             transaction: None,
         }
     }
@@ -135,6 +142,7 @@ impl Capture {
         next.companion_preview = self.companion_preview;
         #[cfg(feature = "ext")]
         let mut marks = Vec::new();
+        #[cfg(any(test, feature = "ext"))]
         if let Some(edit) = &self.transaction {
             // prepare_geometry detached canonical authority. Reflow can fail or
             // be cancelled without publishing any part of this command.
@@ -196,7 +204,9 @@ impl StageSlot {
             preparing: None,
             disconnected: false,
             invalidated: false,
+            #[cfg(any(test, feature = "ext"))]
             transaction: None,
+            #[cfg(any(test, feature = "ext"))]
             transaction_origin: None,
         }
     }
@@ -221,6 +231,7 @@ impl StageSlot {
     }
 
     fn start(&mut self, next: App, app: &mut App) {
+        #[cfg(any(test, feature = "ext"))]
         if self
             .transaction_origin
             .as_ref()
@@ -240,8 +251,12 @@ impl StageSlot {
             self.invalidated = true;
             return;
         }
-        let mut capture = Capture::new(app);
-        capture.transaction = self.transaction.clone();
+        let capture = Capture::new(app);
+        #[cfg(any(test, feature = "ext"))]
+        let capture = Capture {
+            transaction: self.transaction.clone(),
+            ..capture
+        };
         self.preparing = Some(WorkerJob::spawn_waking(
             "Window search preparation",
             move |permit| capture.prepare(next, permit),
@@ -310,10 +325,12 @@ impl StageSlot {
                 }
                 if prepared.capture.still_current(app) {
                     StagePoll::Ready(Box::new(prepared))
-                } else if self.transaction.is_some() {
-                    self.invalidated = true;
-                    StagePoll::Superseded
                 } else {
+                    #[cfg(any(test, feature = "ext"))]
+                    if self.transaction.is_some() {
+                        self.invalidated = true;
+                        return StagePoll::Superseded;
+                    }
                     self.retry(Box::new(prepared), app);
                     StagePoll::Pending
                 }

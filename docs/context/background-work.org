@@ -593,7 +593,9 @@ applies that intent only to its private candidate; installation publishes its
 complete projection and requested marks together. Stale or failed preparation
 leaves live canonical folds, point and marks unchanged. Transaction staleness
 rejects the candidate rather than retrying over newer intent. Ordinary native
-fold stages retain eager canonical edits and their existing failure behavior.
+fold stages retain eager canonical edits and their existing failure behavior. Transaction storage and branches compile only for =ext= or
+unit tests, since native production callers retain the ordinary eager option;
+the default production stage carries no unused transaction capture.
 
 #+begin_example
 projection receiver or geometry worker -> provenance check -> compact window capture
