@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1207
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1200 fix round 2 caller inventory, 2026-11-12
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - Card state TODO → STARTED [2026-11-12 Thu 20:59]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state STARTED → DONE [2026-11-13 Fri 00:53]
+  Note: Landed on main at 37ae6b79b
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -75,20 +79,25 @@ carriers, =src/query/provider.rs=, =src/mode/runtime.rs=, =src/mode.rs= (making
 the =builtin_= selectors test-only), their tests, and the routed context docs.
 
 Done when:
-- [ ] The =builtin_= selectors compile only under =cfg(test)=.
-- [ ] A test per owner group registers a derived mode for a new suffix and
+- [x] The =builtin_= selectors compile only under =cfg(test)=.
+- [x] A test per owner group registers a derived mode for a new suffix and
   asserts the registered mode's icon, label, query capability, title or
   grammar is used.
-- [ ] The fast key-dispatch guard passes against its A/A null; the change is
+- [x] The fast key-dispatch guard passes against its A/A null; the change is
   cold-path only.
 
 Stop and record if: an owner has no path to a session (a worker with no
 session context); bring the options rather than adding a global catalog.
 
-* TODO Every mode selection goes through the session catalog
+* DONE Every mode selection goes through the session catalog
 :PROPERTIES:
 :ID: org:01a1d268-4779-7091-8078-1054479521b7
 :ADDED: [2026-11-12 Thu 17:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 00:53] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Route each owner in Context through the session catalog or the prepared
