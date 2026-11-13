@@ -21,6 +21,7 @@ fn viewport_fixture(app: &App, source_end: usize, render_width: usize) -> Viewpo
         wheel_scrolled: false,
         header_end: None,
         meta_points: Vec::new(),
+        projection: Default::default(),
     }
 }
 

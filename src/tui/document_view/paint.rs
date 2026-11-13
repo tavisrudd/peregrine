@@ -201,12 +201,7 @@ impl App {
                                 } else {
                                     preview.lines.get(index).map(String::as_str)
                                 };
-                            let write = if pulsing {
-                                canvas::CanvasRegion::text_mapped
-                            } else {
-                                canvas::CanvasRegion::text
-                            };
-                            write(canvas, y, 0, text.unwrap_or(""), content_width);
+                            canvas.text_mapped(y, 0, text.unwrap_or(""), content_width);
                         }
                         Vec::new()
                     } else {
@@ -237,7 +232,26 @@ impl App {
                         }
                         matches
                     };
-                    if self.viewport_preview.is_none() {
+                    if let Some(preview) = &self.viewport_preview {
+                        if let (Some(witness), Ok(index)) = (
+                            position_witness.as_ref(),
+                            usize::try_from(preview_top + screen_row as isize),
+                        ) {
+                            canvas.capture_correspondence(
+                                y,
+                                Some(witness),
+                                &witness.snapshot,
+                                |runs| {
+                                    preview.projection.row_position_runs(
+                                        self.buffer.prepared_document(),
+                                        index,
+                                        self.source_byte_base + preview.source_start,
+                                        runs,
+                                    )
+                                },
+                            );
+                        }
+                    } else {
                         if let Some(snapshot) = position_witness
                             .as_ref()
                             .map(|witness| &witness.snapshot)

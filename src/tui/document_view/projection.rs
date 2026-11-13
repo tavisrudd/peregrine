@@ -255,26 +255,19 @@ impl App {
             meta: self.meta_rows(starts),
         };
         let mut rendered = crate::render::RenderOutput::default();
-        // Only a held point or generated rows (which no line names) pay for
-        // positions in the bounded render.
-        let mut meta_points = Vec::new();
-        if held.is_some() || input.meta.is_some() {
-            let document = self.buffer.prepared_document();
-            let base = self.source_byte_base + first_byte;
-            crate::render::PositionRenderer::default().render_positioned(
-                document,
-                base,
-                &input,
-                &mut rendered,
-                None,
-                false,
-            );
-            meta_points = (0..rendered.meta_rows)
-                .map_while(|row| rendered.row_boundary_position(document, base, row, false))
-                .collect();
-        } else {
-            crate::render::Renderer::default().render(&input, &mut rendered);
-        }
+        let document = self.buffer.prepared_document();
+        let base = self.source_byte_base + first_byte;
+        crate::render::PositionRenderer::default().render_positioned(
+            document,
+            base,
+            &input,
+            &mut rendered,
+            None,
+            false,
+        );
+        let meta_points = (0..rendered.meta_rows)
+            .map_while(|row| rendered.row_boundary_position(document, base, row, false))
+            .collect();
         let selected = if let Some(point) = &held {
             // Without the point's row the preview proves no landing.
             let document = self.buffer.prepared_document();
@@ -315,7 +308,8 @@ impl App {
         }
         let source_lines: Vec<Option<usize>> = rendered
             .source_lines
-            .into_iter()
+            .iter()
+            .copied()
             .map(|line| line.map(|line| line + first_line - 1))
             .collect();
         let header_end = self.preview_header_end(
@@ -333,7 +327,8 @@ impl App {
             highlighted_code: std::iter::repeat_with(|| None)
                 .take(rendered.code_blocks.len())
                 .collect(),
-            code_blocks: rendered.code_blocks,
+            code_blocks: std::mem::take(&mut rendered.code_blocks),
+            projection: rendered,
             source_start: first_byte,
             first_line,
             source_end: last_byte,

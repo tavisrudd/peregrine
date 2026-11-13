@@ -899,10 +899,11 @@ Tree-only views and viewport previews answer with their selected position.
   relayout and recorded resize geometry. These are unchanged App methods.
   A bounded preview anchors on source lines; when point is on a row without
   one (a generated metadata row), the preview holds that point instead,
-  renders its slice with positions to find the point's row, and refuses when
+  uses the slice's positions to find the point's row, and refuses when
   the slice lacks it. Geometry capture and marks read the held point, so the
   stage that replaces the preview lands on the same position. A preview
-  that reaches the file's start also renders with positions and keeps the
+  keeps its bounded render's positions for the shared canvas correspondence
+  and cursor projection. A preview at the file's start also keeps the
   start position of each generated row (=ViewportPreview::meta_points=):
   motion or a click in the preview (=ViewportPreview::set_cursor=) onto such
   a row makes point that row's start, and onto any other row leaves the

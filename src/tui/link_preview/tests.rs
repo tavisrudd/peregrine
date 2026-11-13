@@ -1086,6 +1086,7 @@ fn provisional_viewport_preserves_selection_and_cover_suspends_it() {
         wheel_scrolled: false,
         header_end: None,
         meta_points: Vec::new(),
+        projection: Default::default(),
     });
     assert!(app.preview_link(false).is_none());
     app.poll_link_preview(false, Duration::ZERO);

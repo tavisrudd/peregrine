@@ -892,10 +892,21 @@ fn a_staged_toggle_preview_frame_is_the_landed_frame() {
                     nav.app.top
                 );
                 let preview = screen(&mut nav, width);
+                let preview_cursor = crate::tui::cursor_tests::present(&mut nav, width)
+                    .0
+                    .cursor();
+                assert!(preview_cursor.is_some(), "preview cursor must be visible");
                 let stage = nav.stage_rx.take().expect("the toggle is staged");
                 nav.app.adopt_stage(stage.recv().unwrap());
                 assert_eq!(nav.app.show_drawers, drawers);
                 let landed = screen(&mut nav, width);
+                let landed_cursor = crate::tui::cursor_tests::present(&mut nav, width)
+                    .0
+                    .cursor();
+                assert_eq!(
+                    preview_cursor, landed_cursor,
+                    "cursor at width {width}, {rows_down} rows down, d {drawers}"
+                );
                 assert_eq!(
                     preview, landed,
                     "width {width}, {rows_down} rows down, d {drawers}"
@@ -956,8 +967,19 @@ fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
             while nav.app.viewport_preview.as_ref().unwrap().cursor != 1 {
                 assert!(nav.app.preview_command(command));
             }
+            let preview_cursor = crate::tui::cursor_tests::present(&mut nav, width)
+                .0
+                .cursor();
+            assert!(preview_cursor.is_some());
             let stage = nav.stage_rx.take().expect("the toggle is staged");
             nav.app.adopt_stage(stage.recv().unwrap());
+            let landed_cursor = crate::tui::cursor_tests::present(&mut nav, width)
+                .0
+                .cursor();
+            assert_eq!(
+                preview_cursor, landed_cursor,
+                "width {width}, from row {start}"
+            );
             assert!(nav.app.show_drawers);
             assert_eq!(
                 nav.app.source_point().map(|point| point.byte()),

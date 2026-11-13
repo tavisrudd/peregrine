@@ -9,6 +9,7 @@ use crate::tui::{
 
 pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) lines: Vec<String>,
+    pub(in crate::tui) projection: crate::render::RenderOutput,
     pub(in crate::tui) source_lines: Vec<Option<usize>>,
     pub(in crate::tui) code_blocks: Vec<crate::render::CodeBlockSpan>,
     pub(in crate::tui) highlighted_code: Vec<Option<CodeHighlightCache>>,

@@ -244,6 +244,7 @@ fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         wheel_scrolled: false,
         header_end: None,
         meta_points: Vec::new(),
+        projection: Default::default(),
     });
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),

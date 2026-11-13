@@ -688,8 +688,35 @@ impl window::WindowPaint for App {
         layout: window::FrameLayout,
         buffer: Option<buffer_store::BufferId>,
     ) -> Option<canvas::CursorRequest> {
-        if self.tree_visible || self.picker_rows.is_some() || self.viewport_preview.is_some() {
+        if self.tree_visible || self.picker_rows.is_some() {
             return None;
+        }
+        if let Some(preview) = &self.viewport_preview {
+            let document = self.buffer.prepared_document();
+            let base = self.source_byte_base + preview.source_start;
+            let position = preview.point.clone().or_else(|| {
+                preview
+                    .projection
+                    .row_boundary_position(document, base, preview.cursor, false)
+            })?;
+            let relative = preview
+                .cursor
+                .checked_sub(usize::try_from(preview.top).ok()? + layout.content_top(0))?;
+            if relative >= layout.rects.body.height {
+                return None;
+            }
+            let (_, byte) = preview
+                .projection
+                .presented_boundary_for_position(document, base, &position)?;
+            return Some(canvas::CursorRequest {
+                witness: self.position_witness(buffer?, layout),
+                row: layout.rects.body.y + relative,
+                point: cell_map::Hit {
+                    byte: position.byte(),
+                    affinity: position.affinity(),
+                },
+                boundary: canvas::CursorBoundary::Display(byte),
+            });
         }
         let position = self.source_point()?;
         let witness = self.position_witness(buffer?, layout);
