@@ -1473,20 +1473,25 @@ impl KeyboardCells<'_> {
         if !self.current(witness) || self.width() == 0 {
             return None;
         }
-        (0..self.len())
-            .find_map(|index| {
-                self.motion_cell(witness, index / self.width(), index % self.width())
-                    .filter(|target| target.hit == hit)
-            })
-            .or_else(|| {
-                (0..self.len()).find_map(|index| {
-                    let row = index / self.width();
-                    let column = index % self.width();
-                    let target = self.motion_cell(witness, row, column)?;
-                    (target.hit.byte == hit.byte && self.cell(row, column)?.both_affinities)
-                        .then_some(target)
-                })
-            })
+        let mut boundary = None;
+        for index in 0..self.len() {
+            let row = index / self.width();
+            let column = index % self.width();
+            if let Some(target) = self.motion_cell(witness, row, column) {
+                if target.hit == hit {
+                    return Some(target);
+                }
+                if boundary.is_none()
+                    && target.hit.byte == hit.byte
+                    && self
+                        .cell(row, column)
+                        .is_some_and(|cell| cell.both_affinities)
+                {
+                    boundary = Some(target);
+                }
+            }
+        }
+        boundary
     }
     pub fn current(&self, witness: &Witness) -> bool {
         self.known
