@@ -617,5 +617,18 @@ commit card notes only when no worker's fast-forward is pending.
 - Reviewers clock in despite `REVIEW.md` (C1193, C1110): before a
   fast-forward, save main's card diff, check out the card, merge, and
   reapply the diff with `git apply --3way`.
+- Regressions must fail on main before a fix lands (2026-11-13): C1204 shipped
+  a test that passed without its fix and was cancelled. Every bug-fix
+  assignment says "reproduce, record the failing regression on main, then
+  fix", and the reviewer reverts the production files to confirm.
+- Retirement off the UI thread (2026-11-13): reviews repeatedly found bulk
+  data (registry snapshots, rejected documents, stale previews) freed on the
+  UI thread; the fix is always the shared Retired owner. Name it in
+  assignments that replace or reject prepared data.
+- Partial landing of a card waiting on Tavis (C1115): land the reviewed,
+  decision-independent core, set the card WAITING, release the worktree with
+  the notes commit, and resume later on a renamed branch.
+- Narrow cards that grow past a narrow hook (C1178): park them with the
+  findings rather than build new coordination for a rare case.
 - A field-list copy struct (a "Facts" or "Params" struct mirroring another
   struct's fields) is duplication; prefer narrower visibility (C1072 fix round).
