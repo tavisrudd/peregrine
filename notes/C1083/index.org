@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1083
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1046 full test run, 2026-11-04
 :CREATED_BY: opus-5.5-medium
@@ -10,12 +10,26 @@
 :ID: org:01a1a839-c942-70ac-9abf-b4c7bbd588a3
 :ADDED: [2026-11-04 Wed 13:22]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 05:03]--[2026-11-13 Fri 05:12] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 05:03]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 05:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → TODO [2026-11-13 Fri 05:12]
+  Note: Parked: not reproduced in 30 parallel harness and 3 full runs; capture notes on the card
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1083 — Snapshot hold cancellation test hits its watchdog under load
+#+filetags: :parked:
 #+date: 2026-11-04
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -57,3 +71,25 @@ recorded evidence.
 :END:
 
 Reproduce the watchdog timeout and fix its cause, or park with evidence.
+
+** Investigation result
+:PROPERTIES:
+:ID: org:01a1d4d2-bb76-70c7-8b62-517245b9e5f4
+:ADDED: [2026-11-13 Fri 05:12]
+:END:
+The timeout did not recur on =2ae5e779f=. One test-binary build was followed
+by 30 direct runs of the loop-harness group with the test runner's default
+parallelism and three direct full-binary runs, all under =choom -n 1000=.
+Every run passed. No artificial load was added. This does not establish the
+cause of the original timeout.
+
+C1113 restored the real terminal-command fixture's listener and added
+doorbell-only frame barriers. The affected test instead uses the scripted
+session and its worker barrier; these runs do not prove the earlier failure
+was caused by the terminal fixture.
+
+If it recurs, retain the entire panic and watchdog diagnostic, including
+the pending step, producer start and publication events, wait and readiness
+records, pool snapshot and thread states. Record the revision, test command
+and concurrent test workload alongside them; use that evidence to identify
+the wait or missing wake before changing the deadline.
