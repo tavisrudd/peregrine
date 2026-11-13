@@ -138,6 +138,13 @@ Commits, one owner group each:
 | =make test-ext= (extension features)  | Pass on =503839159= with cargo 1.99.0                      |
 | Private terminal, 100 and 54 columns  | Directory, excerpts, buffer picker, file info as before    |
 
+Fix round 1 (=9c4a84a21=, net +118 lines) escapes rule text for ripgrep's
+glob grammar in =Catalog::discovery_globs=, keeping only the =*= of extension
+globs. Org-ID lookup and xref discovery tests cover file-name rules with
+=[=, =]=, =*=, =?=, ={=, =}=, a leading =!= and =\=; both fail without the
+escaping. Fmt, clippy, =make test-ext= and the full workspace pass on that
+tip after rebasing onto main =2c3a57fa5= (C1112 landed first).
+
 The tests extend the shared registration fixture in the registry tests with
 optional rules and descriptor slots, and expose its catalog outside the
 viewer without copying the registration.
