@@ -407,8 +407,7 @@ struct DecodedCell<'a> {
     owner: &'a Witness,
     motion_hit: Hit,
     word: bool,
-    boundary: bool,
-    both_affinities: bool,
+    flags: u8,
     #[cfg(test)]
     mouse_hit: Option<Hit>,
 }
@@ -474,8 +473,7 @@ impl Row {
                 },
             },
             word: cell.flags & WORD != 0,
-            boundary: cell.flags & BOUNDARY != 0,
-            both_affinities: cell.flags & BOTH_AFFINITIES != 0,
+            flags: cell.flags,
             #[cfg(test)]
             mouse_hit: (cell.flags & MOUSE != 0).then(|| Hit {
                 byte: self.mouse_bytes[at],
@@ -1440,7 +1438,8 @@ impl KeyboardCells<'_> {
 
     /// Whether this proved cell is an explicit row boundary, not a glyph.
     pub fn is_boundary(&self, row: usize, column: usize) -> bool {
-        self.cell(row, column).is_some_and(|cell| cell.boundary)
+        self.cell(row, column)
+            .is_some_and(|cell| cell.flags & BOUNDARY != 0)
     }
 
     /// Moves in painted row order, skipping cells without producer authority.
@@ -1485,7 +1484,7 @@ impl KeyboardCells<'_> {
                     && target.hit.byte == hit.byte
                     && self
                         .cell(row, column)
-                        .is_some_and(|cell| cell.both_affinities)
+                        .is_some_and(|cell| cell.flags & BOTH_AFFINITIES != 0)
                 {
                     boundary = Some(target);
                 }
