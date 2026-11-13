@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1203
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1109 review, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-13 Fri 00:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Card state STARTED → DONE [2026-11-13 Fri 01:35]
+  Note: Landed 0a30e56d8; bootstrap fallbacks on C1211
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -61,16 +65,21 @@ these helpers.
 Gate: both callers use the one helper; a test writes the same path from two
 threads and both writes are whole; production code shrinks.
 
-* TODO Shared file helpers
+* DONE Shared file helpers
 :PROPERTIES:
 :ID: org:01a1c80b-3ea4-770e-ba11-9385ba1f1864
 :ADDED: [2026-11-10 Tue 17:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 01:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Merge the atomic write and cache-directory helpers into one leaf owner.
 
 Done when:
-- [ ] The gate items hold and the old copies are gone.
+- [x] The gate items hold and the old copies are gone.
 
 ** Plan
 :PROPERTIES:
