@@ -6256,9 +6256,10 @@ fn identity_partial_document_worker_rebuild_retains_nonce() {
     let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
     assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
     let result = wait_for_opened(&job);
-    let Opened::Document(doc) = &result else {
-        panic!("document result expected")
+    let Opened::RetainedDocumentOpen(retained) = &result else {
+        panic!("retained document result expected")
     };
+    let doc = &retained.opened;
     assert_eq!(doc.buffer.runtime(), Some(runtime));
     assert!(doc.buffer.app.source.contains("Gamma"));
     assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));

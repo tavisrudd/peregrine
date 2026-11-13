@@ -869,6 +869,8 @@ pub(super) enum Opened {
     Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
     Document(Box<OpenedDocument>),
+    /// A link open that borrowed a retained document and can retry if it dies.
+    RetainedDocumentOpen(Box<RetainedDocumentOpen>),
     Generated(Box<GeneratedPrepared>),
     /// The text of the file on screen, for a link that lands in it.
     Text(Box<LinkText>),
@@ -917,6 +919,12 @@ pub(super) struct OpenedDocument {
     buffer: Provider<DocumentBuffer>,
     /// The other files that hold the ID, for an `id:` link.
     duplicate: Option<DuplicateId>,
+}
+
+pub(super) struct RetainedDocumentOpen {
+    opened: Box<OpenedDocument>,
+    link: FileLink,
+    id: Option<IdGoal>,
 }
 
 enum GeneratedAction {
@@ -974,6 +982,7 @@ pub(super) enum Finished {
 }
 
 /// The Org ID an `id:` link lands on, and the warning for a duplicate of it.
+#[derive(Clone)]
 struct IdGoal {
     id: String,
     duplicate: Option<DuplicateId>,
@@ -2905,7 +2914,7 @@ impl Navigation {
         }
     }
 
-    fn installable(&mut self, provider: &OwnedBuffer) -> bool {
+    fn installable<T>(&mut self, provider: &Provider<T>) -> bool {
         match provider {
             Provider::Returned(p) => self.store.validate_return(p).is_ok(),
             Provider::Registered(p) => {
@@ -4076,7 +4085,17 @@ impl Navigation {
         };
         let context = self.registry.clone();
         OpenJob::spawn_file(link, "Document open", move |permit, link| {
-            prepare_document(permit, &context, link, id, from, width, height)
+            let retry =
+                matches!(&from, DocumentFrom::Buried(_)).then(|| (link.clone(), id.clone()));
+            let opened = prepare_document(permit, &context, link, id, from, width, height)?;
+            Ok(match (opened, retry) {
+                (Opened::Document(opened), Some((link, id)))
+                    if matches!(&opened.buffer, Provider::Returned(_)) =>
+                {
+                    Opened::RetainedDocumentOpen(Box::new(RetainedDocumentOpen { opened, link, id }))
+                }
+                (opened, _) => opened,
+            })
         })
     }
 
@@ -4089,6 +4108,28 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
+            Opened::RetainedDocumentOpen(retained) => {
+                let RetainedDocumentOpen { opened, link, id } = *retained;
+                if self.installable(&opened.buffer) {
+                    return self.finish_open(Opened::Document(opened), width, height);
+                }
+                let context = self.registry.clone();
+                Ok(Finished::Next(OpenJob::spawn_file(
+                    link,
+                    "Document open",
+                    move |permit, link| {
+                        prepare_document(
+                            permit,
+                            &context,
+                            link,
+                            id,
+                            DocumentFrom::Disk,
+                            width,
+                            height,
+                        )
+                    },
+                )))
+            }
             Opened::Generated(prepared) => {
                 Ok(match self.finish_generated(*prepared, width, height) {
                     Some(job) => Finished::Next(job),

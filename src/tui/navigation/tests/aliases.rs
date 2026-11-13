@@ -681,23 +681,26 @@ fn a_kill_during_a_pending_alias_open_never_resurrects_the_buffer() {
     assert!(session.select_window(primary.window));
     let nav = &mut session.navigation;
     nav.follow_now(&files.link(&files.a, None)).unwrap();
-    let Follow::Open(job) = nav.follow_document_link(&files.link(&alias, None), WIDTH, HEIGHT)
+    let Follow::Open(job) =
+        nav.follow_document_link(&files.link(&alias, Some("more")), WIDTH, HEIGHT)
     else {
         panic!("the alias opens off the UI thread");
     };
+    let opened = wait_for_opened(&job);
+    assert!(matches!(&opened, Opened::RetainedDocumentOpen(_)));
     nav.forget_killed_buffer(&(files.b.clone(), None));
     nav.forget_killed_buffer(&(alias.clone(), None));
     assert!(!nav.store.is_canonical(id));
-    let mut job = job;
-    while let Finished::Next(next) = nav
-        .finish_open(wait_for_opened(&job), WIDTH, HEIGHT)
-        .unwrap()
-    {
-        job = next;
+    let mut result = nav.finish_open(opened, WIDTH, HEIGHT).unwrap();
+    while let Finished::Next(job) = result {
+        result = nav
+            .finish_open(wait_for_opened(&job), WIDTH, HEIGHT)
+            .unwrap();
     }
     let fresh = nav.selected_id.expect("the open admits a buffer");
     assert_ne!(fresh, id);
     assert_eq!(nav.key(), (alias.clone(), None));
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
     let Some(Visit::Pending(pending)) = nav.reload(WIDTH, HEIGHT) else {
         panic!("reload starts")
     };
