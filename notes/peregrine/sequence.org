@@ -119,7 +119,6 @@ lowest risk to highest.
 The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
-- [[file:../C1172/index.org][C1172]] — Source views share the document link-at-point rule.
 - [[file:../C1178/index.org][C1178]] — Title row show-or-hide decision goes stale on a theme change (after C1156).
 - [[file:../C1194/index.org][C1194]] — Row motions never leave point unset on decoration rows.
 - [[file:../C1159/index.org][C1159]] — Physical coordinates through origins.
