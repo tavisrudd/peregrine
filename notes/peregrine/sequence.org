@@ -78,7 +78,6 @@ C1105.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
-- [[file:../C1204/index.org][C1204]] — d toggle mid-document moves a point left on a blank row by PgDn one row down.
 - [[file:../C1206/index.org][C1206]] — Header line blank in staged preview frames after crossing into the meta heading (after C1195).
 
 

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1204
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1195 result, 2026-11-10
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 :ID: org:01a1c824-71de-753d-a182-625d6dd9d08c
 :ADDED: [2026-11-10 Tue 18:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-12 Thu 19:54]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1204 — d toggle mid-document moves a point left on a blank row by PgDn one row down
 #+date: 2026-11-10
