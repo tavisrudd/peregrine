@@ -331,18 +331,21 @@ window owners.
   [[file:../../notes/C1115/index.org][C1115]] is the first production
   registrar; feature-gated guest execution uses the registered executor.
   The registration core can prepare a private successor from an immutable
-  =RegistrationSource= containing registry and binding data only. It retains
+  [[file-rev:19f79bfd1:src/tui/keymap/registry.rs][RegistrationSource]]
+  containing registry and binding data only. It retains
   session identity and existing descriptor references, clones the catalog at
   this cold boundary, and uses ordinary namespace/name/binding admission.
   A whole-extension failure publishes nothing, including its root claim.
-  =SessionRuntime::publish_registration= checks the expected registry Arc
+  [[file-rev:19f79bfd1:src/tui/frame_state.rs][SessionRuntime::publish_registration]]
+  checks the expected registry Arc
   against keymap, session and Navigation before installing the successor in
   all three. Active and parked key state is preserved. Existing buffers,
   pickers and load requests retain their captured catalog; fresh requests
   use the successor. No provider borrowing performs a catalog repair.
   The manifest bridge and publication method have no production activation
   caller yet; C1115 awaits the trigger and live-outline decisions.
-  =src/tui/keymap/registry/extension.rs= adapts validated manifest metadata
+  [[file-rev:19f79bfd1:src/tui/keymap/registry/extension.rs][The manifest adapter]]
+  adapts validated manifest metadata
   into that transaction; the extension host still owns executable checks.
 - [[file-rev:2e44cb87:src/file_link.rs][src/file_link.rs]]: shared =file:= and =file-rev:= target parsing and lexical
   path mapping. Viewer resolution and standalone link maintenance use the same

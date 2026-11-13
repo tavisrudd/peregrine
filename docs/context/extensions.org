@@ -451,8 +451,9 @@ contains no outline field; outlines are declared in the manifest alone.
 An absent export is optional. A wrong export kind, wrong signature,
 failed guest call or metadata disagreement leaves the candidate unpublished.
 
-The registry's manifest adapter prepares command descriptors and derived mode
-rules using the existing registration APIs. It does not install a component,
+[[file-rev:19f79bfd1:src/tui/keymap/registry/extension.rs][The registry manifest adapter]]
+prepares command descriptors and derived mode rules using the existing
+registration APIs. It does not install a component,
 validate executable exports or initiate discovery. Every outline-bearing
 registration is refused pending the activation decision. An override without
 a named derived mode is refused; a document, entry or special parent cannot
