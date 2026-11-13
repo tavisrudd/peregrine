@@ -472,6 +472,16 @@ is a fault, so the third quarantined the shared namespace and the remaining
 seven were refused at admission. The harness now installs a namespace per
 call; the idle figure, zero ticks over 2 s, is unaffected.
 
+Default-build guard: =trace_task= now goes through a shared body and the
+statistics formatter reads two more attributes, so the standing fast
+instruction guard ran =scripts/bench_fast.py= with main (=112563dbf=) as
+control against this branch's tip (=21c04930d=), pinned to core 19, with its
+A/A null. Verdict: pass. Across the six motion cases (Org, source and
+statistics buffers at 170x48 and 54x30) the candidate-to-control instruction
+ratio was 0.99988 to 1.00008 and the null's largest deviation 0.08 %; every
+case shows equivalence (Holm-corrected p at most 0.0032) and no regression.
+The change costs nothing measurable on the default motion path.
+
 Deviations from the revised plan:
 - Fault reports and quarantine landed with the host and call wrapper in one
   commit; the code is one unit.
