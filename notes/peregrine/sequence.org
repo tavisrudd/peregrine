@@ -78,6 +78,7 @@ C1105.
 :END:
 
 - [[file:../C1209/index.org][C1209]] — Point on a wrapped paragraph row moves to its first row across d.
+- [[file:../C1210/index.org][C1210]] — Generated buffers build their source facts on the UI thread.
 
 
 

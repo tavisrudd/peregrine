@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1111
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1b855-dd15-7630-8315-6678085925c3
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 19:04]--[2026-11-12 Thu 19:05] => 0:01
+CLOCK: [2026-11-12 Thu 19:09]--[2026-11-12 Thu 19:12] => 0:03
+CLOCK: [2026-11-12 Thu 19:14]--[2026-11-12 Thu 20:53] => 1:39
+CLOCK: [2026-11-12 Thu 21:05]--[2026-11-12 Thu 21:17] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 19:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-out [2026-11-12 Thu 19:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-in [2026-11-12 Thu 19:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-out [2026-11-12 Thu 19:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-in [2026-11-12 Thu 19:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-out [2026-11-12 Thu 20:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-in [2026-11-12 Thu 21:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Clock-out [2026-11-12 Thu 21:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+- Card state STARTED → DONE [2026-11-12 Thu 21:17]
+  Note: Landed on main at 0261752e3; live installation is C1115
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -102,11 +136,341 @@ Gate:
   to the first frame) and reads no manifest before the first trigger.
 - Checks per =AGENTS.md=, including the =ext= feature build.
 
-* TODO Manifest, pin and grant check
+* DONE Manifest, pin and grant check
 :PROPERTIES:
 :ID: org:01a1b855-dd15-7630-8315-667547d5bfaf
 :ADDED: [2026-11-07 Sat 16:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 20:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d2a5-4fc2-7a22-9ce8-a71c5c0435d8
+:END:
 
 Define the manifest, the configuration list, lazy validation on a worker, the
 pin check and the import rule. Stop at the gate.
+
+Manifest validation and pinning now run on a worker. Import and optional
+description checks precede host publication; the evidence is recorded below.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d2a7-1b16-77bb-83a2-cf000ac6f3fb
+:ADDED: [2026-11-12 Thu 19:05]
+:END:
+
+The supervisor accepted the following boundaries on 2026-11-12.
+
+- Reuse configuration parsing in =tui::config=, syntax validation in
+  =command_name::Interner=, unique root admission and nested ownership in
+  =Keymap::claim_namespace= and its registration handle, coherent bounded
+  snapshots in =loading=, content hashes and artifact preparation in
+  =pere_ext=, import linking in =Host::install=, and budgeted guest execution
+  in =Host::call=. Searches found no existing manifest or grant parser.
+- C1111 returns typed validated metadata; C1115 owns live registration.
+  Test admission using an unshared Keymap, without a second root set or
+  nested-ownership check. The first outline request, irrespective of mode,
+  or first extension-command discovery request triggers validation of the
+  configured directory list. No manifest knowledge is needed to identify
+  that trigger. Expose that worker entry through the retained configuration
+  paths; C1112/C1113 will supply the live callers.
+- Parse =manifest.toml= with required root namespace, relative component
+  path and SHA-256, tagged outline/command capabilities and empty grants.
+  Use existing syntax validation for names; ownership stays in registration.
+  Reject unknown fields/capabilities and every nonempty grant request.
+  =[extensions].directories= retains paths, lexically resolved against the
+  configuration directory, in default builds without importing Wasmtime.
+- Preserve the exact historical C1101 typed =describe= ABI:
+  =func() -> record { namespace: string, commands: list<command>, modes:
+  list<mode> }=, where command is ={name: string, doc: string}= and mode is
+  ={name: string, parent: string, doc: string, faces: list<string>}=.
+  Use Wasmtime component type derives for these records. Compare namespace,
+  command names and docs, and modes (empty, since this card grants no derived
+  modes). This ABI does not describe outlines; their declarations remain
+  manifest metadata. Check top-level export presence before instantiation;
+  absent is optional, present but wrong kind/signature is a refusal.
+- Order: coherent manifest/component snapshots, pin verification retaining
+  the exact bytes/hash, existing artifact preparation, empty-linker
+  =instantiate_pre=, optional =describe= through =Host::call= with a 50 ms
+  budget, metadata agreement, then publication. Extend the existing host
+  installation owner with a pre-publication validation hook; a candidate is
+  private to that hook, never inserted before it succeeds. Failed linkage,
+  malformed describe, traps or disagreement leave no new callable entry.
+- The supervisor grants =src/ext.rs= for one module declaration and
+  =crates/pere-ext/= only to extend the existing hand-assembled fixture.
+  Add import and describe variants there, preserving C1202's work and
+  rebasing if it lands first. Keep C1205 paths untouched. Extend the shared
+  tests for namespace admission, wrong pins, unknown capabilities/grants,
+  import refusal and describe absence/agreement/malformed/disagreement.
+- Use the same ext-enabled executable, source fixture and private config for
+  both startup arms, changing only the directory list. Count syscalls with
+  =strace -f -c= and capture path-bearing =strace -f -yy= evidence. For the
+  interactive prefix, cut off counted calls at the first complete synchronized
+  frame, before injecting quit; exclude the retained teardown trace tail.
+  Assert no configured directory, manifest or component open/stat/scan in
+  that prefix. For print,
+  compare the whole process. Run desktop and phone functional checks.
+  A positive configuration-to-worker test triggers the same retained path
+  list and proves reads occur off the caller thread, pin verification runs,
+  and the returned bytes/hash prepare a usable component without reopening.
+- Update README and extension context; run formatting, clippy, covering tests,
+  =make test-ext= and final full workspace tests. Run long jobs detached,
+  poll to completion, and pin syscall comparisons to core 17. Stop at gate.
+
+** Plan review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d2a9-d367-71aa-bdea-ef50420aa432
+:ADDED: [2026-11-12 Thu 19:08]
+:END:
+Verdict: revise before coding. Reviewed the plan against main =6c68c623b=,
+the extension and namespace decisions, and the C1202/C1203/C1205 scopes.
+Four points need a concrete answer; no implementation or measurements run.
+
+1. High, namespace lifecycle. The plan reuses the correct authority, but
+   claims the root after lazy worker validation. =Keymap::claim_namespace=
+   requires exclusive mutable ownership before its registry snapshot is
+   shared; the live session already shares it. A config adapter cannot
+   issue a handle on that snapshot after the first trigger. Specify the
+   boundary with C1115: either this card exposes validated metadata and
+   tests admission on an unshared registry, leaving actual installation to
+   C1115, or obtain a scoped decision for the installation lifecycle.
+   Explain what identifies the first trigger before manifests are read.
+   Do not add a second root set, duplicate nested ownership validation or
+   silently reconstruct a built-in registry. Interner syntax validation is
+   reusable; unique roots and nested ownership remain registry-handle rules.
+2. Medium, scope and file handoff. The promised module declaration edits
+   =src/ext.rs=, which is outside this card's literal allowed paths and
+   belongs to in-flight C1202. The import/describe fixture may also require
+   extending the existing hand-assembled owner in =crates/pere-ext/=, also
+   C1202's area. Obtain the minimal path grant and coordinate those exact
+   edits; name whether the fixtures need leaf changes. The extensions
+   context doc is shared with C1202 too. No production file overlap with
+   C1205 is needed: keep its =tui.rs=, projection and paint files untouched.
+   Configuration parsing may retain plain extension paths in default builds;
+   its registry/manifest bridge must not make a default build import Wasmtime.
+3. Medium, optional describe contract and publication. Name the exact typed
+   ABI, export-presence check and metadata fields compared. The historical
+   C1101 WIT is a spike with commands and derived-mode/face records, not the
+   proposed outline manifest contract. Reuse an agreed binding instead of
+   creating an incompatible describe shape by inference. State the ordering:
+   coherent bytes, pin verification, import linkage, budgeted describe,
+   metadata agreement, then eligibility for ordinary capability calls.
+   =Host::install= currently publishes its entry before =Host::call= can run
+   describe; specify how a disagreement stays refused rather than leaving
+   a normally callable entry. Missing describe is optional; malformed typed
+   exports and disagreements need explicit failure cases.
+4. Medium, syscall proof. =strace -f -c= supplies counts but cannot identify
+   which files were opened or isolate an interactive prefix by itself.
+   Specify the first-complete-frame cutoff and compare the same executable,
+   fixtures and private configuration with only the directory list changed.
+   Add path-bearing trace evidence that configured directories, manifests
+   and components are neither opened, scanned nor statted before the trigger.
+   An ext-enabled positive trigger test must then show worker-only reading,
+   pin verification and a usable validated result; disconnected config plus
+   an unused helper would make the negative startup comparison vacuous.
+   Retain verified bytes/hash for warm preparation, without reopening a
+   pathname between hashing and compilation. No latency claim is required.
+
+The reuse choices otherwise fit: extend the existing TOML configuration
+reader, bounded coherent snapshot reader, =pere_ext::content_hash= and
+artifact preparation. Do not introduce file-write or cache-root helpers;
+C1203 owns that consolidation. Relative directory resolution should be a
+lexical join against captured configuration context, without startup probes.
+
+Grants are empty in this card: no filesystem, network, process, environment,
+clock or WASI authority. Provided outline/command exports are distinct from
+requested host access. Reject every nonempty grant request, and keep the
+empty linker as the one import authority. The import fixture must reach
+=Host::install= and fail at =instantiate_pre=, naming its unresolved import,
+before instantiation or guest entry; a parser-only refusal is not that gate.
+Future grants must be user-approved, narrowly scoped and bound to the pinned
+extension; this plan must not introduce a wildcard or manifest-self-grant.
+
+Default builds must remain Wasmtime-free; configured-but-untriggered startup
+must create no runtime engine or guest instance. Feature-enabled checks
+exercise the host. Preserve worker permits,
+cancellation and Host::call deadlines rather than adding execution machinery.
+The plan needs no new dependency, registrar, atomic writer or UI loading state.
+
+
+** Delivered boundary
+:PROPERTIES:
+:ID: org:01a1d2fa-fb29-7252-8db2-896e923ff2a6
+:ADDED: [2026-11-12 Thu 20:37]
+:END:
+
+The manifest worker returns syntax-checked metadata and verified component
+bytes. The configuration list reaches that worker through its trigger API.
+The positive configured-trigger regression verifies reads off the caller
+thread, checks the pin, replaces the component pathname, then prepares the
+retained bytes and successfully calls the guest. Warm requests retain the
+same bytes and content key.
+
+Root claims and nested command ownership use the existing unshared Keymap
+and namespace handle in regression coverage. Live registry installation
+remains with [[file:../C1115/index.org][C1115]], as the supervisor directed.
+Live outline and command triggers remain the first callers' work.
+
+Installation uses the existing host owner with a private validation hook.
+The empty linker refuses the named ungranted import before instantiation.
+Optional description calls use the historical typed records and the host's
+50 ms guest-call budget. Missing descriptions are accepted; wrong kinds,
+wrong signatures, deadline failures and metadata disagreements cannot
+publish a candidate or replace a prior valid installation. Nonempty grants
+are refused, independently of provided capabilities.
+
+*** Startup evidence
+:PROPERTIES:
+:ID: org:01a1d2fa-fb29-7252-8db2-896d1695fbf7
+:ADDED: [2026-11-12 Thu 20:37]
+:END:
+
+The comparison used revision =410bf1fbe=, Rust 1.99.0, the debug =ext=
+executable and CPU 17. Both arms used the same immutable executable,
+private configuration paths, environment and expanded Org fixture. Only
+=[extensions].directories= changed from empty to one directory. No state
+or cache files changed between arms. The fixture heading was
+=Startup fixture= and its body was =Sentinel body ready.= Its SHA-256 was:
+
+=e6f5e640133114248fe783c9b626abc3d6c7b290400ce8e03e80b89bb5247aff=
+
+The exact fixture bytes, with escaped newlines, were:
+
+=#+startup: showall\n* Startup fixture\nSentinel body ready.\n=
+
+=strace -f -C -yy= retained both syscall summaries and path-bearing traces.
+The interactive counted prefix ended at the write containing the first
+complete synchronized frame's closing marker, before quit was injected.
+ANSI-stripped output in that frame contained the fixture body. Later
+trace records, including teardown, were excluded from the prefix counts.
+
+| Surface       | Empty list | Configured list |
+|---------------+------------+-----------------|
+| Print         |        258 |             258 |
+| 100 by 30     |       1671 |            1673 |
+| 54 by 30      |       1672 |            1673 |
+
+Print bytes were identical. The set of syscall classes and all filesystem
+call counts matched. At 100 columns the counted prefix differed by one
+=futex= and one =set_robust_list=; at 54 columns it differed by one =futex=.
+Complete interactive traces had the same thread creation and registration
+counts in both arms, so the registration difference crossed the frame
+cutoff. Exact interactive prefix totals are therefore not claimed equal.
+
+Path-bearing evidence showed no open, stat, access, readlink or directory
+scan of the configured extension directory, manifest or component before
+the cutoff. No manifest worker or extension epoch ticker started. The
+default normal dependency graph contained neither Wasmtime nor Cranelift.
+These are syscall and functional observations, not latency measurements.
+
+*** Terminal evidence
+:PROPERTIES:
+:ID: org:01a1d2fa-fb29-7252-8db2-896cf90400b1
+:ADDED: [2026-11-12 Thu 20:37]
+:END:
+
+Private tmux checks at 100 and 54 columns opened the configured document,
+visited the log without configuration warnings, returned, moved point,
+searched and cancelled, resized and quit. Both screenshots were opened:
+heading and body remained complete and aligned, with the full path in the
+wide modeline and the filename fitting the phone modeline. No loading text
+or escape residue appeared. The private server and viewers were stopped.
+
+*** Final validation
+:PROPERTIES:
+:ID: org:01a1d2fa-fb29-7252-8db2-896b6eec8dd1
+:ADDED: [2026-11-12 Thu 20:37]
+:END:
+
+The full workspace gate passes on =08b650dd7= after the final rebase onto
+main. Formatting, workspace clippy and feature clippy pass without warnings;
+=make test-ext=, the configured-trigger regressions and the existing colour
+guard pass. Serialized fixture byte triples use hexadecimal notation,
+preserving their Wasm bytes. The guard itself is unchanged. The measured
+runtime path is unchanged by that fixture-only follow-up.
+
+Commits: =8cd0116e5= records the revised plan; =95453548e= implements the
+manifest boundary; =410bf1fbe= links the committed implementation; and
+=08b650dd7= keeps serialized fixture bytes distinct from RGB literals in
+the existing source guard. The worktree is clean and main is an ancestor.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d314-f1fc-7220-a3ab-8d6fc7bab36a
+:ADDED: [2026-11-12 Thu 21:05]
+:END:
+Verdict: land =8cd0116e5=, =95453548e=, =410bf1fbe= and =08b650dd7=.
+No findings. Reviewed the C1111 changes through =08b650dd7=; its ancestry
+also includes main's C1205 changes and C1204 bookkeeping through =887cfd40c=.
+
+Duplication and namespace boundary: the existing configuration reader owns
+extension paths, and the manifest reuses Interner syntax checks. Unique
+roots and nested ownership remain with the existing Keymap namespace
+handle; admission is tested on an unshared registry, including duplicate,
+reserved and outside-root refusals. This card returns typed metadata.
+C1115 owns live registry installation; live trigger callers remain with
+C1112/C1113. There is no second namespace registry or admission validator.
+
+The worker reuses bounded coherent snapshots and the existing SHA-256
+owner. Its verified request retains the exact bytes and content key. The
+positive configuration-to-trigger test replaces the component pathname,
+then prepares and calls the retained component successfully, establishing
+the bridge independently of the negative startup trace. Configured paths
+are resolved lexically without startup filesystem probes.
+
+Grants are empty: provided outlines and commands confer no host authority,
+and every nonempty grant request is refused. The real import fixture
+reaches the empty linker, fails by import name and instantiates nothing.
+The shared host installer now validates a private candidate before map
+publication. Optional typed descriptions use the historical ABI and the
+existing 50 ms budget; missing descriptions are accepted, while malformed,
+runaway or disagreeing ones cannot publish. Tests also preserve an earlier
+installation when validation refuses its replacement. Valid metadata,
+missing/reserved namespaces, wrong pins and unknown capabilities are covered.
+
+The startup-I/O evidence is sufficient. Print is 258 calls in each arm,
+with identical bytes. Interactive prefixes are 1671 versus 1673 at 100
+columns and 1672 versus 1673 at 54. Filesystem classes and counts match;
+path-bearing traces show no configured-directory, manifest or component
+probe. The extra futex and frame-boundary thread-registration call are
+consistent with scheduling and cutoff variation: complete traces have the
+same thread creation and registration counts. These deltas do not indicate
+extension I/O. Exact interactive-prefix total equality is not claimed.
+The measurement at =410bf1fbe= remains applicable: the final follow-up only
+changes equivalent fixture literal spelling.
+
+Default feature wiring remains Wasmtime-free. The worker records passing
+formatting, clippy, workspace and ext-enabled gates on the final tip; those
+gates and syscall measurements were not rerun. The reviewer built the
+exact-tip default debug viewer and checked configured startup, log return,
+motion and search at 100 and 54 columns with an invalid manifest left in
+the listed directory. No extension/configuration error appeared. Both
+screenshots were opened: heading, body and cursor were complete, with the
+phone filename fitting its modeline.
+
+The C1111 commits leave C1205 source paths alone. C1202 overlaps only the
+single module declaration in the extension facade and the shared extension
+context doc; its pool/cache files are untouched, and fixture additions
+extend the existing assembler. Preserve both cards' facade and context
+changes when integrating. The private server and viewers were stopped,
+review scratch removed, and the review worktree is clean.
+
+
+** Rebased validation
+:PROPERTIES:
+:ID: org:01a1d31f-9fb4-75c6-b3fe-56821e03846b
+:ADDED: [2026-11-12 Thu 21:17]
+:END:
+
+The supervisor approved landing with zero findings. The branch is rebased
+onto main =246971d8d=, preserving the preview cursor work and the compile
+pool and eviction changes. The rebase had no conflicts. Implementation
+source is =2c8ac8557=; =0261752e3= refreshes its documentation pins without
+changing behaviour.
+
+Cargo 1.99.0, selected with rustup first on PATH, passed formatting,
+workspace clippy, =make test-ext= and the full workspace tests on final tip
+=0261752e3=. Clippy produced no warnings. The worktree is clean and main
+is an ancestor. Earlier syscall and terminal evidence remains the record
+of the reviewed candidate; this landing pass reran the requested code gates.

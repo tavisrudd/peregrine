@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1210
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1206, 2026-11-12
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d319-c787-72eb-af66-0c1fb076defe
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+#+title: C1210 — Generated buffers build their source facts on the UI thread
+#+date: 2026-11-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d319-c787-72eb-af66-0c1e4114edf8
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+
+Global: generated buffers such as =*help*=, =*log*= and
+=*interaction-stats*=. Opening or refreshing one calls
+=OutlineDocument::from_generated= synchronously on the UI path
+(=src/tui/navigation.rs=). That constructor runs =finish_preparation(true)=
+in =src/document.rs=, which calls =prepare_structure= and builds the
+document's =SourceFacts= (headings, parents and the other structure facts in
+=src/document/structure.rs=) before the buffer can be shown. File-backed
+documents prepare the same facts on a worker.
+
+Why it matters: the cost grows with the buffer. A large =*interaction-stats*=
+or =*log*= blocks input while its facts are built, against the rule that the
+UI thread never does work that scales with document size (=performance.org=).
+
+Target: generated buffers prepare their facts through the same worker path as
+file-backed documents, and the window keeps its previous complete content
+until the prepared buffer is ready (window plan,
+=decision-no-loading-states=). Measure the current cost first on the largest
+generated buffer; if it stays well under a frame at realistic sizes, record
+that and close the card.
+
+Reuse: the file-backed worker preparation in =src/document.rs= and the
+navigation path that already waits for prepared documents.
+
+Origin: C1206, which found it while adding a heading visibility index to
+=SourceFacts=, 2026-11-12.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d319-c787-72eb-af66-0c1d45cdc244
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+
+Allowed paths: =src/document.rs=, =src/tui/navigation.rs= (generated buffer
+opening and refresh), their tests, =docs/context/render.org=,
+=docs/context/background-work.org=.
+
+Done when:
+- [ ] The facts build time for the largest realistic generated buffer is
+  recorded.
+- [ ] Either generated buffers prepare their facts on a worker with no
+  loading state, or the card records why the cost does not justify it.
+
+* TODO Generated buffers build their source facts on the UI thread
+:PROPERTIES:
+:ID: org:01a1d319-c787-72eb-af66-0c1c052e158d
+:ADDED: [2026-11-12 Thu 21:10]
+:END:
+
+Measure the cost, then move the build to a worker if it matters.
