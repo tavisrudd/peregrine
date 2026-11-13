@@ -100,22 +100,45 @@ document's mode, owner group by owner group, one commit each; then make the
 :ID: org:01a1d316-5d61-764d-bed1-63bfe88ab798
 :ADDED: [2026-11-12 Thu 21:07]
 :END:
-Eight commits: seven owner groups, then the test-only switch. Each group
-extends a carrier that already exists; none adds a selector, a global or a
-substituted built-in catalog. Line estimates include tests and are not a
-size gate.
+Revised after the plan review below. Nine commits: eight owner groups,
+then the test-only switch. Each group extends a carrier that already
+exists; none adds a selector, a global or a substituted built-in catalog.
+Catalog selection stays the final authority everywhere; file globs are
+only a conservative discovery filter in front of it. Line estimates
+include tests and are not a size gate.
 
 Shared test fixture: extend =registered_mode_keymap_for= in
 [[file-rev:246971d8d:src/tui/keymap/registry/tests.rs][the registry tests]]
-with an optional descriptor adjustment (icon glyph, special slot), and add
-one crate-visible helper that returns that fixture's session catalog for
-the query, directory and xref tests outside =tui=. Every group test
-registers a derived mode for the existing =.derived= suffix through it.
+with an optional descriptor adjustment (icon glyph, special slot) and
+optional rules, so one fixture covers a new =.derived= suffix and rule
+overrides such as a registered mode replacing =.rs= or =.org=. One
+crate-visible helper returns that fixture's session catalog for the query,
+directory, paths and xref tests outside =tui=; it delegates to the
+fixture rather than copying its registration.
+
+*** Supervisor's calls
+:PROPERTIES:
+:ID: org:01a1d323-7006-77c6-a385-e90e8c886190
+:ADDED: [2026-11-12 Thu 21:21]
+:END:
+1. The query-runtime carrier files (=src/document.rs=, =src/cli.rs=,
+   =src/tui/navigation.rs=, =src/tui/navigation/reload.rs=,
+   =src/tui/mark_picker.rs=, =src/tui/source_view.rs=,
+   =src/tui/bootstrap.rs=, =src/tui/document_view.rs=) are granted for
+   passing the catalog only. Recorded limit: the initial document's
+   runtime is created by the CLI before the session exists and holds the
+   CLI startup catalog, not the keymap's.
+2. Interaction labels use the session catalog on the collector request,
+   not a per-record mode. Recorded limit: a label reflects the catalog at
+   request time, not a manually selected historical mode.
+3. =org_source_globs= and =file_globs= are in this card, with
+   =src/paths.rs= granted; both free built-in forms become test-only shims
+   to the shared =Catalog= implementation.
 
 *** Query capability (=src/query.rs=, =src/query/include.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63be766a6f54
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7006-77c6-a385-e90d15cfaaaa
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: the provider's =runtime::Context=, which every query provider
 already receives at creation. The runtime owner in
@@ -128,7 +151,7 @@ its owner's catalog. =MajorMode::create_runtime= gains the catalog;
 =catalog.mode_for=. Callers of =create_runtime= and =prepare_resource=
 supply the catalog they already hold: =registry.modes= in navigation,
 reload, mark picker, source view, bootstrap and document view, and the
-initial CLI catalog in =cli.rs=. Test fixtures pass an explicit default
+CLI startup catalog in =cli.rs=. Test fixtures pass an explicit default
 catalog. About +170 / -60.
 
 Test: a project-scope query in an Org host lists entries from a registered
@@ -137,45 +160,49 @@ query blocks; both fail with the built-in selector.
 
 *** Directory listing and excerpt syntax (=src/directory/summary.rs=, =src/tui/source_view/highlight.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63bdaf66746e
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7006-77c6-a385-e90cc35d3591
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: the entry projection's existing =catalog= argument
 (=EntryQuery::project=, added by C1200 for occurrence icons). Pass it to
 =QueryFacts::project_reusing= and =summary::format= for row icons and the
 joined-directory face, and add it to =EntrySnapshot::prepare= so the legacy
-directory path has the same argument (the test snapshots ignore it).
-=highlight_excerpt= then always receives the selected mode: its fallback
-branch takes a mode with optional typed colours instead of choosing one
-from the path. Directory content excerpts and occurrence rows select it
-through their catalog; point information already passes its mode. About
-+80 / -35.
+directory path has the same argument (the test snapshots ignore it). Row
+icons select from the real candidate path, assembled into one reused
+buffer per format pass, so full-path rules match. =highlight_excerpt= then
+always receives the selected mode: its fallback branch takes a mode with
+optional typed colours instead of choosing one from the path. Directory
+content excerpts and occurrence rows select it through their catalog;
+point information already passes its mode. About +100 / -35.
 
-Test: a directory summary listing =a.derived= shows the registered mode's
-icon glyph; a content excerpt from a registered Rust-derived suffix uses
-that mode's syntax.
+Test: a directory summary listing =a.derived= and a file matched by a
+registered full-path rule shows the registered icon for both; a content
+excerpt from a registered Rust-derived suffix uses that mode's syntax.
 
 *** File picker and buffer list (=src/tui/file_picker.rs=, =src/tui/navigation/buffer_list.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63bc21e0fd3f
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e7528e3d276b
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: the picker owns =Arc<Catalog>=, captured from =nav.registry.modes=
 by its two production constructors in =overlay.rs=, as the zoxide overlay
-captures its registry at origin. Candidate labels (UI and the scan worker,
-which receives a clone), row icons and generated-candidate selection use
-it; =show_selection= uses =nav.registry.modes= directly. The buffer list
-uses =self.registry.modes= for unloaded buffers, and =visits_a_file= takes
-the catalog. About +60 / -25.
+captures its registry at origin. The mode is selected once per candidate
+when candidate facts are prepared (UI admission and the scan worker, which
+receives a clone): its label and icon are stored with the candidate's
+label, and painting reuses the stored icon, so no catalog lookup or clone
+happens per repaint. =show_selection= uses =nav.registry.modes= directly.
+The buffer list uses =self.registry.modes= for unloaded buffers, and
+=visits_a_file= takes the catalog. About +90 / -40.
 
-Test: a picker row for =a.derived= draws the registered icon, and a
-registered transient-derived suffix is excluded from the picker's recent
-candidates and the buffer list.
+Test: a picker row for =a.derived= draws the registered icon; a registered
+transient-derived suffix is excluded from the picker's recent candidates
+and the buffer list. The warmed-draw allocation fixture adds registered
+candidates and still allocates only the matcher.
 
 *** File information (=src/tui/file_info/fetch.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63bb032df8f8
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e75110cf1bff
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: =FileInfo::open= in =overlay.rs= selects the location's mode
 through =nav.registry.modes= on the UI thread and passes the mode to the
@@ -187,8 +214,8 @@ file-level =:ID:= reports the ID.
 
 *** Hover titles (=src/tui/hover_title.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63ba1af18bb7
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e750eab4a8fc
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: the existing =Target= that =hover_title::target= builds from
 =Navigation= borrows =nav.registry.modes=; =poll= moves a clone into the
@@ -198,85 +225,170 @@ title job, and =load_title= selects with =catalog.mode_for_content=. About
 Test: hovering a link to a registered Org-derived =doc.derived= with
 =#+title:= publishes that title.
 
+*** Org ID lookup and stdin naming (=src/paths.rs=, =mode::stdin_path=)
+:PROPERTIES:
+:ID: org:01a1d323-7005-708d-a310-e74fc245db4e
+:ADDED: [2026-11-12 Thu 21:21]
+:END:
+Org ID lookup: =resolve_input_path= takes a catalog. Its =rg= globs come
+from =Catalog::org_source_globs= (extension and file-name rules of
+built-in and registered Org-source modes, a conservative superset), and a
+candidate counts only when =catalog.mode_for= gives an Org-source mode, so
+a registered non-Org mode replacing =.org= is rejected. Carriers: following
+an =id:= link captures =nav.registry.modes= in =follow_id_elsewhere= before
+its =OpenJob= is scheduled and passes it to =navigation::lookup_id=;
+=LinkPreparation::resolve= takes the catalog from its caller, the shared
+preview request (=request.registry.modes=) or the hover =Target=; the CLI
+passes its startup catalog. About +70 / -20.
+
+Stdin naming: =Catalog::stdin_path= picks an extension rule for the
+selected mode, registered rules first, and keeps it only when the catalog
+selects that mode for the resulting name; =read_stdin_buffer= already has
+the startup catalog. About +25 / -10.
+
+Tests: an =id:= link into a registered Org-derived =x.derived= resolves
+through the session lookup and through the shared preview and hover path;
+a registered non-Org mode replacing =.org= hides that file's ID; stdin
+with =--mime= or =--as= naming a registered mode round-trips to that
+mode.
+
 *** Interaction resource labels (=src/tui/interaction_details.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63b975ff0c94
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e74ebbec20ae
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
 Carrier: the collector =Request= in =interaction_collector.rs=. Both
 production requests start in =commands.rs= with the session runtime, so the
 statistics snapshot and dump requests carry =runtime.registry.modes=. The
 collector passes it to =slow_interactions= and the export formatters; the
 snapshot reply keeps it for the frozen chart data that later formats
-=event_report=. =resource_label= takes the catalog. About +70 / -20.
-See the question below: this captures the session catalog at request time,
-not each resource's actual mode at record time.
+=event_report=. =resource_label= takes the catalog. Trace records and
+per-key capture are unchanged. About +70 / -20.
 
 Test: the resource label of a path under a registered special-derived
 suffix shows the registered mode's buffer name.
 
 *** Xref candidate grammar (=src/xref/dumb_jump.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63b85bd96341
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e74dd8cc1de5
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
-Carrier: =XrefQuery= gains the session catalog, set where =tui/xref.rs=
-builds the query. Candidate grammar selection uses =catalog.mode_for=.
-Without more, registered suffixes never reach that selection: the
-=rg= globs come from =mode::file_globs=, which reads only built-in rules.
-=file_globs= becomes a =Catalog= method over built-in and registered rules
-of the search family. About +45 / -15.
+Carrier: =XrefQuery= gains the session catalog, captured by the UI in
+=tui/xref.rs= when it builds the worker request. =Catalog::file_globs=
+lists the extension and file-name rules, built-in and registered, whose
+mode is in the query's search family: a conservative discovery filter.
+Each candidate and each search hit is then kept only when
+=catalog.mode_for= selects a mode of that family, and candidate grammar
+comes from that mode. A registered Python mode replacing =.rs= therefore
+cannot return Python definitions to a Rust query. Full-path rules name
+virtual buffers and get no glob; that is the supported limit. About
++60 / -15.
 
 Test: a dumb-jump search from a Rust buffer finds a definition in a
-registered Rust-derived =lib.derived= file.
+registered Rust-derived =lib.derived= file, and a registered non-Rust mode
+replacing =.rs= excludes that file's definitions.
 
 *** Test-only selectors (=src/mode.rs=)
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63b70f2a1937
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e74cb049d78d
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
-=builtin_mode_for=, =builtin_mode_for_content=, =builtin_mode_for_resource=
-and =builtin_listing_icon= compile only under =cfg(test)=; the
-=dead_code= allowance goes. A production build then rejects any new
-caller. About +5 / -10.
+=builtin_mode_for=, =builtin_mode_for_content=, =builtin_mode_for_resource=,
+=builtin_listing_icon=, =Catalog::BUILTIN= and the free =file_globs=,
+=org_source_globs= and =stdin_path= forms compile only under =cfg(test)=,
+delegating to the shared =Catalog= methods; the =dead_code= allowance goes.
+A production build then rejects any new caller. About +10 / -15.
 
 *** Performance
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63b6f9f772d6
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d323-7005-708d-a310-e74bcffaa8c0
+:ADDED: [2026-11-12 Thu 21:21]
 :END:
-All changes are cold: overlay construction, worker jobs, collector
-requests and per-visible-row picker icons, whose catalog lookup is the
-same rule walk as before when nothing is registered. Key dispatch and
-document drawing are untouched. The fast guard runs once on the tip
-against =246971d8d= on core 19 with its A/A null.
+Key dispatch and document drawing are untouched. Picker painting reuses
+icons chosen when candidates were prepared, verified by the warmed-draw
+allocation fixture. Everything else runs at overlay construction, in
+worker jobs or on collector requests. The fast guard runs once on the tip
+against main on core 19 with its A/A null.
 
-*** Questions
+** Plan review 2026-11-12
 :PROPERTIES:
-:ID: org:01a1d316-5d61-764d-bed1-63b5997109b2
-:ADDED: [2026-11-12 Thu 21:07]
+:ID: org:01a1d321-33ee-70f8-b4aa-0231caf0f77e
+:ADDED: [2026-11-12 Thu 21:18]
 :END:
-1. Scope of the query carrier. Reaching the query provider needs the
-   catalog at runtime creation, so the =create_runtime= and
-   =prepare_resource= callers change outside the ten named owners:
-   =src/document.rs=, =src/cli.rs=, =src/tui/navigation.rs=,
-   =src/tui/navigation/reload.rs=, =src/tui/mark_picker.rs=,
-   =src/tui/source_view.rs=, =src/tui/bootstrap.rs= and
-   =src/tui/document_view.rs= (not =document_view/chrome.rs=). Each passes
-   a catalog it already holds. I read these as the context carriers the
-   scope grants; confirm. The initial document's runtime is created by the
-   CLI before the session exists, so it holds the initial CLI catalog that
-   C1200 established, not the keymap's; the two are equal until a
-   registrar runs before startup.
-2. Interaction labels. The card asks to capture the actual mode's label
-   before the worker formats it. Records are captured at about twenty-five
-   sites, including per-key command dispatch, into a fixed-size trace
-   record; capturing a mode there either enlarges every ring entry or
-   formats a label per key (allocating in the =*interaction-stats*= bench
-   case). The plan above instead carries the session catalog on the
-   collector request, which both production requests already have. For
-   special buffers the two agree because their identity is the path rule.
-   Is that acceptable, or should the record capture a mode pointer?
-3. =mode::org_source_globs= (the Org ID lookup in =src/paths.rs=) also
-   reads only built-in rules without a =builtin_= name. It is outside the
-   ten owners; I will record it as a new card unless you want it here.
+Verdict: revise before coding. Reviewed =e9cdfb610= against =246971d8d=,
+C1200's split and the supervisor's three scope answers. Those answers are
+accepted; no renewed scope or interaction-record approval is needed.
+
+1. Medium: the remaining-reader inventory misses =mode::stdin_path=.
+   [[file-rev:246971d8d:src/mode.rs][stdin_path]], line 2684, reads only
+   =RULES= when deriving a virtual filename from the selected mode. A
+   registered mode for =.derived= consequently becomes bare =*stdin*=;
+   the initial loader's filename-based preferred-mode lookup then chooses
+   fundamental mode. Make this naming path use the CLI's existing startup
+   catalog, or retain the explicit selected mode through that handoff.
+   Extend the shared registered-mode fixture with a stdin round-trip test.
+   Include =Catalog::BUILTIN= in the test-only cleanup once its adapters
+   are test-only. Explicit MIME/type lookup and its short-name inventory
+   retain C1200's recorded exclusion; built-in registry/grammar seeds and
+   the explicit Org link-maintenance format glob are not automatic loaders.
+
+2. Medium: incorporate the granted Org-ID work into an owner/carrier step.
+   The committed plan still leaves =org_source_globs= as a question, with
+   no propagation or regression described. Its consumer is
+   [[file-rev:246971d8d:src/paths.rs][resolve_input_path]], line 471.
+   Besides CLI startup, it serves normal ID following through the existing
+   OpenJob/navigation lookup and shared hover/preview resolution through
+   =LinkPreparation::resolve=. Specify those existing request/context
+   carriers and capture the session catalog before scheduling. Keep the
+   CLI's already approved startup-catalog limit. Cover an ID in a registered
+   Org-derived suffix through the session lookup and shared preview/hover
+   path, not just the glob-returning helper. Both free built-in glob forms
+   should become test-only shims to the shared Catalog implementation.
+
+3. Medium: specify effective rule precedence for both glob helpers.
+   Filtering and concatenating raw built-in and registered rules is not
+   equivalent to the catalog's selected mode. If a registered Python mode
+   replaces =.rs=, the old built-in Rust glob must not let a Rust query
+   return Python definitions. If a non-Org mode replaces =.org=, ID lookup
+   must not accept literal Org IDs from that file. Use catalog selection
+   as the final authority, with globs as a conservative discovery filter;
+   do not add another matching algorithm. Define coverage for registered
+   filename/path rules too, or state a supported limit explicitly. Directory
+   icons likewise need the real candidate path: the current summary passes
+   only a basename, which cannot match a registered full-path rule. Extend
+   the one fixture with rule overrides and test these cases, beyond a new
+   suffix that does not overlap existing rules.
+
+4. Medium: the picker icon change is not confined to cold work.
+   [[file-rev:246971d8d:src/tui/file_picker.rs][FilePicker::draw]],
+   line 1254, selects every visible row's mode on every repaint. Using the
+   session catalog there adds a walk of registered rules to warm row work,
+   despite the plan's cold-path claim. Retain the selected mode/icon with
+   the existing candidate facts when candidates are prepared or admitted,
+   and reuse it for labels and painting. Do not clone catalogs or repair
+   context inside row/key loops. Extend the existing warmed-draw fixture
+   with registered candidates; the ordinary motion guard alone does not
+   establish picker-row cost.
+
+The proposed runtime Context, directory projection, owned picker catalog,
+prepared file-info mode, hover Target, collector request/frozen reply and
+XrefQuery are suitable carriers. Query replacement runtimes must inherit
+that same catalog. Capture the xref catalog when the UI creates its worker
+request, before XrefQuery is constructed on the worker. The existing
+resource NavigationContext is filesystem policy, so it need not acquire
+session-registry ownership. Internal helpers may borrow their owner's
+catalog; no default catalog belongs in a production convenience adapter.
+
+The approved request-time collector catalog keeps trace records and per-key
+capture unchanged; it does not capture a manually selected historical mode.
+Retain that limit and the pre-session CLI-runtime limit. Extending C1200's
+fixture is the right test owner; expose it across module privacy boundaries
+without copying its registration setup. The named fast guard and A/A null
+remain appropriate once the warm picker issue is addressed.
+
+There is no planned production overlap with C1206's chrome, projection,
+viewport-preview or document-outline owners: the query carrier edit is in
+=src/tui/document_view.rs=. Shared drawing/input context text needs careful
+integration. C1111's manifest, config and host files are untouched; preserve
+its namespace/lazy-trigger contract in any shared context documentation.
+This was a source-and-plan review; no code, build or measurement was run.
