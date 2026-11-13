@@ -897,10 +897,10 @@ Tree-only views and viewport previews answer with their selected position.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
   staged visibility requests, preview movement, layout requests, restyling,
   relayout and recorded resize geometry. These are unchanged App methods.
-  A bounded preview anchors on source lines; when point is on a row without
-  one (a generated metadata row), the preview holds that point instead,
-  uses the slice's positions to find the point's row, and refuses when
-  the slice lacks it. Geometry capture and marks read the held point, so the
+  A bounded preview holds validated exact point unless a command supplies an
+  explicit landing, uses the slice's positions to find that point's row, and
+  refuses when the slice lacks it. This preserves wrapped continuation points
+  as well as generated metadata positions. Geometry capture and marks read the held point, so the
   stage that replaces the preview lands on the same position. A preview
   keeps its bounded render's positions for the shared canvas correspondence
   and cursor projection. A preview at the file's start also keeps the

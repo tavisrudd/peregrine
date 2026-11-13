@@ -104,21 +104,14 @@ impl App {
     ) -> Option<ViewportPreview> {
         let theme = faces::current();
         let offsets = &self.facts.source_line_offsets;
-        // A point on a row without a source line (a generated metadata row)
-        // has no line to anchor on: the preview finds its row by position.
+        // Keep the validated source position, including on wrapped rows that
+        // share a source line. Explicit landings supply their own anchor.
         let held = if anchor_source_line.is_some() {
             None
         } else if let Some(preview) = &self.viewport_preview {
             preview.point.clone()
         } else {
-            self.exact_point()
-                .filter(|_| {
-                    self.view
-                        .source_lines
-                        .get(self.cursor)
-                        .is_some_and(Option::is_none)
-                })
-                .cloned()
+            self.exact_point().cloned()
         };
         let source_line_at = |row: usize| {
             self.view

@@ -993,11 +993,7 @@ fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
                 None,
             );
             let preview = nav.app.viewport_preview.as_ref().expect("a preview");
-            assert_eq!(
-                preview.point.is_some(),
-                start == 0,
-                "a title-row point is held"
-            );
+            assert!(preview.point.is_some(), "the starting point is held");
             while nav.app.viewport_preview.as_ref().unwrap().cursor != 1 {
                 assert!(nav.app.preview_command(command));
             }
@@ -1185,5 +1181,73 @@ fn a_click_in_a_preview_past_the_header_boundary_selects_the_drawn_row() {
             clicked += 1;
         }
         assert!(clicked > 10);
+    }
+}
+
+#[test]
+fn staged_drawer_toggle_keeps_wrapped_continuation_point() {
+    let text = large_card();
+    let path = Path::new("notes/C9001/index.org");
+    for width in [100, 54] {
+        let text = if width == 100 {
+            text.replace("narrow width.", "narrow width and enough additional words to wrap this paragraph at a desktop width as well.")
+        } else {
+            text.clone()
+        };
+        let mut nav = crate::tui::Navigation::new(
+            App::new(&text, path, width, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        for _ in 0..6 {
+            nav.app.apply_move(Move::HalfPages(1));
+        }
+        while nav.app.cursor + 1 < nav.app.view.row_count() {
+            let row = nav.app.cursor;
+            if row > 0
+                && nav.app.view.source_lines[row].is_some()
+                && nav.app.view.source_lines[row] == nav.app.view.source_lines[row - 1]
+                && !nav.app.view.plain_row(row).trim().is_empty()
+            {
+                break;
+            }
+            nav.app.apply_move(Move::Lines(1));
+        }
+        assert!(
+            nav.app.cursor + 1 < nav.app.view.row_count(),
+            "continuation at width {width}"
+        );
+        let point = nav
+            .app
+            .exact_point()
+            .expect("continuation has exact point")
+            .clone();
+        let document = nav.app.buffer.prepared_document().clone();
+        let size = ScreenSize {
+            width: nav.app.width,
+            height: nav.app.height,
+        };
+        crate::tui::visibility_dispatch::run_visibility_command(
+            &mut nav,
+            &document,
+            None,
+            Command::ToggleDrawers,
+            size,
+            None,
+        );
+        let preview = nav.app.viewport_preview.as_ref().expect("a preview");
+        assert_eq!(
+            preview.point.as_ref(),
+            Some(&point),
+            "preview width {width}"
+        );
+        let stage = nav.stage_rx.take().expect("the toggle is staged");
+        nav.app.adopt_stage(stage.recv().unwrap());
+        assert_eq!(
+            nav.app.source_point(),
+            Some(&point),
+            "landing width {width}"
+        );
     }
 }
