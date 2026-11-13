@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1089
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1046 agent, 2026-11-04 (seen on branch; main unchecked)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,42 @@
 :ID: org:01a1a875-77e8-7218-98a9-2866a199efd1
 :ADDED: [2026-11-04 Wed 14:27]
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 07:47]--[2026-11-13 Fri 08:05] => 0:18
+CLOCK: [2026-11-13 Fri 08:06]--[2026-11-13 Fri 08:25] => 0:19
+CLOCK: [2026-11-13 Fri 08:25]--[2026-11-13 Fri 08:43] => 0:18
+CLOCK: [2026-11-13 Fri 08:54]--[2026-11-13 Fri 09:17] => 0:23
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-13 Fri 07:47]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 07:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 08:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-in [2026-11-13 Fri 08:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 08:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-in [2026-11-13 Fri 08:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 08:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-in [2026-11-13 Fri 08:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Clock-out [2026-11-13 Fri 09:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+- Card state STARTED → DONE [2026-11-13 Fri 09:21]
+  Note: Landed 7687ae0dc..daff4f51a
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -50,10 +84,200 @@ Allowed paths: =src/tui/link_preview.rs=, the bury and return path in
 =src/tui/navigation.rs= and their tests. Done when: a test shows the mode on
 after bury and =q= return, and a tmux check at 100 and 54 columns.
 
-* TODO Preview mode survives bury and return
+* DONE Preview mode survives bury and return
 :PROPERTIES:
 :ID: org:01a1a875-77e8-7218-98a9-2863ea09dd35
 :ADDED: [2026-11-04 Wed 14:27]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 08:43] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d555-d944-7531-be4f-5b85f9689561
+:END:
 
 Reproduce, find which owner drops the mode on bury or return, and keep it.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d571-57ff-775a-8ba0-e62753335501
+:ADDED: [2026-11-13 Fri 08:05]
+:END:
+The existing two-window alias fixture fails on main when it asserts preview
+mode before its helper can re-enable it. The mode is on before following the
+link; the current buried view still owns the companion and its runtime remains
+current. After reload, the resource's backing path is canonical while the
+window's return path is a symlink.
+
+[[file-rev:ae2734048:src/resource.rs][ResourceData::retained_file_is_usable]]
+rejects different path spellings before checking the file generation, so
+[[file-rev:ae2734048:src/tui/navigation.rs][the return worker]] discards the
+buried view and opens again. The existing descriptor-validated snapshot and
+canonical identity proof is in [[file-rev:ae2734048:src/loading.rs][loading]].
+Adding a separate alias-admission rule in navigation would duplicate the
+shared retained-resource policy. May the shared resource admission owner,
+the loading owner if needed, and their tests be included? The proof must
+still reject a retargeted symlink or changed generation.
+
+The retained pre-C1046 viewer also lost preview after a single-window
+follow and return. Current main's existing single-window test passes; the
+new two-window regression fails. The regression remains uncommitted.
+
+Supervisor's call: include =src/resource.rs= and =src/loading.rs= if needed,
+with their tests. Admit another spelling only with the existing descriptor-
+validated canonical identity and an unchanged generation. Regressions must
+reject symlink retargeting and changed generation; no navigation alias rule.
+
+** Stale link-open question
+:PROPERTIES:
+:ID: org:01a1d583-91f8-70c2-9c61-11202e4b711e
+:ADDED: [2026-11-13 Fri 08:25]
+:END:
+The shared alias admission fix and focused regressions pass in commit
+=7687ae0dc=. The full workspace suite fails the existing pending-alias-open
+kill regression: the worker now accepts the retained view, then the buffer
+is killed before publication. [[file-rev:ae2734048:src/tui/navigation.rs][finish_open]]
+rejects the stale provider and has no original link request to retry as a
+fresh open. Before this change the path mismatch caused a fresh open on the
+worker. Accepting the dead provider would resurrect killed state.
+
+May the existing link-open request and completion path in
+=src/tui/navigation.rs= and its tests be included to preserve the original
+request and retry a stale retained result through the ordinary fresh-open
+owner? This is outside the granted bury-and-return hunks. The fast guard
+has not run because the full suite failed. Terminal checks at 100 and 54
+showed the companion after return, with both screenshots opened.
+
+Supervisor's call: include the existing link-open request and completion
+path in =src/tui/navigation.rs= and its tests. Keep the original request
+with the pending open and retry a stale retained result through the ordinary
+fresh-open owner; never accept a dead provider.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a1d593-9a58-76fc-b4f1-b3668a345bc4
+:ADDED: [2026-11-13 Fri 08:43]
+:END:
+The retained document and its window-local link companion survive return
+through an alias. The shared loader proves the alias against the opened
+descriptor and canonical identity, and the resource owner compares its
+generation without rereading the bytes. Changed generations, retargeted
+symlinks and hard-link spellings are rejected. If a pending retained link
+open loses its provider, the existing fresh-open worker retries the original
+link and target; it cannot revive the killed provider.
+
+The two-window regression failed on main before the fix and passes with
+=7687ae0dc= and =939715530=. The retained pre-C1046 viewer also lost the
+companion after a single-window follow and return. Focused navigation, link
+activation, preview, loader and resource tests pass, as do formatting,
+clippy and the full workspace suite. The core 18 fast instruction guard
+passes its interleaved control; it measures motion rather than return
+latency. Terminal checks at 100 and 54 columns returned to the origin with
+the preview visible; both screenshots were opened.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d59d-e2d8-728c-8328-bfd0c71a7eec
+:ADDED: [2026-11-13 Fri 08:54]
+:END:
+
+Verdict: land =7687ae0dc= with its follow-up; fix first for =939715530=.
+One medium finding in disposal of the rejected retained result.
+
+1. Medium: the new stale-result retry destroys its old document on UI.
+   [[file-rev:939715530:src/tui/navigation.rs][finish_open, lines 4111-4131]]
+   takes the retained OpenedDocument, finds its provider no longer installable,
+   submits the fresh job, then drops opened at the end of the branch. Its
+   prepared App, view data and source references have no retirement wrapper.
+   A temporary allocator probe around finish_open in the existing pending-
+   alias-open kill fixture observed 18,512 bytes freed on UI in allocations
+   individually at least 4 KiB, before the retry result was collected. This
+   establishes the destruction owner, not a latency magnitude. The document
+   can contain much more data than this small fixture. Transfer the rejected
+   provider into Navigation's existing disposal owner, retaining immediate
+   cancellation/revocation and worker-side bulk destruction. Do not add a
+   separate drop queue. Extend the kill regression with a final-destructor
+   worker-ownership assertion while preserving its fresh identity and original
+   target assertions. The older ordinary-document rejection also drops its
+   rejected buffer directly; share the rejection/disposal mechanism when
+   extending this owner rather than duplicating that behavior again.
+
+The admission correction has one owner. ResourceData delegates a different
+spelling to the loader's existing descriptor-before/after, current-path and
+canonical-identity transaction. The retained check supplies a no-op byte
+reader, so it proves identity and the unchanged stamp without rereading
+content. Hard links, retargeted symlinks and changed generations are refused;
+pinned and provider authorities retain their existing policy. All filesystem
+operations remain on workers with WorkerPermit. Navigation contains no alias
+comparison rule.
+
+The original link and ID goal survive in the retained completion. A failed
+provider check retries through prepare_document with DocumentFrom::Disk,
+which cannot produce another retained completion; the new retry is one-shot.
+It cannot revive the killed provider, and retains the requested selector.
+The existing functional kill assertions were reviewed alongside the worker's
+passing gate; my instrumented variant stops at the additional disposal
+assertion above.
+
+I restored the base resource-admission rule while keeping the regression:
+the two-window reload/follow/q case failed at the new preview-retention
+assertion. With the fix restored, that case and the other alias checks pass.
+The explicit resource-generation test and loader tests pass, including
+retarget races, cancellation, hard links, inode/change-time validation and
+bounded reads. Temporary source edits are restored and the worktree is clean.
+
+The rebuilt debug viewer passed two-window alias checks at 100 and 54
+columns. After reload, following the alias-relative link and pressing q
+kept the companion visible without toggling it again. Its distinct alias
+sentinel confirmed the return namespace even where the phone modeline
+shortened both spellings to b.org. I opened all before/after screenshots;
+companion borders, content and both windows remained intact. The private
+server and viewers are stopped.
+
+The clean retained fast guard compares =ae2734048= and =939715530= and
+passes against its identical-control null. It measures motion, not return
+or rejection latency. I did not repeat the completed workspace gate or
+performance measurements.
+
+** Fixup 1
+:PROPERTIES:
+:ID: org:01a1d5b2-9dff-70b4-843f-928bf914f086
+:ADDED: [2026-11-13 Fri 09:16]
+:END:
+Commit =daff4f51a= sends both stale retained and ordinary rejected
+document providers through the existing navigation disposal owner. The
+shared retirement wrapper keeps the payload until its worker releases it;
+provider work is cancelled before enqueueing. Existing killed buffers use
+the same disposal operation.
+
+The pending alias-open regression failed before the fix when the rejected
+projection was released immediately. It now verifies the unique projection
+stays owned through the presentation fence and its last owner releases it
+on a worker, while the fresh identity and original link target survive.
+Ordinary document rejection has matching disposal coverage. Formatting,
+clippy, affected tests and the detached full workspace suite pass. The
+core 18 fast instruction guard passes its interleaved control; it measures
+motion rather than rejection latency.
+
+** Re-review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d5b6-ee75-727f-b060-1a5fd2de30ca
+:ADDED: [2026-11-13 Fri 09:21]
+:END:
+Verdict: land =daff4f51a=. The ownership finding is resolved; no remaining
+findings in this narrow re-review.
+
+[[file-rev:daff4f51a:src/tui/navigation.rs][Navigation's shared disposal owner]]
+now accepts rejected retained and ordinary document opens. The same operation
+cancels provider work for existing killed buffers and retains their payloads
+through the presentation fence for worker destruction. The fresh-open retry
+and original link target remain unchanged; no second disposal queue is added.
+
+The ownership regression fails with the previous Navigation implementation
+at the assertion that the rejected projection remains retained. Restoring the
+fix passes the alias suite, including both rejection paths and the original
+fresh-identity and link-target assertions. Its unique projection reference
+and held disposal worker prove final release without relying on another
+window's cache ownership. The existing immediate cancellation regression
+also passes. Temporary source reversions are restored. This narrow check
+adds no terminal run or measurement and does not repeat the worker's full
+workspace gate.
