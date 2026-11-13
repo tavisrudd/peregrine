@@ -3168,6 +3168,11 @@ impl EntryWindow {
         }
         Some(super::window::MinibufferNotice {
             text,
+            fit: if is_match_count {
+                super::window::NoticeFit::WholeParts
+            } else {
+                super::window::NoticeFit::Clip
+            },
             // Occupied query columns include the cursor cell at the end.
             query_gap: if is_match_count { 9 } else { 2 },
             face: if is_match_count {

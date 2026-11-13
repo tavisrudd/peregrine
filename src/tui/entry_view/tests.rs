@@ -2813,6 +2813,52 @@ fn directory_auxiliary_inset_fits_all_providers_and_admits_only_body() {
 }
 
 #[test]
+fn directory_status_keeps_whole_flags_at_phone_width() {
+    let fixture = FileFixture::new("query-status-fitting");
+    let mut entries = fixture.entries();
+    entries.query = "test".to_owned();
+    entries.input_cursor = entries.query.len();
+    entries.notice = "5 matches · limited scan · limited results".to_owned();
+    entries.notice_is_match_count = true;
+    let mut canvas = Canvas::new(54, 1);
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: 54,
+        height: 1,
+    };
+    super::super::frame_echo::draw_minibuffer_prompt(
+        &mut canvas,
+        rect,
+        entries.minibuffer_prompt().unwrap(),
+        entries.minibuffer_notice(),
+    );
+    let row = canvas.row_text(0);
+    assert!(row.contains("5 matches · limited scan …"), "{row:?}");
+    assert!(!row.contains("limited results"), "{row:?}");
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..20 {
+            super::super::frame_echo::draw_minibuffer_prompt(
+                &mut canvas,
+                rect,
+                entries.minibuffer_prompt().unwrap(),
+                entries.minibuffer_notice(),
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+
+    let mut wide = Canvas::new(100, 1);
+    super::super::frame_echo::draw_minibuffer_prompt(
+        &mut wide,
+        Rect { width: 100, ..rect },
+        entries.minibuffer_prompt().unwrap(),
+        entries.minibuffer_notice(),
+    );
+    assert!(wide.row_text(0).contains(&entries.notice));
+}
+
+#[test]
 fn navigation_counts_require_a_query_and_never_show_scroll() {
     let fixture = FileFixture::new("query-counts");
     let mut entries = fixture.entries();

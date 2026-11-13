@@ -443,6 +443,7 @@ fn directory_match_count_uses_query_gap_and_its_dim_face() {
         text: "5 matches",
         query_gap: 9,
         face: faces::DIRECTORY_SEARCH_COUNT,
+        fit: window::NoticeFit::WholeParts,
     };
     let prompt = window::MinibufferPrompt {
         label: "Search: ",

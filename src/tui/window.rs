@@ -172,6 +172,13 @@ pub(super) struct MinibufferPrompt<'a> {
     pub suppressed_attrs: u16,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) enum NoticeFit {
+    #[default]
+    Clip,
+    WholeParts,
+}
+
 /// A window-owned notice shown after the focused minibuffer query. The
 /// placement and face are explicit so ordinary echo messages keep defaults.
 #[derive(Clone, Copy)]
@@ -179,6 +186,7 @@ pub(super) struct MinibufferNotice<'a> {
     pub text: &'a str,
     pub query_gap: usize,
     pub face: faces::FaceId,
+    pub fit: NoticeFit,
 }
 
 impl<'a> MinibufferNotice<'a> {
@@ -187,6 +195,7 @@ impl<'a> MinibufferNotice<'a> {
             text,
             query_gap: 2,
             face: faces::SEARCH_RESULT,
+            fit: NoticeFit::Clip,
         }
     }
 }

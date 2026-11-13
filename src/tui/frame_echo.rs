@@ -2,7 +2,7 @@
 //! Painting borrows text and prompt descriptors; it never mutates a view or
 //! becomes another message owner.
 use super::canvas::{self, Canvas};
-use super::label::push_elided;
+use super::label::{push_elided, LabelFit};
 use super::position_notice::{
     should_show_position_notice, NoticeFade, PositionData, PositionNotice,
 };
@@ -497,7 +497,37 @@ pub(super) fn draw_minibuffer_prompt(
             };
             let tail =
                 window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
-            rows.text_face(row, tail.start, notice.text, tail.len(), notice.face.get());
+            let width = tail.len();
+            if matches!(notice.fit, window::NoticeFit::WholeParts)
+                && !matches!(LabelFit::of(notice.text, width), LabelFit::Whole { .. })
+            {
+                let prefix = notice
+                    .text
+                    .match_indices(" · ")
+                    .map(|(end, _)| &notice.text[..end])
+                    .take_while(|part| {
+                        matches!(
+                            LabelFit::of(part, width.saturating_sub(2)),
+                            LabelFit::Whole { .. }
+                        )
+                    })
+                    .last();
+                if let Some(prefix) = prefix {
+                    let end = rows.text_face(row, tail.start, prefix, width, notice.face.get());
+                    rows.text_face(
+                        row,
+                        end,
+                        " …",
+                        width.saturating_sub(end - tail.start),
+                        notice.face.get(),
+                    );
+                } else {
+                    let end = rows.text_mapped_elided(row, tail.start, notice.text, width);
+                    rows.patch(row, tail.start, end, canvas::Patch::face(notice.face.get()));
+                }
+            } else {
+                rows.text_face(row, tail.start, notice.text, width, notice.face.get());
+            }
         }
     });
 }

@@ -2736,10 +2736,11 @@ exports a borrowed descriptor; ordinary source views and preview-only entry
 trees export none. Frame drawing reads only its selected view when no overlay
 owns input. Warm minibuffer composition, including long Unicode queries and
 optional right-hand echo, has a zero-allocation regression.
-The borrowed minibuffer notice descriptor supplies a face and gap after the query.
-Directory match counts request dim grey and ten columns to the right of the end
-cursor; fitting preserves query text and clips the notice to the remaining row.
-Ordinary echo messages retain their existing placement and face.
+The borrowed minibuffer notice descriptor supplies a face, gap and fitting
+policy after the query. Directory match counts request dim grey and ten columns
+to the right of the end cursor; fitting preserves query text and drops whole
+trailing status parts with an ellipsis when space is short. Ordinary echo
+messages retain their existing placement, face and fitting.
 
 
 * Native directory choice input
