@@ -470,3 +470,22 @@ fn title_span_names_the_first_valued_title_line() {
         None
     );
 }
+
+#[test]
+fn visible_predecessors_skip_metadata_subtrees() {
+    let facts = SourceFacts::build(
+        "* A\n** B\n* COMMENT hidden\n** child\n*** grandchild\n* C\n",
+        None,
+    )
+    .unwrap();
+    let predecessors: Vec<_> = facts
+        .headings
+        .iter()
+        .map(|heading| heading.visible_predecessor)
+        .collect();
+    assert_eq!(predecessors, [0, 1, 1, 1, 1, 5]);
+    let first_hidden = SourceFacts::build("* COMMENT hidden\n** child\n* Visible\n", None).unwrap();
+    assert_eq!(first_hidden.headings[0].visible_predecessor, usize::MAX);
+    assert_eq!(first_hidden.headings[1].visible_predecessor, usize::MAX);
+    assert_eq!(first_hidden.headings[2].visible_predecessor, 2);
+}

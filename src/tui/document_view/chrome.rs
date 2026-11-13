@@ -163,6 +163,52 @@ impl App {
     }
 }
 
+struct HeaderItem<'a> {
+    offset: usize,
+    level: usize,
+    title: &'a str,
+    keyword: Option<&'a str>,
+}
+
+impl App {
+    fn header_item(&self, entry: usize) -> HeaderItem<'_> {
+        if self.viewport_preview.is_some() {
+            let heading = &self.buffer.prepared_document().structure().headings[entry];
+            HeaderItem {
+                offset: heading.offset - self.source_byte_base,
+                level: heading.level,
+                title: &heading.title,
+                keyword: heading.keyword.as_deref(),
+            }
+        } else {
+            let item = &self.outline[entry];
+            HeaderItem {
+                offset: item.offset,
+                level: item.level,
+                title: item.title(),
+                keyword: item.keyword.as_deref(),
+            }
+        }
+    }
+
+    fn preview_header_entry(&self) -> Option<usize> {
+        let preview = self.viewport_preview.as_ref()?;
+        let line = preview.source_line()?.checked_sub(1)?;
+        let offset = self.source_byte_base + self.facts.source_line_offsets.get(line)?;
+        let headings = &self.buffer.prepared_document().structure().headings;
+        let mut index = headings
+            .partition_point(|heading| heading.offset <= offset)
+            .checked_sub(1)?;
+        if !self.show_drawers {
+            index = headings[index].visible_predecessor;
+        }
+        headings
+            .get(index)
+            .filter(|heading| heading.offset >= self.source_byte_base)?;
+        Some(index)
+    }
+}
+
 impl WithHeader for App {
     fn header_line(&mut self) -> &mut HeaderLine {
         &mut self.header
@@ -230,15 +276,26 @@ impl HeaderOutline for App {
     }
 
     fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
-        self.contents_outline_index()
+        if self.viewport_preview.is_some() {
+            self.preview_header_entry()
+        } else {
+            self.contents_outline_index()
+        }
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
-        self.outline[entry].parent
+        if self.viewport_preview.is_some() {
+            let headings = &self.buffer.prepared_document().structure().headings;
+            headings[entry]
+                .parent
+                .filter(|&parent| headings[parent].offset >= self.source_byte_base)
+        } else {
+            self.outline[entry].parent
+        }
     }
 
     fn entry_is_preamble(&self, entry: usize) -> bool {
-        self.outline[entry].preamble
+        self.viewport_preview.is_none() && self.outline[entry].preamble
     }
 
     fn initial_headerless_end(&self, body_width: usize) -> Option<usize> {
@@ -276,17 +333,29 @@ impl HeaderOutline for App {
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {
-        self.visible_heading(self.outline[entry].offset)
+        self.visible_heading(self.header_item(entry).offset)
     }
 
     fn entry_links(&self, entry: usize) -> Option<header_line::HeaderLinks> {
-        self.outline[entry].header_links.clone()
+        if self.viewport_preview.is_some() {
+            let heading = &self.buffer.prepared_document().structure().headings[entry];
+            heading
+                .title_links
+                .as_ref()
+                .map(|links| header_line::HeaderLinks {
+                    revision: self.buffer.prepared_document().revision(),
+                    links: links.clone(),
+                    label_prefix: heading.keyword.as_ref().map_or(0, |word| word.len() + 1),
+                })
+        } else {
+            self.outline[entry].header_links.clone()
+        }
     }
 
     fn entry_face_key(&self, entry: usize) -> Option<(crate::document::PreparedRevision, usize)> {
         Some((
             self.buffer.prepared_document().revision(),
-            self.source_byte_base + self.outline[entry].offset,
+            self.source_byte_base + self.header_item(entry).offset,
         ))
     }
 
@@ -295,10 +364,10 @@ impl HeaderOutline for App {
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let item = &self.outline[entry];
+        let item = self.header_item(entry);
         // The outline's title is the display form, computed once per build.
-        let title = item.title();
-        if let Some(keyword) = &item.keyword {
+        let title = item.title;
+        if let Some(keyword) = item.keyword {
             label.push_str(keyword);
             label.push(' ');
         }
@@ -315,7 +384,7 @@ impl App {
         faces: &mut Vec<header_line::HeaderFace>,
         theme: &'static faces::ResolvedTheme,
     ) {
-        let item = &self.outline[entry];
+        let item = self.header_item(entry);
         let document = self.buffer.prepared_document().whole();
         let start = self.source_byte_base + item.offset;
         let Some(tail) = document.get(start..) else {
@@ -334,10 +403,10 @@ impl App {
             .get(first)
             .is_some_and(|face| face.start < heading.title_range.end);
         if item.keyword.is_none()
-            && item.title() == &document[heading.title_range.clone()]
+            && item.title == &document[heading.title_range.clone()]
             // Visible markers leave raw/display text equal despite inline faces.
             // This conservative proof runs only on a heading preparation miss.
-            && !item.title().bytes().any(|byte| {
+            && !item.title.bytes().any(|byte| {
                 matches!(
                     byte,
                     b'*' | b'_' | b'=' | b'~' | b'+' | b'`' | b'[' | b']' | b'\\' | b'/'
@@ -397,10 +466,7 @@ impl App {
             .map_or(plain.len(), |run| {
                 run.rendered.start + heading.title_range.start.saturating_sub(run.source.start)
             });
-        let Some(title_start) = plain[title_min..]
-            .find(item.title())
-            .map(|at| title_min + at)
-        else {
+        let Some(title_start) = plain[title_min..].find(item.title).map(|at| title_min + at) else {
             return;
         };
         let mut painted = crate::tui::canvas::Canvas::new(width, 1);
@@ -420,7 +486,6 @@ impl App {
         }
         let done = item
             .keyword
-            .as_deref()
             .is_some_and(|keyword| matches!(keyword, "DONE" | "CANCELLED"));
         let mut base = crate::tui::canvas::Canvas::new(1, 1);
         // Write a glyph after the face so the baseline includes its channels.
@@ -439,7 +504,7 @@ impl App {
             base.palette.rgb_of(base_cell.bg),
             base_cell.attrs,
         );
-        let prefix = item.keyword.as_ref().map_or(0, |keyword| keyword.len() + 1);
+        let prefix = item.keyword.map_or(0, |keyword| keyword.len() + 1);
         let mut append = |label_start: usize, text: &str, row_start: usize| {
             for (byte, ch) in text.char_indices() {
                 let Some((column, _)) =
@@ -472,7 +537,7 @@ impl App {
                 }
             }
         };
-        if let Some(keyword) = &item.keyword {
+        if let Some(keyword) = item.keyword {
             if let Some(start) = plain[..title_start].find(keyword) {
                 append(0, keyword, start);
             }

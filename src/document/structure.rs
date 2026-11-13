@@ -23,6 +23,8 @@ pub(crate) struct Heading {
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
     pub(crate) metadata: bool,
+    /// Most recent heading visible with metadata hidden, including this one.
+    pub(crate) visible_predecessor: usize,
 }
 
 /// A heading title's main part ([`crate::org_scan::heading_main_part`]):
@@ -226,6 +228,7 @@ fn finish_records(
     check: &mut impl FnMut() -> Result<(), String>,
 ) -> Result<(), String> {
     let mut parents: Vec<usize> = Vec::new();
+    let mut visible = usize::MAX;
     for index in 0..headings.len() {
         check()?;
         while parents
@@ -239,6 +242,10 @@ fn finish_records(
         let parent = parents.last().copied();
         headings[index].parent = parent;
         headings[index].metadata |= parent.is_some_and(|parent| headings[parent].metadata);
+        if !headings[index].metadata {
+            visible = index;
+        }
+        headings[index].visible_predecessor = visible;
         parents.push(index);
     }
     Ok(())
@@ -529,6 +536,7 @@ impl SourceFacts {
                         id: None,
                         custom_id: None,
                         metadata: false,
+                        visible_predecessor: usize::MAX,
                     });
                 }
                 crate::org_scan::LineKind::DrawerBegin => {
@@ -675,6 +683,7 @@ impl SourceFacts {
                     custom_id: None,
                     metadata: (heading.level == 1 && raw_title == "meta")
                         || crate::org_scan::is_comment_title(raw_title),
+                    visible_predecessor: usize::MAX,
                 });
             }
             let mut admitted = Vec::new();

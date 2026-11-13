@@ -923,7 +923,10 @@ Tree-only views and viewport previews answer with their selected position.
   window's own =FrameLayout::logical_top= on the boundary layout
   (=PreviewGeometry::boundary=), so crossing the boundary keeps point on a
   drawn row as the window's motion does. Link hover is off while a preview
-  stands in.
+  stands in. The shared header adapter resolves preview ancestry from the
+  buffer's immutable heading facts under the preview's drawer state. A
+  precomputed visible predecessor skips hidden metadata subtrees without a
+  source scan; landed headers retain their existing outline lookup.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
   Semantic chrome/full-panel decisions delegate to that same frame policy.

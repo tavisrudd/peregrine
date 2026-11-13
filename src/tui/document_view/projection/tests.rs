@@ -1037,7 +1037,10 @@ fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
 /// covers the top row instead of pushing the bottom one off the body.
 #[test]
 fn preview_motion_across_the_header_boundary_keeps_point_drawn() {
-    let text = large_card();
+    let fields = (0..100)
+        .map(|i| format!(":FIELD_{i}: value {i}\n"))
+        .collect::<String>();
+    let text = large_card().replacen(":END:", &format!("{fields}:END:"), 1);
     let path = Path::new("notes/C9001/index.org");
     for width in [100, 54] {
         let mut nav = crate::tui::Navigation::new(
@@ -1073,10 +1076,17 @@ fn preview_motion_across_the_header_boundary_keeps_point_drawn() {
                 preview.top,
                 nav.app.viewport_height()
             );
+            if crossed {
+                break;
+            }
         }
         assert!(crossed, "the motion reaches the header boundary");
-        let screen = screen(&mut nav, width);
-        assert!(screen.iter().any(|row| !row.trim().is_empty()));
+        let preview = screen(&mut nav, width);
+        let stage = nav.stage_rx.take().expect("the toggle is staged");
+        nav.app.adopt_stage(stage.recv().unwrap());
+        let landed = screen(&mut nav, width);
+        assert!(landed[0].contains("COMMENT meta"), "{landed:?}");
+        assert_eq!(preview[0], landed[0], "header at width {width}");
     }
 }
 
