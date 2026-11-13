@@ -94,3 +94,189 @@ session context); bring the options rather than adding a global catalog.
 Route each owner in Context through the session catalog or the prepared
 document's mode, owner group by owner group, one commit each; then make the
 =builtin_= selectors test-only.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63bfe88ab798
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Eight commits: seven owner groups, then the test-only switch. Each group
+extends a carrier that already exists; none adds a selector, a global or a
+substituted built-in catalog. Line estimates include tests and are not a
+size gate.
+
+Shared test fixture: extend =registered_mode_keymap_for= in
+[[file-rev:246971d8d:src/tui/keymap/registry/tests.rs][the registry tests]]
+with an optional descriptor adjustment (icon glyph, special slot), and add
+one crate-visible helper that returns that fixture's session catalog for
+the query, directory and xref tests outside =tui=. Every group test
+registers a derived mode for the existing =.derived= suffix through it.
+
+*** Query capability (=src/query.rs=, =src/query/include.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63be766a6f54
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: the provider's =runtime::Context=, which every query provider
+already receives at creation. The runtime owner in
+[[file-rev:246971d8d:src/mode/runtime.rs][runtime.rs]] keeps the creating
+session's =Arc<Catalog>= in that context; a replacement runtime inherits
+its owner's catalog. =MajorMode::create_runtime= gains the catalog;
+=Queries= in
+[[file-rev:246971d8d:src/query/provider.rs][provider.rs]] passes it to
+=evaluate=, =records= and =include::present=, which select member modes with
+=catalog.mode_for=. Callers of =create_runtime= and =prepare_resource=
+supply the catalog they already hold: =registry.modes= in navigation,
+reload, mark picker, source view, bootstrap and document view, and the
+initial CLI catalog in =cli.rs=. Test fixtures pass an explicit default
+catalog. About +170 / -60.
+
+Test: a project-scope query in an Org host lists entries from a registered
+Org-derived =x.derived= member, and an include block nests the member's
+query blocks; both fail with the built-in selector.
+
+*** Directory listing and excerpt syntax (=src/directory/summary.rs=, =src/tui/source_view/highlight.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63bdaf66746e
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: the entry projection's existing =catalog= argument
+(=EntryQuery::project=, added by C1200 for occurrence icons). Pass it to
+=QueryFacts::project_reusing= and =summary::format= for row icons and the
+joined-directory face, and add it to =EntrySnapshot::prepare= so the legacy
+directory path has the same argument (the test snapshots ignore it).
+=highlight_excerpt= then always receives the selected mode: its fallback
+branch takes a mode with optional typed colours instead of choosing one
+from the path. Directory content excerpts and occurrence rows select it
+through their catalog; point information already passes its mode. About
++80 / -35.
+
+Test: a directory summary listing =a.derived= shows the registered mode's
+icon glyph; a content excerpt from a registered Rust-derived suffix uses
+that mode's syntax.
+
+*** File picker and buffer list (=src/tui/file_picker.rs=, =src/tui/navigation/buffer_list.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63bc21e0fd3f
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: the picker owns =Arc<Catalog>=, captured from =nav.registry.modes=
+by its two production constructors in =overlay.rs=, as the zoxide overlay
+captures its registry at origin. Candidate labels (UI and the scan worker,
+which receives a clone), row icons and generated-candidate selection use
+it; =show_selection= uses =nav.registry.modes= directly. The buffer list
+uses =self.registry.modes= for unloaded buffers, and =visits_a_file= takes
+the catalog. About +60 / -25.
+
+Test: a picker row for =a.derived= draws the registered icon, and a
+registered transient-derived suffix is excluded from the picker's recent
+candidates and the buffer list.
+
+*** File information (=src/tui/file_info/fetch.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63bb032df8f8
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: =FileInfo::open= in =overlay.rs= selects the location's mode
+through =nav.registry.modes= on the UI thread and passes the mode to the
+worker; =fetch::load= asks that mode for Org-source eligibility. About
++30 / -8.
+
+Test: file information for a registered Org-derived =note.derived= with a
+file-level =:ID:= reports the ID.
+
+*** Hover titles (=src/tui/hover_title.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63ba1af18bb7
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: the existing =Target= that =hover_title::target= builds from
+=Navigation= borrows =nav.registry.modes=; =poll= moves a clone into the
+title job, and =load_title= selects with =catalog.mode_for_content=. About
++25 / -5.
+
+Test: hovering a link to a registered Org-derived =doc.derived= with
+=#+title:= publishes that title.
+
+*** Interaction resource labels (=src/tui/interaction_details.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63b975ff0c94
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: the collector =Request= in =interaction_collector.rs=. Both
+production requests start in =commands.rs= with the session runtime, so the
+statistics snapshot and dump requests carry =runtime.registry.modes=. The
+collector passes it to =slow_interactions= and the export formatters; the
+snapshot reply keeps it for the frozen chart data that later formats
+=event_report=. =resource_label= takes the catalog. About +70 / -20.
+See the question below: this captures the session catalog at request time,
+not each resource's actual mode at record time.
+
+Test: the resource label of a path under a registered special-derived
+suffix shows the registered mode's buffer name.
+
+*** Xref candidate grammar (=src/xref/dumb_jump.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63b85bd96341
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+Carrier: =XrefQuery= gains the session catalog, set where =tui/xref.rs=
+builds the query. Candidate grammar selection uses =catalog.mode_for=.
+Without more, registered suffixes never reach that selection: the
+=rg= globs come from =mode::file_globs=, which reads only built-in rules.
+=file_globs= becomes a =Catalog= method over built-in and registered rules
+of the search family. About +45 / -15.
+
+Test: a dumb-jump search from a Rust buffer finds a definition in a
+registered Rust-derived =lib.derived= file.
+
+*** Test-only selectors (=src/mode.rs=)
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63b70f2a1937
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+=builtin_mode_for=, =builtin_mode_for_content=, =builtin_mode_for_resource=
+and =builtin_listing_icon= compile only under =cfg(test)=; the
+=dead_code= allowance goes. A production build then rejects any new
+caller. About +5 / -10.
+
+*** Performance
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63b6f9f772d6
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+All changes are cold: overlay construction, worker jobs, collector
+requests and per-visible-row picker icons, whose catalog lookup is the
+same rule walk as before when nothing is registered. Key dispatch and
+document drawing are untouched. The fast guard runs once on the tip
+against =246971d8d= on core 19 with its A/A null.
+
+*** Questions
+:PROPERTIES:
+:ID: org:01a1d316-5d61-764d-bed1-63b5997109b2
+:ADDED: [2026-11-12 Thu 21:07]
+:END:
+1. Scope of the query carrier. Reaching the query provider needs the
+   catalog at runtime creation, so the =create_runtime= and
+   =prepare_resource= callers change outside the ten named owners:
+   =src/document.rs=, =src/cli.rs=, =src/tui/navigation.rs=,
+   =src/tui/navigation/reload.rs=, =src/tui/mark_picker.rs=,
+   =src/tui/source_view.rs=, =src/tui/bootstrap.rs= and
+   =src/tui/document_view.rs= (not =document_view/chrome.rs=). Each passes
+   a catalog it already holds. I read these as the context carriers the
+   scope grants; confirm. The initial document's runtime is created by the
+   CLI before the session exists, so it holds the initial CLI catalog that
+   C1200 established, not the keymap's; the two are equal until a
+   registrar runs before startup.
+2. Interaction labels. The card asks to capture the actual mode's label
+   before the worker formats it. Records are captured at about twenty-five
+   sites, including per-key command dispatch, into a fixed-size trace
+   record; capturing a mode there either enlarges every ring entry or
+   formats a label per key (allocating in the =*interaction-stats*= bench
+   case). The plan above instead carries the session catalog on the
+   collector request, which both production requests already have. For
+   special buffers the two agree because their identity is the path rule.
+   Is that acceptable, or should the record capture a mode pointer?
+3. =mode::org_source_globs= (the Org ID lookup in =src/paths.rs=) also
+   reads only built-in rules without a =builtin_= name. It is outside the
+   ten owners; I will record it as a new card unless you want it here.
