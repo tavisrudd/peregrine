@@ -3395,6 +3395,31 @@ a build without one (the Nix package) takes it from the `PERE_BUILD_REV` and
 `PERE_BUILD_DIRTY` (`1` or `0`) environment variables, which `flake.nix` sets,
 and records `unknown` when there is neither.
 
+### Extension configuration
+
+The experimental WebAssembly host builds with the `ext` feature; default builds
+stay Wasmtime-free. The existing `config.toml` reader accepts extension directories:
+
+```toml
+[extensions]
+directories = ["extensions/demo", "/opt/peregrine/extensions/example"]
+```
+
+Relative paths resolve against the directory containing `config.toml`. Startup
+retains the list without opening, scanning or checking those directories. The
+live integrations for outline requests and extension command discovery are still
+being built. Configuring the list alone does not activate an extension.
+
+Each directory holds `manifest.toml` and its pinned component. The manifest
+specifies a unique top-level `namespace` (`core` is reserved), `component` as a
+relative path without `..`, and `sha256` as 64 lowercase hexadecimal digits.
+Optional `capabilities` declare `kind = "outline"` with a qualified built-in
+`mode`, or `kind = "command"` with a qualified `name` and `doc`. Names may nest
+beneath the extension's root; session registration enforces ownership. `grants`
+must be empty: no host imports are available yet. An unknown capability or grant,
+an incorrect pin, or a disagreement with an optional `describe` export refuses
+the candidate before it is installed.
+
 ### Faces and colours
 
 Every colour the viewer draws is a named face, as in Emacs: `org-level-1`,

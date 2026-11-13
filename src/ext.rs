@@ -14,6 +14,7 @@
 
 pub(crate) mod call;
 pub(crate) mod host;
+pub(crate) mod manifest;
 mod ticker;
 
 use std::sync::Arc;

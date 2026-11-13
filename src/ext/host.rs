@@ -192,6 +192,20 @@ impl Host {
         settings: Settings,
         artifact: Loaded,
     ) -> Result<Arc<Extension>, GuestError> {
+        self.install_checked(permit, namespace, settings, artifact, |_| Ok(()))
+    }
+
+    /// Link a private candidate, validate it, then publish it. A failed
+    /// validation cannot replace a previous installation or expose the
+    /// candidate through `extension`.
+    pub(super) fn install_checked(
+        &self,
+        permit: &WorkerPermit,
+        namespace: &'static str,
+        settings: Settings,
+        artifact: Loaded,
+        validate: impl FnOnce(&Extension) -> Result<(), GuestError>,
+    ) -> Result<Arc<Extension>, GuestError> {
         let error = |kind| GuestError {
             namespace,
             call: "install",
@@ -231,6 +245,14 @@ impl Host {
             pre,
             faults,
         });
+        validate(&extension)?;
+        permit.check().map_err(|_| {
+            error(if permit.cancelled() {
+                ErrorKind::Cancelled
+            } else {
+                ErrorKind::Deadline
+            })
+        })?;
         self.extensions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

@@ -300,7 +300,7 @@ publishes one =Report::OnDemandAllocator=.
 
 =Host::install= prepares a loaded component as the extension owning a
 namespace: one =InstancePre= per extension, cached by namespace, replacing an
-earlier installation. Only =host::SETTINGS= artifacts (interruptible
+earlier installation only after its optional validation succeeds. Only =host::SETTINGS= artifacts (interruptible
 components) are installed; anything else is =ErrorKind::Refused= before
 linking. A component loaded into another engine is a host error rather than
 Wasmtime's cross-engine panic. =Host::runtime_of= is the one engine
@@ -368,6 +368,62 @@ error.
 Nothing drains the reports into =*log*= yet: the session field holding the
 host, that drain and the regression proving an unrelated input turn does not
 enter the host land with the first caller, the outline capability (C1112).
+
+* Manifest and configuration
+
+=src/ext/manifest.rs= owns lazy metadata validation and pinned component
+bytes. The existing =src/tui/config.rs= reader retains
+=[extensions].directories=, lexically joining relative paths to the
+configuration directory without filesystem probes. This plain path list
+exists in default builds too; only the =ext= feature builds the trigger
+bridge, so it cannot pull Wasmtime into default builds.
+
+=Config::extension_trigger= starts =manifest::on_trigger= on the first
+outline request (for any mode) or extension-command discovery request.
+The trigger needs no prior knowledge of manifests: the worker examines
+all configured directories before a caller selects applicable metadata.
+Live callers remain with C1112/C1113. C1115 owns installation into the live
+session registry; C1111 returns metadata and tests admission on an unshared
+=Keymap= through its existing namespace handle. There is no second root
+registry or nested-ownership validator.
+
+Each directory holds =manifest.toml=. Required fields are =namespace=,
+=component= and =sha256=. The namespace is one top-level segment, with
+=core= reserved; command names may nest. The component path is relative,
+without parent components; the pin is 64 lowercase hexadecimal digits.
+Optional =capabilities= entries have =kind= of =outline= (a qualified
+built-in =mode=) or =command= (a qualified =name= and nonempty =doc=).
+The optional =grants= list must be empty. Unknown fields, capabilities and
+nonempty grants are refused. Provided capabilities do not grant host access.
+Unique roots and command ownership are admitted by the session registry,
+using =Keymap::claim_namespace= and the returned handle, before sharing.
+
+The worker reads coherent bounded snapshots through the existing loading
+owner: at most 1 MiB for the manifest and 64 MiB for its component. It
+checks cancellation, parses the manifest and verifies SHA-256. =Verified=
+retains the exact component bytes and content key as a =pere_ext::Request=;
+existing artifact preparation consumes those bytes, never a reopened path.
+Repeated preparation can use the retained hash without hashing again.
+Failures name the extension directory for the first caller's log drain.
+
+=Verified::install= uses =Host::install_checked=, the same installation
+owner as =Host::install=. It inspects top-level =describe= export metadata
+before instantiation, links a private candidate with the empty linker,
+then invokes a present function through =Host::call= with a 50 ms budget. Publication follows successful
+validation and a final permit check. A failed candidate cannot replace a
+previous installation or become retrievable for ordinary calls. An import
+fails in =instantiate_pre=, naming the unresolved import, before guest entry.
+
+The optional =describe= has the exact historical C1101 typed result:
+a record with =namespace: string=, =commands: list<command>= and
+=modes: list<mode>=. A command record has =name= and =doc= strings. A mode
+record has =name=, =parent= and =doc= strings and =faces: list<string>=.
+The component derives bind those records directly. Namespace and ordered
+command name/doc records must match the manifest, and =modes= must be
+empty because this slice registers no derived modes. This historical ABI
+contains no outline field; outlines are declared in the manifest alone.
+An absent export is optional. A wrong export kind, wrong signature,
+failed guest call or metadata disagreement leaves the candidate unpublished.
 
 * Not built yet
 

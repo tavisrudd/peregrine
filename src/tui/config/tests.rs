@@ -1,6 +1,132 @@
 use super::*;
 
 #[test]
+fn extension_directories_are_retained_and_lexically_resolved() {
+    let mut config = parse(
+        "[extensions]\ndirectories=['extensions/demo', '/absent/extension']",
+        None,
+    );
+    assert!(config.problems.is_empty());
+    config.resolve_extensions(Path::new("/private/config/peregrine"));
+    assert_eq!(
+        config.extension_directories,
+        [
+            PathBuf::from("/private/config/peregrine/extensions/demo"),
+            PathBuf::from("/absent/extension")
+        ]
+    );
+    for invalid in [
+        "extensions=[]",
+        "[extensions]\ndirectories='path'",
+        "[extensions]\ndirectories=['ok', 1]",
+        "[extensions]\ndirectories=['']",
+        "[extensions]\nunknown=[]",
+    ] {
+        let config = parse(invalid, None);
+        assert!(!config.problems.is_empty(), "{invalid}");
+        assert!(config.extension_directories.is_empty());
+    }
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn configured_trigger_validates_on_worker_and_prepares_the_retained_bytes() {
+    use crate::ext::{self, call::Policy, host::Host};
+    use crate::test_fixtures::FixtureDir;
+    use crate::worker::WorkerJob;
+    use pere_ext::{content_hash, fixture, ArtifactCache, InProcess, Pool, Prepared};
+    use std::sync::Arc;
+
+    let wasm = fixture::calls();
+    let metadata = ext::manifest::fixture_manifest(&wasm, "");
+    let files = FixtureDir::new(&[
+        ("plugin/manifest.toml", metadata.as_bytes()),
+        ("plugin/guest.wasm", &wasm),
+    ]);
+    let mut config = parse("[extensions]\ndirectories=['plugin']", None);
+    config.resolve_extensions(files.path());
+    let verified = config
+        .extension_trigger()
+        .wait_result()
+        .unwrap()
+        .pop()
+        .unwrap()
+        .unwrap();
+    assert_ne!(verified.read_thread, std::thread::current().id());
+    assert_eq!(verified.manifest.namespace(), "ext");
+    assert_eq!(verified.request().content, content_hash(&wasm));
+    assert!(Arc::ptr_eq(
+        &verified.request().wasm,
+        &verified.request().wasm
+    ));
+    // Compilation must use the verified bytes, even if the path is replaced.
+    std::fs::write(files.path().join("plugin/guest.wasm"), b"replaced").unwrap();
+    let (host, _reports) = Host::new(Pool::DEFAULT);
+    let cache = Arc::new(ArtifactCache::new(files.path().join("cache")));
+    let prepared = ext::prepare(
+        Arc::clone(&host),
+        cache,
+        Arc::new(InProcess::default()),
+        vec![verified.request()],
+    )
+    .wait_result()
+    .unwrap();
+    let artifact = prepared.into_iter().next().unwrap();
+    let Prepared::Ready { artifact, .. } = artifact else {
+        panic!("retained component must prepare without reopening its path");
+    };
+    let value = WorkerJob::spawn("Configured extension test", move |permit| {
+        let extension = verified
+            .install(&host, permit, "ext", artifact)
+            .map_err(|e| e.to_string())?;
+        host.call(
+            permit,
+            &extension,
+            "noop",
+            Policy::Permit,
+            |store, instance| {
+                instance
+                    .get_typed_func::<(), (u32,)>(&mut *store, "noop")?
+                    .call(store, ())
+            },
+        )
+        .map_err(|e| e.to_string())
+    })
+    .wait_result()
+    .unwrap();
+    assert_eq!(value, (7,));
+}
+
+#[cfg(feature = "ext")]
+#[test]
+fn manifest_roots_and_nested_names_use_the_existing_unshared_registry() {
+    use crate::ext::manifest::{Capability, Manifest};
+    use crate::tui::keymap::{registry, Keymap};
+
+    let text = crate::ext::manifest::fixture_manifest(
+        &[],
+        "[[capabilities]]\nkind='command'\nname='ext/nested/hello'\ndoc='Hello.'",
+    );
+    let metadata = Manifest::parse(&text).unwrap();
+    let mut keymap = Keymap::document_defaults();
+    let owner = keymap.claim_namespace(metadata.namespace()).unwrap();
+    assert!(keymap.claim_namespace(metadata.namespace()).is_err());
+    assert!(keymap.claim_namespace("core").is_err());
+    let Capability::Command { name, doc } = &metadata.capabilities()[0] else {
+        panic!("command fixture");
+    };
+    let mut path: Vec<_> = name.split('/').collect();
+    let local = path.pop().unwrap();
+    let mut spec = registry::spec(local);
+    spec.namespace = &path;
+    spec.doc = doc;
+    assert!(keymap.register_commands(&owner, &[spec]).is_ok());
+    let mut outside = registry::spec("other");
+    outside.namespace = &["other", "nested"];
+    assert!(keymap.register_commands(&owner, &[outside]).is_err());
+}
+
+#[test]
 fn editor_provider_declarations_validate_independently_and_reject_detached_terminal() {
     use super::super::external::editor::{Completion, TerminalUse};
     let configured = parse("[editor]\nterminal='none'\ncompletion='await'", None);

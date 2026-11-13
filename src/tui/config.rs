@@ -1,7 +1,8 @@
 //! `config.toml` in the configuration directory, read once at start-up:
 //! the `[log]` table (the disk log, see [`super::disk_log`]) and the
 //! `[windows]` table (the window minimum width), `[source]` wrapping, and
-//! `[display]` frame pacing, `[editor]` provider policy and `[telemetry]` in-memory capacities. A missing file is no
+//! `[display]` frame pacing, `[editor]` provider policy, `[telemetry]` in-memory
+//! capacities and `[extensions]` directory paths. A missing file is no
 //! problem and leaves every default; each problem found is reported once in
 //! `*log*` and its setting keeps the default.
 
@@ -28,6 +29,7 @@ const SOURCE_TABLE: &str = "source";
 const TELEMETRY_TABLE: &str = "telemetry";
 const EDITOR_TABLE: &str = "editor";
 const INPUT_TABLE: &str = "input";
+const EXTENSIONS_TABLE: &str = "extensions";
 
 /// Validated startup bounds for fixed capture and background-owned retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,8 @@ impl Default for Telemetry {
 /// What `config.toml` says.
 #[derive(Debug, PartialEq)]
 pub(super) struct Config {
+    /// Retained without filesystem probes; relative to the configuration directory.
+    pub(super) extension_directories: Vec<PathBuf>,
     pub(super) editor: super::external::editor::Settings,
     /// The frame-wide startup publication rate.
     pub(super) frame_rate: Option<super::frame_rate::FpsPolicy>,
@@ -74,6 +78,7 @@ pub(super) struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            extension_directories: Vec::new(),
             editor: super::external::editor::Settings::default(),
             log_dir: None,
             frame_rate: None,
@@ -105,11 +110,33 @@ pub(super) fn load(paths: &super::bootstrap::StartupPaths) -> Config {
         }
     };
     let mut config = parse(&text, paths.state_dir.as_deref());
+    config.resolve_extensions(path.parent().expect("configuration file has parent"));
     let shown = crate::paths::display_home_path(&path);
     for problem in &mut config.problems {
         *problem = format!("{shown}: {problem}");
     }
     config
+}
+
+impl Config {
+    fn resolve_extensions(&mut self, config_dir: &Path) {
+        for directory in &mut self.extension_directories {
+            *directory = config_dir.join(&*directory);
+        }
+    }
+
+    /// The first outline request or extension-command discovery inspects the
+    /// retained list. Live callers and registry installation land separately.
+    #[cfg(feature = "ext")]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "C1112/C1113 supply the first live triggers")
+    )]
+    pub(super) fn extension_trigger(
+        &self,
+    ) -> crate::worker::WorkerJob<Vec<Result<crate::ext::manifest::Verified, String>>> {
+        crate::ext::manifest::on_trigger(self.extension_directories.clone())
+    }
 }
 
 /// The settings in the text of `config.toml`.
@@ -133,11 +160,12 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
                     | TELEMETRY_TABLE
                     | EDITOR_TABLE
                     | INPUT_TABLE
+                    | EXTENSIONS_TABLE
             ) {
                 config.problems.push(format!("{key}: expected a table"));
             } else {
                 config.problems.push(format!(
-                    "{key}: unknown table (expected log, windows, source, display, telemetry, editor or input)"
+                    "{key}: unknown table (expected log, windows, source, display, telemetry, editor, input or extensions)"
                 ));
             }
             continue;
@@ -150,8 +178,9 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             TELEMETRY_TABLE => parse_telemetry(section, &mut config),
             EDITOR_TABLE => parse_editor(section, &mut config),
             INPUT_TABLE => parse_input(section, &mut config),
+            EXTENSIONS_TABLE => parse_extensions(section, &mut config),
             _ => config.problems.push(format!(
-                "{key}: unknown table (expected log, windows, source, display, telemetry, editor or input)"
+                "{key}: unknown table (expected log, windows, source, display, telemetry, editor, input or extensions)"
             )),
         }
     }
@@ -161,6 +190,29 @@ fn parse(text: &str, state: Option<&Path>) -> Config {
             .push("log: no state directory (set XDG_STATE_HOME or HOME)".to_owned());
     }
     config
+}
+
+fn parse_extensions(table: &toml::Table, config: &mut Config) {
+    for (key, value) in table {
+        if key != "directories" {
+            config.problems.push(format!(
+                "extensions.{key}: unknown key (expected directories)"
+            ));
+            continue;
+        }
+        let directories = value.as_array().and_then(|items| {
+            items
+                .iter()
+                .map(|item| item.as_str().filter(|s| !s.is_empty()).map(PathBuf::from))
+                .collect::<Option<Vec<_>>>()
+        });
+        match directories {
+            Some(directories) => config.extension_directories = directories,
+            None => config
+                .problems
+                .push("extensions.directories: expected a list of nonempty paths".into()),
+        }
+    }
 }
 
 fn parse_editor(table: &toml::Table, config: &mut Config) {

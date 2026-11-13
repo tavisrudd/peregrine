@@ -37,7 +37,7 @@ impl Probe {
         *self.engine_thread.lock().unwrap() = Some(std::thread::current().id());
     }
 
-    fn instances(&self) -> usize {
+    pub(super) fn instances(&self) -> usize {
         self.instances.load(Ordering::SeqCst)
     }
 
@@ -96,7 +96,7 @@ fn calls_artifact() -> &'static [u8] {
     })
 }
 
-fn on_worker<T: Send + 'static>(
+pub(super) fn on_worker<T: Send + 'static>(
     work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
 ) -> T {
     WorkerJob::spawn("Extension test", work)
@@ -184,6 +184,26 @@ fn the_engine_and_instances_are_made_on_workers_only() {
     assert_eq!(call(&host, &extension, "noop"), Ok(Some(7)));
     assert_eq!(host.probe.instances(), 1);
     assert!(host.extension("demo").is_some());
+}
+
+#[test]
+fn checked_installation_keeps_candidates_private_and_preserves_previous_on_refusal() {
+    let (host, _reports, original) = setup("checked");
+    on_worker(move |permit| {
+        let loaded = load_bytes(host.engine(permit)?, Kind::Component, calls_artifact()).unwrap();
+        let result = host.install_checked(permit, "checked", host::SETTINGS, loaded, |candidate| {
+            assert!(!std::ptr::eq(candidate, original.as_ref()));
+            assert!(Arc::ptr_eq(&host.extension("checked").unwrap(), &original));
+            Err(GuestError {
+                namespace: "checked",
+                call: "describe",
+                kind: ErrorKind::Refused("metadata disagreement".into()),
+            })
+        });
+        assert!(result.is_err());
+        assert!(Arc::ptr_eq(&host.extension("checked").unwrap(), &original));
+        Ok(())
+    });
 }
 
 #[test]
