@@ -72,6 +72,11 @@ turns on neither.
   guest-call wrapper.
 - [[file-rev:aa26dac89:src/ext/ticker.rs][Ticker and Ticking]]: the parked epoch ticker.
 
+- [[file-rev:f03bea3dc:src/ext/outline.rs][GuestOutline]]: the worker-only Symbols adapter.
+- [[file-rev:f03bea3dc:src/ext/outline/decode.rs][Outline decoder]]: generic range validation and charged materialization.
+- [[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][Shared qualifier]]: one source compiled by the viewer and fixture.
+- [[file-rev:f03bea3dc:crates/pere-ext/wit/outline.wit][Outline WIT]]: the packed capability contract.
+
 * Compile interface
 
 =Compile= is the one way to make an artifact: Wasm bytes and =Settings= in,
@@ -457,7 +462,9 @@ The [[file-rev:f03bea3dc:src/ext/outline/decode.rs][decoder]] validates every re
 flags, checked framing, ordered source lines and parent extents, preorder
 depth, UTF-8 range and span boundaries, at most source bytes plus one entries,
 1 KiB strings and a separator of at most 64 bytes. Reserved values must be
-zero. It polls the worker permit while validating and materializing; epochs
+zero. Line bounds use the resource's physical index: empty input has no
+lines, and a trailing newline adds no virtual outline line. It polls the
+worker permit while validating and materializing; epochs
 do not interrupt host Rust decoding. Failure refuses the whole answer.
 
 The allocation allowance is the smaller of 256 MiB and 64 KiB plus 32 times

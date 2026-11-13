@@ -105,10 +105,15 @@ pub(super) fn decode(words: &[u32], heap: &[u8], source: &[u8], permit: &WorkerP
     let mut budget = Budget::new(words, heap, source)?;
     let mut facts = budget.vector::<Fact<'_>>(count)?;
     let mut parents = budget.vector::<usize>(count)?;
-    let mut lines = 1;
+    let mut lines = usize::from(!source.is_empty());
     for chunk in source.chunks(64 << 10) {
         permit.check()?;
         lines += chunk.iter().filter(|&&b| b == b'\n').count();
+    }
+    // Match ResourceData's physical line index, not its separate EOF point.
+    // The newline just counted does not create another displayed line.
+    if source.last() == Some(&b'\n') {
+        lines -= 1;
     }
     let mut at = HEADER;
     let mut last_line = 1;

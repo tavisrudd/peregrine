@@ -133,7 +133,7 @@ fn invalid_span_metadata_and_parent_extents_are_refused() {
     let (mut words, heap) = packed();
     words[2] = 2;
     words.extend_from_slice(&[16, 1, 2, 1, 0, 0, 0, 1, 2, 0, 0, 2, 0, 0, 0, 0]);
-    assert!(read(&words, &heap, b"x\n").is_err());
+    assert!(read(&words, &heap, b"x\nx").is_err());
 }
 
 #[test]
@@ -161,4 +161,26 @@ fn generic_alias_scope_and_semantic_spans_survive_decoding() {
         read(&words, &heap, &[b'x'; 1025]).is_err(),
         "names exceed the string cap"
     );
+}
+
+#[test]
+fn empty_input_and_virtual_trailing_lines_cannot_own_entries() {
+    let (mut words, heap) = packed();
+    words[13] = 0;
+    assert!(read(&words, &heap, b"").is_err());
+    let (mut words, heap) = packed();
+    words[7] = 2;
+    words[8] = 2;
+    assert!(read(&words, &heap, b"x\n").is_err());
+}
+
+proptest! {
+    #[test]
+    fn line_bounds_match_the_existing_resource_index(newlines in proptest::collection::vec(any::<bool>(),0..64), line in 0u32..70) {
+        let source: Vec<u8> = newlines.into_iter().map(|newline| if newline {b'\n'} else {b'x'}).collect();
+        let (mut words, heap)=packed();
+        words[7]=line; words[8]=line; words[13]=0;
+        let expected=line>=1 && line as usize<=crate::resource::line_starts(&source).len();
+        prop_assert_eq!(read(&words,&heap,&source).is_ok(),expected);
+    }
 }

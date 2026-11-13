@@ -260,6 +260,8 @@ document facade. Resize continues to retain source caches and native owners.
   a successful empty publication replaces it, while failure does not.
   Headless output, target selection and reload handle errors at their existing
   result boundaries. Structural source opening retains its text-search fallback.
+  =source_outline::qualification= compiles the
+  [[file-rev:f03bea3dc:crates/pere-ext/src/outline/qualify.rs][shared bounded qualifier]], also used by the guest fixture.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation
   worker: syntect's =ChunkHighlighter=, a tree-sitter mode's =TreeHighlighter=,
   and =parse_whole=, the one whole parse of a tree-sitter source.

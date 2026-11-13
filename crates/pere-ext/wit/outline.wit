@@ -14,6 +14,8 @@ interface outline {
   /// tag 2 requires zero offset/length. Span roles 0/1 mean keyword/name.
   /// Entries are preorder, depths rise by at most one, first depth is zero.
   /// Lines are 1-based, ordered, within the source and parent's extent.
+  /// Empty input has no lines; the virtual line after a final newline is not
+  /// an outline line.
   /// There are at most source.len()+1 entries; strings are at most 1024 bytes.
   /// Spans are nonempty, sorted, disjoint, and within the label. Unknown tags,
   /// flags, overflow, bad ranges or UTF-8 reject the whole answer.
