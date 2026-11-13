@@ -1950,12 +1950,7 @@ impl Canvas {
                 if final_boundary
                     && column == columns.end
                     && request.point.byte == run.boundary(bytes.end, true)
-                    && request.point.affinity
-                        == if run.kind == Kind::Copied {
-                            Affinity::Before
-                        } else {
-                            Affinity::After
-                        } =>
+                    && request.point.affinity == Affinity::After =>
             {
                 column
             }
@@ -2466,11 +2461,7 @@ impl Canvas {
                         end,
                         super::cell_map::Hit {
                             byte: run.boundary(to, true),
-                            affinity: if run.kind == crate::render::provenance::Kind::Copied {
-                                crate::document::Affinity::Before
-                            } else {
-                                crate::document::Affinity::After
-                            },
+                            affinity: crate::document::Affinity::After,
                         },
                     );
                 }

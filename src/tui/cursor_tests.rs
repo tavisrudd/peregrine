@@ -43,6 +43,53 @@ pub(super) fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
     (canvas, witness)
 }
 
+fn source(text: &str, width: usize) -> (super::SourceView, Canvas, Witness) {
+    use super::{
+        buffer_store::{BufferStore, Provisional},
+        FileLink, SourceView,
+    };
+    let path = Path::new("cursor.rs");
+    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+    let link = FileLink {
+        path: path.to_owned(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::RUST_MODE,
+        width,
+        30,
+        None,
+        resource.clone(),
+    )
+    .unwrap();
+    view.wait_until("source cursor", SourceView::first_viewport_ready);
+    let mut store = BufferStore::default();
+    let registered = store
+        .register(
+            Provisional {
+                key: (path.to_owned(), None).into(),
+                payload: (),
+            },
+            &crate::mode::RUST_MODE,
+        )
+        .unwrap();
+    let runtime = registered.lease.runtime();
+    store.admit_resource(runtime, resource).unwrap();
+    store.activate(runtime).unwrap();
+    let mut canvas = Canvas::new(width, 30);
+    canvas.positions.buffer = Some(runtime.buffer);
+    view.draw(&mut canvas).unwrap();
+    let witness = view.position_witness(runtime.buffer, view.frame_layout());
+    ScreenPresenter::default()
+        .present(&mut io::sink(), &mut canvas)
+        .unwrap();
+    (view, canvas, witness)
+}
+
 pub(super) fn at(canvas: &Canvas, witness: &Witness, byte: usize) -> CursorState {
     CursorState {
         target: canvas
@@ -452,6 +499,47 @@ fn wrapped_source_row_boundaries_stay_on_the_displayed_continuation() {
 }
 
 #[test]
+fn row_end_selects_the_last_link_in_source_and_document() {
+    use super::buffer::LineLinks;
+
+    for width in [100, 54] {
+        let text = "// https://first.example https://second.example\n";
+        let (mut view, canvas, witness) = source(text, width);
+        let start = at(&canvas, &witness, 0);
+        let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
+        super::cursor_dispatch::install_stop(
+            &mut view,
+            VisualPoint {
+                witness,
+                target: end.target,
+                goal_column: None,
+            },
+            true,
+        );
+        assert_eq!(view.enter_link().unwrap().target, "https://second.example");
+
+        let text = "* Heading\nhttps://first.example https://second.example\n";
+        let mut nav = document(text, "links.org", width);
+        let (canvas, witness) = present(&mut nav, width);
+        let start = at(&canvas, &witness, text.find("https://first").unwrap());
+        let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
+        super::cursor_dispatch::install_stop(
+            &mut nav.app,
+            VisualPoint {
+                witness,
+                target: end.target,
+                goal_column: None,
+            },
+            true,
+        );
+        assert_eq!(
+            nav.app.enter_link().unwrap().target,
+            "https://second.example"
+        );
+    }
+}
+
+#[test]
 fn resize_and_reflow_keep_the_source_point_and_saved_mark() {
     let text = format!("* Heading\n{}target after\n", "word ".repeat(30));
     let mut nav = document(&text, "cursor.org", 100);
@@ -482,49 +570,8 @@ fn resize_and_reflow_keep_the_source_point_and_saved_mark() {
 
 #[test]
 fn source_cells_use_the_same_row_and_column_commands() {
-    use super::{
-        buffer_store::{BufferStore, Provisional},
-        FileLink, SourceView,
-    };
     let text = "abcdefghij\nx\nabcdefghij\n";
-    let path = Path::new("cursor.rs");
-    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
-    let link = FileLink {
-        path: path.to_owned(),
-        revision: None,
-        line: None,
-        search: None,
-        column: None,
-    };
-    let mut view = SourceView::from_resource(
-        &link,
-        &crate::mode::RUST_MODE,
-        80,
-        30,
-        None,
-        resource.clone(),
-    )
-    .unwrap();
-    let mut store = BufferStore::default();
-    let registered = store
-        .register(
-            Provisional {
-                key: (path.to_owned(), None).into(),
-                payload: (),
-            },
-            &crate::mode::RUST_MODE,
-        )
-        .unwrap();
-    let runtime = registered.lease.runtime();
-    store.admit_resource(runtime, resource).unwrap();
-    store.activate(runtime).unwrap();
-    let mut canvas = Canvas::new(80, 30);
-    canvas.positions.buffer = Some(runtime.buffer);
-    view.draw(&mut canvas).unwrap();
-    let witness = view.position_witness(runtime.buffer, view.frame_layout());
-    ScreenPresenter::default()
-        .present(&mut io::sink(), &mut canvas)
-        .unwrap();
+    let (mut view, canvas, witness) = source(text, 80);
     let start = at(&canvas, &witness, 6);
     let short = step(&canvas, &witness, start, CursorCommand::NextRow);
     let long = step(&canvas, &witness, short, CursorCommand::NextRow);
@@ -705,7 +752,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
         assert_eq!(same, start);
         assert_eq!(pans, 0, "repeated C-a is idle at BOL");
-        view.put_character_point(eol);
+        run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
         let (next_line, _) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(
             next_line.byte,
@@ -737,7 +784,7 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
         let (start, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowStart);
         assert_eq!(start.byte, text.rfind('\n').unwrap() + 1);
         assert_eq!(pans, 1);
-        view.put_character_point(text.len());
+        run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
         let (eof, pans) = run(&mut view, runtime.buffer, width, CursorCommand::ForwardCell);
         assert_eq!(eof.byte, text.len());
         assert_eq!(pans, 0, "the final EOF must never cycle horizontal slices");
@@ -783,9 +830,11 @@ fn truncated_source_motion_replays_horizontal_slices_before_changing_lines() {
             store.activate(runtime).unwrap();
             let (end, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
             assert_eq!(end.byte, eol, "width {width}, tail {tail:?}");
-            if tail.starts_with('\t') {
-                assert_eq!(end.affinity, Affinity::After);
-            }
+            assert_eq!(
+                end.affinity,
+                Affinity::After,
+                "width {width}, tail {tail:?}"
+            );
             assert_eq!(pans, 1);
             let (same, pans) = run(&mut view, runtime.buffer, width, CursorCommand::RowEnd);
             assert_eq!(same, end);
