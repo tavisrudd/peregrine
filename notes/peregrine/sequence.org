@@ -109,7 +109,6 @@ lowest risk to highest.
 - [[file:../C1211/index.org][C1211]] — Config and state directory fallbacks use the shared XDG helper (after C1203, C1113).
 - [[file:../C1212/index.org][C1212]] — Alias link in an included member opens the member as its own view.
 - [[file:../C1213/index.org][C1213]] — Generator input for generated buffers runs on a worker (after C1210, C1113).
-- [[file:../C1214/index.org][C1214]] — Help generation grows quadratically with the number of bindings.
 - [[file:../C1083/index.org][C1083]] — Snapshot hold cancellation test hits its watchdog under load.
 - [[file:../C1085/index.org][C1085]] — Window lookup by resource compares keys, not visits (after C1046).
 - [[file:../C1089/index.org][C1089]] — Link preview mode turns off after q back to a buried document.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1214
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1210 measurement, 2026-11-13
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :ID: org:01a1d449-3764-70c1-90b8-0f27cccf6a2d
 :ADDED: [2026-11-13 Fri 02:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 03:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1214 — Help generation grows quadratically with the number of bindings
 #+date: 2026-11-13
