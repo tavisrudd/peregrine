@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1208
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1202 plan, from the C1132 recommendation, 2026-11-12
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-12 Thu 19:09]
 :DEPENDS_ON: C1202
 :END:
+:CLOCK:
+CLOCK: [2026-11-13 Fri 05:27]--[2026-11-13 Fri 05:28] => 0:01
+CLOCK: [2026-11-13 Fri 05:28]--[2026-11-13 Fri 05:48] => 0:20
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1202 [2026-11-12 Thu 19:09]
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 - Card state TODO → STARTED [2026-11-13 Fri 05:27]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-13 Fri 05:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-in [2026-11-13 Fri 05:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Clock-out [2026-11-13 Fri 05:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+- Card state STARTED → DONE [2026-11-13 Fri 05:49]
+  Note: Landed 3a299ff93
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -42,10 +62,10 @@ on phones reached over SSH.
 
 Target: the C1132 recommendation, a size budget (256 MiB proposed) enforced by
 the same eviction pass, removing the least recently used entries first by
-their access stamp until the cache fits, never an entry the current session
-just loaded.
+their access stamp until the cache fits, keeping entries stamped within
+the last 24 hours.
 
-Reuse: C1202's eviction pass, its tombstone removal and access stamp.
+Reuse: C1202's eviction pass, its locked pair removal and access stamp.
 
 Origin: C1202's plan, from the C1132 compile-cache spike, 2026-11-12.
 
@@ -59,14 +79,109 @@ Allowed paths: =crates/pere-ext/= (the eviction module and its tests),
 =docs/context/extensions.org=.
 
 Done when:
-- [ ] A test fills a cache past the budget and shows the least recently
-  used entries removed until it fits, keeping an entry stamped this session.
-- [ ] The context doc states the budget and its order of removal.
+- [X] A test fills a cache past the budget and shows the least recently
+  used entries removed until it fits, keeping entries stamped in the last
+  24 hours and reporting when they alone exceed the budget.
+- [X] The context doc states the budget and its order of removal.
 
-* TODO Size budget for the extension artifact cache
+* DONE Size budget for the extension artifact cache
 :PROPERTIES:
 :ID: org:01a1d2aa-fa85-73ac-a2d6-0caf91ef7202
 :ADDED: [2026-11-12 Thu 19:09]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-13 Fri 05:48] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d49a-6240-79c2-862d-d947183c4644
+:END:
 
 Add the size budget to the eviction pass.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d4e1-40c5-763e-898b-f66bed1773c9
+:ADDED: [2026-11-13 Fri 05:28]
+:END:
+The existing eviction pass in
+[[file-rev:82cf34214:crates/pere-ext/src/cache/evict.rs][evict.rs]] owns age, stale-engine and leftover removal under the
+cache-wide lock; =read_verified= and =store= in
+[[file-rev:82cf34214:crates/pere-ext/src/cache.rs][cache.rs]] own access stamps and writes. There is no session identity or
+set of session-used entries. A hit younger than an hour is not stamped, and
+a stamp can be skipped while a pass holds the lock.
+
+Further, [[file-rev:82cf34214:src/tui/commands/guest.rs][guest command preparation]] creates a new =ArtifactCache= for each
+preparation. A start time or protected set held by that object cannot
+protect an entry stamped by an earlier preparation in the same session.
+Protecting only recent mtimes would not satisfy the session guarantee for
+a long-running session. No code has changed.
+
+May the session's existing guest-command owner retain and reuse one cache
+instance, with cache-owned session-use tracking and the existing exclusive
+eviction pass consulting it? This needs =commands/guest.rs=, currently
+held by C1115. It can retain entries used before a pass; the existing
+C1202 rule still allows an overlapping unstamped hit to lose its disk
+entry after it has read the bytes. Alternatively, please specify a weaker
+recent-stamp retention rule that can be implemented solely in the cache.
+
+Supervisor decision: use a recent-stamp rule solely in the cache. The size
+pass retains entries stamped in the last 24 hours and removes older entries
+least recently stamped first. If protected entries alone exceed 256 MiB,
+the pass records the over-budget result without an error. An entry evicted
+after this session loaded it costs a later recompile; the session holds its
+bytes. The existing once-daily pass and hourly stamp refresh remain.
+
+** Delivered
+:PROPERTIES:
+:ID: org:01a1d4f3-77be-7665-abf6-550e74f77de1
+:ADDED: [2026-11-13 Fri 05:48]
+:END:
+The existing locked eviction pass now accounts for artifact and checksum
+bytes, then removes the least recently stamped eligible pairs until the
+256 MiB budget fits. Stamps less than 24 hours old stay; =Eviction::Done=
+reports when retained or unmeasurable entries leave the budget unresolved.
+Empty old-engine directories are removed after the budget pass.
+
+The cache tests cover the default budget, LRU order across engine
+directories, pair removal and lock exclusion, and recent entries that leave
+the cache over budget. =make test-ext=, formatting, workspace clippy and
+the full workspace tests passed. The fast instruction guard passed; it
+measures the default build rather than the extension eviction workload.
+Commit: =3a299ff93=; net change +225 lines.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d4f4-a634-7643-9c42-599b23421476
+:ADDED: [2026-11-13 Fri 05:49]
+:END:
+
+Verdict: land =3a299ff93=. No findings.
+
+[[file-rev:3a299ff93:crates/pere-ext/src/cache/evict.rs][The existing eviction owner]]
+collects surviving pairs during its directory sweep and budgets that same
+collection while retaining the original exclusive cache lock. There is no
+second directory pass or lock owner. Age and budget removal share one pair
+remover; stores and access stamps still exclude the entire pass through the
+same cache-wide lock. Artifact removal precedes checksum removal, without
+an intervening cancellation check. Removal failures conservatively retain
+unremoved bytes in the accounting or report an unknown size.
+
+Eligible entries sort by artifact stamp, then path for deterministic ties,
+across current and older engine directories. The size includes checksums.
+Stamps younger than 24 hours, future stamps and unavailable stamps are not
+budget candidates; exactly 24 hours is eligible. Recent entries can leave
+=over_budget= true without turning the pass into an error. The default age
+limits cannot override this recent-entry protection.
+
+[[file-rev:3a299ff93:crates/pere-ext/src/cache/evict/tests.rs][The shared cache fixtures]]
+cover cross-engine oldest-first removal, whole pairs, shared-lock exclusion,
+the actual default budget with a sparse artifact, and protected entries
+leaving an unresolved budget. Ordering stamps differ by days. The near-cut
+case stamps and evicts relative to one captured time, a minute inside the
+protected interval; it has no sleep or elapsed-time dependency.
+
+No dependency or feature declarations changed, and eviction remains in the
+Wasmtime- and rayon-free default crate. The worker reports =make test-ext=
+and the workspace gate passing; I did not repeat those completed suites.
+The retained fast-guard receipt compares clean =82cf34214= and =3a299ff93=
+with the same Rust 1.99.0 bench-fast profile and passes against A/A. As the
+card says, that default-build guard does not measure eviction throughput.
