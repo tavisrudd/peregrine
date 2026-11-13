@@ -168,6 +168,55 @@ fn read_file_snapshot_with_origin(
         &WorkerPermit,
     ) -> io::Result<Option<Arc<crate::resource::OriginDescriptor>>>,
 ) -> io::Result<Arc<ResourceData>> {
+    let proof = validate_file(path, permit, identity, read, after_read, origin)?;
+    let backing = match (&proof.origin, &proof.identity) {
+        (Some(_), Some(identity)) => identity.path().to_owned(),
+        _ => path.to_owned(),
+    };
+    let mut resource = ResourceData::from_file_snapshot(proof.value, &backing, proof.stamp);
+    let private = Arc::get_mut(&mut resource).expect("private snapshot");
+    private.origin = proof.origin;
+    private.identity = proof.identity;
+    Ok(resource)
+}
+
+struct FileProof<T> {
+    value: T,
+    origin: Option<Arc<crate::resource::OriginDescriptor>>,
+    identity: Option<crate::resource::LocalIdentity>,
+    stamp: crate::resource::FileStamp,
+}
+
+/// Prove an alias against the same descriptor and path checks as a load,
+/// without rereading the retained snapshot's bytes.
+pub(crate) fn retained_alias_matches(
+    path: &Path,
+    identity: &crate::resource::LocalIdentity,
+    stamp: &crate::resource::FileStamp,
+    permit: &WorkerPermit,
+) -> bool {
+    validate_file(
+        path,
+        permit,
+        Identity::Prove,
+        |_, _| Ok(()),
+        || {},
+        |_, _| Ok(None),
+    )
+    .is_ok_and(|proof| proof.identity.as_ref() == Some(identity) && &proof.stamp == stamp)
+}
+
+fn validate_file<T>(
+    path: &Path,
+    permit: &WorkerPermit,
+    identity: Identity,
+    read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<T>,
+    after_read: impl FnOnce(),
+    origin: impl FnOnce(
+        &fs::File,
+        &WorkerPermit,
+    ) -> io::Result<Option<Arc<crate::resource::OriginDescriptor>>>,
+) -> io::Result<FileProof<T>> {
     permit.check().map_err(io::Error::other)?;
     let mut file = open_candidate(path)?;
     let before = file.metadata()?;
@@ -182,7 +231,7 @@ fn read_file_snapshot_with_origin(
             SnapshotError::NotRegular(message),
         ));
     }
-    let bytes = read(&mut file, permit)?;
+    let value = read(&mut file, permit)?;
     after_read();
     let origin = origin(&file, permit)?;
     let changed = || io::Error::other(SnapshotError::Changed);
@@ -214,15 +263,12 @@ fn read_file_snapshot_with_origin(
         return Err(changed());
     }
     let identity = canonical.map(|(canonical, _)| crate::resource::LocalIdentity::new(canonical));
-    let backing = match (&origin, &identity) {
-        (Some(_), Some(identity)) => identity.path().to_owned(),
-        _ => path.to_owned(),
-    };
-    let mut resource = ResourceData::from_file_snapshot(bytes, &backing, stamp);
-    let private = Arc::get_mut(&mut resource).expect("private snapshot");
-    private.origin = origin;
-    private.identity = identity;
-    Ok(resource)
+    Ok(FileProof {
+        value,
+        origin,
+        identity,
+        stamp,
+    })
 }
 
 #[cfg(unix)]

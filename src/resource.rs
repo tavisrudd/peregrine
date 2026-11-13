@@ -206,8 +206,10 @@ pub(crate) struct ResourceData {
 }
 
 impl ResourceData {
-    /// Worker-only retained-file admission. A missing complete snapshot remains
-    /// readable; other failures and changed generations require an ordinary open.
+    /// Worker-only retained-file admission. A different spelling must prove
+    /// the same canonical identity and generation through the loader. A missing
+    /// complete snapshot remains readable only through its original spelling;
+    /// other failures and changed generations require an ordinary open.
     pub(crate) fn retained_file_is_usable(
         &self,
         path: &std::path::Path,
@@ -228,7 +230,14 @@ impl ResourceData {
             return true;
         }
         if self.backing_path.as_deref() != Some(path) {
-            return false;
+            return self.revision.is_none()
+                && self
+                    .identity
+                    .as_ref()
+                    .zip(self.file_stamp.as_ref())
+                    .is_some_and(|(identity, stamp)| {
+                        crate::loading::retained_alias_matches(path, identity, stamp, permit)
+                    });
         }
         if revision.is_some() {
             return true;

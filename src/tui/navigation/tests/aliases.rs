@@ -445,11 +445,16 @@ fn two_windows_keep_their_spelling_through_reload_return_and_marks() {
     assert!(session.select_window(peer.window));
     let nav = &mut session.navigation;
     let mark = nav.location();
+    assert!(nav.app.link_preview.is_some(), "preview on before follow");
     nav.follow_now(&files.link(&alias_a, None)).unwrap();
     assert!(nav.app.source.contains("alias sentinel"));
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(nav, visit);
     assert_eq!(nav.key(), (alias.clone(), None));
+    assert!(
+        nav.app.link_preview.is_some(),
+        "preview mode survives q return"
+    );
     prepare_frame(&mut session);
     assert_views_follow_visits(&session.navigation);
     assert_eq!(followed_from_b(&mut session.navigation), alias_a);
