@@ -41,7 +41,7 @@ pub(super) fn present(
         permit.check()?;
         let source = &entry.source;
         let range = entry.start..entry.range.end;
-        let nested = match mode_for(&source.path).query_blocks() {
+        let nested = match builtin_mode_for(&source.path).query_blocks() {
             Some(capability) => capability.blocks(source_text(source), permit)?,
             None => Vec::new(),
         };

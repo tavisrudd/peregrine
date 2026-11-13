@@ -114,7 +114,7 @@ fn action_host(width: usize, provider: Arc<dyn ActionProvider>) -> App {
     );
     projection.actions.provider = Some(provider);
     let document = crate::mode::inspection_document(projection).unwrap();
-    App::from_document(
+    App::from_test_document(
         &document,
         std::path::Path::new("*automatic-host*"),
         width,
@@ -264,7 +264,8 @@ fn ready_inspection_highlights_cached_unicode_action_ranges_and_close_clears_the
         );
         projection.actions.provider = Some(provider.clone());
         let document = crate::mode::inspection_document(projection).unwrap();
-        let mut host = App::from_document(&document, std::path::Path::new("*charts*"), width, 30);
+        let mut host =
+            App::from_test_document(&document, std::path::Path::new("*charts*"), width, 30);
         host.show_prepared_action(Action {
             provider,
             id: ActionId(0),
@@ -505,7 +506,7 @@ fn auxiliary_action_hover_requires_accepted_serial_and_allocates_nothing_when_un
         .runtime()
         .unwrap()
         .buffer;
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::LINK_COMPANION);
     let allocation = super::super::window::AuxiliaryAllocation::inset(super::super::canvas::Rect {
         x: 4,
         y: 10,
@@ -629,7 +630,7 @@ fn auxiliary_inspection_acceptance_preserves_the_registered_loaded_key() {
         id: ActionId(1534),
     };
     let target = action.target();
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::LINK_COMPANION);
     preview.set_frame_interval(std::time::Duration::ZERO);
     preview.select(target.clone(), 100, 20);
     preview.settle_for_test();

@@ -13,9 +13,19 @@ use crate::worker::WorkerJob;
 use std::{borrow::Cow, path::Path, sync::Arc};
 
 fn load(target: Target) -> Result<(Buffer, BufferKey), String> {
+    load_in(
+        target,
+        Arc::new(crate::tui::keymap::registry::Registry::default()),
+    )
+}
+
+fn load_in(
+    target: Target,
+    registry: Arc<crate::tui::keymap::registry::Registry>,
+) -> Result<(Buffer, BufferKey), String> {
     WorkerJob::spawn("link-preview-test", move |permit| {
         let request = Request {
-            registry: std::sync::Arc::new(crate::tui::keymap::registry::Registry::default()),
+            registry,
             target,
             width: 80,
             height: 12,
@@ -228,51 +238,80 @@ fn local_snapshot_retains_explicit_org_interpretation_on_source_path() {
 
 #[test]
 fn included_member_relative_file_uses_member_origin_and_actual_provider_key() {
-    let fixture = crate::test_fixtures::FixtureDir::new(&[
-        ("host.org", b"* Host\n"),
-        ("members/member.org", b"[[file:target.org::*Destination]]\n"),
-        (
-            "members/target.org",
-            b"* Other\nOther body\n* Destination\nMember target\n",
-        ),
-    ]);
-    let host = fixture.path().join("host.org");
-    let member = fixture.path().join("members/member.org");
-    let raw = std::fs::read_to_string(&member).unwrap();
-    let snapshot = Arc::new(Snapshot {
-        path: member.clone(),
-        resource: ResourceData::from_file(raw.as_bytes().to_vec(), None, &member),
-    });
-    let origins = Origins::new(
-        &raw,
-        vec![Run {
-            prepared: 0..raw.len(),
-            source: snapshot,
-            mapping: Mapping::Copied { start: 0 },
-        }],
-    )
-    .unwrap();
-    let document = OutlineDocument::from_projection(
-        crate::mode::mode_for(&host),
-        Projection {
-            appearance: Vec::new(),
-            actions: Default::default(),
-            text: Cow::Owned(raw),
-            literals: Default::default(),
-            origins: Some(origins),
-        },
-    )
-    .unwrap();
-    let (buffer, key) = load(target(document, &host, "file:target.org::*Destination")).unwrap();
-    assert_eq!(key, (fixture.path().join("members/target.org"), None));
-    let Buffer::Document(preview) = buffer else {
-        panic!("document preview")
-    };
-    assert!(preview.app.source.contains("Member target"));
-    assert_eq!(
-        preview.app.source_point().unwrap().byte(),
-        preview.app.source.find("* Destination").unwrap()
-    );
+    let (keymap, _, mode) = crate::tui::keymap::registry::registered_mode_keymap();
+    for local in [false, true] {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("host.org", b"* Host\n"),
+            (
+                "members/member.derived",
+                if local {
+                    b"[[*Destination]]\n* Destination\nMember target\n"
+                } else {
+                    b"[[file:target.org::*Destination]]\n"
+                },
+            ),
+            (
+                "members/target.org",
+                b"* Other\nOther body\n* Destination\nMember target\n",
+            ),
+        ]);
+        let host = fixture.path().join("host.org");
+        let member = fixture.path().join("members/member.derived");
+        let raw = std::fs::read_to_string(&member).unwrap();
+        let snapshot = Arc::new(Snapshot {
+            path: member.clone(),
+            resource: ResourceData::from_file(raw.as_bytes().to_vec(), None, &member),
+        });
+        let origins = Origins::new(
+            &raw,
+            vec![Run {
+                prepared: 0..raw.len(),
+                source: snapshot,
+                mapping: Mapping::Copied { start: 0 },
+            }],
+        )
+        .unwrap();
+        let document = OutlineDocument::from_projection(
+            crate::mode::mode_for(&host),
+            Projection {
+                appearance: Vec::new(),
+                actions: Default::default(),
+                text: Cow::Owned(raw),
+                literals: Default::default(),
+                origins: Some(origins),
+            },
+        )
+        .unwrap();
+        let link = if local {
+            "*Destination"
+        } else {
+            "file:target.org::*Destination"
+        };
+        let (buffer, key) =
+            load_in(target(document, &host, link), keymap.registry().clone()).unwrap();
+        assert_eq!(
+            key,
+            (
+                if local {
+                    member
+                } else {
+                    fixture.path().join("members/target.org")
+                },
+                None
+            )
+        );
+        let Buffer::Document(preview) = buffer else {
+            panic!("document preview")
+        };
+        assert!(preview.app.source.contains("Member target"));
+        if local {
+            assert!(std::ptr::eq(preview.app.buffer.major_mode(), mode));
+        }
+        assert_eq!(
+            preview.app.source_point().unwrap().byte(),
+            preview.app.source.find("* Destination").unwrap()
+        );
+    }
 }
 
 #[test]

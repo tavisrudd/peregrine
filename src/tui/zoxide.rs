@@ -200,6 +200,7 @@ impl EntryQuery for Query {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        _catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.snapshot
@@ -265,6 +266,7 @@ impl Menu {
         menu
     }
     pub(super) fn capture_origin(&mut self, nav: &Navigation) {
+        self.entries.set_registry(nav.registry.clone());
         self.origin_witness = nav
             .displayed_identity
             .as_ref()

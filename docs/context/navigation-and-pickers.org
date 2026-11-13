@@ -645,6 +645,9 @@ window owners.
   built-in rules, newest first; generated and special resources keep their identity.
   Explicit content declarations and provider MIME retain their loader precedence.
   Names, labels, documentation and rule text are interned before publication.
+  Command and mode registration share one owner/name admission helper before
+  interning. Batch-local command collisions and mode-parent checks remain with
+  their respective registration transactions.
   Parents and bound registered commands must belong to the same session.
   Registry snapshot methods own TUI loading, including source construction,
   mark labels, return workers, startup buffers and auxiliary preview requests.
@@ -657,6 +660,15 @@ window owners.
   companion construction context without owning another catalog. Source return
   receipts retain it with their exclusive provider. Existing publication guards,
   worker deadlines, buffer identity and loading policy are unchanged.
+  Built-in-only migration adapters are explicitly named =builtin_mode_for=,
+  =builtin_mode_for_content=, =builtin_mode_for_resource= and
+  =builtin_listing_icon=. Their remaining query, summary, picker, metadata,
+  diagnostic and source-excerpt callers are tracked by
+  [[file:../../notes/C1207/index.org][C1207]]. Ordinary loading, link companions,
+  navigation and mark selection use their session snapshot or the prepared
+  document's actual mode. Included-member local previews select their mode at
+  the request-aware load boundary; Markdown anchor lookup keeps the prepared
+  document's inherited capability through fresh and buried returns.
   Each lookup borrows the filename and extension once for the ordered rules;
   commit-path recognition reuses that filename. No path cache or allocation is
   introduced, and virtual-path and filename rules keep their precedence.
@@ -2266,6 +2278,15 @@ full limits, and prints a digest of the facts, the parity check for a control
 and candidate counter comparison; the entry-provider profiling module uses the shared
 factory and preview engine. Neither adds instrumentation to the executable.
 The nested-tree measurement recipe is in the measurement context.
+
+=AuxiliaryPreview= requires its host to install the session registry before
+requesting a load; its constructor installs no default registry in test builds.
+The zoxide overlay captures that snapshot with its origin before polling entries.
+Explicit fixture constructors supply their own test session. Production entry
+factory options require the registry; launchers, previews, root changes and
+speculative preparation install it before initial geometry or preview work.
+Attached entry windows retain that same snapshot. Entry projection requests carry the installed catalog for occurrence-row icons; ordinary root
+icons use their prepared entry mode. Modeline icons borrow the same catalog.
 
 =AuxiliaryPreview= is a placement adapter over the one =Preview= engine. Shared
 =AuxiliaryAllocation= supplies inset fitting and placed headerless geometry to

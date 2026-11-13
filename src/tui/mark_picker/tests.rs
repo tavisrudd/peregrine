@@ -857,15 +857,39 @@ fn location_formatter_keeps_full_boundary_and_single_file_revision() {
     };
     let boundary =
         crate::tui::visible_width(&label.location) + 2 + crate::tui::visible_width(&label.line);
-    let full = super::mark_picker_row_label(&saved, &label, boundary, false, false, 0);
+    let full = super::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        boundary,
+        false,
+        false,
+        0,
+    );
     assert_eq!(full.0, label.location);
-    let compact = super::mark_picker_row_label(&saved, &label, boundary - 1, false, false, 0);
+    let compact = super::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        boundary - 1,
+        false,
+        false,
+        0,
+    );
     assert_ne!(compact.0, label.location);
     assert_eq!(
         (compact.1, compact.2),
         (label.line.clone(), label.context.clone())
     );
-    let single = super::mark_picker_row_label(&saved, &label, 0, true, true, 3);
+    let single = super::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        0,
+        true,
+        true,
+        3,
+    );
     assert_eq!(single.0, format!("{:>3}", saved.mark.source_line));
 }
 
@@ -895,12 +919,30 @@ fn single_file_mark_lines_align_to_the_cached_number_width() {
         .into_iter()
         .map(|number| {
             saved.mark.source_line = number;
-            super::mark_picker_row_label(&saved, &label, 0, true, true, 3).0
+            super::mark_picker_row_label(
+                &crate::mode::Catalog::BUILTIN,
+                &saved,
+                &label,
+                0,
+                true,
+                true,
+                3,
+            )
+            .0
         })
         .collect();
     assert_eq!(labels, ["  1", " 39", "940"]);
     saved.revision = Some("old".into());
-    let revision = super::mark_picker_row_label(&saved, &label, 0, true, false, 3).0;
+    let revision = super::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        0,
+        true,
+        false,
+        3,
+    )
+    .0;
     assert_eq!(revision, "@old:940");
 }
 
@@ -917,7 +959,13 @@ fn single_file_row_label_has_a_three_allocation_ceiling() {
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..ROWS {
             std::hint::black_box(super::mark_picker_row_label(
-                &saved, &label, 80, true, true, 3,
+                &crate::mode::Catalog::BUILTIN,
+                &saved,
+                &label,
+                80,
+                true,
+                true,
+                3,
             ));
         }
     });
@@ -1093,12 +1141,23 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
 fn the_global_ring_does_not_list_generated_buffers() {
     for generated in [crate::mode::LOG_PATH, crate::mode::HELP_PATH] {
         let saved = mark_in(generated);
-        assert!(!MarkPicker::in_ring(None, &saved), "r lists {generated}");
+        assert!(
+            !MarkPicker::in_ring(&crate::mode::Catalog::BUILTIN, None, &saved),
+            "r lists {generated}"
+        );
         // `g m` in that buffer still lists its own marks.
         let key = (saved.path.clone(), None);
-        assert!(MarkPicker::in_ring(Some(&key), &saved));
+        assert!(MarkPicker::in_ring(
+            &crate::mode::Catalog::BUILTIN,
+            Some(&key),
+            &saved
+        ));
     }
-    assert!(MarkPicker::in_ring(None, &mark_in("notes/a.org")));
+    assert!(MarkPicker::in_ring(
+        &crate::mode::Catalog::BUILTIN,
+        None,
+        &mark_in("notes/a.org")
+    ));
 }
 
 #[test]

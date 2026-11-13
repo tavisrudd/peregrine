@@ -340,6 +340,7 @@ impl EntryLaunch {
             EntryRootStart::Explicit(root) => root,
         };
         if let Some((key, buffer)) = prepare_seed_provider(
+            nav.registry.clone(),
             source,
             self.mode,
             seed_root,
@@ -515,6 +516,7 @@ pub(crate) trait EntryQuery: Send + Sync + std::any::Any {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String>;
 }
@@ -528,9 +530,10 @@ impl EntryQuery for LegacyQuery {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        let _ = columns;
+        let _ = (columns, catalog);
         self.snapshot.prepare(&self.query, budget, selected, permit)
     }
 }
@@ -864,6 +867,7 @@ impl EntryQuery for DirectoryQueryProjection {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         if self.occurrences && self.facts.content_scope().is_some() {
@@ -873,6 +877,7 @@ impl EntryQuery for DirectoryQueryProjection {
                 self.collect,
                 budget,
                 selected,
+                catalog.ok_or("Entry occurrences require the session catalog")?,
                 permit,
             );
         }
@@ -894,6 +899,7 @@ fn project_occurrences(
     collect: bool,
     budget: usize,
     selected: Option<&Path>,
+    catalog: &crate::mode::Catalog,
     permit: &WorkerPermit,
 ) -> Result<EntryProjection, String> {
     let mut rows = Vec::new();
@@ -903,7 +909,7 @@ fn project_occurrences(
     for (entry, hits) in query.content_groups() {
         permit.check()?;
         let path = snapshot.path(entry);
-        let icon = crate::mode::listing_icon(&path, false);
+        let icon = catalog.listing_icon(&path, false);
         let prefix_width = icon.glyph.chars().count() + 1;
         let file_level = hits.len() == 1 && hits[0].file_level;
         rows.push(EntryRow {
@@ -1609,13 +1615,14 @@ impl OwnedQuery {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.0
              .0
             .as_ref()
             .expect("live entry query")
-            .project(budget, columns, selected, permit)
+            .project(budget, columns, selected, catalog, permit)
     }
     fn status(&self) -> &str {
         self.0 .0.as_ref().expect("live entry query").status()
@@ -1837,6 +1844,7 @@ impl FilterHistory {
 /// Immutable geometry and selection captured before query work begins. Both
 /// the fused first projection and later geometry-only requests use this path.
 struct ProjectionRequest {
+    catalog: Option<Arc<crate::mode::Catalog>>,
     snapshot: OwnedSnapshot,
     revision: u64,
     generation: u64,
@@ -1917,6 +1925,7 @@ impl ProjectionRequest {
             size.1.max(1),
             size.0,
             self.selected.as_ref().map(|value| value.path.as_path()),
+            self.catalog.as_deref(),
             permit,
         )?;
         if let Some(initial) = self.initial {
@@ -1951,8 +1960,8 @@ enum EntryPresentation {
     Preview,
 }
 
-#[derive(Default)]
 struct EntryProviderOptions {
+    registry: Arc<super::keymap::registry::Registry>,
     host: Option<WindowRef>,
     presentation: EntryPresentation,
     picker: Option<super::buffer::PickerRows>,
@@ -1960,6 +1969,27 @@ struct EntryProviderOptions {
     root_policy: Option<super::root_policy::RootPolicy>,
     invocation: EntryInvocation,
     pick_startup: Option<PickStartup>,
+}
+
+impl EntryProviderOptions {
+    fn new(registry: Arc<super::keymap::registry::Registry>) -> Self {
+        Self {
+            registry,
+            host: None,
+            presentation: EntryPresentation::default(),
+            picker: None,
+            preview_parent: None,
+            root_policy: None,
+            invocation: EntryInvocation::default(),
+            pick_startup: None,
+        }
+    }
+}
+#[cfg(test)]
+impl Default for EntryProviderOptions {
+    fn default() -> Self {
+        Self::new(Arc::new(super::keymap::registry::Registry::default()))
+    }
 }
 
 pub(super) struct EntryWindow {
@@ -2287,6 +2317,10 @@ impl EntryWindow {
         self.query = query;
         self
     }
+    pub(super) fn registry(&self) -> Option<&Arc<super::keymap::registry::Registry>> {
+        self.preview.registry()
+    }
+
     pub(super) fn set_registry(&mut self, registry: Arc<super::keymap::registry::Registry>) {
         self.preview.set_registry(registry);
     }
@@ -2360,6 +2394,9 @@ impl EntryWindow {
             None,
         );
         next.set_source_layout(self.preview.source_layout());
+        if let Some(registry) = self.registry() {
+            next.set_registry(registry.clone());
+        }
         next.buffer = self.buffer.clone();
         next.delivered_refresh_generation = self.delivered_refresh_generation;
         next.query = self.query.clone();
@@ -2613,6 +2650,7 @@ impl EntryWindow {
 
     fn projection_request(&self) -> ProjectionRequest {
         ProjectionRequest {
+            catalog: self.registry().map(|registry| registry.modes.clone()),
             snapshot: self.snapshot.clone(),
             revision: self.revision,
             generation: self.projection_generation,
@@ -3040,7 +3078,10 @@ impl EntryWindow {
             .map_or((self.root(), true), |(path, directory)| {
                 (path.as_path(), *directory)
             });
-        crate::mode::listing_icon(path, directory)
+        self.registry()
+            .expect("entry belongs to a session")
+            .modes
+            .listing_icon(path, directory)
     }
 
     pub(super) fn modeline_resource_path(&self) -> Option<&Path> {
@@ -3197,7 +3238,7 @@ impl EntryWindow {
         if !self.root_segments.hover_at(column) {
             return false;
         }
-        let icon = crate::mode::listing_icon(self.snapshot.root(), true);
+        let icon = self.buffer.mode.icon().in_listing();
         if let Some(row) = self.projection.rows.first_mut() {
             row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
         }
@@ -3270,7 +3311,7 @@ impl EntryWindow {
                         .as_ref()
                         .is_some_and(|(path, directory)| *directory && path == self.snapshot.root())
             }) {
-                let icon = crate::mode::listing_icon(self.snapshot.root(), true);
+                let icon = self.buffer.mode.icon().in_listing();
                 let shift = self.root_path.text[..self.root_path.basename_start]
                     .chars()
                     .count();
@@ -5121,7 +5162,7 @@ fn prepare_entry_preview_with_parent(
         presentation: EntryPresentation::Preview,
         picker: Some(request.picker),
         preview_parent: parent,
-        ..EntryProviderOptions::default()
+        ..EntryProviderOptions::new(request.registry.clone())
     };
     let size = ScreenSize {
         width: request.width,
@@ -5278,6 +5319,7 @@ fn prepare_loaded_entry_provider(
             pair.entries.height.max(1),
             pair.entries.width,
             selected,
+            Some(&entries.registry().expect("assembled session context").modes),
             permit,
         )
     })?;
@@ -5354,6 +5396,7 @@ fn load_project_entries(
 /// Private discovery and metadata jobs are cancelled before the ticket is kept;
 /// a foreground fresh load supplies their authoritative replacements.
 pub(super) fn prepare_speculative_project(
+    registry: Arc<super::keymap::registry::Registry>,
     file_location: &Path,
     navigation: Option<&crate::resource::NavigationContext>,
     size: ScreenSize,
@@ -5370,7 +5413,7 @@ pub(super) fn prepare_speculative_project(
         EntryPolicy::default(),
         EntryProviderOptions {
             root_policy,
-            ..EntryProviderOptions::default()
+            ..EntryProviderOptions::new(registry.clone())
         },
         size,
         1,
@@ -5438,6 +5481,7 @@ fn prepare_speculative_load(
 }
 
 pub(super) fn prepare_speculative_directories(
+    registry: Arc<super::keymap::registry::Registry>,
     key: speculative::DirectoryKey,
     permit: &WorkerPermit,
 ) -> Result<speculative::RawProducts, String> {
@@ -5466,7 +5510,7 @@ pub(super) fn prepare_speculative_directories(
         let options = EntryProviderOptions {
             root_policy: key.root_policy.clone(),
             invocation: key.invocation,
-            ..EntryProviderOptions::default()
+            ..EntryProviderOptions::new(registry.clone())
         };
         if let Ok(Some(product)) = prepare_speculative_load(
             source,
@@ -5487,6 +5531,7 @@ pub(super) fn prepare_speculative_directories(
 
 #[allow(clippy::too_many_arguments)] // Both roots use the same worker and freshness proof.
 fn prepare_project_provider(
+    registry: Arc<super::keymap::registry::Registry>,
     mode: &'static MajorMode,
     file_location: &Path,
     navigation: Option<&crate::resource::NavigationContext>,
@@ -5515,7 +5560,7 @@ fn prepare_project_provider(
         EntryProviderOptions {
             host: Some(host),
             root_policy,
-            ..EntryProviderOptions::default()
+            ..EntryProviderOptions::new(registry.clone())
         },
         size,
         warmed,
@@ -5617,6 +5662,7 @@ fn assemble_entry_provider(
     size: ScreenSize,
 ) -> Result<(BufferKey, Buffer), String> {
     let EntryProviderOptions {
+        registry,
         presentation,
         picker,
         preview_parent,
@@ -5653,6 +5699,7 @@ fn assemble_entry_provider(
         entries.configure_pick_startup(startup);
     }
     app.entries = Some(entries);
+    app.configure_registry(registry);
     if let Some(picker) = picker {
         super::buffer::PickerPanel::set_picker(&mut app, Some(picker));
     }
@@ -5670,6 +5717,7 @@ fn assemble_entry_provider(
 }
 
 fn prepare_seed_provider(
+    registry: Arc<super::keymap::registry::Registry>,
     source: &'static dyn EntrySource,
     mode: &'static MajorMode,
     root: &Path,
@@ -5688,7 +5736,7 @@ fn prepare_seed_provider(
         EntryProviderOptions {
             invocation: EntryInvocation::Launcher,
             pick_startup: pick_startup.cloned(),
-            ..EntryProviderOptions::default()
+            ..EntryProviderOptions::new(registry.clone())
         },
         size,
     )?;
@@ -5754,6 +5802,7 @@ impl Opening {
         let mode = launch.mode;
         let source = mode.entries()?;
         let origin = nav.key();
+        let registry = nav.registry.clone();
         let window = nav.selected_window_ref();
         let requested_root = match &launch.root {
             EntryRootStart::Project => launch.invocation_directory.clone(),
@@ -5791,7 +5840,7 @@ impl Opening {
                         root_policy,
                         invocation: EntryInvocation::Launcher,
                         pick_startup: launch.pick_startup.clone(),
-                        ..EntryProviderOptions::default()
+                        ..EntryProviderOptions::new(registry.clone())
                     },
                     size,
                     permit,
@@ -5819,6 +5868,7 @@ impl Opening {
     ) -> Option<Self> {
         let source = mode.entries()?;
         let origin = nav.key();
+        let registry = nav.registry.clone();
         let window = nav.selected_window_ref();
         let requested_root = root.clone();
         Some(Self {
@@ -5838,7 +5888,7 @@ impl Opening {
                     EntryProviderOptions {
                         host: Some(window),
                         invocation,
-                        ..EntryProviderOptions::default()
+                        ..EntryProviderOptions::new(registry.clone())
                     },
                     size,
                     permit,
@@ -5862,6 +5912,7 @@ impl Opening {
     ) -> Option<Self> {
         mode.entries()?;
         let origin = nav.key();
+        let registry = nav.registry.clone();
         let window = nav.selected_window_ref();
         let file_location = nav.location().path;
         let navigation = nav.filesystem_navigation_context();
@@ -5887,6 +5938,7 @@ impl Opening {
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 prepare_project_provider(
+                    registry,
                     mode,
                     &file_location,
                     navigation.as_deref(),
@@ -5928,6 +5980,7 @@ impl Opening {
             None
         };
         let origin = nav.key();
+        let registry = nav.registry.clone();
         let window = nav.selected_window_ref();
         let requested_root = root.clone();
         let job_policy = root_policy.clone();
@@ -5963,7 +6016,7 @@ impl Opening {
                         host: Some(window),
                         root_policy: job_policy,
                         invocation,
-                        ..EntryProviderOptions::default()
+                        ..EntryProviderOptions::new(registry.clone())
                     },
                     size,
                     warmed,

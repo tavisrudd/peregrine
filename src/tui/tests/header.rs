@@ -400,8 +400,15 @@ fn mark_picker_context_shows_link_labels() {
         &crate::tui::source_line_offsets(source),
         &crate::mode::ORG_MODE,
     );
-    let (_, _, context) =
-        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 80, true, true, 1);
+    let (_, _, context) = crate::tui::mark_picker::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        80,
+        true,
+        true,
+        1,
+    );
     assert_eq!(context, "Top card");
 }
 

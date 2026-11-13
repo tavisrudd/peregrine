@@ -1,3 +1,13 @@
+impl super::AuxiliaryPreview {
+    pub(in crate::tui) fn for_test(options: super::PreviewOptions) -> Self {
+        let mut preview = Self::new(options);
+        preview.set_registry(std::sync::Arc::new(
+            super::super::keymap::registry::Registry::default(),
+        ));
+        preview
+    }
+}
+
 use super::*;
 use std::borrow::Cow;
 
@@ -256,7 +266,7 @@ fn preview_timing_requires_exact_paint_and_flush_and_preserves_missing_cause() {
         .unwrap()
         .buffer;
     let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.set_timing_owner(host);
     let first = target("timed-first");
     let second = target("timed-second");
@@ -425,7 +435,7 @@ fn publication_requires_the_committed_current_selection_and_reports_real_changes
         .buffer;
     let layout = nav.app.frame_layout();
     let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let first = target("publication-first");
     assert!(preview.select_in(first.clone(), allocation));
     assert!(!preview.select_in(first, allocation));
@@ -461,7 +471,7 @@ fn allocated_error_and_empty_body_revoke_provider_pointer_authority() {
         .buffer;
     let layout = nav.app.frame_layout();
     let allocation = super::super::window::AuxiliaryAllocation::inset(layout.rects.body);
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select_in(long_target("inset-error"), allocation);
     preview.settle_for_test();
     preview.stage_allocated(owner, layout, allocation);
@@ -567,7 +577,7 @@ fn auxiliary_wheel_requires_committed_geometry_and_keeps_provider_provisional() 
         .runtime()
         .unwrap()
         .buffer;
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::LINK_COMPANION);
     preview.select(long_target("passive-scroll"), 80, 20);
     settle(&mut preview);
     let layout = preview.frame_layout().unwrap();
@@ -650,7 +660,7 @@ fn auxiliary_wheel_requires_committed_geometry_and_keeps_provider_provisional() 
 #[test]
 fn unrelated_rebound_command_does_not_admit_or_open_preview() {
     let mut nav = pointer_host();
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(long_target("rebound-preview"), 80, 20);
     settle(&mut preview);
     let layout = paint_auxiliary(&mut preview, &nav, 1);
@@ -678,7 +688,7 @@ fn unrelated_rebound_command_does_not_admit_or_open_preview() {
 #[test]
 fn unused_preview_presentation_bookkeeping_does_not_allocate() {
     let nav = pointer_host();
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(long_target("unused-pointer-preview"), 80, 20);
     settle(&mut preview);
     let layout = paint_auxiliary(&mut preview, &nav, 1);
@@ -704,7 +714,7 @@ fn unused_preview_presentation_bookkeeping_does_not_allocate() {
 fn auxiliary_wheel_resets_before_acceptance_and_cached_revisit() {
     use super::super::keymap::Command;
     let mut nav = pointer_host();
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let first = long_target("wheel-first");
     let second = long_target("wheel-second");
     preview.select(first.clone(), 80, 20);
@@ -904,7 +914,7 @@ fn source_preview_receives_session_defaults_before_first_publication() {
     };
     for style in [Style::Off, Style::Character, Style::Indented] {
         let defaults = Defaults { style };
-        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
         preview.set_source_layout(defaults);
         preview.select(selected.clone(), 30, 10);
         settle(&mut preview);
@@ -949,7 +959,7 @@ fn suspended_source_preview_resumes_same_snapshot_and_syntax_without_rereading()
             }),
             search: None,
         };
-        let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+        let mut preview = AuxiliaryPreview::for_test(PreviewOptions::LINK_COMPANION);
         let clock = preview.engine.inject_clock();
         preview.select(selected.clone(), 80, 20);
         settle(&mut preview);
@@ -1075,7 +1085,7 @@ fn suspended_source_preview_resumes_same_snapshot_and_syntax_without_rereading()
 #[test]
 fn suspended_preview_revokes_and_restores_mode_provider_lifecycle() {
     use std::sync::atomic::Ordering;
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::LINK_COMPANION);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::LINK_COMPANION);
     let selected = target("mode-provider-resume");
     preview.select(selected.clone(), 80, 20);
     settle(&mut preview);
@@ -1129,7 +1139,7 @@ fn passive_companion_rejects_ready_superseded_publication_while_picker_follows()
         (PreviewOptions::LINK_COMPANION, false),
         (PreviewOptions::FIND_FILE, true),
     ] {
-        let mut preview = AuxiliaryPreview::new(options);
+        let mut preview = AuxiliaryPreview::for_test(options);
         let old = target("superseded-ready");
         let current = target("current-intent");
         preview.select(old.clone(), 80, 20);
@@ -1152,7 +1162,7 @@ fn passive_companion_rejects_ready_superseded_publication_while_picker_follows()
 
 #[test]
 fn a_finished_old_selection_cannot_publish_or_be_accepted() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let old = target("old-selection");
     let current = target("current-selection");
     preview.select(old.clone(), 80, 20);
@@ -1171,7 +1181,7 @@ fn a_finished_old_selection_cannot_publish_or_be_accepted() {
 
 #[test]
 fn resize_invalidates_ready_and_inflight_geometry() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let selected = target("resized-preview");
     preview.select(selected.clone(), 80, 20);
     preview.engine.worker.as_ref().unwrap().wait_finished();
@@ -1188,7 +1198,7 @@ fn resize_invalidates_ready_and_inflight_geometry() {
 
 #[test]
 fn cancelling_releases_ready_and_completed_worker_candidates() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let selected = target("cancelled-preview");
     preview.select(selected.clone(), 80, 20);
     preview.engine.worker.as_ref().unwrap().wait_finished();
@@ -1216,7 +1226,7 @@ fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
     }
     let mut reader = trace::start_session(256, 64, Instant::now()).unwrap();
     let nav = pointer_host();
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.set_timing_owner(nav.selected_window_ref());
     preview.clock_for_test();
     preview.select(target("prefetch-origin"), 80, 20);
@@ -1356,7 +1366,7 @@ fn prefetch_uses_shared_admission_and_preserves_prepared_rows() {
 
 #[test]
 fn speculative_slots_share_eviction_and_idle_attempts_are_finite() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     for index in 0..6 {
         preview.select(target(&format!("kept-{index}")), 80, 20);
         settle(&mut preview);
@@ -1424,7 +1434,7 @@ fn revoked_speculation_cannot_adopt_or_evict_current_providers() {
         "owner",
         "selection",
     ] {
-        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
         preview.select(target("current"), 80, 20);
         settle(&mut preview);
         let neighbour = target("obsolete");
@@ -1474,7 +1484,7 @@ fn revoked_speculation_cannot_adopt_or_evict_current_providers() {
             "{invalidation}"
         );
     }
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(target("cancel-origin"), 80, 20);
     settle(&mut preview);
     let gate = new_test_gate();
@@ -1519,7 +1529,7 @@ fn changed_kept_preview_reloads_from_disk() {
     let mut first = target("file");
     first.key = (scratch.path().join("a.org"), None);
     first.text = None;
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let clock = preview.engine.inject_clock();
     preview.select(first.clone(), 80, 20);
     settle(&mut preview);
@@ -1616,7 +1626,7 @@ fn cancelled_validation_cannot_publish_old_selection() {
     let mut first = target("file");
     first.key = (scratch.path().join("a.org"), None);
     first.text = None;
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let clock = preview.engine.inject_clock();
     preview.select(first.clone(), 80, 20);
     settle(&mut preview);
@@ -1743,7 +1753,7 @@ fn changed_buried_preview_reloads_from_disk() {
 
 #[test]
 fn changing_selection_retains_the_displayed_provider_and_reuses_its_load() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let first = target("retained-first");
     let second = target("retained-second");
     preview.select(first.clone(), 80, 20);
@@ -1771,7 +1781,7 @@ fn changing_selection_retains_the_displayed_provider_and_reuses_its_load() {
 
 #[test]
 fn resizing_refits_the_same_provider_without_reloading() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let selected = target("retained-resize");
     preview.select(selected.clone(), 80, 20);
     settle(&mut preview);
@@ -1805,7 +1815,7 @@ fn resizing_refits_the_same_provider_without_reloading() {
 
 #[test]
 fn first_selected_candidate_holds_an_empty_pane_until_it_is_complete() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     assert!(!preview.holding_frame());
     let selected = target("first-complete-candidate");
     preview.select(selected.clone(), 54, 14);
@@ -1822,7 +1832,7 @@ fn first_selected_candidate_holds_an_empty_pane_until_it_is_complete() {
 
 #[test]
 fn asynchronous_readiness_releases_loads_and_retains_visible_refit_holds() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     assert_eq!(preview.readiness(), PreviewReadiness::Synchronous);
     preview.set_readiness(PreviewReadiness::Asynchronous);
     let first = target("asynchronous-first");
@@ -1859,7 +1869,7 @@ fn asynchronous_readiness_releases_loads_and_retains_visible_refit_holds() {
 
 #[test]
 fn asynchronous_clear_releases_the_next_candidate_without_a_provider() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.set_readiness(PreviewReadiness::Asynchronous);
     let first = target("asynchronous-clear-first");
     preview.select(first.clone(), 54, 14);
@@ -1887,7 +1897,7 @@ fn asynchronous_clear_releases_the_next_candidate_without_a_provider() {
     assert!(!preview.holding_frame());
     assert!(preview.ready_for(&second));
     // A synchronous preview never starts the asynchronous grace.
-    let mut synchronous = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut synchronous = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     synchronous.select(target("synchronous-no-grace"), 54, 14);
     assert!(synchronous.load_started.is_none());
     assert!(synchronous.holding_frame());
@@ -1896,7 +1906,7 @@ fn asynchronous_clear_releases_the_next_candidate_without_a_provider() {
 
 #[test]
 fn a_completed_non_waking_load_is_adopted_without_another_frame_interval() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.set_frame_interval(Duration::from_secs(10));
     let first = target("paced-first");
     let second = target("paced-second");
@@ -1914,7 +1924,7 @@ fn a_completed_non_waking_load_is_adopted_without_another_frame_interval() {
 #[test]
 #[ignore = "pinned per-thread instruction comparison; run retained native tests"]
 fn c905_preview_idle_pass_profile() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(target("idle-preview"), 170, 48);
     settle(&mut preview);
     profile_idle_pass("auxiliary", || {
@@ -1926,7 +1936,7 @@ fn c905_preview_idle_pass_profile() {
 
 #[test]
 fn settled_auxiliary_skips_readiness_work_until_resize() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let selected = target("settled-proof");
     preview.select(selected.clone(), 100, 30);
     settle(&mut preview);
@@ -1950,7 +1960,7 @@ fn settled_auxiliary_skips_readiness_work_until_resize() {
 
 #[test]
 fn auxiliary_warm_idle_poll_does_not_allocate() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(target("allocation-preview"), 80, 20);
     settle(&mut preview);
     for _ in 0..8 {
@@ -1966,7 +1976,7 @@ fn auxiliary_warm_idle_poll_does_not_allocate() {
 
 #[test]
 fn staged_document_rows_prevent_publication_even_after_the_style_bound() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(target("pending-document-geometry"), 80, 20);
     settle(&mut preview);
     let Placement::Auxiliary { shown, .. } = &mut preview.engine.placement else {
@@ -2005,7 +2015,7 @@ fn source_resize_waits_for_expanded_syntax_before_readiness() {
         preparation: None,
         search: None,
     };
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let clock = preview.engine.inject_clock();
     preview.select(selected.clone(), 80, 10);
     settle(&mut preview);
@@ -2124,7 +2134,7 @@ fn prepared_target_cache_requires_matching_producer_revision_and_options() {
         }));
         target
     };
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     let first = make(identity);
     preview.select(first.clone(), 80, 20);
     settle(&mut preview);
@@ -2275,7 +2285,7 @@ fn cached_occurrences_reuse_resource_and_preparation_then_land_exactly() {
             stamp: resource.file_stamp.clone().unwrap(),
             byte,
         });
-        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
         preview.select(first.clone(), 80, 20);
         settle(&mut preview);
         let original = preview
@@ -2376,7 +2386,7 @@ fn retained_invalid_occurrence_fails_and_changed_stamp_reloads() {
         &resource,
         resource.text().unwrap().find("first").unwrap(),
     );
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(first.clone(), 80, 20);
     settle(&mut preview);
     let original = preview
@@ -2595,7 +2605,7 @@ fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new
                 scope: MatchScope::Line,
             }))),
         };
-        let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+        let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
         preview.select(selected.clone(), 80, 20);
         settle(&mut preview);
         let original = preview
@@ -2739,7 +2749,7 @@ fn loaded_document_content_previews_paint_first_frame_and_reuse_provider_for_new
 }
 #[test]
 fn displayed_query_preparation_failure_reports_once_without_reloading_provider() {
-    let mut preview = AuxiliaryPreview::new(PreviewOptions::FIND_FILE);
+    let mut preview = AuxiliaryPreview::for_test(PreviewOptions::FIND_FILE);
     preview.select(target("query-failure"), 80, 20);
     settle(&mut preview);
     let Placement::Auxiliary {

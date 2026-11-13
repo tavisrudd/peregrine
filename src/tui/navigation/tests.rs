@@ -2998,6 +2998,45 @@ fn following_a_link_back_keeps_the_buried_folds_and_drawers() {
 }
 
 #[test]
+fn registered_markdown_links_and_buried_returns_keep_mode_anchors() {
+    let files = Files::new("registered-markdown-link");
+    let path = files.root.join("target.derived");
+    let raw = "# First\nFirst body.\n# Remote Heading\nRemote body.\n";
+    fs::write(&path, raw).unwrap();
+    let (keymap, _, mode) =
+        super::super::keymap::registry::registered_mode_keymap_for(&crate::mode::MARKDOWN_MODE);
+    let registry = keymap.registry().clone();
+    let mut nav = navigation_at(&files.a);
+    nav.registry = registry.clone();
+    nav.app.configure_registry(registry.clone());
+    let link = files.link(&path, Some("#remote-heading"));
+    let (prepared, goal) = registry.load_document_goal(&link, None).unwrap();
+    assert!(std::ptr::eq(prepared.document.mode(), mode));
+    assert!(matches!(
+        goal,
+        Some(InitialTarget::Jump(JumpTarget::Line(3)))
+    ));
+    nav.follow_now(&link).unwrap();
+    assert!(std::ptr::eq(nav.major_mode(), mode));
+    assert_eq!(nav.app.cursor, heading_row(&nav.app, "Remote Heading"));
+    // Starting directly in the derived buffer covers land_buried's source=None case.
+    let document = nav.app.buffer.prepared_document().clone();
+    let mut nav = Navigation::new_resource(
+        registry,
+        App::from_document(&document, &path, WIDTH, HEIGHT),
+        None,
+        false,
+        (path.clone(), None),
+        false,
+    );
+    assert!(nav.switched_source.is_none());
+    nav.follow_now(&files.link(&files.a, None)).unwrap();
+    nav.follow_now(&link).unwrap();
+    assert!(std::ptr::eq(nav.major_mode(), mode));
+    assert_eq!(nav.app.cursor, heading_row(&nav.app, "Remote Heading"));
+}
+
+#[test]
 fn bury_at_the_starting_file_goes_back_while_there_is_history() {
     let files = Files::new("root-quit");
     let mut nav = navigation_at(&files.a);

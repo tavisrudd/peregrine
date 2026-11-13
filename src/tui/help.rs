@@ -669,7 +669,10 @@ fn about(
     hosted_sections: Option<&[&str]>,
     registered_sections: &[&str],
 ) -> OrgNode {
-    let help_mode = crate::mode::mode_for(Path::new(crate::mode::HELP_PATH));
+    let help_mode = keymap
+        .registry()
+        .modes
+        .mode_for(Path::new(crate::mode::HELP_PATH));
     let key = |command| keys_of(keymap, help_mode, command);
     let mut node = OrgNode::new(None, "About this buffer");
     let what = if hosted_sections.is_some() {

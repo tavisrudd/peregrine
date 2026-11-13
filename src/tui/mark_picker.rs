@@ -32,7 +32,7 @@ use super::{
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, Projection},
-    mode::{mode_for, MajorMode},
+    mode::MajorMode,
     paths::display_path,
     render::{document_title, render_view_with_source_highlighting, visible_width, TodoKeywords},
 };
@@ -79,6 +79,7 @@ pub(super) enum Action {
 }
 
 pub(super) struct MarkPicker {
+    registry: Arc<super::keymap::registry::Registry>,
     pub(super) candidates: Vec<FileMark>,
     pub(super) labels: Vec<MarkLabel>,
     /// The theme generation of the labels' `colored` rows.
@@ -557,6 +558,7 @@ fn mark_location(saved: &FileMark) -> String {
 }
 
 pub(super) fn mark_picker_row_label(
+    catalog: &crate::mode::Catalog,
     saved: &FileMark,
     label: &MarkLabel,
     width: usize,
@@ -596,7 +598,7 @@ pub(super) fn mark_picker_row_label(
     let path = modeline_file_label(
         &display_path(&saved.path),
         path_budget,
-        mode_for(&saved.path).document().is_some(),
+        catalog.mode_for(&saved.path).document().is_some(),
     );
     (
         format!("{path}{suffix}"),
@@ -925,10 +927,14 @@ impl MarkPicker {
     /// scoped buffer's marks (`g m`), or every mark outside a buffer the
     /// session generates, such as `*log*` or `*help*` (`r`). Those marks stay
     /// in the global ring; `r` only does not list them.
-    fn in_ring(scope: Option<&BufferKey>, saved: &FileMark) -> bool {
+    fn in_ring(
+        catalog: &crate::mode::Catalog,
+        scope: Option<&BufferKey>,
+        saved: &FileMark,
+    ) -> bool {
         match scope {
             Some(key) => saved.path == key.0 && saved.revision == key.1,
-            None => !mode_for(&saved.path).is_generated(),
+            None => !catalog.mode_for(&saved.path).is_generated(),
         }
     }
 
@@ -968,7 +974,7 @@ impl MarkPicker {
         let scope = (ring == Ring::Buffer).then(|| current.clone());
         let in_scope: Vec<bool> = candidates
             .iter()
-            .map(|saved| Self::in_ring(scope.as_ref(), saved))
+            .map(|saved| Self::in_ring(&nav.registry.modes, scope.as_ref(), saved))
             .collect();
         // A buffer on screen that is no file on disk, such as `*log*`, has
         // only the text in memory.
@@ -992,10 +998,9 @@ impl MarkPicker {
         // Parsed current documents go through the label worker with their
         // retained text, mode and drawer policy, never a second file read.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        let has_current_marks = candidates
-            .iter()
-            .enumerate()
-            .any(|(index, saved)| in_scope[index] && Self::in_ring(Some(&current), saved));
+        let has_current_marks = candidates.iter().enumerate().any(|(index, saved)| {
+            in_scope[index] && Self::in_ring(&nav.registry.modes, Some(&current), saved)
+        });
         let mut pending: PendingMarkFiles = HashMap::new();
         if has_current_marks {
             if nav.major_mode().document().is_none() {
@@ -1071,6 +1076,7 @@ impl MarkPicker {
             })
         });
         let mut picker = Self {
+            registry: nav.registry.clone(),
             candidates,
             labels,
             labels_theme: super::faces::generation(),
@@ -1255,6 +1261,7 @@ impl MarkPicker {
             }
             let label = &self.labels[index];
             let (location, line, context) = mark_picker_row_label(
+                &self.registry.modes,
                 &self.candidates[index],
                 label,
                 width.saturating_sub(1),

@@ -17,7 +17,7 @@ use super::{
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
 use crate::file_link::map_path;
-use crate::mode::{mode_for, SessionData};
+use crate::mode::{builtin_mode_for, SessionData};
 use crate::paths::display_home_path;
 use crate::platform::ffi::OsStrExt;
 use crossterm::event::{Event, KeyEventKind};
@@ -528,7 +528,7 @@ impl FilePicker {
         // generator makes the text the preview copies, at the data version
         // the shown buffer then keeps, and it opens at its end when its
         // newest data is there.
-        let generator = mode_for(&path).generator();
+        let generator = builtin_mode_for(&path).generator();
         let text = generator.map(|generator| {
             nav.note_generated(&path, generator.version(session));
             Arc::new(generator.content(session))
@@ -1251,7 +1251,7 @@ impl FilePicker {
                 glyph,
                 face: icon_face,
                 ..
-            } = mode_for(path).icon();
+            } = builtin_mode_for(path).icon();
             let presentation = ResponsivePolicy::file_icon(IconLabelRequest {
                 allocated_columns: width,
                 glyph_cells: visible_width(glyph),
@@ -1336,7 +1336,7 @@ fn candidate_label_for_relative(path: &Path, relative: &Path) -> String {
     if let Some(name) = crate::paths::stdin_name(path) {
         return name;
     }
-    if let Some(name) = mode_for(path).buffer_name(path) {
+    if let Some(name) = builtin_mode_for(path).buffer_name(path) {
         return name;
     }
     display_home_path(relative)

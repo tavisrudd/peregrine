@@ -48,7 +48,13 @@ impl EntrySnapshot for Snapshot {
             indices: Vec::new(),
             visits: 0,
         })
-        .project(budget, 54, selected, permit)
+        .project(
+            budget,
+            54,
+            selected,
+            Some(&crate::mode::Catalog::BUILTIN),
+            permit,
+        )
     }
     fn prepare_query(
         self: Arc<Self>,
@@ -77,9 +83,16 @@ impl EntryQuery for Query {
         budget: usize,
         columns: usize,
         selected: Option<&Path>,
+        _catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
-        let mut projection = self.0.project(budget, columns, selected, permit)?;
+        let mut projection = self.0.project(
+            budget,
+            columns,
+            selected,
+            Some(&crate::mode::Catalog::BUILTIN),
+            permit,
+        )?;
         projection.rows.truncate(budget);
         Ok(projection)
     }
@@ -92,6 +105,9 @@ fn window() -> EntryWindow {
         EntryPolicy::default(),
         None,
     );
+    window.set_registry(Arc::new(
+        super::super::super::keymap::registry::Registry::default(),
+    ));
     window.size = (54, 1);
     window.schedule();
     window
@@ -219,7 +235,13 @@ fn indicator_preparation_allocations_follow_visible_rows() {
             indices: Vec::new(),
             visits: 0,
         }
-        .project(count, 54, None, &WorkerPermit::for_test())
+        .project(
+            count,
+            54,
+            None,
+            Some(&crate::mode::Catalog::BUILTIN),
+            &WorkerPermit::for_test(),
+        )
         .unwrap();
         let mut prepared = Prepared::new(0, projection);
         let original: Vec<_> = prepared

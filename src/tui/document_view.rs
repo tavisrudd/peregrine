@@ -320,7 +320,21 @@ impl App {
             crate::document::Escapes::Dropped,
         )
         .expect("static document preparation");
-        Self::from_prepared(&prepared, path, width, height)
+        Self::from_prepared(&prepared, path, width, height).with_test_session()
+    }
+    #[cfg(test)]
+    pub(in crate::tui) fn with_test_session(mut self) -> Self {
+        self.configure_registry(Arc::new(super::keymap::registry::Registry::default()));
+        self
+    }
+    #[cfg(test)]
+    pub(in crate::tui) fn from_test_document(
+        document: &OutlineDocument,
+        path: &Path,
+        width: usize,
+        height: usize,
+    ) -> Self {
+        Self::from_document(document, path, width, height).with_test_session()
     }
     pub(super) fn placeholder(path: &Path, width: usize, height: usize) -> Self {
         let document = OutlineDocument::from_projection(

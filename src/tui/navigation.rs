@@ -51,7 +51,9 @@ use windows::{AttachedWindow, WindowState};
 
 use crate::document::OutlineDocument;
 use crate::folds::Folds;
-use crate::mode::{mode_for, MajorMode, SessionData};
+#[cfg(test)]
+use crate::mode::mode_for;
+use crate::mode::{MajorMode, SessionData};
 use crate::paths::{resolve_input_path, DuplicateId, Resolved};
 #[cfg(test)]
 use std::fs;
@@ -1264,12 +1266,6 @@ impl super::visit_ring::RingEntry for FileMark {
     }
 }
 
-/// Special buffers whose text the session generates, such as `*log*`.
-/// They are dropped when left and generated again when shown.
-fn is_generated(path: &Path) -> bool {
-    mode_for(path).is_generated()
-}
-
 /// Rebuilds a shown generated buffer from the text `generate` makes. Point
 /// at the last line follows the new tail, as in Emacs's `*Messages*`;
 /// elsewhere it keeps its row. Folds are kept while the old text is still a
@@ -2009,8 +2005,9 @@ impl Navigation {
                 return;
             };
             let work_key = key.clone();
+            let registry = self.registry.clone();
             self.entry_prefetch.prepare_directories(key, move |permit| {
-                super::entry_view::prepare_speculative_directories(work_key, permit)
+                super::entry_view::prepare_speculative_directories(registry, work_key, permit)
             });
             return;
         }
@@ -2030,8 +2027,10 @@ impl Navigation {
         }
         let file_location = self.location().path;
         let navigation = self.filesystem_navigation_context();
+        let registry = self.registry.clone();
         self.entry_prefetch.prepare(key, move |permit| {
             super::entry_view::prepare_speculative_project(
+                registry,
                 &file_location,
                 navigation.as_deref(),
                 size,
@@ -2062,7 +2061,10 @@ impl Navigation {
     pub(super) fn shows_transient(&self) -> bool {
         // The buffer's mode, not the window's: a picker preview may be on
         // screen in its place.
-        mode_for(&self.current_path).is_transient()
+        self.registry
+            .modes
+            .mode_for(&self.current_path)
+            .is_transient()
     }
 
     pub(super) fn permits_split(&self) -> bool {
@@ -3053,7 +3055,7 @@ impl Navigation {
         height: usize,
     ) {
         super::interaction_context::requested_destination(path);
-        let mode = mode_for(path);
+        let mode = self.registry.modes.mode_for(path);
         let Some(generator) = mode.generator() else {
             return;
         };
@@ -4315,7 +4317,7 @@ impl Navigation {
             .entries
             .as_ref()
             .is_some_and(super::entry_view::EntryWindow::launcher_invocation);
-        let landing = !self.is_virtual() && !is_generated(&key.0);
+        let landing = !self.is_virtual() && !self.registry.modes.mode_for(&key.0).is_generated();
         if !self.switch_buffer(key, next, Leave::FORWARD) {
             return false;
         }
@@ -4877,7 +4879,7 @@ fn land_buried(
                 Some(source) => link_target(link, raw, source)?,
                 None => {
                     let source =
-                        OutlineDocument::from_source(mode_for(&link.path), raw, &link.path);
+                        OutlineDocument::from_source(app.buffer.major_mode(), raw, &link.path);
                     link_target(link, raw, &source)?
                 }
             }
@@ -4932,11 +4934,16 @@ fn document_goal_from_envelope(
 /// Resolve a link's search target in the file `raw` whose document is
 /// `source`. The mode's own anchors (Markdown heading slugs) come first,
 /// then the Org search in the projected text.
-fn link_target(link: &FileLink, raw: &str, source: &str) -> io::Result<Option<InitialTarget>> {
+fn link_target(
+    link: &FileLink,
+    raw: &str,
+    source: &OutlineDocument,
+) -> io::Result<Option<InitialTarget>> {
     let Some(search) = &link.search else {
         return Ok(None);
     };
-    let anchor = mode_for(&link.path)
+    let anchor = source
+        .mode()
         .document()
         .and_then(|document| document.anchor_line(raw, search));
     Ok(Some(anchor.map_or_else(

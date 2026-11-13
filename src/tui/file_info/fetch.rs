@@ -87,7 +87,7 @@ pub(super) fn selection_info(path: &Path, permit: &WorkerPermit) -> Result<Selec
 }
 
 fn file_org_id(path: &Path) -> Option<String> {
-    if !crate::mode::mode_for(path).org_source() {
+    if !crate::mode::builtin_mode_for(path).org_source() {
         return None;
     }
     let mut bytes = Vec::new();

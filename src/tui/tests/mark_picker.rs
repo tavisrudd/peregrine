@@ -128,13 +128,27 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
         &crate::tui::source_line_offsets(source),
         &crate::mode::ORG_MODE,
     );
-    let (location, line, context) =
-        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 28, true, true, 1);
+    let (location, line, context) = crate::tui::mark_picker::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        28,
+        true,
+        true,
+        1,
+    );
     assert_eq!(location, "1");
     assert_eq!(line, "* Target");
     assert!(context.is_empty());
-    let (location, line, _) =
-        crate::tui::mark_picker::mark_picker_row_label(&saved, &label, 28, false, false, 0);
+    let (location, line, _) = crate::tui::mark_picker::mark_picker_row_label(
+        &crate::mode::Catalog::BUILTIN,
+        &saved,
+        &label,
+        28,
+        false,
+        false,
+        0,
+    );
     assert!(location.ends_with(":1"));
     assert!(!location.contains("/tmp/very/long/"));
     assert_eq!(line, "* Target");

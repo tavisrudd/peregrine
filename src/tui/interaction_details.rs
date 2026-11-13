@@ -728,7 +728,7 @@ pub(super) fn resource_label(original_len: u64, bytes: &[u8; 64], truncated: boo
     let display = match std::str::from_utf8(bytes) {
         Ok(text) if !truncated => {
             let path = std::path::Path::new(text);
-            let name = crate::mode::mode_for(path).buffer_name(path);
+            let name = crate::mode::builtin_mode_for(path).buffer_name(path);
             pere_text::sanitize_label(name.as_deref().unwrap_or(text)).into_owned()
         }
         Ok(text) => pere_text::sanitize_label(text).into_owned(),

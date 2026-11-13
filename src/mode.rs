@@ -106,6 +106,14 @@ pub(crate) struct Icon {
     /// Its face, and its entry name's, in a directory-mode listing.
     pub(crate) listing: FaceId,
 }
+impl Icon {
+    pub(crate) fn in_listing(self) -> Self {
+        Self {
+            face: self.listing,
+            ..self
+        }
+    }
+}
 
 impl MajorMode {
     /// A derived descriptor inherits every unfilled capability slot.
@@ -2425,25 +2433,20 @@ pub(crate) fn org_source_globs() -> Vec<String> {
 
 /// Listing presentation follows the same mode loader and icon descriptors;
 /// the returned icon's `face` is the listing face.
-pub(crate) fn listing_icon(path: &Path, directory: bool) -> Icon {
-    let icon = if directory {
-        DIRECTORY_MODE.icon()
-    } else {
-        mode_for(path).icon()
-    };
-    Icon {
-        face: icon.listing,
-        ..icon
-    }
+/// Reads only the built-in catalog; C1207 removes the remaining callers.
+pub(crate) fn builtin_listing_icon(path: &Path, directory: bool) -> Icon {
+    Catalog::BUILTIN.listing_icon(path, directory)
 }
 
 /// The major mode a buffer visiting `path` starts in.
-pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
+/// Reads only the built-in catalog; C1207 removes the remaining callers.
+pub(crate) fn builtin_mode_for(path: &Path) -> &'static MajorMode {
     Catalog::BUILTIN.mode_for(path)
 }
 
 /// Content declarations and signatures are interpreted only by the loader.
-pub(crate) fn mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
+/// Reads only the built-in catalog; C1207 removes the remaining callers.
+pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static MajorMode {
     Catalog::BUILTIN.mode_for_content(path, content)
 }
 
@@ -2459,6 +2462,15 @@ impl Catalog {
         modes: Vec::new(),
         rules: Vec::new(),
     };
+
+    pub(crate) fn listing_icon(&self, path: &Path, directory: bool) -> Icon {
+        let icon = if directory {
+            DIRECTORY_MODE.icon()
+        } else {
+            self.mode_for(path).icon()
+        };
+        icon.in_listing()
+    }
 
     pub(crate) fn modes(&self) -> impl Iterator<Item = &'static MajorMode> + Clone + '_ {
         MODES.iter().copied().chain(self.modes.iter().copied())
@@ -2736,12 +2748,26 @@ fn sniffed_binary(path: &Path) -> bool {
 }
 
 /// Resource metadata is interpreted by the mode loader, never by a view.
-pub(crate) fn mode_for_resource(
+/// Reads only the built-in catalog; C1207 removes the remaining callers.
+#[allow(dead_code)] // Explicit migration adapter retained for C1207; fixture callers remain.
+pub(crate) fn builtin_mode_for_resource(
     path: &std::path::Path,
     resource: &crate::resource::ResourceData,
 ) -> std::io::Result<&'static MajorMode> {
     Catalog::BUILTIN.mode_for_resource(path, resource)
 }
+
+#[cfg(test)]
+pub(crate) use builtin_mode_for_resource as mode_for_resource;
+
+#[cfg(test)]
+pub(crate) use builtin_mode_for_content as mode_for_content;
+
+#[cfg(test)]
+pub(crate) use builtin_mode_for as mode_for;
+
+#[cfg(test)]
+pub(crate) use builtin_listing_icon as listing_icon;
 
 #[cfg(test)]
 mod tests;

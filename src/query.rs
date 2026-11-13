@@ -1,6 +1,6 @@
 //! Read-only native queries. Modes supply structure; preparation owns evaluation.
 use crate::document::{LiteralSpan, Literals, Projection};
-use crate::mode::mode_for;
+use crate::mode::builtin_mode_for;
 use crate::org_node::{file_link, write_blocks, FileSpot, OrgBlock, OrgText};
 use crate::worker::WorkerPermit;
 use std::{
@@ -453,7 +453,7 @@ fn records(
         let member_mode = if canonical == host.path {
             mode
         } else {
-            mode_for(&canonical)
+            builtin_mode_for(&canonical)
         };
         let Some(capability) = member_mode.query_entries() else {
             continue;

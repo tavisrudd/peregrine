@@ -104,7 +104,9 @@ argument definitions and enables zoom after successful typed conversion.
   metadata, but must preserve the loaded source text byte for byte. Terminal
   sanitization remains a separate display step.
 
-The initial CLI resource transaction takes an explicit immutable mode snapshot.
+CLI stdin naming, preferred modes and initial resource loading share one
+explicit immutable mode-catalog snapshot.
+
 Interactive resource reads are methods on the session registry snapshot, whose
 catalog supplies the one filename/content selector. Ordinary disk, historical,
 provider and explicit-mode resources retain their existing admission rules.

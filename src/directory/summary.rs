@@ -316,7 +316,7 @@ pub(super) fn format(
     // the head of the chain whose spread directory the item belongs to.
     let mut stack = vec![(0, false, 0, 0)];
     // The face of directory names leading a joined row.
-    let directory_face = crate::mode::listing_icon(Path::new(""), true).face;
+    let directory_face = crate::mode::builtin_listing_icon(Path::new(""), true).face;
     let mut prefix_chain = Vec::with_capacity(128);
     let mut prefix_text = String::with_capacity(128 * 5 + 4);
     while let Some((entry, after_children, level, head)) = stack.pop() {
@@ -418,7 +418,7 @@ pub(super) fn format(
         use std::os::unix::ffi::OsStrExt;
         let basename =
             std::ffi::OsStr::from_bytes(&facts.names[facts.nodes[tree.source(tail)].name()]);
-        let icon = crate::mode::listing_icon(Path::new(basename), tree.is_dir(tail));
+        let icon = crate::mode::builtin_listing_icon(Path::new(basename), tree.is_dir(tail));
         // UTF-8 byte lengths bound the prefix, labels and icon. Connector
         // cells are derived only when a joined row fails this quick fit check.
         let label_budget = elision_label_budget(

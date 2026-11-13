@@ -114,10 +114,22 @@ fn entry_provider_narrows_only_proved_file_queries() {
         for width in [54, 100] {
             for selected in [None, Some(facts.root.join("entry-0000.rs"))] {
                 let actual = actual
-                    .project(12, width, selected.as_deref(), &permit)
+                    .project(
+                        12,
+                        width,
+                        selected.as_deref(),
+                        Some(&crate::mode::Catalog::BUILTIN),
+                        &permit,
+                    )
                     .unwrap();
                 let full = full
-                    .project(12, width, selected.as_deref(), &permit)
+                    .project(
+                        12,
+                        width,
+                        selected.as_deref(),
+                        Some(&crate::mode::Catalog::BUILTIN),
+                        &permit,
+                    )
                     .unwrap();
                 assert_eq!(
                     (

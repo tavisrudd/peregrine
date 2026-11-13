@@ -1927,7 +1927,7 @@ Tree-only views and viewport previews answer with their selected position.
   composited style, the face's own default attributes, then each layer's
   attributes for the face itself; their =DEFAULTS= entry restates the
   default-theme result (a test keeps them equal). The =directory-entry-*=
-  listing faces, returned by =mode::listing_icon= from each mode icon's
+  listing faces, returned by =Catalog::listing_icon= from each mode icon's
   =listing= face, inherit the mode-line icon faces and =link= this way.
   =directory-search-match= inherits =lazy-highlight= but unsets its
   foreground and bold; since a =Patch= keeps every channel its face leaves

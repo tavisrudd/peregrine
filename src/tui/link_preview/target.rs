@@ -120,6 +120,25 @@ impl TargetPreparation for LinkPreparation {
 
     fn prepare(&self, permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
         let destination = self.resolve(permit)?;
+        let snapshot = destination
+            .snapshot
+            .map(|resource| {
+                let mode = if let Some(document) = self
+                    .document
+                    .as_ref()
+                    .filter(|document| Arc::ptr_eq(&resource, document.resource()))
+                {
+                    document.mode()
+                } else {
+                    request
+                        .registry
+                        .modes
+                        .mode_for_resource(&destination.link.path, &resource)
+                        .map_err(|error| error.to_string())?
+                };
+                Ok::<_, String>((resource, mode))
+            })
+            .transpose()?;
         if destination.directory {
             let mode = crate::mode::launcher_mode();
             let source = mode.entries().ok_or("Directory preview is unavailable")?;
@@ -136,7 +155,7 @@ impl TargetPreparation for LinkPreparation {
             permit,
             request,
             destination.link,
-            destination.snapshot,
+            snapshot,
             destination.initial,
         )
     }
@@ -146,10 +165,7 @@ impl TargetPreparation for LinkPreparation {
 pub(in crate::tui) struct Destination {
     pub link: FileLink,
     directory: bool,
-    snapshot: Option<(
-        Arc<crate::resource::ResourceData>,
-        &'static crate::mode::MajorMode,
-    )>,
+    snapshot: Option<Arc<crate::resource::ResourceData>>,
     initial: Option<InitialTarget>,
 }
 
@@ -254,16 +270,6 @@ impl LinkPreparation {
                     .source
                     .as_ref()
                     .ok_or("This link has no source file position")?;
-                let mode = if let Some(document) = self
-                    .document
-                    .as_ref()
-                    .filter(|document| Arc::ptr_eq(&snapshot.resource, document.resource()))
-                {
-                    document.mode()
-                } else {
-                    crate::mode::mode_for_resource(&snapshot.path, &snapshot.resource)
-                        .map_err(|error| error.to_string())?
-                };
                 Ok(Destination {
                     link: FileLink {
                         path: path.clone(),
@@ -273,7 +279,7 @@ impl LinkPreparation {
                         column: None,
                     },
                     directory: false,
-                    snapshot: Some((snapshot.resource.clone(), mode)),
+                    snapshot: Some(snapshot.resource.clone()),
                     initial: Some(initial),
                 })
             }

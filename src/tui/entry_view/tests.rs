@@ -10,13 +10,15 @@ impl EntryWindow {
         snapshot: Arc<dyn EntrySnapshot>,
         policy: EntryPolicy,
     ) -> Self {
-        Self::from_snapshot(
+        let mut entries = Self::from_snapshot(
             source,
             &crate::mode::DIRECTORY_MODE,
             OwnedSnapshot::new(snapshot),
             policy,
             None,
-        )
+        );
+        entries.set_registry(Arc::new(super::super::keymap::registry::Registry::default()));
+        entries
     }
 }
 
@@ -2022,8 +2024,14 @@ fn warmed_project(
     let mut cache = speculative::SpeculativeOpen::new(true);
     let (send, receive) = std::sync::mpsc::channel();
     cache.prepare(key, move |permit| {
-        let mut pair = prepare_speculative_project(&path, None, size, permit)?
-            .expect("small fixture is eligible");
+        let mut pair = prepare_speculative_project(
+            Arc::new(super::super::keymap::registry::Registry::default()),
+            &path,
+            None,
+            size,
+            permit,
+        )?
+        .expect("small fixture is eligible");
         let snapshot = pair.1.entry_window().unwrap().snapshot.clone();
         send.send(snapshot).unwrap();
         Ok(Some(pair))
@@ -2071,6 +2079,7 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
         let path = fixture.0.join("chosen.org");
         let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
             prepare_project_provider(
+                Arc::new(super::super::keymap::registry::Registry::default()),
                 &crate::mode::DIRECTORY_MODE,
                 &path,
                 None,
@@ -2129,6 +2138,7 @@ fn speculative_partial_prefix_adopts_fresh_discovery_owner() {
     let path = fixture.0.join("chosen.org");
     let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
         prepare_project_provider(
+            Arc::new(super::super::keymap::registry::Registry::default()),
             &crate::mode::DIRECTORY_MODE,
             &path,
             None,
@@ -2168,6 +2178,7 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
     let path = fixture.0.join("chosen.org");
     let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
         Ok(prepare_speculative_project(
+            Arc::new(super::super::keymap::registry::Registry::default()),
             &path,
             None,
             ScreenSize {
@@ -2303,6 +2314,7 @@ fn directory_seed_is_unprepared_and_uses_the_complete_buffer_key() {
     let fixture = FileFixture::new("launcher-seed");
     let source = &crate::directory::DirectorySource;
     let (seed_key, seed_buffer) = prepare_seed_provider(
+        Arc::new(super::super::keymap::registry::Registry::default()),
         source,
         &crate::mode::DIRECTORY_MODE,
         &fixture.0,
@@ -2424,6 +2436,7 @@ fn initial_pick_query_is_admitted_with_stable_preview_geometry() {
     for width in [100, 54] {
         let size = ScreenSize { width, height: 30 };
         let (_, seed_buffer) = prepare_seed_provider(
+            Arc::new(super::super::keymap::registry::Registry::default()),
             source,
             &crate::mode::DIRECTORY_MODE,
             &fixture.0,
@@ -2783,6 +2796,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
                 entries.size.1,
                 entries.size.0,
                 None,
+                Some(&crate::mode::Catalog::BUILTIN),
                 &WorkerPermit::for_test(),
             )
             .unwrap();
@@ -2810,6 +2824,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
             entries.size.1,
             entries.size.0,
             None,
+            Some(&crate::mode::Catalog::BUILTIN),
             &WorkerPermit::for_test(),
         )
         .unwrap();
@@ -3407,6 +3422,7 @@ fn failed_launcher_refresh_retries_root_resolution_from_the_saved_request() {
 fn cancelled_seed_never_runs_a_query_and_explicit_refresh_retries_discovery() {
     let fixture = FileFixture::new("launcher-cancel");
     let (_, seed_buffer) = prepare_seed_provider(
+        Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
         &fixture.0,
@@ -3457,6 +3473,7 @@ fn launcher_paste_replays_as_query_text_after_seed_admission() {
 fn failed_seed_keeps_pasted_query_without_searching_seed_facts() {
     let fixture = FileFixture::new("launcher-failed-paste");
     let (_, seed_buffer) = prepare_seed_provider(
+        Arc::new(super::super::keymap::registry::Registry::default()),
         &crate::directory::DirectorySource,
         &crate::mode::DIRECTORY_MODE,
         &fixture.0,
@@ -4608,10 +4625,12 @@ fn prepared_provider_geometry_matches_its_attached_entry_chrome() {
             rows: usize,
             columns: usize,
             selected: Option<&Path>,
+            _catalog: Option<&crate::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             self.bounds.lock().unwrap().push((columns, rows));
-            self.inner.project(rows, columns, selected, permit)
+            self.inner
+                .project(rows, columns, selected, _catalog, permit)
         }
     }
     let bounds = Arc::new(Mutex::new(Vec::new()));
@@ -5110,6 +5129,7 @@ impl EntryQuery for CountingQuery {
         budget: usize,
         _columns: usize,
         selected: Option<&Path>,
+        _catalog: Option<&crate::mode::Catalog>,
         permit: &WorkerPermit,
     ) -> Result<EntryProjection, String> {
         self.projections
@@ -5154,6 +5174,7 @@ fn replacement_query_retires_old_facts_on_its_own_worker_even_when_cancelled() {
             _: usize,
             _: usize,
             _: Option<&Path>,
+            _: Option<&crate::mode::Catalog>,
             _: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             Err("superseded query must not project".into())
@@ -5815,7 +5836,13 @@ fn directory_query_edits_install_the_same_rows_as_a_fresh_query() {
             )
             .unwrap()
             .unwrap()
-            .project(window.size.1, window.size.0, selected, &permit)
+            .project(
+                window.size.1,
+                window.size.0,
+                selected,
+                Some(&crate::mode::Catalog::BUILTIN),
+                &permit,
+            )
             .unwrap();
         let rows = |rows: &[EntryRow]| {
             rows.iter()
@@ -6207,6 +6234,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
             _: usize,
             _: usize,
             selected: Option<&Path>,
+            _catalog: Option<&crate::mode::Catalog>,
             permit: &WorkerPermit,
         ) -> Result<EntryProjection, String> {
             permit.check()?;

@@ -7,7 +7,7 @@ fn linked() -> App {
     let resource = crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
-    App::from_document(&document, path, 100, 30)
+    App::from_test_document(&document, path, 100, 30)
 }
 fn plain_row(app: &App) -> usize {
     app.view
@@ -421,7 +421,7 @@ fn error_uses_body_without_header() {
         "#+STARTUP: showall\n* Origin\n[[https://example.com][external]]\n",
         path,
     );
-    let mut app = App::from_document(&document, path, 100, 30);
+    let mut app = App::from_test_document(&document, path, 100, 30);
     app.set_point_row(app.link_hits()[0].row);
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
@@ -459,7 +459,7 @@ fn source_preview_last_visible_function_has_syntax_after_settlement() {
     let path = fixture.path().join("origin.org");
     let text = "#+STARTUP: showall\n* Origin\n[[file:target.rs][rust target]]\n";
     let document = OutlineDocument::from_source(crate::mode::mode_for(&path), text, &path);
-    let mut app = App::from_document(&document, &path, 100, 30);
+    let mut app = App::from_test_document(&document, &path, 100, 30);
     app.set_point_row(app.link_hits()[0].row);
     app.toggle_link_preview();
     app.poll_link_preview(false, Duration::ZERO);
@@ -529,7 +529,7 @@ fn source_preview_bounds_cover_wrapping_resizing_and_other_modes() {
             let path = fixture.path().join("origin.org");
             let text = format!("#+STARTUP: showall\n* Origin\n[[file:{name}][target]]\n");
             let document = OutlineDocument::from_source(crate::mode::mode_for(&path), &text, &path);
-            let mut app = App::from_document(&document, &path, width, 30);
+            let mut app = App::from_test_document(&document, &path, width, 30);
             app.set_point_row(app.link_hits()[0].row);
             app.toggle_link_preview();
             for (step, (width, height)) in [(width, 30), (width, 36), (54, 30), (100, 30)]
@@ -582,7 +582,7 @@ fn directory_link_companion_shows_shared_listing_at_desktop_and_phone_sizes() {
         "#+STARTUP: showall\n* Origin\n[[file:folder][Directory]]\n",
         &path,
     );
-    let mut app = App::from_document(&document, &path, 100, 30);
+    let mut app = App::from_test_document(&document, &path, 100, 30);
     app.set_point_row(app.link_hits()[0].row);
     app.toggle_link_preview();
     for (width, height) in [(100, 30), (54, 30), (100, 40)] {
@@ -623,7 +623,7 @@ fn directory_link_companion_keeps_bounded_and_unreadable_notices() {
         if unreadable {
             std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
         }
-        let mut app = App::from_document(&document, &path, 100, 30);
+        let mut app = App::from_test_document(&document, &path, 100, 30);
         app.set_point_row(app.link_hits()[0].row);
         app.toggle_link_preview();
         app.poll_link_preview(false, Duration::ZERO);
@@ -847,7 +847,7 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
     std::fs::write(&origin, source).unwrap();
     std::fs::write(&target, destination).unwrap();
     let document = OutlineDocument::from_source(crate::mode::mode_for(&origin), source, &origin);
-    let app = App::from_document(&document, &origin, 100, 30);
+    let app = App::from_test_document(&document, &origin, 100, 30);
     let mut nav = super::super::navigation::Navigation::new(app, None, false, origin.clone());
     let app = &mut nav.app;
     app.set_point_row(app.link_hits()[0].row);
@@ -944,7 +944,7 @@ fn scrolled_companion_click_lands_on_the_wrapped_org_row() {
     let origin = fixture.path().join("origin.org");
     let target = fixture.path().join("target.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(&origin), source, &origin);
-    let app = App::from_document(&document, &origin, 100, 30);
+    let app = App::from_test_document(&document, &origin, 100, 30);
     let mut nav = super::super::navigation::Navigation::new(app, None, false, origin.clone());
     let app = &mut nav.app;
     app.set_point_row(app.link_hits()[0].row);
@@ -1037,7 +1037,7 @@ fn long_prefix_keeps_visual_row_intent_through_reflow() {
     let resource = crate::resource::ResourceData::from_file(source.into_bytes(), None, path);
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
-    let mut app = App::from_document(&document, path, 160, 30);
+    let mut app = App::from_test_document(&document, path, 160, 30);
     app.set_point_row(app.link_hits()[0].row);
     assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
     let point = app.source_point().cloned();
@@ -1470,7 +1470,7 @@ fn wrapped_unlinked_row_retains_hover_until_movement_within_that_row() {
         );
         let path = std::path::Path::new("wrapped.org");
         let document = OutlineDocument::from_source(crate::mode::mode_for(path), &source, path);
-        let mut app = App::from_document(&document, path, width, 30);
+        let mut app = App::from_test_document(&document, path, width, 30);
         app.set_point_row(app.link_hits()[0].row);
         app.toggle_link_preview();
         app.poll_link_preview(false, Duration::ZERO);
@@ -1768,7 +1768,7 @@ fn same_origin_links_reuse_preparation_identity_and_cached_provider() {
         app.buffer.path(),
     )
     .unwrap();
-    app = App::from_document(&document, app.buffer.path(), 100, 30);
+    app = App::from_test_document(&document, app.buffer.path(), 100, 30);
     let row = app.link_hits()[0].row;
     app.set_point_row(row);
     app.toggle_link_preview();
@@ -1864,7 +1864,7 @@ fn card_view(path: &std::path::Path, groups: &str, width: usize) -> (OutlineDocu
     let resource = crate::resource::ResourceData::from_file(source.into_bytes(), None, path);
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
-    let app = App::from_document(&document, path, width, 30);
+    let app = App::from_test_document(&document, path, width, 30);
     (document, app)
 }
 fn owned_fact(target: &str) -> PreviewLink<'_> {
@@ -2034,7 +2034,7 @@ fn a_new_visit_spelling_requests_the_preview_again() {
         Some(crate::resource::LocalIdentity::new(path.to_owned()));
     let document =
         OutlineDocument::from_resource(crate::mode::mode_for(path), resource, path).unwrap();
-    let mut app = App::from_document(&document, path, 100, 30);
+    let mut app = App::from_test_document(&document, path, 100, 30);
     let link_row = app.link_hits()[0].row;
     app.set_point_row(link_row);
     app.toggle_link_preview();
@@ -2278,7 +2278,7 @@ fn search_to_the_second_link_on_a_source_row_enters_it() {
     let source = "* Links\nsee [[file:a.org][alpha]] and [[file:b.org][beta]]\n";
     let path = std::path::Path::new("links.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-    let mut app = App::from_document(&document, path, 100, 30);
+    let mut app = App::from_test_document(&document, path, 100, 30);
     search_and_accept(&mut app, "beta");
     assert_eq!(enter_target(&app), "file:b.org");
     search_and_accept(&mut app, "alpha");
@@ -2293,7 +2293,7 @@ fn touching_links_resolve_by_the_glyph_point_stands_on() {
     let source = "* Links\n[[file:a.org][x]][[file:b.org][y]]\n";
     let path = std::path::Path::new("links.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-    let mut app = App::from_document(&document, path, 100, 30);
+    let mut app = App::from_test_document(&document, path, 100, 30);
     search_and_accept(&mut app, "x");
     assert_eq!(
         app.source_point().unwrap().affinity(),

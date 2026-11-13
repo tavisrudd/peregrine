@@ -607,7 +607,7 @@ struct StdinOptions<'a> {
 /// each. The virtual path is always `*stdin*` with the mode's extension in
 /// that directory, never PATH itself, so a read of the real file (a link to
 /// it) still reaches the disk. Org without any of them.
-fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
+fn read_stdin_buffer(catalog: &mode::Catalog, options: &StdinOptions) -> Result<Resolved, String> {
     let (as_directory, as_name, as_mode) = match options.as_path {
         Some(as_path) => {
             let absolute = crate::paths::absolute_path(as_path)
@@ -617,7 +617,7 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
                 .map(|name| name.to_string_lossy().into_owned())
                 .ok_or_else(|| format!("--as {}: no file name", display_home_path(as_path)))?;
             let directory = absolute.parent().map(Path::to_path_buf);
-            (directory, Some(name), Some(mode::mode_for(&absolute)))
+            (directory, Some(name), Some(catalog.mode_for(&absolute)))
         }
         None => (None, None, None),
     };
@@ -910,14 +910,18 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
             diagnostic!("pere: {problem}");
         }
     }
+    let initial_catalog = mode::Catalog::default();
     let resolved = if input_file == Path::new("-") {
-        read_stdin_buffer(&StdinOptions {
-            cwd: args.cwd.as_deref(),
-            mime: args.mime.as_deref(),
-            name: args.name.as_deref(),
-            as_path: args.as_path.as_deref(),
-            source_context: args.source_context.as_deref(),
-        })
+        read_stdin_buffer(
+            &initial_catalog,
+            &StdinOptions {
+                cwd: args.cwd.as_deref(),
+                mime: args.mime.as_deref(),
+                name: args.name.as_deref(),
+                as_path: args.as_path.as_deref(),
+                source_context: args.source_context.as_deref(),
+            },
+        )
         .unwrap_or_else(|error| {
             diagnostic!("pere: {error}");
             process::exit(2);
@@ -963,12 +967,12 @@ fn run_arguments(arguments: Vec<std::ffi::OsString>) {
         None
     };
     let load_path = file.clone();
-    let preferred = crate::paths::is_stdin_buffer(&file).then(|| mode::mode_for(&file));
+    let preferred = crate::paths::is_stdin_buffer(&file).then(|| initial_catalog.mode_for(&file));
     let load = {
         let _context = early_startup.as_ref().map(tui::EarlyStartup::enter);
         crate::worker::WorkerJob::spawn("Initial resource", move |permit| {
             let _stage = crate::event_trace::startup_stage("initial resource load");
-            mode::Catalog::default()
+            initial_catalog
                 .load(
                     &load_path,
                     None,

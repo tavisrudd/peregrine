@@ -272,7 +272,7 @@ fn load_title(
                 }
                 Err(_) => return Ok(None),
             };
-            let mode = crate::mode::mode_for_content(&path, &bytes);
+            let mode = crate::mode::builtin_mode_for_content(&path, &bytes);
             mode.document()
                 .and_then(|document| document.title_with_line(text))
                 .and_then(|(_, title)| {

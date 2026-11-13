@@ -863,10 +863,6 @@ impl AuxiliaryPreview {
 
     pub(super) fn new(options: PreviewOptions) -> Self {
         let mut engine = Preview::new(options, (Default::default(), None));
-        #[cfg(test)]
-        {
-            engine.registry = Some(Arc::new(super::keymap::registry::Registry::default()));
-        }
         engine.placement = Placement::Auxiliary {
             size: (0, 0),
             shown: None,
@@ -1109,7 +1105,6 @@ impl AuxiliaryPreview {
         self.engine.registry = Some(registry);
     }
 
-    #[cfg(test)]
     pub(super) fn registry(&self) -> Option<&Arc<super::keymap::registry::Registry>> {
         self.engine.registry.as_ref()
     }

@@ -69,7 +69,7 @@ pub(crate) fn highlight_excerpt(
         }
         let mode = appearance
             .map(|(mode, _)| mode)
-            .unwrap_or_else(|| crate::mode::mode_for(path));
+            .unwrap_or_else(|| crate::mode::builtin_mode_for(path));
         let assets = Assets::load();
         let mut highlighter = assets
             .highlighter_with_fallback(

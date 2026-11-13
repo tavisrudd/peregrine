@@ -4,7 +4,9 @@ use crate::command_name::NameDisplay;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
-use crate::mode::{mode_for, Element, MajorMode};
+#[cfg(test)]
+use crate::mode::mode_for;
+use crate::mode::{Element, MajorMode};
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
@@ -4048,7 +4050,7 @@ fn open_classified_file_link(
     screen: ScreenSize,
     note: Option<String>,
 ) -> Option<OpenJob> {
-    let followed = if mode_for(&file.path).document().is_some() {
+    let followed = if nav.registry.modes.mode_for(&file.path).document().is_some() {
         Ok(nav.follow_document_link(&file, screen.width, screen.height))
     } else {
         nav.follow_source_link(file, screen.width, screen.height)

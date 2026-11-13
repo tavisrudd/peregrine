@@ -7,6 +7,7 @@
 //! here touches the filesystem on the UI thread: an unloaded file that is
 //! gone drops out when a worker check says so.
 use super::*;
+use crate::mode::builtin_mode_for;
 use crate::tui::buffer_store::LiveBuffer;
 use crate::tui::window::WindowRef;
 use std::collections::HashSet;
@@ -136,7 +137,7 @@ fn temporary(mode: &'static MajorMode) -> bool {
 /// buffer. Whether that file is there is [`Navigation::known_absent`]'s
 /// question.
 pub(in crate::tui) fn visits_a_file(path: &Path) -> bool {
-    let mode = mode_for(path);
+    let mode = builtin_mode_for(path);
     !temporary(mode) && origin_of(mode, path) == BufferOrigin::File
 }
 
@@ -209,7 +210,8 @@ impl Navigation {
                     }
                     listed.push(buffer.id);
                 }
-                let mode = loaded.map_or_else(|| mode_for(key.0), |buffer| buffer.interpretation);
+                let mode =
+                    loaded.map_or_else(|| builtin_mode_for(key.0), |buffer| buffer.interpretation);
                 if temporary(mode) || key.0 == Path::new("*frontend*") {
                     return None;
                 }

@@ -295,7 +295,7 @@ fn search_tags(permit: &WorkerPermit, query: &XrefQuery) -> Result<Vec<Location>
                 }
                 // The loader selects each candidate's grammar, including derived
                 // modes in one search family such as TypeScript and TSX.
-                let candidate_mode = crate::mode::mode_for(&path);
+                let candidate_mode = crate::mode::builtin_mode_for(&path);
                 let Some((grammar, language)) = candidate_mode.tags() else {
                     continue;
                 };

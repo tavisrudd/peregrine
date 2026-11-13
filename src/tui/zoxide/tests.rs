@@ -336,6 +336,7 @@ fn menu(snapshot: Snapshot, source: &'static dyn EntrySource) -> Menu {
         None,
     );
     entries.show_root_preview();
+    entries.set_registry(Arc::new(super::super::keymap::registry::Registry::default()));
     Menu {
         previous: None,
         cancel_pick: false,
@@ -1058,15 +1059,49 @@ fn acceptance_enforces_the_captured_symlink_policy() {
 }
 #[test]
 fn same_directory_has_a_shared_preview_and_validated_fresh_root_policy() {
-    let fixture = crate::test_fixtures::FixtureDir::new(&[("dir/child.org", b"* Child\n")]);
+    if !crate::test_fixtures::run_isolated(
+        "tui::zoxide::tests::same_directory_has_a_shared_preview_and_validated_fresh_root_policy",
+        |_| {},
+    ) {
+        return;
+    }
+    let fixture = crate::test_fixtures::FixtureDir::new(&[
+        ("dir/child.org", b"* Child\n"),
+        ("zoxide/db.txt", b""),
+    ]);
     let root = fixture.path().join("dir");
-    let snapshot = Snapshot::from_output(
-        &root,
-        format!("{}\n", root.display()).as_bytes(),
-        &WorkerPermit::for_test(),
+    std::fs::write(
+        fixture.path().join("zoxide/db.txt"),
+        format!("0\t1\t{}\n", root.display()),
     )
     .unwrap();
-    let mut menu = menu(snapshot, &SOURCE);
+    capture_startup_settings(Arc::new(Settings::from_environment(
+        |name| (name == "_ZO_DATA_DIR").then(|| fixture.path().join("zoxide").into_os_string()),
+        Some(fixture.path().to_owned()),
+    )));
+    let nav = Navigation::new(
+        super::super::App::new("* Origin\n", &fixture.path().join("origin.org"), 100, 30),
+        None,
+        false,
+        fixture.path().join("origin.org"),
+    );
+    let mut menu = Menu::new(
+        root.clone(),
+        nav.key(),
+        nav.selected_window_ref(),
+        None,
+        ScreenSize {
+            width: 100,
+            height: 30,
+        },
+        String::new(),
+    );
+    assert!(
+        menu.entries.registry().is_none(),
+        "construction has no test-default session"
+    );
+    menu.capture_origin(&nav);
+    assert!(Arc::ptr_eq(menu.entries.registry().unwrap(), &nav.registry));
     let layout = menu.layout(ScreenSize {
         width: 100,
         height: 30,
@@ -1315,8 +1350,24 @@ fn completed_path_results_narrow_with_full_projection_parity() {
             })
         );
         for width in [54, 100] {
-            let left = narrowed.project(600, width, None, &permit).unwrap();
-            let right = fresh.project(600, width, None, &permit).unwrap();
+            let left = narrowed
+                .project(
+                    600,
+                    width,
+                    None,
+                    Some(&crate::mode::Catalog::BUILTIN),
+                    &permit,
+                )
+                .unwrap();
+            let right = fresh
+                .project(
+                    600,
+                    width,
+                    None,
+                    Some(&crate::mode::Catalog::BUILTIN),
+                    &permit,
+                )
+                .unwrap();
             assert_eq!(left.selected, right.selected);
             assert_eq!(left.matched, right.matched);
             assert_eq!(
