@@ -244,21 +244,28 @@ impl Registry {
         })
     }
 
-    #[allow(dead_code)] // C1115 is the first production registrar.
-    pub(in crate::tui) fn register_mode(
-        &mut self,
-        owner: &ExtensionNamespace,
-        spec: ModeSpec<'_>,
-    ) -> Result<&'static MajorMode, String> {
-        if !Arc::ptr_eq(&self.identity, &owner.identity) {
-            return Err("namespace belongs to another session".into());
+    fn admit_owner(&self, owner: &ExtensionNamespace) -> Result<(), String> {
+        if Arc::ptr_eq(&self.identity, &owner.identity) {
+            Ok(())
+        } else {
+            Err("namespace belongs to another session".into())
         }
-        Interner::validate_namespace(spec.namespace)?;
-        Interner::validate_local(spec.local)?;
-        if spec.namespace[0] != owner.root {
+    }
+
+    /// Admit one owned name without interning or publishing any state.
+    fn admit_name(
+        &self,
+        owner: &ExtensionNamespace,
+        namespace: &[&str],
+        local: &str,
+    ) -> Result<String, String> {
+        self.admit_owner(owner)?;
+        Interner::validate_namespace(namespace)?;
+        Interner::validate_local(local)?;
+        if namespace[0] != owner.root {
             return Err("namespace is outside the extension's root".into());
         }
-        let qualified = NameDisplay::Qualified.render_path(spec.namespace, spec.local);
+        let qualified = NameDisplay::Qualified.render_path(namespace, local);
         if self.by_name.contains_key(&qualified)
             || self
                 .modes
@@ -267,6 +274,16 @@ impl Registry {
         {
             return Err(format!("{qualified} is already registered"));
         }
+        Ok(qualified)
+    }
+
+    #[allow(dead_code)] // C1115 is the first production registrar.
+    pub(in crate::tui) fn register_mode(
+        &mut self,
+        owner: &ExtensionNamespace,
+        spec: ModeSpec<'_>,
+    ) -> Result<&'static MajorMode, String> {
+        let qualified = self.admit_name(owner, spec.namespace, spec.local)?;
         if !spec
             .descriptor
             .parent()
@@ -318,15 +335,12 @@ impl Registry {
         owner: &ExtensionNamespace,
         specs: &[CommandSpec<'_>],
     ) -> Result<Vec<(Command, Vec<KeyChord>)>, String> {
-        if !Arc::ptr_eq(&self.identity, &owner.identity) {
-            return Err("namespace belongs to another session".into());
-        }
+        self.admit_owner(owner)?;
         let mut names = HashSet::new();
         let mut bindings = HashSet::new();
         let mut validated = Vec::with_capacity(specs.len());
         for spec in specs {
-            Interner::validate_namespace(spec.namespace)?;
-            Interner::validate_local(spec.local)?;
+            let qualified = self.admit_name(owner, spec.namespace, spec.local)?;
             if spec.doc.trim().is_empty() {
                 return Err("a registered command needs documentation".into());
             }
@@ -351,17 +365,7 @@ impl Registry {
                 }
             }
 
-            if spec.namespace[0] != owner.root {
-                return Err("namespace is outside the extension's root".into());
-            }
-            let qualified = NameDisplay::Qualified.render_path(spec.namespace, spec.local);
-            if self.by_name.contains_key(&qualified)
-                || self
-                    .modes
-                    .modes()
-                    .any(|mode| mode.name.render(NameDisplay::Qualified) == qualified)
-                || !names.insert(qualified.clone())
-            {
+            if !names.insert(qualified.clone()) {
                 return Err(format!("{qualified} is already registered"));
             }
             let keys = spec
@@ -613,4 +617,6 @@ impl<'a> CommandStack<'a> {
 mod tests;
 
 #[cfg(test)]
-pub(in crate::tui) use tests::{native_runs, registered_keymap, registered_mode_keymap, spec};
+pub(in crate::tui) use tests::{
+    native_runs, registered_keymap, registered_mode_keymap, registered_mode_keymap_for, spec,
+};

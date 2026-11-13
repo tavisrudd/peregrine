@@ -319,6 +319,35 @@ fn whole_registration_is_atomic_for_names_and_bindings() {
     assert_eq!(keymap.registry().lookup("ext/hello"), Some(hello));
     assert!(keymap.register_commands(&owner, &[spec("hello")]).is_err());
     assert_eq!(keymap.registry().lookup("ext/hello"), Some(hello));
+    let original = keymap.bindings(Scope::Global);
+    let commands = keymap.registry().commands().count();
+    let modes = keymap.registry().modes.modes().count();
+    for (namespace, local) in [
+        (&["ext"][..], "hello"),
+        (&["ext"][..], "bad/name"),
+        (&["other"][..], "mode"),
+        (&["ext", ""][..], "mode"),
+    ] {
+        let mut mode = mode_spec(local, &ORG_MODE, &[]);
+        mode.namespace = namespace;
+        assert!(keymap.register_mode(&owner, mode).is_err());
+        assert_eq!(keymap.registry().commands().count(), commands);
+        assert_eq!(keymap.registry().modes.modes().count(), modes);
+        assert_eq!(keymap.bindings(Scope::Global), original);
+    }
+    let mut hidden = mode_spec("hidden", &ORG_MODE, &[]);
+    hidden.namespace = &["ext"];
+    hidden.doc = None;
+    keymap.register_mode(&owner, hidden).unwrap();
+    assert!(keymap.register_commands(&owner, &[spec("hidden")]).is_err());
+    let mut collision = mode_spec("hidden", &ORG_MODE, &[]);
+    collision.namespace = &["ext"];
+    assert!(keymap.register_mode(&owner, collision).is_err());
+    let mut other = Keymap::document_defaults();
+    assert!(other.register_commands(&owner, &[]).is_err());
+    assert!(other
+        .register_mode(&owner, mode_spec("mode", &ORG_MODE, &[]))
+        .is_err());
 }
 
 #[test]
@@ -442,11 +471,17 @@ fn mode_spec<'a>(
 }
 
 pub(in crate::tui) fn registered_mode_keymap() -> (Keymap, Command, &'static MajorMode) {
+    registered_mode_keymap_for(&ORG_MODE)
+}
+
+pub(in crate::tui) fn registered_mode_keymap_for(
+    parent: &'static MajorMode,
+) -> (Keymap, Command, &'static MajorMode) {
     let (mut keymap, command) = registered_keymap(spec("hello"));
     let owner = keymap.claim_namespace("derived").unwrap();
     let mut mode = mode_spec(
-        "org-mode",
-        &ORG_MODE,
+        parent.name.local,
+        parent,
         &[crate::mode::Pattern::Extension("derived")],
     );
     mode.descriptor.keys = Box::leak(vec![("C-c h", command)].into_boxed_slice());

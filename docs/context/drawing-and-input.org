@@ -1123,6 +1123,10 @@ Tree-only views and viewport previews answer with their selected position.
   existing rejection capture and log. Ownership checks compare the session
   token without a catalog scan. Warm registered binding resolution,
   capability checks and prepared-button name lookup allocate nothing.
+  Mode and command registration share owner/name admission before any names
+  are interned or records published. Empty command batches still validate
+  session ownership. Batch-local duplicates and mode-parent checks remain with
+  their respective transactions.
   Registered major modes use the mode owner's immutable catalog and the same
   qualified-name index for mode commands. Their keys join the existing major
   maps; owner messages consult that catalog for invocable derived modes.
