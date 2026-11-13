@@ -1006,6 +1006,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-10 Tue 18:48] [[file:../C1197/index.org][C1197]] — Landed with C1195 through 75b11fbd3
 - [2026-11-12 Thu 14:01] [[file:../C1109/index.org][C1109]] — Landed 6213c98dc..789532de7
 - [2026-11-12 Thu 17:43] [[file:../C1110/index.org][C1110]] — Landed c9256d052..46966a3eb
+- [2026-11-12 Thu 18:53] [[file:../C1200/index.org][C1200]] — Landed 1db05f58a..9e6421247; remaining built-in selectors on C1207
 * meta
 :PROPERTIES:
 :LANE:     peregrine

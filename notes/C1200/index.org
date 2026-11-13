@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1200
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1097 prototype, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,112 @@
 :ID: org:01a1c7f0-76f4-7518-bab6-9617c70a62e1
 :ADDED: [2026-11-10 Tue 17:09]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 14:10]--[2026-11-12 Thu 14:14] => 0:04
+CLOCK: [2026-11-12 Thu 14:14]--[2026-11-12 Thu 14:14] => 0:00
+CLOCK: [2026-11-12 Thu 14:15]--[2026-11-12 Thu 14:16] => 0:01
+CLOCK: [2026-11-12 Thu 14:16]--[2026-11-12 Thu 14:28] => 0:12
+CLOCK: [2026-11-12 Thu 14:29]--[2026-11-12 Thu 15:21] => 0:52
+CLOCK: [2026-11-12 Thu 15:31]--[2026-11-12 Thu 15:40] => 0:09
+CLOCK: [2026-11-12 Thu 15:41]--[2026-11-12 Thu 15:49] => 0:08
+CLOCK: [2026-11-12 Thu 15:49]--[2026-11-12 Thu 16:00] => 0:11
+CLOCK: [2026-11-12 Thu 16:01]--[2026-11-12 Thu 16:08] => 0:07
+CLOCK: [2026-11-12 Thu 16:08]--[2026-11-12 Thu 16:10] => 0:02
+CLOCK: [2026-11-12 Thu 16:10]--[2026-11-12 Thu 17:21] => 1:11
+CLOCK: [2026-11-12 Thu 17:23]--[2026-11-12 Thu 17:43] => 0:20
+CLOCK: [2026-11-12 Thu 17:53]--[2026-11-12 Thu 17:56] => 0:03
+CLOCK: [2026-11-12 Thu 17:57]--[2026-11-12 Thu 18:50] => 0:53
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 14:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 14:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-out [2026-11-12 Thu 14:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-in [2026-11-12 Thu 14:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-out [2026-11-12 Thu 14:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-in [2026-11-12 Thu 14:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-out [2026-11-12 Thu 14:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-in [2026-11-12 Thu 14:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-out [2026-11-12 Thu 14:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-in [2026-11-12 Thu 14:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-out [2026-11-12 Thu 15:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-in [2026-11-12 Thu 15:31]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-out [2026-11-12 Thu 15:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-9245b509be3b
+- Clock-in [2026-11-12 Thu 15:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-out [2026-11-12 Thu 15:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d198-3e1b-7932-ab42-92502e994d88
+- Clock-in [2026-11-12 Thu 15:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-out [2026-11-12 Thu 16:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-in [2026-11-12 Thu 16:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-out [2026-11-12 Thu 16:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-in [2026-11-12 Thu 16:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-out [2026-11-12 Thu 16:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-in [2026-11-12 Thu 16:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-out [2026-11-12 Thu 17:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d1ec-0b46-7023-a42c-277ee74d5ce2
+- Clock-in [2026-11-12 Thu 17:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Clock-out [2026-11-12 Thu 17:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Clock-in [2026-11-12 Thu 17:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Clock-out [2026-11-12 Thu 17:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Clock-in [2026-11-12 Thu 17:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Clock-out [2026-11-12 Thu 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- Card state STARTED → DONE [2026-11-12 Thu 18:53]
+  Note: Landed 1db05f58a..9e6421247; remaining built-in selectors on C1207
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -68,10 +172,21 @@ warm key-dispatch allocation stays zero; the prototype's end-to-end test
 Stop and record if: a slice needs minor-mode or context changes (C1201), or
 the namespace rule (pending Tavis's answer on C1097) is not yet decided.
 
-* TODO Registry slices
+* DONE Registry slices
 :PROPERTIES:
 :ID: org:01a1c7f0-76f3-713e-b1e8-aba9f864bc33
 :ADDED: [2026-11-10 Tue 17:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 17:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- State "TODO"       from "DONE" [2026-11-12 Thu 17:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1d248-acc5-70b1-8358-7c4a452e2979
+- State "DONE"       from "TODO" [2026-11-12 Thu 18:53] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 
 Slices, one or more commits each, from the C1097 result:
@@ -86,6 +201,1061 @@ Slices, one or more commits each, from the C1097 result:
 5. Help groups for registered commands (about +60).
 
 Done when:
-- [ ] Each slice lands with its tests and the gate holds on the tip.
-- [ ] The registration API has a production caller or a recorded reason
+- [X] Each slice lands with its tests and the gate holds on the tip.
+- [x] The registration API has a production caller or a recorded reason
   why its first caller is C1115.
+
+** Slices 1 and 2
+:PROPERTIES:
+:ID: org:01a1d1bb-f626-7635-bf97-5b4ff1344581
+:ADDED: [2026-11-12 Thu 14:48]
+:END:
+
+Tip =92e979645= (commits =1db05f58a=, =da24dfd22=, =92e979645=) adds the
+session-owned immutable command registry, atomic name/binding batches,
+unique namespace handles, interactive
+requirements and typed native/unsupported-guest records. Help, M-x, scripting
+and prepared buttons share the snapshot. Refusals use the existing typed log.
+[[file:../C1115/index.org][C1115]] is the first production registrar because
+manifest loading and guest execution/effects are outside this card.
+
+Plumbing reasons:
+- [[file-rev:1db05f58a:src/tui/frame_state.rs][frame_state.rs]]
+  owns the shared snapshot.
+- [[file-rev:1db05f58a:src/tui/bootstrap.rs][bootstrap.rs]]
+  installs the keymap's exact snapshot into the session.
+- [[file-rev:1db05f58a:src/tui/buffer.rs][buffer.rs]]
+  lends it through the existing button capability.
+- [[file-rev:1db05f58a:src/tui/prepared_action.rs][prepared_action.rs]]
+  uses its qualified-name index for button lookup.
+- [[file-rev:1db05f58a:src/tui.rs][tui.rs]]
+  passes it through the button adapter and scripting lookup.
+No loading/navigation policy changes. Slices 3 through 5 await review.
+
+Fmt, clippy and the full workspace suite pass on =92e979645=. Coverage includes
+atomic failures, namespace/session isolation, typed refusals, real-loop
+key/M-x invocation and zero warm allocations for resolution, execution and
+button lookup. Derived-mode registration extends the loop case in slice 3.
+The prototype dump test was ported onto control =87609c13f=; complete built-in
+help and all five M-x contexts match byte for byte. Those owners are unchanged
+on current main =dd5f3281b=. Private-terminal help/M-x checks and opened
+screenshots at 100/54 columns showed readable names and the normal responsive
+description policy; the server/viewer are stopped.
+
+The first fast guard, =7a68718c0= versus =da24dfd22= on core 17 with Rust
+1.99.0, detected a significant +0.032% phone-Org instruction increase with a
+valid null. The shared route owner now uses direct selection and its original
+function-pointer return; registered validation/body dispatch stays on that
+route (=92e979645=). The final guard passes all six cases: instruction ratios
+0.9998685–1.0003849, maximum A/A deviation 0.1432%. This is equivalent within
+the guard's bounds, not an improvement claim. Latency side output is not used.
+The control's production tree matches main =dd5f3281b=; that revision adds
+only card bookkeeping. Reproduction uses the bench shell:
+
+#+begin_src sh
+PATH="$HOME/.cargo/bin:$PATH" python3 scripts/bench_fast.py 7a68718c0 92e979645 --cpu 17 --label C1200
+#+end_src
+
+Fix round 1 consolidates test construction only. The registration fixture now
+accepts a command specification; executor cases delegate to it, retaining
+capability refusal, cross-session refusal, unsupported guests and zero warm
+allocations. The Rust source fixture installs its ready provider and delegates
+to the shared session constructor, retaining Rust keymap activation and all
+existing cases. Production code is unchanged. Commits =ae6546e2f= (net +2 lines)
+and =112563dbf= (net -17 lines) pass fmt, clippy and affected tests.
+The full workspace suite passes on exact tip =112563dbf= after confirming the
+branch is current with main. Checks use the pinned Rust 1.99.0 toolchain.
+The full run completed detached and was polled to success. Slices 3 through 5
+remain on hold for the supervisor's instruction.
+
+** Slices 3 through 5
+:PROPERTIES:
+:ID: org:01a1d226-0475-7305-bb15-6c2d67cfe28e
+:ADDED: [2026-11-12 Thu 16:44]
+:END:
+Fix round 2 stops at =9e6421247=: all four findings are fixed and the
+full workspace passes, but the fast guard rejects desktop Org. The finite
+result and attribution are under
+[[id:org:01a1d27a-0cd0-7627-93e9-ec9d36ae29b0][Fix round 2 result]].
+The task remains open; the earlier ready result below is superseded.
+
+Previous ready result: tip =dfe22d1b9= implements registered major modes,
+durable command records
+and registered help groups. The supervisor-authorized third attempt passes
+all six dispatch-guard cases and fixes direct link-preview context loss after
+window/projection replacement. The branch is current with main; fmt, clippy
+and the full workspace suite pass on this exact tip. Earlier commits are
+=0568927e3= (net +884 lines), =dae9f8662= (net +100), =648f47e2a= (net -2),
+=e71d4b3b1= (net +141), and =c1d894f46= (net +2). The first two attempts
+failed the guard; their adverse results remain below.
+
+The mode owner keeps one immutable catalog and the existing parent-chain
+capabilities. Registered rules precede ordinary built-in rules, newest first;
+generated and special resources keep their identity. Explicit content
+statements and provider MIME keep their precedence. Registration interns rule
+text and descriptor labels, validates namespace and parent ownership, and
+publishes the descriptor and its keys only after validation. Owner messages
+use the same catalog when naming invocable children of a base mode.
+
+Production TUI loading is available only through methods on the session's
+registry snapshot. A preview request contains that snapshot; a separate
+catalog argument and built-in fallback adapters are absent from production.
+The neutral initial CLI loader similarly takes its immutable mode snapshot.
+Existing test fixtures delegate to the same methods with an explicit test
+snapshot. Custom preview producers join the common completion boundary, so
+their nested companions retain the requesting session too.
+
+Recorded commands contain their qualified name and an optional numeric
+argument. Encoding rejects another session's descriptor; decoding resolves the
+name through the existing index into the receiving session. Controller
+execution and M-x history use this boundary. Help groups extend the existing
+area compositor, effective bindings and section links; unbound commands keep
+their M-x rows. No extension manifest loader or guest execution is added;
+C1115 remains the first production registrar.
+
+Plumbing reasons:
+- [[file-rev:e71d4b3b:src/cli.rs][cli.rs]] supplies the initial explicit mode
+  snapshot.
+- [[file-rev:e71d4b3b:src/loading.rs][loading.rs]] makes that neutral snapshot
+  the resource-loader receiver.
+- [[file-rev:e71d4b3b:src/tui.rs][tui.rs]] puts envelope loading on the session
+  snapshot and passes it to
+  existing companion construction; scripting and history share its name index.
+- [[file-rev:e71d4b3b:src/tui/bootstrap.rs][bootstrap.rs]] constructs Navigation
+  with the keymap's exact snapshot.
+- [[file-rev:e71d4b3b:src/tui/navigation.rs][navigation.rs]] retains the
+  snapshot across navigation, startup-buffer,
+  history and preview preparation, and installs it through ordinary admission.
+- [[file-rev:e71d4b3b:src/tui/navigation/kill.rs][kill.rs]] captures it with
+  existing multi-window returns.
+- [[file-rev:e71d4b3b:src/tui/async_open.rs][async_open.rs]] retains it in open
+  jobs and source return receipts.
+- [[file-rev:e71d4b3b:src/tui/source_view.rs][source_view.rs]] makes
+  source-opening methods require the snapshot;
+  resource-only construction and interpretation behavior are unchanged.
+- [[file-rev:e71d4b3b:src/tui/preview.rs][preview.rs]] carries the snapshot in
+  the existing load request and
+  speculative request; selection, cancellation and publication stay unchanged.
+- [[file-rev:e71d4b3b:src/tui/mark_picker.rs][mark_picker.rs]] shares it with
+  mark labels and document reopening.
+- [[file-rev:e71d4b3b:src/tui/entry_view.rs][entry_view.rs]] lends it to the
+  existing auxiliary preview controller.
+- [[file-rev:e71d4b3b:src/tui/link_preview.rs][link_preview.rs]] passes it to
+  lazy companion construction and retains
+  it when adopting a companion. Its target adapter already receives the request.
+- [[file-rev:e71d4b3b:src/tui/document_view.rs][document_view.rs]] stores the
+  companion construction context beside
+  existing window defaults; the common admission code supplies its snapshot.
+  This is the App field declaration underlying the granted companion plumbing.
+
+The source delta includes moving existing loading bodies onto snapshot
+receivers, updating their fixtures, and exercising real loading, rules,
+inheritance, atomic failure and namespace/session isolation. No second mode
+selector, name resolver or per-view loading policy is introduced.
+
+| Gate                         | Result                                     |
+|------------------------------+--------------------------------------------|
+| Registered mode loading      | Passed affected loader and preview tests   |
+| Command/binding/mode loop    | Passed key and M-x session-effects fixture |
+| Command record round trips   | Passed names, numeric args and isolation   |
+| Registered help groups       | Passed bindings, unbound rows and links    |
+| Warm dispatch allocations    | Existing zero-allocation guards pass       |
+| Built-in help and M-x dump   | Byte-identical to 112563dbf                |
+| Fast dispatch guard, core 17 | Attempt 3 passed all six cases             |
+| Terminal checks, 100/54      | Passed; screens and opened screenshots     |
+| Fmt/clippy/full workspace    | Passed on exact rebased tip dfe22d1b9      |
+
+The first final fast guard rejects =e71d4b3b1=: desktop Org uses 0.067% more
+instructions with a valid null and Holm-corrected regression p-value
+0.0202. The other cases pass. This is not accepted as equivalent. The snapshot
+repair enlarged the frequently called selected-provider accessor; the follow-up
+marks the existing installation method cold and keeps the accessor inline.
+This preserves the same snapshot checks while separating cold setup from warm
+borrowing. Fermi estimate: several borrows per command and about ten avoidable
+call/argument instructions per borrow could explain order 100 extra
+instructions per key. The follow-up comparison rejects that model as a
+sufficient remedy; identity checks remain in place.
+
+The final comparison of =112563dbf= against =c1d894f46= completed detached
+and was polled to completion. It uses Rust 1.99.0, retained clean arms,
+core 17 and the same control executable for A/A. Instruction-only results:
+
+| Case         | Ratio     | Null max deviation | Holm p | Verdict |
+|--------------+-----------+--------------------+--------+---------|
+| Org 170x48   | 1.0008622 | 0.02294%           | 0.0078 | Regress |
+| Rust 170x48  | 1.0005628 | 0.02961%           | 0.0342 | Regress |
+| Stats 170x48 | 1.0009448 | 0.02066%           | 0.0340 | Regress |
+| Org 54x30    | 1.0008281 | 0.06206%           | 0.0017 | Regress |
+| Rust 54x30   | 1.0000200 | 0.04945%           | 1.0000 | Pass    |
+| Stats 54x30  | 1.0010181 | 0.03915%           | 0.0019 | Regress |
+
+The remaining increase is about 0.002% to 0.102%; five cases fail the
+guard's regression test. No latency conclusion is drawn. Reproduction in
+the bench shell:
+
+#+begin_src sh
+PATH="$HOME/.cargo/bin:$PATH" python3 scripts/bench_fast.py 112563dbf c1d894f46 --cpu 17 --label C1200-slices-3-5-followup
+#+end_src
+
+A further design pass should examine whether the snapshot can be retained at
+the existing cold window-settings transfer, removing repair from provider
+borrowing entirely. Inspection also raises an unverified production concern:
+new projection/window facades may lose App's companion context before a direct
+link-preview command reaches the selected-provider repair. Test-only auxiliary
+preview defaults could mask such a path. No reproduction is claimed. The
+existing projection settings owner is in the other worker's forbidden
+in-flight file, so it has not been edited or experimented with. This needs
+supervisor direction before another approach.
+
+The full built-in help dump and all five M-x contexts match =112563dbf=
+byte for byte on =c1d894f46=. Both dump executables used the same retained
+build root, keeping the README link's captured path identical without output
+normalization. The terminal scratch directory has been removed.
+
+Private-terminal checks at 100 and 54 columns exercised passive source preview,
+resize, acceptance, help, named mode entry, fundamental-mode restoration and
+buffer return. Opened screenshots showed readable help links, names and keys;
+descriptions were present on desktop and omitted at phone width. The private
+server and viewer are stopped; no opener or editor handoff occurred. Registered
+mode and help-group behavior is covered by the generated-buffer and real-loop
+fixtures; there is no production extension registrar to drive in a terminal yet.
+
+
+
+
+*** Attempt 3 plan
+:PROPERTIES:
+:ID: org:01a1d249-d9c9-7489-a552-a150a8be66e1
+:ADDED: [2026-11-12 Thu 17:23]
+:END:
+The supervisor authorized one targeted attempt beyond the two-approach
+budget. Existing owners found by concept search are
+=App::carry_window_settings= for cold projection/window transfer,
+=App::configure_registry= for construction context installation, and
+=AuxiliaryPreview= for shared companion loading. Extend that transfer with
+the retained registry snapshot; keep buffer admission and lazy companion
+construction on their existing installation paths. Remove the snapshot
+check and repair entirely from =Navigation::selected_view_mut=.
+
+First extend the existing linked-document fixture to drive the named direct
+link-preview command after fresh window and projection facade construction.
+Assert the companion engine holds the exact production session snapshot,
+not its test-default registry, and exercise target selection. Reproduce the
+missing context before fixing the transfer. No new preview or selector owner.
+Attached-window capture in =document_view/shared.rs= retains the same context
+with its existing source-layout and interpretation capture.
+
+Fermi estimate: remove one optional-context branch from every selected-provider
+borrow and all repair calls there. Cold construction pays one Arc retention.
+Run the same six-case fast guard against =112563dbf= on core 17, detached
+and polled through completion. A pass proceeds to rebase and the full gate.
+A regression ends implementation: attribute the remaining Org 170x48 cost
+once with non-native callgrind arms and report budget-spent.
+
+The new direct-command regression reproduced the concern before the fix:
+after projection adoption the companion held a different registry from the
+production session. Its assertion compares exact snapshot identity, so the
+auxiliary test-default registry cannot mask this failure. The same case
+also exercises attached-window construction and target selection.
+
+After the fix, both facade cases pass. Private-terminal checks at 100 and
+54 columns exercised a new split window, direct named preview, resize,
+dismissal/reopening, preview-body acceptance and return. Opened screenshots
+showed the right companion on desktop and the above-content companion on
+phone, with readable text and correctly placed modelines. The private
+server and viewer are stopped; opener stubs recorded no external handoff.
+
+Commit =dfe22d1b9= (net +49 lines) moves snapshot retention to cold window
+transfer and attached-view capture, removing all registry work from selected
+provider borrowing. Fmt, clippy and the affected preview, navigation, command,
+companion and stage suites pass. The detached core-17 fast guard against
+=112563dbf= passes all six cases. The same immutable control executable
+supplies A/A; both arms use Rust 1.99.0 and the bench-fast native profile.
+
+| Case         | Ratio       | Null max deviation | Holm p   | Verdict  |
+|--------------+-------------+--------------------+----------+----------|
+| Org 170x48   | 1.000118423 |           0.02025% | 0.555375 | Pass     |
+| Rust 170x48  | 0.999849171 |           0.01496% | 1.000000 | Pass     |
+| Stats 170x48 | 1.000469332 |           0.02198% | 1.000000 | Pass     |
+| Org 54x30    | 1.000087781 |           0.12207% | 0.561162 | Pass     |
+| Rust 54x30   | 0.999483109 |           0.17106% | 1.000000 | Improved |
+| Stats 54x30  | 0.999879658 |           0.03926% | 1.000000 | Pass     |
+
+The guard completed detached and was polled to success. This removes the
+prior regression; it is not a general speedup claim. No latency conclusion
+is drawn and no fourth approach or attribution run was needed. Reproduction
+in the bench shell:
+
+#+begin_src sh
+PATH="$HOME/.cargo/bin:$PATH" python3 scripts/bench_fast.py 112563dbf dfe22d1b9 --cpu 17 --label C1200-slices-3-5-attempt3
+#+end_src
+
+The rebase onto current main is a no-op. After touching =build.rs= to refresh
+the corpus capture, the full workspace suite passes on exact tip
+=dfe22d1b99d0643462dd854c80a4f9ffa6ef9038=. Fmt and zero-warning clippy
+also pass there. Built-in help and M-x output owners are unchanged by this
+follow-up; the byte-identical comparison above remains applicable.
+
+The additional plumbing in
+[[file-rev:dfe22d1b9:src/tui/document_view/shared.rs][attached-window capture]]
+retains the session snapshot alongside its existing interpretation and
+wrapping-default capture. Both it and the existing
+[[file-rev:dfe22d1b9:src/tui/document_view/projection.rs][cold settings transfer]]
+use =App::configure_registry=, the same installation owner as buffer
+admission and companion construction. No new loading policy is introduced.
+
+
+*** Fix round 2 plan
+:PROPERTIES:
+:ID: org:01a1d266-5a1e-7309-8f60-9c2140254df2
+:ADDED: [2026-11-12 Thu 17:54]
+:END:
+The supervisor requires one owner/name admission helper shared by
+=Registry::register_commands= and =Registry::register_mode=. Existing owners
+are the registry's immutable name index, namespace handle and mode catalog;
+retain command-batch collision checks and mode-parent validation at callers.
+Extend the existing atomic-failure fixture rather than create another one.
+
+Findings 2 through 4 share missing session authority. Make the mode owner's
+built-in-only selection adapters test-only, remove the auxiliary preview's
+test-default registry, and compile to enumerate every production caller.
+Route authorized callers through their existing session snapshot or retained
+document mode. Install the zoxide snapshot through its existing entry owner
+at capture. Report all additional scope needs in one question before editing
+those owners. Reuse the named zoxide, included-member and link/return fixtures.
+
+The prescribed changes affect cold admission and loading, so expected warm
+per-key work is unchanged. After fixes and private-terminal M-z checks at
+100/54 columns, rebase onto main, run the same core-17 fast guard against
+main and the full workspace gate on the exact final tip.
+
+*** Fix round 2 scope question
+:PROPERTIES:
+:ID: org:01a1d267-f701-70c6-8fcb-eface92c2ded
+:ADDED: [2026-11-12 Thu 17:56]
+:END:
+Making =mode_for=, =mode_for_content=, =mode_for_resource= and their
+built-in icon adapter =listing_icon= test-only makes the production compiler
+reject the remaining bypasses. The unconditional auxiliary test-default
+registry is also removed. These diagnostic edits are uncommitted; no other
+production owner has been edited and no build or measurement is running.
+
+The complete direct-caller inventory from compiler errors and concept search
+is below. Test-only calls and explicit MIME lookup are excluded. Explicit
+MIME lookup retains the loader's existing metadata precedence and is not an
+automatic filename/content fallback.
+
+Already granted owners needing their remaining bypasses removed:
+- =src/cli.rs=: stdin naming and preferred mode before neutral loading.
+- =src/tui.rs=: followed-document classification (the other adapter is tests).
+- =src/tui/navigation.rs=: generated/transient classification, generator
+  selection, buried document restoration and link anchors.
+- =src/tui/mark_picker.rs=: saved-mark document/generated classification.
+- =src/tui/help.rs=: generated help-mode identity.
+- =src/tui/entry_view.rs=: listing icons in collection and directory rows.
+- =src/tui/link_preview/target.rs=: the reviewed member fallback.
+
+Additional production caller owners:
+- =src/query.rs=: other-file query-entry capability selection.
+- =src/query/include.rs=: included-source query-block capability selection.
+- =src/directory/summary.rs=: directory and filename listing icons.
+- =src/tui/file_picker.rs=: generated candidates, icons and buffer labels.
+- =src/tui/navigation/buffer_list.rs=: regenerated and fallback mode labels.
+- =src/tui/file_info/fetch.rs=: Org-ID eligibility from filenames.
+- =src/tui/hover_title.rs=: title capability after bounded prefix loading.
+- =src/tui/interaction_details.rs=: resource labels inferred from paths.
+- =src/tui/source_view/highlight.rs=: excerpt fallback syntax mode.
+- =src/xref/dumb_jump.rs=: candidate-file grammar selection.
+
+Does the supervisor authorize minimal session-catalog or prepared-mode
+propagation through all these additional owners, their existing request and
+context carriers, tests and routed context documents? The neutral query
+provider and directory-summary interfaces currently have no session catalog;
+fixing those callers may require carrying it through their existing owners
+(including =src/query/provider.rs= and =src/mode/runtime.rs=), rather than
+substituting another built-in catalog. Resource-label capture may similarly
+need the actual mode's label captured before the statistics worker formats it.
+No parallel selector, default fallback or process-global state is proposed.
+
+Supervisor's call: split. C1200 fixes the four findings and all bypasses in
+its already granted owners plus zoxide. The ten additional owners move to
+C1207 before C1115; their only C1200 edits rename bypasses to explicit
+=builtin_*= selectors. Those selectors document their built-in-only catalog
+and C1207's remaining-callers work. No production mode registrar exists yet.
+
+This question followed the supervisor's instruction to list all additional
+callers together and the protocol's allowed-path rule. At that handoff, the
+shared registration admission fix and three requested regressions were still
+pending; the completed fixes and validation follow below.
+
+*** Fix round 2 result
+:PROPERTIES:
+:ID: org:01a1d27a-0cd0-7627-93e9-ec9d36ae29b0
+:ADDED: [2026-11-12 Thu 18:16]
+:END:
+Budget spent at =9e6421247=: the four findings are fixed, but the final
+fast guard rejects desktop Org. No further implementation variant is taken.
+Fmt, zero-warning clippy and the full workspace suite pass on this exact
+rebased tip after a fresh corpus capture.
+
+The fixes are =ed8f307b0= (net +45 lines), =e83f5e412= (net +427 lines)
+and =9e6421247= (net +16 lines), rebased onto main =6bdc1050d=. The
+requested control =efe65fa70= has identical production content to that main;
+the newer commit files C1207 and updates card routing only.
+
+Registration shares one owner/name admission helper. The atomic-failure
+fixture now covers command/mode collisions, noninvocable mode collisions,
+invalid names and roots, and another session's handle, including an empty
+command batch. Per-batch duplicate bindings and mode-parent checks retain
+their existing owners.
+
+Preview loading no longer chooses an included member's interpretation before
+it has the requesting session's registry. It retains the resource in the
+resolved destination, then selects its mode at the existing request-aware
+loading boundary. Link-anchor resolution keeps the prepared document and
+uses its inherited anchor capability; buried restoration keeps the buffer's
+actual mode. The included-member and link/return fixtures exercise registered
+Org and Markdown suffixes, respectively.
+
+The zoxide overlay installs its session snapshot at origin capture. Its
+single-directory native-database regression checks both the absence of an
+implicit constructor default and exact installed session identity. The
+auxiliary production constructor has no test-only registry injection.
+Explicit test fixtures name their own context. Production entry factory
+options require a registry before initial projection, preview or chrome;
+launchers, root changes, previews and speculative jobs capture it through
+existing requests. Entry attachments retain it. This also fixes initial
+provider preparation paths that the old test-default registry had masked.
+
+The remaining granted-owner bypasses use their session catalog, prepared
+mode or initial CLI catalog. The ten C1207 owners only rename calls to the
+explicit built-in adapters; no behavior there changes. C1207 tracks their
+remaining catalog propagation, as the supervisor directed.
+
+Plumbing beyond the reviewed sites remains within the granted owners:
+- Entry factory options and projection requests carry the snapshot to the
+  existing worker; occurrence-row icons and entry modeline icons use it.
+- Navigation captures the same snapshot for the existing speculative job.
+- CLI stdin naming and initial loading share one neutral initial catalog.
+- Mark-picker ring admission and row labels use the invoking registry.
+- Help and classified-link routing borrow the existing keymap/navigation
+  snapshot, without another selector or registration owner.
+
+Fmt, clippy and the affected suites pass. The requested admission and three
+regression cases pass. Private-terminal M-z checks at 100 and 54 columns use
+one native database directory; opened screenshots show its directory preview,
+readable query/modeline and normal responsive placement without a panic.
+Typing, cancellation, reopening, directory acceptance and return work. The
+private server and viewer are stopped; no external handoff occurred.
+
+Both guards ran detached on core 17, with Rust 1.99.0, retained clean
+native bench-fast arms and the same control executable for A/A. Both were
+polled to completion; no latency claim is made.
+
+The first guard rejects phone Org: ratio 1.000154469, null maximum
+deviation 0.03381%, Holm regression p =4.07812e-7=. Other cases pass.
+The first full run found five explicit-fixture context omissions after the
+auxiliary default's removal. Their shared fixture setup now supplies its
+session before preview work; the final full run passes.
+
+One targeted follow-up uses the displayed provider's actual mode for
+transient classification when its runtime is the selected window's retained
+runtime. A picker displaying another runtime keeps the existing session
+snapshot fallback for the origin. This removes pathname-rule selection from
+the ordinary matching-runtime case without a provider-borrow repair.
+Fermi estimate: one avoided filename/extension preparation and rule walk
+per classification could remove tens of instructions; warm borrows remain
+unchanged. Rerun the same guard once after this change and stop if it fails.
+
+The follow-up is =9e6421247= (net +16 lines). It also supplies the exact
+fixture session to the five presentation/reload cases. Fmt, clippy, affected
+navigation and warm allocation tests, and those previously failing cases
+pass. Rebase remains current with main. The final detached guard and full
+workspace run target =9e6421247128740a8e12b9317f04cb88c279d862=. The
+full run passes; the guard rejects desktop Org, so this is not ready. Both
+previous gate failures remain part of this record.
+
+| Case          | Tip/control | Null max deviation | Holm regression p | Verdict |
+|---------------+-------------+--------------------+-------------------+---------|
+| Org 170x48    | 1.000170244 |           0.02015% |       0.000663003 | Regress |
+| Rust 170x48   | 0.999831792 |           0.03842% |                 1 | Pass    |
+| Stats 170x48  | 1.000185906 |           0.05675% |          0.247891 | Pass    |
+| Org 54x30     | 1.000218572 |           0.03422% |          0.457499 | Pass    |
+| Rust 54x30    | 0.999802366 |           0.16077% |                 1 | Pass    |
+| Stats 54x30   | 1.000160847 |           0.03971% |          0.498672 | Pass    |
+
+The follow-up reduces the desktop Org point estimate to +0.0170%, but does
+not satisfy the guard. Its proposed explanation is insufficient. One bounded
+non-native callgrind comparison records the cost attribution below.
+
+Callgrind 3.26.0 used non-native bench-fast builds of =efe65fa70= and
+=9e6421247= with Rust 1.99.0, core 17, kernel input waits and an Org
+170x48 terminal. The existing terminal driver selected the same interior
+position in the unchanged
+[[file-rev:9e6421247:docs/context/render.org][render context document]]. Startup and four warm
+movement keys were excluded; each measured arm completed sixteen alternating
+Left/Right keys and returned to column 11, row 3. Counts below are UI-thread
+self instructions, across the complete measured interval.
+
+| Function                         | Control |     Tip | Growth |
+|----------------------------------+---------+---------+--------|
+| Canvas::write_text_in             |  254014 |  359816 | 105802 |
+| frame_echo::echo_with_right_into  |     212 |    5176 |   4964 |
+| GlyphArenaId::from_parts          |    5088 |    7696 |   2608 |
+| presenter::row_compare::portable  |   42213 |   44371 |   2158 |
+| WindowSurface::cells             |    3996 |    5952 |   1956 |
+| FrameEcho::paint                  |    6336 |    8226 |   1890 |
+| Timespec::sub_timespec            |   10888 |   12580 |   1692 |
+
+The relevant owners are
+[[file-rev:9e6421247:src/tui/canvas.rs][the canvas]],
+[[file-rev:9e6421247:src/tui/frame_echo.rs][frame echo]] and
+[[file-rev:9e6421247:src/tui/presenter.rs][the presenter]].
+UI-thread totals are 2,123,817 and 2,244,949 (+121,132, +5.70%).
+=Canvas::write_text_in= contributes 87.3% of that net increase. Its caller
+attribution puts the change in echo drawing: =draw_echo_area_in= has four
+calls in each arm, inclusive cost 12,434 versus 125,156. The sixteen calls
+from document =paint_leaf= are exactly 277,264 in both arms. Layout,
+correspondence and glyph-placement costs are also unchanged. The old
+built-in =mode_for= symbol contributes 454 instructions on control and is
+absent on the tip.
+
+This identifies echo drawing as the dominant portable-trace difference,
+not the cause of the much smaller native PMU rejection. Echo content and
+fade timing are not frozen by this diagnostic, and no A/A was added. It
+cannot establish that registration or provider borrowing causes the native
+increase. No further run or implementation variant is taken.
+
+The initial profiler launch collected zero instructions: =rustix= read a
+host auxiliary-vector address through =PR_GET_AUXV= under Valgrind and
+faulted before the first frame. The successful comparison applied the same
+launcher-only seccomp rule to both arms, returning =ENOSYS= for that one
+request so the dependency uses its existing =/proc/self/auxv= fallback.
+This happens before warmup; production source and binaries are unchanged.
+The profiler pair and all validation jobs have finished, and the viewers
+are stopped.
+
+The portable arms are reproducible from committed revisions with the same
+retention script; profile only the warm Org 170x48 movement interval:
+
+#+begin_src sh
+# Retain the main control without native target features.
+scripts/retain-bin.sh efe65fa70 --fast-arm control --baseline
+# Retain the final fix tip with the same portable profile.
+scripts/retain-bin.sh 9e6421247 --fast-arm candidate --baseline
+#+end_src
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d264-c10b-77fb-821a-f89a8fad88c4
+:ADDED: [2026-11-12 Thu 17:53]
+:END:
+Slices 3 through 5, =112563dbf..dfe22d1b9=: fix first; four defects.
+Per-commit verdicts on the final branch:
+- =0568927e3=: fix first, findings 1 through 4 below.
+- =dae9f8662=: land, session-resolved command records.
+- =648f47e2a=: land, shared preview completion installs context.
+- =e71d4b3b1=: land, registered help areas; provider repair superseded below.
+- =c1d894f46=: land with the final transfer fix; no warm repair remains.
+- =dfe22d1b9=: land, cold transfer and direct-command regression.
+
+1. Medium, [[file-rev:dfe22d1b9:src/tui/keymap/registry.rs][registry.rs]], lines 253-268 and 328-365: =register_mode= copies
+   the namespace/session ownership, name validation, qualified-name rendering
+   and existing-name collision checks from =register_commands=. The commit
+   adds the same mode-catalog collision scan to both copies. This is a
+   second implementation of registration admission under the binding
+   duplication rule, even though both currently reject the tested inputs.
+   Extract one shared owner/name admission helper returning the qualified
+   name; retain command-batch duplicate detection and mode-parent checks
+   at their respective callers. Extend the existing atomic-failure fixture.
+2. High, [[file-rev:dfe22d1b9:src/tui/preview.rs][preview.rs]], line 2581, with [[file-rev:dfe22d1b9:src/tui/zoxide.rs][zoxide.rs]], lines 237-271:
+   =M-z= with one existing directory in zoxide history terminates the viewer
+   with =preview belongs to a session=. The overlay constructs EntryWindow
+   outside App, and neither construction nor =capture_origin= installs
+   =nav.registry=. Its first auxiliary preview therefore unwraps None.
+   Confirmed with the debug viewer at both 100 and 54 columns using private
+   XDG directories and a native text database. Install the snapshot at the
+   existing overlay construction/capture boundary through =set_registry=;
+   request the minimal zoxide scope addition from the supervisor. Extend
+   the existing zoxide fixture to assert exact session identity. The
+   unconditional test-only default in =AuxiliaryPreview::new=, line 868,
+   masks this production omission; that default is not a session witness.
+3. Medium, [[file-rev:dfe22d1b9:src/tui/link_preview/target.rs][target.rs]], line 264: an included member's local link still
+   chooses its mode through the built-in-only =mode_for_resource= adapter.
+   Source-level reproduction: register an Org-derived rule for =.derived=,
+   project a different host with an origin snapshot from =member.derived=,
+   and preview that member's local heading link. The resource differs from
+   the host's, so the fallback selects fundamental-mode and the preview
+   loses the registered document interpretation. The enclosing Request
+   already holds the correct session snapshot, but =resolve= ignores it.
+   Resolve this fallback through that snapshot, or defer its automatic
+   selection to the existing request-aware load boundary. Extend the
+   included-member fixture with a registered suffix and assert preview mode.
+4. Medium, [[file-rev:dfe22d1b9:src/tui/navigation.rs][navigation.rs]], line 4939: =link_target= discards the prepared
+   document's mode and reselects using built-in filename rules. Source-level
+   reproduction: register a Markdown-derived mode for =.derived=, write
+   =# Remote Heading= in =target.derived=, then follow or preview a file link
+   with selector =#remote-heading=. The envelope correctly selects the
+   registered mode, but this helper sees fundamental-mode, skips inherited
+   Markdown anchors and fails the target search. Keep the prepared document
+   as this shared helper's input and ask its mode for anchors. The buried
+   document fallback at line 4880 likewise must retain the buffer's actual
+   interpretation instead of calling =mode_for=. Cover a registered
+   Markdown suffix in the existing link/return fixture.
+
+*** Gates and integration
+:PROPERTIES:
+:ID: org:01a1d264-c10b-77fb-821a-f899515f0f32
+:ADDED: [2026-11-12 Thu 17:53]
+:END:
+The primary selector is one =mode::Catalog=, owned by the immutable registry;
+there is no new process-global catalog. Parent-chain capability lookup remains
+shared. Registration, command-record round trips and help groups use the
+existing fixtures and output compositor. The registered-mode fixture extends
+the earlier command fixture, and the real-loop case now enters the derived
+mode before key and M-x invocation. No additional test-construction copy was
+identified beyond the production admission duplication in finding 1.
+
+The warm-path claim holds on this tip: both selected-provider accessors only
+select the document/source provider, with no registry check, Arc clone or
+repair. Projection transfer and attached-window capture install context at
+cold boundaries through =App::configure_registry=. The direct-preview test
+checks exact production snapshot identity after both facade replacements,
+so its test-default auxiliary registry cannot satisfy that assertion.
+Existing zero-allocation guards cover warm registered key resolution and
+execution; the new declaration-selection loop also asserts zero allocations.
+
+Inspected the attempt-3 fast receipt and summary without rerunning it. Clean
+=112563dbf= and =dfe22d1b9= arms use Rust 1.99.0, matching fast-profile keys,
+CPU 17 and the identical control for A/A. All six cases meet the gate; the
+receipt's overall verdict is improved, with five pass cases and phone Rust
+improved. Maximum null deviation is 0.1711 percent and current detectable
+effects remain below one percent. The card preserves the adverse earlier
+attempts and makes no unsupported general speedup or latency claim.
+
+The recorded built-in help and five-context M-x dump comparison is applicable:
+no help or palette output owner changed after the compared =c1d894f46= tip.
+Recorded fmt, clippy and full-workspace success on =dfe22d1b9= were not rerun.
+The review debug build succeeds. Private-terminal checks at 100 and 54 columns
+covered help, return, named fundamental/Org switching and the zoxide failure.
+All screenshots were opened: help is readable at both widths; both zoxide
+screens show the panic and exited viewer. No external handoff occurred.
+
+Current main is =cfaa9fae7= after C1110. Its changed paths since =112563dbf=
+have no intersection with this branch's changed paths. In particular this
+branch does not edit ext, worker, interaction collector/details or shared
+test fixtures. The worker's earlier current-main statement predates that
+landing; rebase and the required final-tip gate still precede landing.
+The private tmux server is stopped, viewers have exited and review source is
+unchanged. No separate unrelated pre-existing defect was investigated.
+
+
+** Re-review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d29b-c5bf-77a7-9dbf-e07296e09f72
+:ADDED: [2026-11-12 Thu 18:53]
+:END:
+Fix round 2 on =9e6421247=: land. All four slices-3-through-5 findings
+are resolved within the supervisor's recorded C1200/C1207 split. Zero
+remaining defects in this narrow review. Per-commit verdicts:
+=ed8f307b0= land, =e83f5e412= land, =9e6421247= land.
+
+1. Shared admission: command and mode registration now delegate namespace,
+   owner, name rendering and existing-name collision checks to =admit_name=.
+   Its =admit_owner= also validates empty command batches. Batch-local
+   duplicates and mode-parent checks stay with their transactions. The
+   existing atomic-failure fixture covers cross-kind collisions, hidden-mode
+   collisions, invalid roots/names and foreign session handles. No copied
+   admission implementation remains.
+2. Zoxide: =Menu::capture_origin= installs =nav.registry= before polling the
+   entry preview. The existing native-database case now asserts no implicit
+   constructor registry, exact installed snapshot identity, completed preview
+   and validated acceptance. This detects the old missing-context path.
+   =AuxiliaryPreview::new= has no test-only injection; explicit constructors
+   in test modules supply fixture context. Production entry factory options
+   require context before projection, preview or chrome, and attachments
+   preserve it through the existing installation owner.
+3. Included members: destination resolution retains resource identity without
+   guessing a mode. The request-aware prepare boundary preserves an explicit
+   same-document mode or selects through =request.registry.modes=. The
+   existing member-origin fixture now covers local links from a registered
+   suffix and asserts the resulting document mode, key and landing. The
+   previous built-in fallback cannot satisfy that case.
+4. Anchors: =link_target= now accepts the prepared OutlineDocument and asks
+   its actual mode for anchors. Buried reconstruction uses the buffer's
+   installed mode. The registered Markdown fixture proves fresh loading,
+   heading-slug landing and return through the source-less buried case;
+   the old filename-based selector would fail its first goal lookup.
+
+The ten deferred production owners change only selector names to explicit
+=builtin_*= adapters, with incidental formatting/import changes. Those
+adapters delegate to the one Catalog selector and document C1207. The old
+unqualified names are test-only aliases. Granted production owners and
+zoxide use the session snapshot, prepared mode or shared initial CLI catalog;
+no silent built-in fallback remains in those owners. C1207's remaining
+propagation is an accepted scope split, not a new blocker for this branch.
+
+Selected-provider borrowing still performs no snapshot check or repair.
+Origin classification reuses its installed mode when runtime identity proves
+it belongs to the selected origin; the different-runtime case uses the
+session catalog. The supervisor explicitly accepts the remaining desktop Org
++0.0170 percent guard result under the recorded noise-floor rule. This
+supersedes the historical not-ready guard verdict in the fix-round result;
+it does not turn that receipt into a statistical pass or a speedup claim.
+No measurements were rerun.
+
+The review debug build passes. Independent private-terminal checks with one
+native database directory passed at 100 and 54 columns: preview, query typing,
+cancellation, reopening, directory acceptance and return to origin. Both
+screenshots were opened; the desktop side preview and phone upper preview
+show the directory child with readable prompt and modeline, without a panic.
+This agrees with the worker's recorded terminal evidence. No external
+handoff occurred. The worker records fmt, clippy and the full workspace pass
+on this exact tip; those checks were not repeated. No source was changed.
+The private server and viewers are stopped and temporary review files removed.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d19c-55a4-745d-b576-11844b0e5a6d
+:ADDED: [2026-11-12 Thu 14:14]
+:END:
+The five slices below extend the existing owners. The approved plan limits
+this implementation to slices 1 and 2 before another review. Estimates
+include tests; they are added/deleted lines, not a size gate.
+
+Existing implementations found by concept search:
+- [[file-rev:87609c13f:src/command_name.rs][Qualified names]] owns namespace identity and the one name renderer.
+- [[file-rev:87609c13f:src/tui/keymap/registry.rs][Command registry]] owns enumeration, registrar stacks, routes and owner messages.
+- [[file-rev:87609c13f:src/tui/keymap.rs][Keymap]] owns binding resolution, availability facts and command classifiers.
+- [[file-rev:87609c13f:src/mode.rs][Mode loader]] owns file rules, major descriptors and capability inheritance.
+- [[file-rev:87609c13f:src/tui/frame_state.rs][SessionRuntime]] is the existing session owner; its frame holds key bindings.
+- [[file-rev:87609c13f:src/tui/prepared_action.rs][Prepared buttons]] and the scripting lookup enumerate static commands today.
+  Both must borrow the shared registry rather than gain another name table.
+
+1. Session registry: extend the command registry with one session-owned
+   immutable registration snapshot, separate from binding trees. Intern names
+   through the qualified-name owner; seed one collision set with built-ins.
+   An extension registration handle owns one unique non-core root and admits
+   nested namespaces only beneath that root. Validate a registration before
+   publishing any names, descriptors or bindings. Help, M-x, scripting and
+   prepared buttons borrow this same snapshot. Files: =command_name.rs=,
+   =tui/keymap.rs=, =tui/keymap/registry.rs=, =tui/command_palette.rs=,
+   =tui/help.rs=, the scripting lookup in =tui.rs=, and session/button plumbing
+   named in the scope question. Expected +350/-60, including collision,
+   namespace ownership, failed-registration and session-isolation coverage.
+2. Command records: extend =Command= with the prototype's copyable descriptor
+   reference and keep built-ins static. Extend the existing availability
+   owner with a typed interactive spec evaluated against =CommandContext=;
+   registered-command classifiers read that same spec. Native and guest-export
+   bodies enter =commands::execute=, retaining ordinary admission. Guest
+   invocation has a typed adapter boundary; actual Wasm execution and effect
+   admission remain C1113/C1115, with explicit unsupported behavior until
+   connected. Files: =tui/keymap.rs=, =tui/keymap/registry.rs=,
+   =tui/commands.rs= and their tests. Expected +300/-10. Cover capability
+   refusal, binding/name consistency and zero warm dispatch allocations.
+3. Major modes: extend the loader's catalog and existing parent-chain queries
+   with registered descriptors, file rules, =entered_as= and owner messages.
+   Capability overrides fill descriptor slots; generic behaviors remain
+   unchanged. Pass the immutable catalog explicitly to real loading rather
+   than install process-global state or a second selector. Files: =mode.rs=,
+   =mode/detection.rs=, =tui/keymap/registry.rs=, =tui/commands.rs= and loader
+   plumbing subject to scope review. Expected +300/-60. Cover real resource
+   loading, replacement rules, inherited/overridden capabilities and owners.
+4. Name serialization: extend the registry's shared qualified-name lookup
+   with command encoding/decoding for scripting and retained commands. Reuse
+   =Command::identity= and =NameDisplay=; never persist descriptor addresses.
+   Files: =tui/keymap.rs=, =tui/keymap/registry.rs=, scripting lookup in
+   =tui.rs= and their tests. Expected +120/-15. Cover built-in, registered and
+   major-mode round trips, unknown names and independent-session resolution.
+5. Help groups: extend the existing help row/area compositor with registered
+   group metadata, keeping empty-registry output unchanged. Files:
+   =tui/help.rs=, descriptor metadata in =tui/keymap.rs= and their tests.
+   Expected +100/-10. Reuse effective bindings and registrar visibility.
+
+Port the prototype's built-in help/palette dump and real-loop fixture rather
+than create another harness. Avoid its process-global invocation counter;
+assert the session's actual effects. Add regression cases to existing tests.
+Update README and both area contexts with their affected slices (about
++60/-15 overall). Record C1115 as the first production registrar because this
+card does not load extension manifests or implement the guest host.
+
+Fermi estimate: key trie traversal and command size stay unchanged; ordinary
+dispatch adds a descriptor discriminant check, with no name formatting or
+registry lookup on bound built-in keys. Registration pays interning and set
+costs once. Check the fast key-dispatch instruction guard against its A/A null
+on core 17; ignore latency side output. Run it and full workspace tests
+detached. Each code commit gets fmt, clippy, affected tests and a net line
+change in its message. Rebase and run the full workspace gate on the reported
+tip, compare built-in dumps, and check terminal behavior at 100/54 columns.
+After approval, stop after slices 1 and 2 for the requested review before
+starting slices 3 through 5.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d19c-55a4-745d-b576-118394f0dc18
+:ADDED: [2026-11-12 Thu 14:14]
+:END:
+The literal allowed-path list does not include the existing command-registry
+implementation, session construction, prepared-button capability or resource
+loading boundary. These are needed to meet slices 1 and 3 without duplicating
+their owners or introducing process-global registry state.
+
+Does the scope include =src/tui/keymap/registry.rs= and authorize minimal
+registry plumbing through =src/tui/frame_state.rs=, =src/tui/bootstrap.rs=,
+=src/tui/buffer.rs=, =src/tui/prepared_action.rs= and =src/loading.rs=?
+For slice 3, please also clarify permission for =src/mode/detection.rs= and
+the existing loading request carriers in =src/tui/navigation.rs=,
+=src/tui/preview.rs= and =src/tui/async_open.rs=. The =tui.rs= button adapter
+and loading wrapper also need plumbing beyond its scripting lookup.
+
+No production code has changed. The namespace stop is resolved by Tavis's
+2026-11-12 decision; minor modes, contexts and the files in flight remain
+outside this plan.
+
+The supervisor granted the scope clarification on 2026-11-12.
+=src/tui/keymap/registry.rs= and =src/tui/command_palette.rs= are in scope.
+Minimal registry plumbing is allowed through =src/tui/frame_state.rs=,
+=src/tui/bootstrap.rs=, =src/tui/buffer.rs=, =src/tui/prepared_action.rs=,
+=src/loading.rs=, =src/mode/detection.rs= and the loading request carriers in
+=src/tui/navigation.rs=, =src/tui/preview.rs= and =src/tui/async_open.rs=,
+plus the button adapter and loading wrapper in =src/tui.rs=. This permission
+covers passing the session's registry snapshot to existing owners, with no
+new behavior in those plumbing files. The delivered note must record each
+file's reason. Plan approval is recorded below; slices 1 and 2 are authorized.
+
+*** Rejection diagnostics
+:PROPERTIES:
+:ID: org:01a1d1a9-c635-7303-9740-58c43eae6b64
+:ADDED: [2026-11-12 Thu 14:28]
+:END:
+The registered-command executor must refuse unmet interactive requirements,
+cross-session command references and unsupported guest bodies. The standing
+performance rule requires rejected interactions to retain typed reason and
+owning context through the shared diagnostic log.
+
+The existing diagnostic owner is
+[[file-rev:87609c13f:src/tui/interaction_diagnostics.rs][interaction_diagnostics]].
+Its closed =Reason= enum only describes cursor and store-link refusals.
+Reusing those variants would misclassify command-registration failures;
+adding another reporter in the executor would duplicate its capture logic.
+
+Please authorize a minimal =Reason::Command(&'static str)= variant in that
+file, with call sites in the already allowed executor and regression tests.
+The existing capture and reporting implementation will remain the sole owner.
+Slices 1 and 2 are in progress; no implementation commit has been made.
+
+The supervisor granted this addition on 2026-11-12, requiring a typed
+=CommandRefusal= enum carried by =Reason::Command=. Its variants distinguish
+unmet interactive requirements, cross-session references and unsupported
+guest bodies. Existing capture and reporting remain the sole owner.
+
+*** Catalog propagation scope
+:PROPERTIES:
+:ID: org:01a1d204-fe1f-74f8-9963-640f0b552a68
+:ADDED: [2026-11-12 Thu 16:08]
+:END:
+Slice 3 has uncommitted work in the granted mode, registry and loading
+carriers. The catalog stays at the mode owner and is passed explicitly to
+resource loading, navigation jobs and preview requests. No new commits have
+been made, and slices 4 and 5 have not started.
+
+The existing loaders have additional consumers outside the named plumbing
+grant. The shared buffer loader is called by the multi-window kill return in
+=src/tui/navigation/kill.rs=. Mark labels and reopened document returns use
+=src/tui/mark_picker.rs=. Detached entry and link companion previews construct
+their requests without a Navigation borrow, through =src/tui/entry_view.rs=
+and =src/tui/link_preview.rs= (including =link_preview/target.rs=).
+Leaving those on a built-in catalog would give one session inconsistent mode
+selection; adding another loader would violate the binding duplication rule.
+
+Please extend the scope to minimal catalog propagation through those existing
+owners and their test fixtures. This includes carrying the catalog into
+existing buffer/companion construction in =src/tui.rs=, beyond its previously
+granted loading wrapper, without changing navigation or preview policy.
+
+The first detached clippy run identified the kill-return caller and existing
+preview-request test constructors that need the new catalog argument. It also
+found a local error-conversion mismatch in the unfinished snapshot path. The
+worktree is not ready for review; these edits are retained pending this scope
+answer. No out-of-scope production file has been edited.
+
+The supervisor granted this scope on 2026-11-12 for catalog propagation only:
+=src/tui/navigation/kill.rs=, =src/tui/mark_picker.rs=,
+=src/tui/entry_view.rs=, =src/tui/link_preview.rs= with
+=src/tui/link_preview/target.rs=, their test fixtures, and companion
+construction in =src/tui.rs=.
+
+The supervisor requires the catalog inside the existing shared context or
+request, rather than an extra argument at each loader call. New callers must
+not be able to select a built-in-only fallback accidentally. If there is no
+shared context, loaders must take the immutable snapshot itself.
+
+**** Remaining propagation paths
+:PROPERTIES:
+:ID: org:01a1d206-ba94-741c-b86e-f30070f367b7
+:ADDED: [2026-11-12 Thu 16:10]
+:END:
+The existing filesystem =resource::NavigationContext= is optional provider
+navigation metadata, not a session load owner. Preview requests cover only
+previews. FileLink carries an address and target, without session authority.
+The session registry is the existing immutable owner; its mode snapshot must
+supply the shared loading context. Loading entry points will require that
+snapshot/context and remove their production built-in fallback adapters.
+
+The complete remaining production scope needed for that signature change is:
+- =src/cli.rs=: the initial resource loader creates the explicit initial mode
+  snapshot; it currently calls the shared loader without any session context.
+- =src/tui/source_view.rs=: its open/open-in-mode/open-in-window constructors
+  currently call the built-in loading adapters. They must require the same
+  snapshot/context, including the explicit-mode path.
+
+Please also include their test fixtures and the directly affected source and
+CLI context documents, =docs/context/source-view.org= and
+=docs/context/file-info-and-external.org=. Test-only source-open call sites
+outside those owners are in =src/tui/alloc_regression.rs=,
+=src/tui/frame_state/tests.rs=, =src/tui/link_transaction/tests.rs=,
+=src/tui/line_wrap/tests.rs=, =src/tui/point_information/tests.rs=,
+=src/tui/navigation/tests.rs=, =src/tui/navigation/reload/tests.rs=,
+=src/tui/navigation/buffer_list/tests.rs=, and =src/tui/tests/= (link resolution,
+mark picker, echo, navigation fit, highlighting and tree search fixtures).
+Preview-request fixture updates additionally touch
+=src/tui/preview_point/tests.rs= and =src/tui/tests/frame_present.rs=.
+These are signature/context plumbing only; existing cases and loading policy
+remain. No further production files are required by the inspected call graph.
+The previous catalog-as-extra-argument edits remain uncommitted and will be
+reworked to this context boundary after the scope answer.
+
+The supervisor granted the remaining CLI, source-view and listed test fixture
+scope on 2026-11-12, including the source-view and file-info context documents,
+for making loaders take the snapshot. This closes slice 3's file scope; continue
+through slices 4 and 5 unless a design decision arises.
+
+** Plan review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d19e-45cf-7628-9d13-89cad38e32ea
+:ADDED: [2026-11-12 Thu 14:16]
+:END:
+Verdict: approve. No blocking plan defects. Reviewed the current owners at
+=87609c13f= and the archived prototype (=92be60076=, =81ddbbc98=), including
+its dump test and real-loop registration fixture. This approves the plan,
+not implementation or landing.
+
+1. Duplication: the plan extends the existing qualified-name owner,
+   command registrar, keymap, mode loader and help compositor. The collision
+   set is an index of the one registry, not another name authority. All
+   consumers must use that registry; remove superseded static-only lookup
+   paths rather than retain parallel registered-command lookups. Preserve
+   one mode selector and parent-chain capability lookup. No process-global
+   registry or invocation counter is planned.
+2. Ownership and scope: the namespace handle matches Tavis's recorded root
+   ownership decision. Validate a complete registration before publication,
+   including duplicate names within one batch and invalid bindings. Carry
+   the same immutable snapshot through the granted plumbing files; their
+   grant does not permit new loading or navigation policy. Keep the mode
+   catalog at the mode owner and avoid adding a non-TUI import of the TUI
+   registry. Record each plumbing file's reason as the supervisor requires.
+3. Gates: port the prototype dump test onto the current control as well as
+   the candidate; compare complete built-in help and all five palette
+   contexts byte for byte. The archived dump alone is not today's baseline.
+   The planned fast instruction comparison with its A/A null and zero warm
+   allocation checks cover dispatch. Check both built-in dispatch and
+   registered bindings. Extend the existing real-loop fixture to prove
+   command, binding and derived-mode registration followed by key and M-x
+   invocation; assert actual session effects without global state.
+4. Slices: the dependency order is sound. Slice 1 establishes ownership and
+   consumer plumbing; slice 2 adds executable descriptors and declared
+   requirements; slice 3 adds loader integration; name serialization and
+   help grouping then extend those records. Keep intermediate commits green
+   and stop after slices 1 and 2 for review as planned. The estimates include
+   tests and are reasonable planning bounds, not permission to widen scope.
+5. Deferred work: evaluate registered commands against existing
+   CommandContext facts; do not introduce registered contexts, minor-mode
+   records or per-window active sets (C1201). Guest bodies remain typed,
+   explicitly unsupported descriptors here; no Wasm calls, effect vocabulary
+   or guest admission pipeline (C1113/C1115). Recording C1115 as the first
+   production registrar satisfies the caller alternative in this card.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d1f2-a16c-708b-affd-641f32a336cc
+:ADDED: [2026-11-12 Thu 15:48]
+:END:
+Slices 1 and 2: fix first. Verdicts per commit:
+- =1db05f58a=: fix first, duplicated test setup below.
+- =da24dfd22=: land; private test module with explicit fixture re-exports.
+- =92e979645=: land; one route selector, with the old table removed.
+
+1. Medium, [[file-rev:92e979645:src/tui/commands/tests.rs][commands/tests.rs]], line 538: =install_registered= repeats the
+   default-keymap, namespace-claim and registration setup already owned by
+   =registered_keymap= in
+   [[file-rev:92e979645:src/tui/keymap/registry/tests.rs][registry/tests.rs]], line 285. The executor cases create a second
+   constructor for the same extension fixture, differing only in the command
+   specification. Parameterize the existing registration fixture and call it
+   from the executor fixture; retain the refusal, guest and allocation cases.
+   Copied test setup is fix-first under the binding duplication rule.
+2. Medium, [[file-rev:92e979645:src/tui/frame_state/tests.rs][frame_state/tests.rs]], line 2415: =rust_session_from_path= repeats
+   the SessionRuntime construction and layout in =session_around=, line 2204.
+   This commit adds the registry snapshot clone to both copies. Although the
+   duplication predates the branch, the review rule requires merging owners
+   when both copies are edited. After preparing and installing the source
+   provider, delegate session construction to =session_around= and retain the
+   Rust keymap activation and source-readiness waits. Keep all existing cases.
+
+No runtime correctness defect or additional pre-existing bug was found.
+No second runtime registry, name renderer or mode selector was introduced.
+
+*** Size and scope
+:PROPERTIES:
+:ID: org:01a1d1f2-a16c-708b-affd-641e8093f925
+:ADDED: [2026-11-12 Thu 15:48]
+:END:
+The requested source delta is +957/-98 across 22 files: +456/-72 production
+and +501/-26 tests. Documentation adds +42/-4 in two files. Against the plan's
+combined +650/-70 estimate, production is not the excess: tests are over half
+of additions, including the ported dump fixture, atomic-failure and namespace
+cases, typed refusals, allocation guards and real-loop invocation. That
+coverage is justified; the duplicated construction above is not. No feature
+expansion or production-size reduction is required by these figures.
+
+The plumbing edits only pass the snapshot. The diagnostic edit adds the
+supervisor-authorized typed CommandRefusal variants through the existing
+reporter. Guest execution, registered minor modes/contexts and mode-loader
+integration remain outside these slices. C1115 is recorded as the first
+production registrar; no new user operation needs README documentation yet.
+
+*** Ownership and gates
+:PROPERTIES:
+:ID: org:01a1d1f2-a16b-718b-8124-83c98d6055f1
+:ADDED: [2026-11-12 Thu 15:48]
+:END:
+Registry::lookup is the shared index for scripting and prepared buttons;
+help and M-x borrow the same immutable snapshot through the keymap. The old
+Command::named/every_command runtime scans are removed. builtin_commands is
+now seed inventory and test coverage, not another runtime name resolver.
+Namespace handles and descriptor tokens isolate sessions. Batch names and
+bindings validate before publication; registered execution rechecks the
+same availability owner and reports unsupported guest bodies explicitly.
+
+The worker records fmt, clippy and full-workspace success on =92e979645=,
+built-in dump parity, zero warm allocation and real-loop key/M-x invocation.
+The dump's control owners are unchanged between =87609c13f= and =dd5f3281b=.
+Derived-mode registration remains the slice-3 extension of that loop test.
+
+I inspected both fast-guard receipts without rerunning them. The first
+receipt detects the recorded phone-Org regression. The final receipt uses
+clean =7a68718c0= and =92e979645= arms, Rust 1.99.0 and core 17, with the same
+control as its A/A null. All six final cases pass; geometric instruction
+ratios span 0.9998685 to 1.0003849 and maximum null deviation is 0.1432%.
+The control differs from =dd5f3281b= only in card bookkeeping. The stated
+bounded-equivalence conclusion follows; no speedup is claimed.
+
+Removing only registered-command capability admission makes the existing
+refusal regression fail: the source-view native run count becomes one
+instead of zero. The code was restored and the review worktree is clean.
+Private-terminal checks at 100 and 54 columns exercised help, named-command
+filtering and acceptance, resize and another split window's palette. All four
+screenshots were opened; help text wraps correctly and palette names/keys
+remain readable, with descriptions retained on desktop and omitted on phone.
+The native registration path is covered by the recorded real-loop fixture;
+there is no production extension loader to drive in a terminal yet. No
+measurements or full-workspace checks were repeated by the reviewer.
