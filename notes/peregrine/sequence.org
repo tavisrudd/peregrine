@@ -67,6 +67,7 @@ C1105.
 - [[file:../C1207/index.org][C1207]] — Every mode selection goes through the session catalog (after C1200).
 - [[file:../C1115/index.org][C1115]] — Extension commands and derived modes in the registry.
 - [[file:../C1201/index.org][C1201]] — Registered minor modes and contexts with a per-window active set (after C1200).
+- [[file:../C1208/index.org][C1208]] — Size budget for the extension artifact cache (after C1202).
 
 
 

@@ -608,5 +608,14 @@ commit card notes only when no worker's fast-forward is pending.
   with the card brief, at most five at once (Tavis, 2026-11-09); the
   supervisor schedules their builds and benchmarks as for Codex workers,
   without the mailbox; review and land as for a worker.
+- Toolchain in fresh Codex sessions (2026-11-12): a fresh session's shell can
+  find the Nix `cargo` 1.95, which ignores `rust-toolchain.toml` and reports
+  clippy lints that the pinned 1.99 does not (C1111 reported main as failing
+  clippy). Every assignment tells the worker to prefix cargo and
+  guarded-cargo commands with `export PATH=$HOME/.cargo/bin:$PATH;` and to
+  confirm `cargo --version` prints 1.99.0.
+- Reviewers clock in despite `REVIEW.md` (C1193, C1110): before a
+  fast-forward, save main's card diff, check out the card, merge, and
+  reapply the diff with `git apply --3way`.
 - A field-list copy struct (a "Facts" or "Params" struct mirroring another
   struct's fields) is duplication; prefer narrower visibility (C1072 fix round).

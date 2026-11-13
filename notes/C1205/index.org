@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1205
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1195 result, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,38 @@
 :ADDED: [2026-11-10 Tue 18:06]
 :DEPENDS_ON: C1195
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 19:04]--[2026-11-12 Thu 19:04] => 0:00
+CLOCK: [2026-11-12 Thu 19:04]--[2026-11-12 Thu 19:26] => 0:22
+CLOCK: [2026-11-12 Thu 19:41]--[2026-11-12 Thu 19:50] => 0:09
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1195 [2026-11-10 Tue 18:06]
   Agent: opus-5.5-medium
   Session-ID: 59d35301-ba12-484e-baf3-a9ac782de27b
 - Card state TODO → STARTED [2026-11-12 Thu 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 19:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Clock-out [2026-11-12 Thu 19:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Clock-in [2026-11-12 Thu 19:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Clock-out [2026-11-12 Thu 19:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Clock-in [2026-11-12 Thu 19:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Clock-out [2026-11-12 Thu 19:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
+- Card state STARTED → DONE [2026-11-12 Thu 19:50]
+  Note: Landed ecf2868e6, bc9908b08
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -59,15 +86,148 @@ tests, =docs/context/drawing-and-input.org=.
 Stop and record if: projecting the cursor needs per-key work on the
 non-preview path.
 
-* TODO Cursor in the preview frame
+* DONE Cursor in the preview frame
 :PROPERTIES:
 :ID: org:01a1c824-7225-74bd-9412-434141fb59d1
 :ADDED: [2026-11-10 Tue 18:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 19:26] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2a5-520d-7c73-806a-b81ac551fea6
 :END:
 
 Show the cursor in the preview frame.
 
 Done when:
-- [ ] A test asserts the preview frame's cursor equals the landed frame's.
-- [ ] Fast-build guard shows no regression; terminal check at 100 and 54
+- [X] A test asserts the preview frame's cursor equals the landed frame's.
+- [X] Fast-build guard shows no regression; terminal check at 100 and 54
   columns.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a1d2a6-4a38-7053-b75c-3f029941eba1
+:ADDED: [2026-11-12 Thu 19:04]
+:END:
+The shared canvas cursor requires row correspondence captured during paint.
+The document window captures it in
+[[file-rev:6c68c623b:src/tui/document_view/paint.rs][paint.rs]], but explicitly skips preview rows there. The bounded preview
+renderer can retain its existing position runs, and =App::projected_cursor=
+can request the held point, but those runs must also reach the existing
+=CanvasRegion::capture_correspondence= owner while painting. That paint file
+is outside the allowed paths. May this card extend its scope to that file
+and its tests to reuse the shared correspondence path for preview rows?
+
+The supervisor granted =paint.rs= and its tests for feeding preview runs
+into the shared capture path. The non-preview paint path may add at most a
+run-constant check outside the row loop.
+
+** Result
+:PROPERTIES:
+:ID: org:01a1d2b3-a397-77c5-809d-dc2f060f3d95
+:ADDED: [2026-11-12 Thu 19:19]
+:END:
+The bounded preview retains the positioned render and supplies its row runs
+to the window's existing canvas correspondence capture. Its cursor uses the
+held point or the current preview row's proved boundary. Ordinary document
+rows retain their existing paint branch. Regression coverage compares the
+preview and landed cursor at 100 and 54 columns, at the document start and
+a scrolled position, and after motion onto a generated metadata row.
+
+A private terminal check on a 145 KiB Org file exercised the toggle at both
+widths. The opened screenshots showed the document and cursor; after resize
+the phone view reflowed to its width. The pinned Rust 1.99.0 format, clippy,
+focused projection tests and full workspace tests passed.
+
+The core 18 fast instruction guard passed all cases against the base, with
+median candidate/control ratios from 0.99984 to 1.00034. This comparison
+covers ordinary motion, not the cost of constructing a preview.
+
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d2c6-41f0-702f-9708-cc987699a9cd
+:ADDED: [2026-11-12 Thu 19:39]
+:END:
+Verdict: fix first. =ecf2868e6= needs the allocation regression in finding 1;
+finding 2 is a small documentation correction. No runtime correctness defect
+was reproduced.
+
+1. Medium, [[file-rev:ecf2868e6:src/tui/document_view/paint.rs][paint.rs]], line 235: the new per-row preview correspondence capture
+   has no committed allocation regression. The added cursor assertions build
+   a new Canvas and do not count allocations; the retained-render allocation
+   case exercises a different path. The standing performance rule requires
+   a regression for changed per-row/per-frame work. A local review probe
+   warmed a staged preview, reused Canvas and ScreenPresenter, then requested
+   its cursor, painted and presented twenty more frames: zero allocations.
+   Extend the existing staged-preview fixture with that warm repeated-frame
+   assertion at desktop and phone widths, retaining the cursor assertions.
+   Share its setup rather than adding another large-card/session fixture.
+2. Low, [[file-rev:ecf2868e6:src/tui/document_view/projection/tests.rs][projection/tests.rs]], line 1051: =preview_cost_at_a_titled_file_start=
+   still describes its plain arm as rendering without positions and labels
+   the other arm positioned. =prepare_viewport_preview= now always uses
+   PositionRenderer, so that attribution description is false. Rename or
+   describe the arms as metadata/no-metadata and state both retain positions.
+   No additional timing run is requested.
+
+*** Architecture and gates
+:PROPERTIES:
+:ID: org:01a1d2c6-41f0-702f-9708-cc9766c1ee40
+:ADDED: [2026-11-12 Thu 19:39]
+:END:
+The correspondence implementation remains the existing Canvas owner.
+ViewportPreview retains RenderOutput and supplies its row_position_runs;
+CanvasRegion::capture_correspondence and the shared decoder retain glyph
+geometry, clipping and cursor acceptance. No separate position map decoder,
+mode-specific capture implementation or source-boundary guess was added.
+
+The paint diff preserves ordinary row work: the old is_none branch becomes
+an if-let/else, with the same ordinary body. The unconditional text_mapped
+call is confined to preview rows. Projected-cursor option selection replaces
+the earlier preview exclusion; it adds no preparation to the ordinary
+paint loop. The granted stop rule is satisfied.
+
+Cursor requests use the prepared snapshot and bounded projection; row
+subtraction, visible-body bounds and shared painted correspondence guard
+placement. The committed cases cover the document start, a scrolled view
+and generated metadata rows, comparing preview and landed cursor coordinates.
+A local draw-path check changed the preview viewport after making an initial
+request: draw_windows reprojected against current rows before capture, and
+the accepted cursor still named the source cell painted there. Resize
+changes body geometry; adoption of the landed view changes projection
+identity. No wrong-cell cursor was observed.
+
+The debug build succeeds. Private-terminal checks used a 299 KiB Org file
+with drawers, wrapped text and Unicode at 100 and 54 columns. Drawer toggles,
+movement, resize and repeated toggles kept readable complete content;
+terminal cursor flags were visible at the sampled completed screens. Both
+screenshots were opened. The frame checker independently reported no findings
+for Org fold and staged-toggle runs at both widths. These checks complement
+the transient-frame unit assertions; screenshots sample settled frames.
+
+The recorded fast receipt compares clean =6c68c623b= and =ecf2868e6=
+using Rust 1.99.0, matching bench-fast keys, kernel waits and CPU 18, with
+the same control for A/A. All six cases pass; geometric ratios span
+0.9997773 to 1.0002424, maximum null deviation is 0.0711 percent and current
+detectable effects stay below one percent. This supports the ordinary-motion
+gate, without measuring preview construction or claiming a speedup.
+No measurements or full-workspace checks were rerun. The worker records fmt,
+clippy and full-workspace success on the reviewed tip.
+
+Restoring only the old preview-cursor suppression makes the committed
+preview/landed-frame regression fail at its visible-cursor assertion. The
+review-only mutation and probes were removed. The private server and viewers
+are stopped, temporary review files are removed and source is unchanged.
+No unrelated pre-existing defect was identified.
+
+** Review fix
+:PROPERTIES:
+:ID: org:01a1d2d0-4928-74a6-a169-bade779eca6d
+:ADDED: [2026-11-12 Thu 19:50]
+:END:
+The staged-toggle regression now reuses its canvas and presenter to verify
+that twenty warmed preview frames allocate nothing at both widths, while
+checking that the cursor stays at the expected cell. The preview cost
+profiler labels its two arms by metadata presence and states that both
+retain positions. The test-only commit is =bc9908b08=. Rust 1.99.0 format,
+clippy, the affected test and the full workspace suite passed.

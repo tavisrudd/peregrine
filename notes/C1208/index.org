@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1208
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1202 plan, from the C1132 recommendation, 2026-11-12
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d2aa-fa86-7369-8629-4df6a8392709
+:ADDED: [2026-11-12 Thu 19:09]
+:DEPENDS_ON: C1202
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1202 [2026-11-12 Thu 19:09]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:END:
+#+title: C1208 — Size budget for the extension artifact cache
+#+date: 2026-11-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d2aa-fa85-73ac-a2d6-0cb11e406858
+:ADDED: [2026-11-12 Thu 19:09]
+:END:
+
+Global: the on-disk cache of compiled extension artifacts in the user's cache
+directory (=crates/pere-ext=, C1109). C1202 adds eviction by age and by stale
+engine key, run at most once a day at the end of the extension prepare job,
+with the artifact's modification time as its access stamp. Nothing bounds the
+cache's total size: many installed extensions, or large guests such as the
+Steel guest (about 11.6 MB per artifact), can grow it well past what a user
+expects a viewer's cache to hold.
+
+Why it matters: an unbounded cache directory is a surprise on small disks and
+on phones reached over SSH.
+
+Target: the C1132 recommendation, a size budget (256 MiB proposed) enforced by
+the same eviction pass, removing the least recently used entries first by
+their access stamp until the cache fits, never an entry the current session
+just loaded.
+
+Reuse: C1202's eviction pass, its tombstone removal and access stamp.
+
+Origin: C1202's plan, from the C1132 compile-cache spike, 2026-11-12.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d2aa-fa85-73ac-a2d6-0cb0d7b5a768
+:ADDED: [2026-11-12 Thu 19:09]
+:END:
+
+Allowed paths: =crates/pere-ext/= (the eviction module and its tests),
+=docs/context/extensions.org=.
+
+Done when:
+- [ ] A test fills a cache past the budget and shows the least recently
+  used entries removed until it fits, keeping an entry stamped this session.
+- [ ] The context doc states the budget and its order of removal.
+
+* TODO Size budget for the extension artifact cache
+:PROPERTIES:
+:ID: org:01a1d2aa-fa85-73ac-a2d6-0caf91ef7202
+:ADDED: [2026-11-12 Thu 19:09]
+:END:
+
+Add the size budget to the eviction pass.
