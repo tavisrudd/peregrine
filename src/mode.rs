@@ -2456,6 +2456,9 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
+    /// The built-in modes and rules alone. Production code always selects
+    /// through a session's catalog; only tests name this one.
+    #[cfg(test)]
     pub(crate) const BUILTIN: Self = Self {
         modes: Vec::new(),
         rules: Vec::new(),
@@ -2817,8 +2820,8 @@ fn sniffed_binary(path: &Path) -> bool {
 }
 
 /// Resource metadata is interpreted by the mode loader, never by a view.
-/// Reads only the built-in catalog; C1207 removes the remaining callers.
-#[allow(dead_code)] // Explicit migration adapter retained for C1207; fixture callers remain.
+/// Reads only the built-in catalog, for tests.
+#[cfg(test)]
 pub(crate) fn builtin_mode_for_resource(
     path: &std::path::Path,
     resource: &crate::resource::ResourceData,
