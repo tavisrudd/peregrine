@@ -30,16 +30,23 @@ impl App {
         self.link_preview = previous.link_preview.take();
         previous.carry_window_settings(&mut self);
         self.adopt_window_authorities(&previous.buffer, baseline, previous.show_drawers);
-        // Unchanged companion rows keep their already-rendered cache. The
-        // preparation identity and scalar policies establish the same outline;
-        // snapshot identity establishes that its fold projection is still current.
-        if self
+        // Outline identity belongs to the prepared source range and drawer
+        // policy, independently of whether companion rows can be reused.
+        let same_outline = self
             .buffer
             .prepared_document()
             .shares_prepared(previous.buffer.prepared_document())
             && self.source_byte_base == previous.source_byte_base
             && self.source.len() == previous.source.len()
-            && self.show_drawers == previous.show_drawers
+            && self.show_drawers == previous.show_drawers;
+        if same_outline {
+            self.outline_generation = previous.outline_generation;
+            if let Some(tree) = self.tree_cache.as_mut() {
+                tree.generation = self.outline_generation;
+            }
+        }
+        // Geometry and styling additionally constrain companion cache reuse.
+        if same_outline
             && self
                 .frame_layout()
                 .companion
@@ -64,8 +71,6 @@ impl App {
                     if next.transfer_labels_from(old) {
                         self.outline = previous.outline.clone();
                     }
-                    self.outline_generation = previous.outline_generation;
-                    next.generation = previous.outline_generation;
                 }
             }
         }

@@ -749,6 +749,9 @@ fn guest_commands_preserve_repeated_source_points_and_reject_published_stale_res
     );
     std::fs::write(fixture.path("a.org"), text).unwrap();
     let mut runtime = session(&fixture, 100);
+    runtime.navigation.app.set_show_drawers(true);
+    assert!(runtime.navigation.app.tree_cache.is_none());
+    assert_ne!(runtime.navigation.app.outline_generation, 0);
     let commands = guest_fixture::install(&mut runtime);
     let mut locals = Locals::new(&runtime);
     for _ in 0..20 {

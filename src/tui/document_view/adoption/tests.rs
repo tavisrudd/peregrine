@@ -219,3 +219,39 @@ fn adopted_tree_rows_keep_their_link_facts_and_paint_authority() {
         Some(painted)
     );
 }
+
+#[test]
+fn unchanged_outline_generation_survives_geometry_without_tree_cache_transfer() {
+    let path = Path::new("outline-generation.org");
+    for tree in [false, true] {
+        let mut app = App::new(
+            "* Root\n:PROPERTIES:\n:ID: root\n:END:\nbody\n",
+            path,
+            100,
+            30,
+        );
+        app.set_show_drawers(true);
+        if tree {
+            app.enter_tree();
+        }
+        let generation = app.outline_generation;
+        assert_ne!(generation, 0);
+        let stage = App::from_document_with_runtime(
+            app.buffer.prepared_document(),
+            path,
+            54,
+            30,
+            app.buffer.runtime().clone(),
+        );
+        app.adopt_stage(stage);
+        assert_eq!(app.outline_generation, generation);
+        if let Some(tree) = &app.tree_cache {
+            assert_eq!(tree.generation, generation);
+        }
+        // A new preparation cannot inherit the displaced outline's identity.
+        let replacement = App::new("* Replacement\n", path, 54, 30);
+        let next_generation = replacement.outline_generation;
+        app.adopt_stage(replacement);
+        assert_eq!(app.outline_generation, next_generation);
+    }
+}

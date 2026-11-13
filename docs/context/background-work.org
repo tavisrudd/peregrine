@@ -111,6 +111,12 @@ not be caught by this observation. Re-check parity when the ignore version
 changes; the fixture pins the tested version to require that review. Parsing,
 precedence and include behavior remain with the dependency.
 
+Checked document stage adoption retains an unchanged outline's generation
+from prepared identity, source range and drawer policy. This does not depend
+on companion cache transfer: width, theme or absent tree rows may prevent
+cache reuse without changing outline identity. Replacement preparations and
+real drawer-policy changes still invalidate their dependent work.
+
 * Modules
 Ordinary =Retired= values share one retirement drain. Enqueue and the drain's
 empty-to-idle transition use the same lock; the worker detaches groups of at
