@@ -1,0 +1,112 @@
+# cargo-deny supply-chain checks. Run: cargo deny check advisories bans sources
+# (licenses are not checked). Cargo's release-age window lives in
+# ~/.cargo/config.toml (registry.global-min-publish-age); this file catches
+# what a cooldown cannot: disclosed advisories, foreign sources, and new
+# crates that run code at build time.
+
+[graph]
+all-features = true
+# The hosts these crates are built for; Windows-only crates drop out.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+]
+
+[advisories]
+# RustSec vulnerabilities, unmaintained and unsound crates fail the check;
+# so do yanked versions.
+yanked = "deny"
+ignore = [
+    # Both reach us only through bat (syntax highlighting), with no safe
+    # upgrade; revisit when bat drops them.
+    { id = "RUSTSEC-2025-0141", reason = "bincode 1.3.3 unmaintained (team stopped; considers 1.3.3 complete); via bat and syntect" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml archived; via serde_yaml in bat" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[bans.build]
+# Build scripts run arbitrary code during cargo build. Every crate in the
+# graph with one must be listed here, so a new one fails the check until
+# reviewed. Prebuilt native executables in crate sources are denied.
+include-dependencies = true
+executables = "deny"
+allow-build-scripts = [
+    "anyhow",
+    "bat",
+    "codebook-tree-sitter-latex",
+    "cranelift-assembler-x64",
+    "cranelift-codegen",
+    "cranelift-isle",
+    "crc32fast",
+    "crossbeam-deque",
+    "crossbeam-epoch",
+    "crossbeam-utils",
+    "encoding_rs",
+    "generic-array",
+    "getrandom",
+    "icu_normalizer_data",
+    "icu_properties_data",
+    "jetscii",
+    "libc",
+    "libm",
+    "libmimalloc-sys",
+    "memoffset",
+    "num-traits",
+    "onig_sys",
+    "parking_lot_core",
+    "prettyplease",
+    "proc-macro2",
+    "pulldown-cmark",
+    "quote",
+    "rayon-core",
+    "rustix",
+    "rustversion",
+    "serde",
+    "serde_core",
+    "serde_json",
+    "signal-hook",
+    "target-lexicon",
+    "thiserror",
+    "tree-sitter",
+    "tree-sitter-bash",
+    "tree-sitter-c",
+    "tree-sitter-elisp",
+    "tree-sitter-go",
+    "tree-sitter-haskell",
+    "tree-sitter-javascript",
+    "tree-sitter-json",
+    "tree-sitter-language",
+    "tree-sitter-lean4",
+    "tree-sitter-nu",
+    "tree-sitter-python",
+    "tree-sitter-rust",
+    "tree-sitter-sequel",
+    "tree-sitter-toml-ng",
+    "tree-sitter-typescript",
+    "wasmtime",
+    "wasmtime-internal-component-macro",
+    "wasmtime-internal-core",
+    "wasmtime-internal-cranelift",
+    "wasmtime-internal-unwinder",
+    "zmij",
+]
+
+# codebook-tree-sitter-latex 0.6.1 was published from a dirty tree with two
+# macOS object files in src/. Its build.rs compiles parser.c and scanner.c
+# with cc and never uses them; pinned by checksum so any change fails.
+[[bans.build.bypass]]
+crate = "codebook-tree-sitter-latex@0.6.1"
+allow = [
+    { path = "src/parser.o", checksum = "c60635034aa6fca17e0511680c76f5a797baf8392e8946426694cdb92b40281c" },
+    { path = "src/scanner.o", checksum = "9d54e3efb636d738e6903956b948066a5028049a8dbef1f42145f4260f28aa03" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

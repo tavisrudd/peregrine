@@ -4,7 +4,7 @@
 
 BUILD_LOCK ?= $(or $(PERE_BUILD_LOCK),$(HOME)/.cache/peregrine/build.lock)
 
-.PHONY: build release test check fmt unit focused clippy deploy browser-check
+.PHONY: build release test check fmt deny unit focused clippy deploy browser-check
 
 build:
 	scripts/guarded-cargo build
@@ -13,12 +13,17 @@ release:
 	scripts/guarded-cargo build --release
 
 # The full gate before ready; individual commits use focused test coverage.
-test: fmt unit clippy
+test: fmt deny unit clippy
 
 check: test
 
 fmt:
 	cargo fmt --check
+
+# Supply-chain checks from deny.toml (advisories, sources, build-script
+# allowlist). Reads metadata only, so no build lock.
+deny:
+	cargo deny check advisories bans sources
 
 unit:
 	scripts/guarded-cargo test --workspace

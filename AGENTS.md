@@ -310,6 +310,7 @@ cards; `c next` groups cards by state. `c path` remains a plain path.
 
 ```sh
 cargo fmt --check
+cargo deny check advisories bans sources    # deny.toml; no build, so no lock
 scripts/guarded-cargo test --workspace      # default-members covers the leaf crates too
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -319,7 +320,7 @@ The tracked `rust-toolchain.toml` pins Rust 1.100.0 with rustfmt and clippy, so 
 `RUSTUP_TOOLCHAIN` override. The Nix package builds with the rustc of the flake's
 locked nixpkgs, which can differ; it is not a performance arm.
 
-`make test` runs these three; `make build`, `make release` and `make deploy`
+`make test` runs these; `make build`, `make release` and `make deploy`
 (`scripts/deploy.sh`: `nix profile upgrade --cores 6 --max-jobs 1 peregrine`
 under the same build lock; it refuses unless the profile entry is this
 repository's `ref=main`, so it deploys the committed `main`, not uncommitted
@@ -340,8 +341,8 @@ checkout and worktree:
 - Run every cargo build, test, clippy or bench through
   `scripts/guarded-cargo`. It takes one host-wide build lock, so only one
   build runs at a time, and it runs cargo under `choom -n 1000` with a job cap
-  and refuses to start when available memory is low. `cargo fmt` needs no
-  lock. `scripts/retain-bin.sh` already goes through it.
+  and refuses to start when available memory is low. `cargo fmt` and
+  `cargo deny` need no lock. `scripts/retain-bin.sh` already goes through it.
 - Never run two heavy builds at once, even in separate worktrees; CPU pinning
   does not isolate memory. Parallel agents share the one lock and queue.
 - Run other heavy processes (benchmarks, large `--print` runs, profilers)

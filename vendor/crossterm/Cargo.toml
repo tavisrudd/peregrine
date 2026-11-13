@@ -14,6 +14,8 @@ edition = "2021"
 rust-version = "1.63.0"
 name = "crossterm"
 version = "0.29.0"
+# Peregrine fork (path dependency on pere-input); never published.
+publish = false
 authors = ["T. Post"]
 build = false
 exclude = [
