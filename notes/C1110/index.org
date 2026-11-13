@@ -630,3 +630,49 @@ workspace tests were rerun. Findings 1 and 2 follow from the call ownership
 and harness control flow; no runaway cross-host experiment was launched.
 The private server and viewers are stopped, and review source is unchanged.
 No separate pre-existing bug was identified.
+
+** Re-review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d25b-16aa-72f0-baf1-00d8a1fd977b
+:ADDED: [2026-11-12 Thu 17:42]
+:END:
+Verdict: land. All four findings from the preceding review are resolved;
+no remaining defects within this narrow re-review of =46966a3eb=.
+
+Per-commit verdicts: =e9a4e7a6e= land (host binding), =8dfbbebb0= land
+(shared waiter; the request names its earlier hash =fa1396790=),
+=21c04930d= land (harness and retraction), =46966a3eb= land (fast guard).
+
+1. Host binding: =Host::runtime_of= checks the installed engine's identity
+   against the host's initialized runtime before telemetry, ticker arming
+   or instantiation. A cold foreign host returns a host error without
+   creating its runtime; an initialized foreign host also refuses. The
+   regression uses the existing setup and noop call, checks both refusals,
+   zero instances, no cold engine, no in-flight warm call and no reports,
+   then proves the owning host still succeeds. On the reviewed broken code
+   the cold case panics and the warm case executes instead of refusing.
+2. UI lag: Delivered now explicitly retracts both invalid cohorts and marks
+   the native-control bound unproven. Each guest arm installs a distinct
+   namespace, asserts the Deadline error and propagates job failure instead
+   of discarding it. No replacement latency claim or measurement was added.
+3. Shared wait: one =ext::tests::wait_until= serves extension and ticker
+   tests. It and the job-result waiter delegate to
+   =test_fixtures::poll_until_within=; the existing =poll_until= delegates to
+   that same loop with its original ten-second bound. This is the correct
+   shared owner and preserves value/error polling and coordinated cases.
+   The small edit outside the original allowed paths implements the
+   requested shared-owner repair; retaining a private copy would violate
+   the binding duplication rule. No scope objection to this extension.
+4. Default guard: inspected the recorded receipt and summary, without
+   rerunning measurements. Clean fast arms compare main =112563dbf= with
+   =21c04930d= using Rust 1.99.0, matching profile keys, kernel waits and
+   CPU 19, with an identical-control null. All six cases pass corrected
+   equivalence; current detectable effects remain below one percent and
+   the largest absolute null deviation is 0.0821 percent. Geometric ratios
+   span 0.999882 to 1.000084. These support no measurable regression on the
+   tested default motion path. The final commit changes only the card, so
+   the measured executable source is also the final tip's source.
+
+Validation was source and recorded-evidence review only. No build, UI
+session, workspace test rerun or wall-time measurement was needed for these
+four fixes. No separate pre-existing defect was identified.
