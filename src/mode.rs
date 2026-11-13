@@ -2414,6 +2414,19 @@ fn git_show_location_with_name<'a>(
     Some((path.parent()?.parent()?.parent()?, sha))
 }
 
+/// `text` as a ripgrep glob that matches it literally: each glob
+/// metacharacter, and a leading `!` that would negate the glob, is escaped.
+fn glob_literal(text: &str) -> String {
+    let mut glob = String::with_capacity(text.len());
+    for character in text.chars() {
+        if matches!(character, '*' | '?' | '[' | ']' | '{' | '}' | '\\' | '!') {
+            glob.push('\\');
+        }
+        glob.push(character);
+    }
+    glob
+}
+
 /// [`Catalog::file_globs`] over the built-in rules, for tests.
 #[cfg(test)]
 pub(crate) fn file_globs(mode: &'static MajorMode) -> Vec<String> {
@@ -2525,7 +2538,11 @@ impl Catalog {
                 }
             }
         }
-        let mut globs: Vec<String> = extensions.iter().map(|e| format!("*.{e}")).collect();
+        // Rule text matches literally; only the `*` of `*.EXT` is a wildcard.
+        let mut globs: Vec<String> = extensions
+            .iter()
+            .map(|extension| format!("*.{}", glob_literal(extension)))
+            .collect();
         for (pattern, _) in accepted() {
             if let Pattern::Name(name) = pattern {
                 let covered = Path::new(name).extension().is_some_and(|extension| {
@@ -2533,8 +2550,9 @@ impl Catalog {
                         .iter()
                         .any(|known| extension.eq_ignore_ascii_case(known))
                 });
-                if !covered && !globs.iter().any(|glob| glob == name) {
-                    globs.push((*name).to_owned());
+                let glob = glob_literal(name);
+                if !covered && !globs.contains(&glob) {
+                    globs.push(glob);
                 }
             }
         }

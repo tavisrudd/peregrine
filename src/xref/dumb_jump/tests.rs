@@ -794,3 +794,45 @@ fn candidates_and_hits_take_their_mode_from_the_session_catalog() {
     query.catalog = replaced;
     assert_ne!(project.answer(&query).0, "found");
 }
+
+#[test]
+fn registered_file_names_are_discovered_literally() {
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    if !rg_available() {
+        return;
+    }
+    static RULES: [crate::mode::Pattern<'static>; 2] = [
+        crate::mode::Pattern::Name("lib[1]"),
+        crate::mode::Pattern::Name("!defs"),
+    ];
+    fn rust_family(mode: &mut MajorMode) {
+        mode.xref_family = Some(&RUST_MODE);
+    }
+    let project = Project::new(
+        "literal-names",
+        &[
+            ("caller.rs", "fn caller() { make_item(); other_item(); }\n"),
+            ("lib[1]", "pub fn make_item() {}\n"),
+            ("!defs", "pub fn other_item() {}\n"),
+            // What a glob reading of `lib[1]` would match instead.
+            ("lib1", "pub fn make_item() {}\n"),
+        ],
+    );
+    let (catalog, _) = registered_catalog(DerivedMode {
+        rules: &RULES,
+        adjust: rust_family,
+        ..DerivedMode::of(&RUST_MODE)
+    });
+    let mut query = project.query(&RUST_MODE, "caller.rs", "make_item", "make_item");
+    query.catalog = catalog.clone();
+    assert_eq!(
+        project.answer(&query),
+        ("found", vec![("lib[1]".to_owned(), 1)])
+    );
+    let mut query = project.query(&RUST_MODE, "caller.rs", "other_item", "other_item");
+    query.catalog = catalog;
+    assert_eq!(
+        project.answer(&query),
+        ("found", vec![("!defs".to_owned(), 1)])
+    );
+}

@@ -594,3 +594,60 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
     });
     assert!(find("replaced-id", &replaced).is_err());
 }
+
+#[test]
+fn org_id_discovery_matches_registered_file_names_literally() {
+    use crate::mode::Pattern;
+    use crate::navigation_target::{InitialTarget, JumpTarget};
+    use crate::tui::keymap::registry::{registered_catalog, DerivedMode};
+    // Rule text is literal; each of these names is also glob syntax.
+    const NAMES: [&str; 8] = [
+        "note[1]",
+        "a*b",
+        "q?",
+        "{x,y}",
+        "!bang",
+        "back\\slash",
+        "c]d",
+        "e[f",
+    ];
+    static RULES: [Pattern<'static>; 8] = [
+        Pattern::Name(NAMES[0]),
+        Pattern::Name(NAMES[1]),
+        Pattern::Name(NAMES[2]),
+        Pattern::Name(NAMES[3]),
+        Pattern::Name(NAMES[4]),
+        Pattern::Name(NAMES[5]),
+        Pattern::Name(NAMES[6]),
+        Pattern::Name(NAMES[7]),
+    ];
+    let texts: Vec<_> = NAMES
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            (
+                *name,
+                format!(":PROPERTIES:\n:ID: literal-{index}\n:END:\n* Note\n"),
+            )
+        })
+        .collect();
+    let mut files: Vec<(&str, &[u8])> = texts
+        .iter()
+        .map(|(name, text)| (*name, text.as_bytes()))
+        .collect();
+    // Files a glob reading of those names would match instead.
+    files.push(("note1", b":PROPERTIES:\n:ID: decoy\n:END:\n"));
+    let fixture = crate::test_fixtures::FixtureDir::new(&files);
+    let (catalog, _) = registered_catalog(DerivedMode {
+        rules: &RULES,
+        ..DerivedMode::of(&crate::mode::ORG_MODE)
+    });
+    for (index, name) in NAMES.iter().enumerate() {
+        let target = InitialTarget::Jump(JumpTarget::Id(format!("literal-{index}")));
+        let found = super::resolve_input_path(fixture.path(), Some(&target), &catalog)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(found.path, fixture.path().join(name));
+    }
+    let decoy = InitialTarget::Jump(JumpTarget::Id("decoy".into()));
+    assert!(super::resolve_input_path(fixture.path(), Some(&decoy), &catalog).is_err());
+}

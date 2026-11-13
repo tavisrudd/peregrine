@@ -1701,7 +1701,8 @@ to [[file:../../notes/C365/index.org][the mouse-command migration]].
   carries the session catalog, captured when the UI starts the search; a
   candidate or hit counts only when that catalog selects a mode of the family,
   which also supplies the candidate's grammar. Whole-path rules name virtual
-  buffers and get no glob.
+  buffers and get no glob. Rule text is escaped for ripgrep's glob grammar,
+  so a file-name rule such as =note[1]= matches only that name.
   Each candidate is read as one coherent bounded snapshot and confirmed by
   =src/xref/tags.rs=. That shared query traversal also supplies declaration
   facts to =src/source_outline/tags.rs=; no UI, worker lifecycle or query engine
