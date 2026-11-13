@@ -560,3 +560,31 @@ panic outside =run_each=, and failed to return within five seconds. Moving
 only the receiver into the closure made that same probe complete
 immediately. These temporary control, test and manifest edits were all
 restored. No measurements or workspace gate were rerun.
+
+** Re-review 2 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d30c-c829-7602-a9db-4ea77ca927f9
+:ADDED: [2026-11-12 Thu 20:56]
+:END:
+Verdict: land =bd7e45bbc=. The coordinator-unwind finding is resolved.
+
+The receiver now belongs to the coordinator closure, so its unwind drops
+queued admission reply senders before Rayon waits for the tasks. A task
+that has not yet sent its admission request also stops: its send sees the
+closed receiver. The submission window, completion accounting and sticky
+caller-thread admission check are unchanged.
+
+The regression cannot pass vacuously because the second task started late.
+Both tasks are submitted before the message loop, and the predicate panics
+on the first admission without approving any task. With the old borrowed
+receiver, the other task must eventually send to that still-live receiver
+and wait forever, whether it queued before or after the panic. With the
+owned receiver, either its queued reply is dropped or its later send fails.
+The 100 ms sleep is unnecessary for this argument and may be removed, but
+it does not weaken the regression. The 30 s watchdog is a generous liveness
+limit, not a required scheduling window.
+
+The worker reports that the old receiver fails on the watchdog. This is
+the same ownership change independently verified by the previous review's
+failing liveness probe and passing ownership control. No build or gate was
+rerun for this narrow source-and-test re-review. No temporary edits remain.
