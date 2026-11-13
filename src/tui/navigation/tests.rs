@@ -5600,6 +5600,79 @@ fn newer_generated_refresh_cancels_the_previous_request() {
 }
 
 #[test]
+fn generated_refresh_rejects_a_changed_point_and_retries() {
+    let files = Files::new("generated-refresh-stale-point");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    for n in 0..20 {
+        log.push(format!("entry {n}"));
+    }
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    nav.app.set_point_row(2);
+    let old = nav.app.buffer.prepared_document().revision();
+    log.push("new entry".to_owned());
+    let release = hold_next_worker(HeldWorker::Generated);
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.app.set_point_row(4);
+    release.send(()).unwrap();
+    let ready = poll_until(|| nav.poll_open_job(), "stale generated refresh");
+    assert!(matches!(
+        nav.finish_open(ready.result.unwrap(), WIDTH, HEIGHT),
+        Ok(Finished::Done(_))
+    ));
+    assert_eq!(nav.app.buffer.prepared_document().revision(), old);
+    assert_eq!(nav.app.cursor, 4);
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    assert_ne!(nav.app.buffer.prepared_document().revision(), old);
+    assert_eq!(nav.app.cursor, 4);
+}
+
+#[test]
+fn generated_refresh_prepares_attached_peers_on_the_worker() {
+    use crate::tui::window::{FrameId, WindowId, WindowRef};
+    let files = Files::new("generated-refresh-peer");
+    let mut nav = navigation_at(&files.a);
+    let mut log = MessageLog::default();
+    for n in 0..20 {
+        log.push(format!("entry {n}"));
+    }
+    nav.open_generated(
+        Path::new(crate::mode::LOG_PATH),
+        &SessionData::with_log(&log),
+        WIDTH,
+        HEIGHT,
+    );
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    let peer = WindowRef {
+        frame: FrameId(0),
+        window: WindowId::at(2),
+    };
+    nav.attach_window(peer, 54, 12).unwrap();
+    let Buffer::Document(document) = &mut nav.attached_window_mut(peer).unwrap().view else {
+        panic!("document peer");
+    };
+    document.app.set_point_row(3);
+    let previous = document.app.buffer.prepared_document().revision();
+    log.push("new peer entry".to_owned());
+    assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+    nav.finish_generated_for_test(WIDTH, HEIGHT);
+    let Buffer::Document(document) = &nav.attached_window_mut(peer).unwrap().view else {
+        panic!("document peer");
+    };
+    assert_ne!(document.app.buffer.prepared_document().revision(), previous);
+    assert!(document.app.source.contains("new peer entry"));
+    assert_eq!(document.app.cursor, 3);
+    assert_eq!((document.app.width, document.app.height), (54, 12));
+}
+
+#[test]
 fn generated_refresh_does_not_replace_an_unrelated_open() {
     let files = Files::new("generated-refresh-unrelated-open");
     let mut nav = navigation_at(&files.a);

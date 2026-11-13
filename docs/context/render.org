@@ -216,7 +216,15 @@ splitter, retains hidden descendants and property ownership, and uses the
 existing reference parser where structural parity is unproved. Worker
 publication rejects cancelled preparation instead of publishing partial facts.
 Generated document opens and refreshes use this same structural preparation
-on the existing open worker before Navigation publishes the new document.
+on the existing open worker. The worker also constructs and renders the view;
+refresh uses the shared replacement mapping and prepares attached windows before
+Navigation publishes them. Generator content is still constructed on the UI
+thread before the worker starts. The shared replacement restoration retains
+window display settings and maps selected and previewed tree rows independently.
+For an unmatched tree identity it falls back to the old source offset, using the
+same native tree rebuild as other window replacements. When a tree is present,
+the worker reconstructs its old view to run that shared rebuild; neither view
+is rebuilt on the UI thread.
 
 App construction receives that canonical document before outline projection.
 Drawer visibility and sections select its records; the tree and formatted

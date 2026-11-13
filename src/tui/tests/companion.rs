@@ -1537,29 +1537,30 @@ fn drawing_after_a_fold_builds_the_visible_tree_rows_once() {
 
 #[test]
 fn generated_tree_refresh_maps_unique_selection_and_preview() {
-    use crate::tui::navigation::refresh_generated_view;
     let old =
         "Preamble\n* First\nbody\n* Parent A\n** Repeated\na\n* Parent B\n** Repeated\nb\n* Tail\n";
     let new = "Preamble enlarged substantially before any heading.\n* First\nbody\n* Parent A\n** Repeated\na\n* Parent B\n** Repeated\nb\n* Tail\n";
     for width in [100, 54] {
-        let mut app = App::new(old, Path::new("generated.org"), width, 30);
-        app.enter_tree();
-        let tree = app.tree_cache.as_mut().unwrap();
+        let path = Path::new("generated.org");
+        let app = App::new(old, path, width, 30);
+        let mut nav = crate::tui::Navigation::new(app, None, false, path.to_owned());
+        nav.app.enter_tree();
+        let tree = nav.app.tree_cache.as_mut().unwrap();
         tree.cursor = 5;
         tree.top = 3;
         tree.state.previewed = Some(3);
         tree.state.shown = true;
         tree.labels.lines = vec!["stale cached label".to_owned()];
-        assert!(refresh_generated_view(&mut app, || {
-            crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
-        }));
-        let tree = app.tree_cache.as_ref().unwrap();
+        nav.refresh_generated_content_for_test(
+            crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+        );
+        let tree = nav.app.tree_cache.as_ref().unwrap();
         assert_eq!(
-            app.outline[tree.projection.node(tree.cursor).unwrap()].path,
+            nav.app.outline[tree.projection.node(tree.cursor).unwrap()].path,
             "Parent B / Repeated"
         );
         assert_eq!(
-            app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].path,
+            nav.app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].path,
             "Parent A / Repeated"
         );
         assert_eq!(tree.cursor - tree.top, 2);
@@ -1570,7 +1571,6 @@ fn generated_tree_refresh_maps_unique_selection_and_preview() {
 
 #[test]
 fn generated_tree_refresh_rejects_ambiguous_and_missing_identity() {
-    use crate::tui::navigation::refresh_generated_view;
     for (old, new, selected) in [
         (
             "* A\n* Duplicate\n* Duplicate\n",
@@ -1593,16 +1593,18 @@ fn generated_tree_refresh_rejects_ambiguous_and_missing_identity() {
             "* Inserted\n* A\n:PROPERTIES:\n:ID: same\n:END:\n* B\n:PROPERTIES:\n:ID: same\n:END:\n", 0,
         ),
     ] {
-        let mut app = App::new(old, Path::new("generated.org"), 100, 30);
-        app.enter_tree();
-        let tree = app.tree_cache.as_mut().unwrap();
+        let path = Path::new("generated.org");
+        let app = App::new(old, path, 100, 30);
+        let mut nav = crate::tui::Navigation::new(app, None, false, path.to_owned());
+        nav.app.enter_tree();
+        let tree = nav.app.tree_cache.as_mut().unwrap();
         tree.cursor = selected;
         tree.state.previewed = Some(selected);
         let offset = tree.offsets[selected];
-        assert!(refresh_generated_view(&mut app, || {
-            crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
-        }));
-        let tree = app.tree_cache.as_ref().unwrap();
+        nav.refresh_generated_content_for_test(
+            crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+        );
+        let tree = nav.app.tree_cache.as_ref().unwrap();
         let fallback = tree
             .offsets
             .partition_point(|candidate| *candidate <= offset)
@@ -1634,23 +1636,24 @@ fn tree_identity_matcher_has_bounded_allocations() {
 
 #[test]
 fn generated_tree_refresh_uses_ids_and_preamble_identity() {
-    use crate::tui::navigation::refresh_generated_view;
     let old = "Front matter\n* Original\n:PROPERTIES:\n:ID: stable\n:END:\nbody\n";
     let new = "Expanded front matter\n* Renamed\n:PROPERTIES:\n:ID: stable\n:END:\nbody\n";
-    let mut app = App::new(old, Path::new("generated.org"), 100, 30);
-    app.enter_tree();
-    let tree = app.tree_cache.as_mut().unwrap();
+    let path = Path::new("generated.org");
+    let app = App::new(old, path, 100, 30);
+    let mut nav = crate::tui::Navigation::new(app, None, false, path.to_owned());
+    nav.app.enter_tree();
+    let tree = nav.app.tree_cache.as_mut().unwrap();
     tree.cursor = 1;
     tree.state.previewed = Some(0);
-    assert!(refresh_generated_view(&mut app, || {
-        crate::document::Projection::generated(new.to_owned(), Vec::new()).into()
-    }));
-    let tree = app.tree_cache.as_ref().unwrap();
+    nav.refresh_generated_content_for_test(
+        crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+    );
+    let tree = nav.app.tree_cache.as_ref().unwrap();
     assert_eq!(
-        app.outline[tree.projection.node(tree.cursor).unwrap()].title(),
+        nav.app.outline[tree.projection.node(tree.cursor).unwrap()].title(),
         "Renamed"
     );
-    assert!(app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].preamble);
+    assert!(nav.app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].preamble);
 }
 
 #[test]

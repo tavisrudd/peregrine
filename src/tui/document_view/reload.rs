@@ -28,9 +28,9 @@ pub(in crate::tui) struct State {
     geometry_viewport: GeometryViewport,
     size: (usize, usize),
     link_preview_enabled: bool,
-    link_preview_space: window::LinkPreviewSpace,
-    link_preview_covered: bool,
-    link_preview_min_columns: usize,
+    window_settings: super::projection::WindowSettings,
+    companion_settings: super::projection::CompanionSettings,
+    tree_previewed: Option<usize>,
     search: Option<super::search_transfer::Capture>,
     tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
     source: OutlineDocument,
@@ -72,9 +72,15 @@ impl State {
             geometry_viewport: GeometryViewport::capture(app),
             size: (app.width, app.height),
             link_preview_enabled: app.link_preview.is_some(),
-            link_preview_space: app.link_preview_space,
-            link_preview_covered: app.link_preview_covered,
-            link_preview_min_columns: app.link_preview_min_columns,
+            window_settings: super::projection::WindowSettings::capture(app),
+            companion_settings: super::projection::CompanionSettings::capture(app),
+            tree_previewed: app.tree_cache.as_ref().and_then(|tree| {
+                tree.state.previewed.and_then(|row| {
+                    tree.offsets
+                        .get(row)
+                        .map(|offset| offset + app.source_byte_base)
+                })
+            }),
             search: super::search_transfer::Capture::new(app),
             tree_search: app.tree_search().map(|search| {
                 super::super::state_transfer::TreeSearchCapture::new(search, |row| {
@@ -124,9 +130,16 @@ impl State {
             capture_layout(app, narrowed)
         };
         self.link_preview_enabled == app.link_preview.is_some()
-            && self.link_preview_min_columns == app.link_preview_min_columns
-            && self.link_preview_space == app.link_preview_space
-            && self.link_preview_covered == app.link_preview_covered
+            && self.window_settings.matches(app)
+            && self.companion_settings == super::projection::CompanionSettings::capture(app)
+            && self.tree_previewed
+                == app.tree_cache.as_ref().and_then(|tree| {
+                    tree.state.previewed.and_then(|row| {
+                        tree.offsets
+                            .get(row)
+                            .map(|offset| offset + app.source_byte_base)
+                    })
+                })
             && self.fold_revision == app.fold_generation
             && (!self.geometry_window || self.geometry_viewport == GeometryViewport::capture(app))
             && (!geometry || self.size == (app.width, app.height))
@@ -309,7 +322,53 @@ impl State {
         if self.link_preview_enabled != app.link_preview.is_some() {
             app.toggle_link_preview();
         }
-        self.restore_projection(app, layout, map, permit, true, first_row)
+        self.restore_projection(app, layout, map, permit, true, first_row, true)
+    }
+
+    /// Reuse the native tree rebuild's unique identity and offset fallback.
+    /// Only a window with an existing tree needs the old view on the worker.
+    fn restore_companion(&self, app: &mut App, permit: &WorkerPermit) -> Result<(), String> {
+        self.window_settings.apply(app);
+        self.companion_settings.apply(app);
+        if self.layout.companion.selection.is_none() {
+            return Ok(());
+        }
+        permit.check()?;
+        let mut previous = App::from_document_with_runtime(
+            &self.source,
+            app.buffer.path(),
+            app.width,
+            app.height,
+            app.buffer.runtime().clone(),
+        );
+        previous.folded = self.buffer.folds.clone();
+        previous.show_drawers = self.drawers;
+        previous.synchronize_buffer_state();
+        previous.reflow(previous.width, previous.height);
+        self.window_settings.apply(&mut previous);
+        self.companion_settings.apply(&mut previous);
+        let mut tree = previous.build_tree();
+        let companion = &self.layout.companion;
+        tree.state.shown = companion.shown;
+        tree.state.origin = companion.origin.clone();
+        tree.state.accepting = companion.accepting;
+        tree.state.hide_after_accept = companion.hide_after_accept;
+        if let Some((offset, screen)) = companion.selection {
+            tree.cursor = tree
+                .offsets
+                .iter()
+                .position(|candidate| *candidate == offset)
+                .unwrap_or(0);
+            tree.top = tree.cursor.saturating_sub(screen);
+        }
+        tree.state.previewed = self.tree_previewed.and_then(|offset| {
+            tree.offsets
+                .iter()
+                .position(|candidate| *candidate == offset)
+        });
+        previous.tree_cache = Some(tree);
+        previous.carry_window_state_checked(app, || permit.check())?;
+        permit.check()
     }
 
     /// Geometry preserves canonical source coordinates; no content map is built.
@@ -368,9 +427,7 @@ impl State {
         app.fold_snapshot = baseline.clone();
         app.drawer_snapshot = self.drawers;
         app.fold_generation = u64::MAX;
-        app.link_preview_space = self.link_preview_space;
-        app.link_preview_covered = self.link_preview_covered;
-        app.link_preview_min_columns = self.link_preview_min_columns;
+        self.window_settings.apply(app);
         let reflow = app.folded != folded
             || app.show_drawers != self.drawers
             || app.narrowed_to != layout.scope
@@ -390,6 +447,7 @@ impl State {
             &GeometryPositions { start: base, end },
             permit,
             reflow,
+            false,
             false,
         )?;
         Ok(baseline)
@@ -413,6 +471,7 @@ impl State {
 
     /// `first_row` puts point at the start of the first row instead of on
     /// `mark`.
+    #[allow(clippy::too_many_arguments)] // Shared content and geometry restoration use one pipeline.
     fn restore_projection(
         &self,
         app: &mut App,
@@ -421,13 +480,13 @@ impl State {
         permit: &WorkerPermit,
         reflow: bool,
         first_row: bool,
+        restore_companion: bool,
     ) -> Result<(), String> {
         app.narrowed_to = layout.scope;
         app.narrow_range = None;
+        self.companion_settings.apply(app);
         app.companion_preview = layout.companion.shown;
-        app.link_preview_space = self.link_preview_space;
-        app.link_preview_covered = self.link_preview_covered;
-        app.link_preview_min_columns = self.link_preview_min_columns;
+        self.window_settings.apply(app);
         if reflow {
             app.full_plain_lines.clear();
             app.reflow(app.width, app.height);
@@ -471,7 +530,6 @@ impl State {
                     tree.state.previewed = (!layout.companion.accepting).then_some(entry);
                 }
             }
-            tree.state.origin = layout.companion.origin;
             tree.state.accepting = layout.companion.accepting;
             tree.state.hide_after_accept = layout.companion.hide_after_accept;
         }
@@ -479,6 +537,12 @@ impl State {
         // rebuilt. The tree now owns visibility; retaining the reservation
         // would leave its pane open after HideTree clears `shown`.
         app.companion_preview = false;
+        if restore_companion {
+            self.restore_companion(app, permit)?;
+        }
+        if let Some(tree) = app.tree_cache.as_mut() {
+            tree.state.origin = layout.companion.origin.clone();
+        }
         if let Some(capture) = &self.search {
             capture.restore(
                 app,
@@ -514,7 +578,15 @@ impl State {
             permit.check()?;
         }
         app.tree_visible = layout.companion.focused && layout.companion.shown;
+        if restore_companion {
+            self.companion_settings.apply(app);
+        }
         app.current_line_highlight = layout.highlight.carried_to(app.cursor);
+        if app.rendered_width != app.frame_layout().rects.body.width {
+            let rows = GeometryRows::capture(app);
+            app.reflow(app.width, app.height);
+            rows.restore(app);
+        }
         app.prepare_tree_rows();
         permit.check()
     }

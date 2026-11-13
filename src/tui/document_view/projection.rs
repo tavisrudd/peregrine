@@ -40,6 +40,95 @@ pub(in crate::tui) struct RenderKey {
 #[cfg(test)]
 pub(in crate::tui) use tests::RenderGate;
 
+/// Window-owned display policy retained across document replacement.
+#[derive(Clone)]
+pub(in crate::tui) struct WindowSettings {
+    frame_id: window::FrameId,
+    window_id: window::WindowId,
+    source_layout: super::super::line_wrap::Defaults,
+    link_preview_space: window::LinkPreviewSpace,
+    link_preview_covered: bool,
+    link_preview_min_columns: usize,
+    recenter: RecenterCycle,
+    load_context: Option<Arc<super::super::keymap::registry::Registry>>,
+}
+
+impl WindowSettings {
+    pub(in crate::tui) fn capture(app: &App) -> Self {
+        Self {
+            frame_id: app.frame_id,
+            window_id: app.window_id,
+            source_layout: app.source_layout,
+            link_preview_space: app.link_preview_space,
+            link_preview_covered: app.link_preview_covered,
+            link_preview_min_columns: app.link_preview_min_columns,
+            recenter: app.recenter,
+            load_context: app.load_context.clone(),
+        }
+    }
+
+    pub(in crate::tui) fn matches(&self, app: &App) -> bool {
+        self.frame_id == app.frame_id
+            && self.window_id == app.window_id
+            && self.source_layout == app.source_layout
+            && self.link_preview_space == app.link_preview_space
+            && self.link_preview_covered == app.link_preview_covered
+            && self.link_preview_min_columns == app.link_preview_min_columns
+            && self.recenter == app.recenter
+            && match (&self.load_context, &app.load_context) {
+                (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+
+    pub(in crate::tui) fn apply(&self, app: &mut App) {
+        app.frame_id = self.frame_id;
+        app.window_id = self.window_id;
+        app.configure_source_layout(self.source_layout);
+        if let Some(context) = &self.load_context {
+            app.configure_registry(context.clone());
+        }
+        app.link_preview_space = self.link_preview_space;
+        app.link_preview_covered = self.link_preview_covered;
+        app.link_preview_min_columns = self.link_preview_min_columns;
+        app.recenter = self.recenter;
+    }
+}
+
+/// Window-owned companion and picker settings carried across preparations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::tui) struct CompanionSettings {
+    companion_preview: bool,
+    tree_share: Option<window::TreeShare>,
+    pointer_tree: Option<bool>,
+    tree_visible: bool,
+    picker_rows: Option<usize>,
+    picker_contents_only: bool,
+}
+
+impl CompanionSettings {
+    pub(in crate::tui) fn capture(app: &App) -> Self {
+        Self {
+            companion_preview: app.companion_preview,
+            tree_share: app.tree_share,
+            pointer_tree: app.pointer_tree,
+            tree_visible: app.tree_visible,
+            picker_rows: app.picker_rows,
+            picker_contents_only: app.picker_contents_only,
+        }
+    }
+
+    pub(in crate::tui) fn apply(self, app: &mut App) {
+        app.companion_preview = self.companion_preview;
+        app.tree_share = self.tree_share;
+        app.pointer_tree = self.pointer_tree;
+        app.tree_visible = self.tree_visible;
+        app.picker_rows = self.picker_rows;
+        app.picker_contents_only = self.picker_contents_only;
+    }
+}
+
 impl App {
     /// Source identity survives relayout; the displayed row tuple does not.
     pub(super) fn capture_link_hover(&self) -> Option<HoverWitness> {
@@ -638,16 +727,7 @@ impl App {
     /// separately, as it does `action_preview_point`). The point and current
     /// line go through their own paths and [`App::carry_current_line`].
     pub(in crate::tui) fn carry_window_settings(&self, next: &mut App) {
-        next.frame_id = self.frame_id;
-        next.window_id = self.window_id;
-        next.configure_source_layout(self.source_layout);
-        if let Some(context) = &self.load_context {
-            next.configure_registry(context.clone());
-        }
-        next.link_preview_space = self.link_preview_space;
-        next.link_preview_covered = self.link_preview_covered;
-        next.link_preview_min_columns = self.link_preview_min_columns;
-        next.recenter = self.recenter;
+        WindowSettings::capture(self).apply(next);
     }
 
     /// For rebuilds that start from a fresh view, not a worker-prepared one:
@@ -659,13 +739,17 @@ impl App {
     /// from this view's by the time it is adopted, so adoption calls only the
     /// settings.
     pub(in crate::tui) fn carry_window_state(&mut self, next: &mut App) {
+        self.carry_window_state_checked(next, || Ok(()))
+            .expect("synchronous window transfer cannot be cancelled");
+    }
+
+    pub(in crate::tui) fn carry_window_state_checked(
+        &mut self,
+        next: &mut App,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
         self.carry_window_settings(next);
-        next.companion_preview = self.companion_preview;
-        next.tree_share = self.tree_share;
-        next.pointer_tree = self.pointer_tree;
-        next.tree_visible = self.tree_visible;
-        next.picker_rows = self.picker_rows;
-        next.picker_contents_only = self.picker_contents_only;
+        CompanionSettings::capture(self).apply(next);
         // The tree moves over whole, with its shown state, origin and
         // selection, and the shared cache refresh rebuilds its rows over the
         // new outline, mapping unique identities with source-anchor fallback. A generation
@@ -683,9 +767,8 @@ impl App {
                 &old_keys,
                 &new_keys,
                 [selected, previewed].into_iter(),
-                &mut || Ok(()),
-            )
-            .expect("the synchronous identity check cannot fail");
+                &mut check,
+            )?;
             let mapped = (matches[0], matches[1]);
             tree.generation = u64::MAX;
             next.tree_cache = Some(tree);
@@ -701,6 +784,7 @@ impl App {
             }
             next.prepare_tree_rows();
         }
+        Ok(())
     }
 
     pub(in crate::tui) fn frame_layout(&self) -> window::FrameLayout {

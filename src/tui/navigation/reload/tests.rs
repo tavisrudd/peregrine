@@ -1848,3 +1848,126 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
         .runtime()
         .same(indirect.payload.buffer.runtime()));
 }
+
+#[test]
+fn reload_preserves_distinct_tree_selection_and_preview() {
+    let old =
+        "Preamble\n* First\nbody\n* Parent A\n** Repeated\na\n* Parent B\n** Repeated\nb\n* Tail\n";
+    let file = File::new("tree-selection-preview.org", old);
+    let mut nav = file.nav();
+    nav.app.enter_tree();
+    let tree = nav.app.tree_cache.as_mut().unwrap();
+    tree.cursor = 5;
+    tree.top = 3;
+    tree.state.previewed = Some(3);
+    fs::write(&file.path, format!("Expanded preamble\n{old}")).unwrap();
+    let reload = pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    let tree = nav.app.tree_cache.as_ref().unwrap();
+    assert_eq!(
+        nav.app.outline[tree.projection.node(tree.cursor).unwrap()].path,
+        "Parent B / Repeated"
+    );
+    assert_eq!(
+        nav.app.outline[tree.projection.node(tree.state.previewed.unwrap()).unwrap()].path,
+        "Parent A / Repeated"
+    );
+    assert_eq!(tree.cursor - tree.top, 2);
+}
+
+#[test]
+fn reload_falls_back_to_old_offset_for_unmatched_tree_nodes() {
+    let file = File::new("tree-unmatched.org", "* A\n* Duplicate\n* Duplicate\n");
+    let mut nav = file.nav();
+    nav.app.enter_tree();
+    let tree = nav.app.tree_cache.as_mut().unwrap();
+    tree.cursor = 2;
+    tree.state.previewed = Some(2);
+    let offset = tree.offsets[2];
+    fs::write(&file.path, "* Inserted\n* A\n* Duplicate\n").unwrap();
+    let reload = pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    let tree = nav.app.tree_cache.as_ref().unwrap();
+    let fallback = tree
+        .offsets
+        .partition_point(|candidate| *candidate <= offset)
+        .saturating_sub(1);
+    assert_eq!(tree.cursor, fallback);
+    assert_eq!(tree.state.previewed, Some(fallback));
+}
+
+#[test]
+fn reload_retains_window_display_settings() {
+    use crate::tui::window;
+    let file = File::new("window-settings.org", "* First\nbody\n* Second\n");
+    let mut nav = file.nav();
+    nav.app.source_layout = crate::tui::line_wrap::Defaults {
+        style: crate::tui::line_wrap::Style::Off,
+    };
+    nav.app.link_preview_space = window::LinkPreviewSpace::Below;
+    nav.app.link_preview_covered = true;
+    nav.app.link_preview_min_columns = 77;
+    nav.app.recenter = crate::tui::RecenterCycle::advanced();
+    nav.app.tree_share = window::TreeShare::new(20, 100);
+    nav.app.pointer_tree = Some(true);
+    nav.app.companion_preview = true;
+    nav.app.picker_rows = Some(3);
+    nav.app.picker_contents_only = false;
+    fs::write(&file.path, "* First\nchanged\n* Second\n").unwrap();
+    let reload = pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    assert_eq!(
+        nav.app.source_layout,
+        crate::tui::line_wrap::Defaults {
+            style: crate::tui::line_wrap::Style::Off
+        }
+    );
+    assert_eq!(nav.app.link_preview_space, window::LinkPreviewSpace::Below);
+    assert!(nav.app.link_preview_covered);
+    assert_eq!(nav.app.link_preview_min_columns, 77);
+    assert_eq!(nav.app.recenter, crate::tui::RecenterCycle::default());
+    assert_eq!(nav.app.tree_share, window::TreeShare::new(20, 100));
+    assert_eq!(nav.app.pointer_tree, Some(true));
+    assert!(nav.app.companion_preview);
+    assert_eq!(nav.app.picker_rows, Some(3));
+    assert!(!nav.app.picker_contents_only);
+}
+
+#[test]
+fn reload_rejects_changed_tree_preview_and_window_settings() {
+    for changed in ["preview", "settings"] {
+        let file = File::new(
+            &format!("pending-{changed}.org"),
+            "* Alpha\n* Beta\n* Gamma\n",
+        );
+        let mut nav = file.nav();
+        nav.app.enter_tree();
+        nav.app.tree_cache.as_mut().unwrap().state.previewed = Some(0);
+        fs::write(&file.path, "* Inserted\n* Alpha\n* Beta\n* Gamma\n").unwrap();
+        let reload = pending(&mut nav);
+        let opened = result(&reload).unwrap();
+        if changed == "preview" {
+            nav.app.tree_cache.as_mut().unwrap().state.previewed = Some(1);
+        } else {
+            nav.app.pointer_tree = Some(true);
+        }
+        assert!(
+            !nav.finish_reload(*reload.reload.unwrap(), opened),
+            "{changed}"
+        );
+    }
+}
+
+#[test]
+fn background_reload_preserves_recenter_cycle() {
+    let file = File::new("background-recenter.org", "* First\nbody\n");
+    let (mut nav, fixture) = provider_nav(&file);
+    nav.app.recenter = crate::tui::RecenterCycle::advanced();
+    fixture.send(
+        fixture.generation(),
+        Ok(effect(&nav, "* First\nchanged body\n")),
+    );
+    let reload = provider_pending(&mut nav);
+    assert!(finish(&mut nav, reload));
+    assert_ne!(nav.app.recenter, crate::tui::RecenterCycle::default());
+}

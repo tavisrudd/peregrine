@@ -14,6 +14,28 @@ fn log_app(log: &MessageLog, width: usize, height: usize) -> super::super::App {
     super::super::App::from_document(&document, path, width, height)
 }
 
+fn log_navigation(log: &MessageLog, width: usize, height: usize) -> super::super::Navigation {
+    let initial = Path::new("initial.org");
+    let app = super::super::App::new("* Initial\n", initial, width, height);
+    let mut nav = super::super::Navigation::new(app, None, false, initial.to_owned());
+    nav.open_generated(
+        Path::new(super::LOG_PATH),
+        &crate::mode::SessionData::with_log(log),
+        width,
+        height,
+    );
+    nav.finish_generated_for_test(width, height);
+    nav
+}
+
+fn refresh_log(nav: &mut super::super::Navigation, log: &MessageLog) -> bool {
+    if !nav.refresh_generated(&crate::mode::SessionData::with_log(log)) {
+        return false;
+    }
+    nav.finish_generated_for_test(nav.app.width, nav.app.height);
+    true
+}
+
 /// The log's Org text with each `HH:MM:SS.mmm` stamp replaced by `T`.
 fn untimed(log: &MessageLog) -> String {
     let source = log.org_source();
@@ -431,22 +453,19 @@ fn a_refreshed_generated_view_keeps_every_window_display_setting() {
     log.push("Opened a.org".to_owned());
     log.push("Opened a2.org".to_owned());
     log.push("Opened a3.org".to_owned());
-    let mut app = log_app(&log, 100, 30);
-    set_window_state(&mut app);
+    let mut nav = log_navigation(&log, 100, 30);
+    set_window_state(&mut nav.app);
     // A shown tree keeps its place: its selected heading survives.
-    let mut tree = app.build_tree();
+    let mut tree = nav.app.build_tree();
     tree.state.shown = true;
     tree.cursor = 2;
     assert!(tree.offsets.len() > 3);
     let heading = tree.offsets[2];
-    app.tree_cache = Some(tree);
+    nav.app.tree_cache = Some(tree);
     log.push("Opened b.org".to_owned());
-    assert!(super::super::navigation::refresh_generated_view(
-        &mut app,
-        || log.org_source().into()
-    ));
-    assert_window_state(&app, "refresh_generated_view");
-    let tree = app.tree_cache.as_ref().expect("tree carried");
+    assert!(refresh_log(&mut nav, &log));
+    assert_window_state(&nav.app, "refresh_generated_view");
+    let tree = nav.app.tree_cache.as_ref().expect("tree carried");
     assert!(tree.state.shown);
     assert_eq!(tree.offsets[tree.cursor], heading);
     assert_eq!(tree.cursor, 2);
@@ -464,55 +483,49 @@ fn a_shown_log_follows_new_entries_at_the_tail_and_keeps_folds() {
     let mut log = MessageLog::default();
     log.push_error("Worker failed: boom\nat frame one".to_owned());
     log.push("Opened a.org".to_owned());
-    let mut app = log_app(&log, 100, 30);
-    app.show_tail();
+    let mut nav = log_navigation(&log, 100, 30);
+    nav.app.show_tail();
     // Fold the first entry, then return point to the tail.
-    app.jump_to_heading(app.outline[1].offset).unwrap();
-    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    app.show_tail();
+    nav.app.jump_to_heading(nav.app.outline[1].offset).unwrap();
+    nav.app
+        .key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    nav.app.show_tail();
     log.push("Opened b.org".to_owned());
-    assert!(super::super::navigation::refresh_generated_view(
-        &mut app,
-        || log.org_source().into()
-    ));
-    let last = app.rows()[app.cursor].clone();
+    assert!(refresh_log(&mut nav, &log));
+    let last = nav.app.rows()[nav.app.cursor].clone();
     assert!(
         pere_text::strip_ansi(&last).ends_with("Opened b.org"),
         "{last:?}"
     );
-    assert!(!app.rows().iter().any(|line| line.contains("at frame one")));
+    assert!(!nav
+        .app
+        .rows()
+        .iter()
+        .any(|line| line.contains("at frame one")));
     // Point elsewhere stays on its row.
-    app.jump_to_heading(app.outline[2].offset).unwrap();
-    let cursor = app.cursor;
+    nav.app.jump_to_heading(nav.app.outline[2].offset).unwrap();
+    let cursor = nav.app.cursor;
     log.push("Opened c.org".to_owned());
-    assert!(super::super::navigation::refresh_generated_view(
-        &mut app,
-        || log.org_source().into()
-    ));
-    assert_eq!(app.cursor, cursor);
-    assert_eq!(app.outline.len(), 5);
+    assert!(refresh_log(&mut nav, &log));
+    assert_eq!(nav.app.cursor, cursor);
+    assert_eq!(nav.app.outline.len(), 5);
     // The current line, once shown, stays drawn across refreshes.
     let highlighted = |app: &mut super::super::App| {
         let mut frame = super::super::Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
         appearance::has_background(&frame, super::super::faces::SELECTED_LINE.bg.unwrap())
     };
-    highlighted(&mut app); // The first frame records where point starts.
-    app.jump_to_heading(app.outline[1].offset).unwrap();
-    assert!(highlighted(&mut app));
+    highlighted(&mut nav.app); // The first frame records where point starts.
+    nav.app.jump_to_heading(nav.app.outline[1].offset).unwrap();
+    assert!(highlighted(&mut nav.app));
     log.push("Opened c2.org".to_owned());
-    assert!(super::super::navigation::refresh_generated_view(
-        &mut app,
-        || log.org_source().into()
-    ));
-    assert!(highlighted(&mut app));
+    assert!(refresh_log(&mut nav, &log));
+    assert!(highlighted(&mut nav.app));
     // A search in the log defers the refresh.
-    app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+    nav.app
+        .key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
     log.push("Opened d.org".to_owned());
-    assert!(!super::super::navigation::refresh_generated_view(
-        &mut app,
-        || log.org_source().into()
-    ));
+    assert!(!refresh_log(&mut nav, &log));
 }
 
 #[test]

@@ -429,6 +429,7 @@ impl App {
 
     /// A view of `source`, text `major_mode` has already prepared, and the
     /// spans of it the projection marked literal.
+    #[cfg(test)]
     pub(super) fn with_literals(
         document: OutlineDocument,
         runtime: crate::mode::runtime::Runtime,

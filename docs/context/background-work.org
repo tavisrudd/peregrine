@@ -1063,7 +1063,10 @@ its streaming parser and hit limits without a runner-wide cumulative cap.
   =WorkerJob= preparation. Typed request identity lets a changed generated
   version cancel only its own pending refresh. The initiating window and
   prepared resource are rechecked before publication; the prior complete view
-  remains visible during preparation. A hosted menu suspended for help stays
+  remains visible during preparation. The worker renders the primary view and
+  uses the shared replacement transaction to prepare refresh peers and restore
+  their captured state. Generator content is still made on the UI thread.
+  A hosted menu suspended for help stays
   suspended until that open publishes or is cancelled, and its last complete
   frame remains presented while preparation runs. Ordinary open suppression
   is unchanged.

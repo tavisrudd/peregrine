@@ -869,7 +869,7 @@ pub(super) enum Opened {
     Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
     Document(Box<OpenedDocument>),
-    Generated(Box<OutlineDocument>),
+    Generated(Box<GeneratedPrepared>),
     /// The text of the file on screen, for a link that lands in it.
     Text(Box<LinkText>),
     /// The file an `id:` link names, found below the search root.
@@ -925,7 +925,15 @@ enum GeneratedAction {
         leave: Leave,
         at_end: bool,
     },
-    Refresh,
+    Refresh(Box<reload::ReloadGuard>),
+}
+
+pub(super) enum GeneratedPrepared {
+    Open {
+        source: OutlineDocument,
+        app: Box<App>,
+    },
+    Refresh(reload::Reloaded),
 }
 
 struct PendingGenerated {
@@ -1286,70 +1294,30 @@ impl super::visit_ring::RingEntry for FileMark {
     }
 }
 
-/// Rebuilds a shown generated buffer from the text `generate` makes. Point
-/// at the last line follows the new tail, as in Emacs's `*Messages*`;
-/// elsewhere it keeps its row. Folds are kept while the old text is still a
-/// prefix of the new (nothing was dropped from its start). A search, the
-/// tree, help or narrowing is left alone, and the refresh waits for it to
-/// end, without generating: returns whether the buffer was rebuilt.
-#[cfg(test)]
-pub(super) fn refresh_generated_view(
-    app: &mut App,
-    generate: impl FnOnce() -> crate::mode::GeneratedContent,
-) -> bool {
-    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
-        return false;
+#[allow(clippy::too_many_arguments)] // Carries the shared document-open inputs to the worker.
+fn prepare_generated_open(
+    source: OutlineDocument,
+    path: &Path,
+    catalog: &Arc<crate::mode::Catalog>,
+    width: usize,
+    height: usize,
+    mark: Option<Mark>,
+    at_end: bool,
+    permit: &WorkerPermit,
+) -> Result<GeneratedPrepared, String> {
+    permit.check()?;
+    #[cfg(test)]
+    assert!(crate::worker::WorkerPermit::current().is_some());
+    let mut app = App::from_document_in(&source, path, width, height, catalog);
+    if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && at_end {
+        app.set_point_row(app.content_range().1.saturating_sub(1));
+        app.keep_point_visible();
     }
-    let source = match OutlineDocument::from_generated(app.buffer.major_mode(), generate()) {
-        Ok(source) => source,
-        Err(error) => {
-            app.echo_message = Some(error.into());
-            return false;
-        }
-    };
-    apply_generated_view(app, source)
-}
-
-fn apply_generated_view(app: &mut App, source: OutlineDocument) -> bool {
-    if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
-        return false;
-    }
-    let folded = if source.starts_with(&*app.source) {
-        std::mem::take(&mut app.folded)
-    } else {
-        Folds::new()
-    };
-    let at_tail = app.cursor + 1 >= app.content_range().1;
-    let (cursor, top) = (app.cursor, app.top);
-    let mut next = App::with_literals(
-        source.clone(),
-        app.buffer.runtime().clone(),
-        app.buffer.path(),
-        app.width,
-        app.height,
-        app.show_drawers,
-        folded,
-    );
-    if at_tail {
-        next.show_tail();
-    } else {
-        let last = next.content_range().1.saturating_sub(1);
-        next.set_point_row(cursor.min(last));
-        next.top = next.clamp_top(top);
-    }
-    // The same buffer stays in the window, so its message stays too: a
-    // prompt raised in `*log*` adds an entry, and the refresh that shows it
-    // must not wipe the prompt off the echo area.
-    next.echo_message = app.echo_message.take();
-    app.carry_current_line(&mut next);
-    app.carry_window_state(&mut next);
-    // An explicit inspection belongs to the replaced snapshot; its companion
-    // is not carried, so the space it reserved closes with it.
-    if app.explicit_preview() {
-        next.link_preview_space = super::window::LinkPreviewSpace::Disabled;
-    }
-    *app = next;
-    true
+    permit.check()?;
+    Ok(GeneratedPrepared::Open {
+        source,
+        app: Box::new(app),
+    })
 }
 
 fn mark_key(mark: &FileMark) -> BufferKey {
@@ -1650,7 +1618,7 @@ impl Navigation {
     /// Whether this slot still owns the shown generated buffer's refresh.
     pub(super) fn generated_refresh_pending(&self) -> bool {
         self.pending_generated.as_ref().is_some_and(|pending| {
-            matches!(pending.action, GeneratedAction::Refresh)
+            matches!(pending.action, GeneratedAction::Refresh(_))
                 && self.pending_source_open.as_ref().is_some_and(|job| {
                     job.request() == super::async_open::OpenRequest::Generated(pending.request)
                 })
@@ -1667,6 +1635,7 @@ impl Navigation {
         })
     }
 
+    #[allow(clippy::too_many_arguments)] // Opening and refreshing share the same open job.
     fn start_generated(
         &mut self,
         path: &Path,
@@ -1674,10 +1643,19 @@ impl Navigation {
         mode: &'static MajorMode,
         content: crate::mode::GeneratedContent,
         action: GeneratedAction,
+        refresh: Option<reload::GeneratedRefreshWork>,
+        width: usize,
+        height: usize,
     ) {
         self.next_generated_request = self.next_generated_request.wrapping_add(1);
         let request = self.next_generated_request;
         let origin = super::link_transaction::OriginGuard::capture(self);
+        let path_owned = path.to_owned();
+        let catalog = self.registry.modes.clone();
+        let landing = match &action {
+            GeneratedAction::Open { mark, at_end, .. } => Some((mark.clone(), *at_end)),
+            GeneratedAction::Refresh(_) => None,
+        };
         #[cfg(test)]
         let gate = take_worker_hold(HeldWorker::Generated);
         let job = OpenJob::spawn(
@@ -1692,9 +1670,24 @@ impl Navigation {
                     }
                 }
                 permit.check()?;
-                let document = OutlineDocument::from_generated(mode, content)?;
+                let source = OutlineDocument::from_generated(mode, content)?;
                 permit.check()?;
-                Ok(Opened::Generated(Box::new(document)))
+                let prepared = if let Some(work) = refresh {
+                    GeneratedPrepared::Refresh(work.prepare(source, permit)?)
+                } else {
+                    let (mark, at_end) = landing.expect("open has landing");
+                    prepare_generated_open(
+                        source,
+                        &path_owned,
+                        &catalog,
+                        width,
+                        height,
+                        mark,
+                        at_end,
+                        permit,
+                    )?
+                };
+                Ok(Opened::Generated(Box::new(prepared)))
             },
         )
         .with_request(super::async_open::OpenRequest::Generated(request));
@@ -1742,71 +1735,82 @@ impl Navigation {
             }
         }
         let path = self.current_path.clone();
+        let Some((guard, work)) = self.capture_generated_refresh() else {
+            return false;
+        };
         self.start_generated(
             &path,
             version,
             self.major_mode(),
             generator.content(session),
-            GeneratedAction::Refresh,
+            GeneratedAction::Refresh(Box::new(guard)),
+            Some(work),
+            self.app.width,
+            self.app.height,
         );
         true
     }
 
-    fn finish_generated(&mut self, source: OutlineDocument, width: usize, height: usize) {
-        let Some(pending) = self.pending_generated.take() else {
-            return;
-        };
+    fn finish_generated(
+        &mut self,
+        prepared: GeneratedPrepared,
+        width: usize,
+        height: usize,
+    ) -> Option<OpenJob> {
+        let pending = self.pending_generated.take()?;
         if !pending.origin.admits(self) {
-            return;
+            return None;
         }
-        match pending.action {
-            GeneratedAction::Open {
-                mark,
-                leave,
-                at_end,
-            } => {
-                let mut app = App::from_document_in(
-                    &source,
-                    &pending.path,
-                    width,
-                    height,
-                    &self.registry.modes,
-                );
-                if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && at_end {
-                    app.set_point_row(app.content_range().1.saturating_sub(1));
-                    app.keep_point_visible();
+        match (pending.action, prepared) {
+            (
+                GeneratedAction::Open {
+                    mark,
+                    leave,
+                    at_end,
+                },
+                GeneratedPrepared::Open { source, app },
+            ) => {
+                if (app.width, app.height) != (width, height) {
+                    let path = pending.path.clone();
+                    let catalog = self.registry.modes.clone();
+                    let retry_mark = mark.clone();
+                    let job = OpenJob::spawn(
+                        path.display().to_string(),
+                        "Generated document",
+                        move |permit| {
+                            Ok(Opened::Generated(Box::new(prepare_generated_open(
+                                source, &path, &catalog, width, height, retry_mark, at_end, permit,
+                            )?)))
+                        },
+                    )
+                    .with_request(super::async_open::OpenRequest::Generated(pending.request));
+                    self.pending_generated = Some(PendingGenerated {
+                        action: GeneratedAction::Open {
+                            mark,
+                            leave,
+                            at_end,
+                        },
+                        ..pending
+                    });
+                    return Some(job);
                 }
                 drop(self.buffers.take(&(pending.path.clone(), None)));
                 self.generated_at
                     .insert(pending.path.clone(), pending.version);
                 self.switch_buffer(
                     (pending.path, None),
-                    Buffer::Document(Box::new(DocumentBuffer::new(app, source))),
+                    Buffer::Document(Box::new(DocumentBuffer::new(*app, source))),
                     leave,
                 );
             }
-            GeneratedAction::Refresh => {
-                if !apply_generated_view(&mut self.app, source) {
-                    return;
+            (GeneratedAction::Refresh(guard), GeneratedPrepared::Refresh(reloaded)) => {
+                if self.finish_generated_refresh(*guard, reloaded) {
+                    self.generated_at.insert(pending.path, pending.version);
                 }
-                let source = self.app.buffer.prepared_document().clone();
-                if let Some(runtime) = self
-                    .displayed_identity
-                    .as_ref()
-                    .and_then(ProviderIdentity::runtime)
-                {
-                    self.store
-                        .admit_resource(runtime, source.resource().clone())
-                        .expect("shown generated runtime remains available");
-                }
-                self.stage_rx = None;
-                self.partial_zoom = false;
-                self.fold_return = None;
-                self.switched_source = Some(source);
-                self.rebind_attached_windows();
-                self.generated_at.insert(pending.path, pending.version);
             }
+            _ => {}
         }
+        None
     }
 
     /// Record that the generated buffer at `path` was just made from data
@@ -3243,6 +3247,9 @@ impl Navigation {
                 leave,
                 at_end: generator.opens_at_end(),
             },
+            None,
+            _width,
+            _height,
         );
     }
 
@@ -4082,9 +4089,11 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
-            Opened::Generated(source) => {
-                self.finish_generated(*source, width, height);
-                Ok(Finished::Done(None))
+            Opened::Generated(prepared) => {
+                Ok(match self.finish_generated(*prepared, width, height) {
+                    Some(job) => Finished::Next(job),
+                    None => Finished::Done(None),
+                })
             }
             Opened::Resolved(resolved) => {
                 let ResolvedResource { link, envelope } = *resolved;
@@ -4314,15 +4323,72 @@ impl Navigation {
         }
     }
 
+    /// Submit test-generated content through the same refresh transaction.
+    #[cfg(test)]
+    pub(super) fn refresh_generated_content_for_test(
+        &mut self,
+        content: crate::mode::GeneratedContent,
+    ) {
+        let (guard, work) = self.capture_generated_refresh().expect("shown document");
+        let path = self.current_path.clone();
+        self.start_generated(
+            &path,
+            1,
+            self.major_mode(),
+            content,
+            GeneratedAction::Refresh(Box::new(guard)),
+            Some(work),
+            self.app.width,
+            self.app.height,
+        );
+        self.finish_generated_for_test(self.app.width, self.app.height);
+    }
+
     #[cfg(test)]
     pub(super) fn finish_generated_for_test(&mut self, width: usize, height: usize) {
         let ready = crate::test_fixtures::poll_until(|| self.poll_open_job(), "generated open");
         let opened = ready.result.expect("generated preparation");
-        assert!(matches!(opened, Opened::Generated(_)));
+        let (rendered, peers) = match &opened {
+            Opened::Generated(prepared) => match &**prepared {
+                GeneratedPrepared::Open { app, .. } => (app.view.clone(), Vec::new()),
+                GeneratedPrepared::Refresh(reloaded) => {
+                    let rendered = match &reloaded.primary {
+                        Opened::Document(document) => document.buffer.payload().app.view.clone(),
+                        _ => panic!("generated refresh prepared no document"),
+                    };
+                    let peers = reloaded
+                        .peers
+                        .iter()
+                        .map(|peer| {
+                            let Buffer::Document(document) = &peer.view else {
+                                panic!("document peer");
+                            };
+                            (peer.reference, document.app.view.clone())
+                        })
+                        .collect::<Vec<_>>();
+                    (rendered, peers)
+                }
+            },
+            _ => panic!("generated preparation returned another open"),
+        };
         assert!(matches!(
             self.finish_open(opened, width, height),
             Ok(Finished::Done(_))
         ));
+        assert!(
+            Arc::ptr_eq(&rendered, &self.app.view),
+            "adoption must install the worker's rendered rows"
+        );
+        for (reference, rendered) in peers {
+            let Buffer::Document(document) = &self.attached_window_mut(reference).unwrap().view
+            else {
+                panic!("document peer");
+            };
+            assert!(
+                Arc::ptr_eq(&rendered, &document.app.view),
+                "peer adoption must install the worker's rendered rows"
+            );
+        }
     }
 
     #[cfg(test)]

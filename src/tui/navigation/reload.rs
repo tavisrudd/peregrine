@@ -152,6 +152,111 @@ impl CapturedWindow {
     }
 }
 
+#[derive(Clone)]
+struct GeneratedProjection {
+    previous: OutlineDocument,
+    folded: Folds,
+    at_tail: bool,
+    explicit_preview: bool,
+    cursor: usize,
+    top: usize,
+}
+
+#[allow(clippy::too_many_arguments)] // Both file and generated replacements share this transaction.
+fn prepare_document_replacement(
+    contents: OutlineDocument,
+    runtime: crate::mode::runtime::Runtime,
+    path: &Path,
+    key: BufferKey,
+    width: usize,
+    height: usize,
+    state: super::super::document_view::reload::State,
+    peers: Vec<CapturedWindow>,
+    generated: Option<GeneratedProjection>,
+    permit: &WorkerPermit,
+) -> Result<(Opened, Vec<PreparedWindow>), String> {
+    permit.check()?;
+    #[cfg(test)]
+    if generated.is_some() {
+        assert!(crate::worker::WorkerPermit::current().is_some());
+    }
+    let mut app = App::from_document_with_runtime(&contents, path, width, height, runtime);
+    let windows = peers
+        .iter()
+        .filter_map(|peer| match &peer.state {
+            WindowReloadState::Document(state) => Some(state.as_ref()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let mapping =
+        super::super::document_view::reload::Map::new(&state, &contents, &windows, permit)?;
+    state.restore_with_map(&mut app, &mapping, permit, true)?;
+    if let Some(generated) = generated {
+        app.folded = if contents.starts_with(&*generated.previous) {
+            generated.folded
+        } else {
+            Folds::new()
+        };
+        app.synchronize_buffer_state();
+        if generated.explicit_preview {
+            app.link_preview = None;
+            app.link_preview_space = super::super::window::LinkPreviewSpace::Disabled;
+        }
+        app.reflow(width, height);
+        if generated.at_tail {
+            app.show_tail();
+        } else {
+            let last = app.content_range().1.saturating_sub(1);
+            app.set_point_row(generated.cursor.min(last));
+            app.top = app.clamp_top(generated.top);
+        }
+    }
+    permit.check()?;
+    let primary = Opened::Document(Box::new(OpenedDocument {
+        key: key.clone(),
+        buffer: Provider::provisional(key.into(), DocumentBuffer::new(app, contents.clone())),
+        duplicate: None,
+    }));
+    let peers = peers
+        .into_iter()
+        .map(|peer| peer.prepare(&primary, Mapping::Document(&mapping), permit))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((primary, peers))
+}
+
+pub(super) struct GeneratedRefreshWork {
+    state: super::super::document_view::reload::State,
+    peers: Vec<CapturedWindow>,
+    path: PathBuf,
+    key: BufferKey,
+    runtime: crate::mode::runtime::Runtime,
+    width: usize,
+    height: usize,
+    projection: GeneratedProjection,
+}
+
+impl GeneratedRefreshWork {
+    pub(super) fn prepare(
+        self,
+        contents: OutlineDocument,
+        permit: &WorkerPermit,
+    ) -> Result<Reloaded, String> {
+        let (primary, peers) = prepare_document_replacement(
+            contents,
+            self.runtime,
+            &self.path,
+            self.key,
+            self.width,
+            self.height,
+            self.state,
+            self.peers,
+            Some(self.projection),
+            permit,
+        )?;
+        Ok(Reloaded { primary, peers })
+    }
+}
+
 /// A read is accepted only while its opened file and path retain one stamp.
 /// This also rejects atomic replacement during the read instead of attaching
 /// the replacement's timestamp to bytes from the old file.
@@ -161,6 +266,13 @@ fn read_resource(
 ) -> Result<Arc<crate::resource::ResourceData>, String> {
     crate::loading::read_file_snapshot(path, permit).map_err(|error| error.to_string())
 }
+
+type ReplacementCapture = (
+    ReloadGuard,
+    Option<super::super::document_view::reload::State>,
+    Option<super::super::source_view::reload::State>,
+    Vec<CapturedWindow>,
+);
 
 impl Navigation {
     pub(super) fn mode_runtime_owner(&self) -> &dyn crate::tui::buffer::ModeRuntimeOwner {
@@ -237,30 +349,24 @@ impl Navigation {
     pub(in crate::tui) fn reload(&mut self, width: usize, height: usize) -> Option<Visit> {
         self.prepare_replacement(width, height, None)
     }
-    fn prepare_replacement(
+    fn capture_replacement(
         &mut self,
-        width: usize,
-        height: usize,
+        path: PathBuf,
         update: Option<crate::mode::runtime::Update>,
-    ) -> Option<Visit> {
+        geometry: bool,
+    ) -> Option<ReplacementCapture> {
         let runtime = self.displayed_identity.as_ref()?.runtime()?;
         let resource = self.resource_snapshot()?.0;
-        let path = if update.is_some() {
-            self.current_path.clone()
-        } else {
-            resource
-                .authority
-                .as_ref()
-                .map(|authority| authority.path().to_owned())
-                .or_else(|| resource.backing_path.clone())?
-        };
-        if update.is_none() && (!resource.can_reload() || self.major_mode().is_special()) {
-            return None;
-        }
         let mode = self.major_mode();
-        let saved = self.location();
         let document_state = self.source_view.is_none().then(|| {
-            super::super::document_view::reload::State::capture(&mut self.app, self.partial_zoom)
+            if geometry {
+                super::super::document_view::reload::State::capture_geometry(&mut self.app)
+            } else {
+                super::super::document_view::reload::State::capture(
+                    &mut self.app,
+                    self.partial_zoom,
+                )
+            }
         });
         let source_state = self
             .source_view
@@ -275,13 +381,19 @@ impl Navigation {
                 }
                 let (width, height) = window.fitted();
                 let state = match &mut window.view {
-                    Buffer::Document(document) => WindowReloadState::Document(Box::new(
-                        super::super::document_view::reload::State::capture_window(
-                            &mut document.app,
-                            document.partial_zoom,
-                            document_state.as_ref().expect("document primary"),
-                        ),
-                    )),
+                    Buffer::Document(document) => {
+                        WindowReloadState::Document(Box::new(if geometry {
+                            super::super::document_view::reload::State::capture_geometry(
+                                &mut document.app,
+                            )
+                        } else {
+                            super::super::document_view::reload::State::capture_window(
+                                &mut document.app,
+                                document.partial_zoom,
+                                document_state.as_ref().expect("document primary"),
+                            )
+                        }))
+                    }
                     Buffer::Source(view) => WindowReloadState::Source(Box::new(
                         super::super::source_view::reload::State::capture_window(
                             view,
@@ -303,7 +415,7 @@ impl Navigation {
             runtime,
             resource,
             mode,
-            path: path.clone(),
+            path,
             state: document_state.as_ref().map_or_else(
                 || {
                     WindowReloadState::Source(Box::new(
@@ -313,8 +425,59 @@ impl Navigation {
                 |state| WindowReloadState::Document(Box::new(state.clone())),
             ),
             peers: peers.clone(),
-            update: update.clone(),
+            update,
         };
+        Some((guard, document_state, source_state, peers))
+    }
+
+    pub(super) fn capture_generated_refresh(
+        &mut self,
+    ) -> Option<(ReloadGuard, GeneratedRefreshWork)> {
+        let path = self.current_path.clone();
+        let (guard, state, _, peers) = self.capture_replacement(path.clone(), None, true)?;
+        let work = GeneratedRefreshWork {
+            state: state?,
+            peers,
+            path,
+            key: self.key(),
+            runtime: self.mode_runtime().clone(),
+            width: self.app.width,
+            height: self.app.height,
+            projection: GeneratedProjection {
+                previous: self.app.buffer.prepared_document().clone(),
+                folded: self.app.folded.clone(),
+                at_tail: self.app.cursor + 1 >= self.app.content_range().1,
+                explicit_preview: self.app.explicit_preview(),
+                cursor: self.app.cursor,
+                top: self.app.top,
+            },
+        };
+        Some((guard, work))
+    }
+
+    fn prepare_replacement(
+        &mut self,
+        width: usize,
+        height: usize,
+        update: Option<crate::mode::runtime::Update>,
+    ) -> Option<Visit> {
+        let resource = self.resource_snapshot()?.0;
+        let path = if update.is_some() {
+            self.current_path.clone()
+        } else {
+            resource
+                .authority
+                .as_ref()
+                .map(|authority| authority.path().to_owned())
+                .or_else(|| resource.backing_path.clone())?
+        };
+        if update.is_none() && (!resource.can_reload() || self.major_mode().is_special()) {
+            return None;
+        }
+        let mode = self.major_mode();
+        let saved = self.location();
+        let (guard, document_state, source_state, peers) =
+            self.capture_replacement(path.clone(), update.clone(), false)?;
         let key = self.key();
         let mode_runtime = self.mode_runtime().clone();
         let authority = guard.resource.authority.clone();
@@ -365,40 +528,18 @@ impl Navigation {
                     )
                     .map_err(|error| error.to_string())?
                 };
-                permit.check()?;
-                let mut app = App::from_document_with_runtime(
-                    &contents,
+                prepare_document_replacement(
+                    contents,
+                    mode_runtime,
                     &link.path,
+                    key.clone(),
                     width,
                     height,
-                    mode_runtime.clone(),
-                );
-                let state = document_state.expect("document state");
-                let windows = peers
-                    .iter()
-                    .filter_map(|peer| match &peer.state {
-                        WindowReloadState::Document(state) => Some(state.as_ref()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                let mapping = super::super::document_view::reload::Map::new(
-                    &state, &contents, &windows, permit,
-                )?;
-                state.restore_with_map(&mut app, &mapping, permit, true)?;
-                permit.check()?;
-                let primary = Opened::Document(Box::new(OpenedDocument {
-                    key: key.clone(),
-                    buffer: Provider::provisional(
-                        key.into(),
-                        DocumentBuffer::new(app, contents.clone()),
-                    ),
-                    duplicate: None,
-                }));
-                let peers = peers
-                    .into_iter()
-                    .map(|peer| peer.prepare(&primary, Mapping::Document(&mapping), permit))
-                    .collect::<Result<Vec<_>, _>>()?;
-                (primary, peers)
+                    document_state.expect("document state"),
+                    peers,
+                    None,
+                    permit,
+                )?
             } else {
                 if let Some(update) = &update {
                     let content = update.content.as_ref().map_err(|error| error.to_string())?;
@@ -457,7 +598,7 @@ impl Navigation {
         }))
     }
 
-    pub(in crate::tui) fn finish_reload(&mut self, guard: ReloadGuard, opened: Opened) -> bool {
+    fn replacement_applicable(&mut self, guard: &ReloadGuard, generated: bool) -> bool {
         // Registry/resource/request supersession invalidates the content itself.
         // Merely showing a different buffer only postpones this owner's delivery.
         let current = self.store.is_active(guard.runtime)
@@ -485,7 +626,7 @@ impl Navigation {
         let primary_current = match (&guard.state, self.source_view.as_mut()) {
             (WindowReloadState::Source(state), Some(view)) => state.still_current(view, false),
             (WindowReloadState::Document(state), None) => {
-                state.still_current(&mut self.app, self.partial_zoom, false)
+                state.still_current(&mut self.app, self.partial_zoom, generated)
             }
             _ => false,
         };
@@ -505,7 +646,9 @@ impl Navigation {
                     })
             });
         if !primary_current || !peers_current {
-            if guard.update.is_none() {
+            if generated {
+                crate::wake::result_ready();
+            } else if guard.update.is_none() {
                 self.echo(
                     guard.failure_message(
                         "Buffer or window state changed; press C-l again to reload",
@@ -514,6 +657,13 @@ impl Navigation {
             } else {
                 crate::wake::result_ready();
             }
+            return false;
+        }
+        true
+    }
+
+    pub(in crate::tui) fn finish_reload(&mut self, guard: ReloadGuard, opened: Opened) -> bool {
+        if !self.replacement_applicable(&guard, false) {
             return false;
         }
         let (opened, peers) = match opened {
@@ -529,6 +679,10 @@ impl Navigation {
         };
         // Attach before dropping the final old lease. This is a refresh, so
         // unlike replace_shown it does not export marks or change history.
+        let picker_rows = match next.payload() {
+            Buffer::Document(document) => document.app.picker_rows,
+            Buffer::Source(_) => None,
+        };
         let next = self.mode_provider(next);
         let key = self.key();
         let old = self.take_reload_windows(&peers);
@@ -541,6 +695,13 @@ impl Navigation {
         }
         let mut previous = self.take_shown_with_runtime(true);
         self.show(key, next);
+        if self.source_view.is_none() {
+            self.app.picker_rows = picker_rows;
+            // An explicit reload is a command that restarts the C-l cycle.
+            if guard.update.is_none() {
+                self.app.recenter.reset();
+            }
+        }
         if let Some((_, previous)) = previous.as_mut() {
             if let Buffer::Document(previous) = previous.payload_mut() {
                 if self.source_view.is_none() {
@@ -554,6 +715,38 @@ impl Navigation {
             update.acknowledge();
         }
         self.echo(guard.success_message());
+        true
+    }
+
+    pub(super) fn finish_generated_refresh(
+        &mut self,
+        guard: ReloadGuard,
+        reloaded: Reloaded,
+    ) -> bool {
+        if !self.replacement_applicable(&guard, true) {
+            return false;
+        }
+        let Opened::Document(document) = reloaded.primary else {
+            return false;
+        };
+        let (_, mut next) = document.buffer.split();
+        let old_windows = self.take_reload_windows(&reloaded.peers);
+        self.app.carry_window_settings(&mut next.app);
+        if self.app.explicit_preview() {
+            next.app.link_preview_space = super::super::window::LinkPreviewSpace::Disabled;
+        }
+        next.app.echo_message = self.app.echo_message.take();
+        let previous = std::mem::replace(&mut self.app, next.app);
+        drop(super::super::entry_view::Retired::new(previous));
+        let source = self.app.buffer.prepared_document().clone();
+        self.store
+            .admit_resource(guard.runtime, source.resource().clone())
+            .expect("shown generated runtime remains available");
+        self.stage_rx = None;
+        self.partial_zoom = false;
+        self.fold_return = None;
+        self.switched_source = Some(source);
+        self.install_reload_windows(old_windows, reloaded.peers);
         true
     }
 
