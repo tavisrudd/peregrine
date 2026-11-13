@@ -638,6 +638,7 @@ impl App {
     ///   `link_preview_min_columns`: where the lower preview goes and
     ///   whether it fits;
     /// - `recenter`: the `C-l` cycle.
+    /// - `load_context`: the session snapshot for entry and link companions.
     ///
     /// Not carried: everything derived from the document or its projection
     /// (`source`, `view`, `folded`, outline and tree rows, search state,
@@ -652,6 +653,9 @@ impl App {
         next.frame_id = self.frame_id;
         next.window_id = self.window_id;
         next.configure_source_layout(self.source_layout);
+        if let Some(context) = &self.load_context {
+            next.configure_registry(context.clone());
+        }
         next.link_preview_space = self.link_preview_space;
         next.link_preview_covered = self.link_preview_covered;
         next.link_preview_min_columns = self.link_preview_min_columns;

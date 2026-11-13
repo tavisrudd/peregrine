@@ -1709,11 +1709,7 @@ impl Navigation {
         }
     }
 
-    #[inline]
     pub(super) fn selected_view_mut(&mut self) -> &mut dyn super::buffer::SelectedView {
-        if self.app.load_context.is_none() {
-            self.app.configure_registry(self.registry.clone());
-        }
         match &mut self.source_view {
             Some(view) => view,
             None => &mut self.app,

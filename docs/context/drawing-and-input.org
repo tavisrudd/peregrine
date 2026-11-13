@@ -1247,7 +1247,10 @@ Tree-only views and viewport previews answer with their selected position.
   place by a fresh one of the same buffer (a generated-buffer refresh such as
   a second =g i=, a whole-document reload for a link, the adoption of a
   prepared projection) takes them over through =App::carry_window_settings=
-  (identity, wrapping defaults, preview placement, recenter cycle). The
+  (identity, wrapping defaults, session registry snapshot, preview placement,
+  recenter cycle). Attached-window construction captures the same snapshot
+  before returning its facade. Companion construction uses that retained
+  context; warm selected-provider borrowing does no registry repair. The
   rebuilds from a fresh view use =App::carry_window_state=, which adds the
   tree visibility, width and focus and the menu rows, and moves the tree over for
   =App::refresh_tree_cache= to rebuild; adoption leaves those to the worker's capture.

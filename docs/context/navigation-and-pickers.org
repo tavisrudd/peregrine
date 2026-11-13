@@ -651,8 +651,10 @@ window owners.
   Request carriers retain that exact snapshot; production has no default TUI
   loading adapter. CLI loading supplies its initial immutable mode snapshot.
   The existing buffer admission passes the snapshot to entry and link companions;
-  selected-facade borrowing restores it after projection replacement. App retains
-  the companion construction context without owning another catalog. Source return
+  cold window-settings transfer retains it across projection replacement, and
+  attached-window construction captures it with the shared interpretation.
+  Provider borrowing performs no snapshot check or repair. App retains the
+  companion construction context without owning another catalog. Source return
   receipts retain it with their exclusive provider. Existing publication guards,
   worker deadlines, buffer identity and loading policy are unchanged.
   Each lookup borrows the filename and extension once for the ordered rules;

@@ -253,6 +253,7 @@ impl App {
             .as_ref()
             .map(super::super::entry_view::EntryWindow::attached);
         let source_layout = self.source_layout;
+        let load_context = self.load_context.clone();
         move |width, height, range| {
             let document = range.as_ref().map_or_else(
                 || buffer.prepared_document().clone(),
@@ -275,6 +276,9 @@ impl App {
             }
             view.entries = entries;
             view.configure_source_layout(source_layout);
+            if let Some(context) = load_context {
+                view.configure_registry(context);
+            }
             view.buffer.share_state_from(&buffer);
             view.buffer.share_marks_from(&buffer);
             view.buffer.share_renders_from(&buffer);

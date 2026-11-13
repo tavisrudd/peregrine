@@ -15,6 +15,41 @@ fn plain_row(app: &App) -> usize {
         .position(|row| row.contains("plain row"))
         .unwrap()
 }
+
+#[test]
+fn direct_preview_command_retains_session_through_window_and_projection_facades() {
+    use crate::tui::{frame_state, keymap::Command};
+    use std::sync::Arc;
+
+    let fixture = frame_state::Fixture::new("preview-facade-context");
+    for attached in [false, true] {
+        let mut runtime = frame_state::session(&fixture, 100);
+        runtime.navigation.app = linked();
+        runtime
+            .navigation
+            .app
+            .configure_registry(runtime.registry.clone());
+        if attached {
+            runtime.navigation.app = runtime.navigation.app.attached_view(100, 30, None);
+        } else {
+            let next = linked();
+            runtime.navigation.app.adopt_stage(next);
+        }
+        let app = &mut runtime.navigation.app;
+        app.set_point_row(app.link_hits()[0].row);
+        crate::tui::commands::link_preview_mode(&mut runtime, Command::OrgLinkPreviewMode).unwrap();
+        let app = &mut runtime.navigation.app;
+        let preview = &app.link_preview.as_ref().unwrap().preview;
+        assert!(
+            preview
+                .registry()
+                .is_some_and(|registry| Arc::ptr_eq(registry, &runtime.registry)),
+            "companion must use the production session snapshot; attached={attached}"
+        );
+        app.poll_link_preview(false, Duration::ZERO);
+        assert!(app.link_preview.as_ref().unwrap().selected.is_some());
+    }
+}
 fn requested_context(app: &App) -> Option<crate::event_trace::Context> {
     app.link_preview
         .as_ref()

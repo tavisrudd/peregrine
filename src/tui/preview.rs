@@ -1109,6 +1109,11 @@ impl AuxiliaryPreview {
         self.engine.registry = Some(registry);
     }
 
+    #[cfg(test)]
+    pub(super) fn registry(&self) -> Option<&Arc<super::keymap::registry::Registry>> {
+        self.engine.registry.as_ref()
+    }
+
     pub(super) fn set_source_layout(&mut self, defaults: super::line_wrap::Defaults) {
         self.engine.source_layout = defaults;
     }
