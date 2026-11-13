@@ -79,6 +79,7 @@ C1105.
 :END:
 
 - [[file:../C1206/index.org][C1206]] — Header line blank in staged preview frames after crossing into the meta heading (after C1195).
+- [[file:../C1209/index.org][C1209]] — Point on a wrapped paragraph row moves to its first row across d.
 
 
 

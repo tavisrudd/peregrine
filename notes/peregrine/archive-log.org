@@ -1008,6 +1008,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-12 Thu 17:43] [[file:../C1110/index.org][C1110]] — Landed c9256d052..46966a3eb
 - [2026-11-12 Thu 18:53] [[file:../C1200/index.org][C1200]] — Landed 1db05f58a..9e6421247; remaining built-in selectors on C1207
 - [2026-11-12 Thu 19:50] [[file:../C1205/index.org][C1205]] — Landed ecf2868e6, bc9908b08
+- [2026-11-12 Thu 20:53] [[file:../C1204/index.org][C1204]] — CANCELLED: Drift not reproducible on main after C1195's final rounds; unverified fix kept on archive/C1204-blank-row-toggle
 * meta
 :PROPERTIES:
 :LANE:     peregrine

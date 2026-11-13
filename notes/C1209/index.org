@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1209
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1204 review, 2026-11-12
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:ID: org:01a1d2fe-eb57-77b9-9118-88749457b71a
+:ADDED: [2026-11-12 Thu 20:41]
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1204 [2026-11-12 Thu 20:41]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- DEPENDS_ON C1204 → (none) [2026-11-12 Thu 20:53]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+:END:
+#+title: C1209 — Point on a wrapped paragraph row moves to its first row across d
+#+date: 2026-11-12
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1d2fe-eb57-77b9-9118-8873eb7cc357
+:ADDED: [2026-11-12 Thu 20:41]
+:END:
+
+Org documents in the document view, with the metadata toggle =d=. With point
+on a continuation row of a wrapped paragraph (not the paragraph's first
+rendered row), toggling =d= keeps the cursor's screen cell but moves point
+in the source to the paragraph's first rendered row. Main does this at 100
+and 54 columns. The review of C1204 reproduced it at 54 columns on the large
+card fixture: six half-page moves, then line motion to the row holding only
+"narrow width.", then =d=, moved the source point from byte 1461 to 1411
+after the staged toggle landed.
+
+Why it matters: =d= should keep point where it was; the next motion starts
+from the wrong place, and the screen hides it because the cursor cell looks
+unchanged (window plan, =decision-buffer-text=).
+
+Target: a toggle keeps point's source position on a wrapped continuation
+row, in the preview and after the landing. Reuse the held-point capture in
+=src/tui/document_view/projection.rs=; its non-blank branch captures by
+screen cell, not by source position.
+
+Origin: C1204 review, 2026-11-12.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1d2fe-eb57-77b9-9118-8872cf702513
+:ADDED: [2026-11-12 Thu 20:41]
+:END:
+
+Allowed paths: =src/tui/document_view/projection.rs=,
+=src/tui/document_view/position.rs=, their tests,
+=docs/context/drawing-and-input.org=.
+
+Done when:
+- [ ] A test that fails on main asserts the source point survives the
+  toggle from a wrapped continuation row, in the preview and the landing,
+  at 100 and 54 columns.
+- [ ] Terminal check at both widths.
+
+* TODO Point on a wrapped paragraph row moves to its first row across d
+:PROPERTIES:
+:ID: org:01a1d2fe-eb56-732e-bfa2-ff191a3e5b73
+:ADDED: [2026-11-12 Thu 20:41]
+:END:
+
+Keep the source point across d from a wrapped continuation row.

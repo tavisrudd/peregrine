@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1204
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C1195 result, 2026-11-10
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a1c824-71de-753d-a182-625d6dd9d08c
 :ADDED: [2026-11-10 Tue 18:06]
 :END:
+:CLOCK:
+CLOCK: [2026-11-12 Thu 19:54]--[2026-11-12 Thu 19:55] => 0:01
+CLOCK: [2026-11-12 Thu 19:55]--[2026-11-12 Thu 20:30] => 0:35
+CLOCK: [2026-11-12 Thu 20:41]--[2026-11-12 Thu 20:53] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-12 Thu 19:54]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
+- Clock-in [2026-11-12 Thu 19:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Clock-out [2026-11-12 Thu 19:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Clock-in [2026-11-12 Thu 19:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Clock-out [2026-11-12 Thu 20:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Clock-in [2026-11-12 Thu 20:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Clock-out [2026-11-12 Thu 20:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- Card state STARTED → CANCELLED [2026-11-12 Thu 20:53]
+  Note: Drift not reproducible on main after C1195's final rounds; unverified fix kept on archive/C1204-blank-row-toggle
   Agent: opus-5.5-medium
   Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
@@ -55,6 +82,14 @@ Allowed paths: =src/tui/document_view/projection.rs=,
 :ID: org:01a1c824-71de-753d-a182-625a575f630e
 :ADDED: [2026-11-10 Tue 18:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-12 Thu 20:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+- State "TODO"       from "DONE" [2026-11-12 Thu 20:41] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1d2d3-f5f0-7410-9609-1bd29eb5f1a9
+:END:
 
 Keep a blank-row point across a d toggle.
 
@@ -62,3 +97,86 @@ Done when:
 - [ ] A test reproduces the drift after =PgDn= at 100 and 54 columns and
   passes after the fix.
 - [ ] Terminal check at both widths.
+
+The first regression passed with the production change removed at both
+widths. Its gate and cause claims are withdrawn; the reported drift and
+its cause need a failing base case. The full suite, fast guard and terminal
+checks on =6e2f84aa31e5= passed, but did not validate that case.
+
+Fix-round result: the reported drift remains unverified and the task is
+open. On =887cfd40c=, page-down blank-row probes using the original card
+and mixed paragraph, list, table and block structures found no mismatched
+source-position mapping or preview selection at either width. A private
+terminal sweep of the window plan also did not reproduce a drifting blank
+landing. These probes do not establish that the original report is fixed.
+The original report does not name its document or exact key sequence; those
+details are needed for the next reproduction attempt. The branch's
+=6e2f84aa3= remains unverified and must not be treated as ready.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1d2d4-97f1-71bb-8425-307e7e19ecf1
+:ADDED: [2026-11-12 Thu 19:55]
+:END:
+Trace the page-motion landing and the old and new projection's row-boundary
+proofs at both widths, then reproduce the drift through the existing document
+position test fixture. The shared =PointMotion= owner calls =set_point_row=;
+=RenderOutput= owns row-boundary and position queries; =cursor_visibility=
+retains hidden-point authority. The document projection's =reflow_with_options=
+currently captures the source point and resolves its row after replacement.
+Extend that existing reflow capture and restoration where the evidence shows
+the ambiguity, using producer proofs; do not duplicate motion or rendering.
+Keep the top-of-document viewport policy out of scope. Verify the regression,
+run the fast instruction guard on core 18 if reflow capture changes, and check
+the actual terminal at both widths.
+
+** Review 2026-11-12
+:PROPERTIES:
+:ID: org:01a1d2fe-b1c7-73f4-8709-a25cf50a7bbf
+:ADDED: [2026-11-12 Thu 20:41]
+:END:
+Verdict: fix first for =6e2f84aa3=; one medium finding.
+
+1. Medium: the regression does not fail without the production fix.
+   [[file-rev:6e2f84aa3:src/tui/document_view/projection/tests.rs][test]],
+   =page_down_blank_row_survives_drawer_toggle= at line 957, passes with
+   only the production projection file restored from =887cfd40c=. Both
+   widths pass; an isolated 54-column copy also passes. Extending the
+   sequence through later blank PgDn landings, and separately asserting
+   source-point equality in the original case, also pass on that base.
+   The supplied fixture and sequence therefore do not exercise the reported
+   drift, and removing the fix goes undetected. Extend the shared fixture
+   with the actual ambiguous blank-row case and assert preservation in
+   preview and landing. Demonstrate failure on the base at each width,
+   then success with the fix. Correct the delivered gate claim accordingly.
+
+Duplication and scope: the production change extends the existing held-point
+capture in
+[[file-rev:6e2f84aa3:src/tui/document_view/projection.rs][projection]].
+It reuses the proved position, slice lookup, refusal and stage placement;
+there is no second blank-row landing implementation. The added condition
+runs during preview construction, with no new per-row or per-key paint
+work. When the contents header is absent the predicate is unchanged, so
+this does not change the opening viewport policy reserved for C1196.
+Non-blank rows also retain their previous path.
+
+Terminal: the exact-tip debug binary was driven on a private server with
+an Org fixture over 64 KiB at 100 and 54 columns. Mid-document blank PgDn
+landings and neighboring non-blank rows retained their terminal cell and
+row text through both toggle directions. All screenshots were opened;
+text, wrapping and the selected cell were readable at both widths. The
+opening viewport retained its existing placement behavior. The worker's
+full workspace and six-case fast-guard results were inspected, not rerun.
+
+Pre-existing wrapped-row issue: at both terminal widths, toggling from a
+paragraph continuation retained the screen cell but moved point to the
+paragraph's first rendered row. On the base, a focused 54-column probe
+using the existing large-card fixture, six half-page moves and line motion
+to the row containing only "narrow width." changed source point from byte
+1461 to 1411 after toggle and stage adoption. The non-blank capture branch
+is unchanged by this patch. This is separate from its blank-row fix; do
+not claim wrapped-row point preservation from screen coordinates alone.
+
+All temporary review source edits were restored, the private server and
+viewer were stopped, and review scratch was removed. No card state was
+changed.
