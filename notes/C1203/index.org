@@ -119,3 +119,41 @@ and cache-wide lock through a one-line wrapper over the shared write, and
 Open: the config and state directory fallbacks in =src/tui/bootstrap.rs=
 are the same rule and can call =xdg_dir= once that file is free of C1113.
 There is no =src/bootstrap.rs=; the card's path was stale.
+
+** Review 2026-11-13
+:PROPERTIES:
+:ID: org:01a1d40c-00b8-70fd-8e52-ee5b9c4ec0fa
+:ADDED: [2026-11-13 Fri 01:35]
+:END:
+Verdict: land =0a30e56d8=. No blocking defects.
+
+The [[file-rev:0a30e56d8:crates/pere-text/src/fs.rs][shared filesystem helper]] owns temporary naming and atomic replacement;
+the cache wrapper only converts errors. The viewer's old replacement copy
+is gone. Production Rust shrinks by one line, excluding tests. The faces,
+command-history and eviction call-site edits are necessary substitutions,
+with no additional behaviour. The remaining bootstrap XDG duplication is
+already recorded as a handoff around the in-flight owner.
+
+The [[file-rev:0a30e56d8:crates/pere-ext/src/cache.rs][cache store]] retains its shared lock across checksum and artifact writes,
+with the same ordering and persistent names. Eviction retains its exclusive
+lock and recognizes the same temporary suffix from the shared constant.
+The cache and eviction tests are untouched. The new dependency points into
+a dependency-free leaf; it cannot introduce Wasmtime or rayon into default
+builds.
+
+Exclusive temporary creation, process id plus counter, and same-directory
+rename provide whole-file visibility between writers and readers. A process
+exit before rename leaves the old target and possibly an orphan temporary;
+the cache's existing exclusive sweep handles those orphans. This does not
+promise power-loss durability: neither the file nor directory is synced,
+matching the previous cache contract. The new concurrency test checks both
+writers succeed repeatedly, the final payload is whole, and no temporary
+remains. Its reader also rejects partial payloads when it observes a file.
+This review inspected the test and source diff; it did not rerun builds or
+measurements. The branch diff passes whitespace checking.
+
+Non-blocking follow-up: [[file-rev:0a30e56d8:src/tui/survey.rs][survey saving]] could share the atomic replacement mechanism through
+explicit options and a pre-commit guard. An fsync option alone is insufficient:
+it must preserve permissions and the final cancellation and content checks
+immediately before rename. Retaining its stronger save policy here is
+appropriate; consolidating that mechanism is outside this card's gate.
