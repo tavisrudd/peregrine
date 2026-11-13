@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1113
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1108 extension host slice plan (2026-11-07)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 06fdbf52-3a8e-407c-9732-25341555f120/agent:a2c6a04f6d5f5bfeb
 :ID: org:01a1b855-dda9-77a1-affb-ed0d9150258a
 :ADDED: [2026-11-07 Sat 16:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-13 Fri 00:32]
+  Agent: opus-5.5-medium
+  Session-ID: 9a9fefb8-2070-4012-a608-f43c3e27bc37
 :END:
 #+title: C1113 — Guest command effects through the dispatcher
 #+date: 2026-11-07
@@ -117,6 +122,17 @@ Allowed paths: =crates/pere-ext/= (the WIT interface and the guest fixture),
 =src/ext/=, =src/tui/commands.rs= and its tests for adoption at the executor
 boundary, the scripted loop harness, =docs/context/extensions.org=,
 =docs/context/navigation-and-pickers.org=.
+
+Also in this card (supervisor's call, 2026-11-13; moved from C1110 through
+C1112 and C1115, because this is the first card whose gate runs a guest
+from a key in a live session): the session field that holds the extension
+host, with its production construction in =src/tui/bootstrap.rs=; a drain of
+the host's fault reports into =*log*= through the existing =push_error= and
+=push_warning=; a test that an unrelated input turn never enters the
+extension host; and removing the =expect(dead_code)= attributes in
+=src/ext.rs= and on =trace_extension_task= in =src/worker.rs= once this
+production caller exists. =src/tui/frame_state.rs=, =src/tui/bootstrap.rs=,
+=src/tui/message_log.rs= and =src/worker.rs= join the allowed paths for them.
 
 Depends on [[file:../C1110/index.org][C1110]],
 [[file:../C1111/index.org][C1111]] and the result note of
